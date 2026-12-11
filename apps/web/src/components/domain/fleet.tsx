@@ -1,7 +1,7 @@
 // The fleet as vans you can click, over its tracks; one unit's own map lives in track.tsx.
 // Markers are reused and repainted in place — rebuilding them on every poll made them blink.
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useRef } from 'react';
 import type { TrackPoint, Unit, UnitStatus } from '@/api';
 import { cameraTone, UNIT_META } from '@/domain/meta';

@@ -1,7 +1,7 @@
 // A unit's track on its own map: the line, a part of it drawn over the rest, marks, and a moving
 // point that can keep itself in view while it plays.
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useRef } from 'react';
 import type { TrackPoint } from '@/api';
 import { cn } from '@/lib/cn';

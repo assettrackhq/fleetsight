@@ -1,7 +1,7 @@
 // What a track carries besides its line: where it starts and ends, marks on it, and a pointer that
 // reads it by time. All DOM markers, so they wear the theme's own tokens in light and dark alike.
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import { type ReactElement, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { TrackPoint } from '@/api';
