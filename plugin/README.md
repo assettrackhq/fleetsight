@@ -14,8 +14,7 @@ clients/                     the same server for Codex, Cursor, VS Code and the 
 ## Install in Claude Code
 
 ```
-/plugin marketplace add assettrackhq/fleetsight
-/plugin install fleetsight
+/plugin install fleetsight --marketplace assettrackhq/fleetsight
 ```
 
 The marketplace entry lives at [`../.claude-plugin/marketplace.json`](../.claude-plugin/marketplace.json),

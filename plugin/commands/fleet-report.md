@@ -1,6 +1,6 @@
 ---
-
-## description: Turn a plain-language fleet question into one report call, then answer with its table and totals.
+description: Turn a plain-language fleet question into one report call, then answer with its table and totals.
+---
 
 The question is $ARGUMENTS. Turn it into a single `run_report` call.
 
