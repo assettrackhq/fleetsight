@@ -11,7 +11,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w" -o /out/fleetsight-gateway ./cmd/fleetsight-gateway
 
-FROM alpine:3.22
+FROM alpine:3.25
 # ffmpeg makes the live playlist; tzdata is how a device clock in GMT+8 becomes a timestamp.
 RUN apk add --no-cache ffmpeg tzdata ca-certificates && adduser -D -u 10001 gateway
 COPY --from=build /out/fleetsight-gateway /usr/local/bin/fleetsight-gateway
