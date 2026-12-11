@@ -12,6 +12,8 @@ const ACTIONS: Record<string, string> = {
   'dashboard.refused': m.settings_text_audit_dashboard_refused(),
   'dashboard.share': m.labels_select_audit_screen_shared(),
   'dashboard.share.revoke': m.settings_text_audit_dashboard_share_revoke(),
+  'keys.approve': m.settings_text_audit_keys_approve(),
+  'keys.deny': m.settings_text_audit_keys_deny(),
   'keys.mint': m.settings_text_audit_keys_mint(),
   'keys.revoke': m.settings_text_audit_keys_revoke(),
   'live.record': m.labels_term_live_recording(),
@@ -101,6 +103,7 @@ const DANGER = new Set([
 const WARNING = new Set([
   'dashboard.share',
   'dashboard.share.revoke',
+  'keys.approve',
   'keys.mint',
   'keys.revoke',
   'media.download',

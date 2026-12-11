@@ -1,7 +1,7 @@
-import type { Appearance, Notifying } from '@fleetsight-core/contract';
+import { type Appearance, DEVICE_STATES, type Notifying } from '@fleetsight-core/contract';
 import { index, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import { type Action, ROLES } from '../../access/rbac.js';
-import { byOrg, orgId, type Row, stamp } from './shared.js';
+import { byOrg, organization, orgId, type Row, stamp } from './shared.js';
 
 export const user = pgTable(
   'user',
@@ -143,3 +143,35 @@ export const pushSubscription = pgTable(
   },
   (t) => [index('push_subscription_user').on(t.userId), byOrg('push_subscription', t)],
 );
+
+/**
+ * A terminal asking to be signed in. Nobody's until a person approves it, so `org_id` is empty
+ * while it waits and every lookup of a waiting row goes through `acrossOrgs`. Approval stores the
+ * terms of the key and not the key: it is minted on the poll that collects it, so no secret is
+ * ever written here.
+ */
+export const deviceLogin = pgTable(
+  'device_login',
+  {
+    orgId: text('org_id').references(() => organization.id),
+    id: text('id').primaryKey(),
+    /// The SHA-256 of the poller's device code, never the code itself.
+    deviceHash: text('device_hash').notNull().unique(),
+    userCode: text('user_code').notNull().unique(),
+    client: text('client').notNull().default(''),
+    ip: text('ip').notNull().default(''),
+    state: text('state', { enum: DEVICE_STATES }).notNull().default('pending'),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    expiresAt: stamp('expires_at').notNull(),
+    approverId: text('approver_id'),
+    approverName: text('approver_name'),
+    keyName: text('key_name'),
+    role: text('role', { enum: ROLES }),
+    actions: jsonb('actions').$type<Action[]>(),
+    keyExpiresAt: stamp('key_expires_at'),
+    keyId: text('key_id'),
+  },
+  (t) => [index('device_login_expiry').on(t.expiresAt), byOrg('device_login', t)],
+);
+
+export type DeviceLogin = typeof deviceLogin.$inferSelect;

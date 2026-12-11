@@ -67,6 +67,9 @@ so a number you report is the number the owner sees on screen.
   screen at once, and \`from\`, \`to\`, \`unitIds\` and \`groupIds\` override what the screen was saved with. A card
   that will not run carries its own \`error\` and the rest of the screen still answers. To write one,
   send \`widgets\` (a report spec and a view each) and the server lays them out as cards.
+- **Rehearse a write with \`dryRun: true\`.** Every write takes it: the server runs the call, answers
+  what it would have done and undoes it, so nothing is written. Do it before a delete and before a
+  write you have not made before, then send the same call without it.
 - **Retry a write with the same \`idempotencyKey\`.** \`request_footage\`, \`share_clip\`,
   \`save_report\` and \`save_dashboard\` keep what they answered under the key you sent, so a lost reply costs nothing. A
   share's password is answered once, to the first call, and never again.

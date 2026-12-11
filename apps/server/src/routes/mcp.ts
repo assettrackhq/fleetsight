@@ -5,6 +5,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import type { Context } from 'hono';
 import { Hono } from 'hono';
 import { needsRole } from '../access/apikey.js';
+import { clientName } from '../mcp/caller.js';
 import { SERVED } from '../mcp/handlers.js';
 import { createFleetMcpServer } from '../mcp/server.js';
 import type { Vars } from './kit.js';
@@ -71,9 +72,12 @@ function cardFor(c: Context<Vars>) {
  */
 async function speakMcp(c: Context<Vars>): Promise<Response> {
   const key = c.get('key');
+  /// `x-fleetsight-client` is what the CLI sends, naming itself and the agent driving it; any other
+  /// client is known by its user agent.
   const server = createFleetMcpServer({
     key,
     unresolved: key ? null : (c.get('unresolved') ?? null),
+    client: clientName(c.req.header('x-fleetsight-client') ?? c.req.header('user-agent')),
   });
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,

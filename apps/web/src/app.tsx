@@ -35,6 +35,7 @@ const Settings = lazy(() => chunk.settings().then((m) => ({ default: m.SettingsR
 const UnitScreen = lazy(() => chunk.unit().then((m) => ({ default: m.UnitScreen })));
 const History = lazy(() => chunk.history().then((m) => ({ default: m.History })));
 const Library = lazy(() => chunk.library().then((m) => ({ default: m.Library })));
+const Device = lazy(() => chunk.device().then((m) => ({ default: m.DevicePage })));
 
 export function App() {
   return (
@@ -50,6 +51,8 @@ export function App() {
           <Route path="/reset/:token" element={<ChoosePassword kind="reset" />} />
           {/* A sheet to print carries no sidebar and no tabs, so it sits outside the frame too. */}
           <Route path="/dashboards/:id/print" element={<PrintScreen />} />
+          {/* Where `fleetsight login` points: a door of its own that asks for a session itself. */}
+          <Route path="/device" element={<Device />} />
           <Route path="*" element={<Console />} />
         </Routes>
       </Suspense>

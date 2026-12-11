@@ -43,6 +43,13 @@
       "when": 1796976987531,
       "tag": "0005_telemetry_driving",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796991170064,
+      "tag": "0006_device_login",
+      "breakpoints": true
     }
   ]
 }

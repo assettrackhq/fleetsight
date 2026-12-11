@@ -6,6 +6,7 @@ export type {
   ApiKey,
   AuditEntry,
   AuditPage,
+  DeviceRequest,
   Invite,
   KeyMade,
   Keys,

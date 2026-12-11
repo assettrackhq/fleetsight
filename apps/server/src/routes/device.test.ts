@@ -1,0 +1,140 @@
+// `fleetsight login` end to end through the real app: a terminal starts with no session, a person
+// decides in the console, and the poll that follows gets one key or the reason it gets none.
+import { and, eq } from 'drizzle-orm';
+import { expect, it } from 'vitest';
+
+const ports = await import('../ports/index.js');
+const { db } = await import('../db/client.js');
+const { acrossOrgs } = await import('../db/org.js');
+const { audit, deviceLogin, user } = await import('../db/schema.js');
+const { hashPassword } = await import('../auth/password.js');
+const { readApiKey } = await import('../access/apikey.js');
+const { buildApp } = await import('../app.js');
+
+const app = buildApp(ports.deps());
+const PASSWORD = 'correct horse battery staple';
+
+async function signIn(id: string, email: string, role: 'owner' | 'viewer') {
+  await db
+    .insert(user)
+    .values({ id, email, name: id, role, passwordHash: await hashPassword(PASSWORD) });
+  const res = await app.request('/v1/auth/sign-in', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password: PASSWORD }),
+  });
+  expect(res.status).toBe(200);
+  return (res.headers.get('set-cookie') ?? '').split(';')[0] as string;
+}
+
+const owner = await signIn('d-owner', 'd-owner@example.com', 'owner');
+const viewer = await signIn('d-viewer', 'd-viewer@example.com', 'viewer');
+
+const post = (path: string, body?: unknown, cookie?: string) =>
+  app.request(path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+type Started = { deviceCode: string; userCode: string; verifyPath: string; interval: number };
+
+async function start(): Promise<Started> {
+  const res = await post('/v1/device', { client: 'fleetsight-cli on test' });
+  expect(res.status).toBe(201);
+  return (await res.json()) as Started;
+}
+
+const poll = (deviceCode: string) => post('/v1/device/token', { deviceCode });
+const approve = (code: string, cookie = owner) =>
+  post(
+    `/v1/device/${code}/approve`,
+    { name: 'laptop', role: 'operator', expiresInDays: 7 },
+    cookie,
+  );
+
+it('hands the approved key to the first poll and to no other', async () => {
+  const started = await start();
+  expect(started.userCode).toMatch(/^[B-Z]{4}-[B-Z]{4}$/);
+  expect(started.verifyPath).toBe('/device');
+  expect((await poll(started.deviceCode)).status).toBe(202);
+
+  /// Typed the way a person types it: lower case, no dash.
+  const typed = started.userCode.replace('-', '').toLowerCase();
+  const shown = await app.request(`/v1/device/${typed}`, { headers: { cookie: owner } });
+  expect(shown.status).toBe(200);
+  expect(await shown.json()).toMatchObject({ client: 'fleetsight-cli on test', state: 'pending' });
+
+  expect((await approve(started.userCode)).status).toBe(200);
+  const got = await poll(started.deviceCode);
+  expect(got.status).toBe(200);
+  const key = (await got.json()) as { id: string; secret: string; role: string };
+  expect(key.role).toBe('operator');
+  expect(await readApiKey(key.secret)).toMatchObject({ key: { id: key.id, role: 'operator' } });
+
+  const again = await poll(started.deviceCode);
+  expect(again.status).toBe(410);
+  expect((await approve(started.userCode)).status).toBe(409);
+
+  const rows = await db
+    .select()
+    .from(audit)
+    .where(and(eq(audit.actorId, 'd-owner')));
+  expect(rows.map((row) => row.action)).toEqual(
+    expect.arrayContaining(['keys.approve', 'keys.mint']),
+  );
+  expect(rows.find((row) => row.action === 'keys.mint')?.target).toBe(key.id);
+
+  /// The secret is never written down: the row keeps the terms and the key's id.
+  const [stored] = await acrossOrgs(() =>
+    db.select().from(deviceLogin).where(eq(deviceLogin.userCode, started.userCode)),
+  );
+  expect(stored).toMatchObject({ state: 'used', keyId: key.id });
+  expect(JSON.stringify(stored)).not.toContain(key.secret);
+});
+
+it('tells a refused terminal so, and lets nobody approve it after', async () => {
+  const started = await start();
+  expect((await post(`/v1/device/${started.userCode}/deny`, undefined, owner)).status).toBe(200);
+  expect((await poll(started.deviceCode)).status).toBe(403);
+  expect((await approve(started.userCode)).status).toBe(409);
+  const [denied] = await db.select().from(audit).where(eq(audit.action, 'keys.deny'));
+  expect(denied?.actorId).toBe('d-owner');
+});
+
+it('refuses a code that ran out, to the person and to the terminal', async () => {
+  const started = await start();
+  await acrossOrgs(() =>
+    db
+      .update(deviceLogin)
+      .set({ expiresAt: new Date(Date.now() - 1000) })
+      .where(eq(deviceLogin.userCode, started.userCode)),
+  );
+  const shown = await app.request(`/v1/device/${started.userCode}`, { headers: { cookie: owner } });
+  expect(shown.status).toBe(404);
+  expect((await approve(started.userCode)).status).toBe(404);
+  expect((await poll(started.deviceCode)).status).toBe(410);
+});
+
+it('leaves the decision to someone who may make keys', async () => {
+  const started = await start();
+  expect((await approve(started.userCode, viewer)).status).toBe(403);
+  expect((await post(`/v1/device/${started.userCode}/approve`, { name: 'x' })).status).toBe(401);
+  expect((await poll(started.deviceCode)).status).toBe(202);
+});
+
+it('holds an approval to what the approver may hand out', async () => {
+  const started = await start();
+  const res = await post(
+    `/v1/device/${started.userCode}/approve`,
+    { name: 'x', role: 'viewer', actions: ['keys.write'] },
+    owner,
+  );
+  expect(res.status).toBe(400);
+  expect((await poll(started.deviceCode)).status).toBe(202);
+});
+
+it('answers a poll with no code or a made-up one', async () => {
+  expect((await post('/v1/device/token', {})).status).toBe(400);
+  expect((await poll('not-a-code')).status).toBe(404);
+});

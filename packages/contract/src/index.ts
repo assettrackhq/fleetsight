@@ -3,6 +3,7 @@ export * from './appearance.js';
 export * from './brand.js';
 export * from './cards.js';
 export * from './dashboards.js';
+export * from './device.js';
 export * from './events.js';
 export * from './fleet.js';
 export * from './ingest.js';

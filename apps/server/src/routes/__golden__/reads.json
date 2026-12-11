@@ -1850,6 +1850,12 @@
     },
     "status": 200
   },
+  "/v1/device/{code}": {
+    "body": {
+      "error": "no such code, or it has run out: start `fleetsight login` again"
+    },
+    "status": 404
+  },
   "/v1/events": {
     "body": {
       "events": [

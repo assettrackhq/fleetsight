@@ -11,6 +11,7 @@ how it is put on a box and how an agent reaches it.
 | [04-deploy.md](04-deploy.md)             | Putting it on a box: sizing, Compose, the ports, the reverse proxy, backup        |
 | [05-develop.md](05-develop.md)           | Building from source, the repository layout, the images                           |
 | [06-agent-access.md](06-agent-access.md) | How an agent authenticates, and why keys with an action set rather than OAuth     |
+| [agents/](agents/README.md)              | How the agent surface works: calls, writes, dry runs, the CLI, attribution        |
 
 Everything an agent needs — the MCP tools, the skill, the slash commands and the per-client
 snippets — lives in [`../plugin/`](../plugin/README.md), not here.

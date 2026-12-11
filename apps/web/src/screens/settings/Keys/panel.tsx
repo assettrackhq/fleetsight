@@ -113,7 +113,6 @@ export function NewKeyPanel({
   onMake: () => void;
   onClose: () => void;
 }) {
-  const ceiling = keyCeiling(draft.role);
   return (
     <Panel
       title={m.settings_button_new_key()}
@@ -134,52 +133,67 @@ export function NewKeyPanel({
         </div>
       }
     >
-      <RowGroup title={m.settings_term_key()}>
-        <TextRow
-          icon={Tag}
-          label={m.common_term_name()}
-          value={draft.name}
-          placeholder={m.settings_field_key_name_placeholder()}
-          onChange={(name) => onDraft({ ...draft, name })}
-        />
-        <PickRow
-          icon={Shield}
-          label={m.settings_term_role()}
-          options={ROLE_OPTIONS}
-          value={draft.role}
-          // A key never carries more than its role, so a new role starts from its whole ceiling.
-          onChange={(role) =>
-            onDraft({ ...draft, role: role as Role, actions: keyCeiling(role as Role) })
-          }
-        />
-        <MenuRow
-          icon={ListChecks}
-          label={m.settings_term_permissions()}
-          value={m.settings_select_count_of({ count: draft.actions.length, all: ceiling.length })}
-        >
-          {() => (
-            <Options
-              options={ceiling.map((a) => ({ value: a, label: permissionName(a) }))}
-              on={(a) => draft.actions.includes(a as Action)}
-              onPick={(a) =>
-                onDraft({
-                  ...draft,
-                  actions: ceiling.filter((one) =>
-                    one === a ? !draft.actions.includes(one) : draft.actions.includes(one),
-                  ),
-                })
-              }
-            />
-          )}
-        </MenuRow>
-        <PickRow
-          icon={CalendarClock}
-          label={m.settings_field_expires_in()}
-          options={EXPIRY}
-          value={draft.days}
-          onChange={(days) => onDraft({ ...draft, days })}
-        />
-      </RowGroup>
+      <KeyFields draft={draft} onDraft={onDraft} />
     </Panel>
+  );
+}
+
+/** What a key is asked for: its name, role, actions and term. A new key and a terminal's sign-in
+ *  both ask the same four things. */
+export function KeyFields({
+  draft,
+  onDraft,
+}: {
+  draft: KeyDraft;
+  onDraft: (draft: KeyDraft) => void;
+}) {
+  const ceiling = keyCeiling(draft.role);
+  return (
+    <RowGroup title={m.settings_term_key()}>
+      <TextRow
+        icon={Tag}
+        label={m.common_term_name()}
+        value={draft.name}
+        placeholder={m.settings_field_key_name_placeholder()}
+        onChange={(name) => onDraft({ ...draft, name })}
+      />
+      <PickRow
+        icon={Shield}
+        label={m.settings_term_role()}
+        options={ROLE_OPTIONS}
+        value={draft.role}
+        // A key never carries more than its role, so a new role starts from its whole ceiling.
+        onChange={(role) =>
+          onDraft({ ...draft, role: role as Role, actions: keyCeiling(role as Role) })
+        }
+      />
+      <MenuRow
+        icon={ListChecks}
+        label={m.settings_term_permissions()}
+        value={m.settings_select_count_of({ count: draft.actions.length, all: ceiling.length })}
+      >
+        {() => (
+          <Options
+            options={ceiling.map((a) => ({ value: a, label: permissionName(a) }))}
+            on={(a) => draft.actions.includes(a as Action)}
+            onPick={(a) =>
+              onDraft({
+                ...draft,
+                actions: ceiling.filter((one) =>
+                  one === a ? !draft.actions.includes(one) : draft.actions.includes(one),
+                ),
+              })
+            }
+          />
+        )}
+      </MenuRow>
+      <PickRow
+        icon={CalendarClock}
+        label={m.settings_field_expires_in()}
+        options={EXPIRY}
+        value={draft.days}
+        onChange={(days) => onDraft({ ...draft, days })}
+      />
+    </RowGroup>
   );
 }

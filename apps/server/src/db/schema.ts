@@ -1,4 +1,4 @@
-// Thirty-two tables; every one carries an org_id. The parts live in db/schema/, and this path stays
+// Thirty-three tables; every one carries an org_id. The parts live in db/schema/, and this path stays
 // because drizzle-kit names it.
 
 export * from './schema/access.js';

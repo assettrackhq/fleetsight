@@ -17,6 +17,7 @@ import { type Deps, install } from './ports/index.js';
 import { auditLog } from './routes/audit.js';
 import { auth } from './routes/auth.js';
 import { dashboards, sharedScreens } from './routes/dashboards.js';
+import { device } from './routes/device.js';
 import { discovery } from './routes/discovery.js';
 import { checkContract, DriftError } from './routes/drift.js';
 import { events } from './routes/events.js';
@@ -164,6 +165,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/unit-groups', unitGroups);
   app.route('/v1/users', users);
   app.route('/v1/keys', keys);
+  app.route('/v1/device', device);
   app.route('/v1/mcp', mcp);
   app.route('/v1/stream', stream);
   app.route('/v1/push', push);

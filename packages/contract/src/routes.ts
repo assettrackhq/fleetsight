@@ -3,6 +3,7 @@
 import { AUTH_ROUTES } from './access.js';
 import { BRAND_ROUTES } from './brand.js';
 import { DASHBOARD_ROUTES } from './dashboards.js';
+import { DEVICE_ROUTES } from './device.js';
 import { EVENT_ROUTES } from './events.js';
 import { FLEET_ROUTES } from './fleet.js';
 import { KEY_ROUTES } from './keys.js';
@@ -29,6 +30,7 @@ export const ROUTES: Route[] = [
   ...AUTH_ROUTES,
   ...PEOPLE_ROUTES,
   ...KEY_ROUTES,
+  ...DEVICE_ROUTES,
   ...SETTINGS_ROUTES,
   ...BRAND_ROUTES,
   ...UNIT_VIEW_ROUTES,
