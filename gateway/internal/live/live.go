@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/assettrackhq/jt808/stream"
+
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 )
 
 type Options struct {
@@ -29,6 +31,9 @@ type Options struct {
 	// Ident turns the twelve digits a media packet carries into the ident the rest of
 	// the platform uses. The media header holds six BCD bytes and nothing longer fits.
 	Ident func(sim string) string
+	// Known says whether an ident is a camera this gateway serves. The media port takes
+	// any sender, so only a known camera's stream is metered; nil meters every stream.
+	Known func(ident string) bool
 	// Segment is how long one .ts file is. Shorter means less delay and more files.
 	Segment time.Duration
 	// Keep is how many segments stay in the playlist behind the live edge.
@@ -38,15 +43,18 @@ type Options struct {
 	// recording is a file on this disk and nothing else.
 	Recorded func(Recording)
 	Logger   *slog.Logger
+	// Meter counts what each camera's stream moves. Nil counts nothing.
+	Meter *meter.Meter
 	// Linger is how long a finished stream's files stay for the viewer's player to catch
 	// up. Zero means a minute.
 	Linger time.Duration
 }
 
 type Server struct {
-	opts Options
-	log  *slog.Logger
-	srv  *stream.Server
+	opts  Options
+	log   *slog.Logger
+	srv   *stream.Server
+	conns *meter.Conns
 
 	mu      sync.Mutex
 	writers map[string]*writer
@@ -96,7 +104,7 @@ func New(o Options) *Server {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	s := &Server{opts: o, log: o.Logger, writers: map[string]*writer{}, refused: map[string]struct{}{}, pending: map[string]Arm{}, cards: map[string]struct{}{}}
+	s := &Server{opts: o, log: o.Logger, writers: map[string]*writer{}, refused: map[string]struct{}{}, pending: map[string]Arm{}, cards: map[string]struct{}{}, conns: o.Meter.Conns()}
 	s.srv = stream.New(stream.Config{
 		Addr:    o.Addr,
 		Logger:  o.Logger,
@@ -107,10 +115,16 @@ func New(o Options) *Server {
 	return s
 }
 
-func (s *Server) Run() error { return s.srv.ListenAndServe() }
+func (s *Server) Run() error {
+	l, err := net.Listen("tcp", s.opts.Addr)
+	if err != nil {
+		return err
+	}
+	return s.Serve(l)
+}
 
 // Serve is Run on a listener somebody else opened, which is how the tests get a port.
-func (s *Server) Serve(l net.Listener) error { return s.srv.Serve(l) }
+func (s *Server) Serve(l net.Listener) error { return s.srv.Serve(s.conns.Wrap(l)) }
 
 // Close stops accepting cameras and ends every stream. A recording still running is finished
 // and handed to Options.Recorded, and Close returns once every such hand-over has returned or
@@ -142,9 +156,19 @@ func (s *Server) Close() error {
 }
 
 func (s *Server) opened(st *stream.Stream) {
+	if ident := s.ident(st); s.opts.Known == nil || s.opts.Known(ident) {
+		s.conns.Name(st.Remote, ident)
+	}
 	s.log.Info("camera streaming",
 		slog.String("sim", st.SIM), slog.Int("channel", int(st.Channel)),
 		slog.String("from", st.Remote))
+}
+
+func (s *Server) ident(st *stream.Stream) string {
+	if s.opts.Ident != nil {
+		return s.opts.Ident(st.SIM)
+	}
+	return st.SIM
 }
 
 func (s *Server) ended(st *stream.Stream, err error) {
@@ -183,10 +207,7 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 	if f.Type == stream.Audio {
 		return
 	}
-	ident := st.SIM
-	if s.opts.Ident != nil {
-		ident = s.opts.Ident(st.SIM)
-	}
+	ident := s.ident(st)
 	key := chanKey(ident, int(f.Channel))
 
 	s.mu.Lock()

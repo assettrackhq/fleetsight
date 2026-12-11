@@ -74,6 +74,8 @@ func (s *Server) publish(u *attach.Upload, f *attach.File) {
 	if at.IsZero() {
 		at = s.opts.Now()
 	}
+	// Counted before the store: the bytes crossed the SIM whether or not they are kept.
+	s.opts.Meter.Add(u.Ident, int64(len(f.Data)))
 	key := media.Key(u.Ident, at, f.Name)
 	if err := s.opts.Store.Put(key, f.Data); err != nil {
 		slog.Error("storing attachment",

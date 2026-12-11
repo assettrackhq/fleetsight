@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/jt808/stream"
 )
 
@@ -224,5 +225,77 @@ func TestTheFrameRateComesFromTheCamerasClock(t *testing.T) {
 	}
 	if strings.Contains(args, "wallclock") {
 		t.Fatalf("ffmpeg still stamps frames by arrival: %q", args)
+	}
+}
+
+// Every byte of a stream is the camera's, the first packet included: it is the one that
+// names the camera, and it crossed the SIM before the name was known.
+func TestAStreamIsMeteredUnderTheCamerasIdent(t *testing.T) {
+	traffic := meter.Open("", nil)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := live.New(live.Options{
+		Dir: t.TempDir(), FFmpeg: fakeFFmpeg(t), Meter: traffic,
+		Ident: func(sim string) string { return "8699" + sim },
+	})
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	conn, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sent := 0
+	for seq, kind := range []uint8{stream.FrameI, stream.FrameP} {
+		b := frame(kind, 1, uint16(seq+1), "picture")
+		if _, err := conn.Write(b); err != nil {
+			t.Fatal(err)
+		}
+		sent += len(b)
+	}
+	_ = conn.Close()
+
+	deadline := time.Now().Add(5 * time.Second)
+	total := int64(0)
+	for time.Now().Before(deadline) && total < int64(sent) {
+		for _, u := range traffic.Flush() {
+			if u.Ident != "8699951030000001" {
+				t.Fatalf("counted under %q", u.Ident)
+			}
+			total = u.Bytes
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if total != int64(sent) {
+		t.Fatalf("metered %d bytes, the camera sent %d", total, sent)
+	}
+}
+
+func TestAStreamFromAnUnknownSenderIsNotMetered(t *testing.T) {
+	traffic := meter.Open("", nil)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := live.New(live.Options{
+		Dir: t.TempDir(), FFmpeg: fakeFFmpeg(t), Meter: traffic,
+		Known: func(string) bool { return false },
+	})
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	conn, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Write(frame(stream.FrameI, 1, 1, "picture")); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.Close()
+	time.Sleep(200 * time.Millisecond)
+	if got := traffic.Flush(); len(got) != 0 {
+		t.Fatalf("a stranger's stream was metered: %+v", got)
 	}
 }

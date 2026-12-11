@@ -57,6 +57,7 @@ type item struct {
 	media  *contract.Media
 	health *contract.Health
 	upload *contract.Upload
+	usage  *contract.Usage
 }
 
 type Sink struct {
@@ -139,6 +140,7 @@ func (s *Sink) Event(e contract.Event)       { s.push(item{event: &e}) }
 func (s *Sink) Media(m contract.Media)       { s.push(item{media: &m}) }
 func (s *Sink) Health(h contract.Health)     { s.push(item{health: &h}) }
 func (s *Sink) Upload(u contract.Upload)     { s.push(item{upload: &u}) }
+func (s *Sink) Usage(u contract.Usage)       { s.push(item{usage: &u}) }
 
 // push never waits for the platform or the disk: a stalled platform must not stall ingest.
 // What the queue has no room for is collected, and every BatchMax items are handed to the
@@ -238,6 +240,8 @@ func (s *Sink) spillToDisk(items []item) {
 			b.Health = append(b.Health, *it.health)
 		case it.upload != nil:
 			b.Uploads = append(b.Uploads, *it.upload)
+		case it.usage != nil:
+			b.Usage = append(b.Usage, *it.usage)
 		}
 	}
 	body, err := json.Marshal(&b)
@@ -345,6 +349,7 @@ func (s *Sink) Run(ctx context.Context) {
 		batch.Media = batch.Media[:0]
 		batch.Health = batch.Health[:0]
 		batch.Uploads = batch.Uploads[:0]
+		batch.Usage = batch.Usage[:0]
 		n = 0
 	}
 
@@ -360,6 +365,8 @@ func (s *Sink) Run(ctx context.Context) {
 			batch.Health = append(batch.Health, *it.health)
 		case it.upload != nil:
 			batch.Uploads = append(batch.Uploads, *it.upload)
+		case it.usage != nil:
+			batch.Usage = append(batch.Usage, *it.usage)
 		}
 		n++
 	}

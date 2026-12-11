@@ -15,6 +15,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
@@ -51,12 +52,15 @@ type Options struct {
 	// Allow is which device numbers this gateway will talk to. Nil or empty accepts every
 	// camera that dials in, which is a bench and never a deployment.
 	Allow *Allowlist
+	// Meter counts what each camera's connection moves. Nil counts nothing.
+	Meter *meter.Meter
 	Now   func() time.Time
 }
 
 type Server struct {
-	opts Options
-	jt   *server.Server
+	opts  Options
+	jt    *server.Server
+	conns *meter.Conns
 
 	// devices is the cameras connected now; a camera leaves it when its session closes.
 	mu      sync.RWMutex
@@ -87,7 +91,7 @@ func New(o Options) *Server {
 	if o.Allow == nil {
 		o.Allow = &Allowlist{}
 	}
-	s := &Server{opts: o, devices: map[string]*Device{}}
+	s := &Server{opts: o, devices: map[string]*Device{}, conns: o.Meter.Conns()}
 	if o.Allow.Open() {
 		slog.Warn("no allowlist: every camera that finds this port is accepted",
 			slog.String("set", "FS_ALLOW_IDENTS or FS_ALLOW_FILE"))
@@ -113,12 +117,12 @@ func (s *Server) Run() error {
 	if err != nil {
 		return err
 	}
-	return s.jt.Serve(l)
+	return s.Serve(l)
 }
 
 // Serve is Run on a listener the caller already has, which is how a test binds to a
 // port the operating system picked instead of racing for a fixed one.
-func (s *Server) Serve(l net.Listener) error { return s.jt.Serve(l) }
+func (s *Server) Serve(l net.Listener) error { return s.jt.Serve(s.conns.Wrap(l)) }
 
 func (s *Server) Close() error { return s.jt.Close() }
 
@@ -219,6 +223,7 @@ func (s *Server) online(sess *server.Session) {
 		s.opts.Allow.Refused(sess.Ident(), sess.RemoteAddr().String(), s.opts.Now())
 		return
 	}
+	s.conns.Name(sess.RemoteAddr().String(), sess.Ident())
 	sess.Data = &state{ident: sess.Ident()}
 	now := s.opts.Now()
 

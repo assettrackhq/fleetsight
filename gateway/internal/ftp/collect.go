@@ -13,6 +13,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/attach"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 )
 
@@ -29,6 +30,9 @@ type Collector struct {
 	// Pulls is what the directory name is looked up in: the camera knows nothing about
 	// vehicles, and the platform's request id is the only thing both ends share.
 	Pulls *pull.Registry
+	// Meter counts the file against the camera that asked for it. The FTP session itself is
+	// not counted: its commands are a few hundred bytes next to the file.
+	Meter *meter.Meter
 }
 
 // Started announces a clip that is on its way. The row exists before the bytes do so the
@@ -55,7 +59,11 @@ func (c Collector) Put(u Upload, r io.Reader) (int64, error) {
 		slog.Error("ftp upload with no store configured", slog.String("file", u.Name))
 		return 0, errors.New("no media store configured")
 	}
-	return c.Store.PutStream(c.key(u), r)
+	n, err := c.Store.PutStream(c.key(u), r)
+	// What arrived crossed the SIM whether or not the store kept it.
+	p, _ := c.pull(RequestID(u.Dir))
+	c.Meter.Add(p.Ident, n)
+	return n, err
 }
 
 func (c Collector) media(u Upload, size int64, status string) contract.Media {
