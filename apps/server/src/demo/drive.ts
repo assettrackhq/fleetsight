@@ -10,6 +10,7 @@ import type {
   IngestUsage,
 } from '@fleetsight-core/contract';
 import type { Fault, Unit } from './fleet.js';
+import { roadOf } from './road.js';
 
 /// A report every half minute while the engine runs, which is what the cameras send.
 const EVERY_MS = 30_000;
@@ -48,27 +49,6 @@ const pick = (random: () => number): (typeof KINDS)[number] => {
 
 const between = (random: () => number, low: number, high: number): number =>
   low + Math.floor(random() * (high - low + 1));
-
-/// Where a unit is after driving `through` of its ring, with a little wander so two days over the
-/// same ring are not the same line on the map.
-function along(unit: Unit, through: number, random: () => number): [number, number] {
-  const ring = unit.depot.ring;
-  const span = through * ring.length;
-  const leg = Math.floor(span) % ring.length;
-  const into = span - Math.floor(span);
-  const from = ring[leg]!;
-  const to = ring[(leg + 1) % ring.length]!;
-  const wander = 0.0012;
-  return [
-    from[0] + (to[0] - from[0]) * into + (random() - 0.5) * wander,
-    from[1] + (to[1] - from[1]) * into + (random() - 0.5) * wander,
-  ];
-}
-
-const bearing = (from: [number, number], to: [number, number]): number => {
-  const deg = (Math.atan2(to[1] - from[1], to[0] - from[0]) * 180) / Math.PI;
-  return Math.round((deg + 360) % 360);
-};
 
 export interface Day {
   positions: IngestPosition[];
@@ -120,31 +100,33 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
   let alarms = 0;
 
   const trips = between(random, 1, 3);
+  const road = roadOf(unit.depot.city);
+  /// How far along the round the unit is. The day starts in the yard and each trip goes on from
+  /// where the last one parked, so the map shows one unit's day rather than teleports.
+  let metres = 0;
+  let here = road.at(metres);
   let clock = midnight + (6 * 60 + between(random, 0, 90)) * MINUTE;
   for (let trip = 0; trip < trips; trip += 1) {
     const minutes = between(random, 22, 74);
-    /// A city round, so the ring is covered in proportion to how long the unit was out.
-    const laps = minutes / 95;
     const start = clock;
-    let last = along(unit, 0, random);
 
     for (let ms = 0; ms <= minutes * MINUTE; ms += EVERY_MS) {
-      const through = (ms / (minutes * MINUTE)) * laps;
-      const at = along(unit, through, random);
       /// A stop at a light or a delivery: a flat 50 km/h all day makes every speed chart a line.
       const stopped = random() < 0.12;
       const speedKmh = stopped ? 0 : between(random, 18, 68);
       odometerKm += speedKmh * (EVERY_MS / 3_600_000);
+      metres += (speedKmh / 3.6) * (EVERY_MS / 1000);
+      here = road.at(metres);
       const when = new Date(start + ms).toISOString();
       positions.push({
         ident: unit.ident,
         occurredAt: when,
         receivedAt: when,
         valid: random() > 0.01,
-        lat: at[0],
-        lon: at[1],
+        lat: here.lat,
+        lon: here.lon,
         speedKmh,
-        headingDeg: bearing(last, at),
+        headingDeg: here.headingDeg,
         altitudeM: between(random, 60, 240),
         odometerKm: Math.round(odometerKm * 10) / 10,
         satellites: between(random, 7, 14),
@@ -152,7 +134,6 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
         acc: true,
         kind: 'live',
       });
-      last = at;
 
       /// About one alarm every twenty minutes of driving, which is a fleet with a driver problem
       /// worth a screen rather than a quiet one nobody would buy a console for.
@@ -169,8 +150,8 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
           occurredAt: when,
           receivedAt: when,
           confidence: Math.round((0.6 + random() * 0.39) * 100) / 100,
-          lat: at[0],
-          lon: at[1],
+          lat: here.lat,
+          lon: here.lon,
           speedKmh,
           channel: between(random, 1, unit.channels),
           alarmNo,
@@ -191,10 +172,10 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
         occurredAt: when,
         receivedAt: when,
         valid: true,
-        lat: last[0],
-        lon: last[1],
+        lat: here.lat,
+        lon: here.lon,
         speedKmh: 0,
-        headingDeg: 0,
+        headingDeg: here.headingDeg,
         altitudeM: between(random, 60, 240),
         odometerKm: Math.round(odometerKm * 10) / 10,
         satellites: between(random, 7, 14),

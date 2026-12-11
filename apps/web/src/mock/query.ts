@@ -13,6 +13,7 @@ import type {
   Unit,
 } from '@/api';
 import { DAY, events, HOUR, MIN, pick, STREETS, scopeIds, users, ymd } from './fixtures';
+import { legOf, pointOn } from './roads';
 
 export function page<T>(rows: T[], query: URLSearchParams, key: string): Record<string, unknown> {
   const size = Number(query.get('pageSize') ?? '25');
@@ -247,20 +248,29 @@ export function tripsFor(u: Unit, day: string): Trip[] {
 function tripsOf(u: Unit, day: string): Trip[] {
   const base = Date.parse(`${day}${FIRST_TRIP}`);
   const i = Number(u.id.slice(1));
-  return Array.from({ length: 3 + (i % 3) }, (_, n) => ({
-    id: `${u.id}-${day}-t${n}`,
-    begin: new Date(base + n * 3 * HOUR).toISOString(),
-    end: new Date(base + n * 3 * HOUR + (40 + n * 11) * MIN).toISOString(),
-    distanceKm: 12 + n * 9 + i,
-    maxSpeedKmh: 68 + ((n + i) % 25),
-    avgSpeedKmh: 34 + ((n + i) % 12),
-    idleMs: (4 + n) * MIN,
-    startAddress: pick(STREETS, n + i),
-    endAddress: pick(STREETS, n + i + 1),
-    co2Kg: Math.round((12 + n * 9 + i) * 180) / 1000,
-    purpose: n === 1 ? 'private' : n === 0 ? 'business' : null,
-    note: null,
-  }));
+  return Array.from({ length: 3 + (i % 3) }, (_, n) => {
+    const startAddress = pick(STREETS, n + i);
+    const endAddress = pick(STREETS, n + i + 1);
+    // The length of the road between the two addresses, so the card and the line agree.
+    const distanceKm = Math.round(legOf(startAddress, endAddress).length / 100) / 10;
+    const avgSpeedKmh = 30 + ((n + i) % 12);
+    const idleMs = (4 + n) * MIN;
+    const begin = base + n * 3 * HOUR;
+    return {
+      id: `${u.id}-${day}-t${n}`,
+      begin: new Date(begin).toISOString(),
+      end: new Date(begin + Math.round((distanceKm / avgSpeedKmh) * HOUR) + idleMs).toISOString(),
+      distanceKm,
+      maxSpeedKmh: avgSpeedKmh + 24 + ((n + i) % 15),
+      avgSpeedKmh,
+      idleMs,
+      startAddress,
+      endAddress,
+      co2Kg: Math.round(distanceKm * 180) / 1000,
+      purpose: n === 1 ? 'private' : n === 0 ? 'business' : null,
+      note: null,
+    };
+  });
 }
 
 export function usageFor(): DataUsage[] {
@@ -288,9 +298,9 @@ export function sdClipsFor(u: Unit, from?: string | null): SdClip[] {
 }
 
 /**
- * The day's trips drawn as positions: a loop around the unit's own corner of Goteborg, one
- * point a minute. Built from the very trips the list shows, so picking one narrows the line
- * instead of drawing a second, unrelated day.
+ * The day's trips drawn as positions: each one along the streets between its two addresses, one
+ * point a minute, faster and slower by turns. Built from the very trips the list shows, so picking
+ * one narrows the line instead of drawing a second, unrelated day.
  */
 export function trackFor(u: Unit, from: string, to: string): TrackPoint[] {
   const begin = Date.parse(from);
@@ -301,16 +311,26 @@ export function trackFor(u: Unit, from: string, to: string): TrackPoint[] {
   const seed = Number(u.id.slice(1));
   const out: TrackPoint[] = [];
   for (const trip of tripsFor(u, day)) {
+    const leg = legOf(trip.startAddress ?? '', trip.endAddress ?? '');
     const start = Date.parse(trip.begin);
-    const stop = Date.parse(trip.end);
-    for (let t = start; t <= stop; t += MIN) {
+    const minutes = Math.floor((Date.parse(trip.end) - start) / MIN);
+    // How hard the unit drives each minute; scaled so the minutes add up to the whole road.
+    const pace = Array.from({ length: minutes }, (_, k) =>
+      Math.max(0.1, 1 + 0.45 * Math.sin(k / 3 + seed)),
+    );
+    const perPace = leg.length / pace.reduce((sum, p) => sum + p, 0);
+    let metres = 0;
+    for (let k = 0; k <= minutes; k += 1) {
+      const step = k === 0 ? 0 : (pace[k - 1] ?? 0) * perPace;
+      metres += step;
+      const t = start + k * MIN;
       if (t < begin || t > end) continue;
-      const k = (t - start) / MIN;
+      const [lat, lon] = pointOn(leg, metres);
       out.push({
         at: new Date(t).toISOString(),
-        lat: u.lat + 0.012 * Math.sin(k / 7 + seed) + k * 0.00035,
-        lon: u.lon + 0.021 * Math.cos(k / 9 + seed) + k * 0.00052,
-        speedKmh: Math.max(0, Math.round(trip.avgSpeedKmh + 14 * Math.sin(k / 3 + seed))),
+        lat,
+        lon,
+        speedKmh: Math.round((step / 1000) * 60),
       });
     }
   }

@@ -18,6 +18,7 @@
       "!docs/assets",
       "!**/__golden__",
       "!apps/web/src/mock/*.json",
+      "!apps/server/src/demo/roads.json",
       "!apps/web/src/paraglide",
       "!apps/web/messages",
       "!apps/web/project.inlang"
