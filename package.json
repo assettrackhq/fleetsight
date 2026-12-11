@@ -19,7 +19,7 @@
     "seed": "pnpm --filter @fleetsight-core/server seed",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
-  "packageManager": "pnpm@10.14.0",
+  "packageManager": "pnpm@10.34.9",
   "pnpm": {
     "overrides": {
       "esbuild": ">=0.25"

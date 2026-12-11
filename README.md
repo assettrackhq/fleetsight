@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/assettrackhq/fleetsight/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/assettrackhq/fleetsight/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Licence AGPL-3.0-or-later" src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-3077DC?labelColor=141414"></a>
-  <img alt="Node 24 or newer" src="https://img.shields.io/badge/node-%E2%89%A5%2024-eeeeee?labelColor=141414">
+  <img alt="Node 26 or newer" src="https://img.shields.io/badge/node-%E2%89%A5%2026-eeeeee?labelColor=141414">
   <img alt="Self-hosted, single tenant" src="https://img.shields.io/badge/self--hosted-single%20tenant-eeeeee?labelColor=141414">
   <a href="plugin/clients/README.md"><img alt="MCP, thirty-seven tools" src="https://img.shields.io/badge/MCP-37%20tools-3cc96a?labelColor=141414"></a>
 </p>

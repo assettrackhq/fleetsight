@@ -1,6 +1,6 @@
 # Building from source
 
-Node 24 or newer and pnpm 10.14 (the root `package.json` pins it, so `corepack enable` is enough). No
+Node 26 or newer and pnpm 10.34 (the root `package.json` pins it, so `corepack enable` is enough). No
 database server is needed to develop: without `FS_DATABASE_URL` the server runs an embedded Postgres
 (PGlite) in `var/pg`.
 
