@@ -25,6 +25,10 @@ export type Vars = {
     requestId: string;
     /// Set ahead of core by an edition whose session stands in for someone else.
     actingFor?: ActingFor;
+    /// Set ahead of core by an edition that has read core's own session cookie itself, null for no
+    /// live session, so the request does not read it twice. Left unset, core reads it. Routes that
+    /// end or re-check the session (sign-out, the event stream) still go by that cookie.
+    session?: { user: User; org: string } | null;
   };
 };
 
