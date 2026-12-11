@@ -1,6 +1,6 @@
 # One image: the API, the retention sweep and the built console.
 # Runs TypeScript through tsx rather than emitting, same as the parent platform.
-FROM node:24-slim AS base
+FROM node:26-slim AS base
 RUN corepack enable
 WORKDIR /app
 # A frozen install compares the lockfile against every workspace member, so every manifest goes in

@@ -2575,7 +2575,7 @@ packages:
     engines: {node: '>= 18.0.0'}
 
   fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz:
-    resolution: {tarball: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz}
+    resolution: {integrity: sha512-UKNHxTnAEx6EcHj49ylZ/IwF+79SZZ5qq9YEiyxZ3aAe8za+BZ0XOtPpM3jITWKcdH+i+6hMK8KK8t+x+FBKXA==, tarball: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz}
     version: 0.4.0
     peerDependencies:
       '@clickhouse/client': ^1.23.1
