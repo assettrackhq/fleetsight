@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question
+    url: https://github.com/assettrackhq/fleetsight/discussions/categories/q-a
+    about: How to install, configure or use FleetSight.
+  - name: Feature idea
+    url: https://github.com/assettrackhq/fleetsight/discussions/categories/ideas
+    about: Agreed ideas become issues; CONTRIBUTING.md says what fits the scope.
+  - name: Vulnerability
+    url: https://github.com/assettrackhq/fleetsight/security/advisories/new
+    about: Report privately. Never open a public issue for a security problem.
