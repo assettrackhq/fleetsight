@@ -146,14 +146,14 @@ export default function Find() {
           label="Find who passed"
           icon="magnifyingglass"
           disabled={!ready}
-          busy={search.loading}
+          busy={search.pending}
           onPress={ask}
         />
         <Refusal>{fleet.error ?? search.error}</Refusal>
       </Inset>
       {question ? (
         <Group title="Who passed">
-          {search.loading ? null : passed.length === 0 ? (
+          {search.pending ? null : passed.length === 0 ? (
             <Empty icon="mappin.slash">Nobody came inside the ring in that window.</Empty>
           ) : (
             passed.map(({ unit, pass }) => <Passed key={unit.id} unit={unit} pass={pass} />)

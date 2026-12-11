@@ -107,7 +107,7 @@ export default function Track() {
         contentInsetAdjustmentBehavior="automatic"
       >
         <Refusal inset>{trips.error ?? track.error}</Refusal>
-        {trips.loading ? (
+        {trips.pending ? (
           <Busy label="Asking the install for the day…" />
         ) : list.length === 0 ? (
           <Empty icon="map">It did not move on this day.</Empty>

@@ -35,7 +35,15 @@ export default function Events() {
   });
   const { data, error, loading } = load;
   const { rows, more } = useAppended(data, data?.events, (card) => card.event.id, review);
-  const { pulling, pull } = usePull(load);
+  // A pull starts over from page one: the poll only re-reads the page it is on, so a card that
+  // arrived at the top would never show for somebody who had scrolled on.
+  const { pulling, pull } = usePull({
+    ...load,
+    reload: () => {
+      setPage(1);
+      load.reload();
+    },
+  });
   const moved = useReview(() => {
     setPage(1);
     load.reload();
@@ -89,8 +97,10 @@ export default function Events() {
           }
           // Half a screen ahead, so the next page is already there when the thumb arrives.
           onEndReachedThreshold={0.5}
+          // Only once the page asked for has landed: the list can report its end again before
+          // that, and a second step would skip a page.
           onEndReached={() => {
-            if (more) setPage((n) => n + 1);
+            if (more && data?.page === page) setPage((n) => n + 1);
           }}
           renderItem={({ item }) => (
             <View style={{ backgroundColor: c.card }}>

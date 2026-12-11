@@ -1,10 +1,17 @@
 // The one thing above every screen: the palette, the session, and the native stack.
-import { DarkTheme, DefaultTheme, ThemeProvider as NavTheme, Stack } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  type ErrorBoundaryProps,
+  ThemeProvider as NavTheme,
+  Stack,
+} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import { SessionProvider } from '@/api/session';
 import { ThemeProvider, useTheme } from '@/theme';
+import { Button, Empty } from '@/ui';
 
 function Shell() {
   const { mode, c } = useTheme();
@@ -49,5 +56,26 @@ export default function Root() {
     <ThemeProvider>
       <Shell />
     </ThemeProvider>
+  );
+}
+
+// Replaces the whole tree below the root, providers included, so it brings its own theme.
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <ThemeProvider>
+      <Fallback retry={retry} />
+    </ThemeProvider>
+  );
+}
+
+function Fallback({ retry }: { retry: () => Promise<void> }) {
+  const { c } = useTheme();
+  return (
+    <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background }}>
+      <Empty icon="exclamationmark.triangle">Something went wrong on this screen.</Empty>
+      <View style={{ alignItems: 'center' }}>
+        <Button label="Try again" kind="tinted" onPress={() => void retry()} />
+      </View>
+    </View>
   );
 }

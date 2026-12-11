@@ -49,7 +49,13 @@ function Saved({ header }: { header: React.ReactElement }) {
     },
   });
   const { rows, more } = useAppended(load.data, load.data?.media, (item) => item.id, q);
-  const { pulling, pull } = usePull(load);
+  const { pulling, pull } = usePull({
+    ...load,
+    reload: () => {
+      setPage(1);
+      load.reload();
+    },
+  });
   return (
     <FlatList
       data={rows}
@@ -81,7 +87,7 @@ function Saved({ header }: { header: React.ReactElement }) {
         )
       }
       onEndReachedThreshold={0.5}
-      onEndReached={() => more && setPage((n) => n + 1)}
+      onEndReached={() => more && load.data?.page === page && setPage((n) => n + 1)}
       renderItem={({ item }) => {
         const source = MEDIA_SOURCE[item.source];
         return (
@@ -121,13 +127,7 @@ function Pulled() {
               run: () =>
                 router.push({
                   pathname: '/media/[id]',
-                  params: {
-                    id: first,
-                    title: request.vehicleName,
-                    name: '',
-                    at: request.from,
-                    ready: 'true',
-                  },
+                  params: { id: first },
                 }),
             },
           ]
