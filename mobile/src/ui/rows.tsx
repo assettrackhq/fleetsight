@@ -50,6 +50,8 @@ export function Group({
 export interface ListRowProps {
   title: string;
   subtitle?: string;
+  /** A subtitle that is a warning rather than a description. */
+  subtitleTone?: Tone;
   /** The answer on the trailing edge: a figure, a state, the choice a sheet would change. */
   value?: string;
   /** Anything the trailing edge needs that is not a word: a pill, a dot, a spinner. */
@@ -66,6 +68,8 @@ export interface ListRowProps {
   /** The row the rest of the screen is currently about, which iOS leaves filled. */
   selected?: boolean;
   lines?: number;
+  /** Work under way, 0 to 1: a thin bar under the subtitle, as Files shows a download. */
+  progress?: number;
 }
 
 /**
@@ -76,6 +80,7 @@ export interface ListRowProps {
 export function ListRow({
   title,
   subtitle,
+  subtitleTone,
   value,
   trailing,
   leading,
@@ -86,6 +91,7 @@ export function ListRow({
   chevron,
   selected,
   lines = 1,
+  progress,
 }: ListRowProps) {
   const { c } = useTheme();
   const shows = chevron ?? Boolean(onPress);
@@ -106,10 +112,26 @@ export function ListRow({
           {title}
         </Txt>
         {subtitle ? (
-          <Txt face="footnote" tone="muted" numberOfLines={2}>
+          <Txt face="footnote" tone={subtitleTone ?? 'muted'} numberOfLines={2}>
             {subtitle}
           </Txt>
         ) : null}
+        {progress === undefined ? null : (
+          <View
+            accessibilityRole="progressbar"
+            accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}
+            style={{ height: 4, borderRadius: 2, backgroundColor: c.subtle, marginTop: SPACE.xs }}
+          >
+            <View
+              style={{
+                width: `${Math.min(1, Math.max(0, progress)) * 100}%`,
+                height: 4,
+                borderRadius: 2,
+                backgroundColor: c.accent,
+              }}
+            />
+          </View>
+        )}
       </View>
       {value ? (
         <Txt face="subhead" tone="muted" tabular numberOfLines={1}>

@@ -39,6 +39,8 @@ export interface FrameProps {
   /** Where the finger landed, on screen for a hit test and on the earth for a place. */
   onPress?: (press: { point: [number, number]; lngLat: LngLat }) => void;
   mapRef?: React.Ref<MapRef>;
+  /** For a caller that moves the camera itself, as the fleet does to open a cluster. */
+  cameraRef?: React.RefObject<CameraRef | null>;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -49,10 +51,12 @@ export function Frame({
   fitLabel = 'Fit the map',
   onPress,
   mapRef,
+  cameraRef,
   style,
 }: FrameProps) {
   const { mode } = useTheme();
-  const camera = useRef<CameraRef>(null);
+  const own = useRef<CameraRef>(null);
+  const camera = cameraRef ?? own;
   const fitted = useRef(false);
   // A camera command sent before the map has finished loading is dropped, not queued, so the
   // first fit waits for the map to say it is up.

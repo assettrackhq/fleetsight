@@ -3,9 +3,10 @@
 import { memo } from 'react';
 import { View } from 'react-native';
 import type { Unit } from '@/api/schema';
+import { attentionOf } from '@/domain/attention';
 import { UNIT_ORDER, UNIT_STATUS } from '@/domain/meta';
-import { km, kmh, since } from '@/lib/format';
-import { SPACE } from '@/theme';
+import { duration, km, kmh, since } from '@/lib/format';
+import { SPACE, type Tone } from '@/theme';
 import { Txt } from './base';
 import { Icon } from './icon';
 import { ListRow } from './rows';
@@ -34,6 +35,14 @@ export const unitNow = (unit: Unit, brief = false): string =>
     .filter(Boolean)
     .join(' · ');
 
+/** The figure a row ends on: the speed while moving, how long otherwise. */
+const unitFigure = (unit: Unit): { text: string; tone: Tone } => {
+  if (unit.status === 'moving') return { text: kmh(unit.speedKmh), tone: 'success' };
+  if (unit.status === 'idle') return { text: duration(unit.stateMs), tone: 'warning' };
+  if (unit.status === 'offline') return { text: since(unit.lastSeenAt), tone: 'quiet' };
+  return { text: UNIT_STATUS.stopped.label, tone: 'info' };
+};
+
 export const UnitRow = memo(function UnitRow({
   unit,
   chosen = false,
@@ -44,27 +53,35 @@ export const UnitRow = memo(function UnitRow({
   onPress?: () => void;
 }) {
   const meta = UNIT_STATUS[unit.status];
+  const figure = unitFigure(unit);
+  const reason = attentionOf(unit);
   return (
     <ListRow
       title={unitTitle(unit)}
-      subtitle={unitNow(unit)}
+      subtitle={reason ?? unit.address ?? unitNow(unit)}
+      subtitleTone={reason ? 'warning' : undefined}
       selected={chosen}
       onPress={onPress}
       icon={meta.icon}
       iconTone={meta.tone}
       trailing={
-        unit.openEvents > 0 ? (
-          <View
-            accessible
-            accessibilityLabel={`${unit.openEvents} open events`}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}
-          >
-            <Icon name="bell.fill" size={12} tone="faint" />
-            <Txt face="subhead" tone="muted" tabular>
-              {unit.openEvents}
-            </Txt>
-          </View>
-        ) : null
+        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+          <Txt face="subhead" weight="600" tone={figure.tone} tabular numberOfLines={1}>
+            {figure.text}
+          </Txt>
+          {unit.openEvents > 0 ? (
+            <View
+              accessible
+              accessibilityLabel={`${unit.openEvents} open events`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.xs }}
+            >
+              <Icon name="bell.fill" size={11} tone="faint" />
+              <Txt face="caption" tone="muted" tabular>
+                {unit.openEvents}
+              </Txt>
+            </View>
+          ) : null}
+        </View>
       }
     />
   );

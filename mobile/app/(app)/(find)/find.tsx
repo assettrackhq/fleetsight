@@ -29,7 +29,10 @@ import {
   unitTitle,
 } from '@/ui';
 
-const RADII = ['100', '250', '500', '1000'].map((m) => ({ value: m, label: `${m} m` }));
+const RADII = ['100', '250', '500', '1000'].map((m) => ({
+  value: m,
+  label: m === '1000' ? '1 km' : `${m} m`,
+}));
 const SPREADS = ['30', '60', '120'].map((min) => ({
   value: min,
   label: Number(min) < 60 ? `±${min} min` : `±${Number(min) / 60} h`,

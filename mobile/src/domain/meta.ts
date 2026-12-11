@@ -17,7 +17,7 @@ export interface Meta {
 export const UNIT_STATUS: Record<Unit['status'], Meta> = {
   moving: { label: 'Moving', tone: 'success', icon: 'location.north.fill' },
   // Engine on and standing still is a stop; ignition off is parked.
-  idle: { label: 'Stopped', tone: 'warning', icon: 'pause.circle.fill' },
+  idle: { label: 'Idle', tone: 'warning', icon: 'pause.circle.fill' },
   stopped: { label: 'Parked', tone: 'quiet', icon: 'parkingsign.circle.fill' },
   offline: { label: 'Offline', tone: 'quiet', icon: 'wifi.slash' },
 };
@@ -62,13 +62,16 @@ export const MEDIA_SOURCE: Record<MediaItem['source'], Meta> = {
   sd: { label: 'Pulled from SD', tone: 'info', icon: 'sdcard.fill' },
 };
 
-/** The gateway's scale: five and above is what a reviewer is woken for. */
 /** What a library item is called: its name when someone gave it one, else its camera. */
 export const mediaTitle = (item: MediaItem): string =>
   item.title ??
   [item.vehicleName ?? 'Unclaimed camera', item.channel === null ? null : `ch ${item.channel}`]
     .filter(Boolean)
     .join(' · ');
+
+/** The gateway's scale in words: five and above is what a reviewer is woken for. */
+export const severityLabel = (severity: number): string =>
+  severity >= 5 ? 'Severe' : severity === 4 ? 'High' : severity === 3 ? 'Medium' : 'Low';
 
 const severityTone = (severity: number): Tone =>
   severity >= 5 ? 'danger' : severity === 4 ? 'warning' : severity === 3 ? 'info' : 'quiet';

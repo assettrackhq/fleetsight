@@ -7,7 +7,7 @@ import { useLoad, useSend } from '@/api/hooks';
 import type { EventDetails, MediaRow } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { around } from '@/domain/find';
-import { CARD_STATUS, eventLabel } from '@/domain/meta';
+import { CARD_STATUS, eventLabel, severityLabel } from '@/domain/meta';
 import { useReview } from '@/flows/review';
 import { useSpeedAround } from '@/flows/speed';
 import { feel } from '@/lib/feel';
@@ -141,7 +141,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
         {event.speedKmh === null ? null : (
           <ListRow title="Speed" value={kmh(event.speedKmh)} chevron={false} />
         )}
-        <ListRow title="Severity" value={String(event.severity)} chevron={false} />
+        <ListRow title="Severity" value={severityLabel(event.severity)} chevron={false} />
         {event.address ? <ListRow title={event.address} lines={2} chevron={false} /> : null}
         {event.outcome ? <ListRow title="Outcome" value={event.outcome} chevron={false} /> : null}
       </Group>

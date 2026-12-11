@@ -1,19 +1,30 @@
-// The fleet as dots on a layer, not as a view per unit: a layer redraws without React.
-import { GeoJSONSource, Layer, type LngLat, type MapRef } from '@maplibre/maplibre-react-native';
+// The fleet as dots on a layer, not as a view per unit: a layer redraws without React. Past a few
+// dozen units the dots are gathered into clusters, each ringed in the colour of what most of it is
+// doing, and a tap on one opens it.
+import {
+  type CameraRef,
+  GeoJSONSource,
+  type GeoJSONSourceRef,
+  Layer,
+  type LngLat,
+  type MapRef,
+} from '@maplibre/maplibre-react-native';
 import { useMemo, useRef } from 'react';
 import type { Unit } from '@/api/schema';
-import { UNIT_STATUS } from '@/domain/meta';
+import { placed as hasFix, UNIT_STATUS } from '@/domain/meta';
 import { FIXED, toneColor, useTheme } from '@/theme';
 import { Frame } from './frame';
 
 const DOTS = 'fleet-dots';
+const CLUSTERS = 'fleet-clusters';
 /** An annotation on Apple's map sits on a shadow. A layer has none, so it sits on a soft ring. */
 const HALO = 'fleet-halo';
 /** A fingertip is wider than a dot, so a tap is answered from a box around the point. */
 const REACH = 14;
-
-const placedUnits = (units: Unit[]): Unit[] =>
-  units.filter((u) => Number.isFinite(u.lat) && Number.isFinite(u.lon));
+/** Screen pixels within which dots are gathered; a thumb's width at the fleet's own zoom. */
+const GATHER = 48;
+/** The zoom past which every unit is its own dot again, however close they stand. */
+const SPREAD_ZOOM = 14;
 
 export interface FleetMapProps {
   units: Unit[];
@@ -30,7 +41,10 @@ export function FleetMap({
 }: FleetMapProps) {
   const { c } = useTheme();
   const map = useRef<MapRef>(null);
-  const placed = useMemo(() => placedUnits(units), [units]);
+  const camera = useRef<CameraRef>(null);
+  const source = useRef<GeoJSONSourceRef>(null);
+  const placed = useMemo(() => units.filter(hasFix), [units]);
+  const many = placed.length > 1;
 
   const data = useMemo<GeoJSON.FeatureCollection>(
     () => ({
@@ -42,6 +56,7 @@ export function FleetMap({
         properties: {
           id: unit.id,
           colour: toneColor(c, UNIT_STATUS[unit.status].tone),
+          moving: unit.status === 'moving' ? 1 : 0,
           size: unit.id === selectedId ? 10 : 7,
         },
         geometry: { type: 'Point', coordinates: [unit.lon, unit.lat] },
@@ -52,27 +67,73 @@ export function FleetMap({
 
   const seats = useMemo<LngLat[]>(() => placed.map((u) => [u.lon, u.lat]), [placed]);
 
-  const pick = async ({ point }: { point: [number, number] }) => {
-    if (!onSelect) return;
+  const pick = async ({ point, lngLat }: { point: [number, number]; lngLat: LngLat }) => {
     const [x, y] = point;
     const found = await map.current?.queryRenderedFeatures(
       [
         [x - REACH, y - REACH],
         [x + REACH, y + REACH],
       ],
-      { layers: [DOTS] },
+      { layers: [CLUSTERS, DOTS] },
     );
-    const id = found?.[0]?.properties?.id;
-    if (typeof id === 'string') onSelect(id);
+    const hit = found?.[0]?.properties;
+    if (typeof hit?.cluster_id === 'number') {
+      const zoom = await source.current?.getClusterExpansionZoom(hit.cluster_id);
+      camera.current?.easeTo({ center: lngLat, zoom: zoom ?? SPREAD_ZOOM, duration: 350 });
+      return;
+    }
+    if (typeof hit?.id === 'string') onSelect?.(hit.id);
   };
 
+  // Most of a cluster moving rings it green; otherwise the blue of a fleet parked.
+  const ring = [
+    'case',
+    ['>=', ['*', 2, ['number', ['get', 'moving'], 0]], ['number', ['get', 'point_count'], 0]],
+    toneColor(c, 'success'),
+    toneColor(c, 'info'),
+  ] as const;
+
   return (
-    <Frame mapRef={map} seats={seats} fitLabel={fitLabel} onPress={pick}>
-      <GeoJSONSource id="fleet" data={data}>
+    <Frame mapRef={map} cameraRef={camera} seats={seats} fitLabel={fitLabel} onPress={pick}>
+      <GeoJSONSource
+        ref={source}
+        id="fleet"
+        data={data}
+        cluster={many}
+        clusterRadius={GATHER}
+        clusterMaxZoom={SPREAD_ZOOM}
+        clusterProperties={{ moving: ['+', ['get', 'moving']] }}
+      >
+        <Layer
+          id={CLUSTERS}
+          type="circle"
+          source="fleet"
+          filter={['has', 'point_count']}
+          paint={{
+            'circle-radius': ['step', ['get', 'point_count'], 16, 10, 20, 50, 25],
+            'circle-color': c.card,
+            'circle-stroke-width': 4,
+            'circle-stroke-color': ring as unknown as string,
+          }}
+        />
+        <Layer
+          id="fleet-counts"
+          type="symbol"
+          source="fleet"
+          filter={['has', 'point_count']}
+          layout={{
+            'text-field': ['get', 'point_count_abbreviated'],
+            'text-size': 13,
+            'text-font': ['Open Sans Bold'],
+            'text-allow-overlap': true,
+          }}
+          paint={{ 'text-color': c.foreground }}
+        />
         <Layer
           id={HALO}
           type="circle"
           source="fleet"
+          filter={['!', ['has', 'point_count']]}
           paint={{
             'circle-radius': ['+', ['get', 'size'], 7],
             'circle-color': ['get', 'colour'],
@@ -84,6 +145,7 @@ export function FleetMap({
           id={DOTS}
           type="circle"
           source="fleet"
+          filter={['!', ['has', 'point_count']]}
           paint={{
             'circle-radius': ['get', 'size'],
             'circle-color': ['get', 'colour'],

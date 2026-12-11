@@ -1,11 +1,20 @@
-// The fleet three ways: cameras in a grid, units in a list, units on a map. Every unit opens on a
-// tap and offers live, its route, a search near it and its settings on a long press.
+// The fleet two ways: the map over a list that puts what needs a look first, and cameras in a grid.
+// Every unit opens on a tap and offers live, its trips, a search near it and settings on a long press.
 import { type Href, Stack } from 'expo-router';
 import { type ReactElement, useMemo, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, View } from 'react-native';
+import {
+  FlatList,
+  Pressable,
+  RefreshControl,
+  SectionList,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { usePoll } from '@/api/hooks';
 import type { Unit } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
+import { fleetSections } from '@/domain/attention';
+import { UNIT_STATUS } from '@/domain/meta';
 import { go } from '@/flows/go';
 import { usePull } from '@/lib/pull';
 import { FleetMap } from '@/map';
@@ -13,6 +22,7 @@ import { UnitTile } from '@/media';
 import { GUTTER, LIFT, RADIUS, SPACE, useTheme } from '@/theme';
 import {
   Busy,
+  Chips,
   Empty,
   Glass,
   Icon,
@@ -23,17 +33,23 @@ import {
   RowDivider,
   Segments,
   Tap,
+  Txt,
   UnitRow,
   unitMatches,
 } from '@/ui';
 
-type Mode = 'grid' | 'list' | 'map';
+type UnitStatus = Unit['status'];
+type Mode = 'map' | 'grid';
 
 const MODES = [
-  { value: 'grid' as const, label: 'Cameras' },
-  { value: 'list' as const, label: 'List' },
   { value: 'map' as const, label: 'Map' },
+  { value: 'grid' as const, label: 'Cameras' },
 ];
+
+const FILTERS: UnitStatus[] = ['moving', 'idle', 'stopped', 'offline'];
+
+/** The share of the screen the map keeps above the list; the rest scrolls. */
+const MAP_SHARE = 0.36;
 
 const unitHref = (id: string): Href => ({ pathname: '/unit/[id]', params: { id } });
 
@@ -44,7 +60,7 @@ const unitMenu = (id: string): MenuItem[] => [
     onPress: go({ pathname: '/unit/[id]/live', params: { id } }),
   },
   {
-    title: 'Route',
+    title: 'Trips',
     icon: 'point.topleft.down.to.point.bottomright.curvepath',
     onPress: go({ pathname: '/unit/[id]/track', params: { id } }),
   },
@@ -71,17 +87,28 @@ function Held({ unit, children }: { unit: Unit; children: ReactElement }) {
 
 export default function Fleet() {
   const { c } = useTheme();
+  const tall = useWindowDimensions().height;
   const fleet = usePoll('/v1/vehicles');
   const { pulling, pull } = usePull(fleet);
-  const [mode, setMode] = useState<Mode>('grid');
+  const [mode, setMode] = useState<Mode>('map');
   const [needle, setNeedle] = useState('');
+  const [status, setStatus] = useState<UnitStatus | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
 
-  const units = useMemo(() => {
+  const found = useMemo(() => {
     const all = orderedUnits(fleet.data?.vehicles ?? []);
     const looking = needle.trim().toLowerCase();
     return looking ? all.filter((unit) => unitMatches(unit, looking)) : all;
   }, [fleet.data, needle]);
+  const units = useMemo(
+    () => (status ? found.filter((unit) => unit.status === status) : found),
+    [found, status],
+  );
+  const sections = useMemo(() => fleetSections(units, (s) => UNIT_STATUS[s].label), [units]);
+  const filters = FILTERS.map((value) => ({
+    value,
+    label: `${UNIT_STATUS[value].label} ${found.filter((unit) => unit.status === value).length}`,
+  }));
   // Live costs each camera's SIM, so only the first few tiles play; the rest show their state.
   const live = useMemo(
     () =>
@@ -95,9 +122,14 @@ export default function Fleet() {
   );
   const picked = units.find((unit) => unit.id === chosen) ?? null;
 
-  const header = (
+  const modes = (
     <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.sm }}>
       <Segments choices={MODES} chosen={mode} onChoose={setMode} label="How the fleet is shown" />
+    </View>
+  );
+  const chips = (
+    <View style={{ paddingVertical: SPACE.sm }}>
+      <Chips choices={filters} chosen={status} onChoose={setStatus} label="Show units that are" />
     </View>
   );
   const empty = (
@@ -111,7 +143,6 @@ export default function Fleet() {
     refreshControl: <RefreshControl refreshing={pulling} onRefresh={pull} />,
     contentInsetAdjustmentBehavior: 'automatic' as const,
     keyboardDismissMode: 'on-drag' as const,
-    ListHeaderComponent: header,
     ListEmptyComponent: empty,
   };
 
@@ -120,9 +151,7 @@ export default function Fleet() {
       <Stack.Screen
         options={{
           title: 'Fleet',
-          // A large title collapses into the bar as a list scrolls; the map does not scroll, so
-          // there it would only be a band of empty header over the map.
-          headerLargeTitle: mode !== 'map',
+          headerLargeTitle: true,
           headerRight: () => (
             <Tap onPress={go('/account')} label="Account">
               <Icon name="person.crop.circle" size={22} tone="accent" />
@@ -145,31 +174,69 @@ export default function Fleet() {
       {fleet.loading ? (
         <Busy label="Asking the install for the fleet…" />
       ) : mode === 'map' ? (
-        <View style={{ flex: 1 }}>
-          {header}
-          <FleetMap units={units} selectedId={chosen} onSelect={setChosen} />
-          {picked ? (
-            <View
+        <SectionList
+          sections={sections}
+          keyExtractor={(unit) => unit.id}
+          refreshControl={<RefreshControl refreshing={pulling} onRefresh={pull} />}
+          keyboardDismissMode="on-drag"
+          stickySectionHeadersEnabled={false}
+          contentInsetAdjustmentBehavior="automatic"
+          ListHeaderComponent={
+            <View>
+              {modes}
+              <View style={{ height: tall * MAP_SHARE }}>
+                <FleetMap units={units} selectedId={chosen} onSelect={setChosen} />
+                {picked ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      left: GUTTER,
+                      right: GUTTER,
+                      top: SPACE.md,
+                      ...LIFT,
+                    }}
+                  >
+                    <Glass radius={RADIUS.lg}>
+                      <Held unit={picked}>
+                        <UnitRow unit={picked} />
+                      </Held>
+                    </Glass>
+                  </View>
+                ) : null}
+              </View>
+              {chips}
+            </View>
+          }
+          ListEmptyComponent={empty}
+          ItemSeparatorComponent={RowDivider}
+          contentContainerStyle={{ paddingBottom: SPACE.xxl }}
+          renderSectionHeader={({ section }) => (
+            <Txt
+              face="section"
+              tone={section.warn ? 'warning' : 'muted'}
+              heading
               style={{
-                position: 'absolute',
-                left: GUTTER,
-                right: GUTTER,
-                bottom: SPACE.xxl * 3,
-                ...LIFT,
+                paddingHorizontal: GUTTER * 2,
+                paddingTop: SPACE.lg,
+                paddingBottom: SPACE.sm,
               }}
             >
-              <Glass radius={RADIUS.lg}>
-                <Held unit={picked}>
-                  <UnitRow unit={picked} />
-                </Held>
-              </Glass>
+              {`${section.title} · ${section.data.length}`}
+            </Txt>
+          )}
+          renderItem={({ item }) => (
+            <View style={{ backgroundColor: c.card }}>
+              <Held unit={item}>
+                <UnitRow unit={item} chosen={item.id === chosen} />
+              </Held>
             </View>
-          ) : null}
-        </View>
-      ) : mode === 'grid' ? (
+          )}
+        />
+      ) : (
         <FlatList
           key="grid"
           {...list}
+          ListHeaderComponent={modes}
           numColumns={2}
           columnWrapperStyle={{ gap: SPACE.md, paddingHorizontal: GUTTER }}
           contentContainerStyle={{ gap: SPACE.lg, paddingBottom: SPACE.xxl }}
@@ -177,20 +244,6 @@ export default function Fleet() {
             <View style={{ flex: 1 / 2 }}>
               <Held unit={item}>
                 <UnitTile unit={item} live={live.has(item.id)} />
-              </Held>
-            </View>
-          )}
-        />
-      ) : (
-        <FlatList
-          key="list"
-          {...list}
-          ItemSeparatorComponent={RowDivider}
-          contentContainerStyle={{ paddingBottom: SPACE.xxl }}
-          renderItem={({ item }) => (
-            <View style={{ backgroundColor: c.card }}>
-              <Held unit={item}>
-                <UnitRow unit={item} />
               </Held>
             </View>
           )}
