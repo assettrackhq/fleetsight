@@ -1,8 +1,9 @@
 // One unit: its camera on top when it is online, the three things asked of a unit most (live, the
-// day's route, a moment near it), then the numbers a reviewer reads before deciding.
+// day's trips, a moment near it), what is wrong with it if anything is, then the numbers a reviewer reads before deciding.
 import { type Href, Stack, useLocalSearchParams } from 'expo-router';
 import { View } from 'react-native';
 import { usePoll } from '@/api/hooks';
+import { attentionOf } from '@/domain/attention';
 import { usableChannels } from '@/domain/channels';
 import { cameraTone, SD_STATUS, UNIT_STATUS } from '@/domain/meta';
 import { go } from '@/flows/go';
@@ -38,6 +39,7 @@ export default function UnitScreen() {
   const sd = SD_STATUS[unit.cameraSd];
   const [first] = usableChannels(unit);
   const live = unit.cameraOnline && first !== undefined;
+  const wrong = attentionOf(unit);
   const actions: { label: string; icon: SFSymbol; href: Href; off?: boolean }[] = [
     {
       label: 'Live',
@@ -46,7 +48,7 @@ export default function UnitScreen() {
       off: !live,
     },
     {
-      label: 'Route',
+      label: 'Trips',
       icon: 'point.topleft.down.to.point.bottomright.curvepath',
       href: { pathname: '/unit/[id]/track', params: { id } },
     },
@@ -110,6 +112,22 @@ export default function UnitScreen() {
             ))}
           </Row>
         </Inset>
+        {wrong ? (
+          <Group>
+            <ListRow
+              title={wrong}
+              subtitle={
+                unit.status === 'offline'
+                  ? `Last fix ${unit.address ? `at ${unit.address}` : 'without an address'}. Most often the SIM or the camera's power.`
+                  : undefined
+              }
+              icon="exclamationmark.triangle.fill"
+              iconTone="warning"
+              lines={2}
+              chevron={false}
+            />
+          </Group>
+        ) : null}
         <Group title="Driving">
           <ListRow title="For" value={duration(unit.stateMs)} chevron={false} />
           <ListRow title="Speed" value={kmh(unit.speedKmh)} chevron={false} />
@@ -130,7 +148,18 @@ export default function UnitScreen() {
             trailing={<Pill label={sd.label} tone={sd.tone} icon={sd.icon} />}
             chevron={false}
           />
-          <ListRow title="Channels" value={`${unit.cameraChannels}`} chevron={false} />
+          {unit.channels.map((channel, at) => {
+            const lost = unit.cameraLostChannels.includes(at + 1);
+            return (
+              <ListRow
+                key={channel.name}
+                title={channel.name}
+                value={!channel.on ? 'Off' : lost ? 'Not recording' : 'Recording'}
+                tone={lost ? 'warning' : undefined}
+                chevron={false}
+              />
+            );
+          })}
           <ListRow
             title="Lens"
             value={unit.cameraObstructed ? 'Obstructed' : 'Clear'}

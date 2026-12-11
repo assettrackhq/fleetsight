@@ -167,6 +167,7 @@ function Pulled() {
             value={
               request.status === 'running' ? `${Math.round(request.progress * 100)}%` : state.label
             }
+            progress={request.status === 'running' ? request.progress : undefined}
             onPress={() => choose(request)}
           />
         );

@@ -27,7 +27,7 @@ export const EventRow = memo(function EventRow({
       subtitle={[
         card.vehicleName ?? 'Unclaimed camera',
         time(event.occurredAt),
-        card.clipId ? 'clip' : null,
+        card.clipId ? 'clip' : 'clip on its way',
       ]
         .filter(Boolean)
         .join(' · ')}

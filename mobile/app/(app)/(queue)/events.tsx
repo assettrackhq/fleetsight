@@ -1,21 +1,32 @@
 // The review queue: newest card first, grouped by day, filtered by where it stands. A page arrives
 // and is appended, page one replaces everything, and reaching the end of the list asks for more.
-// A long press on a card moves it without opening it.
+// A long press on a card moves it without opening it. A chip narrows every state, to the cards the
+// signed-in person owns or to the severe ones, and the counts over the states follow it.
 import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, View } from 'react-native';
 import { usePoll } from '@/api/hooks';
 import type { CardStatus, EventCard } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
-import { CARD_ORDER, CARD_STATUS } from '@/domain/meta';
+import { CARD_ORDER } from '@/domain/meta';
 import { useReview } from '@/flows/review';
 import { dayLabel, dayOf } from '@/lib/format';
 import { useAppended } from '@/lib/pages';
 import { usePull } from '@/lib/pull';
 import { GUTTER, SPACE, useTheme } from '@/theme';
-import { Busy, Empty, EventRow, MenuLink, Refusal, RowDivider, Segments, Txt } from '@/ui';
+import { Busy, Chips, Empty, EventRow, MenuLink, Refusal, RowDivider, Segments, Txt } from '@/ui';
 
-const CHOICES = CARD_ORDER.map((status) => ({ value: status, label: CARD_STATUS[status].label }));
+// The segment's room fits four words, not "Action needed 12"; Done counts every card ever closed,
+// a number nobody acts on.
+const SHORT: Record<CardStatus, string> = {
+  new: 'New',
+  in_review: 'Review',
+  action_needed: 'Action',
+  done: 'Done',
+};
+type Narrow = 'mine' | 'high';
+const HIGH = 4;
 
 const byDay = (cards: EventCard[]) => {
   const days = new Map<string, EventCard[]>();
@@ -30,11 +41,21 @@ export default function Events() {
   const { c } = useTheme();
   const [review, setReview] = useState<CardStatus>('new');
   const [page, setPage] = useState(1);
+  const [narrowed, setNarrowed] = useState<Narrow | null>(null);
+  const { me } = useSession();
+  const assignee = narrowed === 'mine' && me ? me.id : undefined;
+  const severity = narrowed === 'high' ? String(HIGH) : undefined;
   const load = usePoll('/v1/events', {
-    query: { review, page: String(page), pageSize: String(LIMITS.pageSize) },
+    query: { review, assignee, severity, page: String(page), pageSize: String(LIMITS.pageSize) },
   });
+  const counts = usePoll('/v1/events/counts', { query: { assignee, severity } });
   const { data, error, loading } = load;
-  const { rows, more } = useAppended(data, data?.events, (card) => card.event.id, review);
+  const { rows, more } = useAppended(
+    data,
+    data?.events,
+    (card) => card.event.id,
+    `${review}:${narrowed ?? ''}`,
+  );
   // A pull starts over from page one: the poll only re-reads the page it is on, so a card that
   // arrived at the top would never show for somebody who had scrolled on.
   const { pulling, pull } = usePull({
@@ -42,16 +63,30 @@ export default function Events() {
     reload: () => {
       setPage(1);
       load.reload();
+      counts.reload();
     },
   });
   const moved = useReview(() => {
     setPage(1);
     load.reload();
+    counts.reload();
   });
+  const choices = CARD_ORDER.map((status) => {
+    const n = status === 'done' ? 0 : counts.data?.[status];
+    return { value: status, label: n ? `${SHORT[status]} ${n}` : SHORT[status] };
+  });
+  const narrows: { value: Narrow; label: string }[] = [
+    ...(me ? [{ value: 'mine' as const, label: 'Mine' }] : []),
+    { value: 'high', label: 'High and severe' },
+  ];
   const sections = useMemo(() => byDay(rows), [rows]);
 
   const pick = (status: CardStatus) => {
     setReview(status);
+    setPage(1);
+  };
+  const narrow = (value: Narrow | null) => {
+    setNarrowed(value);
     setPage(1);
   };
 
@@ -74,8 +109,15 @@ export default function Events() {
           contentInsetAdjustmentBehavior="automatic"
           stickySectionHeadersEnabled={false}
           ListHeaderComponent={
-            <View style={{ paddingHorizontal: GUTTER, paddingVertical: SPACE.md }}>
-              <Segments choices={CHOICES} chosen={review} onChoose={pick} label="Review state" />
+            <View style={{ paddingVertical: SPACE.md, gap: SPACE.sm }}>
+              <Segments
+                choices={choices}
+                chosen={review}
+                onChoose={pick}
+                label="Review state"
+                style={{ marginHorizontal: GUTTER }}
+              />
+              <Chips choices={narrows} chosen={narrowed} onChoose={narrow} label="Narrow" />
             </View>
           }
           renderSectionHeader={({ section }) => (
@@ -90,7 +132,11 @@ export default function Events() {
             </Txt>
           )}
           ListEmptyComponent={
-            <Empty icon="checkmark.circle">Nothing waiting under this filter.</Empty>
+            <Empty icon="checkmark.circle">
+              {narrowed === 'mine'
+                ? 'Nothing of yours in this state.'
+                : 'Nothing waiting under this filter.'}
+            </Empty>
           }
           ListFooterComponent={
             more ? <Busy label="Older cards…" /> : <View style={{ height: SPACE.xxl }} />
