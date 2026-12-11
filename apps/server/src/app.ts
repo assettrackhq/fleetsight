@@ -48,6 +48,11 @@ const isMcpPath = (path: string) => path === '/v1/mcp' || path.startsWith('/v1/m
 
 const loggedPath = (path: string) => path.replace(/^(\/v1\/shared?\/)[^/]+/, '$1…');
 
+/// Calls a client repeats on its own every second or so: a line each would bury the rest. The
+/// live playlist and its segments, as many a second as there are people watching.
+const isPolled = (method: string, path: string) =>
+  path === '/v1/ingest' || (method === 'GET' && /^\/v1\/live\/[^/]+\/\d+\/[^/]+$/.test(path));
+
 /**
  * The app over the ports it is handed, which become the ones every query in this process uses.
  * `mount` adds an edition's own routes behind the same session, logging and limits, before the
@@ -76,7 +81,8 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
       await (read && 'org' in read ? withOrg(read.org, next) : next());
       return;
     }
-    const person = await readSession(getCookie(c, COOKIE));
+    const preset = c.get('session');
+    const person = preset !== undefined ? preset : await readSession(getCookie(c, COOKIE));
     c.set('user', person?.user ?? null);
     await (person?.org ? withOrg(person.org, next) : next());
   });
@@ -92,7 +98,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
         ? 'error'
         : status >= 400
           ? 'warn'
-          : c.req.path === '/v1/ingest'
+          : isPolled(c.req.method, c.req.path)
             ? 'debug'
             : 'info';
     log[level]({
