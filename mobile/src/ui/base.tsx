@@ -12,11 +12,14 @@ import {
   type Face,
   GUTTER,
   HAIRLINE,
+  type Ink,
+  inkColor,
   RADIUS,
   type Role,
   SPACE,
   type Tone,
   TYPE,
+  tint,
   toneColor,
   useTheme,
 } from '@/theme';
@@ -26,7 +29,7 @@ export interface TxtProps {
   children: ReactNode;
   /** The part this line plays on the screen; the size follows from it. */
   face?: Role;
-  tone?: Tone | 'muted' | 'faint';
+  tone?: Ink;
   /** Heavier than the role asks for, where one line of a pair must lead. */
   weight?: TextStyle['fontWeight'];
   numberOfLines?: number;
@@ -51,14 +54,7 @@ export function Txt({
 }: TxtProps) {
   const { c } = useTheme();
   const cut: Face = TYPE[face];
-  const colour =
-    tone === undefined
-      ? c.foreground
-      : tone === 'muted'
-        ? c.mutedForeground
-        : tone === 'faint'
-          ? c.faint
-          : toneColor(c, tone);
+  const colour = inkColor(c, tone);
   return (
     <Text
       numberOfLines={numberOfLines}
@@ -162,7 +158,7 @@ export function Pill({ label, tone, icon }: { label: string; tone: Tone; icon?: 
         flexDirection: 'row',
         alignItems: 'center',
         gap: SPACE.xs,
-        backgroundColor: `${colour}1f`,
+        backgroundColor: tint(colour),
         borderRadius: RADIUS.sm,
         borderCurve: 'continuous',
         paddingHorizontal: SPACE.sm - 1,
@@ -215,15 +211,20 @@ export function Busy({ label }: { label?: string }) {
   );
 }
 
-/** What the install refused, in the tone of a refusal and never as a crash. */
-export function Refusal({ children }: { children: ReactNode }) {
+/**
+ * What the install refused, in the tone of a refusal and never as a crash, and nothing while
+ * nothing was. `inset` keeps it at the screen margin, among a page's sections rather than in one.
+ */
+export function Refusal({ children, inset }: { children: ReactNode; inset?: boolean }) {
   const { c } = useTheme();
+  if (children === null || children === undefined || children === '') return null;
   return (
     <Row
       top
       gap={SPACE.sm}
       style={{
-        backgroundColor: `${c.danger}14`,
+        backgroundColor: tint(c.danger),
+        marginHorizontal: inset ? GUTTER : 0,
         borderRadius: RADIUS.md,
         borderCurve: 'continuous',
         padding: SPACE.md,

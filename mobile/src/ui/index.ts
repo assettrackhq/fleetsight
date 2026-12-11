@@ -7,6 +7,7 @@ export * from './fields';
 export * from './glass';
 export * from './icon';
 export * from './menu';
+export * from './page';
 export * from './rows';
 export * from './sheet';
 export * from './unit';

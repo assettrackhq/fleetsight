@@ -1,7 +1,7 @@
 // One unit: its camera on top when it is online, the three things asked of a unit most (live, the
 // day's route, a moment near it), then the numbers a reviewer reads before deciding.
 import { type Href, Stack, useLocalSearchParams } from 'expo-router';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { usePoll } from '@/api/hooks';
 import { usableChannels } from '@/domain/channels';
 import { cameraTone, SD_STATUS, UNIT_STATUS } from '@/domain/meta';
@@ -9,16 +9,30 @@ import { go } from '@/flows/go';
 import { bytes, duration, km, kmh, since } from '@/lib/format';
 import { FleetMap } from '@/map';
 import { LiveView } from '@/media';
-import { GUTTER, SPACE } from '@/theme';
+import { SPACE } from '@/theme';
 import type { SFSymbol } from '@/ui';
-import { Busy, Button, Group, Icon, ListRow, Pill, Refusal, Row, Tap, Txt } from '@/ui';
+import {
+  Busy,
+  Button,
+  Group,
+  Icon,
+  Inset,
+  ListRow,
+  Missing,
+  Page,
+  Pill,
+  Refusal,
+  Row,
+  Tap,
+  Txt,
+} from '@/ui';
 
 export default function UnitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: unit, error, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
 
   if (loading) return <Busy label="Asking the install for this unit…" />;
-  if (!unit) return <Refusal>{error ?? 'This unit is not on the install.'}</Refusal>;
+  if (!unit) return <Missing>{error ?? 'This unit is not on the install.'}</Missing>;
 
   const status = UNIT_STATUS[unit.status];
   const sd = SD_STATUS[unit.cameraSd];
@@ -63,19 +77,12 @@ export default function UnitScreen() {
           <FleetMap units={[unit]} selectedId={unit.id} fitLabel="Centre the vehicle" />
         )}
       </View>
-      <ScrollView
-        contentContainerStyle={{ paddingVertical: GUTTER, gap: SPACE.xl }}
-        contentInsetAdjustmentBehavior="automatic"
-      >
-        {error ? (
-          <View style={{ paddingHorizontal: GUTTER }}>
-            <Refusal>{error}</Refusal>
-          </View>
-        ) : null}
-        <View style={{ paddingHorizontal: GUTTER, gap: SPACE.xs }}>
+      <Page>
+        <Refusal inset>{error}</Refusal>
+        <Inset gap={SPACE.xs}>
           <Row between top>
-            <View style={{ flex: 1, gap: 2 }}>
-              <Txt face="title2" numberOfLines={1} heading>
+            <View style={{ flex: 1 }}>
+              <Txt face="title2" numberOfLines={2} heading>
                 {unit.name}
               </Txt>
               <Txt face="subhead" tone="muted">
@@ -87,20 +94,22 @@ export default function UnitScreen() {
           <Txt face="footnote" tone="muted">
             {unit.address ?? 'No address for the last fix.'}
           </Txt>
-        </View>
-        <Row gap={SPACE.sm} style={{ paddingHorizontal: GUTTER }}>
-          {actions.map((action) => (
-            <Button
-              key={action.label}
-              label={action.label}
-              icon={action.icon}
-              kind="tinted"
-              disabled={action.off}
-              onPress={go(action.href)}
-              style={{ flex: 1 }}
-            />
-          ))}
-        </Row>
+        </Inset>
+        <Inset>
+          <Row gap={SPACE.sm}>
+            {actions.map((action) => (
+              <Button
+                key={action.label}
+                label={action.label}
+                icon={action.icon}
+                kind="tinted"
+                disabled={action.off}
+                onPress={go(action.href)}
+                style={{ flex: 1 }}
+              />
+            ))}
+          </Row>
+        </Inset>
         <Group title="Driving">
           <ListRow title="For" value={duration(unit.stateMs)} chevron={false} />
           <ListRow title="Speed" value={kmh(unit.speedKmh)} chevron={false} />
@@ -130,7 +139,7 @@ export default function UnitScreen() {
           <ListRow title="Last clip" value={since(unit.cameraLastClipAt)} chevron={false} />
           <ListRow title="This month" value={bytes(unit.dataMonthBytes)} chevron={false} />
         </Group>
-      </ScrollView>
+      </Page>
     </View>
   );
 }

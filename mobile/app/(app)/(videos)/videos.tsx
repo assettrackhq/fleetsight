@@ -69,7 +69,7 @@ function Saved({ header }: { header: React.ReactElement }) {
               placeholder="Name of a story"
             />
           </View>
-          {load.error ? <Refusal>{load.error}</Refusal> : null}
+          <Refusal>{load.error}</Refusal>
         </View>
       }
       ItemSeparatorComponent={RowDivider}
@@ -153,9 +153,7 @@ function Pulled() {
   const requests = load.data?.requests ?? [];
   return (
     <Group note="A camera that is offline is asked again as soon as it dials in.">
-      {load.error || retry.error || drop.error ? (
-        <Refusal>{load.error ?? retry.error ?? drop.error}</Refusal>
-      ) : null}
+      <Refusal>{load.error ?? retry.error ?? drop.error}</Refusal>
       {requests.length === 0 ? <Empty icon="sdcard">No pulls asked for.</Empty> : null}
       {requests.map((request) => {
         const state = PULL_STATUS[request.status];
@@ -200,7 +198,7 @@ function Shared() {
   );
   return (
     <Group note="Links that were closed or ran out are left off.">
-      {load.error || revoke.error ? <Refusal>{load.error ?? revoke.error}</Refusal> : null}
+      <Refusal>{load.error ?? revoke.error}</Refusal>
       {links.length === 0 ? <Empty icon="link">Nothing is shared right now.</Empty> : null}
       {links.map((link) => (
         <ListRow

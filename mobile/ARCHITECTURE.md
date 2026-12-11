@@ -44,7 +44,7 @@ The rule is one direction, and it is the server's own rule in different words:
 app/  →  any of src/
 src/flows  →  src/api, src/domain, src/lib, src/ui, src/config, expo-router
 src/media  →  src/api, src/theme, src/ui, src/config, src/lib, src/domain
-src/map, src/ui  →  src/theme, src/config, src/lib, src/domain
+src/map, src/ui  →  src/theme, src/config, src/lib, src/domain, src/api/schema (types only)
 src/domain  →  src/api/schema (types only), src/theme (the Tone name)
 src/lib  →  nothing of this app's
 src/api  →  src/config, src/api/schema

@@ -7,6 +7,12 @@ import { GUTTER, RADIUS, SPACE, TOUCH, TYPE, useTheme } from '@/theme';
 import { Row, Txt } from './base';
 import { Icon } from './icon';
 
+// What every input shares with the body text beside it.
+const TYPED = {
+  fontSize: TYPE.body.fontSize,
+  letterSpacing: TYPE.body.letterSpacing,
+} as const;
+
 export interface FieldProps {
   label: string;
   value: string;
@@ -69,9 +75,8 @@ export function Field({
           borderCurve: 'continuous',
           borderWidth: 1,
           borderColor: focused ? c.accent : 'transparent',
+          ...TYPED,
           color: c.foreground,
-          fontSize: TYPE.body.fontSize,
-          letterSpacing: TYPE.body.letterSpacing,
           minHeight: multiline ? TOUCH * 2 : TOUCH,
           textAlignVertical: multiline ? 'top' : 'center',
           paddingHorizontal: SPACE.md,
@@ -124,9 +129,8 @@ export function RowField({
           flex: 1,
           alignSelf: 'stretch',
           textAlign: label ? 'right' : 'left',
+          ...TYPED,
           color: label ? c.mutedForeground : c.foreground,
-          fontSize: TYPE.body.fontSize,
-          letterSpacing: TYPE.body.letterSpacing,
           padding: 0,
         }}
       />
@@ -171,10 +175,9 @@ export function Search({
         returnKeyType="search"
         accessibilityLabel={placeholder}
         style={{
+          ...TYPED,
           flex: 1,
           color: c.foreground,
-          fontSize: TYPE.body.fontSize,
-          letterSpacing: TYPE.body.letterSpacing,
           padding: 0,
         }}
       />

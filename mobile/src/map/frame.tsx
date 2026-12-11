@@ -16,7 +16,7 @@ import { Glass, Icon, Tap } from '@/ui';
 /** Gothenburg, where the install this app was built against keeps its yard. */
 const START: LngLat = [12.0, 57.7];
 
-export const bounds = (seats: LngLat[]): LngLatBounds | null => {
+const bounds = (seats: LngLat[]): LngLatBounds | null => {
   const first = seats[0];
   if (!first) return null;
   let [west, south, east, north] = [first[0], first[1], first[0], first[1]];

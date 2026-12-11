@@ -4,11 +4,9 @@ import { View } from 'react-native';
 import type { Unit } from '@/api/schema';
 import { usableChannels } from '@/domain/channels';
 import { UNIT_STATUS } from '@/domain/meta';
-import { RADIUS, SPACE } from '@/theme';
+import { FIXED, RADIUS, SPACE } from '@/theme';
 import { Icon, Txt, unitNow } from '@/ui';
 import { LiveView } from './live';
-
-const SHADE = '#ffffffb3';
 
 export function UnitTile({ unit, live }: { unit: Unit; live: boolean }) {
   const [first] = usableChannels(unit);
@@ -25,9 +23,9 @@ export function UnitTile({ unit, live }: { unit: Unit; live: boolean }) {
             <Icon
               name={unit.cameraOnline ? meta.icon : 'video.slash.fill'}
               size={20}
-              colour={SHADE}
+              colour={FIXED.inkDim}
             />
-            <Txt face="caption" style={{ color: SHADE }}>
+            <Txt face="caption" style={{ color: FIXED.inkDim }}>
               {unit.cameraOnline ? meta.label : 'Camera offline'}
             </Txt>
           </View>

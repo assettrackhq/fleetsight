@@ -2,14 +2,14 @@
 // whatever Apple changes about it next release. Nothing here is drawn by hand.
 import { type SFSymbol, SymbolView, type SymbolWeight } from 'expo-symbols';
 import { type StyleProp, View, type ViewStyle } from 'react-native';
-import { RADIUS, SPACE, type Tone, toneColor, useTheme } from '@/theme';
+import { FIXED, type Ink, inkColor, RADIUS, type Tone, toneColor, useTheme } from '@/theme';
 
 export type { SFSymbol };
 
 export interface IconProps {
   name: SFSymbol;
   size?: number;
-  tone?: Tone | 'muted' | 'faint';
+  tone?: Ink;
   /** A colour the tone table has no name for: the ink of the button this sits inside. */
   colour?: string;
   weight?: SymbolWeight;
@@ -27,15 +27,7 @@ export function Icon({
   style,
 }: IconProps) {
   const { c } = useTheme();
-  const tint =
-    colour ??
-    (tone === undefined
-      ? c.foreground
-      : tone === 'muted'
-        ? c.mutedForeground
-        : tone === 'faint'
-          ? c.faint
-          : toneColor(c, tone));
+  const tint = colour ?? inkColor(c, tone);
   return (
     <SymbolView
       name={name}
@@ -80,42 +72,7 @@ export function Badge({ name, tone }: { name: SFSymbol; tone: Tone }) {
         justifyContent: 'center',
       }}
     >
-      <Icon name={name} size={15} colour="#ffffff" weight="semibold" />
-    </View>
-  );
-}
-
-/**
- * A symbol over its own tinted circle, which is how iOS marks a state in a list without giving the
- * whole row a colour. The label is required: colour and shape say nothing to VoiceOver.
- */
-export function Marker({
-  name,
-  tone,
-  label,
-  size = 32,
-}: {
-  name: SFSymbol;
-  tone: Tone;
-  label: string;
-  size?: number;
-}) {
-  const { c } = useTheme();
-  const colour = toneColor(c, tone);
-  return (
-    <View
-      accessible
-      accessibilityLabel={label}
-      style={{
-        width: size,
-        height: size,
-        borderRadius: RADIUS.pill,
-        backgroundColor: `${colour}1f`,
-        alignItems: 'center',
-        justifyContent: 'center',
-      }}
-    >
-      <Icon name={name} size={size - SPACE.lg} colour={colour} weight="semibold" />
+      <Icon name={name} size={15} colour={FIXED.ink} weight="semibold" />
     </View>
   );
 }

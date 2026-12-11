@@ -93,8 +93,31 @@ export const PALETTE: Record<Mode, Palette> = {
 export const toneColor = (palette: Palette, tone: Tone): string =>
   tone === 'neutral' ? palette.foreground : palette[tone];
 
-/** The blur iOS puts behind a bar or a floating control, named as UIKit names it. */
-export const MATERIAL: Record<Mode, 'light' | 'dark'> = { light: 'light', dark: 'dark' };
+/** What text and glyphs are drawn in: a tone, or the two greys a line steps back with. */
+export type Ink = Tone | 'muted' | 'faint';
+
+export const inkColor = (palette: Palette, ink?: Ink): string =>
+  ink === undefined
+    ? palette.foreground
+    : ink === 'muted'
+      ? palette.mutedForeground
+      : ink === 'faint'
+        ? palette.faint
+        : toneColor(palette, ink);
+
+/** A tone as the faint fill iOS puts behind a quiet control: the colour at one eighth. */
+export const tint = (colour: string): string => `${colour}1f`;
+
+/**
+ * Colours that do not follow light and dark: video is black in either, and what is drawn over it
+ * or over a coloured badge is white in either.
+ */
+export const FIXED = {
+  ink: '#ffffff',
+  inkDim: 'rgba(255, 255, 255, 0.7)',
+  ground: '#000000',
+  still: '#1c1c1e',
+} as const;
 
 /** The two keyless basemaps, which is the whole reason there is no map account to hold. */
 export const BASEMAP: Record<Mode, string> = {
@@ -110,18 +133,15 @@ export const GUTTER = SPACE.lg;
 /** The smallest square a finger is given, from the Human Interface Guidelines. */
 export const TOUCH = 44;
 
-/** One pixel on this screen, which is what a list separator is. */
 /** The text scale of the first accessibility size (28 pt body over 17): rows stack from here on. */
 export const ACCESSIBLE_SCALE = 1.6;
 
+/** One pixel on this screen, which is what a list separator is. */
 export const HAIRLINE = StyleSheet.hairlineWidth;
 
 // A squircle, not a rounded rectangle: every surface sets borderCurve 'continuous', and these are
 // the radii the system uses for an inset grouped list, a tinted button and a pill.
 export const RADIUS = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 } as const;
-
-/** How long a change on screen takes. Longer than this and a tap feels unanswered. */
-export const MOTION = { quick: 160, settle: 260 } as const;
 
 /** The shadow a floating control casts over a map, which is the only shadow in the app. */
 export const LIFT = {

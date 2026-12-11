@@ -8,7 +8,7 @@ import { useWatching } from '@/api/hooks';
 import type { LiveBody } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
-import { SPACE } from '@/theme';
+import { FIXED, SPACE } from '@/theme';
 import { Icon, Tap, Txt } from '@/ui';
 
 export interface Stream {
@@ -59,7 +59,7 @@ const release = (key: string, stop: () => void) => {
   }, LIMITS.stopGraceMs);
 };
 
-export function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = true) {
+function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = true) {
   const { base, lost } = useSession();
   const watching = useWatching();
   const [phase, setPhase] = useState<LivePhase>({ state: 'starting' });
@@ -146,13 +146,6 @@ export interface LiveViewProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/**
- * Video is drawn on black whatever the theme, as every player on the phone draws it. A view with
- * nothing playing yet is the dark grey of a photo still loading, so a grid of them on a black page
- * still shows where one tile ends.
- */
-const STILL = '#1c1c1e';
-
 export function LiveView({
   stream,
   on = true,
@@ -163,8 +156,13 @@ export function LiveView({
 }: LiveViewProps) {
   const { phase, retry } = useLive(stream, on);
   const playing = on && phase.state === 'playing';
+  // Video is drawn on black whatever the theme, as every player on the phone draws it. A view with
+  // nothing playing yet is the dark grey of a photo still loading, so a grid of them on a black page
+  // still shows where one tile ends.
   return (
-    <View style={[{ backgroundColor: playing ? '#000' : STILL, overflow: 'hidden' }, style]}>
+    <View
+      style={[{ backgroundColor: playing ? FIXED.ground : FIXED.still, overflow: 'hidden' }, style]}
+    >
       {playing ? (
         <Player uri={phase.uri} muted={muted} controls={controls} />
       ) : (
@@ -174,22 +172,22 @@ export function LiveView({
           ) : phase.state === 'refused' ? (
             <Tap onPress={retry} label="Try the camera again">
               <View style={{ alignItems: 'center', gap: SPACE.xs, padding: SPACE.md }}>
-                <Icon name="video.slash.fill" size={22} colour="#ffffffb3" />
+                <Icon name="video.slash.fill" size={22} colour={FIXED.inkDim} />
                 <Txt
                   face="footnote"
                   align="center"
-                  style={{ color: '#ffffffb3' }}
+                  style={{ color: FIXED.inkDim }}
                   numberOfLines={3}
                 >
                   {phase.error}
                 </Txt>
-                <Txt face="footnote" weight="600" style={{ color: '#fff' }}>
+                <Txt face="footnote" weight="600" style={{ color: FIXED.ink }}>
                   Try again
                 </Txt>
               </View>
             </Tap>
           ) : (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={FIXED.ink} />
           )}
         </View>
       )}

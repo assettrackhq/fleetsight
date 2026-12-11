@@ -1,27 +1,35 @@
 // One item from the library: watch it, name the story it tells, share it, or delete it.
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { useState } from 'react';
 import { useLoad, useSend } from '@/api/hooks';
+import type { MediaItem } from '@/api/schema';
 import { mediaTitle } from '@/domain/meta';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
 import { Clip, useShareLink } from '@/media';
-import { GUTTER, SPACE } from '@/theme';
-import { ask, Busy, Button, Empty, Field, Group, ListRow, Refusal } from '@/ui';
+import { SPACE } from '@/theme';
+import {
+  ask,
+  Busy,
+  Button,
+  Empty,
+  Field,
+  Group,
+  Inset,
+  ListRow,
+  Missing,
+  Page,
+  Refusal,
+} from '@/ui';
 
-export default function MediaScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const item = useLoad('/v1/media/{id}', { params: { id } });
-  const [name, setName] = useState('');
-  const [saved, setSaved] = useState('');
-  useEffect(() => {
-    setName(item.data?.title ?? '');
-    setSaved(item.data?.title ?? '');
-  }, [item.data?.title]);
+/** The library item once it has loaded, so the name field starts from the title it holds. */
+function Item({ id, item }: { id: string; item: MediaItem }) {
+  const [name, setName] = useState(item.title ?? '');
+  const [saved, setSaved] = useState(item.title ?? '');
   const rename = useSend('patch', '/v1/media/{id}');
   const drop = useSend('delete', '/v1/media/{id}');
   const link = useShareLink();
+  const title = mediaTitle(item);
 
   const save = async () => {
     const went = await rename.send({ params: { id }, body: { title: name.trim() || null } });
@@ -43,25 +51,17 @@ export default function MediaScreen() {
       'It is gone for everyone on the install, and links to it stop working.',
     );
 
-  if (!item.data)
-    return item.error ? <Refusal>{item.error}</Refusal> : <Busy label="Finding the video…" />;
-  const title = mediaTitle(item.data);
-
   return (
-    <ScrollView
-      contentContainerStyle={{ paddingVertical: GUTTER, gap: SPACE.xl }}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardDismissMode="interactive"
-    >
+    <Page>
       <Stack.Screen options={{ title }} />
-      <View style={{ paddingHorizontal: GUTTER }}>
-        {item.data.status !== 'ready' ? (
+      <Inset>
+        {item.status !== 'ready' ? (
           <Empty icon="hourglass">The file is still on its way from the camera.</Empty>
         ) : (
           <Clip mediaId={id} />
         )}
-      </View>
-      <View style={{ paddingHorizontal: GUTTER, gap: SPACE.md }}>
+      </Inset>
+      <Inset gap={SPACE.md}>
         <Field
           label="Name"
           value={name}
@@ -76,9 +76,9 @@ export default function MediaScreen() {
           disabled={name.trim() === saved.trim()}
           onPress={() => void save()}
         />
-      </View>
+      </Inset>
       <Group>
-        <ListRow title="Recorded" value={dateTime(item.data.startedAt)} chevron={false} />
+        <ListRow title="Recorded" value={dateTime(item.startedAt)} chevron={false} />
         <ListRow
           title="Share a link"
           icon="link"
@@ -94,11 +94,15 @@ export default function MediaScreen() {
           onPress={remove}
         />
       </Group>
-      {rename.error || drop.error || link.error ? (
-        <View style={{ paddingHorizontal: GUTTER }}>
-          <Refusal>{rename.error ?? drop.error ?? link.error}</Refusal>
-        </View>
-      ) : null}
-    </ScrollView>
+      <Refusal inset>{rename.error ?? drop.error ?? link.error}</Refusal>
+    </Page>
   );
+}
+
+export default function MediaScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const item = useLoad('/v1/media/{id}', { params: { id } });
+  if (item.data) return <Item id={id} item={item.data} />;
+  if (!item.error) return <Busy label="Finding the video…" />;
+  return <Missing>{item.error}</Missing>;
 }
