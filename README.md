@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://fleetsight.app/open-source/">Website</a> ·
   <a href="docs/04-deploy.md">Deploying</a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/02-architecture.md">Architecture</a> ·
@@ -27,6 +28,9 @@ telematics server for MDVR dashcams that speak JT/T 808, JT/T 1078 and T/JSATL12
 of memory runs the camera gateway, Postgres and a web console with live video, alarm clips, trips,
 reports and an MCP server of 37 tools. Cameras connect to it directly, with no vendor cloud in
 between.
+
+Sizing, hosts, install steps and what the open edition leaves out, on one page:
+[fleetsight.app/open-source](https://fleetsight.app/open-source/).
 
 <p align="center">
   <img src="docs/assets/screen-map.png" alt="The Monitoring screen: twelve demo units across Poland on the map, with the unit list beside it showing where each one is" width="100%">
