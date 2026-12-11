@@ -1,7 +1,7 @@
 // What the fleet map draws for a played moment: the chosen unit's van where the cursor is, and
 // the pan that keeps that dot in sight.
 
-import type maplibregl from 'maplibre-gl';
+import type * as maplibregl from 'maplibre-gl';
 import type { Unit } from '@/api';
 import { type Cursor, movePin } from './map';
 import { paintVehicle, type VehicleLook } from './vehicle';
@@ -75,7 +75,7 @@ export function keepInView(map: maplibregl.Map, cursor: Cursor, covered: number)
   const under = covered <= box.clientWidth - 160 ? covered : 0;
   const left = under + EDGE;
   const hidden = x < left || x > box.clientWidth - EDGE || y < EDGE || y > box.clientHeight - EDGE;
-  if (hidden && !map.isEasing())
+  if (hidden && !map.isMoving())
     map.easeTo({
       center: [cursor.lon, cursor.lat],
       offset: [under / 2, 0],

@@ -1,6 +1,6 @@
 // Several units' tracks on one map, each in its own hue, and a dot per unit at one moment.
 
-import maplibregl from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { TrackPoint } from '@/api';
 import { EDGE, type Theme, useRedraw } from './map';

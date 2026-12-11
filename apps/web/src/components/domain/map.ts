@@ -2,13 +2,19 @@
 // theme or the view changes.
 // Markers are DOM elements, so they take the theme's own oklch tokens; layers need plain hex.
 
-import maplibregl, { type Map as GlMap } from 'maplibre-gl';
+import type { Map as GlMap } from 'maplibre-gl';
+import * as maplibregl from 'maplibre-gl';
+import mapWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import type { Tone } from '@/components/ui/tone';
 import { drawBuildings, restyle, type Theme, useMapLook } from './map-views';
 
 export type { Theme };
+
+// MapLibre looks for its worker beside its own module, which Vite's dependency bundle and the
+// production build both move; the bundled worker URL is handed over instead.
+maplibregl.setWorkerUrl(mapWorker);
 
 /**
  * MapLibre parses paint colours itself and does not understand oklch, so a layer gets the
