@@ -219,6 +219,9 @@ export const limits = {
   /// too small queues requests and one that is too large exhausts the server's own connections.
   database: {
     poolMax: num('FS_DB_POOL_MAX', 10),
+    /// A second pool beside it for the lookups that run past row-level security (a session, a key),
+    /// short and one or two a request, so they never reset the scope of the connections above.
+    systemPoolMax: num('FS_DB_SYSTEM_POOL_MAX', 3),
     /// A connection nobody asked for in this long is closed, so a quiet install holds none.
     poolIdle: num('FS_DB_POOL_IDLE_SECONDS', 30) * SECOND_MS,
     /// How long a request waits for a free connection before it fails instead of hanging.

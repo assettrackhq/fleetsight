@@ -17,7 +17,7 @@ import { drizzle as overPglite } from 'drizzle-orm/pglite';
 import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
 import pg from 'pg';
 import { deps } from '../ports/index.js';
-import { asOwner, scopeOf, transactionOf } from './org.js';
+import { APP_ROLE, asOwner, scopeOf, transactionOf } from './org.js';
 import * as schema from './schema.js';
 
 type Schema = typeof schema;
@@ -51,8 +51,8 @@ export interface Where {
   from?: Blob;
   /// Told when the pool loses an idle connection, which would otherwise end the process.
   onError: (err: unknown) => void;
-  /// The Postgres pool's size and patience; PGlite has no pool, and left out the pool keeps pg's own.
-  pool?: { max: number; idleMs: number; waitMs: number };
+  /// The Postgres pools' sizes and patience; PGlite has no pool, and left out each keeps pg's own.
+  pool?: { max: number; systemMax: number; idleMs: number; waitMs: number };
 }
 
 /** Opens and migrates. Nothing opens a database on import: the caller installs what this returns. */
@@ -64,15 +64,14 @@ export async function openDatabase({
   pool: size,
 }: Where): Promise<Database> {
   if (url) {
-    const pool = scopedPool(
+    const open = (max: number | undefined) =>
       new pg.Pool({
         connectionString: url,
-        max: size?.max,
+        max,
         idleTimeoutMillis: size?.idleMs,
         connectionTimeoutMillis: size?.waitMs,
-      }),
-    );
-    pool.on('error', onError);
+      }).on('error', onError);
+    const pool = scopedPool(open(size?.max), open(size?.systemMax));
     const db = overPg(pool, { schema }) as unknown as Db;
     const migrate = () => asOwner(() => migratePg(db as never, { migrationsFolder }));
     await migrate();
@@ -110,12 +109,17 @@ const keyOf = ({ role, org }: { role: string; org: string }) => `${role} ${org}`
 /// Every connection the pool hands out, to a query or to a transaction, is set to the caller's scope
 /// first. Set before BEGIN, so a rollback cannot undo it, and remembered per connection, so a
 /// connection that already serves this organisation costs no extra round trip.
-function scopedPool(pool: pg.Pool): pg.Pool {
+///
+/// The lookups past row-level security take their connections from a pool of their own. pg hands
+/// out the connection released last, so on one pool a request's session read and its own queries
+/// would share a connection and set its scope twice per request.
+function scopedPool(pool: pg.Pool, system: pg.Pool): pg.Pool {
   const set = new WeakMap<pg.PoolClient, string>();
   const acquire = pool.connect.bind(pool);
+  const end = pool.end.bind(pool);
   const scoped = async () => {
     const scope = scopeOf();
-    const client = await acquire();
+    const client = await (scope.role === APP_ROLE ? acquire() : system.connect());
     try {
       if (set.get(client) !== keyOf(scope)) {
         await client.query(SCOPE, [scope.role, scope.org]);
@@ -135,6 +139,9 @@ function scopedPool(pool: pg.Pool): pg.Pool {
       (error: Error) => done(error),
     );
   }) as typeof pool.connect;
+  pool.end = (async () => {
+    await Promise.all([end(), system.end()]);
+  }) as typeof pool.end;
   return pool;
 }
 
