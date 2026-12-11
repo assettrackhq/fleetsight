@@ -13,6 +13,7 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 )
 
 // Publisher is the sink, narrowed to the one thing this needs from it.
@@ -36,7 +37,9 @@ type Options struct {
 	// temporary file. Small: a clip belongs on disk, not in the heap of a gateway that
 	// is also decoding positions.
 	MemBytes int64
-	Now      func() time.Time
+	// Meter counts each file against its camera. Nil counts nothing.
+	Meter *meter.Meter
+	Now   func() time.Time
 }
 
 // Handler is the receiver's routes. One per vendor: the body shapes have nothing in common
@@ -63,6 +66,7 @@ func (o Options) store(u File) (string, error) {
 	}
 	key := media.Key(u.Ident, at, u.Name)
 	n, err := o.Store.PutStream(key, u.Body)
+	o.Meter.Add(u.Ident, n)
 	if err != nil {
 		return "", err
 	}

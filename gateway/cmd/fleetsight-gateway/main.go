@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,6 +23,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
@@ -93,6 +95,26 @@ func main() {
 	dec.Unknown = func(id uint8, data []byte, f decode.Frame) {
 		raw.Note("addition", f.Ident, uint32(id), data)
 	}
+	// What every camera's SIM moves through this gateway, per day: what a data plan bills.
+	// The totals sit next to the spool, never in it, where they would be read as a batch.
+	traffic := meter.Open(usageFile(cfg.SpoolDir), time.Now)
+	usageDone := make(chan struct{})
+	go func() {
+		defer close(usageDone)
+		tick := time.NewTicker(usageEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				for _, u := range traffic.Flush() {
+					out.Usage(u)
+				}
+			}
+		}
+	}()
+
 	// What the gateway told which camera to upload, so a file that lands under a request
 	// id and a result that arrives an hour later both have a name.
 	pulls := pull.New(time.Now)
@@ -104,7 +126,7 @@ func main() {
 	cameras := ingest.New(ingest.Options{
 		Addr: cfg.JT808Addr, AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
 		Decoder: dec, Sink: out, Store: store, Pulls: pulls, Raw: raw,
-		Allow: allow,
+		Allow: allow, Meter: traffic,
 	})
 	go func() {
 		if err := cameras.Run(); err != nil {
@@ -115,7 +137,7 @@ func main() {
 
 	files := attach.New(attach.Options{
 		Addr: cfg.AttachAddr, Store: store, Sink: out, Loc: cfg.DeviceTZ,
-		Allows: allow.Allows,
+		Allows: allow.Allows, Meter: traffic,
 	})
 	go func() {
 		if err := files.Run(); err != nil {
@@ -128,7 +150,7 @@ func main() {
 	// a directory named after the request that asked for it.
 	var cards *ftp.Server
 	if cfg.FTPPublicHost != "" {
-		collector := ftp.Collector{Store: store, Sink: out, Pulls: pulls}
+		collector := ftp.Collector{Store: store, Sink: out, Pulls: pulls, Meter: traffic}
 		cards = ftp.New(ftp.Options{
 			Addr: cfg.FTPAddr, User: cfg.FTPUser, Pass: cfg.FTPPass,
 			PublicIP:    cfg.FTPPublicHost,
@@ -156,8 +178,17 @@ func main() {
 	streams := live.New(live.Options{
 		Addr: cfg.LiveAddr, Dir: cfg.LiveDir, FFmpeg: cfg.FFmpeg,
 		Segment: cfg.LiveSegment, Keep: cfg.LiveKeep,
-		Ident:    func(sim string) string { return identFor(cameras, sim) },
+		Ident: func(sim string) string { return identFor(cameras, sim) },
+		Known: func(ident string) bool {
+			for _, d := range cameras.Devices() {
+				if d.Ident == ident {
+					return true
+				}
+			}
+			return false
+		},
 		Recorded: keep.Keep,
+		Meter:    traffic,
 	})
 	go func() {
 		if err := streams.Run(); err != nil {
@@ -172,7 +203,7 @@ func main() {
 		uploads = newUploadServer(cfg, upload.Handler(upload.Options{
 			Store: store, Sink: out, Allows: allow.Allows,
 			MaxBytes: int64(cfg.UploadMaxMB) << 20,
-			MemBytes: uploadMemBytes, Now: time.Now,
+			MemBytes: uploadMemBytes, Now: time.Now, Meter: traffic,
 		}))
 		go func() {
 			if err := uploads.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -240,8 +271,23 @@ func main() {
 		}()
 	}
 	wg.Wait()
+	<-usageDone
+	for _, u := range traffic.Flush() {
+		out.Usage(u)
+	}
 	stopSink()
 	<-sinkDone
+}
+
+// usageEvery is how often the day's totals go to the platform. A minute is as fresh as a
+// monthly allowance needs, and what a crash loses.
+const usageEvery = time.Minute
+
+func usageFile(spool string) string {
+	if spool == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(filepath.Clean(spool)), "usage.json")
 }
 
 // uploadMemBytes is how much of an upload is held in memory before the rest goes to a

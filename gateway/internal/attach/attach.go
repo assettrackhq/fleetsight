@@ -8,6 +8,7 @@ import (
 	"github.com/assettrackhq/jt808/attach"
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
@@ -21,6 +22,8 @@ type Options struct {
 	// Allows says whether a device number may upload; nil lets every number in. A refused
 	// upload is read off the socket and dropped, never stored or announced.
 	Allows func(ident string) bool
+	// Meter counts each file against its camera. Nil counts nothing.
+	Meter *meter.Meter
 }
 
 type Server struct {

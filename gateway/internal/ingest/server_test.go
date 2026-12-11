@@ -17,6 +17,7 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
@@ -384,4 +385,23 @@ func TestADisconnectedCameraLeavesTheDeviceTable(t *testing.T) {
 		t.Fatalf("touch resurrected a device: %d", n)
 	}
 	_ = b.Close()
+}
+
+// The meter learns which camera a socket is from the session, so what it moved from the
+// first registration byte on is that camera's, and a refused number's is nobody's.
+func TestACameraSocketIsMeteredUnderItsIdent(t *testing.T) {
+	traffic := meter.Open("", nil)
+	r := newRig(t, Options{Allow: &Allowlist{Fixed: []string{"1001"}}, Meter: traffic})
+	r.camera(t, "1001")
+	refused, err := terminal.Dial(r.addr, "2002", jt808.V2019)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = refused.Close() })
+	_, _ = refused.Register(jt808.Register{Manufacturer: "BSJ", Model: "JC400"}, 3*time.Second)
+
+	got := traffic.Flush()
+	if len(got) != 1 || got[0].Ident != "1001" || got[0].Bytes < 40 {
+		t.Fatalf("usage = %+v, want one row for 1001 covering register, answer and auth", got)
+	}
 }
