@@ -9,8 +9,16 @@ Useful in a report: what an attacker gets, the request or frame that does it, an
 commit you tested. A proof of concept against your own install is welcome; please do not
 test against someone else's cameras.
 
+If you cannot use GitHub, write to info@theassettrack.com with "Security" in the subject and
+no details; a maintainer answers with a way to send them.
+
 Expect an acknowledgement within a week. This is a small project — there is no bounty, and
 there is no embargo you have to honour beyond giving a fix time to land.
+
+## Supported versions
+
+Fixes land on `main` and ship in the next release; the newest release is the one supported.
+An install on an older tag upgrades to get a fix.
 
 ## What is in scope
 

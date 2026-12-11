@@ -1,0 +1,53 @@
+# Version updates, grouped so a week brings one pull request per ecosystem rather than one per
+# package. Security updates are switched on in the repository settings and are not held by these
+# groups or the cooldown: they open as soon as an advisory lands.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      workspace:
+        update-types: [minor, patch]
+
+  # The React Native client is outside the pnpm workspace and pins what Expo supports, so only
+  # patches arrive here; Expo SDK upgrades are done by hand.
+  - package-ecosystem: npm
+    directory: /mobile
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      mobile:
+        update-types: [patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  - package-ecosystem: gomod
+    directory: /gateway
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      gateway:
+        update-types: [minor, patch]
+
+  # The workflows pin every action to a commit; this keeps the pins and their version comments moving.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/apps/server, /gateway]
+    schedule:
+      interval: weekly

@@ -1,0 +1,48 @@
+name: Camera report
+description: A camera that does not connect, or connects and is misread
+labels: [camera]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        A raw frame is what makes a camera fixable. Remove the SIM number and the device ID from
+        anything you paste here, or replace them with zeros of the same length.
+  - type: input
+    id: model
+    attributes:
+      label: Camera model and firmware
+      placeholder: Vendor model, firmware 1.2.3
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Protocol
+      options:
+        - JT/T 808-2013
+        - JT/T 808-2019
+        - JT/T 1078 (video)
+        - JSATL12 (attachments)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What goes wrong
+      description: Never connects, drops off, positions missing, an alarm read as something else, video does not start.
+    validations:
+      required: true
+  - type: textarea
+    id: frames
+    attributes:
+      label: Raw frames
+      description: Hex of the frames around the problem, from the gateway log.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit you are running, or the image tag.
+    validations:
+      required: true
