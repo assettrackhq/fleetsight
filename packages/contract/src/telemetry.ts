@@ -42,6 +42,18 @@ export type TrackPoint = z.infer<typeof trackPoint>;
 export const track = answer({ points: z.array(trackPoint) }).meta({ id: 'Track' });
 export type Track = z.infer<typeof track>;
 
+/// A unit's closest approach to a place: when, how near, and how fast it was going there.
+export const pass = answer({
+  vehicleId: z.string(),
+  at: isoDate,
+  metres: z.number().describe('Rounded to the metre.'),
+  speedKmh: z.number(),
+}).meta({ id: 'Pass' });
+export type Pass = z.infer<typeof pass>;
+
+export const passes = answer({ passes: z.array(pass) }).meta({ id: 'Passes' });
+export type Passes = z.infer<typeof passes>;
+
 /// What a trip was for; null says neither. The answer is the purpose itself, not the trip.
 export const tripPurposeBody = z
   .object({
@@ -172,6 +184,20 @@ export const TELEMETRY_ROUTES: Route[] = [
     action: null,
     query: windowQuery,
     answers: { 200: track, 400: apiError, 401: apiError, 404: apiError },
+  },
+  {
+    method: 'get',
+    path: '/v1/passes',
+    summary:
+      'Every unit that came within a radius of a place in a window, at its closest, earliest first.',
+    action: null,
+    query: windowQuery.extend({
+      lat: z.string(),
+      lon: z.string(),
+      radiusM: z.string().describe('Metres, up to the install limit.'),
+      units: z.string().optional().describe('Vehicle ids, comma-separated; none means every unit.'),
+    }),
+    answers: { 200: passes, 400: apiError, 401: apiError },
   },
   {
     method: 'get',

@@ -63,6 +63,8 @@ export interface Session {
   /** Resolves to 'code' when the account wants its second step, leaving the form standing. */
   signIn: (base: string, email: string, password: string, code?: string) => Promise<'in' | 'code'>;
   signOut: () => Promise<void>;
+  /** Folds a change the install has accepted into `me`, so a screen opened later reads it. */
+  amend: (change: Partial<Me>) => void;
   /** What a 401 on any later read means: the session ended somewhere else. */
   lost: () => void;
 }
@@ -173,6 +175,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       headers: cookie ? ({ Cookie: `${NAME}=${cookie}` } as Record<string, string>) : {},
       signIn,
       signOut,
+      amend: (change: Partial<Me>) => setMe((held) => (held ? { ...held, ...change } : held)),
       lost: () => void forget(),
     }),
     [phase, base, me, cookie, signIn, signOut, forget],

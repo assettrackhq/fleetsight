@@ -1,7 +1,7 @@
 // What an answer's values mean on a screen: a label and a tone, decided once. A screen never
 // writes a colour and never writes a word for a status.
 import type { SFSymbol } from 'expo-symbols';
-import type { CardStatus, Event, Role, Unit } from '@/api/schema';
+import type { CardStatus, Event, MediaItem, Role, SdRequest, Unit } from '@/api/schema';
 import type { Tone } from '@/theme/tokens';
 
 export interface Meta {
@@ -48,7 +48,28 @@ export const SD_STATUS: Record<Unit['cameraSd'], Meta> = {
   unknown: { label: 'SD card unknown', tone: 'quiet', icon: 'questionmark.circle' },
 };
 
+export const PULL_STATUS: Record<SdRequest['status'], Meta> = {
+  queued: { label: 'Queued', tone: 'quiet', icon: 'clock' },
+  waiting: { label: 'Waiting for the camera', tone: 'warning', icon: 'wifi.slash' },
+  running: { label: 'Pulling', tone: 'info', icon: 'arrow.down.circle' },
+  done: { label: 'Pulled', tone: 'success', icon: 'checkmark.circle.fill' },
+  failed: { label: 'Failed', tone: 'danger', icon: 'exclamationmark.triangle.fill' },
+};
+
+export const MEDIA_SOURCE: Record<MediaItem['source'], Meta> = {
+  event: { label: 'From an event', tone: 'warning', icon: 'exclamationmark.triangle.fill' },
+  live: { label: 'Recorded live', tone: 'danger', icon: 'record.circle' },
+  sd: { label: 'Pulled from SD', tone: 'info', icon: 'sdcard.fill' },
+};
+
 /** The gateway's scale: five and above is what a reviewer is woken for. */
+/** What a library item is called: its name when someone gave it one, else its camera. */
+export const mediaTitle = (item: MediaItem): string =>
+  item.title ??
+  [item.vehicleName ?? 'Unclaimed camera', item.channel === null ? null : `ch ${item.channel}`]
+    .filter(Boolean)
+    .join(' · ');
+
 export const severityTone = (severity: number): Tone =>
   severity >= 5 ? 'danger' : severity === 4 ? 'warning' : severity === 3 ? 'info' : 'quiet';
 

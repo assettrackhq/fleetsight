@@ -82,10 +82,11 @@ export async function send<P extends Route, M extends Verb<P>>(
   }
 }
 
-const refusal = async (answer: Response): Promise<string> => {
+export const refusal = async (answer: Response): Promise<string> => {
   try {
     const read = (await answer.json()) as { error?: string };
-    if (read.error) return read.error;
+    // The install words its refusals for a log line, lower case; a screen shows them as sentences.
+    if (read.error) return read.error.charAt(0).toUpperCase() + read.error.slice(1);
   } catch {
     /* not JSON: the status is all there is to say */
   }

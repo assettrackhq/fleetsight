@@ -27,7 +27,7 @@ export interface LoadOptions<P extends Readable> extends Options<P, 'get'> {
  * ran regardless spent a radio and a render every fifteen seconds on nobody. Coming back reads
  * once straight away, so what is on screen is never the state the app was put down in.
  */
-function useWatching(): boolean {
+export function useWatching(): boolean {
   const [focused, setFocused] = useState(true);
   const [awake, setAwake] = useState(() => AppState.currentState !== 'background');
 

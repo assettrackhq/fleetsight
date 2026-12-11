@@ -7,6 +7,7 @@ import {
   addTripLine,
   dayCounts,
   PURPOSES,
+  passesNear,
   setTripPurpose,
   trackBetween,
   tripsBetween,
@@ -107,4 +108,27 @@ trips.post('/:id/trips/comments', may('card.write'), async (c) => {
   if (!made) return c.json({ error: 'no trip of that unit begins then' }, 404);
   await audited(c, 'trip.comment', `${id}@${begin.toISOString()}`, { comment: made.id });
   return c.json(made, 201);
+});
+
+export const passes = new Hono<Vars>();
+
+passes.get('/', signedIn, async (c) => {
+  const w = windowOf(c, limits.passes.longestWindow);
+  if ('error' in w) return c.json(w, 400);
+  const lat = Number(c.req.query('lat'));
+  const lon = Number(c.req.query('lon'));
+  const radiusM = Number(c.req.query('radiusM'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
+    return c.json({ error: 'lat and lon must name a place' }, 400);
+  if (!(radiusM > 0 && radiusM <= limits.passes.widestM))
+    return c.json({ error: `radiusM must be above 0 and at most ${limits.passes.widestM}` }, 400);
+  const units = c.req.query('units')?.split(',').filter(Boolean);
+  const found = await passesNear(
+    { lat, lon },
+    radiusM,
+    new Date(w.from),
+    new Date(w.to),
+    units?.length ? units : undefined,
+  );
+  return c.json({ passes: found });
 });

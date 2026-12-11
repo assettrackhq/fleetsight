@@ -73,6 +73,12 @@ export default function Track() {
   const chosen = trips.data?.trips.find((trip) => trip.id === tripId) ?? null;
   const span = useMemo(() => windowOf(day, chosen), [day, chosen]);
   const track = useLoad('/v1/vehicles/{id}/track', { params: { id }, query: span });
+  const unit = useLoad('/v1/vehicles/{id}', { params: { id } });
+  // A day with no driving still has a place: where the unit stands, not the map's opening view.
+  const here =
+    unit.data && Number.isFinite(unit.data.lat) && Number.isFinite(unit.data.lon)
+      ? { lat: unit.data.lat, lon: unit.data.lon }
+      : null;
 
   const list = trips.data?.trips ?? [];
   const driven = list.reduce((sum, trip) => sum + trip.distanceKm, 0);
@@ -80,9 +86,10 @@ export default function Track() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: dayLabel(day, today) }} />
+      {/* The chips name the day; a title would repeat them over the map's street names. */}
+      <Stack.Screen options={{ title: 'Route', headerTitle: '' }} />
       <View style={{ height: 280 }}>
-        <TrackMap points={track.data?.points ?? []} />
+        <TrackMap points={track.data?.points ?? []} pin={list.length ? null : here} />
       </View>
       <View style={{ paddingVertical: SPACE.md }}>
         <Chips
@@ -111,20 +118,25 @@ export default function Track() {
         ) : null}
         {trips.loading ? (
           <Busy label="Asking the install for the day…" />
+        ) : list.length === 0 ? (
+          <Empty icon="map">It did not move on this day.</Empty>
         ) : (
-          <Group
-            title={`${list.length} ${list.length === 1 ? 'trip' : 'trips'}`}
-            note={tripId ? 'Tapping the trip again puts the whole day back on the map.' : undefined}
-          >
-            {list.length === 0 ? <Empty icon="map">It did not move on this day.</Empty> : null}
-            {list.map((trip) => (
-              <TripRow key={trip.id} trip={trip} chosen={trip.id === tripId} onSelect={toggle} />
-            ))}
-          </Group>
+          <>
+            <Group
+              title={`${list.length} ${list.length === 1 ? 'trip' : 'trips'}`}
+              note={
+                tripId ? 'Tapping the trip again puts the whole day back on the map.' : undefined
+              }
+            >
+              {list.map((trip) => (
+                <TripRow key={trip.id} trip={trip} chosen={trip.id === tripId} onSelect={toggle} />
+              ))}
+            </Group>
+            <Txt face="footnote" tone="muted" align="center" tabular>
+              {km(driven)} · {duration(idle)} idling
+            </Txt>
+          </>
         )}
-        <Txt face="footnote" tone="muted" align="center" tabular>
-          {km(driven)} · {duration(idle)} idling
-        </Txt>
       </ScrollView>
     </View>
   );

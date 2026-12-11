@@ -52,7 +52,7 @@ export function Composer({
         namespace: 'composer',
         nodes: NODES,
         theme: THEME,
-        onError: (error) => console.error(error),
+        onError: (error: Error) => console.error(error),
       }}
     >
       <div className="rounded-lg border border-border bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">

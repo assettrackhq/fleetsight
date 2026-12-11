@@ -31,4 +31,26 @@ export const LIMITS = {
 
   /** A span narrower than this is one place, not a spread: it is centred instead of fitted. */
   fitMinSpanDeg: num(process.env.EXPO_PUBLIC_FS_FIT_MIN_SPAN_DEG, 0.01),
+  /** A live stream the gateway hears nothing about for this long is closed, so it is asked again
+   *  sooner. The console keeps the same beat. */
+  keepaliveMs: num(process.env.EXPO_PUBLIC_FS_KEEPALIVE_MS, 25_000),
+
+  /** How often a stream is asked for while the camera is still dialling in, and how far apart. */
+  startTries: num(process.env.EXPO_PUBLIC_FS_START_TRIES, 3),
+  startAgainMs: num(process.env.EXPO_PUBLIC_FS_START_AGAIN_MS, 2_500),
+
+  /** A stream let go waits this long before it is stopped, in case the next screen takes it. */
+  stopGraceMs: num(process.env.EXPO_PUBLIC_FS_STOP_GRACE_MS, 1_500),
+
+  /** Tiles that play at once on the fleet grid. Each is a camera sending over its own SIM. */
+  gridLive: num(process.env.EXPO_PUBLIC_FS_GRID_LIVE, 4),
+
+  /** Seconds either side of a moment that a clip asked of the SD card covers. */
+  clipPadS: num(process.env.EXPO_PUBLIC_FS_CLIP_PAD_S, 30),
+
+  /** Seconds either side of an event that its speed chart reads. */
+  chartPadS: num(process.env.EXPO_PUBLIC_FS_CHART_PAD_S, 60),
+
+  /** Days a shared link stays open when nobody picks otherwise. */
+  shareDays: num(process.env.EXPO_PUBLIC_FS_SHARE_DAYS, 7),
 } as const;

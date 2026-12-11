@@ -16,6 +16,7 @@
       "!**/*.css",
       "!**/*.svg",
       "!docs/assets",
+      "!**/design-drafts",
       "!**/__golden__",
       "!apps/web/src/mock/*.json",
       "!apps/server/src/demo/roads.json",

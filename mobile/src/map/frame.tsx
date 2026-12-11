@@ -36,7 +36,8 @@ export interface FrameProps {
   /** Refitting on a new set, which a freshly asked-for track wants and the fleet does not. */
   refit?: boolean;
   fitLabel?: string;
-  onPress?: (point: [number, number]) => void;
+  /** Where the finger landed, on screen for a hit test and on the earth for a place. */
+  onPress?: (press: { point: [number, number]; lngLat: LngLat }) => void;
   mapRef?: React.Ref<MapRef>;
   style?: StyleProp<ViewStyle>;
 }
@@ -108,7 +109,7 @@ export function Frame({
         // because the one it starts in is where this frame puts its own.
         attributionPosition={{ bottom: SPACE.md, left: SPACE.md }}
         onDidFinishLoadingMap={() => setReady(true)}
-        onPress={(event) => onPress?.(event.nativeEvent.point)}
+        onPress={(event) => onPress?.(event.nativeEvent)}
         style={{ flex: 1 }}
       >
         <Camera ref={camera} initialViewState={{ center: START, zoom: 9 }} />

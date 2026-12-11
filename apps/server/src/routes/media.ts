@@ -13,6 +13,7 @@ import {
   holdClips,
   indexCsv,
   makeStoryEvent,
+  mediaItemOf,
   nameStory,
   releaseClips,
   safe,
@@ -31,6 +32,11 @@ export const clips = new Hono<Vars>();
 clips.get('/', signedIn, async (c) => c.json(await searchMedia(withUnits(c))));
 
 clips.get('/held', signedIn, async (c) => c.json(await heldTotals()));
+
+clips.get('/:id', signedIn, async (c) => {
+  const item = await mediaItemOf(c.req.param('id'));
+  return item ? c.json(item) : c.json({ error: 'no such file' }, 404);
+});
 
 clips.post('/hold', may('media.hold'), async (c) => {
   const me = c.get('user')!;

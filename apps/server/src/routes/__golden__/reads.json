@@ -3103,6 +3103,66 @@
     },
     "status": 200
   },
+  "/v1/media/{id}": {
+    "body": {
+      "channel": 2,
+      "contentType": "video/mp4",
+      "durationMs": 27000,
+      "eventId": "id000041",
+      "eventType": "no_seatbelt",
+      "expiresAt": "2026-09-13T13:26:30.000Z",
+      "fileName": "01_01_DEMO_1_demo-002-1781481600000-8.mp4",
+      "heldAt": null,
+      "heldByName": null,
+      "heldReason": null,
+      "heldUntil": null,
+      "id": "id000046",
+      "ident": "demo-002",
+      "kind": "clip",
+      "parts": [
+        {
+          "channel": 2,
+          "contentType": "video/mp4",
+          "durationMs": 27000,
+          "eventId": "id000041",
+          "expiresAt": "2026-09-13T13:26:30.000Z",
+          "fileName": "01_01_DEMO_1_demo-002-1781481600000-8.mp4",
+          "heldAt": null,
+          "heldByName": null,
+          "heldReason": null,
+          "heldUntil": null,
+          "id": "id000046",
+          "ident": "demo-002",
+          "kind": "clip",
+          "recordingId": null,
+          "shared": false,
+          "sizeBytes": 6480000,
+          "source": "event",
+          "startedAt": "2026-06-15T13:26:30.000Z",
+          "status": "pending",
+          "title": null,
+          "vehicleId": "id000005",
+          "vehicleName": "Kraków 02"
+        }
+      ],
+      "recordingId": null,
+      "shared": false,
+      "sizeBytes": 6480000,
+      "source": "event",
+      "startedAt": "2026-06-15T13:26:30.000Z",
+      "status": "pending",
+      "story": {
+        "at": null,
+        "by": null,
+        "id": "id000041",
+        "kind": "event"
+      },
+      "title": null,
+      "vehicleId": "id000005",
+      "vehicleName": "Kraków 02"
+    },
+    "status": 200
+  },
   "/v1/media/{id}/comments": {
     "body": {
       "comments": []
@@ -3241,6 +3301,12 @@
       ]
     },
     "status": 200
+  },
+  "/v1/passes": {
+    "body": {
+      "error": "from and to must be ISO timestamps"
+    },
+    "status": 400
   },
   "/v1/push/key": {
     "body": {

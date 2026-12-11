@@ -1,6 +1,6 @@
-// The two halves of the job, side by side at the bottom of the screen: where the fleet is, and
-// what is waiting to be reviewed. They are peers, not a screen and a link out of it, so they are
-// a tab bar — UIKit's own, through native-tabs, which means the system draws it and a long press,
+// The four things the job is made of, side by side at the bottom of the screen: where the fleet
+// is, what is waiting to be reviewed, finding a moment, and the video already kept. They are
+// peers, not a screen and links out of it, so they are a tab bar — UIKit's own, through native-tabs, which means the system draws it and a long press,
 // a scroll-away and the badge all behave as they do in every other app on the phone.
 import { Redirect } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
@@ -26,16 +26,31 @@ export default function Signed() {
   return (
     <NativeTabs tintColor={c.accent} minimizeBehavior="onScrollDown">
       <NativeTabs.Trigger name="(fleet)">
-        <NativeTabs.Trigger.Icon sf={{ default: 'car', selected: 'car.fill' }} />
-        {/* The label is the tab bar's own text node, not a view's: UITabBarItem takes a string. */}
+        <NativeTabs.Trigger.Icon sf={{ default: 'truck.box', selected: 'truck.box.fill' }} />
+        {/* Hidden, the label is still the tab's VoiceOver name: UITabBarItem takes a string. */}
         {/* biome-ignore lint/correctness/noReactNativeRawText: NativeTabs takes the string */}
-        <NativeTabs.Trigger.Label>Fleet</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>Fleet</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(queue)">
         <NativeTabs.Trigger.Icon sf={{ default: 'bell', selected: 'bell.fill' }} />
         {/* biome-ignore lint/correctness/noReactNativeRawText: NativeTabs takes the string */}
-        <NativeTabs.Trigger.Label>Events</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label hidden>Events</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Badge hidden={count === 0}>{String(count)}</NativeTabs.Trigger.Badge>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(find)">
+        <NativeTabs.Trigger.Icon sf="location.magnifyingglass" />
+        {/* biome-ignore lint/correctness/noReactNativeRawText: NativeTabs takes the string */}
+        <NativeTabs.Trigger.Label hidden>Find</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(videos)">
+        <NativeTabs.Trigger.Icon
+          sf={{
+            default: 'play.rectangle.on.rectangle',
+            selected: 'play.rectangle.on.rectangle.fill',
+          }}
+        />
+        {/* biome-ignore lint/correctness/noReactNativeRawText: NativeTabs takes the string */}
+        <NativeTabs.Trigger.Label hidden>Videos</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
