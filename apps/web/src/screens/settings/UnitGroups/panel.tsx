@@ -16,6 +16,7 @@ export function GroupPanel({
   group,
   units,
   mayWrite,
+  busy = false,
   onClose,
   onUpdate,
   onDelete,
@@ -24,6 +25,8 @@ export function GroupPanel({
   group: Pick<UnitGroup, 'name' | 'unitIds'>;
   units: { id: string; name: string }[];
   mayWrite: boolean;
+  /** A write is in flight: Add waits for it, or a second click would make a second group. */
+  busy?: boolean;
   onClose: () => void;
   onUpdate: (patch: UnitGroupPatch) => Promise<unknown>;
   onDelete: () => Promise<void>;
@@ -80,7 +83,7 @@ export function GroupPanel({
             </Button>
             <Button
               variant="accent"
-              disabled={!name.trim()}
+              disabled={busy || !name.trim()}
               onClick={() => onCreate({ name: name.trim(), unitIds: members })}
             >
               {m.common_button_add()}

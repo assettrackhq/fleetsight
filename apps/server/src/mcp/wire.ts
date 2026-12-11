@@ -72,7 +72,7 @@ export function page<T>(
 export function window(cursor?: string, limit?: number): { offset: number; limit: number } {
   const offset = Number.parseInt(cursor ?? '0', 10);
   return {
-    offset: Number.isFinite(offset) && offset > 0 ? offset : 0,
+    offset: Number.isSafeInteger(offset) && offset > 0 ? offset : 0,
     limit: Math.min(Math.max(Math.trunc(limit ?? PAGE) || PAGE, 1), MOST),
   };
 }

@@ -138,14 +138,17 @@ it('queues one pull however often a lost reply is retried', async () => {
   expect(again.data).toMatchObject({ id: first.data.id, replayed: true });
   expect(await db.select().from(sdRequest)).toHaveLength(1);
 
-  /// A new key is a new pull: the ledger holds a retry, not the tool.
-  await run('request_footage', { ...pull, idempotencyKey: 'pull-2' });
-  expect(await db.select().from(sdRequest)).toHaveLength(2);
+  /// A new key for a window already on its way is answered with that pull by the domain itself,
+  /// not by the ledger: the same footage is never moved twice over a metered SIM.
+  const other = await run('request_footage', { ...pull, idempotencyKey: 'pull-2' });
+  expect(other.data).toMatchObject({ id: first.data.id });
+  expect(other.data.replayed).toBeUndefined();
+  expect(await db.select().from(sdRequest)).toHaveLength(1);
 
-  /// Without a key nothing is remembered, because nothing was asked to be.
   const loose = await run('request_footage', { ...pull, idempotencyKey: undefined });
+  expect(loose.data).toMatchObject({ id: first.data.id });
   expect(loose.data.replayed).toBeUndefined();
-  expect(await db.select().from(sdRequest)).toHaveLength(3);
+  expect(await db.select().from(sdRequest)).toHaveLength(1);
 
   /// A used key sent with a different window is refused rather than answered off the ledger: a
   /// replay here would report a queued pull for nine hours that nobody ever queued.
@@ -153,17 +156,17 @@ it('queues one pull however often a lost reply is retried', async () => {
   const reused = await run('request_footage', nine);
   expect(reused.answer.isError).toBe(true);
   expect(reused.err.code).toBe('key_reused');
-  expect(await db.select().from(sdRequest)).toHaveLength(3);
+  expect(await db.select().from(sdRequest)).toHaveLength(1);
 
   /// Under a key of its own the window itself is what refuses, in the domain's own words, and a
   /// refusal is not kept: the same key may be sent again once the call is fixed.
   const refused = await run('request_footage', { ...nine, idempotencyKey: 'pull-3' });
   expect(refused.answer.isError).toBe(true);
   expect(refused.err.error).toBe('five minutes at the most in one pull');
-  expect(await db.select().from(sdRequest)).toHaveLength(3);
+  expect(await db.select().from(sdRequest)).toHaveLength(1);
   const fixed = await run('request_footage', { ...pull, idempotencyKey: 'pull-3' });
   expect(fixed.answer.isError).toBeUndefined();
-  expect(await db.select().from(sdRequest)).toHaveLength(4);
+  expect(await db.select().from(sdRequest)).toHaveLength(1);
 });
 
 it('answers a link on the public host, and the password only to the first call', async () => {
@@ -613,4 +616,18 @@ it('imports units from a list: a dry run writes nothing, the write audits each u
     unit: 'added',
   });
   expect((await run('import_units', { rows: [] })).err.code).toBe('bad_request');
+});
+
+it('tells a caller that retries a removal that the thing may already be gone', async () => {
+  const idempotent = [
+    ['remove_unit', { unitId: 'nope' }],
+    ['delete_saved_report', { reportId: 'nope' }],
+    ['delete_dashboard', { dashboardId: 'nope' }],
+    ['delete_unit_group', { groupId: 'nope' }],
+  ] as const;
+  for (const [tool, input] of idempotent) {
+    const { err } = await run(tool, input);
+    expect(err.code, tool).toBe('not_found');
+    expect(err.hint, tool).toMatch(/already/);
+  }
 });

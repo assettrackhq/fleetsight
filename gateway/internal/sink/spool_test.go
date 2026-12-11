@@ -5,6 +5,7 @@ package sink
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -652,5 +653,66 @@ func TestRunEndsTheSpillWriterAndKeepsWhatWasHandedOver(t *testing.T) {
 	}
 	if st := s.Stats(); st.Spilled != 5 || st.Dropped != 0 {
 		t.Fatalf("what the queue could not hold must be on disk: %+v", st)
+	}
+}
+
+func TestSpoolOrderFollowsEventOrderWhenTheQueueOverflowsDuringAnOutage(t *testing.T) {
+	platform := newDeadPlatform(t)
+	dir := t.TempDir()
+	s := New(Options{
+		URL: platform.URL, SpoolDir: dir, SpoolMaxBytes: 1 << 20,
+		Queue: 3, BatchMax: 100, Interval: 20 * time.Millisecond, DrainTimeout: time.Second,
+	})
+	// Six reports with room for three: the first three wait in the queue, the rest overflow.
+	for i := range 6 {
+		p := samplePositions(1)[0]
+		p.Ident = string(rune('a' + i))
+		s.Position(p)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	deadline := time.Now().Add(3 * time.Second)
+	for s.Stats().Spooled+s.Stats().Spilled < 6 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	cancel()
+	<-done
+
+	var got []string
+	for _, name := range s.disk.files() {
+		body, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b contract.Batch
+		if err := json.Unmarshal(body, &b); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range b.Positions {
+			got = append(got, p.Ident)
+		}
+	}
+	if strings.Join(got, "") != "abcdef" {
+		t.Fatalf("spooled order %v, want a..f", got)
+	}
+}
+
+func TestWithoutASpoolAStashedBatchAndAnEncodeFailureAreCountedAsDropped(t *testing.T) {
+	platform := newDeadPlatform(t)
+	s := New(Options{URL: platform.URL})
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	s.post(ctx, &contract.Batch{Gateway: "test", Positions: samplePositions(4)})
+	if st := s.Stats(); st.Dropped != 4 {
+		t.Fatalf("a batch lost with no spool was not counted: %+v", st)
+	}
+
+	// NaN cannot be encoded as JSON.
+	bad := samplePositions(2)
+	bad[0].Lat = math.NaN()
+	s.post(context.Background(), &contract.Batch{Gateway: "test", Positions: bad})
+	if st := s.Stats(); st.Dropped != 6 {
+		t.Fatalf("a batch that would not encode was not counted: %+v", st)
 	}
 }

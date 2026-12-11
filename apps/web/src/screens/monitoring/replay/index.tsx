@@ -9,7 +9,7 @@ import { type Nav, type Span, useFollow } from '@/charts/zoom';
 import { TrackMap } from '@/components/domain/maps';
 import { PeriodField } from '@/components/domain/PeriodField';
 import { UnitsField } from '@/components/domain/UnitsField';
-import { PRESETS, readPeriod, resolve, UNIT_PRESETS } from '@/domain/period';
+import { PRESETS, resolve, UNIT_PRESETS, unitSpanOf } from '@/domain/period';
 import { iso } from '@/domain/time';
 import { usePlay } from '../../unit/chronology/player/play';
 import { DetailWindow } from '../DetailWindow';
@@ -46,7 +46,8 @@ export function PlaybackView({
   const { unitIds, focus, from, to, t: asked } = url.playback;
   // Written as its two ends, never as a preset, so a link names the same moments tomorrow.
   const period = useMemo(
-    () => readPeriod(new URLSearchParams({ from: from ?? '', to: to ?? '' }), 'today').period,
+    () =>
+      unitSpanOf(new URLSearchParams({ from: from ?? '', to: to ?? '' }), new Date(), null).period,
     [from, to],
   );
   const presetKey =

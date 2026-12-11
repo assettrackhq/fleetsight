@@ -32,7 +32,18 @@ export const personOrg = async (id: string): Promise<string | undefined> =>
 const personById = async (id: string): Promise<User | undefined> =>
   (await db.select(columns(user)).from(user).where(eq(user.id, id)))[0];
 
-const ownerCount = async () => (await listPeople()).filter((row) => row.role === 'owner').length;
+/// Locks every owner row, in one fixed order, and counts them. Two owners demoting each other at
+/// once both read two owners if they only count: the second waits here until the first commits, and
+/// then sees the one that is left. Call it first in the transaction that changes an owner.
+const lockOwners = async (): Promise<number> =>
+  (
+    await db
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(user.role, 'owner'))
+      .orderBy(asc(user.id))
+      .for('update')
+  ).length;
 
 export async function markSeen(id: string): Promise<void> {
   await db.update(user).set({ lastSeenAt: new Date() }).where(eq(user.id, id));
@@ -96,34 +107,40 @@ export async function setNotifying(
 export type PersonRefusal = 'missing' | 'role' | 'last_owner' | 'nothing';
 
 /** A new name and/or role for somebody. Blank names are ignored, as is a body with neither. */
-export async function updatePerson(
+export const updatePerson = (
   id: string,
   body: { role?: unknown; name?: unknown },
-): Promise<{ person: User } | { refused: PersonRefusal }> {
-  const found = await personById(id);
-  if (!found) return { refused: 'missing' };
+): Promise<{ person: User } | { refused: PersonRefusal }> =>
+  db.transaction(async () => {
+    const owners = await lockOwners();
+    const found = await personById(id);
+    if (!found) return { refused: 'missing' } as const;
 
-  const patch: Partial<typeof user.$inferInsert> = {};
-  if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim();
-  if (body.role !== undefined) {
-    if (!isRole(body.role)) return { refused: 'role' };
-    if (found.role === 'owner' && body.role !== 'owner' && (await ownerCount()) === 1) {
-      return { refused: 'last_owner' };
+    const patch: Partial<typeof user.$inferInsert> = {};
+    if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim();
+    if (body.role !== undefined) {
+      if (!isRole(body.role)) return { refused: 'role' } as const;
+      if (found.role === 'owner' && body.role !== 'owner' && owners === 1) {
+        return { refused: 'last_owner' } as const;
+      }
+      patch.role = body.role;
     }
-    patch.role = body.role;
-  }
-  if (Object.keys(patch).length === 0) return { refused: 'nothing' };
+    if (Object.keys(patch).length === 0) return { refused: 'nothing' } as const;
 
-  return {
-    person: (await db.update(user).set(patch).where(eq(user.id, id)).returning(columns(user)))[0]!,
-  };
-}
+    return {
+      person: (
+        await db.update(user).set(patch).where(eq(user.id, id)).returning(columns(user))
+      )[0]!,
+    };
+  });
 
-export async function removePerson(id: string): Promise<'removed' | 'missing' | 'last_owner'> {
-  const found = await personById(id);
-  if (!found) return 'missing';
-  if (found.role === 'owner' && (await ownerCount()) === 1) return 'last_owner';
-  await db.delete(user).where(eq(user.id, id));
-  await clearDefaultAssignee(id);
-  return 'removed';
-}
+export const removePerson = (id: string): Promise<'removed' | 'missing' | 'last_owner'> =>
+  db.transaction(async () => {
+    const owners = await lockOwners();
+    const found = await personById(id);
+    if (!found) return 'missing' as const;
+    if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
+    await db.delete(user).where(eq(user.id, id));
+    await clearDefaultAssignee(id);
+    return 'removed' as const;
+  });

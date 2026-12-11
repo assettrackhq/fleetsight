@@ -54,13 +54,20 @@ type Options struct {
 	Allow *Allowlist
 	// Meter counts what each camera's connection moves. Nil counts nothing.
 	Meter *meter.Meter
-	Now   func() time.Time
+	// MaxConns and MaxConnsPerIP cap the sockets open at once, in total and from one remote
+	// address; past either, a new connection is closed unread. PreAuthTimeout is how long a
+	// socket may live before its first message from an allowed camera. Zero is no limit.
+	MaxConns       int
+	MaxConnsPerIP  int
+	PreAuthTimeout time.Duration
+	Now            func() time.Time
 }
 
 type Server struct {
 	opts  Options
 	jt    *server.Server
 	conns *meter.Conns
+	gate  *gate
 
 	// devices is the cameras connected now; a camera leaves it when its session closes.
 	mu      sync.RWMutex
@@ -91,7 +98,10 @@ func New(o Options) *Server {
 	if o.Allow == nil {
 		o.Allow = &Allowlist{}
 	}
-	s := &Server{opts: o, devices: map[string]*Device{}, conns: o.Meter.Conns()}
+	s := &Server{
+		opts: o, devices: map[string]*Device{}, conns: o.Meter.Conns(),
+		gate: newGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
+	}
 	if o.Allow.Open() {
 		slog.Warn("no allowlist: every camera that finds this port is accepted",
 			slog.String("set", "FS_ALLOW_IDENTS or FS_ALLOW_FILE"))
@@ -99,8 +109,8 @@ func New(o Options) *Server {
 	s.jt = server.New(server.Config{
 		Addr:        o.Addr,
 		IdleTimeout: idleTimeout,
-		OnOpen:      s.online,
-		OnClose:     s.offline,
+		OnOpen:      s.open,
+		OnClose:     s.closed,
 		OnMessage:   s.message,
 		Register:    s.register,
 		// A file upload is answered with 0x8800 by hand, and a message answered twice
@@ -122,9 +132,23 @@ func (s *Server) Run() error {
 
 // Serve is Run on a listener the caller already has, which is how a test binds to a
 // port the operating system picked instead of racing for a fixed one.
-func (s *Server) Serve(l net.Listener) error { return s.jt.Serve(s.conns.Wrap(l)) }
+func (s *Server) Serve(l net.Listener) error { return s.jt.Serve(s.gate.wrap(s.conns.Wrap(l))) }
 
-func (s *Server) Close() error { return s.jt.Close() }
+// closeWait bounds how long Close waits for the handlers still running.
+const closeWait = 5 * time.Second
+
+// Close stops the listener and every connection, and returns once no handler is still
+// running, so whatever the cameras sent has reached the sink by then. A session the close
+// itself ends is not reported offline: the cameras are still in their vehicles, and the
+// gateway coming back is what they will tell the platform.
+func (s *Server) Close() error {
+	s.gate.begin()
+	err := s.jt.Close()
+	if !s.gate.shut(closeWait) {
+		slog.Warn("sessions still running after the listener closed", slog.Duration("waited", closeWait))
+	}
+	return err
+}
 
 // Knocking is who dialled in and was refused, for the console to offer as cameras to add.
 func (s *Server) Knocking() []Knock { return s.opts.Allow.Knocking() }
@@ -211,6 +235,16 @@ func (s *Server) register(sess *server.Session, _ *jt808.Register) (string, uint
 	return sess.Ident(), jt808.RegisterOK
 }
 
+func (s *Server) open(sess *server.Session) {
+	s.gate.hold()
+	s.online(sess)
+}
+
+func (s *Server) closed(sess *server.Session, err error) {
+	defer s.gate.release()
+	s.offline(sess, err)
+}
+
 // online and offline are camera health the platform hears about without asking.
 func (s *Server) online(sess *server.Session) {
 	if !s.opts.Allow.Allows(sess.Ident()) {
@@ -223,6 +257,7 @@ func (s *Server) online(sess *server.Session) {
 		s.opts.Allow.Refused(sess.Ident(), sess.RemoteAddr().String(), s.opts.Now())
 		return
 	}
+	s.gate.admit(sess.RemoteAddr().String())
 	s.conns.Name(sess.RemoteAddr().String(), sess.Ident())
 	sess.Data = &state{ident: sess.Ident()}
 	now := s.opts.Now()
@@ -294,7 +329,7 @@ func (s *Server) offline(sess *server.Session, err error) {
 	if cur := s.jt.Session(st.ident); cur != nil && cur != sess {
 		return
 	}
-	if !s.forget(st.ident, sess) {
+	if !s.forget(st.ident, sess) || s.gate.isClosing() {
 		return
 	}
 	offline := false

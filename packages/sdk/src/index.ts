@@ -30,7 +30,13 @@ export type ClientOptions = {
   fetch?: typeof globalThis.fetch;
   /// What to send with each call: the browser's cookie, or a header a native client keeps itself.
   headers?: () => Record<string, string>;
+  /// How long one call may take, from the request to the end of the body, before it fails with a
+  /// `TimeoutError`. Nothing by default: a runtime's fetch waits as long as the socket stays open.
+  timeoutMs?: number;
 };
+
+/// Taken last by every call, so a screen that goes away can stop the request it started.
+export type CallOptions = { signal?: AbortSignal };
 
 /**
  * A refusal, carrying the status so a caller can tell "not signed in" from "not allowed" without
@@ -83,6 +89,7 @@ export function createClient(options: ClientOptions = {}) {
     path: string,
     schema: T,
     init: { query?: Query; body?: unknown } = {},
+    { signal }: CallOptions = {},
   ): Promise<z.infer<T>> {
     const search = new URLSearchParams();
     for (const [key, value] of Object.entries(init.query ?? {}))
@@ -94,9 +101,13 @@ export function createClient(options: ClientOptions = {}) {
     /// A relative URL when no base was named, so a console served by the install needs no config.
     const url = `${base}${path}${search.size ? `?${search}` : ''}`;
 
+    const stops = [signal, options.timeoutMs ? AbortSignal.timeout(options.timeoutMs) : undefined];
+    const live = stops.filter((one): one is AbortSignal => one !== undefined);
+
     const res = await call(url, {
       method,
       headers,
+      signal: live.length > 1 ? AbortSignal.any(live) : live[0],
       /// The session is an HttpOnly cookie, which a cross-origin fetch drops unless asked.
       credentials: 'include',
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
@@ -118,30 +129,37 @@ export function createClient(options: ClientOptions = {}) {
   return {
     /// Opens a session. A `twoFactor` answer means the password was right and a code is wanted:
     /// call again with the same credentials and the code.
-    signIn: (input: { email: string; password: string; code?: string }): Promise<SignInAnswer> =>
-      request('POST', '/v1/auth/sign-in', signInAnswer, { body: input }),
+    signIn: (
+      input: { email: string; password: string; code?: string },
+      opts?: CallOptions,
+    ): Promise<SignInAnswer> =>
+      request('POST', '/v1/auth/sign-in', signInAnswer, { body: input }, opts),
 
-    signOut: (): Promise<{ ok: true }> => request('POST', '/v1/auth/sign-out', okAnswer),
+    signOut: (opts?: CallOptions): Promise<{ ok: true }> =>
+      request('POST', '/v1/auth/sign-out', okAnswer, {}, opts),
 
-    me: (): Promise<Me> => request('GET', '/v1/auth/me', meAnswer),
+    me: (opts?: CallOptions): Promise<Me> => request('GET', '/v1/auth/me', meAnswer, {}, opts),
 
-    events: (query: EventQuery = {}): Promise<EventPage> =>
-      request('GET', '/v1/events', eventPage, { query }),
+    events: (query: EventQuery = {}, opts?: CallOptions): Promise<EventPage> =>
+      request('GET', '/v1/events', eventPage, { query }, opts),
 
-    eventCounts: (query: EventQuery = {}): Promise<BoardCounts> =>
-      request('GET', '/v1/events/counts', boardCounts, { query }),
+    eventCounts: (query: EventQuery = {}, opts?: CallOptions): Promise<BoardCounts> =>
+      request('GET', '/v1/events/counts', boardCounts, { query }, opts),
 
-    event: (id: string): Promise<EventDetails> => request('GET', card(id), eventDetails),
+    event: (id: string, opts?: CallOptions): Promise<EventDetails> =>
+      request('GET', card(id), eventDetails, {}, opts),
 
-    comments: (id: string): Promise<Comment[]> =>
-      request('GET', `${card(id)}/comments`, commentList).then((answer) => answer.comments),
+    comments: (id: string, opts?: CallOptions): Promise<Comment[]> =>
+      request('GET', `${card(id)}/comments`, commentList, {}, opts).then(
+        (answer) => answer.comments,
+      ),
 
     /// Moves a card. Only the keys present are touched, and `null` clears one.
-    review: (id: string, patch: EventReview): Promise<EventCard> =>
-      request('POST', `${card(id)}/review`, eventCard, { body: patch }),
+    review: (id: string, patch: EventReview, opts?: CallOptions): Promise<EventCard> =>
+      request('POST', `${card(id)}/review`, eventCard, { body: patch }, opts),
 
-    comment: (id: string, body: string): Promise<Comment> =>
-      request('POST', `${card(id)}/comments`, comment, { body: { body } }),
+    comment: (id: string, body: string, opts?: CallOptions): Promise<Comment> =>
+      request('POST', `${card(id)}/comments`, comment, { body: { body } }, opts),
 
     /// Where the bytes of one file are. A player is handed a URL and the client's own headers, not
     /// a parsed body, so this is the one route the SDK addresses without fetching it.

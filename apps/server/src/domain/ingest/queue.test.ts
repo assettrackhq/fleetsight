@@ -32,11 +32,28 @@ const batch = (minute: number, ident = IDENT): IngestBatch => ({
   sentAt: new Date().toISOString(),
   positions: [fix(minute, ident)],
 });
-/// Framed right, so the route takes it, and no row of it can be stored.
+/// Well-formed rows the database refuses: an event key past what a unique index can hold.
 const broken: IngestBatch = {
   gateway: 'test',
   sentAt: new Date().toISOString(),
-  positions: [{ ...fix(5), lat: 'north' as unknown as number }],
+  positions: [fix(5)],
+  events: [
+    {
+      key: Array.from({ length: 20_000 }, () => Math.floor(Math.random() * 16).toString(16)).join(
+        '',
+      ),
+      ident: IDENT,
+      type: 'x',
+      severity: 1,
+      occurredAt: fix(5).occurredAt,
+      receivedAt: fix(5).occurredAt,
+      confidence: null,
+      lat: null,
+      lon: null,
+      speedKmh: null,
+      source: 'test',
+    },
+  ],
 };
 
 const queued = () => db.select().from(batchQueue).orderBy(batchQueue.seq);

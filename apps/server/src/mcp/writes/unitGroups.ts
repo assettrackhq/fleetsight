@@ -61,7 +61,13 @@ export const UNIT_GROUP_WRITES: Record<string, ToolShape> = {
     run: async (input, caller) => {
       const id = String(input.groupId ?? '');
       const gone = await deleteUnitGroup(id);
-      if (!gone) return fail('not_found', `no unit group with id ${id}`, NOT_FOUND);
+      if (!gone) {
+        return fail(
+          'not_found',
+          `no unit group with id ${id}`,
+          `It may already be dropped, by an earlier call of yours that lost its reply: if so there is nothing left to do. ${NOT_FOUND}`,
+        );
+      }
       await audited(caller, 'unit-groups.delete', gone.id, { name: gone.name });
       return ok(`${gone.name} is gone; its units stay.`, { id: gone.id, name: gone.name });
     },

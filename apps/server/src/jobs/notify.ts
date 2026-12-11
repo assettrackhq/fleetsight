@@ -50,6 +50,41 @@ function letterEvent(alert: Alert, settings: Settings): LetterEvent {
   };
 }
 
+type Cursor = 'upTo' | 'criticalUpTo';
+
+/// The cards each reader's cursor already covers, by the cursor's key. A batch stamped before it
+/// commits can become visible behind a cursor a faster batch moved forward, so a card inside the
+/// overlap that is not in the set was never covered. A reader met for the first time in this
+/// process has every card up to the cursor covered, which is what the cursor says.
+const covered = new Map<string, Map<string, number>>();
+
+function unseen(reader: Reader, cursor: Cursor, all: Alert[]): Alert[] {
+  const upTo = reader[cursor];
+  if (!upTo) return all;
+  const key = `${reader.id}|${cursor}`;
+  let ids = covered.get(key);
+  if (!ids) {
+    ids = new Map(
+      all.filter((one) => one.ingestedAt <= upTo).map((one) => [one.id, one.ingestedAt.getTime()]),
+    );
+    covered.set(key, ids);
+  }
+  const known = ids;
+  const reach = upTo.getTime() - limits.alerts.overlap;
+  return all.filter(
+    (one) => one.ingestedAt > upTo || (one.ingestedAt.getTime() > reach && !known.has(one.id)),
+  );
+}
+
+function cover(reader: Reader, cursor: Cursor, done: Alert[]): void {
+  const key = `${reader.id}|${cursor}`;
+  const ids = covered.get(key) ?? new Map<string, number>();
+  const top = done.reduce((high, one) => Math.max(high, one.ingestedAt.getTime()), 0);
+  for (const one of done) ids.set(one.id, one.ingestedAt.getTime());
+  for (const [id, at] of ids) if (at < top - 2 * limits.alerts.overlap) ids.delete(id);
+  covered.set(key, ids);
+}
+
 const newest = (alerts: Alert[], fallback: Date): Date =>
   new Date(
     alerts.reduce((top, one) => Math.max(top, one.ingestedAt.getTime()), fallback.getTime()),
@@ -76,27 +111,24 @@ async function send(reader: Reader, alerts: Alert[], settings: Settings): Promis
  * sent through the quiet is left out of that letter.
  */
 async function deliverTo(reader: Reader, all: Alert[], settings: Settings, now: Date) {
-  const seen = all.filter((one) => !reader.upTo || one.ingestedAt > reader.upTo);
+  const seen = unseen(reader, 'upTo', all);
   const wanted = seen.filter((one) => hears(reader.wants, one, now));
   if (isQuiet(reader.wants.quiet, now)) {
+    const unsent = new Set(unseen(reader, 'criticalUpTo', all).map((one) => one.id));
     const loud = wanted.filter(
-      (one) =>
-        breaksQuiet(reader.wants, one.severity) &&
-        (!reader.criticalUpTo || one.ingestedAt > reader.criticalUpTo),
+      (one) => breaksQuiet(reader.wants, one.severity) && unsent.has(one.id),
     );
     if (loud.length === 0 || !(await send(reader, loud, settings))) return 0;
     await markCriticalRead(reader.id, newest(loud, reader.criticalUpTo ?? new Date(0)));
+    cover(reader, 'criticalUpTo', loud);
     return loud.length;
   }
-  const mine = wanted.filter(
-    (one) =>
-      !reader.criticalUpTo ||
-      one.ingestedAt > reader.criticalUpTo ||
-      levelOf(one.severity) !== 'critical',
-  );
+  const unsent = new Set(unseen(reader, 'criticalUpTo', all).map((one) => one.id));
+  const mine = wanted.filter((one) => levelOf(one.severity) !== 'critical' || unsent.has(one.id));
   if (seen.length === 0) return 0;
   if (mine.length > 0 && !(await send(reader, mine, settings))) return 0;
   await markRead(reader.id, newest(seen, reader.upTo ?? new Date(0)));
+  cover(reader, 'upTo', seen);
   return mine.length;
 }
 
@@ -107,7 +139,7 @@ export async function notifyOnce(now = new Date(), posts: Post[] = ['digest', 'u
   if (readers.length === 0) return 0;
   /// Read once from the furthest-behind cursor; a person who was never written to reads as zero.
   const oldest = Math.min(...readers.map((one) => one.upTo?.getTime() ?? 0));
-  const all = await alertsSince(oldest ? new Date(oldest) : null, now);
+  const all = await alertsSince(oldest ? new Date(oldest) : null, now, limits.alerts.overlap);
   if (all.length === 0) return 0;
   const settings = await readSettings();
   let covered = 0;

@@ -8,7 +8,7 @@ import {
 } from 'fleet-telematics-engine';
 import { jobContext, runReplays, serially } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
-import { log } from '../infra/log.js';
+import { failed, log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
 
 /// Both jobs are stateless between runs, so they are built once here rather than per tick.
@@ -22,7 +22,12 @@ export function runSweeps(
   /// states and intervals. The sweep stands a silence behind the clock, so a batch that is merely
   /// late still lands in the trip it belongs to rather than after a trip the sweep has closed.
   return serially(async () => {
-    const replayed = await runReplays(now);
+    /// A recompute that cannot even start must not stop the sweeps behind it: they are what closes
+    /// the trips of every other unit.
+    const replayed = await runReplays(now).catch((err: unknown) => {
+      failed('recomputes not run', err);
+      return 0;
+    });
     const sweep = await sweeper.sweep(new Date(now.getTime() - limits.units.silenceEnds));
     const connectivity = await monitor.run(now);
     return { replayed, sweep, connectivity };

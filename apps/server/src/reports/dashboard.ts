@@ -323,8 +323,12 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
         const query = card.config.reportId ? asked.query : drawnOf(card.config, asked.query, time);
         const parsed = reports.parseSpec(askedOf(query, screen, {}, units));
         if ('error' in parsed) return { ...head, error: parsed.error };
-        const answer = await reports.runSpec(parsed.spec, memo, ctx);
-        return { ...head, answer: { ...answer, rows: answer.rows.slice(0, options.widgetRows) } };
+        try {
+          const answer = await reports.runSpec(parsed.spec, memo, ctx);
+          return { ...head, answer: { ...answer, rows: answer.rows.slice(0, options.widgetRows) } };
+        } catch {
+          return { ...head, error: 'This card could not be answered.' };
+        }
       }),
     );
     return { widgets };

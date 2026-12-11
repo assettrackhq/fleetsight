@@ -10,7 +10,8 @@ const { diskMedia } = await import('../ports/disk.js');
 ports.install({ ...ports.deps(), media: diskMedia(root) });
 
 const { db } = await import('../db/client.js');
-const { audit, toolCall } = await import('../db/schema.js');
+const { dropPositionsBefore } = await import('../domain/ingest/index.js');
+const { audit, sensorChange, telemetry, toolCall } = await import('../db/schema.js');
 const { limits } = await import('../config/limits.js');
 const { DAY_MS, HOUR_MS } = await import('../config/time.js');
 const { sweep } = await import('./retention.js');
@@ -34,4 +35,32 @@ it('drops audit rows and receipts past their age and keeps the rest', async () =
   expect(done.receipts).toBe(1);
   expect((await db.select().from(audit)).map((r) => r.id)).toEqual(['a-kept']);
   expect((await db.select().from(toolCall)).map((r) => r.id)).toEqual(['r-kept']);
+});
+
+it('drops old positions across several bites and keeps the last sensor change before the cut', async () => {
+  const cut = new Date('2026-03-01T00:00:00Z');
+  const t = (minutes: number) => new Date(cut.getTime() + minutes * 60_000);
+  const count = limits.retention.batch * 2 + 7;
+  await db
+    .insert(telemetry)
+    .values(Array.from({ length: count }, (_, i) => ({ ident: 'ret-1', at: t(-1 - i) })));
+  await db.insert(telemetry).values([{ ident: 'ret-1', at: t(5) }]);
+  await db.insert(sensorChange).values([
+    { ident: 'ret-1', key: 'fuel', at: t(-300), value: 1 },
+    { ident: 'ret-1', key: 'fuel', at: t(-200), value: 2 },
+    { ident: 'ret-1', key: 'fuel', at: t(-100), value: 3 },
+    { ident: 'ret-1', key: 'fuel', at: t(10), value: 4 },
+    { ident: 'ret-1', key: 'door', at: t(-50), value: true },
+  ]);
+
+  expect(await dropPositionsBefore(cut)).toBe(count);
+  expect((await db.select().from(telemetry)).map((r) => r.at.getTime())).toEqual([t(5).getTime()]);
+  const left = (await db.select().from(sensorChange))
+    .map((r) => [r.key, r.value])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])) || Number(a[1]) - Number(b[1]));
+  expect(left).toEqual([
+    ['door', true],
+    ['fuel', 3],
+    ['fuel', 4],
+  ]);
 });

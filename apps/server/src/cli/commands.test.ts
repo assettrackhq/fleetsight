@@ -11,6 +11,7 @@ const { backupTo, issueKey, parse, roleOf, seedOwner, setPassword } = await impo
 const { checkPassword } = await import('../auth/password.js');
 const { readApiKey } = await import('../access/apikey.js');
 const { db } = await import('../db/client.js');
+const { personByEmail } = await import('../domain/people/index.js');
 const { apiKey, audit, event, session, user, vehicle } = await import('../db/schema.js');
 
 it('reads a command line into a command, its words and its flags', () => {
@@ -66,6 +67,15 @@ it('seeds one owner however often it runs, and the first vehicle once', async ()
   expect(again.password).toBeNull();
   expect(again.vehicle).toBeNull();
   expect(await db.select().from(vehicle)).toHaveLength(1);
+});
+
+it('refuses a short password and a malformed address without seeding anyone', async () => {
+  await expect(seedOwner({ email: 'short@example.com', password: 'abc' })).rejects.toThrow(
+    /at least/,
+  );
+  await expect(seedOwner({ email: 'not-an-address' })).rejects.toThrow(/not an email/);
+  await expect(seedOwner({ email: 'two words@example.com' })).rejects.toThrow(/not an email/);
+  expect(await personByEmail('short@example.com')).toBeUndefined();
 });
 
 /// Each backup boots a second database to read the copy back, which is slow beside the rest of the suite.

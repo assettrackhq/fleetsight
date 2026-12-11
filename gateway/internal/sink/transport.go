@@ -46,7 +46,9 @@ func newEncoder(secret string) *encoder {
 }
 
 // rejectedError is an answer retrying cannot change: the platform understood the batch and
-// refused it (a 4xx other than 408 and 429). The same bytes would be refused tomorrow.
+// found it malformed or too large (400, 413, 422). The same bytes would be refused tomorrow.
+// Every other status, 401, 403, 404 and 409 included, is a proxy, a secret being rotated or a
+// route being deployed, and the batch is worth another try.
 type rejectedError struct{ status string }
 
 func (e *rejectedError) Error() string { return "platform refused the batch: " + e.status }
@@ -56,13 +58,14 @@ func countItems(b *contract.Batch) int {
 }
 
 func (s *Sink) post(ctx context.Context, b *contract.Batch) {
+	items := countItems(b)
 	s.enc.buf.Reset()
 	if err := s.enc.json.Encode(b); err != nil {
-		slog.Error("sink encode", slog.Any("err", err))
+		slog.Error("sink encode", slog.Any("err", err), slog.Int("items", items))
+		s.dropped.Add(int64(items))
 		return
 	}
 	body := s.enc.buf.Bytes()
-	items := countItems(b)
 
 	// A backlog means the platform is failing, and what is waiting is older than this batch:
 	// retrying here would hold the loop for as long as the outage while the queue fills.
@@ -89,8 +92,11 @@ func (s *Sink) post(ctx context.Context, b *contract.Batch) {
 		var rej *rejectedError
 		if errors.As(err, &rej) {
 			s.failed.Add(1)
-			if keepErr := s.disk.reject(body); keepErr != nil {
+			if s.disk == nil {
+				s.dropped.Add(int64(items))
+			} else if keepErr := s.disk.reject(body); keepErr != nil {
 				slog.Error("a refused batch could not be set aside", slog.Any("err", keepErr))
+				s.dropped.Add(int64(items))
 			}
 			slog.Error("platform refused a batch for good",
 				slog.Any("err", err), slog.Int("items", items), slog.Int("bytes", len(body)))
@@ -112,10 +118,12 @@ func (s *Sink) post(ctx context.Context, b *contract.Batch) {
 // stash puts a batch the platform did not take on disk, to be tried again until it lands
 // or the spool fills. Without a spool a morning of driving ends here.
 func (s *Sink) stash(body []byte, items int, cause error) {
-	if keepErr := s.disk.keep(body); keepErr != nil {
+	if s.disk == nil {
+		s.dropped.Add(int64(items))
+	} else if keepErr := s.disk.keep(body); keepErr != nil {
 		slog.Error("a batch could not even be spooled", slog.Any("err", keepErr), slog.Int("items", items))
 		s.dropped.Add(int64(items))
-	} else if s.disk != nil {
+	} else {
 		s.spooled.Add(int64(items))
 		s.stashed.Store(true)
 	}
@@ -147,7 +155,7 @@ func (s *Sink) send(ctx context.Context, body []byte) error {
 	defer resp.Body.Close()
 	switch code := resp.StatusCode; {
 	case code < 300:
-	case code >= 400 && code < 500 && code != http.StatusRequestTimeout && code != http.StatusTooManyRequests:
+	case code == http.StatusBadRequest || code == http.StatusRequestEntityTooLarge || code == http.StatusUnprocessableEntity:
 		return &rejectedError{status: resp.Status}
 	default:
 		return fmt.Errorf("platform answered %s", resp.Status)

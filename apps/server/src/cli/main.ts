@@ -89,6 +89,19 @@ async function speakMcp(given: string | true | undefined): Promise<void> {
       : { key: null, unresolved: now?.unresolved ?? null };
   });
   await server.connect(new StdioServerTransport());
+  /// The transport watches stdin for data, not for its end: when the client goes away the pipe
+  /// closes but an external Postgres pool keeps the event loop alive, so the process would linger.
+  let leaving = false;
+  const leave = () => {
+    if (leaving) return;
+    leaving = true;
+    void deps()
+      .database.close()
+      .finally(() => process.exit(0));
+  };
+  process.stdin.once('end', leave);
+  process.stdin.once('close', leave);
+  server.server.onclose = leave;
   say(`fleetsight mcp ready as ${found.key.name} (${found.key.role})`);
 }
 
@@ -110,7 +123,7 @@ async function seed(_words: string[], flags: Flags): Promise<void> {
     ...(typeof flags.password === 'string' ? { password: flags.password } : {}),
     ...(typeof flags.ident === 'string' ? { ident: flags.ident } : {}),
     ...(typeof flags.vehicle === 'string' ? { vehicle: flags.vehicle } : {}),
-  });
+  }).catch((refused: Error) => stop(refused.message));
   if (made.password === null) {
     say(`owner ${made.email} already exists, nothing to do`);
   } else {

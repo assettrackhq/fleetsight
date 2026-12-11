@@ -10,7 +10,14 @@ const loaders = Object.fromEntries(
 
 it('builds on the fleet catalog', () => {
   expect(() =>
-    createReports({ catalog: FLEET_CATALOG, loaders, units, groupLevels: 2, mostBuckets: 20000 }),
+    createReports({
+      catalog: FLEET_CATALOG,
+      loaders,
+      units,
+      groupLevels: 2,
+      mostBuckets: 20000,
+      mostDays: 7320,
+    }),
   ).not.toThrow();
 });
 
@@ -22,6 +29,7 @@ it('refuses a catalog that would answer with empty tables', () => {
       units,
       groupLevels: 2,
       mostBuckets: 20000,
+      mostDays: 7320,
     });
 
   const badShape = structuredClone(FLEET_CATALOG) as Catalog;
@@ -65,6 +73,7 @@ it('reads a window and files rows by the days of its zone', async () => {
     units: { list: async () => [{ id: 'u1', name: 'Van', attrs: {} }] },
     groupLevels: 2,
     mostBuckets: 20000,
+    mostDays: 7320,
     zone: () => 'Europe/Warsaw',
   });
   const parsed = reports.parseSpec({

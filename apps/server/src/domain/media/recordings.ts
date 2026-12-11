@@ -6,6 +6,7 @@ import { columns, db } from '../../db/client.js';
 import type { Row as TableRow } from '../../db/schema/shared.js';
 import { event, media, recording, sdRequest, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { failed } from '../../infra/log.js';
 import { media as storage } from '../../ports/index.js';
 
 export const LIVE_TYPE = 'live_recording';
@@ -104,10 +105,20 @@ export async function discardRecording(row: Row) {
     .from(media)
     .where(eq(media.recordingId, row.id));
   for (const clip of clips) {
-    await storage().remove(clip.storageKey);
+    await removeStored(clip.storageKey);
     await db.delete(media).where(eq(media.id, clip.id));
   }
   return clips.length;
+}
+
+/// A file the store cannot delete is logged with its key and left for somebody to clear by hand:
+/// the rows are already gone, and one bad file must not stop the rest or the audit row after them.
+export async function removeStored(storageKey: string): Promise<void> {
+  try {
+    await storage().remove(storageKey);
+  } catch (err) {
+    failed('removing a discarded file', err, { key: storageKey });
+  }
 }
 
 /** For a live clip as it arrives: the recording it began in, if any. */

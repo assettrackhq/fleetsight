@@ -95,7 +95,7 @@ export const DASHBOARD_WRITES: Record<string, ToolShape> = {
     },
     run: async (input, caller) => {
       const id = String(input.dashboardId ?? '');
-      if (!(await removeDashboard(id, null))) return noSuchDashboard(id);
+      if (!(await removeDashboard(id, null))) return noSuchDashboard(id, true);
       await audited(caller, 'report.save', id, { dashboard: 'deleted' });
       return ok(`Dashboard ${id} is gone.`, { id });
     },

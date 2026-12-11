@@ -23,9 +23,10 @@ export const over = {
     ),
 };
 
-export const noSuchDashboard = (id: string) =>
+/// `removing` is for the delete: a retry after a lost reply finds nothing, and says so as a possibility.
+export const noSuchDashboard = (id: string, removing = false) =>
   fail(
     'not_found',
     `no dashboard with id ${id}`,
-    'List them first: ids come from `list_dashboards`.',
+    `${removing ? 'It may already be deleted, by an earlier call of yours that lost its reply: if so there is nothing left to do. ' : ''}List them first: ids come from \`list_dashboards\`.`,
   );

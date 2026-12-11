@@ -26,9 +26,21 @@ export type LivePhase =
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
-/** A camera still dialling in answers 502 or 409; it is asked again a few times before giving up. */
-export async function openLive(base: string, vehicleId: string, body: LiveBody): Promise<void> {
+const stopped = () => new ApiError(0, 'The view was closed.');
+
+/**
+ * A camera still dialling in answers 502 or 409; it is asked again a few times before giving up.
+ * Once `signal` aborts no further ask is made. A request already in flight cannot be taken back, so
+ * an ask that succeeds after the abort resolves all the same and the caller must stop the stream.
+ */
+export async function openLive(
+  base: string,
+  vehicleId: string,
+  body: LiveBody,
+  signal?: AbortSignal,
+): Promise<void> {
   for (let left = LIMITS.startTries; ; left--) {
+    if (signal?.aborted) throw stopped();
     const answer = await send(base, 'post', '/v1/live/{vehicleId}', {
       params: { vehicleId },
       body,
@@ -69,8 +81,19 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
   // biome-ignore lint/correctness/useExhaustiveDependencies: bumping turn is what retry() does
   useEffect(() => {
     if (!live) return;
-    let alive = true;
+    const gone = new AbortController();
     const key = `${vehicleId}:${channel}`;
+    const stop = () => {
+      void send(base, 'post', '/v1/live/{vehicleId}', {
+        params: { vehicleId },
+        body: { channel, stop: true },
+      }).catch(() => undefined);
+    };
+    // An open that lands after the view left is not covered by the grace-period stop, which may
+    // already have run; a view that took the channel since keeps it.
+    const stray = () => {
+      if (gone.signal.aborted && !holders.has(key)) stop();
+    };
     const body: LiveBody = from ? { channel, sub: !hd, from } : { channel, sub: !hd };
     const uri = endpoint(
       base,
@@ -80,12 +103,13 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
     );
     hold(key);
     setPhase({ state: 'starting' });
-    openLive(base, vehicleId, body).then(
+    openLive(base, vehicleId, body, gone.signal).then(
       () => {
-        if (alive) setPhase({ state: 'playing', uri });
+        if (gone.signal.aborted) return stray();
+        setPhase({ state: 'playing', uri });
       },
       (reason: unknown) => {
-        if (!alive) return;
+        if (gone.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401) return lost();
         setPhase({
           state: 'refused',
@@ -94,18 +118,17 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
       },
     );
     const beat = setInterval(
-      () => void openLive(base, vehicleId, body).catch(() => undefined),
+      () =>
+        void openLive(base, vehicleId, body, gone.signal).then(
+          () => stray(),
+          () => undefined,
+        ),
       LIMITS.keepaliveMs,
     );
     return () => {
-      alive = false;
+      gone.abort();
       clearInterval(beat);
-      release(key, () => {
-        void send(base, 'post', '/v1/live/{vehicleId}', {
-          params: { vehicleId },
-          body: { channel, stop: true },
-        }).catch(() => undefined);
-      });
+      release(key, stop);
     };
   }, [base, vehicleId, channel, hd, from, live, lost, turn]);
 

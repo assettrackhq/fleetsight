@@ -49,12 +49,16 @@ function grouped<T>(
 }
 
 /// Both kinds of interval, never raw telemetry: one row per trip and one per idle, each trip
-/// carrying the idle and the events that fall inside it.
+/// carrying the idle and the events that fall inside it. An interval is read when it overlaps the
+/// window, and one that sticks out of it counts for the share of its time inside, as today's
+/// distance does on a unit. It stays one row, filed on the day its inside part begins.
 async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Raw[]> {
   const spans = await query(
     `select vehicle_id as "unitId", type, severity, ${ms('"begin"')} as "begin", ${ms('"end"')} as "end",
         metrics from "interval"
-      where vehicle_id in (${marks(ids)}) and type in ('trip', 'idle') and ${within('"begin"', ids)}
+      where vehicle_id in (${marks(ids)}) and type in ('trip', 'idle')
+        and "begin" < to_timestamp($${ids.length + 2}::float8 / 1000)
+        and "end" >= to_timestamp($${ids.length + 1}::float8 / 1000)
       order by "interval"."begin"`,
     [...ids, start, end],
   );
@@ -93,25 +97,30 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
     const unitId = String(span.unitId);
     const began = Number(span.begin);
     const ended = Number(span.end);
+    const from = Math.max(began, start);
+    const to = Math.min(ended, end);
+    const inside = ended > began ? Math.max(0, to - from) : 0;
+    const share = ended > began ? inside / (ended - began) : 1;
     const row: Raw = {
       unitId,
-      day: dayIn(began, zone),
+      day: dayIn(from, zone),
       kind: span.type,
       severity: span.severity,
       began,
       ended,
-      distanceKm: counter(span.metrics, 'distance'),
-      durationMin: ended - began,
+      distanceKm: counter(span.metrics, 'distance') * share,
+      durationMin: inside,
       maxSpeedKmh: counter(span.metrics, 'maxSpeed'),
     };
     if (span.type !== 'trip') return row;
 
     const run = idleRuns.get(unitId);
     row.idleMin = run
-      ? run.prefix[lowerBound(run.starts, ended)]! - run.prefix[lowerBound(run.starts, began)]!
+      ? (run.prefix[lowerBound(run.starts, ended)]! - run.prefix[lowerBound(run.starts, began)]!) *
+        share
       : 0;
     const times = timesBy.get(unitId) ?? [];
-    row.events = lowerBound(times, ended) - lowerBound(times, began);
+    row.events = lowerBound(times, to) - lowerBound(times, from);
     return row;
   });
 }

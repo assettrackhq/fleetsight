@@ -4,11 +4,15 @@
 
 import type { Shout } from '@fleetsight-core/contract';
 import { useEffect, useRef } from 'react';
+import { sessionLost } from './session';
 
 type Kind = Shout['kind'];
 type Handler = (shout: Shout) => void;
 
 const KINDS: Kind[] = ['alarm', 'events', 'units'];
+
+/// How long a refused stream waits before it is asked for again.
+const REOPEN_MS = 15_000;
 
 const handlers = new Map<Kind, Set<Handler>>();
 let source: EventSource | null = null;
@@ -34,6 +38,18 @@ function open(): void {
       }
     });
   }
+  opened.addEventListener('error', () => {
+    /// A network drop leaves the source CONNECTING and the browser retries by itself. A source
+    /// that is CLOSED was refused for good (a 401 once the session ended): drop it, ask who is
+    /// signed in, and try again later if somebody still listens.
+    if (opened.readyState !== EventSource.CLOSED) return;
+    opened.close();
+    if (source === opened) source = null;
+    sessionLost();
+    setTimeout(() => {
+      for (const set of handlers.values()) if (set.size > 0) return open();
+    }, REOPEN_MS);
+  });
   opened.addEventListener('open', () => {
     opens += 1;
     /// A stream that has just come back was shut for a while, and nothing was buffered for it: the

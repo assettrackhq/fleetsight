@@ -5,7 +5,7 @@ import { ApiError, api, type Event, type Unit } from '@/api';
 import { limits } from '@/app/limits';
 import { channelName } from '@/domain/channels';
 import { MINUTE_MS } from '@/domain/time';
-import type { Rec } from './recording-rec';
+import { fresh, type Rec } from './recording-rec';
 
 /** The gateway drops an idle session ~45 s after the last order (a camera stopped publishing at
  * 45.8 s); two orders inside that window keep the pictures coming, one arrives too late. */
@@ -27,6 +27,8 @@ let next = 1;
 const listeners = new Set<() => void>();
 const beats = new Map<string, number>();
 const caps = new Map<number, number>();
+/** What a recording asked to end before the server had named it still owes that server once the id arrives. */
+const owed = new Map<number, 'stop' | 'discard'>();
 /** Tiles on screen per stream: a stream someone is looking at stays open when its recording ends. */
 const viewers = new Map<string, number>();
 /** HD streams; a stream not listed is SD, the camera's light sub stream, which a view starts on. */
@@ -129,33 +131,23 @@ export function viewing(unitId: string, channel: number, by: 1 | -1) {
 export function record(unit: Unit, channels: number[]) {
   if (runningFor(unit.id) || channels.length === 0) return;
   const key = next++;
-  recs = [
-    ...recs,
-    {
-      key,
-      id: null,
-      unitId: unit.id,
-      unitName: unit.name,
-      startedAt: Date.now(),
-      liveAt: null,
-      channels: [],
-      names: {},
-      until: null,
-      timed: true,
-      pausedAt: null,
-      pausedMs: 0,
-      left: null,
-      endedAt: null,
-      outcome: null,
-      busy: false,
-      problem: null,
-    },
-  ];
+  recs = [...recs, fresh(key, unit)];
   emit();
   void api
     .post<{ id: string }>(`/live/${unit.id}/recordings`, {})
-    .then((made) => set(key, { id: made.id }))
-    .catch((why: Error) => set(key, { problem: why.message }));
+    .then((made) => {
+      set(key, { id: made.id });
+      const due = owed.get(key);
+      owed.delete(key);
+      if (!due) return;
+      void api.post(`/live/${unit.id}/recordings/${made.id}/stop`, {}).catch(() => {});
+      if (due === 'discard')
+        void api.post(`/live/${unit.id}/recordings/${made.id}/discard`, {}).catch(() => {});
+    })
+    .catch((why: Error) => {
+      owed.delete(key);
+      set(key, { problem: why.message });
+    });
   caps.set(
     key,
     window.setTimeout(() => stop(key), longestRecording()),
@@ -283,6 +275,7 @@ export function stop(key: number) {
   const endedAt = Date.now();
   set(key, { endedAt });
   if (rec.id) void api.post(`/live/${rec.unitId}/recordings/${rec.id}/stop`, {}).catch(() => {});
+  else if (!owed.has(key)) owed.set(key, 'stop');
   // No picture yet, or under a second of it, is nothing worth asking about.
   if (rec.liveAt === null || endedAt - rec.liveAt < NOTHING_MS) void decide(key, 'discard');
 }
@@ -291,7 +284,10 @@ export function stop(key: number) {
 export async function decide(key: number, what: 'event' | 'library' | 'discard') {
   stop(key);
   const rec = find(key);
-  if (!rec?.id) return forget(key);
+  if (!rec?.id) {
+    if (what === 'discard') owed.set(key, 'discard');
+    return forget(key);
+  }
   if (what === 'library') {
     set(key, { outcome: { at: 'library' } });
     window.setTimeout(() => forget(key), 5000);

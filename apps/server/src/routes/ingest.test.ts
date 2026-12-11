@@ -190,7 +190,8 @@ it('closes the card pull a batch of clips answers, and files them as a pull off 
 });
 
 it("keeps the camera's card, lens and channels until the camera itself says otherwise", async () => {
-  const at = new Date(START).toISOString();
+  // After every position this file posts, so the offline notice is the newest thing heard.
+  const at = new Date(START + 24 * 3600_000).toISOString();
   const camera = async () =>
     (await db.select().from(vehicle)).find(
       (row) => row.ident === IDENT,

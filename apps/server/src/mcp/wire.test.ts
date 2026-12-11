@@ -80,3 +80,9 @@ it('holds a window to something this server can answer', () => {
   expect(window(undefined, 10_000).limit).toBe(MOST);
   expect(window(undefined, 12.7).limit).toBe(12);
 });
+
+it('reads a cursor too large to be an exact offset as the first page', () => {
+  expect(window('100000000000000000000').offset).toBe(0);
+  expect(window('9007199254740993').offset).toBe(0);
+  expect(window('9007199254740991').offset).toBe(9007199254740991);
+});

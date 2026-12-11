@@ -10,6 +10,7 @@ export type Shapes = {
   FIELDS: Record<Source, Field[]>;
   groupLevels: number;
   mostBuckets: number;
+  mostDays: number;
   fieldsOf: (source: Source) => Field[];
   fieldOf: (source: Source, key: string) => Field | undefined;
   dimField: (name: string) => string;
@@ -17,7 +18,12 @@ export type Shapes = {
   columnOf: (source: Source, metrics: Metric[], key: string) => Column;
 };
 
-export function shapesOf(catalog: Catalog, groupLevels: number, mostBuckets: number): Shapes {
+export function shapesOf(
+  catalog: Catalog,
+  groupLevels: number,
+  mostBuckets: number,
+  mostDays: number,
+): Shapes {
   const { sources, derived, dimensions } = catalog;
   const SOURCES: Source[] = Object.keys(sources);
   const DIMENSIONS: string[] = Object.keys(dimensions);
@@ -51,6 +57,7 @@ export function shapesOf(catalog: Catalog, groupLevels: number, mostBuckets: num
     FIELDS,
     groupLevels,
     mostBuckets,
+    mostDays,
     fieldsOf,
     fieldOf,
     dimField,

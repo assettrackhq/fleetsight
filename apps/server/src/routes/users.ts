@@ -20,7 +20,7 @@ import {
 } from '../domain/people/index.js';
 import { accountLetter, readSettings } from '../domain/settings/index.js';
 import { type Letter, sendMail } from '../infra/mail.js';
-import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
+import { audited, bodyOf, may, signedIn, textOf, type Vars } from './kit.js';
 
 /** The console never sees a password hash or a TOTP secret, only whether there is one. */
 const shown = (row: User) => ({
@@ -80,7 +80,7 @@ users.get('/', signedIn, async (c) => {
       email: row.email,
       role: row.role,
       link: null,
-      invitedBy: names.get(row.createdBy) ?? 'somebody since removed',
+      invitedBy: (row.createdBy && names.get(row.createdBy)) || 'somebody since removed',
       createdAt: row.createdAt,
       expiresAt: row.expiresAt,
     })),
@@ -96,8 +96,8 @@ users.get('/allowed', signedIn, (c) => {
 users.post('/invites', may('users.write'), async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
-  const body = await bodyOf<{ email?: string; role?: string }>(c);
-  const email = (body.email ?? '').trim().toLowerCase();
+  const body = await bodyOf<{ email?: unknown; role?: unknown }>(c);
+  const email = textOf(body.email).trim().toLowerCase();
   if (!email.includes('@')) return c.json({ error: 'an email address' }, 400);
   if (!isRole(body.role)) return c.json({ error: 'a role' }, 400);
   if (await personByEmail(email)) {
@@ -155,7 +155,7 @@ users.delete('/invites/:id', may('users.write'), async (c) => {
 });
 
 users.patch('/:id', may('users.write'), async (c) => {
-  const body = await bodyOf<{ role?: string; name?: string }>(c);
+  const body = await bodyOf<{ role?: unknown; name?: unknown }>(c);
   const done = await updatePerson(c.req.param('id'), body);
   if ('refused' in done) {
     const [error, status] = REFUSALS[done.refused];
@@ -180,11 +180,7 @@ users.delete('/:id', may('users.write'), async (c) => {
  * token chooses their own name and password, because nobody else should ever type it for them.
  */
 users.post('/join', async (c) => {
-  const body = await bodyOf<{
-    token?: string;
-    name?: string;
-    password?: string;
-  }>(c);
-  const done = await acceptInvite(body.token ?? '', body.name ?? '', body.password ?? '');
+  const body = await bodyOf<{ token?: unknown; name?: unknown; password?: unknown }>(c);
+  const done = await acceptInvite(textOf(body.token), textOf(body.name), textOf(body.password));
   return done.ok ? c.json({ ok: true }, 201) : c.json({ error: done.why }, 400);
 });

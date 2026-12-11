@@ -19,8 +19,10 @@ import { toUtc } from '../core/index.js';
 import { groupsOf } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { readSettings } from '../settings/index.js';
-import { writeEvents, writeHealth, writeMedia, writeUsage } from './ingestRows.js';
+import { writeHealth, writeUsage } from './health.js';
+import { writeEvents, writeMedia } from './ingestRows.js';
 import { type Written, writePositions } from './positions.js';
+import { sanitize } from './sanitize.js';
 
 export interface Applied {
   positions: number;
@@ -197,7 +199,7 @@ async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promis
 
 /// What the gateway is told about its batch. The engine has run on it by the time this returns.
 export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
-  const batch = await toUtc(sent);
+  const batch = await toUtc(sanitize(sent));
   /// The write and the feed are one turn of the engine's queue. A sweep between them would recompute
   /// the unit from fixes the feed is about to hand over again, and two batches of one unit writing at
   /// once would each read the same last fix and reach the engine in the order they arrived.

@@ -4,13 +4,14 @@
 // a scroll-away and the badge all behave as they do in every other app on the phone.
 import { Redirect } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
+import { View } from 'react-native';
 import { usePoll } from '@/api/hooks';
 import { useSession } from '@/api/session';
 import { useTheme } from '@/theme';
-import { Busy } from '@/ui';
+import { Busy, Button, Empty } from '@/ui';
 
 export default function Signed() {
-  const { phase } = useSession();
+  const { phase, trouble, retry } = useSession();
   const { c } = useTheme();
   // One card is all the answer needed: the queue's own total is what the badge says. Asked here
   // rather than on the queue screen, because a badge is for the tab you are not looking at.
@@ -20,6 +21,15 @@ export default function Signed() {
   });
   const count = waiting.data?.total ?? 0;
 
+  if (phase === 'starting' && trouble)
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', backgroundColor: c.background }}>
+        <Empty icon="wifi.exclamationmark">{trouble}</Empty>
+        <View style={{ alignItems: 'center' }}>
+          <Button label="Try again" kind="tinted" onPress={retry} />
+        </View>
+      </View>
+    );
   if (phase === 'starting') return <Busy label="Looking for your install…" />;
   if (phase === 'out') return <Redirect href="/sign-in" />;
 

@@ -9,17 +9,17 @@ import {
   useMemo,
   useState,
 } from 'react';
-import { ApiError, call, send } from './client';
+import { ApiError, call, holdCookie, send } from './client';
 import type { Me } from './schema';
 
 const INSTALL = 'fleetsight.install';
 const COOKIE = 'fleetsight.cookie';
+const PENDING = 'fleetsight.signout';
 const NAME = 'fs_session';
 
 /**
- * The phone keeps the cookie twice over: the platform's own jar answers the app's own requests,
- * and this copy is handed to the video player, which opens its own connection and does not share
- * that jar.
+ * The Keychain copy is the only one: the app's own requests and the video player, which opens its
+ * own connection, both send it by hand, and the platform's cookie jar is never used.
  */
 const JAR = new RegExp(`${NAME}=([^;,]+)`);
 
@@ -58,7 +58,11 @@ export interface Session {
   /** The install this phone is pointed at, without a trailing slash. */
   base: string;
   me: Me | null;
-  /** What the clip player must send, because it does not share the app's cookie jar. */
+  /** Why the install could not be asked who is signed in: set while `phase` is 'starting'. */
+  trouble: string | null;
+  /** Asks the install again after `trouble`. */
+  retry: () => void;
+  /** What the clip player must send, because it opens its own connection. */
   headers: Record<string, string>;
   /** Resolves to 'code' when the account wants its second step, leaving the form standing. */
   signIn: (base: string, email: string, password: string, code?: string) => Promise<'in' | 'code'>;
@@ -94,41 +98,86 @@ export const lastInstall = async (): Promise<string> => {
   }
 };
 
+const cookieHeader = (cookie: string | null): string | null =>
+  cookie ? `${NAME}=${cookie}` : null;
+
+/**
+ * Ends a session the phone has left. Resolves false when the install could not be reached, so the
+ * attempt can be made again; a 401 means the session is already gone.
+ */
+const revoke = async (at: string, cookie: string): Promise<boolean> => {
+  try {
+    await call(at, 'post', '/v1/auth/sign-out', { cookie: cookieHeader(cookie) });
+    return true;
+  } catch (reason) {
+    return reason instanceof ApiError && reason.status === 401;
+  }
+};
+
+const retryPending = async (): Promise<void> => {
+  const raw = await Store.getItemAsync(PENDING).catch(() => null);
+  if (!raw) return;
+  try {
+    const owed = JSON.parse(raw) as { base: string; cookie: string };
+    if (!(await revoke(owed.base, owed.cookie))) return;
+  } catch {
+    /* unreadable: nothing can be retried from it */
+  }
+  await Store.deleteItemAsync(PENDING).catch(() => {});
+};
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>('starting');
   const [base, setBase] = useState('');
   const [cookie, setCookie] = useState<string | null>(null);
   const [me, setMe] = useState<Me | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  const [turn, setTurn] = useState(0);
+
+  // Set before state so a request issued in the same commit already carries it.
+  const keep = useCallback((fresh: string | null) => {
+    holdCookie(cookieHeader(fresh));
+    setCookie(fresh);
+  }, []);
 
   // The cookie outlives the process, so a launch asks the install who this is before it asks
-  // for a password.
+  // for a password. Only a 401 means signed out; an install that does not answer leaves the saved
+  // session alone.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: turn is what retry() bumps
   useEffect(() => {
     let alive = true;
     (async () => {
+      await retryPending();
       const saved = await lastInstall();
       const held = await Store.getItemAsync(COOKIE).catch(() => null);
       if (!alive) return;
       setBase(saved);
-      setCookie(held);
+      keep(held);
+      setTrouble(null);
       if (!saved) return setPhase('out');
       try {
         const who = await call(saved, 'get', '/v1/auth/me');
         if (!alive) return;
         setMe(who);
         setPhase('in');
-      } catch {
-        if (alive) setPhase('out');
+      } catch (reason) {
+        if (!alive) return;
+        if (reason instanceof ApiError && reason.status === 401) return setPhase('out');
+        setTrouble(reason instanceof Error ? reason.message : String(reason));
       }
     })();
     return () => {
       alive = false;
     };
-  }, []);
+  }, [keep, turn]);
+
+  const retry = useCallback(() => setTurn((n) => n + 1), []);
 
   const signIn = useCallback(
     async (url: string, email: string, password: string, code?: string) => {
       const at = addressOf(url);
       const answer = await send(at, 'post', '/v1/auth/sign-in', {
+        cookie: null,
         body: { email, password, ...(code ? { code } : {}) },
       });
       if (!answer.ok) {
@@ -138,34 +187,38 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       const read = (await answer.json()) as Me | { twoFactor: true };
       if (!('id' in read)) return 'code' as const;
       const fresh = cookieOf(answer);
+      if (!fresh) throw new ApiError(0, 'The install signed you in but sent no session.');
       setBase(at);
       setMe(read);
-      setCookie(fresh);
+      keep(fresh);
       setPhase('in');
       await Store.setItemAsync(INSTALL, at).catch(() => {});
       // The cookie is a bearer of the whole session: it stays out of reach while the phone is locked.
-      if (fresh)
-        await Store.setItemAsync(COOKIE, fresh, {
-          keychainAccessible: Store.WHEN_UNLOCKED,
-        }).catch(() => {});
+      await Store.setItemAsync(COOKIE, fresh, {
+        keychainAccessible: Store.WHEN_UNLOCKED,
+      }).catch(() => {});
       return 'in' as const;
     },
-    [],
+    [keep],
   );
 
   const forget = useCallback(async () => {
     setMe(null);
-    setCookie(null);
+    keep(null);
     setPhase('out');
     await Store.deleteItemAsync(COOKIE).catch(() => {});
-  }, []);
+  }, [keep]);
 
   const signOut = useCallback(async () => {
     // The install is told first, so the session dies on the server even if this phone is wiped
-    // straight after; a refused sign-out still signs the phone out.
-    await call(base, 'post', '/v1/auth/sign-out').catch(() => {});
+    // straight after. One that cannot be told still signs the phone out, and is told on a later launch.
+    if (cookie && !(await revoke(base, cookie))) {
+      await Store.setItemAsync(PENDING, JSON.stringify({ base, cookie }), {
+        keychainAccessible: Store.WHEN_UNLOCKED,
+      }).catch(() => {});
+    }
     await forget();
-  }, [base, forget]);
+  }, [base, cookie, forget]);
 
   const amend = useCallback(
     (change: Partial<Me>) => setMe((held) => (held ? { ...held, ...change } : held)),
@@ -176,13 +229,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // must not restart because `me` was amended.
   const headers = useMemo<Record<string, string>>(() => {
     const held: Record<string, string> = {};
-    if (cookie) held.Cookie = `${NAME}=${cookie}`;
+    const header = cookieHeader(cookie);
+    if (header) held.Cookie = header;
     return held;
   }, [cookie]);
 
   const value = useMemo<Session>(
-    () => ({ phase, base, me, headers, signIn, signOut, amend, lost }),
-    [phase, base, me, headers, signIn, signOut, amend, lost],
+    () => ({ phase, base, me, trouble, retry, headers, signIn, signOut, amend, lost }),
+    [phase, base, me, trouble, retry, headers, signIn, signOut, amend, lost],
   );
 
   return <Held.Provider value={value}>{children}</Held.Provider>;

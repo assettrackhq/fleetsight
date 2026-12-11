@@ -189,7 +189,9 @@ export async function storyIndex(
         )
         .orderBy(desc(telemetry.at))
     )[0];
-    const ext = f.fileName.includes('.') ? f.fileName.slice(f.fileName.lastIndexOf('.')) : '';
+    /// The camera chose the name; only a plain extension is carried into the archive's own.
+    const dotted = f.fileName.slice(Math.max(0, f.fileName.lastIndexOf('.')));
+    const ext = /^\.\w{1,8}$/.test(dotted) ? dotted : '';
     const camera = (f.channel && names[f.channel - 1]?.name) || 'Camera';
     // Unit, day, from-to in UTC, then the camera: a folder of these sorts and reads on its own.
     const stem = safe(

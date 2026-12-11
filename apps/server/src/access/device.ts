@@ -7,6 +7,7 @@ import { columns, db } from '../db/client.js';
 import { acrossOrgs, currentOrg, withOrg } from '../db/org.js';
 import { type ApiKey, type DeviceLogin, deviceLogin } from '../db/schema.js';
 import { newId } from '../infra/id.js';
+import { state } from '../ports/index.js';
 import { createApiKey, hashApiKey } from './apikey.js';
 import type { Action, Role } from './rbac.js';
 
@@ -25,6 +26,14 @@ const userCodeOf = () => {
 export function normalUserCode(typed: string): string {
   const letters = typed.toUpperCase().replace(/[^A-Z]/g, '');
   return letters.length === CODE_LENGTH ? `${letters.slice(0, 4)}-${letters.slice(4)}` : '';
+}
+
+/// Seconds a caller must wait before starting another sign-in, or zero. Each start writes a row and
+/// sweeps the table across organisations, and anyone may ask.
+export async function startWait(ip: string, now = Date.now()): Promise<number> {
+  const run = await state().count(`device-start:${ip || 'anon'}`, limits.access.deviceStartWindow);
+  if (run.count <= limits.access.deviceStarts) return 0;
+  return Math.max(1, Math.ceil((run.until - now) / 1000));
 }
 
 export async function startDevice(input: { client: string; ip: string }) {
@@ -105,6 +114,12 @@ export type Collected =
 export async function collectDevice(deviceCode: string): Promise<Collected> {
   const hash = hashApiKey(deviceCode);
   const now = new Date();
+  return db.transaction(() => collect(hash, now));
+}
+
+/// One transaction around the claim and the key: a key that fails to mint puts the row back to
+/// approved, so the terminal's next poll gets it, instead of the code being spent with no key.
+async function collect(hash: string, now: Date): Promise<Collected> {
   const taken = await acrossOrgs(() =>
     db
       .update(deviceLogin)

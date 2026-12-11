@@ -3,7 +3,7 @@
 import type { UnitGroup } from '@fleetsight-core/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { columns, db } from '../../db/client.js';
+import { columns, db, type Tx } from '../../db/client.js';
 import { unitGroup, unitGroupMember, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 
@@ -75,10 +75,10 @@ type Input = { name?: unknown; unitIds?: unknown };
 async function nameOf(raw: unknown, except?: string): Promise<string | { error: string }> {
   const name = typeof raw === 'string' ? raw.trim().slice(0, limits.text.longestName) : '';
   if (!name) return { error: 'a group needs a name' };
-  const taken = (await db.select({ id: unitGroup.id, name: unitGroup.name }).from(unitGroup)).some(
-    (one) => one.id !== except && one.name.toLowerCase() === name.toLowerCase(),
-  );
-  return taken ? { error: `there is already a group called ${name}` } : name;
+  const isTaken = (
+    await db.select({ id: unitGroup.id, name: unitGroup.name }).from(unitGroup)
+  ).some((one) => one.id !== except && one.name.toLowerCase() === name.toLowerCase());
+  return isTaken ? taken(name) : name;
 }
 
 /// The members as asked, each a unit this install has, or the refusal naming the first that is not.
@@ -96,12 +96,19 @@ async function membersOf(raw: unknown): Promise<string[] | { error: string }> {
   return missing ? { error: `no unit with id ${missing}` } : ids;
 }
 
-async function setMembers(groupId: string, unitIds: string[]): Promise<void> {
-  await db.transaction(async (tx) => {
-    await tx.delete(unitGroupMember).where(eq(unitGroupMember.groupId, groupId));
-    if (unitIds.length > 0)
-      await tx.insert(unitGroupMember).values(unitIds.map((unitId) => ({ groupId, unitId })));
-  });
+async function setMembers(tx: Tx, groupId: string, unitIds: string[]): Promise<void> {
+  await tx.delete(unitGroupMember).where(eq(unitGroupMember.groupId, groupId));
+  if (unitIds.length > 0)
+    await tx.insert(unitGroupMember).values(unitIds.map((unitId) => ({ groupId, unitId })));
+}
+
+const taken = (name: string) => ({ error: `there is already a group called ${name}` });
+
+/// Postgres's unique_violation, which drizzle wraps with the driver's error as the cause.
+function isUniqueViolation(error: unknown): boolean {
+  for (let one = error; typeof one === 'object' && one !== null; one = (one as Error).cause)
+    if ((one as { code?: unknown }).code === '23505') return true;
+  return false;
 }
 
 export async function createUnitGroup(input: Input): Promise<UnitGroup | { error: string }> {
@@ -110,9 +117,19 @@ export async function createUnitGroup(input: Input): Promise<UnitGroup | { error
   const members = await membersOf(input.unitIds ?? []);
   if ('error' in members) return members;
   const id = newId();
-  await db.insert(unitGroup).values({ id, name });
-  await setMembers(id, members);
-  return (await getUnitGroup(id)) as UnitGroup;
+  // The name check above reads before it writes; the unique index is what holds under a race.
+  const made = await db.transaction(async (tx) => {
+    const row = (
+      await tx
+        .insert(unitGroup)
+        .values({ id, name })
+        .onConflictDoNothing()
+        .returning({ id: unitGroup.id })
+    )[0];
+    if (row) await setMembers(tx, id, members);
+    return row;
+  });
+  return made ? ((await getUnitGroup(id)) as UnitGroup) : taken(name);
 }
 
 /** A rename, a new member list, or both; undefined when there is no such group. */
@@ -128,8 +145,15 @@ export async function updateUnitGroup(
   if (name !== undefined && typeof name !== 'string') return name;
   const members = input.unitIds === undefined ? undefined : await membersOf(input.unitIds);
   if (members !== undefined && 'error' in members) return members;
-  if (name !== undefined) await db.update(unitGroup).set({ name }).where(eq(unitGroup.id, id));
-  if (members !== undefined) await setMembers(id, members);
+  try {
+    await db.transaction(async (tx) => {
+      if (name !== undefined) await tx.update(unitGroup).set({ name }).where(eq(unitGroup.id, id));
+      if (members !== undefined) await setMembers(tx, id, members);
+    });
+  } catch (error) {
+    if (name !== undefined && isUniqueViolation(error)) return taken(name);
+    throw error;
+  }
   return await getUnitGroup(id);
 }
 

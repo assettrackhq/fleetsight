@@ -47,12 +47,17 @@ export async function seedOwner(asked: {
   ident?: string;
   vehicle?: string;
 }): Promise<{ email: string; password: string | null; vehicle: string | null }> {
-  const email = (asked.email ?? 'owner@localhost').toLowerCase();
+  const email = (asked.email ?? 'owner@localhost').trim().toLowerCase();
+  if (!email.includes('@') || /\s/.test(email))
+    throw new Error(`${asked.email} is not an email address`);
   const existing = await personByEmail(email);
 
   let password: string | null = null;
   if (!existing) {
     password = asked.password ?? randomPassword();
+    if (password.length < PASSWORD_MIN) {
+      throw new Error(`a password of at least ${PASSWORD_MIN} characters`);
+    }
     await addPerson({
       email,
       name: 'Owner',

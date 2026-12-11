@@ -78,6 +78,16 @@ export async function stopTwoFactor(id: string): Promise<void> {
   await db.update(user).set({ totpSecret: null, totpBackupHashes: null }).where(eq(user.id, id));
 }
 
+/// A code from the authenticator for the secret already on, taken once: for the calls that ask a
+/// signed-in person to prove themselves again. A backup code is not accepted here.
+export async function spendAuthenticatorCode(
+  row: { id: string; totpSecret: string | null },
+  code: string,
+): Promise<boolean> {
+  const step = totpStep(row.totpSecret, code, Date.now());
+  return step !== null && spend(row.id, step);
+}
+
 /**
  * The second step itself. A backup code is spent whether or not the sign-in that follows works:
  * one written-down code, one use.

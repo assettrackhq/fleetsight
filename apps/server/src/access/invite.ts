@@ -90,7 +90,7 @@ export async function acceptInvite(
         )
       )[0]
     : undefined;
-  if (!row) return { ok: false, why: 'this link has been used already, or never existed' };
+  if (!row) return USED;
   if (row.expiresAt.getTime() < Date.now()) return { ok: false, why: 'this link has expired' };
   if (password.length < PASSWORD_MIN) {
     return { ok: false, why: `a password of at least ${PASSWORD_MIN} characters` };
@@ -102,23 +102,47 @@ export async function acceptInvite(
   return withOrg(row.org, () => join(row, name, password));
 }
 
+const USED = { ok: false, why: 'this link has been used already, or never existed' } as const;
+
+/// The invitation is claimed first, in the same transaction as the account: a second submit finds
+/// it claimed, and a crash between the two leaves neither. The hash is computed before the
+/// transaction so no connection is held while it runs.
 async function join(
   row: { id: string; email: string; role: Role },
   name: string,
   password: string,
-): Promise<{ ok: true; userId: string }> {
-  const made = (
-    await db
-      .insert(user)
-      .values({
-        id: newId(),
-        email: row.email,
-        name: name.trim() || row.email,
-        role: row.role,
-        passwordHash: await hashPassword(password),
-      })
-      .returning(columns(user))
-  )[0]!;
-  await db.update(invite).set({ acceptedAt: new Date() }).where(eq(invite.id, row.id));
-  return { ok: true, userId: made.id };
+): Promise<{ ok: true; userId: string } | { ok: false; why: string }> {
+  const passwordHash = await hashPassword(password);
+  return db
+    .transaction(async () => {
+      const claimed = await db
+        .update(invite)
+        .set({ acceptedAt: new Date() })
+        .where(and(eq(invite.id, row.id), isNull(invite.acceptedAt)))
+        .returning({ id: invite.id });
+      if (claimed.length === 0) return USED;
+
+      const made = (
+        await db
+          .insert(user)
+          .values({
+            id: newId(),
+            email: row.email,
+            name: name.trim() || row.email,
+            role: row.role,
+            passwordHash,
+          })
+          .onConflictDoNothing()
+          .returning(columns(user))
+      )[0];
+      if (!made) throw new TakenAddress();
+      return { ok: true as const, userId: made.id };
+    })
+    .catch((err) => {
+      if (err instanceof TakenAddress) return TAKEN;
+      throw err;
+    });
 }
+
+class TakenAddress extends Error {}
+const TAKEN = { ok: false, why: 'somebody already signs in with that address' } as const;

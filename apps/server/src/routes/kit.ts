@@ -51,10 +51,16 @@ export const may = (action: Action): MiddlewareHandler<Vars> =>
     await next();
   });
 
-/// A request body as the route expects it, or `{}` when it is missing or not JSON: every field is
-/// then absent, so the route's own checks refuse it the way they refuse an empty form.
-export const bodyOf = async <T extends object>(c: { req: { json: () => Promise<unknown> } }) =>
-  (await c.req.json().catch(() => ({}))) as T;
+/// A request body as the route expects it, or `{}` when it is missing, not JSON or not an object
+/// (`null`, a list, a bare number): every field is then absent, so the route's own checks refuse it
+/// the way they refuse an empty form. A field's type is still the route's to check.
+export const bodyOf = async <T extends object>(c: { req: { json: () => Promise<unknown> } }) => {
+  const body = await c.req.json().catch(() => null);
+  return (body !== null && typeof body === 'object' && !Array.isArray(body) ? body : {}) as T;
+};
+
+/// A body field that is text, or '' when it is absent or anything else.
+export const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /// The query as a record, with every repeat of `units` and of `groups` joined by commas:
 /// `units=a&units=b` and `units=a,b` reach the domain as the same list.

@@ -22,11 +22,17 @@ export interface Alert {
 /**
  * Cards that landed after `since`, oldest first. An alarm that was already old when it landed is
  * never picked up — a camera uploading a week of its card is not a week of news — and `since` is
- * never further back than `held`, so a person who switches mail on is not sent last month.
+ * never further back than `held`, so a person who switches mail on is not sent last month. With
+ * `overlap` the read starts that much before `since`, for a caller that tells repeats apart itself.
  */
-export async function alertsSince(since: Date | null, now = new Date()): Promise<Alert[]> {
+export async function alertsSince(
+  since: Date | null,
+  now = new Date(),
+  overlap = 0,
+): Promise<Alert[]> {
   const floor = now.getTime() - limits.alerts.held;
-  const from = new Date(Math.max(since?.getTime() ?? now.getTime() - limits.alerts.fresh, floor));
+  const start = since === null ? now.getTime() - limits.alerts.fresh : since.getTime() - overlap;
+  const from = new Date(Math.max(start, floor));
   const rows = await db
     .select({
       id: event.id,

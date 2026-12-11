@@ -1,7 +1,7 @@
 // Units from a list, matched by ident. A dry run and the write go through the same plan, so what
 // the preview promised is what the write does.
 import type { UnitImported, UnitImportLine, UnitImportRow } from '@fleetsight-core/contract';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitGroup, unitGroupMember, type Vehicle, vehicle } from '../../db/schema.js';
@@ -113,20 +113,38 @@ export async function importUnits(
     await db.transaction(async (tx) => {
       const groupIds = new Map([...groups].map(([key, g]) => [key, g.id]));
       for (const [key, name] of newGroups) {
-        const id = newId();
-        await tx.insert(unitGroup).values({ id, name });
+        const made = (
+          await tx
+            .insert(unitGroup)
+            .values({ id: newId(), name })
+            .onConflictDoNothing()
+            .returning({ id: unitGroup.id })
+        )[0];
+        // A group of that name appeared after the plan was read.
+        const id =
+          made?.id ??
+          (
+            await tx
+              .select({ id: unitGroup.id })
+              .from(unitGroup)
+              .where(sql`lower(${unitGroup.name}) = ${name.toLowerCase()}`)
+          )[0]!.id;
         groupIds.set(key, id);
       }
       for (const plan of plans) {
         const { line } = plan;
         if (line.outcome === 'error' || line.outcome === 'same') continue;
         if (line.outcome === 'add') {
-          line.unitId = (
-            await claimIdent(tx, {
-              ...(plan.fields as Fields),
-              ident: line.ident,
-            } as NewUnit)
-          ).id;
+          const claimed = await claimIdent(tx, {
+            ...(plan.fields as Fields),
+            ident: line.ident,
+          } as NewUnit);
+          if (!claimed) {
+            line.outcome = 'error';
+            line.error = 'another unit already has this ident';
+            continue;
+          }
+          line.unitId = claimed.id;
         } else if (Object.keys(plan.fields).length) {
           await tx
             .update(vehicle)

@@ -1,9 +1,16 @@
 // Asks who you are, then shows the five tabs inside the application frame.
 // A shared clip and a mailed link sit outside all of it: no session, no sidebar, no fleet.
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { can } from './access';
-import { api, type Me, type Settings as SettingsRow, useLoad } from './api';
+import {
+  ApiError,
+  api,
+  type Me,
+  onSessionLost,
+  type Settings as SettingsRow,
+  useLoad,
+} from './api';
 import { Alarms } from './app/alarms.tsx';
 import { adoptAppearance, forgetAppearanceRow } from './app/appearance.ts';
 import { BrandHead, brandChanged } from './app/brand.ts';
@@ -12,7 +19,10 @@ import { adoptLimits } from './app/limits.ts';
 import { adoptNotifying, forgetNotifyingRow } from './app/notifying.ts';
 import { resumePush, stopPush } from './app/push.ts';
 import { AppShell } from './components/layout/AppShell.tsx';
+import { ErrorBoundary } from './components/ui/boundary.tsx';
+import { FailedState } from './components/ui/feedback.tsx';
 import { Receipt } from './components/ui/notice';
+import { m } from './paraglide/messages.js';
 
 /// Screens load as their own chunks: the map and the charts weigh a megabyte each, and
 /// only some routes want either, so neither belongs in the entry download. The downloads
@@ -63,33 +73,53 @@ export function App() {
 function Console() {
   const [me, setMe] = useState<Me | null>(null);
   const [asked, setAsked] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const asking = useRef(false);
 
   const refresh = useCallback(() => {
-    api.get<Me>('/auth/me').then(
-      (user) => {
-        adoptAppearance(user.appearance);
-        adoptNotifying(user.notifying);
-        adoptLimits(user.limits);
-        void resumePush().catch(() => {});
-        setMe(user);
-        setAsked(true);
-        brandChanged();
-      },
-      () => {
-        forgetAppearanceRow();
-        forgetNotifyingRow();
-        setMe(null);
-        setAsked(true);
-      },
-    );
+    // A burst of calls that all met a 401 asks once.
+    if (asking.current) return;
+    asking.current = true;
+    api
+      .get<Me>('/auth/me')
+      .then(
+        (user) => {
+          adoptAppearance(user.appearance);
+          adoptNotifying(user.notifying);
+          adoptLimits(user.limits);
+          void resumePush().catch(() => {});
+          setMe(user);
+          setProblem(null);
+          setAsked(true);
+          brandChanged();
+        },
+        (failed: Error) => {
+          // Only a 401 says nobody is signed in; a 502 or a dropped connection says nothing about the session.
+          if (failed instanceof ApiError && failed.status === 401) {
+            forgetAppearanceRow();
+            forgetNotifyingRow();
+            setMe(null);
+            setProblem(null);
+          } else setProblem(failed.message);
+          setAsked(true);
+        },
+      )
+      .finally(() => {
+        asking.current = false;
+      });
   }, []);
 
   useEffect(() => refresh(), [refresh]);
+  useEffect(() => onSessionLost(refresh), [refresh]);
 
   // Nothing is drawn until the session answers, or the console flashes its own door at
   // somebody who is already signed in.
   if (!asked) return null;
-  if (!me) return <SignIn onSignedIn={refresh} />;
+  if (!me) {
+    if (problem !== null)
+      return <FailedState title={m.common_error_unreachable()} error={problem} onRetry={refresh} />;
+    return <SignIn onSignedIn={refresh} />;
+  }
   if (can(me, 'settings.write'))
     return <FirstRun me={me} onSignedOut={() => setMe(null)} refresh={refresh} />;
   return <Shell me={me} onSignedOut={() => setMe(null)} refresh={refresh} />;
@@ -99,8 +129,11 @@ function Console() {
 /// and skipping it both mark it done, for everyone. Nothing is drawn until settings answer, or
 /// the console would flash before the setup replaces it.
 function FirstRun({ me, onSignedOut, refresh }: ShellProps) {
-  const { data, reload } = useLoad<SettingsRow>('/settings');
-  if (!data) return null;
+  const { data, error, reload } = useLoad<SettingsRow>('/settings');
+  if (!data)
+    return error ? (
+      <FailedState title={m.common_error_unreachable()} error={error} onRetry={reload} />
+    ) : null;
   if (!data.brandSetUp)
     return (
       <Suspense fallback={null}>
@@ -117,6 +150,7 @@ interface ShellProps {
 }
 
 function Shell({ me, onSignedOut, refresh }: ShellProps) {
+  const { pathname } = useLocation();
   return (
     <AppShell
       me={me}
@@ -146,26 +180,28 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
     >
       <Alarms />
       <Receipt />
-      <Routes>
-        <Route path="/" element={<Monitoring me={me} />} />
-        <Route path="/units/:id" element={<UnitScreen me={me} />} />
-        <Route path="/events" element={<Events me={me} />} />
-        <Route path="/events/:id" element={<EventDetail me={me} />} />
-        <Route path="/video/live" element={<Navigate to="/?view=live" replace />} />
-        <Route path="/video/library" element={<Library me={me} />} />
-        <Route path="/video/requests" element={<History me={me} />} />
-        <Route path="/video/history" element={<Navigate to="/video/requests" replace />} />
-        <Route path="/video" element={<Navigate to="/video/library" replace />} />
-        <Route path="/reports" element={<Reports me={me} />} />
-        <Route path="/reports/:id" element={<Report me={me} />} />
-        <Route path="/dashboards" element={<DashboardsHome />} />
-        {/* Before the id route, or a catalogue would be read as a screen called templates. */}
-        <Route path="/dashboards/templates" element={<Templates me={me} />} />
-        <Route path="/dashboards/:id" element={<Board me={me} />} />
-        {/* One chunk for the whole section, so moving between its tabs fetches nothing. */}
-        <Route path="/settings/*" element={<Settings me={me} />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <ErrorBoundary resetKey={pathname}>
+        <Routes>
+          <Route path="/" element={<Monitoring me={me} />} />
+          <Route path="/units/:id" element={<UnitScreen me={me} />} />
+          <Route path="/events" element={<Events me={me} />} />
+          <Route path="/events/:id" element={<EventDetail me={me} />} />
+          <Route path="/video/live" element={<Navigate to="/?view=live" replace />} />
+          <Route path="/video/library" element={<Library me={me} />} />
+          <Route path="/video/requests" element={<History me={me} />} />
+          <Route path="/video/history" element={<Navigate to="/video/requests" replace />} />
+          <Route path="/video" element={<Navigate to="/video/library" replace />} />
+          <Route path="/reports" element={<Reports me={me} />} />
+          <Route path="/reports/:id" element={<Report me={me} />} />
+          <Route path="/dashboards" element={<DashboardsHome />} />
+          {/* Before the id route, or a catalogue would be read as a screen called templates. */}
+          <Route path="/dashboards/templates" element={<Templates me={me} />} />
+          <Route path="/dashboards/:id" element={<Board me={me} />} />
+          {/* One chunk for the whole section, so moving between its tabs fetches nothing. */}
+          <Route path="/settings/*" element={<Settings me={me} />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </ErrorBoundary>
     </AppShell>
   );
 }

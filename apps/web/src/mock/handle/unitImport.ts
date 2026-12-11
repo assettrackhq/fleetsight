@@ -48,6 +48,7 @@ export function importAnswer(body: Record<string, unknown>): UnitImported {
           cameraObstructed: false,
           cameraLostChannels: [],
           cameraLastClipAt: null,
+          cameraHealthAt: null,
           createdAt: back(0),
         },
       );

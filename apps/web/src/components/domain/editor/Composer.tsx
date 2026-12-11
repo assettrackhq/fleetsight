@@ -43,7 +43,7 @@ export function Composer({
   onPost,
 }: {
   busy: boolean;
-  /** Resolves once the comment is stored, so the box empties only then. */
+  /** Resolves once the comment is stored; `false` means it was not, and the box keeps its text. */
   onPost: (markdown: string) => Promise<unknown>;
 }) {
   return (
@@ -93,7 +93,7 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
       .read(() => $convertToMarkdownString(MARKDOWN, undefined, true))
       .trim();
     if (!markdown || busy) return;
-    await onPost(markdown);
+    if ((await onPost(markdown)) === false) return;
     editor.update(() => {
       $getRoot().clear();
     });

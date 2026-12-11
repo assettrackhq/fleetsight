@@ -14,7 +14,9 @@ export interface Dispatched {
   failed: number;
 }
 
-type Tell = { ok?: boolean; offline?: boolean; error?: string };
+/// `offline` is a pull that has to wait; `gateway` says the wait is the gateway's own doing, so no
+/// camera was asked and the pull has not been refused by one.
+type Tell = { ok?: boolean; offline?: boolean; gateway?: boolean; error?: string };
 
 /**
  * Whether a pull the camera did not answer is out of chances. A link pull is asked again until its
@@ -33,6 +35,8 @@ function spent(
 }
 
 const NEVER_BACK = 'the camera never came back';
+const GATEWAY_DOWN = 'the gateway is unreachable';
+const NO_GATEWAY = 'no gateway is configured on this install';
 const WAITING = 'waiting for the camera';
 
 async function timedOut(now: Date): Promise<number> {
@@ -122,7 +126,8 @@ async function tell(
   /// A gateway that is down or unwell has not refused anything: the camera may be perfectly
   /// reachable, so the pull waits and is told again. A 4xx is this pull being refused — telling
   /// it four more times would collect the same answer four more times.
-  if (!answer || answer.status >= 500 || answer.status === 409) return { offline: true };
+  if (!answer || answer.status >= 500) return { offline: true, gateway: true };
+  if (answer.status === 409) return { offline: true };
   if (!answer.ok) {
     return { error: (await gatewayRefusal(answer)).error };
   }
@@ -192,20 +197,43 @@ async function settle(row: Open, answer: Tell, now: Date): Promise<'told' | 'fai
   /// A link pull is told again every run, so the only thing that ends it is the clock: a camera
   /// that has not come back in a day is not coming back for this window, and the row would
   /// otherwise be re-told for ever and keep a slot in every run.
-  const attempts = row.attempts + 1;
-  const gaveUp = spent(row, attempts, now);
+  /// A gateway that did not answer used up none of the camera's chances: an outage of a minute
+  /// would otherwise fail every queued pull as 'camera offline' with no camera asked. A now pull
+  /// is bounded by its own deadline instead.
   const link = row.mode === 'when_online';
+  const attempts = answer.gateway ? row.attempts : row.attempts + 1;
+  const gaveUp = answer.gateway
+    ? link
+      ? spent(row, attempts, now)
+      : now.getTime() - row.askedAt.getTime() > limits.footage.nowDeadline
+    : spent(row, attempts, now);
   const noted = await written({
     status: gaveUp ? 'failed' : link ? 'waiting' : 'queued',
-    error: link ? (gaveUp ? NEVER_BACK : WAITING) : 'camera offline',
+    error: link
+      ? gaveUp
+        ? NEVER_BACK
+        : WAITING
+      : answer.gateway
+        ? GATEWAY_DOWN
+        : 'camera offline',
     attempts,
   });
   return noted && gaveUp ? 'failed' : 'open';
 }
 
+/// With no gateway nothing can ever be asked of a camera: a queued pull would wait for ever.
+async function failUnsendable(): Promise<number> {
+  const gone = await db
+    .update(sdRequest)
+    .set({ status: 'failed', error: NO_GATEWAY })
+    .where(inArray(sdRequest.status, ['queued', 'waiting']))
+    .returning({ id: sdRequest.id });
+  return gone.length;
+}
+
 export async function dispatchPulls(now = new Date()): Promise<Dispatched> {
   let failed = await timedOut(now);
-  if (!gatewayConfigured()) return { told: 0, failed };
+  if (!gatewayConfigured()) return { told: 0, failed: failed + (await failUnsendable()) };
 
   const busy = new Set(
     (

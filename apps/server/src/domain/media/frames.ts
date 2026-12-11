@@ -42,7 +42,9 @@ export async function frameAt(
     if (answer.reason === 'offline') return { ...answer, error: 'the camera is offline' };
     return answer;
   }
-  const jpeg = Buffer.from(await answer.arrayBuffer());
+  const bytes = await answer.arrayBuffer().catch(() => null);
+  if (!bytes) return { reason: 'unreachable', error: 'gateway unreachable' };
+  const jpeg = Buffer.from(bytes);
   await storage().write(storageKey, jpeg);
   await keep(vehicleId, found.ident, channel, second, storageKey, jpeg.length);
   return { jpeg };

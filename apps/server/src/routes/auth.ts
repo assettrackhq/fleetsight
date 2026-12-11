@@ -13,6 +13,7 @@ import { useReset } from '../access/reset.js';
 import {
   checkSecondStep,
   confirmTwoFactor,
+  spendAuthenticatorCode,
   startTwoFactor,
   stopTwoFactor,
 } from '../access/twofactor.js';
@@ -33,8 +34,7 @@ import { callerIp, writeAudit } from '../infra/audit.js';
 import { failed } from '../infra/log.js';
 import { mailConfigured } from '../infra/mail.js';
 import { clearFailures, noteFailure } from '../infra/throttle.js';
-import { verifyTotp } from '../infra/totp.js';
-import { asPerson, audited, bodyOf, oneTry, signedIn, type Vars } from './kit.js';
+import { asPerson, audited, bodyOf, oneTry, signedIn, textOf, type Vars } from './kit.js';
 import { sendResetLetter } from './resetLetter.js';
 
 export const auth = new Hono<Vars>();
@@ -46,9 +46,14 @@ const NO_SUCH_PERSON = await hashPassword(randomPassword());
 
 /// Proof that the person at the keyboard owns the account, and not just its open session: the
 /// password, or a code from the authenticator that is already on.
-const proved = async (me: User, body: { password?: string; code?: string }): Promise<boolean> =>
-  (!!body.password && (await checkPassword(body.password, me.passwordHash))) ||
-  (!!body.code && verifyTotp(me.totpSecret, body.code));
+const proved = async (me: User, body: { password?: unknown; code?: unknown }): Promise<boolean> => {
+  const password = textOf(body.password);
+  const code = textOf(body.code);
+  return (
+    (!!password && (await checkPassword(password, me.passwordHash))) ||
+    (!!code && (await spendAuthenticatorCode(me, code)))
+  );
+};
 
 /// Every call that asks a signed-in person to type the password or a code again shares one count
 /// per person: a borrowed session guessing at one of them is guessing at all of them.
@@ -103,12 +108,9 @@ const asMe = (row: User) => ({
 });
 
 auth.post('/sign-in', async (c) => {
-  const body = await bodyOf<{
-    email?: string;
-    password?: string;
-    code?: string;
-  }>(c);
-  const email = (body.email ?? '').trim().toLowerCase();
+  const raw = await bodyOf<{ email?: unknown; password?: unknown; code?: unknown }>(c);
+  const body = { password: textOf(raw.password), code: textOf(raw.code) };
+  const email = textOf(raw.email).trim().toLowerCase();
 
   // Counted on the account and not on the caller's address: the address in a header is whatever a
   // caller writes there, and a guesser that rotates it would otherwise cost nothing.
@@ -120,14 +122,14 @@ auth.post('/sign-in', async (c) => {
 async function signIn(
   c: Context<Vars>,
   email: string,
-  body: { password?: string; code?: string },
+  body: { password: string; code: string },
   tries: string,
 ) {
   const found = email ? await personByEmail(email) : undefined;
 
   // The same answer whether the address is unknown or the password is wrong, and the hash is
   // still computed either way so the timing does not say which it was.
-  const ok = await checkPassword(body.password ?? '', found?.passwordHash ?? NO_SUCH_PERSON);
+  const ok = await checkPassword(body.password, found?.passwordHash ?? NO_SUCH_PERSON);
   if (!found || !ok) {
     await noteFailure(tries);
     return c.json({ error: 'wrong email or password' }, 401);
@@ -191,18 +193,19 @@ auth.put('/notifying', signedIn, async (c) => {
 auth.post('/password', signedIn, async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
-  const body = await bodyOf<{ current?: string; next?: string }>(c);
+  const raw = await bodyOf<{ current?: unknown; next?: unknown }>(c);
+  const body = { current: textOf(raw.current), next: textOf(raw.next) };
   return reproved(
     c,
     me,
-    () => checkPassword(body.current ?? '', me.passwordHash),
+    () => checkPassword(body.current, me.passwordHash),
     'wrong password',
     async () => {
-      if ((body.next ?? '').length < PASSWORD_MIN) {
+      if (body.next.length < PASSWORD_MIN) {
         return c.json({ error: `at least ${PASSWORD_MIN} characters` }, 400);
       }
 
-      await setPasswordHash(me.id, await hashPassword(body.next ?? ''));
+      await setPasswordHash(me.id, await hashPassword(body.next));
       // A password is changed because somebody else may hold it, so every session but this one goes
       // with it: a cookie taken before the change would otherwise outlive it by a month.
       const dropped = await endOtherSessions(me.id, getCookie(c, COOKIE));
@@ -224,7 +227,9 @@ auth.post('/forgot', async (c) => {
       503,
     );
   }
-  const email = ((await bodyOf<{ email?: string }>(c)).email ?? '').trim().toLowerCase();
+  const email = textOf((await bodyOf<{ email?: unknown }>(c)).email)
+    .trim()
+    .toLowerCase();
   // Answered before anything account-specific happens: the lookup, the token and the letter cost
   // more for an address that signs in, and any of that waited for would say so.
   // The relay's own bucket per address is what stops this being used to flood a mailbox.
@@ -233,8 +238,8 @@ auth.post('/forgot', async (c) => {
 });
 
 auth.post('/reset', async (c) => {
-  const body = await bodyOf<{ token?: string; password?: string }>(c);
-  const done = await useReset(body.token ?? '', body.password ?? '');
+  const body = await bodyOf<{ token?: unknown; password?: unknown }>(c);
+  const done = await useReset(textOf(body.token), textOf(body.password));
   if (!done.ok) return c.json({ error: done.why }, 400);
   await asPerson(done.userId, () =>
     writeAudit({
@@ -256,7 +261,7 @@ auth.post('/2fa/start', signedIn, async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
   if (me.totpSecret) return c.json({ error: 'two-step is already on' }, 409);
-  const body = await bodyOf<{ password?: string }>(c);
+  const body = await bodyOf<{ password?: unknown }>(c);
   return reproved(
     c,
     me,
@@ -269,8 +274,8 @@ auth.post('/2fa/start', signedIn, async (c) => {
 auth.post('/2fa/confirm', signedIn, async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
-  const body = await bodyOf<{ code?: string }>(c);
-  const done = await confirmTwoFactor(me.id, body.code ?? '');
+  const body = await bodyOf<{ code?: unknown }>(c);
+  const done = await confirmTwoFactor(me.id, textOf(body.code));
   // One answer for a code that is wrong and for a setup that was left too long: both mean start again.
   if (!done) return c.json({ error: 'that code does not match — start again' }, 400);
   await writeAudit({
@@ -288,7 +293,7 @@ auth.post('/2fa/off', signedIn, async (c) => {
   if (!me) return c.json({ error: 'sign in' }, 401);
   // The session alone is not enough: the second step exists against a borrowed session, so a
   // borrowed session must not be able to take it away.
-  const body = await bodyOf<{ password?: string; code?: string }>(c);
+  const body = await bodyOf<{ password?: unknown; code?: unknown }>(c);
   return reproved(
     c,
     me,

@@ -12,7 +12,7 @@ import {
   searchEvents,
 } from '../domain/events/index.js';
 import { holdClips, incidentFiles, incidentPackage } from '../domain/media/index.js';
-import { zipResponse } from '../infra/zip.js';
+import { zipFits, zipResponse } from '../infra/zip.js';
 import { media as storage } from '../ports/index.js';
 import { audited, bodyOf, may, signedIn, type Vars, viewed, withUnits } from './kit.js';
 
@@ -38,17 +38,20 @@ events.get('/:id/package', may('media.download'), async (c) => {
   if (!made) return c.json({ error: 'no such event' }, 404);
 
   const ids = made.manifest.files.filter((f) => f.status !== 'gone').map((f) => f.id);
-  if (ids.length > 0) {
-    await holdClips({ ids, reason: `incident package ${id}` }, { id: me.id, name: me.name });
-  }
-
-  await audited(c, 'media.package', id, { digest: made.digest, files: ids.length });
   // One download for the whole incident: the report with its hashes and thread, and every file
   // the event still has, so nothing has to be fetched one by one.
   const found = await incidentFiles(id);
+  const report = new TextEncoder().encode(JSON.stringify(made, null, 2));
+  if (!zipFits([{ name: 'report.json', size: report.length }, ...found])) {
+    return c.json({ error: 'this incident is over 4 GB: download its files one by one' }, 413);
+  }
+  if (ids.length > 0) {
+    await holdClips({ ids, reason: `incident package ${id}` }, { id: me.id, name: me.name });
+  }
+  await audited(c, 'media.package', id, { digest: made.digest, files: ids.length });
   return zipResponse(
     [
-      { name: 'report.json', data: new TextEncoder().encode(JSON.stringify(made, null, 2)) },
+      { name: 'report.json', data: report },
       ...found.map((f) => ({
         name: f.name,
         data: storage().open(f.key) as AsyncIterable<Uint8Array>,

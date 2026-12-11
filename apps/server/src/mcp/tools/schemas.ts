@@ -1,13 +1,19 @@
 import { z } from 'zod';
 import { CARD_STATUS } from '../../domain/core/index.js';
 import { UNIT_STATUS } from '../../domain/fleet/index.js';
+import { dayOf } from '../../reports/day.js';
 import { LIMIT_HINT } from '../wire.js';
+
+/// Written by `page()` as an offset, and an offset a model made up is no cursor: digits, and few
+/// enough of them that the number stays exact.
+const CURSOR = /^\d{1,15}$/;
 
 /// A walk, for a tool that answers a `nextCursor`. A tool that hands one back without taking it
 /// again sends a model round the first page for ever, so the two always travel together.
 const paging = {
   cursor: z
     .string()
+    .regex(CURSOR, 'the nextCursor of the previous page, exactly as it was answered')
     .optional()
     .describe('The nextCursor from the previous page, passed back unread.'),
   limit: z.number().int().optional().describe(LIMIT_HINT),
@@ -18,9 +24,13 @@ const listing = {
   ...paging,
 };
 
+/// The shape alone lets `2026-13-45` through and rolls `2026-02-30` into March, so the day has to
+/// exist on the calendar too.
 const DAY = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "a day in the install's time zone, as YYYY-MM-DD")
+  .refine((value) => dayOf(value) !== null, {
+    message: "a real day in the install's time zone, as YYYY-MM-DD, for example 2026-03-01",
+  })
   .optional();
 
 export const schemas = {

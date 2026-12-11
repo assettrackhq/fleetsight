@@ -75,8 +75,9 @@ export function CardTabs({
               busy={busy}
               head={origin}
               onPost={async (body) => {
-                await send(() => post(body));
+                if ((await send(() => post(body))) === undefined) return false;
                 onChange();
+                return true;
               }}
             />
           </>

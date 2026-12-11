@@ -28,6 +28,9 @@ export type ReportsOptions<C, S extends string> = {
   /// question people ask — so this is the bound that keeps an hourly grain over a thousand years
   /// from being a list of labels the process cannot hold.
   mostBuckets: number;
+  /// How many days one window may span. Loaders and dense reports walk every day of it, so a
+  /// window from year 1 to year 9999 is refused whatever the grain.
+  mostDays: number;
   /// The zone a window without its own is read in, asked on every run so a changed setting holds
   /// from the next report on. UTC when absent.
   zone?: () => string | Promise<string>;

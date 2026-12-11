@@ -4,25 +4,25 @@ import { and, count, desc, eq, gte, inArray, isNull, like, lte, or, sql } from '
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { type Event, event, place, vehicle } from '../../db/schema.js';
-import { daySpan } from '../../reports/day.js';
+import { dayOf, daySpan } from '../../reports/day.js';
 import { addressAt, CARD_STATUS, type CardStatus, type EventSearch } from '../core/index.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';
 
 type Param = (key: string) => string | undefined;
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-
 /// A day input names a whole day in the install's zone, not a moment: `<input type="date">` sends
 /// `2026-11-24`, and `new Date(Number('2026-11-24'))` is `Invalid Date`, so a day gets its own branch.
 async function moment(value: string | undefined, endOfDay: boolean): Promise<Date | null> {
   if (!value) return null;
-  if (/^\d+$/.test(value)) return new Date(Number(value));
-  if (DAY.test(value)) {
-    const span = daySpan(value, await installZone());
+  /// A shape that looks like a day but is not one (2026-02-30) is no moment at all.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const day = dayOf(value);
+    if (!day) return null;
+    const span = daySpan(day.day, await installZone());
     return new Date(endOfDay ? span.end - 1 : span.start);
   }
-  const at = new Date(value);
+  const at = new Date(/^\d+$/.test(value) ? Number(value) : value);
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
@@ -169,7 +169,7 @@ export async function searchEvents(input: EventSearch): Promise<{
 }> {
   const review = input.review;
   const assignee = input.assignee;
-  const page = countOf(input.page, 1);
+  const page = countOf(input.page, 1, limits.pages.most);
   const pageSize = countOf(input.pageSize, limits.pages.events.size, limits.pages.events.most);
 
   const where = and(

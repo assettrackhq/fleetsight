@@ -29,3 +29,24 @@ export type Rec = {
   busy: boolean;
   problem: string | null;
 };
+
+/** A recording just asked for: no id from the server yet, no picture, no cameras. */
+export const fresh = (key: number, unit: { id: string; name: string }): Rec => ({
+  key,
+  id: null,
+  unitId: unit.id,
+  unitName: unit.name,
+  startedAt: Date.now(),
+  liveAt: null,
+  channels: [],
+  names: {},
+  until: null,
+  timed: true,
+  pausedAt: null,
+  pausedMs: 0,
+  left: null,
+  endedAt: null,
+  outcome: null,
+  busy: false,
+  problem: null,
+});

@@ -3,5 +3,6 @@
 export * from './client';
 export * from './infinite';
 export * from './receipt';
+export { onSessionLost } from './session';
 export * from './stream';
 export * from './types';

@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
+const { deps } = await import('../../ports/index.js');
 const { dashboard, vehicle } = await import('../../db/schema.js');
 const { deleteSavedReport, saveReport, updateReport } = await import('./report.js');
 const { eq } = await import('drizzle-orm');
@@ -274,4 +275,52 @@ it('refuses a widget with a field it does not know, or a chart with no question'
     ME,
   );
   expect(blank).toMatchObject({ error: expect.stringContaining('query') });
+});
+
+/// Runs the next read as it would have run, then removes the row before its caller goes on.
+function deleteAfterNextRead(remove: () => Promise<unknown>) {
+  const base = deps().database.db;
+  const real = base.select.bind(base) as (...args: unknown[]) => object;
+  const watch = (target: object): object =>
+    new Proxy(target, {
+      get(from, key) {
+        const value = Reflect.get(from, key, from);
+        if (key === 'then') {
+          return (ok: (rows: unknown) => unknown, bad: (error: unknown) => unknown) =>
+            (value as (...fns: unknown[]) => Promise<unknown>)
+              .call(from, async (rows: unknown) => {
+                await remove();
+                return rows;
+              })
+              .then(ok, bad);
+        }
+        return typeof value === 'function'
+          ? (...args: unknown[]) => {
+              const next = value.apply(from, args);
+              return typeof next === 'object' && next !== null ? watch(next) : next;
+            }
+          : value;
+      },
+    });
+  vi.spyOn(base, 'select').mockImplementationOnce(((...args: unknown[]) =>
+    watch(real(...args))) as never);
+}
+
+it('says the screen is gone when it is deleted between the check and the write', async () => {
+  const saved = await saveDashboard('Racing', screen([tile(COUNT)]), ME);
+  if ('error' in saved) throw new Error(saved.error);
+  deleteAfterNextRead(() => db.delete(dashboard).where(eq(dashboard.id, saved.id)));
+  expect(await updateDashboard(saved.id, ME.id, { name: 'Late' })).toEqual({
+    error: 'no such dashboard',
+  });
+});
+
+it('says the report is gone when it is deleted between the check and the write', async () => {
+  const kept = await saveReport('Racing', { source: 'units', columns: ['unit'] }, ME);
+  if ('error' in kept) throw new Error(kept.error);
+  deleteAfterNextRead(() => deleteSavedReport(kept.id));
+  expect(await updateReport(kept.id, { name: 'Late' })).toEqual({
+    error: 'no such report',
+    missing: true,
+  });
 });

@@ -18,7 +18,18 @@ export interface Options<P extends Route, M extends Verb<P>> {
   query?: Partial<Record<keyof Query<P, M>, string | number | undefined>>;
   body?: Body<P, M>;
   signal?: AbortSignal;
+  /** A `Cookie` header value to send instead of the held one: revoking a session the phone has left. */
+  cookie?: string | null;
 }
+
+// Requests carry the session by hand and never through the platform's cookie jar: the jar cannot be
+// emptied from here, so a signed-out phone would stay signed in to whatever the jar kept.
+let held: string | null = null;
+
+/** The `Cookie` header value every later request sends; null sends none. */
+export const holdCookie = (cookie: string | null): void => {
+  held = cookie;
+};
 
 const bare = (base: string): string => base.replace(/\/+$/, '');
 
@@ -55,29 +66,35 @@ export async function send<P extends Route, M extends Verb<P>>(
   options: Options<P, M> = {},
 ): Promise<Response> {
   const give = new AbortController();
+  // Left running once the headers arrive, so a body that stalls is cut off too; aborting a finished
+  // request does nothing.
   const timer = setTimeout(() => give.abort(), LIMITS.timeoutMs);
   // A caller's signal outlives this call, so the listener is taken off again: a polled screen
   // would otherwise leave one behind on every tick.
   const relay = () => give.abort();
   options.signal?.addEventListener('abort', relay);
+  const cookie = options.cookie === undefined ? held : options.cookie;
+  const headers: Record<string, string> = {};
+  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  if (cookie) headers.Cookie = cookie;
   try {
     return await fetch(
       endpoint(base, path, options.params as Record<string, unknown> | undefined, options.query),
       {
         method: String(method).toUpperCase(),
-        credentials: 'include',
-        headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        credentials: 'omit',
+        headers,
         body: options.body === undefined ? undefined : JSON.stringify(options.body),
         signal: give.signal,
       },
     );
   } catch (reason) {
+    clearTimeout(timer);
     // A refused connection and a wrong URL arrive the same way, and both mean the same thing to
     // somebody standing in a yard: the install is not answering.
     if (give.signal.aborted) throw new ApiError(0, 'The install did not answer in time.');
     throw new ApiError(0, `Cannot reach ${bare(base)}. ${String(reason)}`);
   } finally {
-    clearTimeout(timer);
     options.signal?.removeEventListener('abort', relay);
   }
 }

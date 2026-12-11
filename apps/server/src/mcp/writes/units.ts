@@ -183,7 +183,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         return fail(
           'not_found',
           `no unit with id ${id}`,
-          'Unit ids come from `list_units`, never from a name or a plate.',
+          'It may already be removed, by an earlier call of yours that lost its reply: if so there is nothing left to do. Otherwise unit ids come from `list_units`, never from a name or a plate.',
         );
       }
       await audited(caller, 'settings.write', gone.id, {
