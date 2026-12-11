@@ -1,8 +1,9 @@
 # Building from source
 
-Node 26 or newer and pnpm 10.34 (the root `package.json` pins it, so `corepack enable` is enough). No
-database server is needed to develop: without `FS_DATABASE_URL` the server runs an embedded Postgres
-(PGlite) in `var/pg`.
+Node 26 or newer and pnpm 12 (`npm install -g pnpm@12`; the root `package.json` pins the exact
+release, and Node 26 ships no corepack). An older pnpm cannot switch itself to 12. No database
+server is needed to develop: without `FS_DATABASE_URL` the server runs an embedded Postgres (PGlite)
+in `var/pg`.
 
 ```sh
 git clone https://github.com/assettrackhq/fleetsight.git
