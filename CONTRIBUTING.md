@@ -32,8 +32,8 @@ work, with the raw frame that proves it, is welcome.
 
 ## Setting up
 
-[docs/05-develop.md](docs/05-develop.md) builds the project from a clone: Node 26, pnpm (pinned in
-`package.json`, so `corepack enable` is enough) and, for the gateway, Go. No database server is
+[docs/05-develop.md](docs/05-develop.md) builds the project from a clone: Node 26, pnpm 12
+(`npm install -g pnpm@12`; `package.json` pins the exact release) and, for the gateway, Go. No database server is
 needed; the server runs an embedded Postgres when `FS_DATABASE_URL` is unset.
 [AGENTS.md](AGENTS.md) says where each kind of change goes and which rules the linter holds.
 

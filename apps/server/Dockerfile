@@ -1,11 +1,13 @@
 # One image: the API, the retention sweep and the built console.
 # Runs TypeScript through tsx rather than emitting, same as the parent platform.
 FROM node:26-slim AS base
-RUN corepack enable
 WORKDIR /app
+# Node 25 stopped shipping corepack, so pnpm is installed at the version packageManager names.
+COPY package.json ./
+RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
 # A frozen install compares the lockfile against every workspace member, so every manifest goes in
 # before the filter decides what is downloaded.
-COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/contract/package.json packages/contract/
