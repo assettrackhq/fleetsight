@@ -4,16 +4,20 @@
 import { createServer, type Server } from 'node:http';
 import { afterAll, expect, it } from 'vitest';
 
-const silent: Server = createServer(() => {
-  /* the request is accepted and never answered */
+// Answers its liveness check to the token, as the real gateway does; anything else is accepted
+// and never answered.
+const silent: Server = createServer((req, res) => {
+  if (req.url !== '/healthz') return;
+  res.writeHead(req.headers.authorization === 'Bearer gateway-token' ? 200 : 401).end();
 });
 await new Promise<void>((ready) => silent.listen(0, '127.0.0.1', ready));
 const port = (silent.address() as { port: number }).port;
 
 process.env.FS_GATEWAY_URL = `http://127.0.0.1:${port}`;
 process.env.FS_GATEWAY_DEADLINE_SECONDS = '0.1';
+process.env.FS_GATEWAY_TOKEN = 'gateway-token';
 
-const { askGateway, gatewayRefusal } = await import('./gateway.js');
+const { askGateway, gatewayRefusal, gatewayState } = await import('./gateway.js');
 
 afterAll(() => silent.close());
 
@@ -43,4 +47,8 @@ it('reads a camera that has not dialled in as away, whatever the words', async (
   expect((await said('offline', 409)).fault).toBe('offline');
   expect((await said('{"error":"device not connected"}')).fault).toBe('offline');
   expect((await said('{"error":"jt808: terminal did not answer"}')).fault).toBeUndefined();
+});
+
+it('reads a gateway that answers its liveness check to the token as up', async () => {
+  expect(await gatewayState()).toBe('up');
 });

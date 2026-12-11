@@ -6,6 +6,10 @@ import { limits } from '../config/limits.js';
 
 export const gatewayConfigured = (): boolean => env.gatewayUrl !== '';
 
+/// The gateway holds its whole control API behind the token, its own liveness check included.
+const gatewayAuth = (): Record<string, string> =>
+  env.gatewayToken ? { authorization: `Bearer ${env.gatewayToken}` } : {};
+
 /// A request about one device. Null when the gateway could not be reached at all, which callers
 /// treat differently from a gateway that answered no.
 export function askGateway(
@@ -14,7 +18,7 @@ export function askGateway(
   body?: Record<string, unknown>,
   deadline = limits.gateway.deadline,
 ): Promise<Response | null> {
-  const auth = env.gatewayToken ? { authorization: `Bearer ${env.gatewayToken}` } : {};
+  const auth = gatewayAuth();
   return fetch(`${env.gatewayUrl}/v1/devices/${encodeURIComponent(ident)}${path}`, {
     method: body ? 'POST' : 'GET',
     headers: body ? { 'content-type': 'application/json', ...auth } : auth,
@@ -27,6 +31,7 @@ export function askGateway(
 export async function gatewayState(): Promise<'up' | 'down' | 'off'> {
   if (!gatewayConfigured()) return 'off';
   const answer = await fetch(`${env.gatewayUrl}/healthz`, {
+    headers: gatewayAuth(),
     signal: AbortSignal.timeout(limits.gateway.healthDeadline),
   }).catch(() => null);
   return answer?.ok ? 'up' : 'down';
