@@ -16,7 +16,13 @@ const config: ExpoConfig = {
     supportsTablet: true,
     appleTeamId: process.env.EXPO_APPLE_TEAM_ID ?? 'V86687CW7Z',
     // The app only speaks HTTPS and keeps the session in the keychain: standard encryption.
-    infoPlist: { ITSAppUsesNonExemptEncryption: false },
+    // MapLibre links CoreLocation, so App Store Connect asks for a location purpose string even
+    // though the app never requests the location.
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+      NSLocationWhenInUseUsageDescription:
+        'FleetSight does not use your location. The map library it is built on requires this description.',
+    },
   },
   android: {
     package: 'app.fleetsight.mobile',
