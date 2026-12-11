@@ -279,6 +279,38 @@ it('reads a key only at /v1/mcp: elsewhere it is refused unread, even beside a c
   expect(await lastUsed()).not.toBeNull();
 });
 
+it("names the client a key spoke through in the audit row, from the CLI's header or the user agent", async () => {
+  const made = await mint('Harnessed', 'viewer');
+  const callThrough = (headers: Record<string, string>) =>
+    app.request('/v1/mcp', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${made.secret}`,
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        ...headers,
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'get_settings', arguments: {} },
+      }),
+    });
+  const clients = async () =>
+    (await db.select().from(audit))
+      .map((row) => ({
+        action: row.action,
+        ...(row.detail as { keyId?: string; client?: string }),
+      }))
+      .filter((row) => row.action === 'agent.get_settings' && row.keyId === made.id)
+      .map((row) => row.client);
+
+  await callThrough({ 'x-fleetsight-client': 'fleetsight-cli/0.1.0 (codex)\u0007' });
+  await callThrough({ 'user-agent': 'claude-code/2.1' });
+  expect(await clients()).toEqual(['fleetsight-cli/0.1.0 (codex)', 'claude-code/2.1']);
+});
+
 it('stamps a key as used at most once a window, however often it is read', async () => {
   const { limits } = await import('../config/limits.js');
   const { eq } = await import('drizzle-orm');

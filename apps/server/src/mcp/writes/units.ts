@@ -91,7 +91,6 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
           }),
         )
         .describe('One row per camera. A missing field leaves the unit as it is.'),
-      dryRun: z.boolean().optional().describe('Say what each row would do and write nothing.'),
       idempotencyKey,
     },
     run: (input, caller) =>

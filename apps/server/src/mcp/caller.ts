@@ -11,6 +11,22 @@ export interface Caller {
   key: ApiKey | null;
   /// Set when a token arrived but named no live key, which is a different mistake from sending none.
   unresolved?: 'revoked' | 'unknown' | null;
+  /// What the call came through, as the client named itself: `claude-code/2.1`, `fleetsight-cli/0.1.0
+  /// (codex)`. Said by the caller and not proven, so it goes in the audit beside the key, never
+  /// instead of it.
+  client?: string;
+}
+
+/// A client's own words arrive in a header or a handshake: one printable line, cut to a length an
+/// audit row can carry.
+const CLIENT_MOST = 120;
+
+export function clientName(raw: string | undefined | null): string | undefined {
+  const line = (raw ?? '')
+    .replace(/[^\x20-\x7e]/g, '')
+    .trim()
+    .slice(0, CLIENT_MOST);
+  return line || undefined;
 }
 
 /**
@@ -40,7 +56,11 @@ export async function audited(
     actorKind: 'agent',
     action,
     target,
-    detail: { ...detail, ...(caller.key ? { keyId: caller.key.id } : {}) },
+    detail: {
+      ...detail,
+      ...(caller.key ? { keyId: caller.key.id } : {}),
+      ...(caller.client ? { client: caller.client } : {}),
+    },
   });
 }
 

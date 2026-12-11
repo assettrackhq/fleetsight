@@ -86,7 +86,7 @@ A card is `new` until somebody looks at it. It is `in_review` while they do. It 
 
 ## Dry-run first, then write
 
-Read before you write: an id comes from the tool that answers those things, never from a name or a plate. Before a write, say what you are about to write and to which id. `request_footage`, `share_clip`, `save_report` and `save_dashboard` take an `idempotencyKey`: send one so a lost reply costs nothing, and send a new one when the arguments change — the same key with different arguments is refused, not replayed.
+Read before you write: an id comes from the tool that answers those things, never from a name or a plate. Before a write, say what you are about to write and to which id. Every write takes `dryRun: true`, which answers what the call would do and writes nothing: rehearse a delete, or a write you have not made before, then send it again without the flag. `request_footage`, `share_clip`, `save_report` and `save_dashboard` take an `idempotencyKey`: send one so a lost reply costs nothing, and send a new one when the arguments change — the same key with different arguments is refused, not replayed.
 
 ## What no key reaches
 

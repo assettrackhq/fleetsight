@@ -118,6 +118,8 @@ process, and `fleetsight mcp` serves it over stdio, so a tool added once answers
   included.
 - **Inputs are zod.** A tool's input schema is a zod schema, the same library the contract
   describes REST with, so the JSON Schema a client sees is generated, not written by hand.
+- **A write can be rehearsed.** Every write takes `dryRun`: the real handler runs inside a
+  transaction that is then rolled back. [agents/writes.md](agents/writes.md) has the details.
 - **Footage is shared by link.** A clip leaves as a share link with an expiry and a password,
   not as bytes in a tool result.
 

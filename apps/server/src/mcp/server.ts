@@ -1,11 +1,12 @@
 // The MCP server itself: the tools from the catalog, the two resources, and the scope check in
 // front of every call. A factory and not an endpoint, so HTTP and stdio get the same server.
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
 import { atomically } from '../domain/core/index.js';
 import { findCard, card as toCard } from '../domain/events/index.js';
 import { listUnits } from '../domain/fleet/index.js';
 import { failed } from '../infra/log.js';
-import { audited, type Caller, guard } from './caller.js';
+import { audited, type Caller, clientName, guard } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
@@ -18,12 +19,54 @@ const refusedInside = (tool: string) =>
     "Nothing was changed by this refusal. Try once more; if it fails again, tell the install's administrator and give the time of the call.",
   );
 
+/// Offered on every write, so an agent can see what a call would do before it does it.
+const DRY_RUN = z
+  .boolean()
+  .optional()
+  .describe('Run the call and answer what it would do, then undo it: nothing is written.');
+
+/// Thrown out of a write's transaction to undo it, carrying what the write answered on the way.
+class Rehearsed extends Error {
+  constructor(readonly answer: Answer) {
+    super('dry run');
+  }
+}
+
+/**
+ * A write run for real inside its transaction and then rolled back. The handler cannot tell, so the
+ * answer is the one the call would get, refusals included, and the audit row and idempotency
+ * receipt it wrote go with the rollback. Writes touch only the database (a pull is queued, not
+ * sent), which is what makes the rollback the whole of the undo.
+ */
+async function rehearse(shape: ToolShape, asked: Record<string, unknown>, caller: Caller) {
+  const answer = await atomically(async (): Promise<never> => {
+    throw new Rehearsed(await shape.run(asked, caller));
+  }).catch((err: unknown) => {
+    if (err instanceof Rehearsed) return err.answer;
+    throw err;
+  });
+  if (answer.isError) return answer;
+  const said = answer.content[0]?.text ?? '';
+  return {
+    ...answer,
+    content: [
+      {
+        type: 'text' as const,
+        text: said.startsWith('Dry run')
+          ? said
+          : `Dry run, nothing written. Sent without dryRun, the call would answer: ${said}`,
+      },
+    ],
+    structuredContent: { ...answer.structuredContent, dryRun: true },
+  };
+}
+
 /**
  * One call, from the scope check to the audit row. A throw in the domain or in the audit is the
  * server's fault and not the caller's, so the cause goes to the log where somebody can read it, and
  * the agent gets a refusal it can act on: no message and no stack, which name hosts, tables and
  * paths. A write runs in one transaction with its own audit row, so the refusal's "nothing was
- * changed" holds whichever of the two threw.
+ * changed" holds whichever of the two threw. A dry run leaves the row a read leaves.
  */
 async function attempt(
   spec: (typeof SERVED)[number],
@@ -32,18 +75,21 @@ async function attempt(
   caller: Caller,
 ): Promise<Answer> {
   const context = { tool: spec.name, keyId: caller.key?.id };
+  const dry = spec.writes && asked.dryRun === true;
   let answer: Answer;
   try {
     answer =
       guard(spec.action, caller) ??
-      (await (spec.writes
-        ? atomically(async () => await shape.run(asked, caller))
-        : shape.run(asked, caller)));
+      (await (dry
+        ? rehearse(shape, asked, caller)
+        : spec.writes
+          ? atomically(async () => await shape.run(asked, caller))
+          : shape.run(asked, caller)));
   } catch (err) {
     failed('mcp tool', err, context);
     answer = refusedInside(spec.name);
   }
-  if (spec.writes || !caller.key) return answer;
+  if ((spec.writes && !dry) || !caller.key) return answer;
   try {
     await askedOf(caller, spec.name, asked, answer);
   } catch (err) {
@@ -65,11 +111,18 @@ const VERSION = '0.1.0';
  * server that tells it what is missing, not a dead one.
  */
 export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): McpServer {
-  const current = async (): Promise<Caller> => (typeof who === 'function' ? who() : who);
   const server = new McpServer(
     { name: 'fleetsight', version: VERSION },
     { instructions: INSTRUCTIONS },
   );
+  /// Over HTTP every request builds its own server, so the handshake that named the client is gone
+  /// by the call and the transport's header names it instead; a stdio server keeps the handshake.
+  const current = async (): Promise<Caller> => {
+    const caller = typeof who === 'function' ? await who() : who;
+    const told = server.server.getClientVersion();
+    const client = caller.client ?? clientName(told && `${told.name}/${told.version}`);
+    return client ? { ...caller, client } : caller;
+  };
 
   for (const spec of SERVED) {
     const shape = HANDLERS[spec.name];
@@ -79,7 +132,7 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
       {
         title: shape.title,
         description: spec.does,
-        inputSchema: shape.input,
+        inputSchema: spec.writes ? { ...shape.input, dryRun: DRY_RUN } : shape.input,
         annotations: { title: shape.title, ...shape.annotations },
       },
       /// The scope check is here and not in a middleware: `initialize` and `tools/list` must stay

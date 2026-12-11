@@ -142,6 +142,8 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     events: firstId(bodyOf(answers['/v1/events'])),
     media: firstId(bodyOf(answers['/v1/media'])),
     dashboards: firstId(bodyOf(answers['/v1/dashboards'])),
+    // A device code is random and lives minutes, so the file holds the answer to one nobody asked for.
+    device: 'BCDF-GHJK',
   };
   // The unit read is the first one that drove on the pinned day, so its trip reads have a trip.
   let begin: string | undefined;

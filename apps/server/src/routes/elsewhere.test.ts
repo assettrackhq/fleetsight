@@ -63,7 +63,8 @@ async function withKey(route: Route) {
 /**
  * The routes that answer anyone, so a key reaching them proves nothing: liveness, the OAuth
  * metadata an agent client reads before it has a key at all, the generated schema, the brand the sign-in page is drawn in, the gateway's
- * endpoint (an HMAC over the bytes is its whole authorisation) and signing out, which a request
+ * endpoint (an HMAC over the bytes is its whole authorisation), starting a terminal sign-in, whose
+ * key a person still has to approve, and signing out, which a request
  * with no session has already done. Both directions are checked, so a route that stops being
  * public and a name left here after the route is gone both fail.
  */
@@ -75,6 +76,7 @@ const PUBLIC = [
   'get /v1/brand',
   'post /v1/ingest',
   'post /v1/auth/sign-out',
+  'post /v1/device',
 ];
 
 const name = (r: Route) => `${r.method} ${r.path}`;

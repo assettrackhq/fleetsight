@@ -564,3 +564,42 @@ it('rolls a write back when its audit row cannot be written, so the refusal tell
   }
   expect(data(await call(client, 'get_settings', {})).fleetName).toBe(before);
 });
+
+it('rehearses a write with dryRun: the answer the call would get, nothing written, a read row left', async () => {
+  const client = await connect(keyFor('owner'));
+  const before = data(await call(client, 'get_settings', {})).fleetName;
+
+  const dry = await call(client, 'update_settings', { fleetName: 'Only rehearsed', dryRun: true });
+  expect(dry.isError).toBeUndefined();
+  expect(data(dry)).toMatchObject({ fleetName: 'Only rehearsed', dryRun: true });
+  expect(dry.content[0]?.text).toMatch(/^Dry run, nothing written/);
+  expect(data(await call(client, 'get_settings', {})).fleetName).toBe(before);
+
+  const { audit } = await import('../db/schema.js');
+  const rows = await db.select().from(audit);
+  expect(
+    rows.some(
+      (row) =>
+        row.action === 'settings.write' &&
+        (row.detail as { fleetName?: string } | null)?.fleetName === 'Only rehearsed',
+    ),
+  ).toBe(false);
+  expect(rows.find((row) => row.action === 'agent.update_settings')?.detail).toMatchObject({
+    dryRun: true,
+    keyId: 'k-owner',
+    client: 'test/0',
+  });
+
+  const refused = await call(client, 'update_unit', { unitId: 'nowhere', name: 'x', dryRun: true });
+  expect(refused.isError).toBe(true);
+  expect(data(refused).dryRun).toBeUndefined();
+});
+
+it('offers dryRun on every write and on no read', async () => {
+  const client = await connect(keyFor('owner'));
+  const { tools } = await client.listTools();
+  for (const tool of tools) {
+    const writes = SERVED.find((spec) => spec.name === tool.name)?.writes;
+    expect(Object.hasOwn(tool.inputSchema.properties ?? {}, 'dryRun'), tool.name).toBe(writes);
+  }
+});

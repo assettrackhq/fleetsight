@@ -39,8 +39,11 @@ export async function onceIn(
   if (key === '') return run();
 
   const id = `${tool}:${caller.key?.id ?? 'local'}:${key}`;
+  /// A rehearsal is the same call: one sent with `dryRun` after the real one replays its answer.
   const shape = sortedJson(
-    Object.fromEntries(Object.entries(input).filter(([field]) => field !== 'idempotencyKey')),
+    Object.fromEntries(
+      Object.entries(input).filter(([field]) => field !== 'idempotencyKey' && field !== 'dryRun'),
+    ),
   );
   await lockKey(id);
   const seen = await recallToolCall(id);

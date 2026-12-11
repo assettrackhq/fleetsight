@@ -9,6 +9,7 @@ import {
   listApiKeys,
   revokeApiKey,
 } from '../access/apikey.js';
+import type { Terms } from '../access/device.js';
 import { type Action, isRole } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
 import { DAY_MS } from '../config/time.js';
@@ -16,7 +17,7 @@ import type { ApiKey } from '../db/schema.js';
 import { audited, may, signedIn, type Vars } from './kit.js';
 
 /** The console never sees the digest: a key is named by its prefix and nothing else. */
-const shown = (row: ApiKey) => ({
+export const shown = (row: ApiKey) => ({
   id: row.id,
   name: row.name,
   role: row.role,
@@ -37,29 +38,29 @@ export const keys = new Hono<Vars>();
 /// right, not the list of prefixes.
 keys.get('/', signedIn, async (c) => c.json({ keys: (await listApiKeys()).map(shown) }));
 
-keys.post('/', may('keys.write'), async (c) => {
+/**
+ * The name, role, actions and term a key is asked for, or the sentence a 400 answers with. The
+ * ceiling for the role is both the default and the limit: an action outside it is refused rather
+ * than dropped, so nobody is handed a key narrower than the one they asked for.
+ */
+export function termsOf(parsed: unknown): Terms | { error: string } {
   /// `null` and `3` are valid JSON, so a parse that succeeded is not yet an object to read.
-  const parsed: unknown = await c.req.json().catch(() => null);
   const body = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as Record<
     string,
     unknown
   >;
   const name = typeof body.name === 'string' ? body.name.trim() : '';
-  if (!name) return c.json({ error: 'a key needs a name' }, 400);
+  if (!name) return { error: 'a key needs a name' };
   const role = isRole(body.role) ? body.role : 'viewer';
 
-  /// The ceiling for the role is both the default and the limit: an action outside it is refused
-  /// rather than dropped, so nobody is handed a key narrower than the one they asked for.
   const ceiling = keyCeiling(role);
   let actions = ceiling;
   if (body.actions !== undefined) {
-    if (!Array.isArray(body.actions)) return c.json({ error: 'actions must be a list' }, 400);
+    if (!Array.isArray(body.actions)) return { error: 'actions must be a list' };
     const asked = body.actions as Action[];
     const outside = asked.filter((action) => !ceiling.includes(action));
-    if (outside.length > 0) {
-      return c.json({ error: `a ${role} key may not carry ${outside.join(', ')}` }, 400);
-    }
-    if (asked.length === 0) return c.json({ error: 'a key needs at least one action' }, 400);
+    if (outside.length > 0) return { error: `a ${role} key may not carry ${outside.join(', ')}` };
+    if (asked.length === 0) return { error: 'a key needs at least one action' };
     actions = ceiling.filter((action) => asked.includes(action));
   }
 
@@ -67,9 +68,15 @@ keys.post('/', may('keys.write'), async (c) => {
     typeof body.expiresInDays === 'number' ? body.expiresInDays : limits.access.keyLife / DAY_MS;
   const most = limits.access.keyLifeMost / DAY_MS;
   if (!Number.isFinite(days) || days < 1 || days > most) {
-    return c.json({ error: `a key lives from 1 to ${most} days` }, 400);
+    return { error: `a key lives from 1 to ${most} days` };
   }
-  const expiresAt = new Date(Date.now() + days * DAY_MS);
+  return { name, role, actions, expiresAt: new Date(Date.now() + days * DAY_MS) };
+}
+
+keys.post('/', may('keys.write'), async (c) => {
+  const terms = termsOf(await c.req.json().catch(() => null));
+  if ('error' in terms) return c.json(terms, 400);
+  const { name, role, actions, expiresAt } = terms;
 
   const me = c.get('user');
   const { row, token } = await createApiKey({

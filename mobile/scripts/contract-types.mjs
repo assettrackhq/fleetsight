@@ -23,6 +23,7 @@ const KNOWN = new Set([
   'enum',
   'format',
   'items',
+  'maxLength',
   'maximum',
   'minItems',
   'minLength',

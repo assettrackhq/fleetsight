@@ -16,6 +16,9 @@ import {
   seedOwner,
   setPassword,
 } from './commands.js';
+import { login, logout } from './login.js';
+import { EXIT, forMachine, usage } from './output.js';
+import { call, REMOTE_FLAGS, schema, tools } from './remote.js';
 
 const HELP = `fleetsight — one fleet, one box
 
@@ -37,7 +40,24 @@ const HELP = `fleetsight — one fleet, one box
   fleetsight intake retry             put the gateway batches set aside back in the
                                       queue, once what failed them is fixed
 
-Environment: FS_DATABASE_URL or FS_DATABASE_DIR, FS_PUBLIC_HOST, FLEETSIGHT_KEY.`;
+A running install, over its MCP endpoint (FLEETSIGHT_URL, FLEETSIGHT_KEY):
+
+  fleetsight login [--url <install>]  print a code to approve in the console, then keep the
+                                      key it hands back in ~/.config/fleetsight (mode 0600);
+                                      FLEETSIGHT_KEY still wins over it
+  fleetsight logout [--url <install>] forget the stored key; revoking it is the console's
+  fleetsight tools                    the tools it serves, and which of them write
+  fleetsight schema <tool>            what a tool takes, as JSON Schema
+  fleetsight call <tool> [--field value …] [--input '{…}' | --input -]
+                     [--dry-run] [--force]
+                                      call a tool; --dry-run answers what a write would
+                                      do and writes nothing; a destructive tool needs
+                                      --force or a person typing its name
+
+Output is JSON when stdout is not a terminal, when an agent runs it, or with --json.
+Exit codes: 0 done, 1 refused by the server, 2 usage, 3 the server did not answer.
+
+Environment: FS_DATABASE_URL or FS_DATABASE_DIR, FS_PUBLIC_HOST, FLEETSIGHT_KEY, FLEETSIGHT_URL.`;
 
 /// Anything that is not the protocol goes to stderr: `fleetsight mcp` owns stdout, and a single
 /// stray line on it is a client that cannot parse the handshake.
@@ -194,8 +214,40 @@ const COMMANDS: Record<string, (words: string[], flags: Flags) => void | Promise
   help,
 };
 
+/// The flags each command takes; any other is refused rather than ignored, because a misspelt
+/// flag that is quietly dropped runs a different command from the one that was typed.
+const FLAGS: Record<string, readonly string[]> = {
+  seed: ['email', 'password', 'ident', 'vehicle'],
+  password: ['password'],
+  demo: ['units', 'days', 'seed'],
+  key: ['role'],
+  mcp: ['key'],
+  ...REMOTE_FLAGS,
+};
+
+/// The commands that talk to a running install and never open a database of their own.
+const REMOTE: Record<string, (words: string[], flags: Flags) => Promise<void>> = {
+  tools,
+  schema,
+  call,
+  login,
+  logout,
+};
+
 const { command, words, flags } = parse(process.argv.slice(2));
+if (Object.hasOwn(REMOTE, command)) {
+  const machine = forMachine(flags.json === true);
+  /// `call` takes the tool's own fields too, and checks them against the schema it fetches.
+  const allowed = command === 'call' ? null : (FLAGS[command] ?? []);
+  const stray = allowed && Object.keys(flags).find((name) => !allowed.includes(name));
+  if (stray)
+    usage(machine, `${command} takes no --${stray}`, `\`fleetsight help\` lists its flags.`);
+  await REMOTE[command]?.(words, flags);
+  process.exit(EXIT.ok);
+}
 const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
 if (!run) stop(`No such command: ${command}\n\n${HELP}`);
+const stray = Object.keys(flags).find((name) => !(FLAGS[command] ?? []).includes(name));
+if (stray) stop(`${command || 'help'} takes no --${stray}. \`fleetsight help\` lists the flags.`);
 if (run !== help) install(await openDeps());
 await run(words, flags);

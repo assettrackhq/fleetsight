@@ -154,6 +154,10 @@ export const limits = {
     mcp: { size: num('FS_PAGE_MCP', 50), most: num('FS_PAGE_MCP_MOST', 500) },
   },
 
+  /// How often `fleetsight call` asks again when a read did not reach the server, and how long it
+  /// waits before the first retry; each wait doubles. A write is never sent twice.
+  cli: { retries: num('FS_CLI_RETRIES', 2), backoff: num('FS_CLI_BACKOFF_MS', 500) },
+
   /// How many days the day strip counts in one ask: a handful of indexed counts each.
   days: { longest: (num('FS_DAY_STRIP_DAYS', 31) - 1) * DAY_MS },
 
@@ -205,6 +209,10 @@ export const limits = {
     /// A key's last-used time is stamped at most this often: a busy agent would otherwise turn every
     /// call into a write to the same row.
     keyTouch: num('FS_KEY_TOUCH_SECONDS', 60) * SECOND_MS,
+    /// How long a code `fleetsight login` prints waits for a person to approve it, and how often
+    /// the terminal asks whether they have. Long enough to sign in to the console first.
+    deviceLife: num('FS_DEVICE_MINUTES', 10) * MINUTE_MS,
+    devicePoll: num('FS_DEVICE_POLL_SECONDS', 5) * SECOND_MS,
   },
 
   /// The connection pool to Postgres. Every statement of a request waits for one, so a pool that is
