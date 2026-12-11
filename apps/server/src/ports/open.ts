@@ -17,6 +17,7 @@ export async function openDeps(): Promise<Deps> {
       onError: (err) => failed('database pool', err),
       pool: {
         max: limits.database.poolMax,
+        systemMax: limits.database.systemPoolMax,
         idleMs: limits.database.poolIdle,
         waitMs: limits.database.poolWait,
       },
