@@ -208,6 +208,10 @@ Batches are idempotent per item, so retries are safe in any order. The spool is 
 `FS_SPOOL_MAX_MB` and drops the oldest batch when full. `GET /healthz` shows the number waiting
 as `waiting`.
 
+The platform answering `400`, `413` or `422` means it read the batch and will never take it: the
+batch is set aside as `*.rejected` and replay moves on. Any other failing status, `401`, `403`,
+`404` and `409` included, is retried like an outage.
+
 Vehicle mapping, reverse geocoding, review status, retention and signed links are the platform's.
 
 ## Running
@@ -352,6 +356,8 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | `FS_HTTP_IDLE_TIMEOUT_SECONDS` | `120` | idle keep-alive connections on the API and upload listeners |
 | `FS_RAW_LOG` | — | raw log file; empty keeps it in memory only, at `GET /v1/unknown` |
 | `FS_SPOOL_DIR` / `FS_SPOOL_MAX_MB` | `<FS_MEDIA_DIR>/spool` / `512` | spool for undelivered batches; `0` MB turns it off |
+| `FS_MAX_CONNS` / `FS_MAX_CONNS_PER_IP` | `10000` / `100` | sockets open on the camera port, in total and from one address, `0` removes the cap; cameras behind one carrier NAT share an address, so raise the second for a large fleet on one mobile network |
+| `FS_PREAUTH_TIMEOUT_SECONDS` | `30` | a socket that has not sent a message from an allowed camera by then is closed |
 | `FS_QUEUE_SIZE`, `FS_BATCH_MAX`, `FS_BATCH_INTERVAL_MS` | `10000`, `200`, `1000` | delivery queue and batching |
 
 ## Layout
@@ -424,3 +430,5 @@ and attachments, which are assembled in memory one connection each.
 8. From the Streamax bus protocol only the `0x0200` additions are read; its own messages
    (`0x0B01`–`0x0B0D`) are not.
 9. The Jimi layout and its HTTP upload response have not been checked against a live device.
+10. A stopped gateway does not tell the platform its cameras went offline: they are still in their
+    vehicles, and each reports online again when it reconnects.

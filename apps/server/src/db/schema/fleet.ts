@@ -52,6 +52,8 @@ export const vehicle = pgTable(
     /// The channels whose video input the camera last said it had lost, 1-based.
     cameraLostChannels: jsonb('camera_lost_channels').$type<number[]>().notNull().default([]),
     cameraLastClipAt: stamp('camera_last_clip_at'),
+    /// The time the newest health notice was taken; an older one delivered later changes nothing.
+    cameraHealthAt: stamp('camera_health_at'),
 
     /// Per channel, in order: the name people call it and whether it may be used at all. Shorter
     /// than camera_channels is fine; domain/channels fills the rest with defaults.
@@ -228,7 +230,11 @@ export const unitGroup = pgTable(
     name: text('name').notNull(),
     createdAt: stamp('created_at').notNull().defaultNow(),
   },
-  (t) => [byOrg('unit_group', t)],
+  (t) => [
+    /// A report grouped by group prints the name, so two groups under one name would be one row.
+    uniqueIndex('unit_group_name').on(t.orgId, sql`lower(${t.name})`),
+    byOrg('unit_group', t),
+  ],
 );
 
 /// Who is in a group. A unit that goes leaves every group; a group that goes takes its rows along.

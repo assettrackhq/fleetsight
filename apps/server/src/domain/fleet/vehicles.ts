@@ -91,9 +91,10 @@ export async function addUnit(input: NewUnit): Promise<Vehicle | null> {
 
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/// The unit's row and the hand-over, inside the caller's transaction; the caller has checked that
-/// no unit holds the ident.
-export async function claimIdent(tx: Tx, input: NewUnit): Promise<Vehicle> {
+/// The unit's row and the hand-over, inside the caller's transaction; null when a unit already has
+/// the ident. The ident is unique across organisations, so the check the caller ran under row-level
+/// security cannot see a unit of another organisation and only the insert can refuse it.
+export async function claimIdent(tx: Tx, input: NewUnit): Promise<Vehicle | null> {
   const row = (
     await tx
       .insert(vehicle)
@@ -105,8 +106,10 @@ export async function claimIdent(tx: Tx, input: NewUnit): Promise<Vehicle> {
         model: input.model,
         cameraChannels: input.cameraChannels,
       })
+      .onConflictDoNothing()
       .returning(columns(vehicle))
-  )[0]!;
+  )[0];
+  if (!row) return null;
   await tx
     .update(event)
     .set({ vehicleId: row.id })

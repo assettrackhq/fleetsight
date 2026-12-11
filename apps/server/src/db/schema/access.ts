@@ -64,9 +64,8 @@ export const invite = pgTable(
     role: text('role', { enum: ROLES }).notNull().default('viewer'),
     /// The SHA-256 of the link token, never the token itself.
     tokenHash: text('token_hash').notNull().unique(),
-    createdBy: text('created_by')
-      .notNull()
-      .references(() => user.id, { onDelete: 'cascade' }),
+    /// Null once the person who made it has been removed: the invitation outlives them.
+    createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: stamp('created_at').notNull().defaultNow(),
     expiresAt: stamp('expires_at').notNull(),
     acceptedAt: stamp('accepted_at'),

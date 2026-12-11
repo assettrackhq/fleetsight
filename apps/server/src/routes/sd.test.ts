@@ -254,7 +254,7 @@ it('will not drop a running request, and drops a failed one', async () => {
   expect((await db.select().from(sdRequest)).some((row) => row.id === 'drop-failed')).toBe(false);
 });
 
-it('finish marks a running row done with its media ids, and does nothing to a failed row', async () => {
+it('finish marks a running row done with its media ids, and takes late files into a failed one', async () => {
   await db.insert(sdRequest).values([
     {
       id: 'finish-running',
@@ -288,10 +288,11 @@ it('finish marks a running row done with its media ids, and does nothing to a fa
   expect(done?.mediaIds).toEqual(['media-1', 'media-2']);
   expect(done?.sizeBytes).toBe(4321);
 
-  const untouched = rows.find((row) => row.id === 'finish-failed');
-  expect(untouched?.status).toBe('failed');
-  expect(untouched?.mediaIds).toEqual([]);
-  expect(untouched?.sizeBytes).toBe(0);
+  const late = rows.find((row) => row.id === 'finish-failed');
+  expect(late?.status).toBe('done');
+  expect(late?.error).toBeNull();
+  expect(late?.mediaIds).toEqual(['media-3']);
+  expect(late?.sizeBytes).toBe(999);
 });
 
 it('fail marks a running row failed with the message and leaves an already failed one alone', async () => {

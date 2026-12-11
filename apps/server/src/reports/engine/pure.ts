@@ -1,4 +1,4 @@
-import { DAY_MS, localAt } from '../day.js';
+import { DAY_MS, dayOf, localAt } from '../day.js';
 import type { Agg, Condition, Filter, Granularity, Metric, Op, ReportSpec, Row } from '../spec.js';
 import type { Level, Raw } from './types.js';
 
@@ -108,11 +108,30 @@ export function timeKey(ms: number, granularity: Granularity | undefined, zone: 
   }
 }
 
+/// A day a dataset already put in the install's zone is a calendar date, not an instant, so it is
+/// bucketed by its own digits: read as UTC midnight and shown in a zone west of UTC it would be
+/// the day before. A day has no hour, so an hour bucket of one is its first.
+function dayKeyOf(day: string, granularity: Granularity | undefined): string {
+  switch (granularity) {
+    case 'hour':
+      return `${day} 00`;
+    case 'week':
+      return isoWeek(day);
+    case 'month':
+      return day.slice(0, 7);
+    case 'weekday':
+      return WEEKDAYS[new Date(`${day}T00:00:00.000Z`).getUTCDay()]!;
+    default:
+      return day;
+  }
+}
+
 /// What the row is filed under at one level: the bucket of a time field, the value of anything else.
 export function bucketOf(raw: Raw, level: Level, zone: string): string {
   const value = raw[level.field];
   if (value === undefined || value === null) return '';
   if (!level.time) return String(value);
+  if (typeof value === 'string' && dayOf(value)) return dayKeyOf(value, level.granularity);
   const ms = msOf(value);
   return ms === undefined ? String(value) : timeKey(ms, level.granularity, zone);
 }

@@ -214,6 +214,32 @@ it('lets only a critical alarm through quiet hours, and sends the rest when they
   expect(morning).not.toContain('Rollover');
 });
 
+it('writes about a card whose batch committed behind the cursor, once', async () => {
+  await card({ severity: 4, type: 'rollover' });
+  await notifyOnce();
+  made += 1;
+  await db.insert(event).values({
+    id: `e${made}`,
+    key: `gw-${made}`,
+    ident: 'dev-1',
+    vehicleId: 'v1',
+    type: 'harsh_turn',
+    severity: 4,
+    occurredAt: new Date(clock - 30_000),
+    receivedAt: new Date(clock - 30_000),
+    ingestedAt: new Date(clock - 30_000),
+    onBoard: true,
+  });
+
+  let before = letters.length;
+  await notifyOnce();
+  expect(to(before, 'owner@example.test').join('')).toContain('Harsh turn on Van 1');
+
+  before = letters.length;
+  await expect(notifyOnce()).resolves.toBe(0);
+  expect(to(before, 'owner@example.test')).toHaveLength(0);
+});
+
 it('keeps the cursor where it was when the relay will not take the letter', async () => {
   const left = await card({ severity: 4, type: 'rollover' });
   relay.close();

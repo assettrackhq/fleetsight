@@ -6,6 +6,7 @@
   "shell_dialog_group_screens": "Screens",
   "shell_empty_nothing_by_name": "Nothing by that name.",
   "shell_error_http": "The server answered {status}.",
+  "shell_error_page_broke": "This page ran into a problem.",
   "shell_error_not_json": "The server sent an answer the console can't read.",
   "shell_field_search_everything": "Units, events, footage, screens…",
   "shell_menu_sign_out": "Sign out",

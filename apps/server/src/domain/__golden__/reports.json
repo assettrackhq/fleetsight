@@ -107,7 +107,7 @@
     ],
     "totals": {
       "unit": "Total",
-      "distanceKm": 102,
+      "distanceKm": 101.9,
       "durationMin": 214,
       "idleMin": 5,
       "events": 3
@@ -307,7 +307,7 @@
     ],
     "totals": {
       "unit": "Total",
-      "distanceKm": 102,
+      "distanceKm": 101.9,
       "durationMin": 214,
       "idleMin": 5,
       "events": 3
@@ -490,7 +490,7 @@
       "unit": "Total",
       "days": 4,
       "trips": 4,
-      "distanceKm": 102,
+      "distanceKm": 101.9,
       "drivingMin": 214,
       "idleMin": 60,
       "idleShare": "22%"
@@ -736,7 +736,7 @@
       "day": "Total",
       "days": 4,
       "trips": 4,
-      "distanceKm": 102,
+      "distanceKm": 101.9,
       "drivingMin": 214,
       "idleMin": 60,
       "idleShare": "22%"

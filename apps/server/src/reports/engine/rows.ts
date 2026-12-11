@@ -15,8 +15,8 @@ import { attrsOf, type Level, type Raw, type Scope, type Unit } from './types.js
 
 export function rowsFrom(shapes: Shapes): {
   levelsOf: (groupBy: Grouping[] | undefined, source: Source) => Level[];
-  plain: (source: Source, raw: Raw) => Row;
-  grouped: (spec: ReportSpec, scope: Scope, rows: Raw[]) => Row[];
+  plain: (source: Source, raw: Raw, unshaped?: boolean) => Row;
+  grouped: (spec: ReportSpec, scope: Scope, rows: Raw[], unshaped?: boolean) => Row[];
   totalsOf: (spec: ReportSpec, rows: Row[]) => Row | null;
 } {
   const { derived, fieldOf, fieldsOf, shapeOf, dimField } = shapes;
@@ -43,14 +43,22 @@ export function rowsFrom(shapes: Shapes): {
   }
 
   /// The row as the answer carries it: every field the source filled, shaped for reading.
-  function plain(source: Source, raw: Raw): Row {
+  function plain(source: Source, raw: Raw, unshaped = false): Row {
     const row: Row = {};
-    for (const field of fieldsOf(source)) put(row, field.key, shaped(raw[field.key], field.shape));
+    for (const field of fieldsOf(source)) {
+      put(
+        row,
+        field.key,
+        unshaped ? (raw[field.key] as never) : shaped(raw[field.key], field.shape),
+      );
+    }
     derive(row);
     return row;
   }
 
-  function grouped(spec: ReportSpec, scope: Scope, rows: Raw[]): Row[] {
+  /// `unshaped` leaves measures as the aggregation made them, not rounded or converted for reading,
+  /// for the totals line to add up and shape once.
+  function grouped(spec: ReportSpec, scope: Scope, rows: Raw[], unshaped = false): Row[] {
     const levels = levelsOf(spec.groupBy, spec.source);
     const metrics = spec.metrics ?? [];
     const source = spec.source;
@@ -196,7 +204,12 @@ export function rowsFrom(shapes: Shapes): {
         }
       }
       for (const metric of metrics) {
-        put(row, aliasOf(metric), shaped(aggregate(bucket, metric), shapeOf(source, metric)));
+        const value = aggregate(bucket, metric);
+        put(
+          row,
+          aliasOf(metric),
+          unshaped ? (value as number | undefined) : shaped(value, shapeOf(source, metric)),
+        );
       }
       derive(row);
       return row;
@@ -204,9 +217,9 @@ export function rowsFrom(shapes: Shapes): {
   }
 
   /**
-   * The totals under the table, summed from the rows the report answers with rather than from the raw
-   * rows behind them: a share is worked out again from the summed parts, and a measure the table does
-   * not carry is not invented at the bottom.
+   * The totals under the table, summed from the rows the report answers with (every row, unrounded,
+   * not only those the limit keeps) rather than from the raw rows behind them: a share is worked out
+   * again from the summed parts, and a measure the table does not carry is not invented at the bottom.
    */
   function totalsOf(spec: ReportSpec, rows: Row[]): Row | null {
     const totals = spec.totals;
@@ -221,11 +234,14 @@ export function rowsFrom(shapes: Shapes): {
       const added = sum(
         rows.map((one) => (typeof one[key] === 'number' ? (one[key] as number) : 0)),
       );
-      /// A sum of tenths is not a tenth, so a one-decimal column is rounded once at the bottom too.
       const field = fieldOf(spec.source, key);
       const metric = (spec.metrics ?? []).find((one) => aliasOf(one) === key);
       const shape = metric ? shapeOf(spec.source, metric) : field?.shape;
-      row[key] = shape === 'num1' ? Math.round(added * 10) / 10 : added;
+      /// The rows hold the values unrounded, so the sum is shaped once, at the bottom.
+      row[key] =
+        shape === 'int' || shape === 'num1' || shape === 'min'
+          ? (shaped(added, shape) as number)
+          : added;
     }
     return row;
   }

@@ -31,6 +31,7 @@ export const reports = createReports({
   units: fleetUnits(query),
   groupLevels: limits.dashboards.groupLevels,
   mostBuckets: limits.reports.mostBuckets,
+  mostDays: limits.reports.mostDays,
   zone: installZone,
 });
 
@@ -198,9 +199,16 @@ export async function updateReport(
     if ('error' in ok) return ok;
     values.query = ok.template;
   }
-  if (Object.keys(values).length > 0)
-    await db.update(savedReport).set(values).where(eq(savedReport.id, id));
-  return (await getSavedReport(id)) as SavedTemplate;
+  const missing = { error: 'no such report', missing: true } as const;
+  if (Object.keys(values).length > 0) {
+    const touched = await db
+      .update(savedReport)
+      .set(values)
+      .where(eq(savedReport.id, id))
+      .returning({ id: savedReport.id });
+    if (touched.length === 0) return missing;
+  }
+  return (await getSavedReport(id)) ?? missing;
 }
 
 export async function deleteSavedReport(id: string): Promise<boolean> {

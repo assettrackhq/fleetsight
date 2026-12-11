@@ -3,9 +3,8 @@ import type { IngestBatch, Shout } from '@fleetsight-core/contract';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
-import { dataUsage, event, media, vehicle } from '../../db/schema.js';
+import { event, media, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { dayOf } from '../../reports/day.js';
 import type { Tx } from '../fleet/index.js';
 import { recordingForClip, recordingForPull } from '../media/index.js';
 import type { Settings } from '../settings/index.js';
@@ -160,6 +159,14 @@ async function ownersOf(tx: Tx, files: Part<'media'>): Promise<Map<string, strin
 
 const alarmKey = (m: { ident: string; alarmNo?: string | null }) => `${m.ident}\u0000${m.alarmNo}`;
 
+/// The camera's own clock dates a clip: one stamped in the future would never expire and one stamped
+/// before the retention window would be swept at once, so either is kept from when it arrived.
+function expiryBase(startedAt: Date, retentionDays: number): number {
+  const now = Date.now();
+  const at = startedAt.getTime();
+  return at > now || at < now - retentionDays * DAY_MS ? now : at;
+}
+
 function mediaRow(
   m: Part<'media'>[number],
   id: string,
@@ -194,7 +201,7 @@ function mediaRow(
     storageKey: m.storageKey,
     contentType: m.contentType,
     fileName: m.fileName,
-    expiresAt: new Date(startedAt.getTime() + retentionDays * DAY_MS),
+    expiresAt: new Date(expiryBase(startedAt, retentionDays) + retentionDays * DAY_MS),
     /// The same order the library reads it in: a pull is played back through the live recorder,
     /// so its files carry a recording id too and the pull is asked first.
     storyKey: m.requestId ?? recordingId ?? ownerId ?? id,
@@ -260,59 +267,4 @@ export async function writeMedia(
       where ${vehicle.ident} = u.ident`);
   }
   return written;
-}
-
-/// The card states the gateway sends, onto the stored ones; a word not listed changes nothing.
-const CARD: Record<string, 'ok' | 'missing' | 'failing'> = {
-  ok: 'ok',
-  missing: 'missing',
-  failing: 'failing',
-  error: 'failing',
-};
-
-/// A field the camera did not mention keeps its stored value: an offline notice or a channel count
-/// says nothing about the card or the lens, and must not reset them.
-export async function writeHealth(tx: Tx, health: Part<'health'>): Promise<void> {
-  for (const h of health) {
-    const sd = h.sd === undefined ? undefined : CARD[h.sd];
-    await tx
-      .update(vehicle)
-      .set({
-        cameraOnline: h.online ?? true,
-        ...(sd ? { cameraSd: sd } : {}),
-        ...(typeof h.obstructed === 'boolean' ? { cameraObstructed: h.obstructed } : {}),
-        ...(Array.isArray(h.lostChannels) ? { cameraLostChannels: h.lostChannels } : {}),
-        // A camera on the line is the unit online, whether or not it has sent a position lately.
-        ...(h.online === false ? {} : { lastSeenAt: new Date() }),
-      })
-      .where(eq(vehicle.ident, h.ident));
-  }
-}
-
-/// The gateway sends the day's running total, so the figure can only climb: max() and never a
-/// sum, because a redelivered batch has to change nothing, the way every other row here does.
-/// note: a gateway that restarts mid-day without keeping its counter under-reports that day
-/// until its new total passes the old one. Persisting it is the gateway's half of this step.
-export async function writeUsage(tx: Tx, usage: Part<'usage'>): Promise<void> {
-  const days = new Map<string, { ident: string; day: string; bytes: number }>();
-  for (const u of usage) {
-    if (!dayOf(u.day) || !Number.isFinite(u.bytes) || u.bytes < 0) continue;
-    const key = `${u.ident}\u0000${u.day}`;
-    const bytes = Math.round(u.bytes);
-    const seen = days.get(key);
-    days.set(key, { ident: u.ident, day: u.day, bytes: Math.max(seen?.bytes ?? 0, bytes) });
-  }
-  const rows = [...days.values()];
-  for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
-    const updatedAt = new Date();
-    await tx
-      .insert(dataUsage)
-      .values(
-        rows.slice(from, from + limits.ingest.rowsPerInsert).map((r) => ({ ...r, updatedAt })),
-      )
-      .onConflictDoUpdate({
-        target: [dataUsage.ident, dataUsage.day],
-        set: { bytes: sql`greatest(${dataUsage.bytes}, excluded.bytes)`, updatedAt },
-      });
-  }
 }

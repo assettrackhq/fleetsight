@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { m } from '@/paraglide/messages.js';
 import { pollWhileVisible } from './poll';
 import { say } from './receipt';
+import { answersOwn401, sessionLost } from './session';
 import { share } from './share';
 import { useShout } from './stream';
 
@@ -40,6 +41,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
       'error' in said
         ? String(said.error)
         : res.statusText || m.shell_error_http({ status: res.status });
+    if (res.status === 401 && !answersOwn401(path)) sessionLost();
     throw new ApiError(res.status, why, typeof said.fault === 'string' ? said.fault : undefined);
   }
   return body as T;
@@ -69,6 +71,8 @@ type Entry = {
   error: string | null;
   at: number;
   pending: boolean;
+  /** A write landed while this read was in flight: its answer may predate the write. */
+  stale: boolean;
   readers: number;
   version: number;
   seen: Set<() => void>;
@@ -139,6 +143,7 @@ function entryOf(path: string): Entry {
       error: null,
       at: 0,
       pending: false,
+      stale: false,
       readers: 0,
       version: 0,
       seen: new Set(),
@@ -175,7 +180,11 @@ function fetchInto(path: string, entry: Entry) {
     )
     .finally(() => {
       entry.pending = false;
+      const again = entry.stale;
+      entry.stale = false;
+      if (again) entry.at = 0;
       changed(entry);
+      if (again && entry.readers > 0) fetchInto(path, entry);
     });
 }
 
@@ -186,7 +195,10 @@ function writeLanded(path: string) {
   const someoneElse = path.startsWith('/auth/sign');
   for (const [key, entry] of entries) {
     if (someoneElse && entry.readers === 0 && !entry.pending) entries.delete(key);
-    else entry.at = 0;
+    else {
+      entry.at = 0;
+      if (entry.pending) entry.stale = true;
+    }
   }
 }
 
@@ -236,12 +248,16 @@ export function useLoad<T>(
     });
   }, [every, path]);
 
-  // A new path keeps the last answer on screen until its own lands: the map must not blink.
+  // A new query on the same resource keeps the last answer on screen until its own lands: the map
+  // must not blink. Another resource (another unit's id) starts empty, or it would show the
+  // previous one's data under the new address.
   const entry = path === null ? undefined : entries.get(path);
-  const shown = useRef<T | null>(null);
-  if (path === null) shown.current = null;
-  else if (entry && entry.data !== undefined) shown.current = entry.data as T;
-  const data = shown.current;
+  const shown = useRef<{ resource: string; data: T } | null>(null);
+  const resource = path === null ? null : (path.split('?')[0] ?? path);
+  if (resource === null) shown.current = null;
+  else if (entry && entry.data !== undefined) shown.current = { resource, data: entry.data as T };
+  else if (shown.current && shown.current.resource !== resource) shown.current = null;
+  const data = shown.current?.data ?? null;
   const error = entry?.error ?? null;
   return { data, error, loading: path !== null && data === null && error === null, reload };
 }

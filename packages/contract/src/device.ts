@@ -55,7 +55,7 @@ export const DEVICE_ROUTES: Route[] = [
       'Start a sign-in from a terminal. Anyone may ask; only a person in the console approves.',
     action: null,
     body: deviceStart,
-    answers: { 201: deviceCode, 400: apiError },
+    answers: { 201: deviceCode, 400: apiError, 429: apiError },
   },
   {
     method: 'post',

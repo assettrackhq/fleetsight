@@ -34,10 +34,10 @@ export { attrsOf, newMemo, unitRows } from './types.js';
 export function createReports<C = undefined, S extends string = string>(
   options: ReportsOptions<C, S>,
 ) {
-  const { loaders, units, groupLevels, mostBuckets } = options;
+  const { loaders, units, groupLevels, mostBuckets, mostDays } = options;
   const checked = catalogSchema.safeParse(options.catalog);
   if (!checked.success) throw new Error(`report catalog: ${z.prettifyError(checked.error)}`);
-  const shapes = shapesOf(options.catalog as Catalog, groupLevels, mostBuckets);
+  const shapes = shapesOf(options.catalog as Catalog, groupLevels, mostBuckets, mostDays);
   const { SOURCES, FIELDS, DIMENSIONS, fieldsOf, fieldOf, columnOf } = shapes;
   const unloaded = SOURCES.filter((source) => typeof loaders[source as S] !== 'function');
   if (unloaded.length > 0) throw new Error(`report catalog: no loader for ${unloaded.join(', ')}`);
@@ -94,7 +94,7 @@ export function createReports<C = undefined, S extends string = string>(
     const listed = levels.map((level) => kept.some((raw) => Array.isArray(raw[level.field])));
     if (!listed.includes(true)) return rows;
     const groupBy = (spec.groupBy ?? []).filter((_, index) => !listed[index]);
-    return grouped({ ...spec, groupBy }, scope, kept);
+    return grouped({ ...spec, groupBy }, scope, kept, true);
   }
   const { parseSpec } = specFrom(shapes);
 
@@ -131,10 +131,13 @@ export function createReports<C = undefined, S extends string = string>(
     /// The metrics decide this as much as the grouping does: a spec that asks for sums and names no
     /// dimension means the whole window in one row, and answering it with the raw rows instead
     /// hands back a table whose every measure column is empty.
-    const rows =
-      (spec.groupBy ?? []).length > 0 || metrics.length > 0
-        ? grouped(spec, scope, kept)
-        : kept.map((raw) => plain(spec.source, raw));
+    const aggregated = (spec.groupBy ?? []).length > 0 || metrics.length > 0;
+    const build = (unshaped: boolean) =>
+      aggregated
+        ? grouped(spec, scope, kept, unshaped)
+        : kept.map((raw) => plain(spec.source, raw, unshaped));
+    const rows = build(false);
+    const summable = spec.totals ? build(true) : [];
 
     if (spec.sort && spec.sort.length > 0) {
       const sort = spec.sort;
@@ -144,7 +147,7 @@ export function createReports<C = undefined, S extends string = string>(
     return {
       columns,
       rows: limited,
-      totals: totalsOf(spec, totalled(spec, scope, kept, limited)),
+      totals: totalsOf(spec, totalled(spec, scope, kept, summable)),
       ranAt,
     };
   }

@@ -26,6 +26,11 @@ export interface AuditFilter {
   pageSize: number;
 }
 
+/// The first and last millisecond of years 0001 and 9999: well inside what a timestamp column holds,
+/// and past anything an audit row was written at.
+const FIRST_STORED = -62_135_596_800_000;
+const LAST_STORED = 253_402_300_799_999;
+
 const SORTED = { at: audit.at, actor: audit.actorName, action: audit.action };
 
 /** The asked order, then time newest first and the id, so a page boundary never splits a tie. */
@@ -70,9 +75,10 @@ export async function listAudit(filter: AuditFilter) {
       const span = daySpan(day.day, zone);
       return new Date(end ? span.end : span.start);
     }
-    const at = Date.parse(raw);
-    // The end is exclusive: an instant's end is the millisecond after it.
-    return Number.isNaN(at) ? null : new Date(at + (end ? 1 : 0));
+    // The end is exclusive: an instant's end is the millisecond after it. A bound that is not a date
+    // is no bound, and one past the years Postgres stores is held to the edge of them.
+    const ms = Date.parse(raw) + (end ? 1 : 0);
+    return Number.isNaN(ms) ? null : new Date(Math.min(Math.max(ms, FIRST_STORED), LAST_STORED));
   };
   const from = bound(filter.from, false);
   const to = bound(filter.to, true);

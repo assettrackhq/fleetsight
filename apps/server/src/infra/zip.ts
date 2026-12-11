@@ -10,6 +10,51 @@ export type ZipEntry = { name: string; data: AsyncIterable<Uint8Array> | Uint8Ar
 
 const LIMIT = 0xffffffff;
 
+/// Entry names are written as given, so a path out of the extraction folder would be written too:
+/// separators are kept, empty, `.` and `..` segments and control characters are not.
+export function entryName(raw: string): string {
+  const parts = raw
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .split(/[\\/]+/)
+    .filter((part) => part !== '' && part !== '.' && part !== '..');
+  return parts.join('/') || 'file';
+}
+
+/// What the archive of these entries weighs at most: the headers around each entry, the data
+/// descriptor and the directory record, plus the end record.
+export function zipWeight(entries: { name: string; size: number }[]): number {
+  let total = 22;
+  for (const { name, size } of entries) {
+    const length = new TextEncoder().encode(entryName(name)).length;
+    total += 30 + length + size + 16 + 46 + length;
+  }
+  return total;
+}
+
+/** Whether an archive of these entries fits without ZIP64. */
+export const zipFits = (entries: { name: string; size: number }[]): boolean =>
+  zipWeight(entries) <= LIMIT;
+
+/// A Content-Disposition value that survives any file name: an ASCII fallback for old clients and
+/// the exact name as RFC 5987 `filename*`. Null when nothing is left of the name.
+export function contentDisposition(kind: 'attachment' | 'inline', fileName: string): string | null {
+  const name = fileName
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .replace(/[\\/]/g, '_')
+    .trim()
+    // A lone surrogate would make encodeURIComponent throw.
+    .replace(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g, '\ufffd');
+  if (!name) return null;
+  const ascii = name.replace(/[^\x20-\x7e]|["%\\]/g, '_');
+  const exact = encodeURIComponent(name).replace(
+    /['()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${exact}`;
+}
+
 function header(size: number, fill: (v: DataView) => void): Uint8Array {
   const bytes = new Uint8Array(size);
   fill(new DataView(bytes.buffer));
@@ -26,7 +71,7 @@ export async function* zip(entries: Iterable<ZipEntry>): AsyncGenerator<Uint8Arr
   const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
 
   for (const entry of entries) {
-    const name = new TextEncoder().encode(entry.name);
+    const name = new TextEncoder().encode(entryName(entry.name));
     const start = offset;
     // Bit 3: sizes and CRC come after the data. Bit 11: the name is UTF-8.
     const flags = 0x0808;
@@ -93,10 +138,11 @@ export async function* zip(entries: Iterable<ZipEntry>): AsyncGenerator<Uint8Arr
 
 /** The archive as a download, streamed: a package of an hour of footage never sits in memory. */
 export function zipResponse(entries: Iterable<ZipEntry>, fileName: string): Response {
+  const disposition = contentDisposition('attachment', fileName);
   return new Response(webStream(Readable.from(zip(entries))), {
     headers: {
       'content-type': 'application/zip',
-      'content-disposition': `attachment; filename="${fileName}"`,
+      ...(disposition ? { 'content-disposition': disposition } : {}),
       'cache-control': 'no-store',
     },
   });

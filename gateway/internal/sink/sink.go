@@ -388,8 +388,17 @@ func (s *Sink) Run(ctx context.Context) {
 			s.closeSpills()
 			return
 		case <-tick.C:
-			s.flushOverflow()
+			// Spool order is event order: what the queue holds is older than any overflow, so
+			// it is posted, and stashed if the platform is down, before overflow is handed to
+			// the writer.
+			for k := len(s.in); k > 0; k-- {
+				add(<-s.in)
+				if n >= s.opts.BatchMax {
+					flush(ctx)
+				}
+			}
 			flush(ctx)
+			s.flushOverflow()
 			if s.stashed.Swap(false) {
 				retry.arm(s.opts.Now())
 			}

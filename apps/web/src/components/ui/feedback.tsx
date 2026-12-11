@@ -1,7 +1,9 @@
 // Loading, empty and progress states — every list and card uses these instead of ad-hoc markup.
 import type { ReactNode } from 'react';
-import { Inbox } from '@/components/icons';
+import { Inbox, TriangleExclamationPoint } from '@/components/icons';
 import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+import { Button } from './button';
 
 /** A placeholder that shows only once a load has taken long enough to notice; see `.skeleton`. */
 export function Skeleton({ className }: { className?: string }) {
@@ -64,6 +66,30 @@ export function EmptyState({
         <div className="mt-4 flex flex-wrap items-center justify-center gap-2">{action}</div>
       ) : null}
     </div>
+  );
+}
+
+/** A place that failed to load or draw: what went wrong and the one way to ask again. */
+export function FailedState({
+  title,
+  error,
+  onRetry,
+  framed = false,
+}: {
+  title: string;
+  error: string | null;
+  onRetry: () => void;
+  framed?: boolean;
+}) {
+  return (
+    <EmptyState
+      framed={framed}
+      icon={<TriangleExclamationPoint />}
+      title={title}
+      text={error ?? undefined}
+      action={<Button onClick={onRetry}>{m.common_button_try_again()}</Button>}
+      className="min-h-[50dvh]"
+    />
   );
 }
 

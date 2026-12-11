@@ -191,20 +191,44 @@ it('fails a pull the gateway refused at once, and keeps a pull waiting on a gate
   expect((await row('refused'))?.status).toBe('failed');
   expect((await row('refused'))?.error).toBe('that window is on no card');
 
+  /// The gateway being down says nothing about the camera: no try is spent, and the pull is bounded
+  /// by its own deadline instead.
   await db.delete(sdRequest);
-  await queued('away', 'veh3');
+  await queued('away', 'veh3', { askedAt: new Date('2026-05-01T12:00:00.000Z') });
   gateway = () => null;
+
+  for (let turn = 1; turn <= 8; turn += 1) {
+    await dispatch(new Date(`2026-05-01T12:0${turn % 5}:00.000Z`));
+    expect((await row('away'))?.status).toBe('queued');
+    expect((await row('away'))?.attempts).toBe(0);
+    expect((await row('away'))?.error).toBe('the gateway is unreachable');
+  }
+
+  gateway = () => new Response('boom', { status: 503 });
+  await dispatch(new Date('2026-05-01T12:04:00.000Z'));
+  expect((await row('away'))?.attempts).toBe(0);
+
+  const last = await dispatch(new Date('2026-05-01T12:06:00.000Z'));
+  expect(last.failed).toBe(1);
+  expect((await row('away'))?.status).toBe('failed');
+  expect((await row('away'))?.error).toBe('the gateway is unreachable');
+});
+
+it('counts only a camera that is away against a now pull, and fails it after its tries', async () => {
+  await db.delete(sdRequest);
+  await queued('absent', 'veh3');
+  gateway = () => json({ error: 'camera is not connected', ident: 'cam-3' }, 409);
 
   for (let turn = 1; turn <= 4; turn += 1) {
     await dispatch(new Date(`2026-05-01T12:0${turn}:00.000Z`));
-    expect((await row('away'))?.status).toBe('queued');
-    expect((await row('away'))?.attempts).toBe(turn);
+    expect((await row('absent'))?.status).toBe('queued');
+    expect((await row('absent'))?.attempts).toBe(turn);
   }
 
   const last = await dispatch(new Date('2026-05-01T12:05:00.000Z'));
   expect(last.failed).toBe(1);
-  expect((await row('away'))?.status).toBe('failed');
-  expect((await row('away'))?.error).toBe('camera offline');
+  expect((await row('absent'))?.status).toBe('failed');
+  expect((await row('absent'))?.error).toBe('camera offline');
 });
 
 it('lets a link pull wait for a parked camera and gives up on it after a day', async () => {
@@ -222,7 +246,7 @@ it('lets a link pull wait for a parked camera and gives up on it after a day', a
   /// A waiting pull is told again every run, so the clock is the only thing that ends it.
   await dispatch(new Date('2026-05-01T20:00:00.000Z'));
   expect((await row('link'))?.status).toBe('waiting');
-  expect((await row('link'))?.attempts).toBe(2);
+  expect((await row('link'))?.attempts).toBe(0);
 
   await dispatch(new Date('2026-05-02T12:00:00.000Z'));
   expect((await row('link'))?.status).toBe('failed');
@@ -285,7 +309,7 @@ it('gives a link pull the camera took as long as a now pull, then lets it wait a
   expect((await row('stale'))?.error).toBe('the camera never came back');
 });
 
-it('adds the files of a second batch to the pull they answer and leaves a queued one alone', async () => {
+it('adds the files of a second batch to the pull they answer, late ones included', async () => {
   await db.delete(sdRequest);
   await queued('arriving', 'veh1', {
     status: 'running',
@@ -300,9 +324,32 @@ it('adds the files of a second batch to the pull they answer and leaves a queued
   expect((await row('arriving'))?.sizeBytes).toBe(1_500);
   expect((await row('arriving'))?.progress).toBe(1);
 
+  /// The sweep already gave up on this one, or put it back; the camera sent it after all.
   await finish('untouched', ['m9'], 9);
-  expect((await row('untouched'))?.status).toBe('queued');
-  expect((await row('untouched'))?.mediaIds).toEqual([]);
+  expect((await row('untouched'))?.status).toBe('done');
+  expect((await row('untouched'))?.mediaIds).toEqual(['m9']);
+
+  await queued('late', 'veh3', { status: 'failed', error: 'the camera never sent it' });
+  await finish('late', ['m7'], 70);
+  expect((await row('late'))?.status).toBe('done');
+  expect((await row('late'))?.error).toBeNull();
+  expect((await row('late'))?.sizeBytes).toBe(70);
+
+  await finish('nobody-asked', ['m8'], 8);
+  expect(await row('nobody-asked')).toBeUndefined();
+});
+
+it('keeps every batch that lands together', async () => {
+  await db.delete(sdRequest);
+  await queued('together', 'veh1', { status: 'running' });
+  await Promise.all([
+    finish('together', ['a', 'b'], 10),
+    finish('together', ['b', 'c'], 20),
+    finish('together', ['d'], 30),
+  ]);
+  const done = await row('together');
+  expect([...(done?.mediaIds ?? [])].sort()).toEqual(['a', 'b', 'c', 'd']);
+  expect(done?.sizeBytes).toBe(60);
 });
 
 it('takes the same channel once, five minutes exactly, and refuses a mode nobody meant', async () => {
@@ -337,6 +384,37 @@ it('takes the same channel once, five minutes exactly, and refuses a mode nobody
   const typo = await send({ vehicleId: 'veh1', channels: [1], ...WINDOW, mode: 'whenOnline' });
   expect(typo.status).toBe(400);
   expect(await typo.json()).toEqual({ error: 'a mode: now or when_online' });
+});
+
+it('answers a repeated request for a window already on its way with that pull', async () => {
+  await db.delete(sdRequest);
+  const send = (body: Record<string, unknown>) =>
+    appFor(owner).request('/sd/requests', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const ask = { vehicleId: 'veh2', channels: [2, 1], ...WINDOW };
+
+  const first = (await (await send(ask)).json()) as { id: string };
+  const again = (await (await send({ ...ask, channels: [1, 2] })).json()) as { id: string };
+  expect(again.id).toBe(first.id);
+  expect((await db.select().from(sdRequest)).length).toBe(1);
+
+  const both = await Promise.all([
+    send({ ...ask, channels: [3] }),
+    send({ ...ask, channels: [3] }),
+  ]);
+  const ids = await Promise.all(both.map(async (r) => ((await r.json()) as { id: string }).id));
+  expect(ids[0]).toBe(ids[1]);
+
+  expect(((await (await send({ ...ask, quality: 'hd' })).json()) as { id: string }).id).not.toBe(
+    first.id,
+  );
+
+  await db.update(sdRequest).set({ status: 'failed' }).where(eq(sdRequest.id, first.id));
+  const retried = (await (await send(ask)).json()) as { id: string };
+  expect(retried.id).not.toBe(first.id);
 });
 
 it('does not let a viewer retry or delete somebody elses pull', async () => {

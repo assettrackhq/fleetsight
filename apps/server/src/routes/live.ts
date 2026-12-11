@@ -36,6 +36,12 @@ const TYPE: Record<string, string> = {
   m4s: 'video/iso.segment',
 };
 
+const GATEWAY_STALLED = 'the gateway stopped answering';
+
+/// The gateway's deadline covers its body too: a body that stalls rejects the read, which is the
+/// gateway not answering, not a fault of ours.
+const bodyText = (answer: Response): Promise<string | null> => answer.text().catch(() => null);
+
 live.post('/:vehicleId', signedIn, async (c) => {
   const vehicleId = c.req.param('vehicleId');
 
@@ -83,7 +89,8 @@ live.post('/:vehicleId', signedIn, async (c) => {
     record: body.record === true,
     ...(from ? { from: from.toISOString() } : {}),
   });
-  const text = await answer.text();
+  const text = await bodyText(answer);
+  if (text === null) return c.json({ error: GATEWAY_STALLED }, 502);
   return new Response(text, {
     status: answer.status,
     headers: { 'content-type': answer.headers.get('content-type') ?? 'application/json' },
@@ -104,7 +111,9 @@ live.post('/:vehicleId/record', may('video.record'), async (c) => {
   const answer = await askCamera(found.ident, '/record', { channel, stop: body.stop === true });
   if (isRefusal(answer)) return refused(c, answer);
   await audited(c, 'live.record', found.ident, { channel, stop: body.stop === true });
-  return new Response(await answer.text(), {
+  const text = await bodyText(answer);
+  if (text === null) return c.json({ error: GATEWAY_STALLED }, 502);
+  return new Response(text, {
     status: answer.status,
     headers: { 'content-type': answer.headers.get('content-type') ?? 'application/json' },
   });

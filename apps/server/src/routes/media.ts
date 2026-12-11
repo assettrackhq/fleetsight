@@ -16,6 +16,7 @@ import {
   mediaItemOf,
   nameStory,
   releaseClips,
+  removeStored,
   safe,
   searchMedia,
   storyComments,
@@ -23,7 +24,7 @@ import {
 } from '../domain/media/index.js';
 import { parseRange } from '../infra/range.js';
 import { webStream } from '../infra/webStream.js';
-import { zipResponse } from '../infra/zip.js';
+import { contentDisposition, zipFits, zipResponse } from '../infra/zip.js';
 import { media as storage } from '../ports/index.js';
 import { audited, bodyOf, may, signedIn, type Vars, viewed, withUnits } from './kit.js';
 
@@ -38,16 +39,27 @@ clips.get('/:id', signedIn, async (c) => {
   return item ? c.json(item) : c.json({ error: 'no such file' }, 404);
 });
 
+function idsOf(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  return Array.isArray(value) && value.every((v) => typeof v === 'string') ? value : null;
+}
+
 clips.post('/hold', may('media.hold'), async (c) => {
   const me = c.get('user')!;
-  const body = await bodyOf<{ ids?: string[]; days?: number; reason?: string }>(c);
+  const body = await bodyOf<{ ids?: unknown; days?: unknown; reason?: unknown }>(c);
+  const ids = idsOf(body.ids);
+  if (!ids) return c.json({ error: 'ids must be a list of file ids' }, 400);
+  if (body.days !== undefined && typeof body.days !== 'number')
+    return c.json({ error: 'days must be a number' }, 400);
+  if (body.reason !== undefined && typeof body.reason !== 'string')
+    return c.json({ error: 'reason must be text' }, 400);
   const done = await holdClips(
-    { ids: body.ids ?? [], days: body.days, reason: body.reason },
+    { ids, days: body.days, reason: body.reason },
     { id: me.id, name: me.name },
   );
   if ('error' in done) return c.json({ error: done.error }, 400);
 
-  await audited(c, 'media.hold', (body.ids ?? []).join(','), {
+  await audited(c, 'media.hold', ids.join(','), {
     held: done.held,
     heldUntil: done.heldUntil.toISOString(),
     reason: body.reason,
@@ -56,11 +68,13 @@ clips.post('/hold', may('media.hold'), async (c) => {
 });
 
 clips.post('/release', may('media.hold'), async (c) => {
-  const body = await bodyOf<{ ids?: string[] }>(c);
-  const done = await releaseClips(body.ids ?? []);
+  const body = await bodyOf<{ ids?: unknown }>(c);
+  const ids = idsOf(body.ids);
+  if (!ids) return c.json({ error: 'ids must be a list of file ids' }, 400);
+  const done = await releaseClips(ids);
   if ('error' in done) return c.json({ error: done.error }, 400);
 
-  await audited(c, 'media.release', (body.ids ?? []).join(','), { released: done.released });
+  await audited(c, 'media.release', ids.join(','), { released: done.released });
   return c.json(done);
 });
 
@@ -102,7 +116,7 @@ export async function sendFile(c: Context, row: Media, download: boolean): Promi
   const { start, end } = range.kind === 'part' ? range : { start: 0, end: size - 1 };
   const status = range.kind === 'part' ? 206 : 200;
 
-  const name = row.fileName.replace(/"/g, '');
+  const disposition = contentDisposition(asFile ? 'attachment' : 'inline', row.fileName);
   // An empty file has no byte to start a read stream at.
   const body = size === 0 ? null : webStream(storage().open(row.storageKey, { start, end }));
   return new Response(body, {
@@ -117,9 +131,7 @@ export async function sendFile(c: Context, row: Media, download: boolean): Promi
       /// here may reach the console's origin: a clip store is not a place to run a page from.
       'x-content-type-options': 'nosniff',
       'content-security-policy': "sandbox; default-src 'none'",
-      ...(name
-        ? { 'content-disposition': `${asFile ? 'attachment' : 'inline'}; filename="${name}"` }
-        : {}),
+      ...(disposition ? { 'content-disposition': disposition } : {}),
     },
   });
 }
@@ -143,17 +155,32 @@ clips.get('/:id/file', signedIn, async (c) => {
 clips.get('/:id/package', may('media.download'), async (c) => {
   const found = await storyIndex(c.req.param('id'));
   if (!found) return c.json({ error: 'no such file' }, 404);
-  const lines = found.lines.filter((l) => storage().holds(l.storageKey));
-  await audited(c, 'media.package', c.req.param('id'), { files: lines.length });
+  /// A row whose file is gone from the disk would end the archive early, after the 200 went out.
+  const present: { line: (typeof found.lines)[number]; size: number }[] = [];
+  for (const line of found.lines) {
+    const size = storage().holds(line.storageKey) ? await storage().size(line.storageKey) : null;
+    if (size !== null) present.push({ line, size });
+  }
+  const lines = present.map((p) => p.line);
   const index = lines.map(({ storageKey: _, ...l }) => l);
+  const indexCsvBytes = new TextEncoder().encode(indexCsv(lines));
+  const indexJson = new TextEncoder().encode(
+    JSON.stringify({ unit: found.unit, files: index }, null, 2),
+  );
+  const weighed = [
+    { name: 'index.csv', size: indexCsvBytes.length },
+    { name: 'index.json', size: indexJson.length },
+    ...present.map((p) => ({ name: p.line.file, size: p.size })),
+  ];
+  if (!zipFits(weighed)) {
+    return c.json({ error: 'this story is over 4 GB: download its files one by one' }, 413);
+  }
+  await audited(c, 'media.package', c.req.param('id'), { files: lines.length });
   const name = lines[0]?.file.split('_ch')[0] ?? safe(found.unit);
   return zipResponse(
     [
-      { name: 'index.csv', data: new TextEncoder().encode(indexCsv(lines)) },
-      {
-        name: 'index.json',
-        data: new TextEncoder().encode(JSON.stringify({ unit: found.unit, files: index }, null, 2)),
-      },
+      { name: 'index.csv', data: indexCsvBytes },
+      { name: 'index.json', data: indexJson },
       ...lines.map((l) => ({
         name: l.file,
         data: storage().open(l.storageKey) as AsyncIterable<Uint8Array>,
@@ -201,7 +228,7 @@ clips.patch('/:id', may('card.write'), async (c) => {
 clips.delete('/:id', may('media.delete'), async (c) => {
   const gone = await dropMedia(c.req.param('id'));
   if (!gone) return c.json({ error: 'no such file' }, 404);
-  for (const row of gone) if (row.status !== 'gone') await storage().remove(row.storageKey);
+  for (const row of gone) if (row.status !== 'gone') await removeStored(row.storageKey);
   await audited(c, 'media.delete', c.req.param('id'), { files: gone.length });
   return c.json({ deleted: gone.length });
 });

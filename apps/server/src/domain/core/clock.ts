@@ -61,11 +61,21 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   const ids = await vehiclesOf([...idents]);
   const offsets = await stored([...ids.values()]);
 
-  for (const p of batch.positions ?? []) {
+  /// A camera whose clock moved teaches its new offset with its newest live fix. What the batch
+  /// holds from before that fix was taken under the old offset, and a catch-up spanning a change of
+  /// summer time would otherwise shift by the hour. With no offset stored yet, the new one is the
+  /// only evidence there is and serves every row.
+  const learned = new Map<string, { at: number; before: number }>();
+  const live = (batch.positions ?? [])
+    .filter((p) => p.valid && p.kind === 'live')
+    .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+  for (const p of live) {
     const id = ids.get(p.ident);
-    if (!id || !p.valid || p.kind !== 'live') continue;
+    if (!id) continue;
     const offsetMs = offsetFrom(p.occurredAt, p.receivedAt);
-    if (offsetMs === null || offsets.get(id) === offsetMs) continue;
+    const known = offsets.get(id);
+    if (offsetMs === null || known === offsetMs) continue;
+    if (known !== undefined) learned.set(id, { at: Date.parse(p.occurredAt), before: known });
     offsets.set(id, offsetMs);
     await db
       .insert(calcState)
@@ -77,7 +87,9 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   }
 
   const utc = (ident: string, at: string) => {
-    const offsetMs = offsets.get(ids.get(ident) ?? '') ?? 0;
+    const id = ids.get(ident) ?? '';
+    const taught = learned.get(id);
+    const offsetMs = (taught && Date.parse(at) < taught.at ? taught.before : offsets.get(id)) ?? 0;
     return offsetMs ? new Date(Date.parse(at) - offsetMs).toISOString() : at;
   };
   const asked = new Map(

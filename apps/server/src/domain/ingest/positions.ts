@@ -26,6 +26,18 @@ function atNullIsland(p: IngestPosition): boolean {
   return Math.abs(p.lat) < 1e-3 && Math.abs(p.lon) < 1e-3;
 }
 
+/// Coordinates outside the globe and a negative or non-finite speed are a receiver's garbage.
+function outOfRange(p: IngestPosition): boolean {
+  return (
+    !Number.isFinite(p.lat) ||
+    !Number.isFinite(p.lon) ||
+    Math.abs(p.lat) > 90 ||
+    Math.abs(p.lon) > 180 ||
+    !Number.isFinite(p.speedKmh) ||
+    p.speedKmh < 0
+  );
+}
+
 export async function writePositions(tx: Tx, positions: Part<'positions'>): Promise<Written> {
   const idents = [...new Set(positions.map((p) => p.ident))];
   /// A lateral `limit 1` per ident walks the (ident, at) key backwards; `distinct on` over the same
@@ -54,7 +66,7 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
   const newest = Date.now() + limits.units.fixAhead;
   const rows = positions.map((p) => ({
     p,
-    valid: p.valid && !atNullIsland(p) && ms(p.occurredAt).getTime() <= newest,
+    valid: p.valid && !outOfRange(p) && !atNullIsland(p) && ms(p.occurredAt).getTime() <= newest,
   }));
   /// A bad fix is stored too, marked: the reads that draw a position filter it out, and a report
   /// over messages is where a device's bad fixes are counted.
@@ -78,7 +90,8 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
     if (isNew) {
       await keepParams(p.ident, ms(p.occurredAt), p.params);
     }
-    const got = ms(p.receivedAt);
+    /// A gateway clock ahead of ours would otherwise hold the unit's last-heard time in the future.
+    const got = new Date(Math.min(ms(p.receivedAt).getTime(), Date.now()));
     const before = heard.get(p.ident);
     if (!before || before < got) heard.set(p.ident, got);
     if (!valid) continue;
@@ -158,8 +171,10 @@ async function moveUnits(
   for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
     await tx.execute(sql`
       update ${vehicle} set
-        last_seen_at = u.seen_at,
-        camera_online = true,
+        camera_online = case
+          when ${vehicle.lastSeenAt} is null or ${vehicle.lastSeenAt} <= u.seen_at then true
+          else ${vehicle.cameraOnline} end,
+        last_seen_at = greatest(${vehicle.lastSeenAt}, u.seen_at),
         lat = coalesce(u.lat, ${vehicle.lat}),
         lon = coalesce(u.lon, ${vehicle.lon}),
         speed_kmh = coalesce(u.speed_kmh, ${vehicle.speedKmh}),

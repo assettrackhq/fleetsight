@@ -16,8 +16,10 @@ export function StoryThread({ id, me }: { id: string; me: Me }) {
         mayWrite={can(me, 'card.write')}
         busy={busy}
         onPost={async (body) => {
-          await send(() => api.post(`/media/${id}/comments`, { body }));
+          if ((await send(() => api.post(`/media/${id}/comments`, { body }))) === undefined)
+            return false;
           reload();
+          return true;
         }}
       />
     </>

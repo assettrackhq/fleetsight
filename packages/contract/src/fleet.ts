@@ -45,6 +45,11 @@ export const vehicleRow = answer({
     .array(z.number().int())
     .describe('The channels, 1-based, whose video signal the camera last reported lost.'),
   cameraLastClipAt: isoDate.nullable(),
+  cameraHealthAt: isoDate
+    .nullable()
+    .describe(
+      'When the newest health notice was taken; an older one delivered later changes nothing.',
+    ),
   channels: z.array(channel).describe('Stored names only; shorter than cameraChannels is normal.'),
   createdAt: isoDate,
 }).meta({ id: 'VehicleRow' });

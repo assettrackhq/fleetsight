@@ -157,24 +157,42 @@ export async function incidentPackage(eventId: string, by: Packager) {
   return { manifest, digest };
 }
 
+/// The last path segment of a name a camera chose, with control characters gone; the clip's id
+/// when nothing usable is left, so an entry can never name a place outside its folder.
+function plainName(raw: string, fallback: string): string {
+  const base = (
+    raw
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is removed
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .split(/[\\/]/)
+      .pop() ?? ''
+  ).trim();
+  return base === '' || base === '.' || base === '..' ? fallback : base;
+}
+
 /**
- * The event's files still on this disk, named for a zip: each keeps its own name, and a name
- * that two files share gets the file's id in front so neither is lost.
+ * The event's files really on this disk, named for a zip: each keeps its own name, and a name
+ * that two files share gets the file's id in front so neither is lost. A row whose file has gone
+ * is left out: the archive would end early after its headers were sent.
  */
-export async function incidentFiles(eventId: string): Promise<{ name: string; key: string }[]> {
+export async function incidentFiles(
+  eventId: string,
+): Promise<{ name: string; key: string; size: number }[]> {
   const clips = await db
     .select(columns(media))
     .from(media)
     .where(eq(media.eventId, eventId))
     .orderBy(sql`${media.channel} asc nulls first`, asc(media.startedAt));
   const seen = new Set<string>();
-  const out: { name: string; key: string }[] = [];
+  const out: { name: string; key: string; size: number }[] = [];
   for (const clip of clips) {
     if (clip.status === 'gone' || !storage().holds(clip.storageKey)) continue;
-    const base = clip.fileName || clip.id;
+    const size = await storage().size(clip.storageKey);
+    if (size === null) continue;
+    const base = plainName(clip.fileName, clip.id);
     const name = seen.has(base) ? `${clip.id}-${base}` : base;
     seen.add(name);
-    out.push({ name: `files/${name}`, key: clip.storageKey });
+    out.push({ name: `files/${name}`, key: clip.storageKey, size });
   }
   return out;
 }

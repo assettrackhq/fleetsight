@@ -129,3 +129,20 @@ func TestHTTPTimeoutsAreSetAndMustBePositive(t *testing.T) {
 		t.Fatalf("a zero timeout was accepted: %v", err)
 	}
 }
+
+func TestTheConnectionLimitsHaveDefaultsAndRefuseNonsense(t *testing.T) {
+	t.Setenv("FS_WEBHOOK_URL", "http://platform.invalid/v1/gateway")
+	c, err := Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if c.MaxConns <= 0 || c.MaxConnsPerIP <= 0 || c.PreAuthTimeout <= 0 {
+		t.Fatalf("the defaults leave the camera port unbounded: %+v", c)
+	}
+	t.Setenv("FS_MAX_CONNS_PER_IP", "-1")
+	t.Setenv("FS_PREAUTH_TIMEOUT_SECONDS", "0")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "FS_MAX_CONNS_PER_IP") ||
+		!strings.Contains(err.Error(), "FS_PREAUTH_TIMEOUT_SECONDS") {
+		t.Fatalf("a negative cap and a zero timeout were accepted: %v", err)
+	}
+}

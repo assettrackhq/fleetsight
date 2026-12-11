@@ -113,7 +113,7 @@ export const MEDIA_ROUTES: Route[] = [
     action: 'media.download',
     kind: 'file',
     serves: 'application/zip as an attachment',
-    answers: { 200: bytes, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: bytes, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
   {
     method: 'post',

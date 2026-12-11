@@ -97,8 +97,13 @@ func TestARefusalRetryingCannotChangeIsNotRetried(t *testing.T) {
 	firstBackoff = 5 * time.Millisecond
 	for status, retried := range map[int]bool{
 		http.StatusBadRequest:            false,
-		http.StatusUnauthorized:          false,
+		http.StatusUnprocessableEntity:   false,
 		http.StatusRequestEntityTooLarge: false,
+		http.StatusUnauthorized:          true,
+		http.StatusForbidden:             true,
+		http.StatusNotFound:              true,
+		http.StatusConflict:              true,
+		http.StatusInternalServerError:   true,
 		http.StatusTooManyRequests:       true,
 		http.StatusRequestTimeout:        true,
 	} {

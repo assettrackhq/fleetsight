@@ -25,7 +25,7 @@ export function UnitGroupsSettings() {
   const mayWrite = can(me, 'settings.write');
   const { data: units } = useLoad<Units>('/vehicles');
   const { groups, error: failed, create, update, remove } = useUnitGroups();
-  const { send, error } = useSend();
+  const { send, busy, error } = useSend();
   const [open, setOpen] = useState<string | null>(null);
   const fleet = units?.vehicles ?? [];
   const nameOf = (id: string) => fleet.find((u) => u.id === id)?.name ?? '';
@@ -81,6 +81,7 @@ export function UnitGroupsSettings() {
               group={{ name: '', unitIds: [] }}
               units={fleet}
               mayWrite={mayWrite}
+              busy={busy}
               onClose={() => setMaking(false)}
               onUpdate={async () => undefined}
               onDelete={async () => undefined}

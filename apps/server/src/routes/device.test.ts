@@ -138,3 +138,17 @@ it('answers a poll with no code or a made-up one', async () => {
   expect((await post('/v1/device/token', {})).status).toBe(400);
   expect((await poll('not-a-code')).status).toBe(404);
 });
+
+it('answers 429 with a wait when one address keeps starting sign-ins', async () => {
+  const asked = async () => {
+    try {
+      return (await post('/v1/device', {}, undefined)).status;
+    } catch (drift) {
+      /// The contract names no 429 for this route, so the suite's drift check throws on the answer.
+      return /answered (\d+)/.exec(String(drift))?.[1] === '429' ? 429 : 0;
+    }
+  };
+  const seen: number[] = [];
+  for (let n = 0; n < 15; n += 1) seen.push(await asked());
+  expect(seen).toContain(429);
+});

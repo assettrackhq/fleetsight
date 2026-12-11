@@ -13,6 +13,7 @@ import {
 } from '../spec.js';
 import type { Shapes } from './catalog.js';
 import { asObject, COMPARISONS, NUMBERS, numeric, PLAIN, type Sort } from './pure.js';
+import { tooManyBuckets } from './window.js';
 
 /// The aggregations whose answers add up across rows: a sum of sums, a count of counts.
 const ADDING = new Set(['sum', 'count', 'countDistinct']);
@@ -23,21 +24,10 @@ type Day = NonNullable<ReturnType<typeof dayOf>>;
 const strings = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((key): key is string => typeof key === 'string') : [];
 
-/// How many buckets a day of window makes at each grain, for counting them before anything runs.
-/// `weekday` folds every day into seven, so a window's length does not grow it.
-const BUCKETS_A_DAY: Partial<Record<string, number>> = {
-  hour: 24,
-  day: 1,
-  week: 1 / 7,
-  month: 1 / 30,
-  weekday: 0,
-};
-
 export function specFrom(shapes: Shapes): {
   parseSpec: (value: unknown) => { spec: ReportSpec } | Bad;
 } {
-  const { SOURCES, DIMENSIONS, derived, dimField, fieldOf, fieldsOf, groupLevels, mostBuckets } =
-    shapes;
+  const { SOURCES, DIMENSIONS, derived, dimField, fieldOf, fieldsOf, groupLevels } = shapes;
 
   /**
    * A filter as it arrived: a list of nodes, each a condition or an `all`/`any` branch of its own.
@@ -207,21 +197,6 @@ export function specFrom(shapes: Shapes): {
     return { field, granularity };
   }
 
-  /// A dense report fills in every bucket its window has, so the window and the grain together say
-  /// how much the engine will hold: a thousand years by the hour is nine million labels in one
-  /// process. The window stays open and the buckets are the bound.
-  function tooManyBuckets(from: Day, to: Day, groupBy: Grouping[]): Bad | undefined {
-    const days = Math.ceil((to.at + DAY_MS - from.at) / DAY_MS);
-    for (const level of groupBy) {
-      if (typeof level === 'string' || !level.granularity) continue;
-      const buckets = Math.ceil(days * (BUCKETS_A_DAY[level.granularity] ?? 1));
-      if (buckets > mostBuckets) {
-        return { error: `window: ${buckets} ${level.granularity} buckets, at most ${mostBuckets}` };
-      }
-    }
-    return undefined;
-  }
-
   /**
    * What a row of this answer will carry, and the columns it shows when none are asked for: the
    * dimensions it is grouped by, the unit's own attributes when every row is one unit, the metrics'
@@ -298,7 +273,7 @@ export function specFrom(shapes: Shapes): {
     if ('error' in filter) return filter;
     const groupBy = groupingsIn(body.groupBy, source);
     if ('error' in groupBy) return groupBy;
-    const crowded = tooManyBuckets(window.from, window.to, groupBy);
+    const crowded = tooManyBuckets(shapes, window.from, window.to, groupBy, source);
     if (crowded) return crowded;
     const metrics = metricsIn(body.metrics, source);
     if ('error' in metrics) return metrics;

@@ -2,7 +2,7 @@
 // Only the token's hash is stored, as with an invitation.
 import { createHash, randomBytes } from 'node:crypto';
 import { PASSWORD_MIN } from '@fleetsight-core/contract';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { hashPassword } from '../auth/password.js';
 import { endOtherSessions } from '../auth/session.js';
 import { limits } from '../config/limits.js';
@@ -10,6 +10,8 @@ import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { passwordReset, user } from '../db/schema.js';
 import { setPasswordHash } from '../domain/people/index.js';
+
+const USED = { ok: false, why: 'this link has been used already, or never existed' } as const;
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -45,16 +47,23 @@ export async function useReset(
         )
       )[0]
     : undefined;
-  if (!row) return { ok: false, why: 'this link has been used already, or never existed' };
+  if (!row) return USED;
   return withOrg(row.org, () => spend(row, password));
 }
 
 async function spend(
-  row: { userId: string; expiresAt: Date },
+  row: { userId: string; tokenHash: string },
   password: string,
 ): Promise<{ ok: true; userId: string; name: string } | { ok: false; why: string }> {
-  await db.delete(passwordReset).where(eq(passwordReset.userId, row.userId));
-  if (row.expiresAt.getTime() < Date.now()) return { ok: false, why: 'this link has expired' };
+  /// The delete is the spend: only the call whose delete returns the row may go on, so two
+  /// requests with one token cannot both set a password.
+  const taken = await db
+    .delete(passwordReset)
+    .where(and(eq(passwordReset.userId, row.userId), eq(passwordReset.tokenHash, row.tokenHash)))
+    .returning({ expiresAt: passwordReset.expiresAt });
+  if (taken.length === 0) return USED;
+  if (taken[0]!.expiresAt.getTime() < Date.now())
+    return { ok: false, why: 'this link has expired' };
 
   await setPasswordHash(row.userId, await hashPassword(password));
   await endOtherSessions(row.userId, undefined);

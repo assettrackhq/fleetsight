@@ -193,10 +193,12 @@ export function TripPane({
               mayWrite={mayWrite}
               busy={busy}
               onPost={async (body) => {
-                await send(() =>
+                const sent = await send(() =>
                   api.post(`/vehicles/${unit.id}/trips/comments`, { begin: trip.begin, body }),
                 );
+                if (sent === undefined) return false;
                 saved();
+                return true;
               }}
             />
           </section>

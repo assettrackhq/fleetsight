@@ -1,7 +1,9 @@
 // Pins what the page's parameters do to a card's question: a named span is counted from today and
 // wins over the dates kept beside it, and the page's grouping moves only a chart split by time.
 import { describe, expect, it } from 'vitest';
-import { drawnOf, spanOf } from './dashboard.js';
+import { createDashboards, drawnOf, spanOf } from './dashboard.js';
+import { createReports } from './engine/index.js';
+import { FLEET_CATALOG } from './fleet/catalog.js';
 
 const TODAY = '2026-12-06';
 
@@ -52,5 +54,63 @@ describe('drawnOf', () => {
     expect(drawnOf({ ...bars, show: 'pie' }, ask([{ field: 'type' }]), 'week')).toEqual(
       ask([{ field: 'type' }]),
     );
+  });
+});
+
+describe('runDefinition', () => {
+  it('answers the cards whose source loads when another card fails', async () => {
+    const unit = { id: 'a', name: 'Van A', attrs: {} };
+    const reports = createReports({
+      catalog: FLEET_CATALOG,
+      loaders: {
+        trips: async () => {
+          throw new Error('relation "interval" does not exist');
+        },
+        events: async () => [],
+        media: async () => [],
+        health: async () => [],
+        units: async (scope: { units: unknown[] }) => scope.units.map(() => ({ unitId: 'a' })),
+      } as never,
+      units: { list: async () => [unit] },
+      groupLevels: 2,
+      mostBuckets: 20000,
+      mostDays: 7320,
+    });
+    const dashboards = createDashboards(reports, {
+      widgets: 24,
+      widgetRows: 100,
+      longestName: 80,
+      newId: () => 'id',
+      today: async () => '2026-03-02',
+      unitsOf: async () => undefined,
+      templateOf: async () => undefined,
+    });
+    const card = (key: string, source: string) => ({
+      key,
+      x: 0,
+      y: 0,
+      w: 4,
+      h: 3,
+      config: {
+        data: 'report',
+        show: 'table',
+        fields: [],
+        only: {},
+        widget: {
+          layout: { x: 0, y: 0, w: 4, h: 3 },
+          query: { source, window: { from: '2026-03-01', to: '2026-03-02' } },
+          view: { kind: 'table' },
+        },
+      },
+    });
+    const ran = await dashboards.runDefinition({
+      cards: [card('bad', 'trips'), card('good', 'units')] as never,
+    });
+    if ('error' in ran) throw new Error(ran.error);
+    const [bad, good] = ran.widgets;
+    expect(bad?.error).toBeTypeOf('string');
+    expect(bad?.answer).toBeUndefined();
+    expect(good?.error).toBeUndefined();
+    expect(good?.answer?.rows).toHaveLength(1);
   });
 });

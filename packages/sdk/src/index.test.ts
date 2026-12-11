@@ -44,6 +44,41 @@ describe('createClient', () => {
     expect(FleetSightError.prototype).toBeInstanceOf(Error);
   });
 
+  it("hands the caller's signal to fetch and stops a call that was cancelled", async () => {
+    const seen: (AbortSignal | null | undefined)[] = [];
+    const fetch = ((_url: string, init?: RequestInit) => {
+      seen.push(init?.signal);
+      return new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+      );
+    }) as unknown as typeof globalThis.fetch;
+    const client = createClient({ baseUrl: 'https://install.example', fetch });
+    const stop = new AbortController();
+    const pending = client.me({ signal: stop.signal });
+    stop.abort(new Error('screen left'));
+    await expect(pending).rejects.toThrow('screen left');
+    expect(seen[0]).toBeDefined();
+  });
+
+  it('gives up on a call that outlives timeoutMs', async () => {
+    const fetch = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
+      )) as unknown as typeof globalThis.fetch;
+    const client = createClient({ baseUrl: 'https://install.example', fetch, timeoutMs: 20 });
+    await expect(client.me()).rejects.toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('sends no signal when neither a signal nor a timeout was asked for', async () => {
+    let signal: AbortSignal | null | undefined = null;
+    const fetch = (async (_url: string, init?: RequestInit) => {
+      signal = init?.signal;
+      return new Response(JSON.stringify(page), { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    await createClient({ baseUrl: 'https://install.example', fetch }).events();
+    expect(signal).toBeUndefined();
+  });
+
   it('refuses an answer the contract does not describe', async () => {
     const { client } = stub({ events: [], total: '0', page: 1, pageSize: 50 });
     await expect(client.events()).rejects.toBeInstanceOf(ContractError);

@@ -125,6 +125,13 @@ type Config struct {
 	// never sees, and what none of them claim goes to the raw journal.
 	DialectFiles []string
 
+	// MaxConns and MaxConnsPerIP cap the sockets open on the camera port, in total and from one
+	// remote address; zero is no cap. PreAuthTimeout is how long a socket may stay silent, or
+	// say nothing a camera on the allowlist would, before it is closed.
+	MaxConns       int
+	MaxConnsPerIP  int
+	PreAuthTimeout time.Duration
+
 	QueueSize     int
 	BatchMax      int
 	BatchInterval time.Duration
@@ -189,6 +196,9 @@ func Load() (Config, error) {
 		ProfileDefault:    os.Getenv("FS_PROFILE_DEFAULT"),
 		RawLog:            os.Getenv("FS_RAW_LOG"),
 		DialectFiles:      list(os.Getenv("FS_DIALECT_FILE")),
+		MaxConns:          ev.int("FS_MAX_CONNS", 10000),
+		MaxConnsPerIP:     ev.int("FS_MAX_CONNS_PER_IP", 100),
+		PreAuthTimeout:    time.Duration(ev.int("FS_PREAUTH_TIMEOUT_SECONDS", 30)) * time.Second,
 		QueueSize:         ev.int("FS_QUEUE_SIZE", 10000),
 		BatchMax:          ev.int("FS_BATCH_MAX", 200),
 		BatchInterval:     time.Duration(ev.int("FS_BATCH_INTERVAL_MS", 1000)) * time.Millisecond,
@@ -222,6 +232,14 @@ func Load() (Config, error) {
 		if d <= 0 {
 			ev.add(fmt.Errorf("%s must be above zero", key))
 		}
+	}
+	for key, n := range map[string]int{"FS_MAX_CONNS": c.MaxConns, "FS_MAX_CONNS_PER_IP": c.MaxConnsPerIP} {
+		if n < 0 {
+			ev.add(fmt.Errorf("%s %d is negative: 0 removes the cap", key, n))
+		}
+	}
+	if c.PreAuthTimeout <= 0 {
+		ev.add(errors.New("FS_PREAUTH_TIMEOUT_SECONDS must be above zero"))
 	}
 	if c.SpoolMaxMB < 0 {
 		ev.add(fmt.Errorf("FS_SPOOL_MAX_MB %d is negative: 0 turns the spool off", c.SpoolMaxMB))

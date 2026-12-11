@@ -127,6 +127,7 @@ func main() {
 		Addr: cfg.JT808Addr, AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
 		Decoder: dec, Sink: out, Store: store, Pulls: pulls, Raw: raw,
 		Allow: allow, Meter: traffic,
+		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
 	})
 	go func() {
 		if err := cameras.Run(); err != nil {
@@ -260,6 +261,8 @@ func main() {
 				_ = cards.Shutdown(shutdown)
 			}
 		},
+		// Close returns once every camera handler has finished, so nothing reaches the sink
+		// after wg.Wait below.
 		func() { _ = cameras.Close() },
 		func() { _ = files.Close() },
 		func() { _ = streams.Close() },

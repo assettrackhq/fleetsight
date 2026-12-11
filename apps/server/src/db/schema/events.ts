@@ -65,6 +65,8 @@ export const event = pgTable(
     index('event_review_vehicle').on(t.reviewStatus, t.vehicleId),
     index('event_alarm_no').on(t.alarmNo),
     index('event_ingested').on(t.ingestedAt),
+    /// The distinct types the settings screen offers, read without touching an event row.
+    index('event_type').on(t.orgId, t.type),
     /// The board's own query: one person's open cards, newest first.
     index('event_assignee').on(t.assigneeId, t.reviewStatus, t.occurredAt),
     byOrg('event', t),

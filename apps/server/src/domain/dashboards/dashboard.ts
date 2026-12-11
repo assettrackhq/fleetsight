@@ -147,15 +147,11 @@ export async function updateDashboard(
     if ('error' in parsed) return parsed;
     values.definition = parsed;
   }
-  return read(
-    (
-      await db
-        .update(dashboard)
-        .set(values)
-        .where(eq(dashboard.id, id))
-        .returning(columns(dashboard))
-    )[0]!,
-  );
+  const updated = (
+    await db.update(dashboard).set(values).where(eq(dashboard.id, id)).returning(columns(dashboard))
+  )[0];
+  /// Deleted between the check above and the write.
+  return updated ? read(updated) : { error: 'no such dashboard' };
 }
 
 export async function removeDashboard(id: string, viewer: string | null): Promise<boolean> {

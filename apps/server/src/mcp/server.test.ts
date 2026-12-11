@@ -603,3 +603,18 @@ it('offers dryRun on every write and on no read', async () => {
     expect(Object.hasOwn(tool.inputSchema.properties ?? {}, 'dryRun'), tool.name).toBe(writes);
   }
 });
+
+it('refuses a day that is not on the calendar and a cursor no page ever handed out', async () => {
+  const client = await connect(keyFor('viewer'));
+  for (const day of ['2026-13-45', '2026-02-30', 'yesterday']) {
+    const answer = await call(client, 'list_trips', { day });
+    expect(answer.isError, day).toBe(true);
+    expect(answer.content[0]?.text, day).toMatch(/real day|YYYY-MM-DD/);
+  }
+  for (const cursor of ['100000000000000000000', '-1', '1e20', 'abc']) {
+    const answer = await call(client, 'list_units', { cursor });
+    expect(answer.isError, cursor).toBe(true);
+    expect(answer.content[0]?.text, cursor).toMatch(/nextCursor/);
+  }
+  expect((await call(client, 'list_units', { cursor: '0' })).isError).toBeFalsy();
+});

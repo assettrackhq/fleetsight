@@ -13,6 +13,8 @@ import { limits } from '../../config/limits.js';
 import { DAY_MS, HOUR_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { calcState, interval, telemetry, vehicle } from '../../db/schema.js';
+import { readSettings } from '../../domain/settings/index.js';
+import { failed } from '../../infra/log.js';
 import { engineContext, TENANT } from './context.js';
 import { jobContext } from './jobContext.js';
 import type { VehicleMessages } from './message.js';
@@ -258,27 +260,33 @@ async function reachBack(vehicleId: string, at: Date): Promise<Date> {
  * Recomputes a unit from `from` on: the intervals that began since go, with every state the engine
  * holds, and the stored fixes are fed again from the start of whatever was still open then.
  *
- * note: a recompute reaches back at most `replayDays` before `from`; an interval open across that
- * edge is cut there. Raising the limit is the upgrade path, at the cost of a longer replay.
+ * Nothing before `floor` is touched: the fixes older than that may already be gone, and an interval
+ * deleted for want of them could not be written again.
+ *
+ * note: the unit's fixes since the start are read into memory at once, at most `replayDays` of them;
+ * the engine's own writes cannot join the deleting transaction, so a recompute that fails halfway
+ * leaves the unit short until the next sweep, which retries it because its REPLAY row stays.
  */
-async function replay(vehicleId: string, from: Date): Promise<void> {
+async function replay(vehicleId: string, from: Date, floor: Date): Promise<void> {
   const unit = (
     await db.select({ ident: vehicle.ident }).from(vehicle).where(eq(vehicle.id, vehicleId))
   )[0];
   if (!unit?.ident) return;
 
-  const floor = from.getTime() - limits.units.replayDays * DAY_MS;
-  const start = new Date(Math.max((await reachBack(vehicleId, from)).getTime(), floor));
-  await db
-    .delete(interval)
-    .where(
-      and(
-        eq(interval.vehicleId, vehicleId),
-        ne(interval.type, MONITOR_TYPE),
-        gte(interval.begin, start),
-      ),
-    );
-  await db.delete(calcState).where(statesOf(vehicleId));
+  const reached = await reachBack(vehicleId, new Date(Math.max(from.getTime(), floor.getTime())));
+  const start = new Date(Math.max(reached.getTime(), floor.getTime()));
+  await db.transaction(async (tx) => {
+    await tx
+      .delete(interval)
+      .where(
+        and(
+          eq(interval.vehicleId, vehicleId),
+          ne(interval.type, MONITOR_TYPE),
+          gte(interval.begin, start),
+        ),
+      );
+    await tx.delete(calcState).where(statesOf(vehicleId));
+  });
 
   const rows = await jobContext.telemetry.range(unit.ident, start, ALWAYS);
   const messages = rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId }));
@@ -288,19 +296,31 @@ async function replay(vehicleId: string, from: Date): Promise<void> {
   );
 }
 
-/// Every recompute the batches asked for, each no further back than `replayDays` before `now`.
+/// Every recompute the batches asked for, each no further back than the shorter of `replayDays` and
+/// the install's retention before `now`. A unit whose recompute fails keeps its row, for the next
+/// sweep, and the others go on.
 export async function runReplays(now = new Date()): Promise<number> {
   const asked = await db
     .select({ deviceKey: calcState.deviceKey, state: calcState.state })
     .from(calcState)
     .where(eq(calcState.name, REPLAY));
-  const floor = now.getTime() - limits.units.replayDays * DAY_MS;
+  if (asked.length === 0) return 0;
+  const kept = (await readSettings()).retentionDays;
+  /// A retention that reads as nothing would put the floor at `now` and drop every request unserved.
+  const days = kept >= 1 ? Math.min(limits.units.replayDays, kept) : limits.units.replayDays;
+  const floor = new Date(now.getTime() - days * DAY_MS);
+  let done = 0;
   for (const row of asked) {
-    const from = Date.parse((row.state as { from: string }).from);
-    await replay(row.deviceKey, new Date(Math.max(from, floor)));
-    await db
-      .delete(calcState)
-      .where(and(eq(calcState.deviceKey, row.deviceKey), eq(calcState.name, REPLAY)));
+    try {
+      const from = Date.parse((row.state as { from: string }).from);
+      await replay(row.deviceKey, Number.isNaN(from) ? floor : new Date(from), floor);
+      await db
+        .delete(calcState)
+        .where(and(eq(calcState.deviceKey, row.deviceKey), eq(calcState.name, REPLAY)));
+      done += 1;
+    } catch (err) {
+      failed('recompute of a unit', err, { vehicleId: row.deviceKey });
+    }
   }
-  return asked.length;
+  return done;
 }

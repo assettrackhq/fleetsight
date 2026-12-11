@@ -73,7 +73,11 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
     run: async (input, caller) => {
       const id = String(input.reportId ?? '');
       if (!(await deleteSavedReport(id))) {
-        return fail('not_found', `no saved report with id ${id}`, NO_SUCH);
+        return fail(
+          'not_found',
+          `no saved report with id ${id}`,
+          `It may already be deleted, by an earlier call of yours that lost its reply: if so there is nothing left to do. ${NO_SUCH}`,
+        );
       }
       await audited(caller, 'report.save', id, { report: 'deleted' });
       return ok(`Saved report ${id} is gone.`, { id });

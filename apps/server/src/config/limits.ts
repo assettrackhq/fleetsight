@@ -1,6 +1,7 @@
 // Every threshold an owner might want moved — how long a pull may wait, what counts as
 // moving, how many rows a page holds — in one table, each with its own FS_ variable.
 
+import { accessLimits } from './accessLimits.js';
 import { env, num } from './env.js';
 import { notifyLimits } from './notifyLimits.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
@@ -14,6 +15,7 @@ import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
  */
 export const limits = {
   ...notifyLimits,
+  ...accessLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
@@ -145,6 +147,8 @@ export const limits = {
 
   /// How much of a list an answer carries. `most` is what a caller may ask for, not what it gets.
   pages: {
+    /// The deepest page a pager may ask for; a deeper offset is a scan the console never needs.
+    most: num('FS_PAGE_MOST_NUMBER', 100_000),
     events: { size: num('FS_PAGE_EVENTS', 50), most: num('FS_PAGE_EVENTS_MOST', 200) },
     media: { size: num('FS_PAGE_MEDIA', 24), most: num('FS_PAGE_MEDIA_MOST', 100) },
     /// The listings with no pager of their own: share links, SD requests.
@@ -190,35 +194,6 @@ export const limits = {
     chartPoints: num('FS_SENSOR_CHART_POINTS', 1000),
     /// Messages one unthinned series (a CSV export) answers: a month of a chatty device stays in memory.
     exportPoints: num('FS_SENSOR_EXPORT_POINTS', 100_000),
-  },
-
-  /// Letting a person in.
-  access: {
-    invite: num('FS_INVITE_DAYS', 7) * DAY_MS,
-    /// A reset letter is read within the hour or asked for again; a link that lives longer is one
-    /// more thing a mailbox someone else reads later can be used for.
-    reset: num('FS_RESET_MINUTES', 60) * MINUTE_MS,
-    /// How long a minted key lives when the console asks for no term of its own, and the longest
-    /// term it may ask for. A key is a password an agent keeps in a config file; it should go stale.
-    keyLife: num('FS_KEY_DAYS', 90) * DAY_MS,
-    keyLifeMost: num('FS_KEY_DAYS_MOST', 365) * DAY_MS,
-    /// How long a fresh two-factor secret waits for its first code before it has to be made again.
-    twoFactorPending: num('FS_TWOFACTOR_PENDING_MINUTES', 10) * MINUTE_MS,
-    /// Wrong answers at the door before the next try has to wait, how long a run of them is
-    /// remembered, and the longest that wait grows to. A wait and not a lock: an account somebody
-    /// else can lock is an account its owner can be kept out of.
-    attempts: num('FS_SIGN_IN_ATTEMPTS', 5),
-    attemptWindow: num('FS_SIGN_IN_WINDOW_MINUTES', 15) * MINUTE_MS,
-    attemptWaitMost: num('FS_SIGN_IN_WAIT_SECONDS', 60) * SECOND_MS,
-    /// How long one sign-in may hold its account's turn: longer than a password check ever takes.
-    attemptHold: num('FS_SIGN_IN_HOLD_SECONDS', 10) * SECOND_MS,
-    /// A key's last-used time is stamped at most this often: a busy agent would otherwise turn every
-    /// call into a write to the same row.
-    keyTouch: num('FS_KEY_TOUCH_SECONDS', 60) * SECOND_MS,
-    /// How long a code `fleetsight login` prints waits for a person to approve it, and how often
-    /// the terminal asks whether they have. Long enough to sign in to the console first.
-    deviceLife: num('FS_DEVICE_MINUTES', 10) * MINUTE_MS,
-    devicePoll: num('FS_DEVICE_POLL_SECONDS', 5) * SECOND_MS,
   },
 
   /// The connection pool to Postgres. Every statement of a request waits for one, so a pool that is
@@ -309,7 +284,11 @@ export const limits = {
 
   /// What one report may be asked to count. The window is open on purpose (All time is a question
   /// people ask), so the bound is on the buckets a grain cuts it into: what the engine holds.
-  reports: { mostBuckets: num('FS_REPORT_MOST_BUCKETS', 20000) },
+  reports: {
+    mostBuckets: num('FS_REPORT_MOST_BUCKETS', 20000),
+    /// Loaders and dense reports walk every day of a window, whatever grain it is cut at.
+    mostDays: num('FS_REPORT_MOST_DAYS', 7320),
+  },
 
   /// A saved dashboard: how much of one an install allows.
   dashboards: {

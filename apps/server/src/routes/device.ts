@@ -9,6 +9,7 @@ import {
   denyDevice,
   findDevice,
   startDevice,
+  startWait,
 } from '../access/device.js';
 import { limits } from '../config/limits.js';
 import { SECOND_MS } from '../config/time.js';
@@ -40,7 +41,14 @@ device.post('/', async (c) => {
     return c.json({ error: 'client must be text' }, 400);
   }
   const client = (body.client ?? '').trim().slice(0, 120) || 'a terminal';
-  const made = await startDevice({ client, ip: callerIp(c) });
+  const ip = callerIp(c);
+  const wait = await startWait(ip);
+  if (wait > 0) {
+    return c.json({ error: 'too many sign-ins started from here' }, 429, {
+      'retry-after': String(wait),
+    });
+  }
+  const made = await startDevice({ client, ip });
   return c.json(
     {
       deviceCode: made.deviceCode,
