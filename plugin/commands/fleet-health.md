@@ -1,6 +1,6 @@
 ---
-
-## description: Show the fleet in one screen — what needs attention, nothing else.
+description: Show the fleet in one screen — what needs attention, nothing else.
+---
 
 The fleet in one screen. Call `get_fleet_digest` first, then `list_units` for anything off the air, then `get_idling` for the week.
 

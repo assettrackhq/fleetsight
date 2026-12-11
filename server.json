@@ -1,0 +1,33 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "app.fleetsight/fleetsight",
+  "title": "FleetSight",
+  "description": "A fleet of dashcams and trackers in the conversation: units, events, trips, footage, share clips.",
+  "version": "0.1.0",
+  "websiteUrl": "https://fleetsight.app/platform/ai-agents/",
+  "repository": {
+    "url": "https://github.com/assettrackhq/fleetsight",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://fleetsight.app/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://app.fleetsight.app/v1/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer key issued in Settings -> API keys, or with `fleetsight key issue <name> --role <role>`",
+          "isRequired": true,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

@@ -67,6 +67,10 @@
   },
   "overrides": [
     {
+      "includes": ["plugin/**/*.md"],
+      "formatter": { "enabled": false }
+    },
+    {
       "includes": ["apps/web/src/components/animated/**"],
       "linter": {
         "rules": {

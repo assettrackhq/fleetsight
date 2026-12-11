@@ -1,6 +1,6 @@
 ---
-
-## description: Show the event cards that need somebody, worst severity first, and ask which to review.
+description: Show the event cards that need somebody, worst severity first, and ask which to review.
+---
 
 The cards that need somebody. Call `list_events` for `new` and for `action_needed`, and put what comes back in severity order, worst first.
 
