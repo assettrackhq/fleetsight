@@ -167,18 +167,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await forget();
   }, [base, forget]);
 
+  const amend = useCallback(
+    (change: Partial<Me>) => setMe((held) => (held ? { ...held, ...change } : held)),
+    [],
+  );
+  const lost = useCallback(() => void forget(), [forget]);
+  // Held apart from the rest: the player's source is rebuilt when this object changes, and a clip
+  // must not restart because `me` was amended.
+  const headers = useMemo<Record<string, string>>(() => {
+    const held: Record<string, string> = {};
+    if (cookie) held.Cookie = `${NAME}=${cookie}`;
+    return held;
+  }, [cookie]);
+
   const value = useMemo<Session>(
-    () => ({
-      phase,
-      base,
-      me,
-      headers: cookie ? ({ Cookie: `${NAME}=${cookie}` } as Record<string, string>) : {},
-      signIn,
-      signOut,
-      amend: (change: Partial<Me>) => setMe((held) => (held ? { ...held, ...change } : held)),
-      lost: () => void forget(),
-    }),
-    [phase, base, me, cookie, signIn, signOut, forget],
+    () => ({ phase, base, me, headers, signIn, signOut, amend, lost }),
+    [phase, base, me, headers, signIn, signOut, amend, lost],
   );
 
   return <Held.Provider value={value}>{children}</Held.Provider>;

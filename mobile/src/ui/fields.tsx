@@ -1,6 +1,6 @@
 // Where words are typed: a labelled field, and the search bar a list wears under its title.
 
-import type { ReactNode } from 'react';
+import type { ComponentRef, ReactNode, Ref } from 'react';
 import { useState } from 'react';
 import { TextInput, type TextInputProps, View } from 'react-native';
 import { GUTTER, RADIUS, SPACE, TOUCH, TYPE, useTheme } from '@/theme';
@@ -14,6 +14,8 @@ const TYPED = {
 } as const;
 
 export interface FieldProps {
+  /** For a form that moves focus to the next field when the keyboard's Next key is pressed. */
+  ref?: Ref<ComponentRef<typeof TextInput>>;
   label: string;
   value: string;
   onChangeText: (value: string) => void;
@@ -34,6 +36,7 @@ export interface FieldProps {
  * years ago: a field is a lighter rectangle, and the focus ring is the caret.
  */
 export function Field({
+  ref,
   label,
   value,
   onChangeText,
@@ -54,6 +57,7 @@ export function Field({
         {label}
       </Txt>
       <TextInput
+        ref={ref}
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}

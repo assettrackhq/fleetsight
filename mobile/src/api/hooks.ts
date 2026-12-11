@@ -12,12 +12,17 @@ export interface Load<T> {
   error: string | null;
   /** True only while there is nothing to show: a poll over an answer already on screen is quiet. */
   loading: boolean;
+  /**
+   * The answer on screen is for an earlier request: the parameters changed and the new read has
+   * not landed. `data` is kept meanwhile, so a screen that must not show it asks for this.
+   */
+  pending: boolean;
   reload: () => void;
 }
 
 export interface LoadOptions<P extends Readable> extends Options<P, 'get'> {
-  /** Milliseconds between polls; left out, the read happens once. */
-  every?: number;
+  /** Milliseconds between polls; left out, the read happens once. A function decides from the answer held. */
+  every?: number | ((held: Answer<P, 'get'> | null) => number | undefined);
   /** A read that is not wanted yet, such as one waiting for a day to be picked. */
   skip?: boolean;
 }
@@ -59,47 +64,55 @@ export function useLoad<P extends Readable>(
   const [data, setData] = useState<Answer<P, 'get'> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
-  const { every, skip } = options;
+  // The request the held answer belongs to, so a screen can tell it from the one now asked for.
+  const [answered, setAnswered] = useState<string | null>(null);
+  const { skip } = options;
+  const every = typeof options.every === 'function' ? options.every(data) : options.every;
   const watching = useWatching();
   // The request is described afresh on every render; only its text decides whether to read again.
   // The description itself is taken from the ref, so a poll does not parse its own key back.
   const shape = JSON.stringify({ params: options.params, query: options.query });
+  const key = `${path}|${shape}`;
   const asked = useRef(options);
   asked.current = options;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: bumping turn is what reload() does
   useEffect(() => {
     if (skip || !base || !watching) return;
-    let alive = true;
+    let inflight: AbortController | null = null;
     const read = async () => {
+      // A read still out when the next one starts is stale by then: it is cut off, so a slow
+      // answer cannot land over a newer one.
+      inflight?.abort();
+      const mine = new AbortController();
+      inflight = mine;
       try {
         const { params, query } = asked.current;
-        const answer = await call(base, 'get', path, { params, query });
-        if (!alive) return;
+        const answer = await call(base, 'get', path, { params, query, signal: mine.signal });
+        if (mine.signal.aborted) return;
         setData(answer);
         setError(null);
+        setAnswered(key);
       } catch (reason) {
-        if (!alive) return;
+        if (mine.signal.aborted) return;
         if (reason instanceof ApiError && reason.status === 401) return lost();
         setError(reason instanceof Error ? reason.message : String(reason));
+        setAnswered(key);
       }
     };
     void read();
-    if (!every)
-      return () => {
-        alive = false;
-      };
-    const timer = setInterval(read, every);
+    const timer = every ? setInterval(read, every) : null;
     return () => {
-      alive = false;
-      clearInterval(timer);
+      inflight?.abort();
+      if (timer) clearInterval(timer);
     };
-  }, [base, path, shape, every, skip, turn, lost, watching]);
+  }, [base, path, shape, key, every, skip, turn, lost, watching]);
 
   return {
     data,
     error,
     loading: data === null && error === null && !skip,
+    pending: !skip && answered !== key,
     reload: useCallback(() => setTurn((n) => n + 1), []),
   };
 }

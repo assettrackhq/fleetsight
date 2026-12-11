@@ -1,8 +1,8 @@
 // Three things to type and sometimes a fourth: this app is not tied to one install, so the
 // address is asked for first and kept for next time.
 import { Redirect } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { type ComponentRef, useEffect, useRef, useState } from 'react';
+import { KeyboardAvoidingView, Platform, ScrollView, type TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { lastInstall, useSession } from '@/api/session';
 import { feel } from '@/lib/feel';
@@ -19,6 +19,8 @@ export default function SignIn() {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
+  const emailField = useRef<ComponentRef<typeof TextInput>>(null);
+  const passwordField = useRef<ComponentRef<typeof TextInput>>(null);
 
   useEffect(() => {
     void lastInstall().then((saved) => {
@@ -28,7 +30,12 @@ export default function SignIn() {
 
   if (phase === 'in') return <Redirect href="/" />;
 
+  const ready = base.trim().length > 0 && email.trim().length > 0 && password.length > 0;
+
   const submit = async () => {
+    // The keyboard's own Go key reaches here without the button's disabled state: a second press
+    // would spend a one-time code twice.
+    if (busy || !ready) return;
     setBusy(true);
     setRefusal(null);
     try {
@@ -42,8 +49,6 @@ export default function SignIn() {
       setBusy(false);
     }
   };
-
-  const ready = base.trim().length > 0 && email.trim().length > 0 && password.length > 0;
 
   return (
     <KeyboardAvoidingView
@@ -75,8 +80,10 @@ export default function SignIn() {
           keyboard="url"
           fill="URL"
           returnKey="next"
+          onSubmitEditing={() => emailField.current?.focus()}
         />
         <Field
+          ref={emailField}
           label="Email"
           value={email}
           onChangeText={setEmail}
@@ -84,8 +91,10 @@ export default function SignIn() {
           keyboard="email-address"
           fill="username"
           returnKey="next"
+          onSubmitEditing={() => passwordField.current?.focus()}
         />
         <Field
+          ref={passwordField}
           label="Password"
           value={password}
           onChangeText={setPassword}

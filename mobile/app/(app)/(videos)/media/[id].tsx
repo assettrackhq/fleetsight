@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useLoad, useSend } from '@/api/hooks';
 import type { MediaItem } from '@/api/schema';
+import { LIMITS } from '@/config/limits';
 import { mediaTitle } from '@/domain/meta';
 import { feel } from '@/lib/feel';
 import { dateTime } from '@/lib/format';
@@ -101,7 +102,11 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
 
 export default function MediaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const item = useLoad('/v1/media/{id}', { params: { id } });
+  // A file still on its way is watched until it lands; a ready one is read once.
+  const item = useLoad('/v1/media/{id}', {
+    params: { id },
+    every: (held) => (held && held.status !== 'ready' ? LIMITS.pollMs : undefined),
+  });
   if (item.data) return <Item id={id} item={item.data} />;
   if (!item.error) return <Busy label="Finding the video…" />;
   return <Missing>{item.error}</Missing>;
