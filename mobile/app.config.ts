@@ -14,6 +14,9 @@ const config: ExpoConfig = {
   ios: {
     bundleIdentifier: 'app.fleetsight.mobile',
     supportsTablet: true,
+    appleTeamId: process.env.EXPO_APPLE_TEAM_ID ?? 'V86687CW7Z',
+    // The app only speaks HTTPS and keeps the session in the keychain: standard encryption.
+    infoPlist: { ITSAppUsesNonExemptEncryption: false },
   },
   android: {
     package: 'app.fleetsight.mobile',
