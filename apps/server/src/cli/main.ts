@@ -249,5 +249,9 @@ const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
 if (!run) stop(`No such command: ${command}\n\n${HELP}`);
 const stray = Object.keys(flags).find((name) => !(FLAGS[command] ?? []).includes(name));
 if (stray) stop(`${command || 'help'} takes no --${stray}. \`fleetsight help\` lists the flags.`);
-if (run !== help) install(await openDeps());
+const opened = run === help ? null : await openDeps();
+if (opened) install(opened);
 await run(words, flags);
+/// PGlite's Postgres can leave a timer of its own armed (after `demo`, for one), which holds the
+/// process open; every command but `mcp`, which goes on serving its pipe, is done once it returns.
+if (opened && command !== 'mcp') await opened.database.close();

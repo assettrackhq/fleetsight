@@ -120,14 +120,16 @@ jobs:
           AFTER: ${{ github.sha }}
         run: node scripts/commit-msg.mjs --range "$BEFORE..$AFTER"
 
-  # Whether the gateway changed. The compare API answers without a checkout; past its 300-file page
-  # the answer is "changed", so a large change never skips the gateway by accident.
+  # Whether the gateway changed, and whether anything the console runs on did. The compare API
+  # answers without a checkout; past its 300-file page the answer is "changed" for both, so a large
+  # change never skips a job by accident.
   changes:
     if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       gateway: ${{ steps.diff.outputs.gateway }}
+      console: ${{ steps.diff.outputs.console }}
     steps:
       - id: diff
         env:
@@ -135,15 +137,54 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then
-            echo gateway=true >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[].filename') || { echo gateway=true >> "$GITHUB_OUTPUT"; exit 0; }
-          if [ "$(printf '%s\n' "$files" | wc -l)" -ge 300 ] || printf '%s\n' "$files" | grep -q '^gateway/\|^\.github/workflows/'; then
+          all() { printf 'gateway=true\nconsole=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
+          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then all; fi
+          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[].filename') || all
+          if [ "$(printf '%s\n' "$files" | wc -l)" -ge 300 ]; then all; fi
+          if printf '%s\n' "$files" | grep -q '^gateway/\|^\.github/workflows/'; then
             echo gateway=true >> "$GITHUB_OUTPUT"
           else
             echo gateway=false >> "$GITHUB_OUTPUT"
           fi
+          # The console's end-to-end run can tell nothing from the gateway, the mobile client or prose.
+          if printf '%s\n' "$files" | grep -qvE '^(gateway|mobile|docs)/|\.md$'; then
+            echo console=true >> "$GITHUB_OUTPUT"
+          else
+            echo console=false >> "$GITHUB_OUTPUT"
+          fi
+
+  # The console against a real server on a demo fleet, in a real browser: e2e/*.e2e.ts in apps/web.
+  # One stand serves every test at once; only the headless shell is installed, cached by version.
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.console == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - id: playwright
+        run: echo "version=$(pnpm --filter @fleetsight-core/web exec playwright --version)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      # The runner's image already holds the libraries Chrome needs, so no --with-deps and no apt.
+      - run: pnpm --filter @fleetsight-core/web exec playwright install --only-shell chromium
+      - run: pnpm --filter @fleetsight-core/web e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-traces
+          path: apps/web/test-results/
+          retention-days: 7
 
   # Skipped when nothing under gateway/ changed; a skipped job satisfies a required check.
   gateway:

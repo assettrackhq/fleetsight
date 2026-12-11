@@ -231,5 +231,6 @@ pnpm -r type-check
 pnpm mobile-types                             # the mobile client's types, emitted from openapi.json
 pnpm -r test                                  # vitest in server and web
 pnpm --filter @fleetsight-core/web build
+pnpm --filter @fleetsight-core/web e2e     # the console on a demo fleet; once: playwright install --only-shell chromium
 cd gateway && gofmt -l . && go vet ./... && go test ./...   # when gateway/ changed
 ```
