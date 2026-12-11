@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import { toCsv } from '@/lib/csv';
+import { csvLines, fieldsOf, inView, type Point } from './fields';
+import { PARAM } from './params';
+
+const unit = { ident: '865432107', name: 'Van "7"' };
+const items = [
+  { key: 'speed', label: 'Speed', unit: 'km/h', param: false, text: false },
+  { key: 'ignition', label: 'Ignition', unit: '', param: false, text: false },
+  { key: `${PARAM}din1`, label: 'din1', unit: '', param: true, text: false },
+  { key: `${PARAM}driver`, label: 'driver', unit: '', param: true, text: true },
+];
+const point = (at: string, over: Partial<Point> = {}): Point => ({
+  at,
+  lat: 52.123456,
+  lon: 4.5,
+  values: { speed: 1234.5, ignition: 1, [`${PARAM}din1`]: 0 },
+  params: { din1: false, driver: '=cmd|x, "boss"' },
+  alarms: [],
+  ...over,
+});
+const fields = fieldsOf(unit, items, ['ignition', `${PARAM}din1`]);
+
+describe('the telemetry file', () => {
+  it('writes Time, the device id and the picked columns in the table order', () => {
+    const [head] = csvLines(fields, ['speed', 'lat', `${PARAM}driver`], []);
+    expect(head).toEqual(['Time', 'Device ID', 'Latitude', 'Speed, km/h', 'driver']);
+  });
+
+  it('writes raw values: plain numbers, on/off as 1/0, nothing as empty', () => {
+    const at = '2026-12-09T07:51:37.000Z';
+    const picked = ['unit.name', 'lon', 'speed', 'ignition', `${PARAM}din1`, 'alarms'];
+    const [, row] = csvLines(fields, picked, [point(at, { alarms: ['sos', 'tilt'] })]);
+    expect(row).toEqual([at, '865432107', 'Van "7"', 4.5, 'sos, tilt', 1234.5, 1, 0]);
+    const [, bare] = csvLines(fields, ['speed'], [point(at, { values: {} })]);
+    expect(bare).toEqual([at, '865432107', '']);
+  });
+
+  it('quotes every cell, doubles quotes and defuses formulas', () => {
+    const lines = csvLines(
+      fields,
+      ['unit.name', `${PARAM}driver`],
+      [point('2026-12-09T07:51:37Z')],
+    );
+    expect(toCsv(lines).split('\n')).toEqual([
+      '"Time","Device ID","Unit","driver"',
+      '"2026-12-09T07:51:37Z","865432107","Van ""7""","\'=cmd|x, ""boss"""',
+    ]);
+    expect(toCsv([[-1.5, 1234567.25]])).toBe('"-1.5","1234567.25"');
+  });
+
+  it('holds every message in the view, newest first', () => {
+    const points = ['2026-12-09T07:00:00Z', '2026-12-09T08:00:00Z', '2026-12-09T09:00:00Z'].map(
+      (at) => point(at),
+    );
+    const from = Date.parse('2026-12-09T07:30:00Z');
+    const to = Date.parse('2026-12-09T09:00:00Z');
+    expect(inView(points, from, to).map((p) => p.at)).toEqual([
+      '2026-12-09T09:00:00Z',
+      '2026-12-09T08:00:00Z',
+    ]);
+  });
+});

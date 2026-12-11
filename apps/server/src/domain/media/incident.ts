@@ -1,0 +1,180 @@
+// Everything one incident is answered with, gathered as one manifest: the event, the unit, the
+// clips with their hashes, the track either side, the thread, and who did what to it.
+// Integrity is a digest over the manifest itself, recorded in the audit log, so a package handed
+// to an insurer can be checked later against the install's own log without a new signing secret.
+
+import { createHash } from 'node:crypto';
+import { and, asc, eq, gte, like, lte, or, sql } from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { MINUTE_MS } from '../../config/time.js';
+import { columns, db } from '../../db/client.js';
+import { audit, event, eventComment, media, telemetry, vehicle } from '../../db/schema.js';
+import { failed } from '../../infra/log.js';
+import { media as storage } from '../../ports/index.js';
+import { readSettings } from '../settings/index.js';
+
+export interface Packager {
+  id: string;
+  name: string;
+}
+
+async function sha256Of(key: string): Promise<string> {
+  const hash = createHash('sha256');
+  for await (const chunk of storage().open(key)) hash.update(chunk as Buffer);
+  return hash.digest('hex');
+}
+
+/// Object keys in a hash have to be in a fixed order or the same package digests twice. Dates are
+/// already ISO strings by the time they get here; anything else is left to JSON.stringify.
+function canonical(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`;
+}
+
+export async function incidentPackage(eventId: string, by: Packager) {
+  const row = (
+    await db
+      .select({ event, vehicle })
+      .from(event)
+      .leftJoin(vehicle, eq(vehicle.id, event.vehicleId))
+      .where(eq(event.id, eventId))
+  )[0];
+  if (!row) return null;
+
+  const clips = await db
+    .select(columns(media))
+    .from(media)
+    .where(eq(media.eventId, eventId))
+    .orderBy(sql`${media.channel} asc nulls first`, asc(media.startedAt));
+
+  const files = [];
+  for (const clip of clips) {
+    const kept = clip.status !== 'gone' && storage().holds(clip.storageKey);
+    const big = clip.sizeBytes > limits.incident.hashMostBytes;
+    files.push({
+      id: clip.id,
+      kind: clip.kind,
+      source: clip.source,
+      channel: clip.channel,
+      startedAt: clip.startedAt.toISOString(),
+      durationMs: clip.durationMs,
+      sizeBytes: clip.sizeBytes,
+      status: clip.status,
+      fileName: clip.fileName,
+      contentType: clip.contentType,
+      heldUntil: clip.heldUntil?.toISOString() ?? null,
+      /// A missing hash is said out loud rather than left blank: "too large to hash" and "the file
+      /// is not on this disk" are different answers to an insurer.
+      sha256:
+        kept && !big
+          ? await sha256Of(clip.storageKey).catch((err: unknown) => {
+              failed('hashing a clip for an incident pack', err, { clip: clip.id });
+              return null;
+            })
+          : null,
+      hashSkipped: big
+        ? 'larger than this install hashes'
+        : kept
+          ? null
+          : 'file is not on this disk',
+      url: `/v1/media/${clip.id}/file`,
+    });
+  }
+
+  const span = limits.incident.trackMinutes * MINUTE_MS;
+  const at = row.event.occurredAt;
+  const track = await db
+    .select({
+      at: telemetry.at,
+      lat: telemetry.lat,
+      lon: telemetry.lon,
+      speedKmh: telemetry.speedKmh,
+      headingDeg: telemetry.headingDeg,
+      valid: telemetry.valid,
+    })
+    .from(telemetry)
+    .where(
+      and(
+        eq(telemetry.ident, row.event.ident),
+        gte(telemetry.at, new Date(at.getTime() - span)),
+        lte(telemetry.at, new Date(at.getTime() + span)),
+      ),
+    )
+    .orderBy(asc(telemetry.at))
+    .limit(limits.incident.trackRows);
+
+  /// The handling trail: the event's own rows plus anything done to one of its clips. A package
+  /// without it says what happened and not who looked.
+  const targets = [eq(audit.target, eventId), ...clips.map((c) => like(audit.target, `%${c.id}%`))];
+  const trail = await db
+    .select(columns(audit))
+    .from(audit)
+    .where(or(...targets))
+    .orderBy(asc(audit.at));
+
+  const settings = await readSettings();
+  const manifest = {
+    install: {
+      name: settings.installName,
+      fleet: settings.fleetName,
+      timezone: settings.timezone,
+      retentionDays: settings.retentionDays,
+    },
+    packagedBy: { id: by.id, name: by.name },
+    packagedAt: new Date().toISOString(),
+    event: {
+      ...row.event,
+      occurredAt: row.event.occurredAt.toISOString(),
+      receivedAt: row.event.receivedAt.toISOString(),
+      reviewAt: row.event.reviewAt?.toISOString() ?? null,
+    },
+    unit: row.vehicle
+      ? { id: row.vehicle.id, name: row.vehicle.name, plate: row.vehicle.plate }
+      : null,
+    files,
+    track: {
+      /// A gap in a track is an answer, so an invalid fix is carried with its flag rather than
+      /// dropped: "the device said nothing here" is evidence too.
+      minutesEitherSide: limits.incident.trackMinutes,
+      truncated: track.length >= limits.incident.trackRows,
+      positions: track.map((p) => ({ ...p, at: p.at.toISOString() })),
+    },
+    thread: (
+      await db
+        .select(columns(eventComment))
+        .from(eventComment)
+        .where(eq(eventComment.eventId, eventId))
+        .orderBy(asc(eventComment.at))
+    ).map((c) => ({ ...c, at: c.at.toISOString() })),
+    trail: trail.map((t) => ({ ...t, at: t.at.toISOString() })),
+  };
+
+  const digest = createHash('sha256').update(canonical(manifest)).digest('hex');
+  return { manifest, digest };
+}
+
+/**
+ * The event's files still on this disk, named for a zip: each keeps its own name, and a name
+ * that two files share gets the file's id in front so neither is lost.
+ */
+export async function incidentFiles(eventId: string): Promise<{ name: string; key: string }[]> {
+  const clips = await db
+    .select(columns(media))
+    .from(media)
+    .where(eq(media.eventId, eventId))
+    .orderBy(sql`${media.channel} asc nulls first`, asc(media.startedAt));
+  const seen = new Set<string>();
+  const out: { name: string; key: string }[] = [];
+  for (const clip of clips) {
+    if (clip.status === 'gone' || !storage().holds(clip.storageKey)) continue;
+    const base = clip.fileName || clip.id;
+    const name = seen.has(base) ? `${clip.id}-${base}` : base;
+    seen.add(name);
+    out.push({ name: `files/${name}`, key: clip.storageKey });
+  }
+  return out;
+}

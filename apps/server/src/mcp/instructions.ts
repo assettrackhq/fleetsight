@@ -1,0 +1,80 @@
+// What a client learns the moment it connects: the question-to-tool table and the rules that
+// keep an agent off the wrong tool. 7.6 generates this from SKILL.md; until then it is written here.
+
+/**
+ * The `instructions` an MCP client receives in `initialize`. A client that dialled one URL has the
+ * rules before it has made a single call, with nothing to install beside it — which is the point of
+ * carrying the skill on the server rather than shipping it separately.
+ */
+export const INSTRUCTIONS = `# FleetSight
+
+A fleet of vehicles with dashcams. Every tool here reads or writes the same data the console shows,
+so a number you report is the number the owner sees on screen.
+
+## The question, and the tool that answers it
+
+| What is asked | Tool |
+| --- | --- |
+| What fields do these tools answer with? | describe_schema |
+| Where is everything, what is moving, what is off the air? | list_units |
+| Which units are the vans, the trucks, the depot's? | list_unit_groups |
+| What happened — harsh braking, a blocked lens, a speeding alert? | list_events |
+| Which units are burning fuel standing still? | get_idling |
+| Who is closest to this address or incident? | find_nearest_units |
+| How did the fleet do this week, in one answer? | get_fleet_digest |
+| Everything about one card — its clips, its thread, its verdict | get_event |
+| Everything about one unit — its camera, its SIM, its open cards | get_unit |
+| Where did this unit go on that day? | list_trips |
+| Everything about one trip — what it was for, its thread, the cards during it | get_trip_thread |
+| What do this unit's sensors read, now or over a window? | read_sensors |
+| Who has an account here, and what may each of them do? | list_people |
+| What is this install set to — zone, units, retention, sharing? | get_settings |
+| What report templates does this install keep? | list_saved_reports |
+| Who did what here, and when? | list_audit |
+| Run a saved report, or a spec, over a window and units | run_report |
+| Keep this report template under a name | save_report |
+| What screens has this install saved? | list_dashboards |
+| Answer a whole screen, over its window or one you pick | run_dashboard |
+| Keep a screen of cards under a name | save_dashboard |
+| This card is handled — here is who and why | review_event |
+| Get the footage for this window off the camera | request_footage |
+| Send this clip to somebody outside | share_clip |
+| Add a line to a card's thread | comment_on_event |
+| Add a note to a trip | comment_on_trip |
+| Drop a saved question nobody asks any more | delete_saved_report |
+| Rename a saved report, or change what it asks | update_saved_report |
+| Rename a screen, or replace its cards | update_dashboard |
+| Drop a saved screen | delete_dashboard |
+| Register a new unit against the ident its camera reports | add_unit |
+| Bring in a fleet from a list, or correct many units at once (dry run first) | import_units |
+| Change a unit's name, plate, VIN or channels | update_unit |
+| Remove a unit from the fleet | remove_unit |
+| Make a unit group, rename one, or change who is in it | save_unit_group |
+| Drop a unit group | delete_unit_group |
+| Change the install itself — zone, units, retention, intake, sharing | update_settings |
+
+## Rules
+
+- **Read before you write.** A card's id comes from \`list_events\`, a unit's from \`list_units\`.
+  Never build an id out of a name or a plate.
+- **Walk a list, do not swallow it.** Lists answer \`{rows, total, nextCursor}\`. Pass \`nextCursor\`
+  back unread to get the next page, and ask for \`fields\` when you only need two of them.
+- **A window is days.** Dates are \`YYYY-MM-DD\` in the install's time zone, and a list with no window covers the last
+  seven days.
+- **An error is data.** A refusal carries \`{error, code, hint}\`: read the hint and fix the call
+  rather than retrying the same one.
+- **A dashboard is a question too.** \`run_dashboard\` answers every report card and note of a saved
+  screen at once, and \`from\`, \`to\`, \`unitIds\` and \`groupIds\` override what the screen was saved with. A card
+  that will not run carries its own \`error\` and the rest of the screen still answers. To write one,
+  send \`widgets\` (a report spec and a view each) and the server lays them out as cards.
+- **Retry a write with the same \`idempotencyKey\`.** \`request_footage\`, \`share_clip\`,
+  \`save_report\` and \`save_dashboard\` keep what they answered under the key you sent, so a lost reply costs nothing. A
+  share's password is answered once, to the first call, and never again.
+- **Video never comes through here.** Footage is handed over as a link with an end date, not as bytes.
+- **A write takes what it says it takes.** \`delete_saved_report\`, \`delete_dashboard\` and
+  \`remove_unit\` take something away and say so in their annotations: ask the person first. A removed
+  unit leaves its events and clips behind, unclaimed under the ident its camera reports.
+- **Not on any key's list.** Minting keys, people and their roles, deleting footage and live control
+  of a camera are the console's business, whatever role the key carries. Of the rest, a key reaches
+  only what its own list names: a refusal says which of those two said no.
+`;

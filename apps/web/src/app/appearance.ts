@@ -1,0 +1,191 @@
+// Everything about how this console looks to the person reading it: the theme, the accent, how
+// tight a table is drawn, how big the type is, and what the charts do. One key in this browser,
+// one set of `data-*` attributes on <html> that styles/theme.css answers, and one hook. A screen
+// never reads storage itself, and no part of this asks the server before it paints.
+
+import { type Appearance, PLAIN_APPEARANCE, readAppearanceField } from '@fleetsight-core/contract';
+import { useSyncExternalStore } from 'react';
+import { api } from '@/api';
+import { setThousands } from '@/format';
+import { readLocal, writeLocal } from '@/lib/persist';
+import { SETTLE_MS } from './settle';
+
+export type { Appearance };
+
+const KEY = 'fleetsight-appearance';
+
+/// The two keys this was kept under before it was one store. Read once, then written back under
+/// the new key, so a browser that was already set up keeps its look.
+const OLD = { theme: 'fleetsight-theme', chart: 'fleetsight-chart-look' };
+
+// The browser chrome follows --background from styles/theme.css; a meta tag cannot read a token.
+const CHROME = { light: '#f2f2f2', dark: '#0f0f0f' };
+
+const FIELDS = Object.keys(PLAIN_APPEARANCE) as (keyof Appearance)[];
+
+/**
+ * Field by field, so one value this console no longer knows costs only its own field. The contract
+ * says what each field may be, which is why there is no second list of the allowed values here.
+ */
+function parse(stored: string): Appearance {
+  let read: Record<string, unknown>;
+  try {
+    read = JSON.parse(stored) as Record<string, unknown>;
+  } catch {
+    return PLAIN_APPEARANCE;
+  }
+  if (!read || typeof read !== 'object') return PLAIN_APPEARANCE;
+
+  const out: Record<string, unknown> = { ...PLAIN_APPEARANCE };
+  for (const key of FIELDS) {
+    const got = readAppearanceField(key, read[key]);
+    if (got !== undefined) out[key] = got;
+  }
+  return out as Appearance;
+}
+
+/// What this browser held before the merge: the theme on its own and the chart switches together.
+function fromOldKeys(): string {
+  const theme = readLocal(OLD.theme, '');
+  const chart = readLocal(OLD.chart, '');
+  if (!theme && !chart) return '';
+  let charts: Record<string, unknown> = {};
+  try {
+    charts = chart ? (JSON.parse(chart) as Record<string, unknown>) : {};
+  } catch {
+    charts = {};
+  }
+  return JSON.stringify({ ...charts, ...(theme ? { theme } : {}) });
+}
+
+let look = parse(readLocal(KEY, '') || fromOldKeys());
+const watching = new Set<() => void>();
+
+const dark = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+/** `system` is answered here, so the rest of the console only ever sees light or dark. */
+const resolved = (next: Appearance) =>
+  next.theme === 'system' ? (dark() ? 'dark' : 'light') : next.theme;
+
+function apply(next: Appearance) {
+  const root = document.documentElement;
+  const mode = resolved(next);
+  root.dataset.theme = mode;
+  root.dataset.accent = next.accent;
+  root.dataset.density = next.density;
+  root.dataset.scale = next.scale;
+  root.dataset.radius = next.radius;
+  root.dataset.base = next.base;
+  root.dataset.shadow = next.shadow;
+  root.dataset.motion = next.motion;
+  root.dataset.chartPalette = next.palette;
+  setThousands(next.thousands);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', CHROME[mode]);
+}
+
+/** Run before the first render: the stored look belongs on <html> before anything paints. */
+export function applyStoredAppearance() {
+  apply(look);
+  // A tab closed within the settling window would otherwise lose the last change.
+  window.addEventListener('pagehide', () => {
+    if (later === undefined) return;
+    clearTimeout(later);
+    later = undefined;
+    send();
+  });
+  // The system's own setting can turn under a console left open overnight.
+  window
+    .matchMedia('(prefers-color-scheme: dark)')
+    .addEventListener('change', () => look.theme === 'system' && apply(look));
+}
+
+export function setAppearance(change: Partial<Appearance>) {
+  look = { ...look, ...change };
+  writeLocal(KEY, JSON.stringify(look));
+  apply(look);
+  for (const tell of watching) tell();
+  push();
+}
+
+/// What the server was last known to hold. `undefined` means nobody is signed in yet, which is the
+/// state the sign-in screen is in: there is no row to write to and no request to make.
+let kept: Appearance | null | undefined;
+let later: ReturnType<typeof setTimeout> | undefined;
+
+const same = (one: Appearance, two: Appearance | null) =>
+  two !== null && FIELDS.every((key) => one[key] === two[key]);
+
+function send() {
+  const sending = look;
+  // A look that failed to reach the server is still the look this browser applies; the next
+  // change sends it again, because `kept` is only moved on an answer.
+  api.put('/auth/appearance', sending).then(
+    () => {
+      kept = sending;
+    },
+    () => {},
+  );
+}
+
+function push() {
+  if (kept === undefined || same(look, kept)) return;
+  clearTimeout(later);
+  later = setTimeout(send, SETTLE_MS);
+}
+
+/**
+ * The look the signed-in person has saved, from `me`. A null row means they never saved one, and
+ * this browser may already be set up: its look goes up rather than being overwritten by defaults.
+ */
+export function adoptAppearance(saved: Appearance | null) {
+  kept = saved;
+  if (saved === null) {
+    push();
+    return;
+  }
+  look = saved;
+  writeLocal(KEY, JSON.stringify(look));
+  apply(look);
+  for (const tell of watching) tell();
+}
+
+/// Signing out leaves nowhere to write: the browser keeps its look, the next person's `me` decides.
+export function forgetAppearanceRow() {
+  clearTimeout(later);
+  kept = undefined;
+}
+
+/** The named fields back to how they shipped, or the whole look when none is named. */
+export const resetAppearance = (...keys: (keyof Appearance)[]) =>
+  setAppearance(
+    keys.length === 0
+      ? PLAIN_APPEARANCE
+      : Object.fromEntries(keys.map((key) => [key, PLAIN_APPEARANCE[key]])),
+  );
+
+export const isPlainAppearance = (...keys: (keyof Appearance)[]) =>
+  (keys.length === 0 ? FIELDS : keys).every((key) => look[key] === PLAIN_APPEARANCE[key]);
+
+/// Whether this console should hold still. `system` is the one value that asks the operating
+/// system; anything reading the OS directly would answer the other two wrongly.
+export const stillness = () =>
+  look.motion === 'system'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    : look.motion === 'none';
+
+export function useAppearance(): Appearance {
+  return useSyncExternalStore(
+    (tell) => {
+      watching.add(tell);
+      return () => watching.delete(tell);
+    },
+    () => look,
+  );
+}
+
+/// Light or dark as it is actually drawn, for the few places that must branch in JavaScript: the
+/// map's own styles, a canvas, an embedded frame.
+export function useThemeMode(): 'light' | 'dark' {
+  return resolved(useAppearance());
+}

@@ -1,0 +1,328 @@
+// Every threshold an owner might want moved — how long a pull may wait, what counts as
+// moving, how many rows a page holds — in one table, each with its own FS_ variable.
+
+import { env, num } from './env.js';
+import { notifyLimits } from './notifyLimits.js';
+import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
+
+/**
+ * What belongs here and what does not. A number is a limit when an install could reasonably want
+ * it different: a yard full of forklifts calls three km/h moving, a fleet of coaches does not. A
+ * number that is arithmetic (`DAY_MS`), a wire constant (the TOTP step, which RFC 6238 fixes at
+ * thirty seconds) or a stored-data parameter (the length of a scrypt key, which every existing
+ * password hash was written against) is none of this install's business and stays where it is used.
+ */
+export const limits = {
+  ...notifyLimits,
+  /// What the board calls a unit, and when it gives up on one.
+  units: {
+    offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
+    /// The floor the trip and stop calculators use too, so the list and the trips never disagree.
+    movingKmh: num('FS_MOVING_KMH', 3),
+    /// How long a unit may stand still and still be on its trip: a light, a gate, a drop-off. The
+    /// trip calculator closes the trip after it, and a unit's status turns from stopped to parked
+    /// with it, so the list and the trips never disagree about whether a journey has ended.
+    stillInTrip: num('FS_TRIP_STILL_SECONDS', 120) * 1000,
+    /// How long the ignition and the speed have to hold before a trip opens, how short a closed one
+    /// may be, and how little ground it may cover: a yard shunt is not a journey.
+    tripMinMoving: num('FS_TRIP_MIN_MOVING_SECONDS', 60) * 1000,
+    tripShortest: num('FS_TRIP_SHORTEST_SECONDS', 120) * 1000,
+    tripLeastKm: num('FS_TRIP_LEAST_KM', 0.3),
+    /// A silence between two fixes this long ends whatever was open before it. A shorter one is a
+    /// tunnel or a slow uplink, so the sweeper also waits this long behind the wall clock before it
+    /// closes a trip for want of messages.
+    silenceEnds: num('FS_SILENCE_ENDS_TRIP_MINUTES', 15) * MINUTE_MS,
+    /// A fix that implies this speed from the one before it is a bad fix, not a journey.
+    jumpKmh: num('FS_JUMP_KMH', 300),
+    /// A fix stamped further ahead of this server's clock is a receiver whose clock is wrong. It is
+    /// stored as a bad fix: taken as the unit's latest, it would make every true fix after it late.
+    fixAhead: num('FS_FIX_AHEAD_MINUTES', 5) * MINUTE_MS,
+    /// How far back a batch that arrives late may make the engine recompute a unit's intervals.
+    replayDays: num('FS_REPLAY_MOST_DAYS', 7),
+    /// How often the sweeper closes what went quiet and replays late batches. The Monitoring
+    /// screen reloads on about this order.
+    sweepEvery: num('FS_INTERVAL_SWEEP_MINUTES', 5) * MINUTE_MS,
+    /// The most rows one import of units may carry.
+    importRows: num('FS_UNIT_IMPORT_ROWS', 500),
+    /// How many days back a unit's SIM data is shown, one bar a day.
+    usageDays: num('FS_SIM_USAGE_DAYS', 30),
+  },
+
+  /// The most units one list read narrows to (`units=a,b`); the rest of a longer list is dropped.
+  scope: { units: num('FS_SCOPE_UNITS', 500) },
+
+  /// What the gateway may hand over in one batch. The whole body is held in memory before its
+  /// signature can be checked, so this is the only thing standing between an unauthenticated
+  /// caller and the heap of a single-process install.
+  ingest: {
+    mostBytes: num('FS_INGEST_MOST_MB', 8) * 1024 * 1024,
+    /// Rows one insert or update statement carries: a statement holds at most 65535 parameters, and
+    /// the widest row here binds about thirty. Held to 1..2000 so a mistyped value cannot reach it.
+    rowsPerInsert: Math.min(2000, Math.max(1, Math.trunc(num('FS_INGEST_ROWS_PER_INSERT', 1000)))),
+  },
+  /// The queue between a gateway's batch and the engine.
+  intake: {
+    /// A batch is applied as soon as it is queued; this tick only picks up what a restart or a
+    /// failed try left behind.
+    every: num('FS_INTAKE_EVERY_SECONDS', 10) * SECOND_MS,
+    /// A batch that fails this often is set aside. With the waits doubling up to `longestWait`,
+    /// twelve tries span about an hour: a database away that long is an outage, not a bad batch.
+    mostTries: num('FS_INTAKE_MOST_TRIES', 12),
+    longestWait: num('FS_INTAKE_LONGEST_WAIT_SECONDS', 600) * SECOND_MS,
+    /// Batches the job looks at past one held back, looking for one of another unit.
+    scan: num('FS_INTAKE_SCAN', 200),
+    /// How long a batch set aside is kept for somebody to look at.
+    failedDays: num('FS_INTAKE_FAILED_DAYS', 30),
+  },
+
+  /// A live recording: every camera of a unit filmed together until somebody stops it.
+  recording: {
+    /// The console stops one at this length, and one it lost track of is read as this long.
+    longest: num('FS_RECORDING_LONGEST_MINUTES', 30) * MINUTE_MS,
+  },
+
+  /// Pulling footage off a camera's card: how long one may take, and how hard we try.
+  footage: {
+    /// Played back at the speed it was filmed, so a long window holds the camera's link that long.
+    longestPull: num('FS_PULL_LONGEST_MINUTES', 5) * MINUTE_MS,
+    /// How much of the card a viewer's Watch from card plays before the camera hangs up by itself.
+    watchFromCard: num('FS_CARD_WATCH_MINUTES', 10) * MINUTE_MS,
+    /// A 'now' pull of a minute or two lands within a few minutes on a modem; a 'when_online' one
+    /// can wait for a parked night.
+    nowDeadline: num('FS_PULL_NOW_DEADLINE_MINUTES', 5) * MINUTE_MS,
+    linkDeadline: num('FS_PULL_LINK_DEADLINE_HOURS', 24) * HOUR_MS,
+    /// A camera that refuses this many times is not going to answer the next one.
+    refusals: num('FS_PULL_REFUSALS', 5),
+    /// One camera at a time is the point of the queue; this is how many it starts per sweep.
+    perRun: num('FS_PULL_PER_RUN', 8),
+    dispatchEvery: num('FS_PULL_DISPATCH_SECONDS', 10) * SECOND_MS,
+  },
+
+  /// Throwing away what is older than the install keeps.
+  retention: {
+    days: env.retentionDays,
+    mostDays: num('FS_RETENTION_MOST_DAYS', 3650),
+    sweepEvery: num('FS_RETENTION_SWEEP_MINUTES', 60) * MINUTE_MS,
+    /// Deleting in bites so a sweep never holds the one writable connection for long.
+    batch: num('FS_RETENTION_BATCH', 500),
+    /// A hold is a decision somebody has to live with, so it has an end even when it is far away.
+    holdMostDays: num('FS_HOLD_MOST_DAYS', 3650),
+    /// How long the audit log is kept. Longer than the clips it talks about: who looked at a clip
+    /// is asked about after the clip itself is gone.
+    auditDays: num('FS_AUDIT_DAYS', 730),
+    /// An idempotency receipt answers a caller that lost its reply, which happens within minutes.
+    /// Past this it is a row nobody will ever ask for again.
+    receiptHours: num('FS_RECEIPT_HOURS', 48),
+  },
+
+  audit: {
+    /// A player fetches a clip in ranges and a card loads every camera's file, so looking at one
+    /// thing is one row per person per this window, not one per request.
+    viewMinutes: num('FS_AUDIT_VIEW_MINUTES', 30) * MINUTE_MS,
+  },
+
+  /// Everything one incident is answered with, gathered as one file.
+  incident: {
+    /// The track either side of the event: enough to see what led to it and what followed.
+    trackMinutes: num('FS_PACKAGE_TRACK_MINUTES', 10),
+    /// Positions in one package. A stuck device must not turn a package into a database dump.
+    trackRows: num('FS_PACKAGE_TRACK_ROWS', 5000),
+    /// Hashing is read of the whole file; past this the package names the clip without its hash.
+    hashMostBytes: num('FS_PACKAGE_HASH_MB', 512) * 1024 * 1024,
+  },
+
+  /// Handing a clip to somebody outside.
+  shares: {
+    defaultDays: num('FS_SHARE_DEFAULT_DAYS', 7),
+    mostDays: num('FS_SHARE_MOST_DAYS', 30),
+    /// How long one correct password buys, whatever is left of the link's own life.
+    watchGrant: num('FS_SHARE_WATCH_HOURS', 6) * HOUR_MS,
+    /// The route and the charts beside a shared clip reach this far either side of its files.
+    context: num('FS_SHARE_CONTEXT_MINUTES', 1) * MINUTE_MS,
+    /// How far ahead of ours a caller's clock may sit when it names the moment a link ends.
+    clockSlack: num('FS_SHARE_CLOCK_SLACK_SECONDS', 60) * SECOND_MS,
+  },
+
+  /// How much of a list an answer carries. `most` is what a caller may ask for, not what it gets.
+  pages: {
+    events: { size: num('FS_PAGE_EVENTS', 50), most: num('FS_PAGE_EVENTS_MOST', 200) },
+    media: { size: num('FS_PAGE_MEDIA', 24), most: num('FS_PAGE_MEDIA_MOST', 100) },
+    /// The listings with no pager of their own: share links, SD requests.
+    listing: num('FS_PAGE_LISTING', 100),
+    audit: { size: num('FS_PAGE_AUDIT', 50), most: num('FS_PAGE_AUDIT_MOST', 200) },
+    /// A window a model can walk without being handed a fleet's worth of rows in one answer.
+    mcp: { size: num('FS_PAGE_MCP', 50), most: num('FS_PAGE_MCP_MOST', 500) },
+  },
+
+  /// How many days the day strip counts in one ask: a handful of indexed counts each.
+  days: { longest: (num('FS_DAY_STRIP_DAYS', 31) - 1) * DAY_MS },
+
+  /// The longest stretch one unit's trip list covers: each trip looks up two addresses.
+  trips: {
+    longestWindow: num('FS_TRIPS_WINDOW_DAYS', 31) * DAY_MS,
+    /// Positions one track answers with. The map draws a line, not a table, and a stuck device
+    /// writing ten a second would otherwise hand a year of itself to the browser in one read.
+    trackRows: num('FS_TRACK_ROWS', 20000),
+    /// A trip's CO2 is its distance at this rate: a diesel van's, until units carry their own.
+    co2GramsPerKm: num('FS_CO2_GRAMS_PER_KM', 180),
+    /// A card outside any trip lists the other cards of its unit this far either side of it.
+    relatedEitherSide: num('FS_RELATED_EVENTS_SECONDS', 60) * SECOND_MS,
+  },
+
+  /// Reading one unit's raw messages: how far back one ask reaches and how much it carries.
+  sensors: {
+    longestWindow: num('FS_SENSOR_WINDOW_DAYS', 31) * DAY_MS,
+    /// A day of one unit is a few thousand messages; this keeps a stuck device from sending a million.
+    messages: num('FS_SENSOR_MESSAGES', 5000),
+    /// Units one fleet-wide latest read answers: one query each, so this bounds the work.
+    units: num('FS_SENSOR_UNITS', 200),
+    /// Points one sensor's chart is thinned to: more than a chart is wide is ink nobody can read.
+    chartPoints: num('FS_SENSOR_CHART_POINTS', 1000),
+    /// Messages one unthinned series (a CSV export) answers: a month of a chatty device stays in memory.
+    exportPoints: num('FS_SENSOR_EXPORT_POINTS', 100_000),
+  },
+
+  /// Letting a person in.
+  access: {
+    invite: num('FS_INVITE_DAYS', 7) * DAY_MS,
+    /// A reset letter is read within the hour or asked for again; a link that lives longer is one
+    /// more thing a mailbox someone else reads later can be used for.
+    reset: num('FS_RESET_MINUTES', 60) * MINUTE_MS,
+    /// How long a minted key lives when the console asks for no term of its own, and the longest
+    /// term it may ask for. A key is a password an agent keeps in a config file; it should go stale.
+    keyLife: num('FS_KEY_DAYS', 90) * DAY_MS,
+    keyLifeMost: num('FS_KEY_DAYS_MOST', 365) * DAY_MS,
+    /// How long a fresh two-factor secret waits for its first code before it has to be made again.
+    twoFactorPending: num('FS_TWOFACTOR_PENDING_MINUTES', 10) * MINUTE_MS,
+    /// Wrong answers at the door before the next try has to wait, how long a run of them is
+    /// remembered, and the longest that wait grows to. A wait and not a lock: an account somebody
+    /// else can lock is an account its owner can be kept out of.
+    attempts: num('FS_SIGN_IN_ATTEMPTS', 5),
+    attemptWindow: num('FS_SIGN_IN_WINDOW_MINUTES', 15) * MINUTE_MS,
+    attemptWaitMost: num('FS_SIGN_IN_WAIT_SECONDS', 60) * SECOND_MS,
+    /// How long one sign-in may hold its account's turn: longer than a password check ever takes.
+    attemptHold: num('FS_SIGN_IN_HOLD_SECONDS', 10) * SECOND_MS,
+    /// A key's last-used time is stamped at most this often: a busy agent would otherwise turn every
+    /// call into a write to the same row.
+    keyTouch: num('FS_KEY_TOUCH_SECONDS', 60) * SECOND_MS,
+  },
+
+  /// The connection pool to Postgres. Every statement of a request waits for one, so a pool that is
+  /// too small queues requests and one that is too large exhausts the server's own connections.
+  database: {
+    poolMax: num('FS_DB_POOL_MAX', 10),
+    /// A connection nobody asked for in this long is closed, so a quiet install holds none.
+    poolIdle: num('FS_DB_POOL_IDLE_SECONDS', 30) * SECOND_MS,
+    /// How long a request waits for a free connection before it fails instead of hanging.
+    poolWait: num('FS_DB_POOL_WAIT_SECONDS', 5) * SECOND_MS,
+  },
+
+  /// Talking to the gateway about one camera.
+  gateway: {
+    /// A command the terminal takes answers in well under a second, and one it ignores comes back
+    /// as the gateway's own refusal after about four. Past this the gateway itself is the one not
+    /// answering, and a request nobody will ever reply to must not hold a route open.
+    deadline: num('FS_GATEWAY_DEADLINE_SECONDS', 10) * SECOND_MS,
+    /// How long `/health` waits for the gateway's own liveness answer. A probe runs every half
+    /// minute and has to finish well inside Docker's own timeout for it.
+    healthDeadline: num('FS_GATEWAY_HEALTH_SECONDS', 2) * SECOND_MS,
+    /// A still off the card: the camera dials the media server after the order, in about three
+    /// seconds and now and then in thirty, and the gateway itself gives up at 45.
+    frameDeadline: num('FS_GATEWAY_FRAME_SECONDS', 50) * SECOND_MS,
+  },
+
+  /// Stopping the process. Docker sends SIGKILL ten seconds after SIGTERM, so requests in flight
+  /// get this long and an open event stream is cut after it.
+  shutdown: { grace: num('FS_SHUTDOWN_GRACE_SECONDS', 8) * SECOND_MS },
+
+  /// The public services a unit's page reads from: the VIN decoder and the reverse geocoder.
+  lookups: {
+    vinDeadline: num('FS_VIN_DEADLINE_SECONDS', 8) * SECOND_MS,
+    /// A burst (a whole day of trips) beyond this is dropped; those spots are asked again next read.
+    geocodeQueue: num('FS_GEOCODE_QUEUE', 200),
+    /// The public OpenStreetMap service allows one request a second; a geocoder of the install's
+    /// own (FS_GEOCODER_URL) may take them as fast as it answers.
+    geocodeGap: num('FS_GEOCODE_GAP_MS', 1100),
+  },
+
+  /// Calls one caller may make, counted in the process rather than at the proxy: stock Caddy has
+  /// no rate limiter, and the gateway reaches the server without passing through one at all.
+  edge: {
+    /// A console screen opens a dozen calls and a person moves around; this is a ceiling on a
+    /// script, not on a user.
+    calls: num('FS_EDGE_CALLS', 1200),
+    /// The gateway is one caller for a whole fleet, and a fleet reports constantly.
+    ingestCalls: num('FS_EDGE_INGEST_CALLS', 6000),
+    /// A video wall asks for a playlist and a segment about every second per tile: sixteen tiles
+    /// are near two thousand calls a minute from one person.
+    liveCalls: num('FS_EDGE_LIVE_CALLS', 12000),
+    window: num('FS_EDGE_WINDOW_SECONDS', 60) * SECOND_MS,
+    /// Proxies in front of the server that append to X-Forwarded-For. At 0 the socket's peer is the
+    /// caller and forwarded headers are ignored; at N the N-th entry from the right is.
+    trustedProxies: num('FS_TRUSTED_PROXIES', 0),
+  },
+
+  /// The stream the console listens on, and what it is allowed to say over it.
+  stream: {
+    /// A comment down the wire this often. A proxy with an idle timeout closes a stream that says
+    /// nothing, and the console cannot tell that from a server that went away.
+    heartbeat: num('FS_STREAM_HEARTBEAT_SECONDS', 25) * SECOND_MS,
+    /// Positions arrive by the batch and several batches a second; a screen redrawn that often is
+    /// the jitter this stream exists to remove. Every signal but an alarm waits out this window and
+    /// goes once.
+    coalesce: num('FS_STREAM_COALESCE_SECONDS', 2) * SECOND_MS,
+    /// Alarms go one by one, because each is its own notification — until this many in one window.
+    /// Past that a camera is uploading its card, and that is one thing to look at, not thirty.
+    mostAlarms: num('FS_STREAM_MOST_ALARMS', 5),
+    /// Open streams at once. One console tab holds one, so this is a ceiling on tabs, not on
+    /// people, and it is here so a client reconnecting in a loop cannot take the process down.
+    mostListeners: num('FS_STREAM_MOST_LISTENERS', 200),
+    /// And how many of those one person may hold, so that one signed-in account cannot spend the
+    /// whole ceiling and leave the rest of the install without a stream.
+    mostPerPerson: num('FS_STREAM_MOST_PER_PERSON', 8),
+  },
+
+  /// The console's own shapes.
+  console: {
+    /// A live wall is what one screen can decode; past this the browser, not the server, gives.
+    mostTiles: num('FS_MOST_TILES', 16),
+    /// The window a screen opens on when the URL names none.
+    defaultWindow: num('FS_DEFAULT_WINDOW_DAYS', 7) * DAY_MS,
+  },
+
+  /// What one report may be asked to count. The window is open on purpose (All time is a question
+  /// people ask), so the bound is on the buckets a grain cuts it into: what the engine holds.
+  reports: { mostBuckets: num('FS_REPORT_MOST_BUCKETS', 20000) },
+
+  /// A saved dashboard: how much of one an install allows.
+  dashboards: {
+    /// A third level of grouping is a report of its own.
+    groupLevels: num('FS_GROUP_LEVELS', 2),
+    /// One screen's worth of widgets. Past this a dashboard is two dashboards.
+    widgets: num('FS_DASHBOARD_WIDGETS', 24),
+    /// What a widget's own query may carry back before it is a download and not a screen.
+    widgetRows: num('FS_WIDGET_ROWS', 500),
+    /// A unit's General tabs: past this they no longer fit one row of tabs.
+    unitViews: num('FS_UNIT_VIEWS', 8),
+  },
+
+  /// What is kept of text that came from outside.
+  text: {
+    /// A name is a label, not a document.
+    longestName: num('FS_LONGEST_NAME', 80),
+    /// How much of a camera's complaint is quoted back into a row an operator will read.
+    errorExcerpt: num('FS_ERROR_EXCERPT', 200),
+    /// Why a clip is held: a sentence or two, enough to recognise the case a year later.
+    reason: num('FS_LONGEST_REASON', 400),
+    /// What an operator writes on a moment of footage.
+    note: num('FS_LONGEST_NOTE', 2000),
+  },
+
+  /// What an organisation may put in its brand.
+  brand: {
+    // note: one logo as uploaded rides on every settings read as a data URL; a CDN file is the upgrade path.
+    imageBytes: num('FS_BRAND_IMAGE_BYTES', 200_000),
+    /// A sign-in heading or welcome line, a sentence.
+    longestLine: num('FS_BRAND_LONGEST_LINE', 160),
+  },
+} as const;

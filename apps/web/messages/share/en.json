@@ -1,0 +1,15 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "share_button_read": "Open it",
+  "share_button_watch": "Watch it",
+  "share_error_clip_gone": "The clip behind this link is gone.",
+  "share_error_failed": "Couldn't open this link. Try again.",
+  "share_error_not_found": "This link doesn't exist or has expired.",
+  "share_error_screen_gone": "The screen behind this link is gone.",
+  "share_error_wrong_password": "Wrong password.",
+  "share_text_clip_hint": "Channel {channel} · {duration} · {size}",
+  "share_text_expires": "Expires {date}",
+  "share_text_snapshot": "Snapshot · {time}",
+  "share_title_clip": "Somebody shared a clip with you",
+  "share_title_screen": "Somebody shared a screen with you"
+}

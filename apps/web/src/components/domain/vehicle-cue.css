@@ -1,0 +1,205 @@
+/* A cue's box is the vehicle's ground point; what it draws is laid out around it in px at the
+   vehicle's scale 1, and vehicle-cue.ts scales the box with the vehicle. */
+.cue {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+/* A sign on a post at the vehicle's upper right, clear of the name tag under it. */
+.cue-stop::before,
+.cue-park::before {
+  content: '';
+  position: absolute;
+  left: 10px;
+  top: -36px;
+  width: 16px;
+  height: 24px;
+  background: center / contain no-repeat;
+  transform-origin: 50% 100%;
+}
+.cue-stop::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 24'%3E%3Crect x='6.9' y='12' width='2.2' height='11.4' rx='1.1' fill='%2399a1ad' stroke='%23000' stroke-opacity='.25' stroke-width='.6'/%3E%3Cpath d='M4.9.6h6.2l4.3 4.3v6.2l-4.3 4.3H4.9L.6 11.1V4.9z' fill='%23fff' stroke='%23000' stroke-opacity='.3' stroke-width='.8'/%3E%3Cpath d='M5.5 2h5L14 5.5v5L10.5 14h-5L2 10.5v-5z' fill='%23e5483d'/%3E%3Cpath d='M4.8 6.7H2.9V8h1.9v1.3H2.7M5.6 6.7h2.1M6.65 6.7v2.6M8.6 6.7h1.9v2.6H8.6zM11.5 9.3V6.7H13V8h-1.5' fill='none' stroke='%23fff' stroke-width='.75'/%3E%3C/svg%3E");
+}
+.cue-park::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 24'%3E%3Crect x='6.9' y='12' width='2.2' height='11.4' rx='1.1' fill='%2399a1ad' stroke='%23000' stroke-opacity='.25' stroke-width='.6'/%3E%3Crect x='.6' y='.6' width='14.8' height='14.8' rx='3' fill='%23fff' stroke='%23000' stroke-opacity='.3' stroke-width='.8'/%3E%3Crect x='2' y='2' width='12' height='12' rx='2' fill='%232f6fd6'/%3E%3Cpath d='M6.3 11.4V4.6h2.4a2 2 0 0 1 0 4H6.3' fill='none' stroke='%23fff' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+/* A short road on the ground under the vehicle's picture, which the marker's own stacking context
+   makes possible, its ends fading into the map. Its centre dashes are one strip that slides back
+   one period per loop: a transform, so the compositor runs it. */
+.cue-road {
+  z-index: -2;
+}
+.cue-road > i {
+  position: absolute;
+  left: -10px;
+  top: -34px;
+  width: 20px;
+  height: 68px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--road);
+  box-shadow:
+    inset 2px 0 var(--road-edge),
+    inset -2px 0 var(--road-edge);
+  opacity: 0.85;
+  mask-image: linear-gradient(transparent, #000 22%, #000 78%, transparent);
+}
+/* Under a vehicle in a list the road is a short stretch, just long enough to show past its ends. */
+.cue-road.cue-short > i {
+  top: -24px;
+  height: 48px;
+}
+.cue-road > i > i {
+  position: absolute;
+  left: 9px;
+  top: -36px;
+  width: 2px;
+  height: 128px;
+  background: repeating-linear-gradient(var(--knob) 0 6px, transparent 6px 12px);
+}
+.cue-run > i > i {
+  animation: cue-dash 0.4s linear infinite;
+}
+/* Pulling off from a stop: the dashes gather speed over two periods, then run. */
+.cue-run.cue-start > i > i {
+  animation:
+    cue-dash-start 0.5s ease-in,
+    cue-dash 0.4s linear 0.5s infinite;
+}
+.cue-halt > i > i {
+  animation: cue-dash-halt 0.55s ease-out both;
+}
+
+/* Puffs on the ground under the vehicle's picture and over its road; vehicle-cue.ts places each
+   one and takes the burst off when its life ends. */
+.cue-puff {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: -1;
+  animation: cue-life 700ms both;
+}
+.cue-puff > i {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: 0 0 0 1.25px color-mix(in oklab, var(--muted-foreground) 75%, transparent);
+  animation: cue-puff 520ms ease-out both;
+}
+
+/* A state arriving, after the --cue-delay the change before it takes: a sign pops or flips in,
+   the road fades in. */
+.cue-in.cue-stop::before,
+.cue-in.cue-park::before {
+  animation: cue-pop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--cue-delay) both;
+}
+.cue-flip::before {
+  animation: cue-flip 220ms cubic-bezier(0.34, 1.56, 0.64, 1) var(--cue-delay) both;
+}
+.cue-in.cue-road {
+  animation: cue-fade 400ms ease-out var(--cue-delay) both;
+}
+
+/* A state leaving; these come after the arrivals so they win on a cue that is still arriving. */
+.cue-gone.cue-out-fade {
+  animation: cue-fade 400ms ease reverse both;
+}
+.cue-gone.cue-out-flip::before {
+  animation: cue-flip 150ms ease-in reverse both;
+}
+.cue-gone.cue-out-shrink::before {
+  animation: cue-pop 220ms ease-in reverse both;
+}
+
+@keyframes cue-pop {
+  from {
+    scale: 0;
+  }
+  60% {
+    scale: 1.15;
+  }
+}
+@keyframes cue-flip {
+  from {
+    scale: 0 1;
+  }
+  70% {
+    scale: 1.1 1;
+  }
+}
+@keyframes cue-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cue-puff {
+  from {
+    scale: 0.3;
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  to {
+    translate: var(--dx) var(--dy);
+    scale: 1.25;
+    opacity: 0;
+  }
+}
+@keyframes cue-life {
+  to {
+    opacity: 1;
+  }
+}
+/* The strip repeats every 12px, so 12 and 24 look the same as 0: each run picks up from there. */
+@keyframes cue-dash {
+  to {
+    translate: 0 12px;
+  }
+}
+@keyframes cue-dash-start {
+  to {
+    translate: 0 24px;
+  }
+}
+@keyframes cue-dash-halt {
+  from {
+    translate: 0 var(--from);
+  }
+  to {
+    translate: 0 24px;
+  }
+}
+
+/* Still motion shows where a change ends: no puffs, no waiting, and the dashes held where they
+   are rather than looped, since the console's own setting shortens every animation and a loop that
+   short would flicker. */
+@media (prefers-reduced-motion: reduce) {
+  [data-motion='system'] .cue-road > i > i {
+    animation: none;
+  }
+  [data-motion='system'] .cue-puff > i {
+    display: none;
+  }
+  [data-motion='system'] .cue,
+  [data-motion='system'] .cue::before {
+    animation-delay: 0s !important;
+  }
+}
+[data-motion='none'] .cue-road > i > i {
+  animation: none;
+}
+[data-motion='none'] .cue-puff > i {
+  display: none;
+}
+[data-motion='none'] .cue,
+[data-motion='none'] .cue::before {
+  animation-delay: 0s !important;
+}

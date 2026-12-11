@@ -1,0 +1,217 @@
+// The database: Postgres at a URL, or PGlite in the process when there is none, and the `db` every
+// query goes through, which resolves to whichever one is installed.
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import {
+  type ExtractTablesWithRelations,
+  getTableColumns,
+  type SQL,
+  type Table,
+} from 'drizzle-orm';
+import { drizzle as overPg } from 'drizzle-orm/node-postgres';
+import { migrate as migratePg } from 'drizzle-orm/node-postgres/migrator';
+import type { PgDatabase, PgQueryResultHKT, PgTransaction } from 'drizzle-orm/pg-core';
+import { drizzle as overPglite } from 'drizzle-orm/pglite';
+import { migrate as migratePglite } from 'drizzle-orm/pglite/migrator';
+import pg from 'pg';
+import { deps } from '../ports/index.js';
+import { asOwner, scopeOf, transactionOf } from './org.js';
+import * as schema from './schema.js';
+
+type Schema = typeof schema;
+export type Db = PgDatabase<PgQueryResultHKT, Schema>;
+export type Tx = PgTransaction<PgQueryResultHKT, Schema, ExtractTablesWithRelations<Schema>>;
+
+const migrationsFolder = join(fileURLToPath(new URL('../../', import.meta.url)), 'drizzle');
+
+/// What the raw reads (the reports engine, the health probe) go through: text with $1 markers.
+type Raw = (text: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }>;
+
+export interface Database {
+  db: Db;
+  raw: Raw;
+  close: () => Promise<void>;
+  /// Every migration not yet applied; opening runs it before anything else.
+  migrate: () => Promise<void>;
+  /// Where the data is, as an operator would name it: the host and database, never the password.
+  where: string;
+  /// A copy of the data folder; only PGlite has one, a server is copied with pg_dump.
+  dump?: () => Promise<Blob>;
+}
+
+export interface Where {
+  /// A Postgres connection string; empty runs PGlite in this process on `dir`.
+  url: string;
+  /// PGlite's folder, or `memory://`.
+  dir: string;
+  /// A PGlite dump to start from instead of an empty folder; the test suite migrates one database
+  /// and opens each file's from it, which is several times cheaper than migrating each.
+  from?: Blob;
+  /// Told when the pool loses an idle connection, which would otherwise end the process.
+  onError: (err: unknown) => void;
+  /// The Postgres pool's size and patience; PGlite has no pool, and left out the pool keeps pg's own.
+  pool?: { max: number; idleMs: number; waitMs: number };
+}
+
+/** Opens and migrates. Nothing opens a database on import: the caller installs what this returns. */
+export async function openDatabase({
+  url,
+  dir,
+  from,
+  onError,
+  pool: size,
+}: Where): Promise<Database> {
+  if (url) {
+    const pool = scopedPool(
+      new pg.Pool({
+        connectionString: url,
+        max: size?.max,
+        idleTimeoutMillis: size?.idleMs,
+        connectionTimeoutMillis: size?.waitMs,
+      }),
+    );
+    pool.on('error', onError);
+    const db = overPg(pool, { schema }) as unknown as Db;
+    const migrate = () => asOwner(() => migratePg(db as never, { migrationsFolder }));
+    await migrate();
+    const parsed = new URL(url);
+    return {
+      db,
+      raw: (text, params) => pool.query(text, params),
+      close: () => pool.end(),
+      migrate,
+      where: `postgres://${parsed.host}${parsed.pathname}`,
+    };
+  }
+  if (!dir.includes('://')) mkdirSync(dir, { recursive: true });
+  const client = new PGlite(dir, { loadDataDir: from });
+  const scoped = scopedPglite(client);
+  const db = overPglite(scoped, { schema }) as unknown as Db;
+  const migrate = () => asOwner(() => migratePglite(db as never, { migrationsFolder }));
+  await migrate();
+  return {
+    db,
+    raw: (text, params) =>
+      scoped.query<Record<string, unknown>>(text, params) as Promise<{
+        rows: Record<string, unknown>[];
+      }>,
+    close: () => client.close(),
+    migrate,
+    where: dir,
+    dump: () => client.dumpDataDir('gzip') as Promise<Blob>,
+  };
+}
+
+const SCOPE = `select set_config('role', $1, false), set_config('app.org', $2, false)`;
+const keyOf = ({ role, org }: { role: string; org: string }) => `${role} ${org}`;
+
+/// Every connection the pool hands out, to a query or to a transaction, is set to the caller's scope
+/// first. Set before BEGIN, so a rollback cannot undo it, and remembered per connection, so a
+/// connection that already serves this organisation costs no extra round trip.
+function scopedPool(pool: pg.Pool): pg.Pool {
+  const set = new WeakMap<pg.PoolClient, string>();
+  const acquire = pool.connect.bind(pool);
+  const scoped = async () => {
+    const scope = scopeOf();
+    const client = await acquire();
+    try {
+      if (set.get(client) !== keyOf(scope)) {
+        await client.query(SCOPE, [scope.role, scope.org]);
+        set.set(client, keyOf(scope));
+      }
+      return client;
+    } catch (error) {
+      client.release(error as Error);
+      throw error;
+    }
+  };
+  // pool.query calls connect with a callback; drizzle's transactions call it without one.
+  pool.connect = ((done?: (err?: Error, client?: pg.PoolClient, release?: () => void) => void) => {
+    if (!done) return scoped();
+    scoped().then(
+      (client) => done(undefined, client, () => client.release()),
+      (error: Error) => done(error),
+    );
+  }) as typeof pool.connect;
+  return pool;
+}
+
+/// PGlite is one connection, so setting it and running on it are one step under a lock of this
+/// module's own: another call chain must not set it to a different scope in between. A transaction
+/// holds the lock to the end, as PGlite would; its own queries go through the handle it is given.
+function scopedPglite(client: PGlite): PGlite {
+  let set = '';
+  let tail: Promise<unknown> = Promise.resolve();
+  const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
+    const scope = scopeOf();
+    const run = tail.then(async () => {
+      if (set !== keyOf(scope)) {
+        await client.query(SCOPE, [scope.role, scope.org]);
+        set = keyOf(scope);
+      }
+      return work();
+    });
+    tail = run.catch(() => undefined);
+    return run;
+  };
+  return Object.create(client, {
+    query: {
+      value: (...args: Parameters<PGlite['query']>) => exclusive(() => client.query(...args)),
+    },
+    exec: { value: (...args: Parameters<PGlite['exec']>) => exclusive(() => client.exec(...args)) },
+    transaction: {
+      value: (...args: Parameters<PGlite['transaction']>) =>
+        exclusive(() => client.transaction(...args)),
+    },
+  }) as PGlite;
+}
+
+function run<T>(tx: Tx, work: (tx: Tx) => Promise<T>): Promise<T> {
+  return transactionOf.run(tx, () => work(tx));
+}
+
+/// The installed database, or the transaction the caller is in. Resolved on every access, so the
+/// modules that import `db` never hold a connection of their own.
+export const db: Db = new Proxy({} as Db, {
+  get(_, name, receiver) {
+    const base = deps().database.db;
+    const target = transactionOf.getStore() ?? base;
+    if (name === 'transaction') {
+      return <T>(work: (tx: Tx) => Promise<T>, config?: Parameters<Db['transaction']>[1]) =>
+        target.transaction((tx) => run(tx as Tx, work), config);
+    }
+    const value = Reflect.get(target, name, target === base ? receiver : target);
+    return typeof value === 'function' ? value.bind(target) : value;
+  },
+});
+
+/// Starts work that must not run in the caller's transaction: anything that outlives the request,
+/// which would otherwise write through a transaction that has already committed.
+export function detached<T>(work: () => Promise<T>): Promise<T> {
+  return transactionOf.exit(work);
+}
+
+export const rawQuery: Raw = (text, params) => deps().database.raw(text, params);
+
+/// The rows of a query written in SQL: both drivers answer `execute` with `{ rows }`.
+export async function rowsOf<T>(query: SQL): Promise<T[]> {
+  return ((await db.execute(query)) as unknown as { rows: T[] }).rows;
+}
+
+/// How many rows an insert, update or delete touched: node-postgres says `rowCount`, PGlite
+/// `affectedRows`.
+export function changed(result: unknown): number {
+  const r = result as { rowCount?: number | null; affectedRows?: number };
+  return r.rowCount ?? r.affectedRows ?? 0;
+}
+
+export { schema };
+
+/// A table's columns without its org_id, for every select and returning whose rows leave the
+/// domain: which organisation a row belongs to is the database's business, never an answer's.
+export function columns<T extends Table>(table: T): Omit<T['_']['columns'], 'orgId'> {
+  const { orgId: _, ...rest } = getTableColumns(table) as T['_']['columns'] & { orgId?: unknown };
+  return rest;
+}

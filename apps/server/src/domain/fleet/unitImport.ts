@@ -1,0 +1,159 @@
+// Units from a list, matched by ident. A dry run and the write go through the same plan, so what
+// the preview promised is what the write does.
+import type { UnitImported, UnitImportLine, UnitImportRow } from '@fleetsight-core/contract';
+import { eq } from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { columns, db } from '../../db/client.js';
+import { unitGroup, unitGroupMember, type Vehicle, vehicle } from '../../db/schema.js';
+import { newId } from '../../infra/id.js';
+import { CHANNELS_MAX } from './channels.js';
+import { claimIdent, knockingIdents, type NewUnit } from './vehicles.js';
+
+type Fields = Pick<Vehicle, 'name' | 'plate' | 'model' | 'cameraChannels'>;
+
+type Plan = {
+  line: UnitImportLine;
+  /// The new unit's fields for an add, the changed ones for an update.
+  fields: Partial<Fields>;
+  /// The group by name as the list wrote it, when the unit is not in it yet.
+  group: string | null;
+};
+
+/// What the route audits: one entry per unit the import added or changed.
+export type ImportWrite = { unitId: string; detail: Record<string, unknown> };
+
+const cell = (raw: unknown, most = limits.text.longestName) =>
+  typeof raw === 'string' ? raw.trim().slice(0, most) : '';
+
+/// Why a list is refused whole before any row is read, or null when its length is fine.
+export const importRefusal = (count: number): string | null =>
+  count >= 1 && count <= limits.units.importRows
+    ? null
+    : `send 1 to ${limits.units.importRows} rows, one per camera`;
+
+export async function importUnits(
+  rows: UnitImportRow[],
+  dryRun: boolean,
+): Promise<{ answer: UnitImported; writes: ImportWrite[] }> {
+  const units = new Map((await db.select(columns(vehicle)).from(vehicle)).map((v) => [v.ident, v]));
+  const knocking = new Set((await knockingIdents()).map((k) => k.ident));
+  const groups = new Map(
+    (await db.select(columns(unitGroup)).from(unitGroup)).map((g) => [g.name.toLowerCase(), g]),
+  );
+  const members = new Set(
+    (await db.select(columns(unitGroupMember)).from(unitGroupMember)).map(
+      (m) => `${m.groupId} ${m.unitId}`,
+    ),
+  );
+  const newGroups = new Map<string, string>();
+  const seen = new Map<string, number>();
+
+  const plans = rows.map((row, i): Plan => {
+    const ident = cell(row.ident);
+    const unit = units.get(ident);
+    const line: UnitImportLine = {
+      ident,
+      outcome: 'error',
+      error: null,
+      changes: [],
+      unitId: unit?.id ?? null,
+      knocking: knocking.has(ident) || Boolean(unit?.lastSeenAt),
+    };
+    const refuse = (error: string): Plan => ({
+      line: { ...line, error, unitId: null },
+      fields: {},
+      group: null,
+    });
+    if (!ident) return refuse('no ident');
+    const first = seen.get(ident);
+    if (first !== undefined) return refuse(`the same ident as row ${first}`);
+    seen.set(ident, i + 1);
+    const channels = row.cameraChannels;
+    if (
+      channels !== undefined &&
+      (!Number.isInteger(channels) || channels < 1 || channels > CHANNELS_MAX)
+    )
+      return refuse(`channels must be a whole number from 1 to ${CHANNELS_MAX}`);
+
+    const given: Partial<Fields> = {};
+    if (cell(row.name)) given.name = cell(row.name);
+    if (cell(row.plate)) given.plate = cell(row.plate);
+    if (cell(row.model)) given.model = cell(row.model);
+    if (channels !== undefined) given.cameraChannels = channels;
+
+    const groupName = cell(row.group);
+    const known = groups.get(groupName.toLowerCase());
+    const group =
+      groupName && !(known && unit && members.has(`${known.id} ${unit.id}`)) ? groupName : null;
+    if (group && !known && !newGroups.has(group.toLowerCase()))
+      newGroups.set(group.toLowerCase(), group);
+
+    if (!unit) {
+      const fields: Fields = {
+        name: given.name ?? given.plate ?? ident,
+        plate: given.plate ?? '',
+        model: given.model ?? '',
+        cameraChannels: given.cameraChannels ?? 2,
+      };
+      return { line: { ...line, outcome: 'add' }, fields, group };
+    }
+    const fields = Object.fromEntries(
+      Object.entries(given).filter(([key, value]) => unit[key as keyof Fields] !== value),
+    ) as Partial<Fields>;
+    const changes = [...Object.keys(fields), ...(group ? ['group'] : [])];
+    return {
+      line: { ...line, outcome: changes.length ? 'update' : 'same', changes },
+      fields,
+      group,
+    };
+  });
+
+  const writes: ImportWrite[] = [];
+  if (!dryRun) {
+    await db.transaction(async (tx) => {
+      const groupIds = new Map([...groups].map(([key, g]) => [key, g.id]));
+      for (const [key, name] of newGroups) {
+        const id = newId();
+        await tx.insert(unitGroup).values({ id, name });
+        groupIds.set(key, id);
+      }
+      for (const plan of plans) {
+        const { line } = plan;
+        if (line.outcome === 'error' || line.outcome === 'same') continue;
+        if (line.outcome === 'add') {
+          line.unitId = (
+            await claimIdent(tx, {
+              ...(plan.fields as Fields),
+              ident: line.ident,
+            } as NewUnit)
+          ).id;
+        } else if (Object.keys(plan.fields).length) {
+          await tx
+            .update(vehicle)
+            .set(plan.fields)
+            .where(eq(vehicle.id, line.unitId as string));
+        }
+        const unitId = line.unitId as string;
+        const groupId = plan.group ? groupIds.get(plan.group.toLowerCase()) : undefined;
+        if (groupId)
+          await tx.insert(unitGroupMember).values({ groupId, unitId }).onConflictDoNothing();
+        writes.push({
+          unitId,
+          detail:
+            line.outcome === 'add'
+              ? { unit: 'added', name: plan.fields.name, ident: line.ident, via: 'import' }
+              : { unit: 'changed', ident: line.ident, changes: line.changes, via: 'import' },
+        });
+      }
+    });
+  }
+
+  return {
+    answer: {
+      lines: plans.map((p) => p.line),
+      newGroups: [...newGroups.values()],
+      applied: !dryRun,
+    },
+    writes,
+  };
+}

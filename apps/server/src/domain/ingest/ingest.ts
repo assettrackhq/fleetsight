@@ -1,0 +1,223 @@
+// One gateway batch applied to the database, then handed to the interval engine. Idempotent by
+// key, so a redelivered batch after a restart changes nothing.
+
+import type { IngestBatch, Shout } from '@fleetsight-core/contract';
+import { eq, inArray } from 'drizzle-orm';
+import {
+  feed,
+  requestReplay,
+  serially,
+  TENANT,
+  toVehicleMessages,
+} from '../../adapters/engine/index.js';
+import { db } from '../../db/client.js';
+import { batchQueue, media, vehicle } from '../../db/schema.js';
+import { failed } from '../../infra/log.js';
+import { publish } from '../../infra/stream.js';
+import { media as storage } from '../../ports/index.js';
+import { toUtc } from '../core/index.js';
+import { groupsOf } from '../fleet/index.js';
+import { failedOnCamera, finishPull } from '../media/index.js';
+import { readSettings } from '../settings/index.js';
+import { writeEvents, writeHealth, writeMedia, writeUsage } from './ingestRows.js';
+import { type Written, writePositions } from './positions.js';
+
+export interface Applied {
+  positions: number;
+  events: number;
+  media: number;
+  unknownIdents: string[];
+}
+
+/**
+ * What a batch still owes once its rows are committed. Written onto its queue row in that same
+ * transaction, so a process that stops before paying it pays it on the next try instead of losing
+ * it: that try finds every row already there and could not tell what was new.
+ */
+export interface Owed {
+  shouts: Shout[];
+  refresh: ('units' | 'events')[];
+  pulls: { requestId: string; mediaIds: string[]; sizeBytes: number }[];
+  /// The camera's verdicts on card pulls (0x1206): 0 done, 1 failed, 2 cancelled.
+  verdicts: { requestId: string; result: number }[];
+  /// Each unit's earliest new fix: where a recompute starts when the feed itself was lost.
+  replays: { vehicleId: string; from: string }[];
+}
+
+/**
+ * What the gateway is told, plus what the engine needs and the gateway has no use for: the
+ * ident-to-vehicle map, which resolving twice would be a second query, and the fixes this call
+ * stored with each unit's last fix before them.
+ */
+export type Ingested = Applied & {
+  vehicleIdByIdent: Map<string, string>;
+  written: Pick<Written, 'fresh' | 'prior'>;
+  owed: Owed;
+};
+
+function verdictsOf(batch: IngestBatch): Owed['verdicts'] {
+  const verdicts: Owed['verdicts'] = [];
+  for (const u of batch.uploads ?? []) {
+    const verdict = u as { requestId?: unknown; result?: unknown };
+    if (typeof verdict.requestId === 'string' && typeof verdict.result === 'number')
+      verdicts.push({ requestId: verdict.requestId, result: verdict.result });
+  }
+  return verdicts;
+}
+
+/** Stores the batch's rows, and with them, when `seq` names its queue row, what it owes. */
+export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested> {
+  const idents = new Set<string>();
+  for (const part of [batch.positions, batch.events, batch.media, batch.health, batch.usage]) {
+    for (const one of part ?? []) idents.add(one.ident);
+  }
+  const none: Owed = {
+    shouts: [],
+    refresh: [],
+    pulls: [],
+    verdicts: verdictsOf(batch),
+    replays: [],
+  };
+  if (idents.size === 0)
+    return {
+      positions: 0,
+      events: 0,
+      media: 0,
+      unknownIdents: [],
+      vehicleIdByIdent: new Map(),
+      written: { fresh: [], prior: new Map() },
+      owed: none,
+    };
+
+  const known = new Map<string, string>();
+  /// What a notification calls the unit. A camera reports before anybody fits it to a vehicle, so a
+  /// unit with no row of its own is its ident, which is what the console shows too.
+  const names = new Map<string, string>();
+  for (const row of await db
+    .select({ id: vehicle.id, ident: vehicle.ident, name: vehicle.name })
+    .from(vehicle)
+    .where(inArray(vehicle.ident, [...idents]))) {
+    known.set(row.ident, row.id);
+    names.set(row.ident, row.name || row.ident);
+  }
+
+  /// Read once for the batch: it is a single row, and a gate that changed halfway through would
+  /// card two identical alarms differently.
+  const { intake, retentionDays } = await readSettings();
+
+  const { written, alarms, clips, owed } = await db.transaction(async (tx) => {
+    const written = await writePositions(tx, batch.positions ?? []);
+    const units = { known, names, groups: await groupsOf([...known.values()]) };
+    const alarms = await writeEvents(tx, batch.events ?? [], units, intake);
+    const clips = await writeMedia(tx, batch.media ?? [], known, retentionDays);
+    await writeHealth(tx, batch.health ?? []);
+    await writeUsage(tx, batch.usage ?? []);
+    const owed: Owed = {
+      ...none,
+      shouts: alarms.shouts,
+      /// Health is the camera's own state, which the unit list draws beside the position.
+      refresh: [
+        ...(written.count > 0 || (batch.health?.length ?? 0) > 0 ? (['units'] as const) : []),
+        ...(alarms.count > 0 || clips.count > 0 ? (['events'] as const) : []),
+      ],
+      pulls: [...clips.pulled].map(([requestId, got]) => ({ requestId, ...got })),
+      replays: toVehicleMessages(written.fresh, known, TENANT).flatMap((entry) => {
+        const first = entry.messages[0];
+        return first ? [{ vehicleId: entry.vehicleId, from: first.timestamp.toISOString() }] : [];
+      }),
+    };
+    if (seq !== undefined) await tx.update(batchQueue).set({ owed }).where(eq(batchQueue.seq, seq));
+    return { written, alarms, clips, owed };
+  });
+  // The key is the gateway's word for which file to delete, and a batch that named a clip someone
+  // keeps would otherwise take that clip's file with it: a key any row still points at stays.
+  const kept = clips.thrownAway.length
+    ? new Set(
+        (
+          await db
+            .select({ key: media.storageKey })
+            .from(media)
+            .where(inArray(media.storageKey, clips.thrownAway))
+        ).map((row) => row.key),
+      )
+    : new Set<string>();
+  for (const key of clips.thrownAway) {
+    if (kept.has(key)) continue;
+    void storage()
+      .remove(key)
+      .catch((err: unknown) => failed('dropping a thrown-away file', err, { key }));
+  }
+
+  return {
+    positions: written.count,
+    events: alarms.count,
+    media: clips.count,
+    unknownIdents: [...idents].filter((i) => !known.has(i)),
+    vehicleIdByIdent: known,
+    written,
+    owed,
+  };
+}
+
+/**
+ * Pays what a committed batch owes, short of the engine. After the commit, like the engine and for
+ * the same reason: a screen told to look again before the rows are readable would read the batch
+ * before this one. A process that stops between this and the queue row's delete pays it again, so
+ * a notification may go out twice, which beats one never going out.
+ */
+async function settle(owed: Owed): Promise<void> {
+  for (const pull of owed.pulls) await finishPull(pull.requestId, pull.mediaIds, pull.sizeBytes);
+  for (const shout of owed.shouts) publish(shout);
+  for (const kind of owed.refresh) publish({ kind });
+  for (const verdict of owed.verdicts) await failedOnCamera(verdict.requestId, verdict.result);
+}
+
+async function replay(owed: Owed): Promise<void> {
+  for (const unit of owed.replays) await requestReplay(unit.vehicleId, new Date(unit.from));
+}
+
+/**
+ * Hands the fixes the batch added to the interval engine, which reads the rows `apply` has already
+ * committed. It runs after that transaction, so an engine that fails leaves the stored fixes in place.
+ * A redelivered fix is not among them, so the engine never counts the same road twice.
+ */
+async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promise<void> {
+  const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent, TENANT);
+  if (perVehicle.length === 0) return;
+
+  try {
+    await feed(perVehicle, written.prior);
+  } catch (err) {
+    /// The positions are stored and the next sweep recomputes the units from them, so a failed run
+    /// must not answer the gateway with an error and have it resend a batch it delivered correctly.
+    failed('engine failed', err);
+    await replay(owed);
+  }
+}
+
+/// What the gateway is told about its batch. The engine has run on it by the time this returns.
+export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Applied> {
+  const batch = await toUtc(sent);
+  /// The write and the feed are one turn of the engine's queue. A sweep between them would recompute
+  /// the unit from fixes the feed is about to hand over again, and two batches of one unit writing at
+  /// once would each read the same last fix and reach the engine in the order they arrived.
+  const ingested = await serially(async () => {
+    const written = await apply(batch, seq);
+    await settle(written.owed);
+    await feedEngine(written);
+    return written;
+  });
+  const { positions, events, media, unknownIdents } = ingested;
+  return { positions, events, media, unknownIdents };
+}
+
+/**
+ * Pays what a batch stored on an earlier try still owes. The fixes that try would have fed are
+ * already rows, so the engine gets a recompute from the first of them instead of a feed.
+ */
+export async function settleOwed(owed: Owed): Promise<void> {
+  await serially(async () => {
+    await settle(owed);
+    await replay(owed);
+  });
+}

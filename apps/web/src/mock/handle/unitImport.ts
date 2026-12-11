@@ -1,0 +1,65 @@
+// The demo's import: the same outcomes the server gives, matched by ident, without its transaction.
+// A unit it adds has not dialled in yet, so the commissioning table starts with everything waiting.
+import type { UnitImported, UnitImportLine, UnitImportRow } from '@fleetsight-core/contract';
+import { back, unit, unitGroups, units } from '../fixtures';
+
+export function importAnswer(body: Record<string, unknown>): UnitImported {
+  const rows = (Array.isArray(body.rows) ? body.rows : []) as UnitImportRow[];
+  const dryRun = body.dryRun === true;
+  const seen = new Map<string, number>();
+  const newGroups = new Set<string>();
+  const lines = rows.map((row, i): UnitImportLine => {
+    const ident = (row.ident ?? '').trim();
+    const known = units.find((u) => u.ident === ident);
+    const line: UnitImportLine = {
+      ident,
+      outcome: 'error',
+      error: null,
+      changes: [],
+      unitId: known?.id ?? null,
+      knocking: Boolean(known?.lastSeenAt),
+    };
+    const first = seen.get(ident);
+    if (!ident) return { ...line, error: 'no ident', unitId: null };
+    if (first) return { ...line, error: `the same ident as row ${first}`, unitId: null };
+    seen.set(ident, i + 1);
+    const ch = row.cameraChannels;
+    if (ch !== undefined && (!Number.isInteger(ch) || ch < 1 || ch > 16))
+      return { ...line, error: 'channels must be a whole number from 1 to 16', unitId: null };
+    const group = row.group?.trim();
+    const g = !group
+      ? undefined
+      : unitGroups.find((x) => x.name.toLowerCase() === group.toLowerCase());
+    if (group && !g) newGroups.add(group);
+    if (!known) {
+      if (dryRun) return { ...line, outcome: 'add' };
+      const made = unit(
+        `v${units.length + 100}`,
+        row.name || row.plate || ident,
+        row.plate ?? '',
+        'offline',
+        {
+          ident,
+          model: row.model ?? '',
+          cameraChannels: ch ?? 2,
+          lastSeenAt: null,
+          cameraOnline: false,
+          cameraSd: 'unknown',
+          cameraObstructed: false,
+          cameraLostChannels: [],
+          cameraLastClipAt: null,
+          createdAt: back(0),
+        },
+      );
+      units.push(made);
+      return { ...line, outcome: 'add', unitId: made.id };
+    }
+    const changes = (['name', 'plate', 'model'] as const).filter(
+      (f) => row[f] && row[f] !== known[f],
+    ) as string[];
+    if (ch !== undefined && ch !== known.cameraChannels) changes.push('cameraChannels');
+    if (group && !g?.unitIds.includes(known.id)) changes.push('group');
+    return { ...line, outcome: changes.length ? 'update' : 'same', changes };
+  });
+  return { lines, newGroups: [...newGroups], applied: !dryRun };
+}

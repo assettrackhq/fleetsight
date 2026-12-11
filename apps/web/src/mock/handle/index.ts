@@ -1,0 +1,36 @@
+// The router: one method and path in, the JSON a real endpoint would answer with out.
+// Undefined means no such route, which the installer turns into a 404.
+
+import { handleAuth } from './auth.js';
+import { handleBoards } from './boards.js';
+import { handleEvents } from './events.js';
+import { handleFleet } from './fleet.js';
+import { handleMcp } from './mcp.js';
+import { handleMedia } from './media.js';
+import { handlePeople } from './people.js';
+import { handleSettings } from './settings.js';
+
+export type Body = Record<string, unknown>;
+
+export { settings } from './settings.js';
+
+const PARTS = [
+  handleAuth,
+  handleSettings,
+  handleFleet,
+  handleEvents,
+  handleMedia,
+  handleBoards,
+  handlePeople,
+  handleMcp,
+];
+
+export function handle(method: string, path: string, query: URLSearchParams, body: Body): unknown {
+  const seg = path.split('/').filter(Boolean);
+  const [root, one, two] = seg;
+  for (const part of PARTS) {
+    const answer = part(root, method, one, two, query, body, seg);
+    if (answer !== undefined) return answer;
+  }
+  return undefined;
+}

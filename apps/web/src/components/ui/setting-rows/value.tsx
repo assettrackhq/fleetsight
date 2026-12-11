@@ -1,0 +1,176 @@
+// The rows that hold a value of their own rather than a pick: free text, a value to read or copy,
+// and a row that does one thing when clicked.
+
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { ChevronRight } from '@/components/icons';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+import { CopyMark, useCopy } from '../copy';
+import { Input } from '../field';
+import { Head, type Icon, MenuRow, ROW, useRowClass } from './base';
+
+/** Free text, edited in the row's menu and kept when the menu closes; Escape drops the edit. */
+export function TextRow({
+  icon,
+  label,
+  value,
+  onChange,
+  placeholder,
+  disabled,
+  mono,
+  type,
+}: {
+  icon: Icon;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  disabled?: boolean;
+  mono?: boolean;
+  type?: 'text' | 'email';
+}) {
+  return (
+    <MenuRow
+      icon={icon}
+      label={label}
+      disabled={disabled}
+      value={<span className={cn(mono && 'font-mono text-label')}>{value}</span>}
+      className="w-72 p-2"
+    >
+      {(close) => (
+        <TextEdit
+          label={label}
+          value={value}
+          onChange={onChange}
+          close={close}
+          placeholder={placeholder}
+          mono={mono}
+          type={type}
+        />
+      )}
+    </MenuRow>
+  );
+}
+
+/** The editor a TextRow opens, for a row whose menu holds more than the text. */
+export function TextEdit({
+  label,
+  value,
+  onChange,
+  close,
+  placeholder,
+  mono,
+  type,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  close: () => void;
+  placeholder?: string;
+  mono?: boolean;
+  type?: 'text' | 'email';
+}) {
+  const [text, setText] = useState(value);
+  // The menu unmounts on any way out (Enter, a click outside), so the edit is kept on the way out.
+  const edit = useRef({ text: value as string | null, value, onChange });
+  edit.current = { text: edit.current.text === null ? null : text, value, onChange };
+  useEffect(() => {
+    // The menu shuts on Escape from a listener of its own on the document, before the field hears
+    // it, so the drop is caught on the window first.
+    const drop = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') edit.current.text = null;
+    };
+    window.addEventListener('keydown', drop, true);
+    return () => {
+      window.removeEventListener('keydown', drop, true);
+      const { text: next, value: was, onChange: keep } = edit.current;
+      if (next !== null && next.trim() !== was) keep(next.trim());
+    };
+  }, []);
+  return (
+    <Input
+      aria-label={label}
+      type={type}
+      autoFocus
+      value={text}
+      placeholder={placeholder}
+      className={cn(mono && 'font-mono text-label')}
+      onChange={(e) => setText(e.currentTarget.value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') close();
+      }}
+    />
+  );
+}
+
+/** A value to read, not change: no chevron. With `copy` a click puts it on the clipboard. */
+export function ValueRow({
+  icon,
+  label,
+  value,
+  copy,
+}: {
+  icon: Icon;
+  label: string;
+  value: ReactNode;
+  copy?: string;
+}) {
+  const [copied, copyNow] = useCopy();
+  const row = useRowClass();
+  if (copy === undefined)
+    return (
+      <div
+        className={cn(
+          row,
+          row === ROW ? 'hover:bg-transparent' : 'hover:odd:bg-transparent hover:even:bg-stripe',
+        )}
+      >
+        <Head icon={icon} label={label} />
+        <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
+      </div>
+    );
+  return (
+    <button
+      type="button"
+      title={m.common_button_copy()}
+      data-copied={copied || undefined}
+      className={cn(row, 'group/copy cursor-copy')}
+      onClick={() => copyNow(copy)}
+    >
+      <Head icon={icon} label={label} />
+      <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
+      <CopyMark copied={copied} className="size-3.5 text-muted-foreground" />
+    </button>
+  );
+}
+
+/** One thing done on a click, such as turning two-step off; the value says how it stands now. */
+export function ActionRow({
+  icon,
+  label,
+  value,
+  onClick,
+  disabled,
+  danger,
+}: {
+  icon: Icon;
+  label: string;
+  value?: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+}) {
+  const row = useRowClass();
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(row, 'disabled:text-muted-foreground', danger && 'text-danger')}
+    >
+      <Head icon={icon} label={label} />
+      <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
+      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  );
+}

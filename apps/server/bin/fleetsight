@@ -1,0 +1,5 @@
+#!/bin/sh
+# The command people type. tsx is a dependency of this package, so there is nothing to build: the
+# server and the CLI run from the same source on a box that has only pnpm install behind it.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+exec "$here/../node_modules/.bin/tsx" "$here/../src/cli/main.ts" "$@"

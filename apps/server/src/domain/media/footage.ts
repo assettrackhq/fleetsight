@@ -1,0 +1,314 @@
+// A pull off a camera's card, queued for the gateway: the checks a person's request gets,
+// apart from the row it leaves behind and the wire shape the console reads.
+import {
+  PULL_MODES,
+  type PullMode,
+  type PullStatus,
+  QUALITIES,
+  type Quality,
+} from '@fleetsight-core/contract';
+import { and, desc, eq, ne } from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { db } from '../../db/client.js';
+import { event, eventComment, sdRequest, vehicle } from '../../db/schema.js';
+import { newId } from '../../infra/id.js';
+import type { Actor, FootageRequest } from '../core/index.js';
+import { CHANNELS_MAX, channelOn, findCamera, isChannelNumber } from '../fleet/index.js';
+import { trackBetween } from '../ingest/index.js';
+
+/// The card a pull asked from Playback makes: a moment somebody wants the footage of.
+export const FOOTAGE_TYPE = 'footage_request';
+
+type Card = { at: Date; note: string };
+
+/// The card part of a request: absent, a moment and a note, or what was wrong with it.
+function cardOf(raw: unknown): Card | null | { error: string } {
+  if (raw === undefined || raw === null) return null;
+  const card = raw as { at?: unknown; note?: unknown };
+  const at = asDate(card.at);
+  if (!at) return { error: 'a card needs its moment: at' };
+  if (card.note !== undefined && typeof card.note !== 'string') return { error: 'a note is text' };
+  const note = (card.note ?? '').trim();
+  if (note.length > limits.text.note) {
+    return { error: `a note of ${limits.text.note} characters at the most` };
+  }
+  return { at, note };
+}
+
+/// Where the unit was at a moment: the fix nearest it within a minute either side.
+async function spotAt(vehicleId: string, at: Date) {
+  const t = at.getTime();
+  const near = (await trackBetween(vehicleId, t - 60_000, t + 60_000)) ?? [];
+  let best: (typeof near)[number] | undefined;
+  for (const p of near)
+    if (!best || Math.abs(Date.parse(p.at) - t) < Math.abs(Date.parse(best.at) - t)) best = p;
+  return best ?? null;
+}
+
+export type { FootageRequest };
+
+export type SdRequestStatus = PullStatus;
+
+export type Pull = {
+  id: string;
+  vehicleId: string;
+  channels: number[];
+  from: Date;
+  to: Date;
+  mode: PullMode;
+  quality: Quality;
+  status: SdRequestStatus;
+  progress: number;
+  sizeBytes: number;
+  mediaIds: string[];
+  error: string | null;
+  askedByName: string;
+  askedAt: Date;
+  attempts: number;
+  sentAt: Date | null;
+  eventId: string | null;
+};
+
+export type SdRequest = {
+  id: string;
+  vehicleId: string;
+  vehicleName: string;
+  channels: number[];
+  from: string;
+  to: string;
+  mode: PullMode;
+  quality: Quality;
+  status: SdRequestStatus;
+  progress: number;
+  sizeBytes: number;
+  mediaIds: string[];
+  error: string | null;
+  askedBy: string;
+  askedAt: string;
+  attempts: number;
+  /// When the camera stops being given the benefit of the doubt. A pull that shows no deadline is
+  /// one nobody has asked the camera for yet, so it has nothing to be late for.
+  dueAt: string | null;
+  /** When the camera took the order; nothing is heard from it again until the files land. */
+  sentAt: string | null;
+  /** The card the pull was asked from, if it was. */
+  eventId: string | null;
+};
+
+export function out(row: Pull, vehicleName: string | null): SdRequest {
+  return {
+    id: row.id,
+    vehicleId: row.vehicleId,
+    vehicleName: vehicleName ?? '',
+    channels: row.channels,
+    from: row.from.toISOString(),
+    to: row.to.toISOString(),
+    mode: row.mode,
+    quality: row.quality,
+    status: row.status,
+    progress: row.progress,
+    sizeBytes: row.sizeBytes,
+    mediaIds: row.mediaIds,
+    error: row.error,
+    askedBy: row.askedByName,
+    askedAt: row.askedAt.toISOString(),
+    attempts: row.attempts,
+    dueAt: dueAt(row),
+    sentAt: row.sentAt?.toISOString() ?? null,
+    eventId: row.eventId,
+  };
+}
+
+/// The same deadline dispatch.ts fails a pull on, said out loud: a console that shows only
+/// "running" leaves an operator watching a row that will never change.
+function dueAt(row: Pull): string | null {
+  if (row.status !== 'running' || !row.sentAt) return null;
+  const wait =
+    row.to.getTime() -
+    row.from.getTime() +
+    (row.mode === 'now' ? limits.footage.nowDeadline : limits.footage.linkDeadline);
+  return new Date(row.sentAt.getTime() + wait).toISOString();
+}
+
+export function asDate(raw: unknown): Date | null {
+  if (typeof raw !== 'string' || raw === '') return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/// A queued pull, the refusal to give the route, or null when the vehicle is not here.
+export async function requestFootage(
+  input: FootageRequest,
+  actor: Actor,
+): Promise<SdRequest | { error: string } | null> {
+  if (typeof input.vehicleId !== 'string') return null;
+  const found = await findCamera(input.vehicleId);
+  if (!found) return null;
+
+  const asked = input.channels;
+  if (!Array.isArray(asked) || asked.length === 0 || !asked.every(isChannelNumber)) {
+    return { error: `a channel is a number from 1 to ${CHANNELS_MAX}` };
+  }
+  /// The same channel twice is one channel: a camera told to send one stream twice would send it
+  /// twice over a link somebody pays for by the megabyte.
+  const channels = [...new Set<number>(asked)].sort((a, b) => a - b);
+  if (channels.some((n) => !channelOn(found, n))) return { error: 'that channel is switched off' };
+
+  /// A mode nobody meant is refused rather than quietly turned into `now`: `now` is the expensive
+  /// one, and 'whenOnline' is the obvious typo for the free one.
+  if (input.mode !== undefined && !PULL_MODES.includes(input.mode as PullMode)) {
+    return { error: 'a mode: now or when_online' };
+  }
+
+  if (input.quality !== undefined && !QUALITIES.includes(input.quality as Quality)) {
+    return { error: 'a quality: sd or hd' };
+  }
+
+  const from = asDate(input.from);
+  const to = asDate(input.to);
+  if (!from || !to || to.getTime() <= from.getTime()) {
+    return { error: 'a window: from before to' };
+  }
+  if (to.getTime() - from.getTime() > limits.footage.longestPull) {
+    return { error: 'five minutes at the most in one pull' };
+  }
+  const card = cardOf(input.card);
+  if (card && 'error' in card) return card;
+
+  const vehicleId = input.vehicleId;
+  return db.transaction(async () => {
+    const eventId = card ? await makeCard(found, vehicleId, card, channels, actor) : null;
+    const made = (
+      await db
+        .insert(sdRequest)
+        .values({
+          id: newId(),
+          vehicleId,
+          channels,
+          from,
+          to,
+          mode: input.mode === 'when_online' ? 'when_online' : 'now',
+          quality: input.quality === 'hd' ? 'hd' : 'sd',
+          status: 'queued',
+          progress: 0,
+          sizeBytes: 0,
+          mediaIds: [],
+          error: null,
+          /// The route refuses an anonymous caller before it gets here, so the id is always a
+          /// string; the empty fallback only keeps the column's non-null type satisfied.
+          askedByName: actor.name,
+          askedAt: new Date(),
+          eventId,
+        })
+        .returning()
+    )[0]!;
+    return out(made, found.name);
+  });
+}
+
+/// A card on the board for the moment, with the note as its first comment.
+async function makeCard(
+  found: { ident: string },
+  vehicleId: string,
+  card: Card,
+  channels: number[],
+  actor: Actor,
+): Promise<string> {
+  const id = newId();
+  const spot = await spotAt(vehicleId, card.at);
+  await db.insert(event).values({
+    id,
+    key: `pull:${id}`,
+    ident: found.ident,
+    vehicleId,
+    type: FOOTAGE_TYPE,
+    occurredAt: card.at,
+    receivedAt: new Date(),
+    ingestedAt: new Date(),
+    lat: spot?.lat ?? null,
+    lon: spot?.lon ?? null,
+    speedKmh: spot?.speedKmh ?? null,
+    channel: channels[0] ?? null,
+    source: 'sd',
+    detail: { by: actor.name },
+  });
+  if (card.note)
+    await db.insert(eventComment).values({
+      id: newId(),
+      eventId: id,
+      authorId: actor.id ?? '',
+      authorName: actor.name,
+      body: card.note,
+      kind: 'comment',
+    });
+  return id;
+}
+
+/// The row as the list and the retry read it. Kept apart from the wire type so a column added
+/// later cannot leak into the contract by accident.
+const columns = {
+  id: sdRequest.id,
+  vehicleId: sdRequest.vehicleId,
+  channels: sdRequest.channels,
+  from: sdRequest.from,
+  to: sdRequest.to,
+  mode: sdRequest.mode,
+  quality: sdRequest.quality,
+  status: sdRequest.status,
+  progress: sdRequest.progress,
+  sizeBytes: sdRequest.sizeBytes,
+  mediaIds: sdRequest.mediaIds,
+  error: sdRequest.error,
+  askedByName: sdRequest.askedByName,
+  askedAt: sdRequest.askedAt,
+  attempts: sdRequest.attempts,
+  sentAt: sdRequest.sentAt,
+  eventId: sdRequest.eventId,
+};
+
+async function find(id: string) {
+  return (
+    await db
+      .select({ ...columns, vehicleName: vehicle.name })
+      .from(sdRequest)
+      .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
+      .where(eq(sdRequest.id, id))
+  )[0];
+}
+
+/// The newest pulls first, as the console lists them.
+export async function listPulls(): Promise<SdRequest[]> {
+  return (
+    await db
+      .select({ ...columns, vehicleName: vehicle.name })
+      .from(sdRequest)
+      .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
+      .orderBy(desc(sdRequest.askedAt))
+      .limit(limits.pages.listing)
+  ).map((row) => out(row, row.vehicleName));
+}
+
+/// A failed pull put back in the queue, or why it was not.
+export async function retryPull(id: string): Promise<SdRequest | 'missing' | 'not_failed'> {
+  const requeued = await db
+    .update(sdRequest)
+    .set({ status: 'queued', attempts: 0, error: null, sentAt: null })
+    .where(and(eq(sdRequest.id, id), eq(sdRequest.status, 'failed')))
+    .returning({ id: sdRequest.id });
+
+  const after = await find(id);
+  if (!after) return 'missing';
+  return requeued.length === 0 ? 'not_failed' : out(after, after.vehicleName);
+}
+
+/// A pull taken off the queue, unless the camera is sending it right now.
+export async function removePull(id: string): Promise<'removed' | 'missing' | 'running'> {
+  const gone = await db
+    .delete(sdRequest)
+    .where(and(eq(sdRequest.id, id), ne(sdRequest.status, 'running')))
+    .returning({ id: sdRequest.id });
+  if (gone.length > 0) return 'removed';
+
+  const left = (await find(id)) !== undefined;
+  return left ? 'running' : 'missing';
+}

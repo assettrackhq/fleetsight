@@ -1,0 +1,8 @@
+{
+  "name": "fleetsight",
+  "version": "0.1.0",
+  "description": "FleetSight for Claude Code: the MCP tools, the skills and the slash commands that put a fleet — units, events, reports, footage, share clips — in the conversation.",
+  "author": {
+    "name": "AssetTrack"
+  }
+}

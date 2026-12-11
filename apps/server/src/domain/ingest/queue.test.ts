@@ -1,0 +1,126 @@
+import type { IngestBatch, IngestPosition } from '@fleetsight-core/contract';
+import { expect, it } from 'vitest';
+
+const { db } = await import('../../db/client.js');
+const { batchQueue, sdRequest, telemetry, vehicle } = await import('../../db/schema.js');
+const { limits } = await import('../../config/limits.js');
+const { jobs } = await import('../../ports/index.js');
+const { apply, dropSetAside, queueBatch, retrySetAside, INTAKE } = await import('./index.js');
+const { eq } = await import('drizzle-orm');
+
+const IDENT = 'cam-queue';
+const OTHER = 'cam-queue-other';
+await db.insert(vehicle).values([
+  { id: 'veh-queue', ident: IDENT, name: 'Queue' },
+  { id: 'veh-queue-other', ident: OTHER, name: 'Other' },
+]);
+
+const fix = (minute: number, ident = IDENT): IngestPosition => ({
+  ident,
+  occurredAt: new Date(Date.UTC(2026, 4, 4, 8, minute)).toISOString(),
+  receivedAt: new Date(Date.UTC(2026, 4, 4, 8, minute)).toISOString(),
+  valid: true,
+  lat: 57.7,
+  lon: 11.9,
+  speedKmh: 30,
+  headingDeg: 90,
+  altitudeM: 20,
+  acc: true,
+});
+const batch = (minute: number, ident = IDENT): IngestBatch => ({
+  gateway: 'test',
+  sentAt: new Date().toISOString(),
+  positions: [fix(minute, ident)],
+});
+/// Framed right, so the route takes it, and no row of it can be stored.
+const broken: IngestBatch = {
+  gateway: 'test',
+  sentAt: new Date().toISOString(),
+  positions: [{ ...fix(5), lat: 'north' as unknown as number }],
+};
+
+const queued = () => db.select().from(batchQueue).orderBy(batchQueue.seq);
+const stored = async () => (await db.select().from(telemetry)).length;
+
+it('applies batches in the order they came and empties the queue', async () => {
+  const first = await queueBatch(batch(0));
+  const second = await queueBatch(batch(1));
+  expect(second.seq).toBeGreaterThan(first.seq);
+  await jobs().run(INTAKE);
+  expect(await queued()).toEqual([]);
+  expect(await stored()).toBe(2);
+});
+
+it('holds the batches of a failing unit, lets the other units by, then sets it aside', async () => {
+  const before = await stored();
+  await queueBatch(broken);
+  await queueBatch(batch(2));
+  await queueBatch(batch(3, OTHER));
+  await jobs().run(INTAKE);
+  /// Each queueBatch asks for a run as well, so the broken batch may have had more than one try.
+  const [held, behind, ...rest] = await queued();
+  expect(rest).toEqual([]);
+  expect(held?.tries).toBeGreaterThan(0);
+  expect(held?.failedAt).toBeNull();
+  expect(behind?.tries).toBe(0);
+  expect(await stored()).toBe(before + 1);
+
+  /// The test takes each wait away, and reads it first: doubling from the tick up to the ceiling.
+  for (let i = 0; i < limits.intake.mostTries; i += 1) {
+    const head = (await queued())[0];
+    if (head?.failedAt) break;
+    const wait = (head?.retryAt?.getTime() ?? 0) - Date.now();
+    const want = Math.min(
+      limits.intake.longestWait,
+      limits.intake.every * 2 ** ((head?.tries ?? 1) - 1),
+    );
+    expect(Math.abs(wait - want)).toBeLessThan(5_000);
+    await db.update(batchQueue).set({ retryAt: null });
+    await jobs().run(INTAKE);
+  }
+  const [aside, ...left] = await queued();
+  expect(left).toEqual([]);
+  expect(aside?.tries).toBe(limits.intake.mostTries);
+  expect(aside?.failedAt).not.toBeNull();
+  expect(aside?.error).toBeTruthy();
+  expect(await stored()).toBe(before + 2);
+
+  expect(await retrySetAside()).toBe(1);
+  expect((await queued())[0]).toMatchObject({ tries: 0, failedAt: null, error: null });
+  await db.update(batchQueue).set({ failedAt: new Date() });
+
+  expect(await dropSetAside(new Date(0))).toBe(0);
+  expect(await dropSetAside(new Date(Date.now() + 1000))).toBe(1);
+  expect(await queued()).toEqual([]);
+});
+
+it('pays what a stored batch owed when the process stopped before it did', async () => {
+  await db.insert(sdRequest).values({
+    id: 'pull-owed',
+    vehicleId: 'veh-queue',
+    channels: [1],
+    from: new Date(Date.UTC(2026, 4, 4, 8)),
+    to: new Date(Date.UTC(2026, 4, 4, 9)),
+    mediaIds: [],
+    status: 'running',
+    sentAt: new Date(Date.UTC(2026, 4, 4, 8)),
+  });
+  const owing: IngestBatch = {
+    ...batch(30),
+    uploads: [{ requestId: 'pull-owed', at: '2026-12-04T08:00:00.000Z', result: 1 }],
+  };
+  /// Put in by hand rather than queued, so no run takes it: what is left is a row whose batch is
+  /// stored and whose after-effects never ran, as a process killed after the commit leaves it.
+  const [row] = await db
+    .insert(batchQueue)
+    .values({ batch: owing, units: [IDENT] })
+    .returning({ seq: batchQueue.seq });
+  await apply(owing, row?.seq);
+  const before = await stored();
+
+  await jobs().run(INTAKE);
+  expect(await queued()).toEqual([]);
+  expect(await stored()).toBe(before);
+  const [pull] = await db.select().from(sdRequest).where(eq(sdRequest.id, 'pull-owed'));
+  expect(pull?.status).toBe('failed');
+});

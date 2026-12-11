@@ -1,0 +1,317 @@
+// Keeping a live session: one fragmented MP4 written from the frames already on their way to HLS.
+// Not the segments — an hour of one-second .ts files is 3600 objects and a bill made of requests.
+package live
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"time"
+)
+
+// Recording is what a session left behind: one file, and what it is of.
+type Recording struct {
+	Ident   string
+	Channel int
+	// RequestID and FootageAt are set on a card pull played back into a recording: the
+	// platform's request it answers, and when the footage itself was filmed.
+	RequestID string
+	FootageAt time.Time
+	Path      string
+	StartedAt time.Time
+	EndedAt   time.Time
+	SizeBytes int64
+	// FilmedMs is the footage's own length by the camera's clock. Playback off a card
+	// arrives faster or slower than it was filmed, so the wall clock says how long the
+	// transfer took, not how long the clip is.
+	FilmedMs int64
+}
+
+func (r Recording) DurationMs() int64 {
+	if r.FilmedMs > 0 {
+		return r.FilmedMs
+	}
+	return r.EndedAt.Sub(r.StartedAt).Milliseconds()
+}
+
+// ArmRecord remembers that this channel must be kept as soon as its stream
+// opens. A record flag on the start command would otherwise have nothing to act
+// on: the 0x9101 answer returns before the camera dials.
+func (s *Server) ArmRecord(ident string, channel int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := chanKey(ident, channel)
+	// A live viewer's order does not take the place of a card pull waiting for its camera.
+	if s.pending[key].RequestID != "" {
+		return
+	}
+	s.pending[key] = Arm{}
+}
+
+// Arm is what a recording armed before the camera dials will be: a plain one, or the
+// answer to a card pull.
+type Arm struct {
+	RequestID string
+	FootageAt time.Time
+}
+
+// ArmPull arms a recording that answers a card pull played back over the media server.
+func (s *Server) ArmPull(ident string, channel int, arm Arm) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pending[chanKey(ident, channel)] = arm
+}
+
+// DisarmRecord drops the intent: stopping the stream before it opened. A card pull's intent
+// stays: a live viewer leaving is not the pull being called off.
+func (s *Server) DisarmRecord(ident string, channel int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := chanKey(ident, channel)
+	if s.pending[key].RequestID == "" {
+		delete(s.pending, key)
+	}
+}
+
+// Pulling says whether this channel is playing back a card pull, or waiting for one to dial:
+// live orders for it would cut the footage somebody asked for.
+func (s *Server) Pulling(ident string, channel int) bool {
+	s.mu.Lock()
+	key := chanKey(ident, channel)
+	armed := s.pending[key].RequestID != ""
+	w := s.writers[key]
+	s.mu.Unlock()
+	if armed {
+		return true
+	}
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.rec != nil && w.rec.arm.RequestID != ""
+}
+
+// EndPull stops the card pull answering requestID when its window has played, or drops its
+// intent when the camera never dialled. Only the pull itself ends a pull: a later pull on the
+// same channel is not this one's to end.
+func (s *Server) EndPull(ident string, channel int, requestID string) {
+	if requestID == "" {
+		return
+	}
+	s.mu.Lock()
+	key := chanKey(ident, channel)
+	if s.pending[key].RequestID == requestID {
+		delete(s.pending, key)
+	}
+	w := s.writers[key]
+	s.mu.Unlock()
+	if w == nil {
+		return
+	}
+	w.mu.Lock()
+	pull := w.rec != nil && w.rec.arm.RequestID == requestID
+	w.mu.Unlock()
+	if pull {
+		_, _ = w.stopRecording()
+	}
+}
+
+// Record starts or stops keeping this channel. It is a button rather than a setting on
+// purpose: a stream nobody asked to keep costs a segment's disk for six seconds and then
+// nothing, and one that is kept costs storage for as long as the client's retention says.
+func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) {
+	s.mu.Lock()
+	w := s.writers[chanKey(ident, channel)]
+	_, armed := s.pending[chanKey(ident, channel)]
+	s.mu.Unlock()
+	if w == nil {
+		// Stopping what never opened is the pending intent going away, not a fault:
+		// the person changed their mind while the camera was still dialling.
+		if !on && armed {
+			s.DisarmRecord(ident, channel)
+			return nil, nil
+		}
+		return nil, fmt.Errorf("no live stream for %s channel %d", ident, channel)
+	}
+	if on {
+		return nil, w.startRecording(s.opts.recordDir(), ident, channel, Arm{})
+	}
+	return w.stopRecording()
+}
+
+// Recording says whether this channel is being kept, for a screen that has to show it.
+// An armed intent counts: the camera was told to keep, it just has not dialled yet.
+func (s *Server) Recording(ident string, channel int) bool {
+	s.mu.Lock()
+	key := chanKey(ident, channel)
+	if _, armed := s.pending[key]; armed {
+		s.mu.Unlock()
+		return true
+	}
+	w := s.writers[key]
+	s.mu.Unlock()
+	if w == nil {
+		return false
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.rec != nil
+}
+
+func (o Options) recordDir() string { return filepath.Join(o.Dir, "recordings") }
+
+// recorded hands the finished file to whoever wired a collector, off the caller's path:
+// a hundred megabytes going to a bucket is not something a button press waits for.
+func (s *Server) recorded(r Recording) {
+	if s.opts.Recorded == nil {
+		s.log.Warn("a live recording was made and nothing is configured to keep it", slog.String("path", r.Path))
+		return
+	}
+	s.kept.Add(1)
+	go func() {
+		defer s.kept.Done()
+		s.opts.Recorded(r)
+	}()
+}
+
+// recorder is the second ffmpeg: the same frames, one file, no segments.
+type recorder struct {
+	cmd      *exec.Cmd
+	in       *os.File
+	path     string
+	channel  int
+	ident    string
+	started  time.Time
+	problems *bytes.Buffer
+	// waiting is true until the next key frame. An MP4 that starts on a P frame opens on
+	// grey blocks in every player there is.
+	waiting bool
+	arm     Arm
+	// first and last are the camera's timestamps of the first and last frame written.
+	first, last uint64
+	fps         int
+}
+
+func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.done {
+		return errors.New("the stream has ended")
+	}
+	if w.rec != nil {
+		return nil // Pressing record twice is one recording, not two.
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+
+	started := time.Now().UTC()
+	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405Z")))
+	rec := &recorder{path: path, ident: ident, channel: channel, started: started, problems: &bytes.Buffer{}, waiting: true, arm: arm}
+	// Before the frame rate is known the recording waits with the stream, and starts with it.
+	if w.fps > 0 {
+		if err := rec.launch(w.ffmpeg, w.demuxer, w.fps); err != nil {
+			return err
+		}
+	}
+	w.rec, w.recFrom = rec, len(w.held)
+	w.log.Info("recording a live session", slog.String("camera", ident), slog.Int("channel", channel), slog.String("file", path))
+	return nil
+}
+
+func (w *writer) stopRecording() (*Recording, error) {
+	w.mu.Lock()
+	// Stopped inside the stream's first second: what was recorded is written out now, at the
+	// best rate the frames so far give.
+	if w.fps == 0 && w.rec != nil {
+		if err := w.launch(rateOf(w.held)); err != nil {
+			w.log.Warn("live writer", slog.String("camera", w.ident), slog.Any("err", err))
+		}
+	}
+	rec := w.rec
+	w.rec = nil
+	w.mu.Unlock()
+	if rec == nil {
+		return nil, errors.New("this channel is not being recorded")
+	}
+	return rec.finish(w.log, w.onRecorded), nil
+}
+
+// launch starts the recording's ffmpeg at the camera's frame rate.
+func (rec *recorder) launch(ffmpeg, demuxer string, fps int) error {
+	rec.fps = fps
+	cmd := exec.Command(ffmpeg, append(inputArgs(demuxer, fps),
+		// Fragmented: the file is playable as it is written and survives a process that
+		// is killed, which a plain MP4 whose index is written last does not.
+		"-movflags", "+frag_keyframe+empty_moov+default_base_moof",
+		"-f", "mp4", rec.path,
+	)...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	cmd.Stderr = rec.problems
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("ffmpeg: %w", err)
+	}
+	pipe, ok := in.(*os.File)
+	if !ok {
+		_ = in.Close()
+		_ = cmd.Process.Kill()
+		return errors.New("stdin is not a pipe")
+	}
+	rec.cmd, rec.in = cmd, pipe
+	return nil
+}
+
+// finish closes the pipe and waits for ffmpeg to write the last fragment. It is worth
+// waiting for: the alternative is handing a collector a file still being written.
+func (rec *recorder) finish(log *slog.Logger, done func(Recording)) *Recording {
+	if rec.cmd != nil {
+		_ = rec.in.Close()
+		if err := reap(rec.cmd, recorderWait); err != nil && rec.problems.Len() > 0 {
+			log.Warn("ffmpeg", slog.String("file", rec.path), slog.String("said", rec.problems.String()))
+		}
+	}
+
+	out := Recording{Ident: rec.ident, Channel: rec.channel, Path: rec.path, StartedAt: rec.started, EndedAt: time.Now().UTC(),
+		RequestID: rec.arm.RequestID, FootageAt: rec.arm.FootageAt}
+	if rec.fps > 0 && rec.last >= rec.first && !rec.waiting {
+		// The last frame lasts one frame's time, as the file plays it.
+		out.FilmedMs = int64(rec.last-rec.first) + int64(1000/rec.fps)
+	}
+	if info, err := os.Stat(rec.path); err == nil {
+		out.SizeBytes = info.Size()
+	}
+	if done != nil {
+		done(out)
+	}
+	return &out
+}
+
+// write feeds the recorder, once a key frame has come past.
+func (rec *recorder) write(frame []byte, key bool, at uint64) error {
+	if rec.waiting {
+		if !key {
+			return nil
+		}
+		rec.waiting = false
+		rec.first = at
+	}
+	if at > rec.last {
+		rec.last = at
+	}
+	return writeAnnexB(rec.in, frame)
+}
+
+// Streaming says whether this channel's camera has dialled the media server.
+func (s *Server) Streaming(ident string, channel int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.writers[chanKey(ident, channel)] != nil
+}

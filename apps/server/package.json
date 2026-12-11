@@ -1,0 +1,46 @@
+{
+  "name": "@fleetsight-core/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run",
+    "seed": "tsx src/cli/main.ts seed",
+    "db:generate": "drizzle-kit generate",
+    "backup": "tsx src/cli/main.ts backup",
+    "fleetsight": "tsx src/cli/main.ts",
+    "gen:mock": "tsx scripts/gen-mock-templates.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@fleetsight-core/contract": "workspace:*",
+    "@hono/node-server": "^2.1.11",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@sentry/node": "^11.24.0",
+    "drizzle-orm": "^0.45.4",
+    "fleet-telematics-engine": "https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz",
+    "hono": "^4.13.23",
+    "nodemailer": "^10.6.3",
+    "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.12"
+  },
+  "bin": {
+    "fleetsight": "bin/fleetsight"
+  }
+}

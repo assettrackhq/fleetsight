@@ -1,0 +1,141 @@
+// Unit groups: named sets of units, a unit in as many as it likes. A scope names groups by id and
+// is read as their members on the day, so a saved screen follows a group as it changes.
+import type { UnitGroup } from '@fleetsight-core/contract';
+import { asc, eq, inArray } from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { columns, db } from '../../db/client.js';
+import { unitGroup, unitGroupMember, vehicle } from '../../db/schema.js';
+import { newId } from '../../infra/id.js';
+
+export type { UnitGroup };
+
+/** Every group by name, each with its members in fleet order. */
+export async function listUnitGroups(): Promise<UnitGroup[]> {
+  const groups = await db.select(columns(unitGroup)).from(unitGroup).orderBy(asc(unitGroup.name));
+  const members = await db
+    .select({ groupId: unitGroupMember.groupId, unitId: unitGroupMember.unitId })
+    .from(unitGroupMember)
+    .innerJoin(vehicle, eq(vehicle.id, unitGroupMember.unitId))
+    .orderBy(asc(vehicle.name));
+  return groups.map((group) => ({
+    id: group.id,
+    name: group.name,
+    unitIds: members.filter((one) => one.groupId === group.id).map((one) => one.unitId),
+    createdAt: group.createdAt.toISOString(),
+  }));
+}
+
+/** The groups each of these units is in; a unit in none is absent. */
+export async function groupsOf(unitIds: string[]): Promise<Map<string, string[]>> {
+  const found = new Map<string, string[]>();
+  if (unitIds.length === 0) return found;
+  for (const row of await db
+    .select({ groupId: unitGroupMember.groupId, unitId: unitGroupMember.unitId })
+    .from(unitGroupMember)
+    .where(inArray(unitGroupMember.unitId, unitIds))) {
+    found.set(row.unitId, [...(found.get(row.unitId) ?? []), row.groupId]);
+  }
+  return found;
+}
+
+export const getUnitGroup = async (id: string): Promise<UnitGroup | undefined> =>
+  (await listUnitGroups()).find((group) => group.id === id);
+
+/**
+ * The units a scope means: `unitIds` with the members of `groupIds` joined on. Undefined is every
+ * unit, which is what nothing named means, and so is naming only groups that are gone. A group that
+ * is there and empty means no units: a screen scoped to an empty group shows nothing, not the fleet.
+ */
+export async function scopeIds(
+  unitIds: string[] = [],
+  groupIds: string[] = [],
+): Promise<string[] | undefined> {
+  if (groupIds.length === 0) return unitIds.length > 0 ? unitIds : undefined;
+  const known = await db
+    .select({ id: unitGroup.id })
+    .from(unitGroup)
+    .where(inArray(unitGroup.id, groupIds));
+  if (known.length === 0) return unitIds.length > 0 ? unitIds : undefined;
+  const members = await db
+    .select({ unitId: unitGroupMember.unitId })
+    .from(unitGroupMember)
+    .where(
+      inArray(
+        unitGroupMember.groupId,
+        known.map((one) => one.id),
+      ),
+    );
+  return [...new Set([...unitIds, ...members.map((one) => one.unitId)])];
+}
+
+type Input = { name?: unknown; unitIds?: unknown };
+
+/// A name trimmed to a label, or the refusal. Unique regardless of case, because a report grouped by
+/// group prints the name and two groups under one name would be one row.
+async function nameOf(raw: unknown, except?: string): Promise<string | { error: string }> {
+  const name = typeof raw === 'string' ? raw.trim().slice(0, limits.text.longestName) : '';
+  if (!name) return { error: 'a group needs a name' };
+  const taken = (await db.select({ id: unitGroup.id, name: unitGroup.name }).from(unitGroup)).some(
+    (one) => one.id !== except && one.name.toLowerCase() === name.toLowerCase(),
+  );
+  return taken ? { error: `there is already a group called ${name}` } : name;
+}
+
+/// The members as asked, each a unit this install has, or the refusal naming the first that is not.
+async function membersOf(raw: unknown): Promise<string[] | { error: string }> {
+  if (!Array.isArray(raw) || !raw.every((id) => typeof id === 'string'))
+    return { error: 'unitIds must be unit ids' };
+  const ids = [...new Set(raw as string[])];
+  if (ids.length === 0) return [];
+  const found = new Set(
+    (await db.select({ id: vehicle.id }).from(vehicle).where(inArray(vehicle.id, ids))).map(
+      (one) => one.id,
+    ),
+  );
+  const missing = ids.find((id) => !found.has(id));
+  return missing ? { error: `no unit with id ${missing}` } : ids;
+}
+
+async function setMembers(groupId: string, unitIds: string[]): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx.delete(unitGroupMember).where(eq(unitGroupMember.groupId, groupId));
+    if (unitIds.length > 0)
+      await tx.insert(unitGroupMember).values(unitIds.map((unitId) => ({ groupId, unitId })));
+  });
+}
+
+export async function createUnitGroup(input: Input): Promise<UnitGroup | { error: string }> {
+  const name = await nameOf(input.name);
+  if (typeof name !== 'string') return name;
+  const members = await membersOf(input.unitIds ?? []);
+  if ('error' in members) return members;
+  const id = newId();
+  await db.insert(unitGroup).values({ id, name });
+  await setMembers(id, members);
+  return (await getUnitGroup(id)) as UnitGroup;
+}
+
+/** A rename, a new member list, or both; undefined when there is no such group. */
+export async function updateUnitGroup(
+  id: string,
+  input: Input,
+): Promise<UnitGroup | { error: string } | undefined> {
+  if (!(await db.select(columns(unitGroup)).from(unitGroup).where(eq(unitGroup.id, id)))[0])
+    return undefined;
+  if (input.name === undefined && input.unitIds === undefined)
+    return { error: 'send a name, unitIds or both' };
+  const name = input.name === undefined ? undefined : await nameOf(input.name, id);
+  if (name !== undefined && typeof name !== 'string') return name;
+  const members = input.unitIds === undefined ? undefined : await membersOf(input.unitIds);
+  if (members !== undefined && 'error' in members) return members;
+  if (name !== undefined) await db.update(unitGroup).set({ name }).where(eq(unitGroup.id, id));
+  if (members !== undefined) await setMembers(id, members);
+  return await getUnitGroup(id);
+}
+
+/** The group that went, or undefined when there was none. Its units stay. */
+export async function deleteUnitGroup(id: string): Promise<UnitGroup | undefined> {
+  const found = await getUnitGroup(id);
+  if (found) await db.delete(unitGroup).where(eq(unitGroup.id, id));
+  return found;
+}

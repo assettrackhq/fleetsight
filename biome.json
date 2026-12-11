@@ -1,0 +1,202 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": [
+      "**",
+      "!apps/server/drizzle",
+      "!gateway",
+      "!apps/server/media",
+      "!apps/server/var",
+      "!**/dist",
+      "!**/*.css",
+      "!**/*.svg",
+      "!docs/assets",
+      "!**/__golden__",
+      "!apps/web/src/mock/*.json",
+      "!apps/web/src/paraglide",
+      "!apps/web/messages",
+      "!apps/web/project.inlang"
+    ]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single",
+      "jsxQuoteStyle": "double",
+      "semicolons": "always",
+      "trailingCommas": "all",
+      "arrowParentheses": "always",
+      "bracketSpacing": true
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "domains": {
+      "react": "recommended"
+    },
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        "noNonNullAssertion": "off"
+      },
+      "a11y": {
+        "useMediaCaption": "off"
+      },
+      "correctness": {
+        "noUnusedImports": "error"
+      }
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/web/src/components/animated/**"],
+      "linter": {
+        "rules": {
+          "a11y": {
+            "noSvgWithoutTitle": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/reports/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "drizzle-orm": "The reports engine is storage-agnostic: it takes data through ports, so it never imports the app, the database or a driver.",
+                  "better-sqlite3": "The reports engine is storage-agnostic: it takes data through ports, so it never imports the app, the database or a driver.",
+                  "hono": "The reports engine is storage-agnostic: it takes data through ports, so it never imports the app, the database or a driver."
+                },
+                "patterns": [
+                  {
+                    "group": [
+                      "**/db/**",
+                      "**/domain/**",
+                      "**/config/**",
+                      "**/infra/**",
+                      "**/routes/**",
+                      "**/mcp/**",
+                      "drizzle-orm/**"
+                    ],
+                    "message": "The reports engine is storage-agnostic: it takes data through ports, so it never imports the app, the database or a driver."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["apps/server/src/routes/**", "apps/server/src/mcp/**", "!**/*.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "drizzle-orm": "A route parses the request and shapes the answer; the query belongs in domain/*."
+                },
+                "patterns": [
+                  {
+                    "group": ["**/db/client.js", "drizzle-orm/**"],
+                    "message": "A route parses the request and shapes the answer; the query belongs in domain/*."
+                  },
+                  {
+                    "group": [
+                      "**/core/**",
+                      "!**/core/index.js",
+                      "**/settings/**",
+                      "!**/settings/index.js",
+                      "**/fleet/**",
+                      "!**/fleet/index.js",
+                      "!**/reports/fleet/**",
+                      "**/ingest/**",
+                      "!**/ingest/index.js",
+                      "**/media/**",
+                      "!**/media/index.js",
+                      "**/events/**",
+                      "!**/events/index.js",
+                      "**/people/**",
+                      "!**/people/index.js",
+                      "**/dashboards/**",
+                      "!**/dashboards/index.js"
+                    ],
+                    "message": "A domain module is reached through its index.ts; what it does not export there is its own."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "apps/server/src/**",
+        "apps/server/scripts/**",
+        "!apps/server/src/routes/**",
+        "!apps/server/src/mcp/**",
+        "!apps/server/src/reports/**",
+        "!**/*.test.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "**/core/**",
+                      "!**/core/index.js",
+                      "**/settings/**",
+                      "!**/settings/index.js",
+                      "**/fleet/**",
+                      "!**/fleet/index.js",
+                      "!**/reports/fleet/**",
+                      "**/ingest/**",
+                      "!**/ingest/index.js",
+                      "**/media/**",
+                      "!**/media/index.js",
+                      "**/events/**",
+                      "!**/events/index.js",
+                      "**/people/**",
+                      "!**/people/index.js",
+                      "**/dashboards/**",
+                      "!**/dashboards/index.js"
+                    ],
+                    "message": "A domain module is reached through its index.ts; what it does not export there is its own."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

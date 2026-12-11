@@ -1,0 +1,52 @@
+// The sensor series around an event and the stretch of it shown: what the charts, the map and the
+// messages of the footage all read.
+import { useState } from 'react';
+import { type Message, type SensorSeries, useLoad } from '@/api';
+import type { Span } from '@/components/domain/timeline';
+import { CONTEXT_MS, type Fix, type FootageSource, OUTER_MS } from './window';
+
+/**
+ * The series over the outer stretch, unless the source brought its own, and the window on it:
+ * `home` is where the window opens and goes back to, the event or the trip and a little around it.
+ */
+export function useSeries(source: FootageSource) {
+  const base = source.window;
+  const outer = { from: base.from - OUTER_MS, to: base.to + OUTER_MS };
+  const home = { from: base.from - CONTEXT_MS, to: base.to + CONTEXT_MS };
+  const [span, setSpan] = useState<Span>(home);
+  const { data: fetched } = useLoad<SensorSeries>(
+    source.series === undefined && source.vehicleId
+      ? `/vehicles/${source.vehicleId}/sensors/series?from=${new Date(outer.from).toISOString()}&to=${new Date(outer.to).toISOString()}`
+      : null,
+  );
+  const series = source.series === undefined ? fetched : source.series;
+  return { series, outer, home, span, setSpan };
+}
+
+/** The path drawn is the window's, from the series once it is in; the messages until then. */
+export function trackOf(
+  series: SensorSeries | null | undefined,
+  rows: Message[] | null,
+  span: Span,
+): Fix[] {
+  if (!series) return (rows ?? []).filter((row) => row.valid);
+  return series.points
+    .filter((p) => {
+      const t = Date.parse(p.at);
+      return t >= span.from && t <= span.to;
+    })
+    .map((p) => ({ at: p.at, lat: p.lat, lon: p.lon, speedKmh: p.values.speed ?? 0 }));
+}
+
+/** A camera recorded twice is still one camera: one chip, one tile, its clips in turn. */
+export const laneOf = (c: { id: string; channel: number | null }) =>
+  c.channel === null ? c.id : `ch${c.channel}`;
+
+/** From the first clip's start to the last one's end. */
+export function clipSpan(clips: { startedAt: string; durationMs: number }[]): Span | null {
+  if (clips.length === 0) return null;
+  return {
+    from: Math.min(...clips.map((c) => Date.parse(c.startedAt))),
+    to: Math.max(...clips.map((c) => Date.parse(c.startedAt) + c.durationMs)),
+  };
+}

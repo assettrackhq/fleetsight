@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest';
+import type { RanWidget } from '@/api';
+import { readable } from './cells';
+
+const ran = (kind: 'table' | 'number' | 'bar'): RanWidget =>
+  ({
+    id: 'w',
+    view: { kind },
+    answer: {
+      columns: [
+        { key: 'unit', label: 'Unit' },
+        { key: 'drivingMin', label: 'Driving', align: 'right' },
+        { key: 'distanceKm', label: 'Distance', align: 'right' },
+      ],
+      rows: [{ unit: 'Warszawa 01', drivingMin: 499, distanceKm: 97 }],
+      totals: { unit: 'Total', drivingMin: 6600, distanceKm: 143.9 },
+    },
+  }) as unknown as RanWidget;
+
+describe('readable', () => {
+  it('writes minutes as a span and distances to one decimal', () => {
+    const row = readable(ran('table')).answer?.rows[0];
+    expect(row).toEqual({ unit: 'Warszawa 01', drivingMin: '8h 19m', distanceKm: '97.0 km' });
+    expect(readable(ran('table')).answer?.totals?.drivingMin).toBe('4d 14h');
+  });
+
+  it('leaves a chart its numbers', () => {
+    expect(readable(ran('bar'))).toEqual(ran('bar'));
+  });
+
+  it('is idempotent on text', () => {
+    const once = readable(ran('table'));
+    expect(readable(once)).toEqual(once);
+  });
+});

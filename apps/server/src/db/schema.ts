@@ -1,0 +1,10 @@
+// Thirty-two tables; every one carries an org_id. The parts live in db/schema/, and this path stays
+// because drizzle-kit names it.
+
+export * from './schema/access.js';
+export * from './schema/events.js';
+export * from './schema/fleet.js';
+export * from './schema/media.js';
+export * from './schema/ops.js';
+export * from './schema/reports.js';
+export * from './schema/shared.js';

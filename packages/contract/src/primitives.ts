@@ -1,0 +1,61 @@
+import { z } from 'zod';
+
+/// Every timestamp on the wire is a Date put through JSON.stringify, which is always UTC with
+/// milliseconds. Parsing it back is the client's business, so the contract calls it a string.
+export const isoDate = z.iso.datetime();
+
+/// Describing an answer means describing it completely: a field the server sends and the contract
+/// does not name is drift, and an object that quietly drops it would hide exactly that.
+export const answer = z.strictObject;
+
+/// What a route answers when it refuses. Every HTTP error in this server is this shape.
+export const apiError = answer({ error: z.string() }).meta({
+  id: 'ApiError',
+  description: 'A refusal, with the reason in prose. The status says what kind.',
+});
+
+/// The answer of a call that changes something and has nothing to report back.
+export const okAnswer = answer({ ok: z.literal(true) }).meta({ id: 'Ok' });
+
+/// Unit groups a list narrows by, read as their members on the day and joined with `units`.
+export const groupsParam = z
+  .string()
+  .optional()
+  .describe('Unit group ids, comma-separated or repeated; their members join `units`.');
+
+/// The board's query string. Hono hands every value over as a string, and an unknown key is
+/// ignored rather than refused, so the contract describes strings and stays open.
+export const eventQuery = z.object({
+  review: z.string().optional().describe('One review state: new, in_review, action_needed, done.'),
+  assignee: z.string().optional().describe('A user id, or `none` for the cards nobody owns yet.'),
+  type: z.string().optional().describe('An event type, exactly as a card carries it.'),
+  unit: z.string().optional().describe('A vehicle id.'),
+  units: z
+    .string()
+    .optional()
+    .describe('Vehicle ids, comma-separated or repeated; narrows to any of them.'),
+  groups: groupsParam,
+  severity: z.string().optional().describe('This severity and above.'),
+  q: z
+    .string()
+    .optional()
+    .describe('Free text over the type, the unit name, the plate and the street address.'),
+  from: z.string().optional().describe('YYYY-MM-DD, an ISO moment, or epoch milliseconds.'),
+  to: z.string().optional().describe('The same, inclusive of the whole day when it is a day.'),
+  page: z.string().optional().describe('1-based. Anything unreadable means the first page.'),
+  pageSize: z.string().optional().describe('Capped by the install; 50 by default.'),
+});
+
+/**
+ * A body this contract does not describe: a file's bytes, an empty answer, or JSON another program
+ * shaped. It stands in the `answers` of a route whose `kind` is `file` or `opaque`, so that every
+ * status a route can return is still named and the completeness test has something to compare.
+ */
+export const bytes = z.unknown().meta({
+  id: 'Bytes',
+  description: "Not described here: see the route's `kind` and what it serves.",
+});
+
+/// A comment as it is written: on an event, or on a story of the library.
+export const commentBody = z.object({ body: z.string().min(1) }).meta({ id: 'CommentBody' });
+export type CommentBody = z.infer<typeof commentBody>;

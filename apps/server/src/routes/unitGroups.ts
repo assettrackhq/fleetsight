@@ -1,0 +1,41 @@
+// Unit groups over HTTP: every signed-in person reads them, whoever may change the settings writes
+// them, and every write leaves an audit row.
+import { Hono } from 'hono';
+import {
+  createUnitGroup,
+  deleteUnitGroup,
+  listUnitGroups,
+  updateUnitGroup,
+} from '../domain/fleet/index.js';
+import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
+
+export const unitGroups = new Hono<Vars>();
+
+unitGroups.get('/', signedIn, async (c) => c.json({ groups: await listUnitGroups() }));
+
+unitGroups.post('/', may('settings.write'), async (c) => {
+  const made = await createUnitGroup(await bodyOf<object>(c));
+  if ('error' in made) return c.json({ error: made.error }, 400);
+  await audited(c, 'unit-groups.create', made.id, { name: made.name, units: made.unitIds.length });
+  return c.json(made, 201);
+});
+
+unitGroups.patch('/:id', may('settings.write'), async (c) => {
+  const body = await bodyOf<{ name?: unknown; unitIds?: unknown }>(c);
+  const changed = await updateUnitGroup(c.req.param('id'), body);
+  if (!changed) return c.json({ error: 'no such group' }, 404);
+  if ('error' in changed) return c.json({ error: changed.error }, 400);
+  await audited(c, 'unit-groups.update', changed.id, {
+    name: changed.name,
+    fields: ['name', 'unitIds'].filter((k) => k in body),
+    units: changed.unitIds.length,
+  });
+  return c.json(changed);
+});
+
+unitGroups.delete('/:id', may('settings.write'), async (c) => {
+  const gone = await deleteUnitGroup(c.req.param('id'));
+  if (!gone) return c.json({ error: 'no such group' }, 404);
+  await audited(c, 'unit-groups.delete', gone.id, { name: gone.name });
+  return c.json({ ok: true });
+});

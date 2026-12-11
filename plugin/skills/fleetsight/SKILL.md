@@ -1,0 +1,100 @@
+---
+
+name: fleetsight
+description: Answers questions about a vehicle fleet — where its units are, what its cameras saw, which units burn fuel standing still, what its reports say — and loads whenever a question touches the fleet, an event card to review, footage to pull, or a clip to share.
+---
+
+## The question → tool table
+
+| name                | answers                                                                                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| describe_schema     | the fields every other tool can answer with                                                                                                                                  |
+| list_units          | where each unit is, what moves, what is off the air                                                                                                                          |
+| list_unit_groups    | the named groups of units and their members; a unit may be in several                                                                                                        |
+| list_events         | the cards: harsh braking, a blocked lens, a speeding alert                                                                                                                   |
+| get_idling          | which units burn fuel standing still                                                                                                                                         |
+| find_nearest_units  | who is closest to a point (`lat`, `lon`, optional `withinKm`)                                                                                                                |
+| get_fleet_digest    | the whole week in one answer (`days`, default 7)                                                                                                                             |
+| get_event           | one card whole: its clips, its thread, its verdict (`eventId`)                                                                                                               |
+| get_unit            | one unit's profile, camera and SIM bytes (`unitId`)                                                                                                                          |
+| list_trips          | a unit's trips on one day (`unitId`, optional `day`)                                                                                                                         |
+| get_trip_thread     | one trip whole: its purpose, its notes, the cards during it (`unitId`, `begin`)                                                                                              |
+| read_sensors        | a unit's sensors now, or a series (`unitId`, optional `from`, `to`)                                                                                                          |
+| list_people         | who holds an account here, and what each may do                                                                                                                              |
+| get_settings        | the install itself: name, zone, units, retention, intake, sharing                                                                                                            |
+| list_saved_reports  | the report templates this install keeps: an id, a name and a `spec` with no window                                                                                           |
+| list_audit          | the audit log (optional `action`, `q`, `from`, `to`)                                                                                                                         |
+| run_report          | runs a report (`reportId` or `spec`, with `from`, `to`, optional `unitIds`, `groupIds`)                                                                                      |
+| save_report         | keeps a report template under a name (`name`, `spec`)                                                                                                                        |
+| list_dashboards     | the saved screens this install has                                                                                                                                           |
+| run_dashboard       | every report card and note of a screen (`dashboardId`, optional `from`, `to`, `unitIds`, `groupIds`)                                                                         |
+| save_dashboard      | keeps a screen under a name (`name`, `definition` with `cards`, or `widgets` as shorthand)                                                                                   |
+| review_event        | writes a verdict on a card (`eventId`, `status`, `outcome`)                                                                                                                  |
+| request_footage     | pulls footage (`vehicleId`, `channels`, `from`, `to`, `mode`)                                                                                                                |
+| share_clip          | makes a link with an end date and a one-time password (`mediaId`, `days`)                                                                                                    |
+| comment_on_event    | adds a line to a card's thread (`eventId`, `text`)                                                                                                                           |
+| comment_on_trip     | adds a note to a trip (`unitId`, `begin` from `list_trips`, `text`)                                                                                                          |
+| delete_saved_report | drops a saved question (`reportId`)                                                                                                                                          |
+| update_saved_report | renames a saved report or replaces its spec (`reportId`, `name`, `spec`); cards showing it follow                                                                            |
+| update_dashboard    | renames a screen or replaces its cards (`dashboardId`, `name`, `definition`)                                                                                                 |
+| delete_dashboard    | drops a saved screen (`dashboardId`)                                                                                                                                         |
+| add_unit            | registers a unit against its ident (`name`, `ident`, optional `plate`, `model`, `cameraChannels`)                                                                            |
+| import_units        | adds and updates units from a list by ident; `dryRun` first, an empty cell changes nothing (`rows` of `ident`, optional `name`, `plate`, `model`, `cameraChannels`, `group`) |
+| update_unit         | changes a unit's name, plate, VIN, map icon, colour or channels (`unitId`, plus what changes)                                                                                |
+| remove_unit         | removes a unit; its events and clips stay, unclaimed (`unitId`)                                                                                                              |
+| save_unit_group     | makes a group, or renames one or replaces its members (`groupId`, `name`, `unitIds`)                                                                                         |
+| delete_unit_group   | drops a group; its units stay (`groupId`)                                                                                                                                    |
+| update_settings     | changes name, zone, units, intake or sharing; retention is a console write                                                                                                   |
+
+Lists answer `{rows, total, nextCursor}` and take `cursor`, `limit` and `fields`. Dates are `YYYY-MM-DD` in the install's time zone. A refusal arrives as `{error, code, hint}` — read the hint.
+
+## The report spec grammar
+
+A report is a template: what to ask, never when or about whom. `save_report` keeps one as a `spec`; `run_report` runs a saved one by `reportId`, or a `spec` of your own, over `from`–`to` and the units of `unitIds` and `groupIds` (none of either is every unit). Trips, Utilisation and Camera health are kept from the start, as ordinary templates anybody may change. A spec:
+
+```
+source:   trips | events | media | units | health
+filter?:  [{ field, op, value }]      op: = != > >= < <= in contains
+groupBy?: [ { field, granularity? } ]   field: unitId | unitGroup | day | type | kind | …
+          granularity (a time field): hour | day | week | month | weekday
+metrics?: [{ field, agg, as?, label?, align?, where? }]
+          agg:   sum | avg | min | max | count | countDistinct | p95 | first | last
+columns?: [ field keys, in the order they are shown ]
+sort?:    [{ by, dir?: asc | desc }]
+limit?:   rows at most
+totals?:  true for a line under the table that adds up every column that adds up
+```
+
+`describe_schema` lists which fields each `source` has, so a spec is built off that answer and never off a guess. Every source has `unitGroup`, the names of the groups a unit is in: grouped by `{ "field": "unitGroup" }`, a unit in two groups is counted under both, so the groups may add up to more than the fleet; a filter such as `unitGroup = Vans` keeps the units in that group. An unknown field is refused by name, so `describe_schema` is the list to read first. Mileage per unit over a week, as the whole `run_report` call (the window is the week that was asked for, not these dates):
+
+```json
+{
+  "spec": {
+    "source": "trips",
+    "groupBy": [{ "field": "unitId" }],
+    "metrics": [{ "field": "distanceKm", "agg": "sum", "label": "Distance" }],
+    "totals": true
+  },
+  "from": "2026-11-25",
+  "to": "2026-12-01"
+}
+```
+
+## The status vocabulary
+
+A card is `new` until somebody looks at it. It is `in_review` while they do. It is `action_needed` when the driver or the installer has to do something about it. It is `done` when nothing is left.
+
+## Dry-run first, then write
+
+Read before you write: an id comes from the tool that answers those things, never from a name or a plate. Before a write, say what you are about to write and to which id. `request_footage`, `share_clip`, `save_report` and `save_dashboard` take an `idempotencyKey`: send one so a lost reply costs nothing, and send a new one when the arguments change — the same key with different arguments is refused, not replayed.
+
+## What no key reaches
+
+A key may read the fleet, review a card, pull footage, share a clip, run and save a report, change the
+install's settings and read the audit log — and only those of them its own list names, which is why a
+refusal says which of the three questions said no. Three things stay outside every key whatever its
+role: minting or revoking keys, which would let a key widen itself; people and their roles, which
+would let it lock its owner out of the console; and deleting footage, which is the evidence this
+product exists to keep. Those are an owner's, signed in to the console.
+
+Live control of a camera is nobody's over MCP yet.

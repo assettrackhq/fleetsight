@@ -1,0 +1,87 @@
+// How a shared link behaves by default and who may make one, in the library's ⋯ beside the
+// layout: a change saves at once, as every view setting does. And the dialog a story's link is
+// made in, from its card or from its opened panel.
+import { can } from '@/access';
+import { api, type Me, type Media, type Settings, type Unit, useLoad, useSend } from '@/api';
+import { Setting } from '@/components/domain/FindBar';
+import { filesOf } from '@/components/domain/story-media';
+import { ShareDialog } from '@/components/domain/video/sharing';
+import { Check, Select } from '@/components/ui/field';
+import { ROLE_META, ROLES } from '@/domain/meta';
+import { m } from '@/paraglide/messages.js';
+import { cameraOf } from './story';
+
+/** The files of a story a link may still carry: what retention has not removed. */
+export const shareable = (m: Media) => filesOf(m).filter((f) => f.status !== 'gone');
+
+/** The link dialog for a story, its cameras to pick from; closed while `story` is null. */
+export function ShareStory({
+  story,
+  unit,
+  onClose,
+  onMade,
+}: {
+  story: Media | null;
+  unit: Unit | null;
+  onClose: () => void;
+  onMade: () => void;
+}) {
+  return (
+    <ShareDialog
+      key={story?.id}
+      item={story ? (shareable(story)[0] ?? null) : null}
+      choice={
+        story
+          ? { files: shareable(story).map((f) => ({ id: f.id, label: cameraOf(unit, f) })) }
+          : undefined
+      }
+      onClose={onClose}
+      onMade={onMade}
+    />
+  );
+}
+
+export function ShareDefaults({ me }: { me: Me }) {
+  const { data, reload } = useLoad<Settings>(can(me, 'settings.write') ? '/settings' : null);
+  const { send, busy } = useSend();
+  if (!data) return null;
+  const sharing = data.sharing;
+  const whoMay = new Set(sharing.whoMayShare);
+  const save = async (next: Partial<Settings['sharing']>) => {
+    await send(() => api.put<Settings>('/settings', { sharing: { ...sharing, ...next } }));
+    reload();
+  };
+  return (
+    <>
+      <Setting label={m.video_field_shared_links_last()}>
+        <Select
+          value={String(sharing.defaultExpiryDays)}
+          disabled={busy}
+          onChange={(e) => void save({ defaultExpiryDays: Number(e.currentTarget.value) })}
+          className="h-8 w-full text-body"
+        >
+          {[1, 3, 7, 14, 30].map((d) => (
+            <option key={d} value={d}>
+              {m.video_select_days({ count: d })}
+            </option>
+          ))}
+        </Select>
+      </Setting>
+      <Setting label={m.video_field_who_may_share()}>
+        <div className="flex flex-col gap-1.5">
+          {ROLES.map((r) => (
+            <Check
+              key={r}
+              checked={whoMay.has(r)}
+              disabled={busy || r === 'owner'}
+              label={ROLE_META[r].label}
+              onChange={(on) =>
+                void save({ whoMayShare: ROLES.filter((x) => (x === r ? on : whoMay.has(x))) })
+              }
+            />
+          ))}
+        </div>
+      </Setting>
+    </>
+  );
+}

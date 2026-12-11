@@ -1,0 +1,13 @@
+FleetSight API contract
+Copyright 2026 AssetTrack HQ
+
+This package is licensed under the Apache License, Version 2.0, and not under the
+AGPL-3.0-or-later that covers the rest of this repository.
+
+The licence differs on purpose. A contract is only useful if everyone who speaks to the
+server may hold it: the AGPL console, the Apache-2.0 mobile client, an operator's own
+integration. A permissive package can be imported by an AGPL application, while the
+reverse is not true, so the shared layer has to be the permissive one.
+
+Nothing here may import from apps/ or from the server. The package describes the wire
+and depends on zod alone, so that a client can take it without taking the server.

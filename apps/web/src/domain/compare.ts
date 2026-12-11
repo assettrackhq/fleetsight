@@ -1,0 +1,91 @@
+// The period a unit's page sets beside its own: off, a named one (`compare=previous|week|month`),
+// or two days of its own (`compareFrom`, `compareTo`). Every chart card reads the same one.
+
+import { useSearchParams } from 'react-router-dom';
+import { day as ymdOf } from '@/format';
+import { m } from '@/paraglide/messages.js';
+import { addDays, ofDay, type Period, useSpan, useSpanLimit } from './period';
+
+export const COMPARES = ['previous', 'week', 'month'] as const;
+export type CompareKey = (typeof COMPARES)[number];
+
+export const COMPARE_LABEL: Record<CompareKey, string> = {
+  previous: m.labels_select_compare_previous(),
+  week: m.labels_select_compare_week(),
+  month: m.labels_select_compare_month(),
+};
+
+/** `iso` moved back in local time, so a day's bounds stay its bounds across a clock change. */
+function back(iso: string, days: number, months: number): string {
+  const t = new Date(iso);
+  const day = t.getDate();
+  t.setDate(1);
+  t.setMonth(t.getMonth() - months);
+  // 31 March a month back is the last of February, not 3 March.
+  const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+  t.setDate(Math.min(day, last) - days);
+  return t.toISOString();
+}
+
+/**
+ * The period `period` is compared with: the one of the same length that ends where it starts, or
+ * the same days a week or a calendar month back. None for an open period.
+ */
+export function earlierOf(period: Period, compare: CompareKey | undefined): Period | null {
+  const from = Date.parse(period.from);
+  const to = Date.parse(period.to);
+  if (!compare || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
+  if (compare === 'previous')
+    return {
+      from: new Date(from - 1 - (to - from)).toISOString(),
+      to: new Date(from - 1).toISOString(),
+    };
+  const [days, months] = compare === 'week' ? [7, 0] : [0, 1];
+  return { from: back(period.from, days, months), to: back(period.to, days, months) };
+}
+
+const valid = (iso: string | null): iso is string => !!iso && !Number.isNaN(Date.parse(iso));
+
+/**
+ * What the address compares `period` with. Two days of its own are held to the unit's longest
+ * span, like the page's own, so a hand-edited link never asks the server for more.
+ */
+export function compareOf(
+  params: URLSearchParams,
+  period: Period,
+  most: number | null,
+): { key: CompareKey | null; earlier: Period | null } {
+  // `year` was once offered too; a link that still names it gets the period before.
+  const named = params.get('compare') === 'year' ? 'previous' : params.get('compare');
+  const key = COMPARES.find((k) => k === named) ?? null;
+  if (key) return { key, earlier: earlierOf(period, key) };
+  const from = params.get('compareFrom');
+  const to = params.get('compareTo');
+  if (!valid(from) || !valid(to) || from > to) return { key: null, earlier: null };
+  if (most === null) return { key: null, earlier: { from, to } };
+  const earliest = ofDay(addDays(ymdOf(new Date(to)), -(most - 1))).from;
+  // biome-ignore lint/complexity/useMathMinMax: ISO strings, which Math.max would turn into NaN
+  return { key: null, earlier: { from: from < earliest ? earliest : from, to } };
+}
+
+/** The page's comparison and changing it; `null` turns it off. */
+export function useCompare() {
+  const [params, setParams] = useSearchParams();
+  const { period } = useSpan();
+  const { key, earlier } = compareOf(params, period, useSpanLimit());
+  const setCompare = (nextKey: CompareKey | null, next: Period | null) =>
+    setParams(
+      (prev) => {
+        const out = new URLSearchParams(prev);
+        for (const k of ['compare', 'compareFrom', 'compareTo']) out.delete(k);
+        if (nextKey) out.set('compare', nextKey);
+        else if (next) {
+          out.set('compareFrom', next.from);
+          out.set('compareTo', next.to);
+        }
+        return out;
+      },
+      { replace: true },
+    );
+  return { key, earlier, on: key !== null || earlier !== null, setCompare };
+}

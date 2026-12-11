@@ -1,0 +1,190 @@
+import type { Unit, UnitGroup, Zone } from '@/api';
+import { scopeIds as scopeOf } from '@/domain/unitGroups';
+
+import { back, DAY, HOUR, MIN, pick } from './time.js';
+
+export const STREETS = [
+  'Hisingsleden 42, Göteborg',
+  'E6 södergående, Kungälv',
+  'Ringögatan 11, Göteborg',
+  'Marieholmsgatan 3, Göteborg',
+  'Gamlestadsvägen 18, Göteborg',
+  'Ullevigatan 7, Göteborg',
+];
+
+/** Six units, each telling a different story: moving, idling, parked, and one gone quiet. */
+export const units: Unit[] = [
+  unit('v1', 'Van 3', 'ABC 123', 'moving', {
+    lat: 57.7205,
+    lon: 11.9552,
+    speedKmh: 54,
+    openEvents: 3,
+  }),
+  unit('v2', 'Car 7', 'DEF 456', 'idle', {
+    icon: 'car',
+    lat: 57.7412,
+    lon: 12.0121,
+    speedKmh: 0,
+    openEvents: 1,
+  }),
+  unit('v3', 'Truck 1', 'GHI 789', 'moving', {
+    icon: 'truck',
+    lat: 57.8102,
+    lon: 11.9013,
+    speedKmh: 81,
+    openEvents: 0,
+  }),
+  unit('v4', 'Pickup 9', 'JKL 012', 'stopped', {
+    icon: 'pickup',
+    lat: 57.6902,
+    lon: 11.9711,
+    speedKmh: 0,
+    openEvents: 2,
+  }),
+  unit('v5', 'Truck 4', 'MNO 345', 'moving', {
+    icon: 'truck',
+    lat: 57.7651,
+    lon: 12.0788,
+    speedKmh: 38,
+    openEvents: 0,
+  }),
+  unit('v6', 'Van 12', 'PQR 678', 'offline', {
+    lat: 57.7001,
+    lon: 11.9302,
+    speedKmh: 0,
+    openEvents: 1,
+  }),
+  ...crowd(24),
+];
+
+/**
+ * The rest of the fleet, so the map and the lists look like a working day: spread over the
+ * Göteborg area, mostly on the road, a few parked and two gone quiet. Placement is a fixed
+ * scatter, not random, so every reload draws the same fleet.
+ */
+function crowd(n: number): Unit[] {
+  const kinds = [
+    { name: 'Van', icon: 'van' },
+    { name: 'Truck', icon: 'truck' },
+    { name: 'Car', icon: 'car' },
+    { name: 'Pickup', icon: 'pickup' },
+  ] as const;
+  const states: Unit['status'][] = ['moving', 'moving', 'moving', 'idle', 'moving', 'stopped'];
+  return Array.from({ length: n }, (_, k) => {
+    const i = k + 7;
+    const kind = pick([...kinds], k);
+    const letters = String.fromCharCode(65 + (k % 26), 65 + ((k * 7) % 26), 65 + ((k * 11) % 26));
+    return unit(
+      `v${i}`,
+      `${kind.name} ${20 + k}`,
+      `${letters} ${100 + ((k * 389) % 900)}`,
+      k % 11 === 5 ? 'offline' : pick(states, k),
+      {
+        icon: kind.icon,
+        lat: 57.62 + ((k * 0.0372) % 0.2),
+        lon: 11.82 + ((k * 0.0613) % 0.3),
+        speedKmh: 35 + ((k * 13) % 50),
+        openEvents: k % 4,
+      },
+    );
+  });
+}
+
+/** Three groups that overlap: the depot's van, pickup and truck, every truck, every van. */
+export const unitGroups: UnitGroup[] = [
+  { id: 'g1', name: 'Göteborg depot', unitIds: ['v1', 'v3', 'v4'], createdAt: back(200 * DAY) },
+  { id: 'g2', name: 'Trucks', unitIds: idsOf('truck'), createdAt: back(200 * DAY) },
+  { id: 'g3', name: 'Vans', unitIds: idsOf('van'), createdAt: back(200 * DAY) },
+];
+
+function idsOf(icon: Unit['icon']): string[] {
+  return units.filter((u) => u.icon === icon).map((u) => u.id);
+}
+
+/** The units a scope means over the demo's groups, as the console reads it; null is every unit. */
+export const scopeIds = (unitIds: string[] = [], groupIds: string[] = []) =>
+  scopeOf(unitIds, groupIds, unitGroups);
+
+export function unit(
+  id: string,
+  name: string,
+  plate: string,
+  status: Unit['status'],
+  over: Partial<Unit>,
+): Unit {
+  const i = Number(id.slice(1));
+  const offline = status === 'offline';
+  return {
+    id,
+    name,
+    plate,
+    vin: i % 2 ? `YV2RT40A0NB${String(100000 + i * 7919).slice(0, 6)}` : '',
+    ident: `86170${20000 + i * 137}`,
+    model: i % 3 === 0 ? 'JC450' : 'JC400P',
+    icon: 'van',
+    color: 'blue',
+    lat: 57.7,
+    lon: 11.95,
+    speedKmh: 0,
+    headingDeg: (i * 57) % 360,
+    odometerKm: 40_000 + i * 18_432,
+    acc: status === 'moving' || status === 'idle',
+    lastSeenAt: offline ? back(31 * HOUR) : back(i * MIN),
+    cameraOnline: !offline,
+    cameraChannels: i % 3 === 0 ? 4 : 2,
+    cameraSd: offline ? 'unknown' : i === 4 ? 'failing' : 'ok',
+    cameraObstructed: i === 2,
+    cameraLostChannels: i === 3 ? [2] : [],
+    cameraLastClipAt: offline ? back(32 * HOUR) : back(i * HOUR),
+    channels: [
+      { name: 'Road', on: true },
+      { name: 'Cabin', on: i !== 5 },
+      ...(i % 3 === 0
+        ? [
+            { name: 'Rear', on: true },
+            { name: 'Load', on: true },
+          ]
+        : []),
+    ],
+    createdAt: back(300 * DAY),
+    status,
+    stateMs:
+      status === 'moving'
+        ? (23 + i * 4) * MIN
+        : status === 'idle'
+          ? 14 * MIN
+          : status === 'offline'
+            ? 31 * HOUR
+            : 5 * HOUR,
+    address: pick(STREETS, i),
+    distanceTodayKm: offline ? 0 : 42 + i * 17,
+    engineHours: 1840 + i * 517,
+    dataMonthBytes: (120 + i * 46) * 1024 * 1024,
+    dataTotalBytes: (1800 + i * 320) * 1024 * 1024,
+    openEvents: 0,
+    fix: !offline,
+    satellites: offline ? 0 : 8 + (i % 5),
+    ...over,
+  };
+}
+
+export const zones: Zone[] = [
+  {
+    id: 'z1',
+    name: 'The yard',
+    kind: 'circle',
+    lat: 57.7183,
+    lon: 11.9402,
+    radiusM: 180,
+    alertOn: 'both',
+  },
+  {
+    id: 'z2',
+    name: 'North depot',
+    kind: 'circle',
+    lat: 57.7742,
+    lon: 12.0411,
+    radiusM: 320,
+    alertOn: 'enter',
+  },
+];

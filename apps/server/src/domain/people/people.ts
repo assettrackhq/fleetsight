@@ -1,0 +1,129 @@
+// The people who can sign in. The last owner cannot be demoted or removed: that would lock
+// everybody out of Settings.
+import {
+  type Appearance,
+  appearance,
+  liveMutes,
+  type Notifying,
+  notifying,
+} from '@fleetsight-core/contract';
+import { asc, eq } from 'drizzle-orm';
+import { isRole } from '../../access/rbac.js';
+import { limits } from '../../config/limits.js';
+import { columns, db } from '../../db/client.js';
+import { acrossOrgs } from '../../db/org.js';
+import { type User, user } from '../../db/schema.js';
+import { newId } from '../../infra/id.js';
+import { isZone } from '../../reports/day.js';
+import { clearDefaultAssignee } from '../settings/index.js';
+
+export const listPeople = async (): Promise<User[]> =>
+  await db.select(columns(user)).from(user).orderBy(asc(user.name), asc(user.id));
+
+/// An address is unique across organisations, and nobody is signed in yet to say whose it is.
+export const personByEmail = async (email: string): Promise<User | undefined> =>
+  (await acrossOrgs(() => db.select(columns(user)).from(user).where(eq(user.email, email))))[0];
+
+/** The organisation a person belongs to, for the calls that find them before anyone signed in. */
+export const personOrg = async (id: string): Promise<string | undefined> =>
+  (await acrossOrgs(() => db.select({ org: user.orgId }).from(user).where(eq(user.id, id))))[0]
+    ?.org;
+
+const personById = async (id: string): Promise<User | undefined> =>
+  (await db.select(columns(user)).from(user).where(eq(user.id, id)))[0];
+
+const ownerCount = async () => (await listPeople()).filter((row) => row.role === 'owner').length;
+
+export async function markSeen(id: string): Promise<void> {
+  await db.update(user).set({ lastSeenAt: new Date() }).where(eq(user.id, id));
+}
+
+/// A person added from the box, not through an invitation: the CLI's first owner.
+export async function addPerson(input: {
+  email: string;
+  name: string;
+  role: User['role'];
+  passwordHash: string;
+}): Promise<User> {
+  return (
+    await db
+      .insert(user)
+      .values({ id: newId(), ...input })
+      .returning(columns(user))
+  )[0]!;
+}
+
+export async function setPasswordHash(id: string, passwordHash: string): Promise<void> {
+  await db.update(user).set({ passwordHash }).where(eq(user.id, id));
+}
+
+/**
+ * How one person's console looks. The whole object is stored or nothing is: a half-written look
+ * would leave the console guessing which fields it may trust. No audit row — the log answers who
+ * changed the install, and a reader's own theme is not that.
+ */
+export async function setAppearance(
+  id: string,
+  body: unknown,
+): Promise<{ look: Appearance } | { refused: true }> {
+  const parsed = appearance.safeParse(body);
+  if (!parsed.success) return { refused: true };
+  await db.update(user).set({ appearance: parsed.data }).where(eq(user.id, id));
+  return { look: parsed.data };
+}
+
+/// Where somebody's own alarms reach them. Stored whole like a look, and for the same reason: a
+/// half-written set would have the sweep guessing which fields it may trust. A mute that has
+/// ended is dropped here, so the list a person reads back is the one in force.
+export async function setNotifying(
+  id: string,
+  body: unknown,
+  now = new Date(),
+): Promise<{ notifying: Notifying } | { error: string }> {
+  const parsed = notifying.safeParse(body);
+  if (!parsed.success) return { error: 'not a set of choices this console knows' };
+  const quiet = parsed.data.quiet;
+  if (quiet && !isZone(quiet.zone)) return { error: `no such time zone: ${quiet.zone}` };
+  const mutes = liveMutes(parsed.data.mutes, now);
+  if (mutes.length > limits.alerts.mostMutes) {
+    return { error: `at most ${limits.alerts.mostMutes} things muted at once` };
+  }
+  const saved = { ...parsed.data, mutes };
+  await db.update(user).set({ notifying: saved }).where(eq(user.id, id));
+  return { notifying: saved };
+}
+
+export type PersonRefusal = 'missing' | 'role' | 'last_owner' | 'nothing';
+
+/** A new name and/or role for somebody. Blank names are ignored, as is a body with neither. */
+export async function updatePerson(
+  id: string,
+  body: { role?: unknown; name?: unknown },
+): Promise<{ person: User } | { refused: PersonRefusal }> {
+  const found = await personById(id);
+  if (!found) return { refused: 'missing' };
+
+  const patch: Partial<typeof user.$inferInsert> = {};
+  if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim();
+  if (body.role !== undefined) {
+    if (!isRole(body.role)) return { refused: 'role' };
+    if (found.role === 'owner' && body.role !== 'owner' && (await ownerCount()) === 1) {
+      return { refused: 'last_owner' };
+    }
+    patch.role = body.role;
+  }
+  if (Object.keys(patch).length === 0) return { refused: 'nothing' };
+
+  return {
+    person: (await db.update(user).set(patch).where(eq(user.id, id)).returning(columns(user)))[0]!,
+  };
+}
+
+export async function removePerson(id: string): Promise<'removed' | 'missing' | 'last_owner'> {
+  const found = await personById(id);
+  if (!found) return 'missing';
+  if (found.role === 'owner' && (await ownerCount()) === 1) return 'last_owner';
+  await db.delete(user).where(eq(user.id, id));
+  await clearDefaultAssignee(id);
+  return 'removed';
+}

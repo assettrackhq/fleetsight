@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- The same viewfinder the console draws in its sidebar, on the light surface docs use. -->
+  <rect width="64" height="64" rx="16" fill="#eeeeee"/>
+  <g transform="translate(8 8) scale(2)" fill="none" stroke="#161616" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4.6 9.2V6.4A1.8 1.8 0 0 1 6.4 4.6H9.2"/>
+    <path d="M14.8 4.6h2.8A1.8 1.8 0 0 1 19.4 6.4V9.2"/>
+    <path d="M19.4 14.8v2.8a1.8 1.8 0 0 1-1.8 1.8H14.8"/>
+    <path d="M9.2 19.4H6.4a1.8 1.8 0 0 1-1.8-1.8V14.8"/>
+  </g>
+  <circle cx="32" cy="32" r="5.8" fill="#10b981"/>
+</svg>

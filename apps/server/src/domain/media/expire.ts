@@ -1,0 +1,58 @@
+// Clips past their date leave the store; their rows stay behind as `gone`.
+import { and, asc, eq, isNull, lt, notInArray, or } from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { db } from '../../db/client.js';
+import { media } from '../../db/schema.js';
+import { failed, log } from '../../infra/log.js';
+import { media as storage } from '../../ports/index.js';
+
+/**
+ * Expires up to a batch of clips and returns how many went. A file the store cannot delete is
+ * logged and left `ready` for the next pass; it is skipped for the rest of this one, so it neither
+ * stops the sweep nor takes a place in the batch from the clips behind it. A batch's worth of
+ * refusals ends the pass: a store that is down is not walked through to the end of the backlog.
+ */
+export async function expireClips(now: Date): Promise<number> {
+  const skipped: string[] = [];
+  let expired = 0;
+
+  while (expired < limits.retention.batch) {
+    const due = await db
+      .select({ id: media.id, storageKey: media.storageKey })
+      .from(media)
+      // A hold outlives the install's days: while `heldUntil` is ahead, the file is not the sweep's
+      // to delete, whatever `expiresAt` says.
+      .where(
+        and(
+          eq(media.status, 'ready'),
+          lt(media.expiresAt, now),
+          or(isNull(media.heldUntil), lt(media.heldUntil, now)),
+          skipped.length > 0 ? notInArray(media.id, skipped) : undefined,
+        ),
+      )
+      .orderBy(asc(media.expiresAt))
+      .limit(limits.retention.batch - expired);
+    if (due.length === 0) break;
+
+    for (const row of due) {
+      try {
+        await storage().remove(row.storageKey);
+        // The row stays as `gone`: an owner asking why a clip is missing deserves an answer, and
+        // one row is cheaper than the clip was.
+        await db.update(media).set({ status: 'gone' }).where(eq(media.id, row.id));
+        expired += 1;
+      } catch (err) {
+        skipped.push(row.id);
+        failed('expiring a clip', err, { id: row.id, key: row.storageKey });
+        if (skipped.length >= limits.retention.batch) {
+          log.warn(
+            { skipped: skipped.length },
+            'retention stopped: the store keeps refusing deletes',
+          );
+          return expired;
+        }
+      }
+    }
+  }
+  return expired;
+}

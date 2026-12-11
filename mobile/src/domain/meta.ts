@@ -1,0 +1,100 @@
+// What an answer's values mean on a screen: a label and a tone, decided once. A screen never
+// writes a colour and never writes a word for a status.
+import type { SFSymbol } from 'expo-symbols';
+import type { CardStatus, Event, Role, Unit } from '@/api/schema';
+import type { Tone } from '@/theme/tokens';
+
+export interface Meta {
+  label: string;
+  tone: Tone;
+  /** The shape that says the same thing as the tone, for a reader who cannot sort colours. */
+  icon: SFSymbol;
+}
+
+// Red is the colour of something wrong, not of something absent: a fleet standing still overnight
+// used to light every row in alarm red, which taught a reviewer to stop reading the colour at all.
+// Only the two states a person must act on are warm; the rest are grey and told apart by shape.
+export const UNIT_STATUS: Record<Unit['status'], Meta> = {
+  moving: { label: 'Moving', tone: 'success', icon: 'location.north.fill' },
+  // Engine on and standing still is a stop; ignition off is parked.
+  idle: { label: 'Stopped', tone: 'warning', icon: 'pause.circle.fill' },
+  stopped: { label: 'Parked', tone: 'quiet', icon: 'parkingsign.circle.fill' },
+  offline: { label: 'Offline', tone: 'quiet', icon: 'wifi.slash' },
+};
+
+/** The order the fleet list sorts by: what needs looking at first. */
+export const UNIT_ORDER: Unit['status'][] = ['offline', 'moving', 'idle', 'stopped'];
+
+export const CARD_STATUS: Record<CardStatus, Meta> = {
+  new: { label: 'New', tone: 'warning', icon: 'circle.badge.exclamationmark.fill' },
+  in_review: { label: 'In review', tone: 'info', icon: 'eye.fill' },
+  action_needed: { label: 'Action needed', tone: 'danger', icon: 'exclamationmark.triangle.fill' },
+  done: { label: 'Done', tone: 'success', icon: 'checkmark.circle.fill' },
+};
+
+/** The order a card moves through, which is also the order the filter offers them. */
+export const CARD_ORDER: CardStatus[] = ['new', 'in_review', 'action_needed', 'done'];
+
+export const ROLE_LABEL: Record<Role, string> = {
+  owner: 'Owner',
+  operator: 'Operator',
+  viewer: 'Viewer',
+};
+
+export const SD_STATUS: Record<Unit['cameraSd'], Meta> = {
+  ok: { label: 'SD card ok', tone: 'success', icon: 'sdcard.fill' },
+  missing: { label: 'No SD card', tone: 'danger', icon: 'sdcard' },
+  failing: { label: 'SD card failing', tone: 'warning', icon: 'exclamationmark.triangle.fill' },
+  unknown: { label: 'SD card unknown', tone: 'quiet', icon: 'questionmark.circle' },
+};
+
+/** The gateway's scale: five and above is what a reviewer is woken for. */
+export const severityTone = (severity: number): Tone =>
+  severity >= 5 ? 'danger' : severity === 4 ? 'warning' : severity === 3 ? 'info' : 'quiet';
+
+/**
+ * A camera that has not dialled in is the state a unit that has not is in, so it is the same
+ * colour: a dot cannot mean offline on one screen and nothing on another.
+ */
+export const cameraTone = (online: boolean): Tone =>
+  online ? 'success' : UNIT_STATUS.offline.tone;
+
+/** The gateway names its own event types, so they are turned into prose rather than looked up. */
+export const eventLabel = (type: string): string => {
+  const words = type.replace(/[_-]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+export const eventTone = (event: Event): Tone => severityTone(event.severity);
+
+/**
+ * The gateway invents its own event names, so a symbol is matched on the words in one rather than
+ * on a closed list: an install that starts sending `lane_departure` gets a lane, not a blank.
+ */
+const EVENT_ICONS: [RegExp, SFSymbol][] = [
+  [/collision|crash|impact/, 'car.side.rear.and.collision.and.car.side.front'],
+  [/speed/, 'speedometer'],
+  [/brak/, 'exclamationmark.brakesignal'],
+  [/accel/, 'bolt.fill'],
+  [/corner|turn/, 'arrow.turn.up.right'],
+  [/phone/, 'iphone.gen3'],
+  [/smok/, 'smoke.fill'],
+  [/seat|belt/, 'figure.seated.seatbelt'],
+  [/drowsy|fatigue|yawn|eye/, 'eye.trianglebadge.exclamationmark.fill'],
+  [/distract|attention|gaze/, 'exclamationmark.bubble.fill'],
+  [/tailgat|distance|follow/, 'car.2.fill'],
+  [/lane/, 'road.lanes'],
+  [/panic|sos|button/, 'sos'],
+  [/tamper|cover|block/, 'hand.raised.slash.fill'],
+  [/geofence|zone/, 'mappin.and.ellipse'],
+  [/power|battery|volt/, 'bolt.badge.xmark.fill'],
+];
+
+export const eventIcon = (type: string): SFSymbol => {
+  const name = type.toLowerCase();
+  return EVENT_ICONS.find(([when]) => when.test(name))?.[1] ?? 'exclamationmark.circle.fill';
+};
+
+/** A unit telematics has no fix for yet is not drawn on the map. */
+export const placed = (unit: Unit): boolean =>
+  Number.isFinite(unit.lat) && Number.isFinite(unit.lon) && (unit.lat !== 0 || unit.lon !== 0);

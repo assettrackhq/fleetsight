@@ -1,0 +1,46 @@
+// A picture over the page, in this tab: a click anywhere but the picture, or Escape, closes it.
+import { useEffect, useRef } from 'react';
+import { X } from '@/components/icons';
+import { m } from '@/paraglide/messages.js';
+
+export function Lightbox({
+  src,
+  alt,
+  onClose,
+}: {
+  /** The picture to show; null keeps it closed. */
+  src: string | null;
+  alt: string;
+  onClose: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (node && src && !node.open) node.showModal();
+  }, [src]);
+  if (!src) return null;
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it through onCancel below
+    <dialog
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target !== e.currentTarget.querySelector('img')) onClose();
+      }}
+      className="fixed inset-0 m-0 grid size-full max-h-none max-w-none place-items-center bg-black/85 p-6 backdrop:bg-transparent"
+    >
+      <img src={src} alt={alt} className="max-h-full max-w-full rounded-md object-contain" />
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label={m.common_button_close()}
+        className="absolute top-4 right-4 grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white"
+      >
+        <X className="size-5" />
+      </button>
+    </dialog>
+  );
+}

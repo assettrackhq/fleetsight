@@ -1,0 +1,178 @@
+// The engine's job-side port onto this install's database: which units exist, their stored telemetry,
+// and the interval rows a recompute may remove.
+import { and, asc, eq, gte, lt, ne, sql } from 'drizzle-orm';
+import type { JobContext, TelemetryRow } from 'fleet-telematics-engine';
+import { changed, columns, db, rowsOf } from '../../db/client.js';
+import type { Row } from '../../db/schema/shared.js';
+import { interval, telemetry, vehicle } from '../../db/schema.js';
+import { engineContext, TENANT } from './context.js';
+
+type TelemetrySelect = Pick<
+  Row<typeof telemetry>,
+  | 'ident'
+  | 'at'
+  | 'lat'
+  | 'lon'
+  | 'speedKmh'
+  | 'headingDeg'
+  | 'acc'
+  | 'odometerKm'
+  | 'altitudeM'
+  | 'satellites'
+  | 'rssi'
+>;
+
+/// A row of the lateral read, in the database's own names.
+interface LatestRow {
+  ident: string;
+  at: Date | string;
+  lat: number;
+  lon: number;
+  speed_kmh: number;
+  heading_deg: number;
+  acc: boolean;
+  odometer_km: number;
+  altitude_m: number;
+  satellites: number;
+  rssi: number;
+}
+
+/**
+ * Our row in the engine's vocabulary. The engine names a few channels this box has no device for,
+ * so those stay null rather than inventing a zero the calculators would trust.
+ */
+function toRow(row: TelemetrySelect): TelemetryRow {
+  return {
+    ident: row.ident,
+    timestamp: row.at.toISOString(),
+    lat: row.lat,
+    lon: row.lon,
+    speed: row.speedKmh,
+    course: row.headingDeg,
+    ignition: row.acc ? 1 : 0,
+    fuel_level: null,
+    /// The column stores a unit that sent no odometer as zero, which the trip would read as a reading.
+    mileage: row.odometerKm || null,
+    altitude: row.altitudeM,
+    satellites: row.satellites,
+    hdop: null,
+    gsm_signal: row.rssi,
+    battery_voltage: null,
+    external_voltage: null,
+  };
+}
+
+export const jobContext: JobContext = {
+  ...engineContext,
+
+  devices: {
+    /// One query: a vehicle with no ident has no telemetry to sweep, so it is not a device here.
+    /// The column is NOT NULL, so "no ident" is the empty string a vehicle starts with.
+    async tracked() {
+      return (
+        await db
+          .select({ id: vehicle.id, ident: vehicle.ident })
+          .from(vehicle)
+          .where(ne(vehicle.ident, ''))
+      ).map((row) => ({ deviceId: row.id, tenantId: TENANT, ident: row.ident }));
+    },
+
+    async get(deviceId) {
+      const row = (
+        await db.select({ id: vehicle.id }).from(vehicle).where(eq(vehicle.id, deviceId))
+      )[0];
+      return row ? { deviceId: row.id, tenantId: TENANT } : null;
+    },
+
+    /// note: our `vehicle.ident` never changes, so one window covers the whole range. A tracker
+    /// moved from one vehicle to another would need real windows, and the gateway does not report
+    /// a move today.
+    async identWindows(deviceId, from, to) {
+      const row = (
+        await db.select({ ident: vehicle.ident }).from(vehicle).where(eq(vehicle.id, deviceId))
+      )[0];
+      if (!row?.ident) return [];
+      return [{ ident: row.ident, from, to }];
+    },
+  },
+
+  telemetry: {
+    /// One query for the whole fleet: a lateral `limit 1` per ident walks the (ident, at) key
+    /// backwards from the end and stops at the first valid row, where a peak per ident reads every
+    /// row the unit ever sent.
+    async latestPositions(idents) {
+      // An empty array literal has no element type to cast.
+      if (idents.length === 0) return new Map();
+
+      const rows = await rowsOf<LatestRow>(sql`
+        select t.ident, t.at, t.lat, t.lon, t.speed_kmh, t.heading_deg, t.acc, t.odometer_km,
+          t.altitude_m, t.satellites, t.rssi
+        from unnest(array[${sql.join(
+          idents.map((ident) => sql`${ident}`),
+          sql`, `,
+        )}]::text[]) as i(ident)
+        cross join lateral (
+          select * from ${telemetry}
+          where ${telemetry.ident} = i.ident and ${telemetry.valid}
+          order by ${telemetry.at} desc limit 1
+        ) t`);
+
+      return new Map(
+        rows.map((row) => [
+          row.ident,
+          toRow({
+            ident: row.ident,
+            at: new Date(row.at),
+            lat: row.lat,
+            lon: row.lon,
+            speedKmh: row.speed_kmh,
+            headingDeg: row.heading_deg,
+            acc: row.acc,
+            odometerKm: row.odometer_km,
+            altitudeM: row.altitude_m,
+            satellites: row.satellites,
+            rssi: row.rssi,
+          }),
+        ]),
+      );
+    },
+
+    /// The right edge is exclusive, so two adjacent windows never share a row.
+    async range(ident, from, to) {
+      return (
+        await db
+          .select(columns(telemetry))
+          .from(telemetry)
+          .where(
+            and(
+              eq(telemetry.ident, ident),
+              eq(telemetry.valid, true),
+              gte(telemetry.at, from),
+              lt(telemetry.at, to),
+            ),
+          )
+          .orderBy(asc(telemetry.at))
+      ).map(toRow);
+    },
+  },
+
+  intervals: {
+    ...engineContext.intervals,
+
+    /// Every interval row on this box is engine-written, so the whole window goes. The name keeps
+    /// the engine's promise open for the day an event-derived interval needs to survive.
+    async removeEngineWritten(deviceId, from, to) {
+      return changed(
+        await db
+          .delete(interval)
+          .where(
+            and(
+              eq(interval.vehicleId, deviceId),
+              gte(interval.begin, from),
+              lt(interval.begin, to),
+            ),
+          ),
+      );
+    },
+  },
+};

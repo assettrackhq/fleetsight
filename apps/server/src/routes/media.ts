@@ -1,0 +1,201 @@
+// The library's list and the bytes behind it, with Range so a browser can seek.
+// The app serves them rather than the web server because a clip is evidence, not a static asset.
+
+import { type Context, Hono } from 'hono';
+import { can } from '../access/rbac.js';
+import type { Media } from '../db/schema.js';
+import { lineOf } from '../domain/core/index.js';
+import {
+  addStoryComment,
+  dropMedia,
+  findServable,
+  heldTotals,
+  holdClips,
+  indexCsv,
+  makeStoryEvent,
+  nameStory,
+  releaseClips,
+  safe,
+  searchMedia,
+  storyComments,
+  storyIndex,
+} from '../domain/media/index.js';
+import { parseRange } from '../infra/range.js';
+import { webStream } from '../infra/webStream.js';
+import { zipResponse } from '../infra/zip.js';
+import { media as storage } from '../ports/index.js';
+import { audited, bodyOf, may, signedIn, type Vars, viewed, withUnits } from './kit.js';
+
+export const clips = new Hono<Vars>();
+
+clips.get('/', signedIn, async (c) => c.json(await searchMedia(withUnits(c))));
+
+clips.get('/held', signedIn, async (c) => c.json(await heldTotals()));
+
+clips.post('/hold', may('media.hold'), async (c) => {
+  const me = c.get('user')!;
+  const body = await bodyOf<{ ids?: string[]; days?: number; reason?: string }>(c);
+  const done = await holdClips(
+    { ids: body.ids ?? [], days: body.days, reason: body.reason },
+    { id: me.id, name: me.name },
+  );
+  if ('error' in done) return c.json({ error: done.error }, 400);
+
+  await audited(c, 'media.hold', (body.ids ?? []).join(','), {
+    held: done.held,
+    heldUntil: done.heldUntil.toISOString(),
+    reason: body.reason,
+  });
+  return c.json(done);
+});
+
+clips.post('/release', may('media.hold'), async (c) => {
+  const body = await bodyOf<{ ids?: string[] }>(c);
+  const done = await releaseClips(body.ids ?? []);
+  if ('error' in done) return c.json({ error: done.error }, 400);
+
+  await audited(c, 'media.release', (body.ids ?? []).join(','), { released: done.released });
+  return c.json(done);
+});
+
+/// What a player can be shown inline. Everything else is a download.
+const PLAYABLE = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'audio/mpeg',
+  'audio/mp4',
+  'audio/aac',
+  'audio/wav',
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+]);
+
+/**
+ * The bytes. Exported because a shared link hands the same file to somebody with no account, and
+ * Range belongs in one place: a player that cannot seek is a player nobody uses.
+ */
+export async function sendFile(c: Context, row: Media, download: boolean): Promise<Response> {
+  if (!storage().holds(row.storageKey)) return c.json({ error: 'bad storage key' }, 400);
+  const size = await storage().size(row.storageKey);
+  if (size === null) return c.json({ error: 'file is not on this disk' }, 410);
+
+  /// The browser is asked to show a clip, never to run one: a row whose content type is not a
+  /// kind a player understands is handed over as a download, whatever the camera called it.
+  const type = row.contentType || 'application/octet-stream';
+  const playable = PLAYABLE.has(type.split(';')[0]!.trim().toLowerCase());
+  const asFile = download || !playable;
+  const range = parseRange(c.req.header('range'), size);
+  if (range.kind === 'unsatisfiable')
+    return new Response(null, {
+      status: 416,
+      headers: { 'content-range': `bytes */${size}` },
+    });
+  const { start, end } = range.kind === 'part' ? range : { start: 0, end: size - 1 };
+  const status = range.kind === 'part' ? 206 : 200;
+
+  const name = row.fileName.replace(/"/g, '');
+  // An empty file has no byte to start a read stream at.
+  const body = size === 0 ? null : webStream(storage().open(row.storageKey, { start, end }));
+  return new Response(body, {
+    status,
+    headers: {
+      'content-type': type,
+      'content-length': String(size === 0 ? 0 : end - start + 1),
+      'accept-ranges': 'bytes',
+      'cache-control': 'private, max-age=86400',
+      ...(status === 206 ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}),
+      /// Nothing the file itself says may widen what it is treated as, and nothing served from
+      /// here may reach the console's origin: a clip store is not a place to run a page from.
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': "sandbox; default-src 'none'",
+      ...(name
+        ? { 'content-disposition': `${asFile ? 'attachment' : 'inline'}; filename="${name}"` }
+        : {}),
+    },
+  });
+}
+
+clips.get('/:id/file', signedIn, async (c) => {
+  const row = await findServable(c.req.param('id'));
+  if (!row) return c.json({ error: 'no such file' }, 404);
+
+  /// Watching is one right and taking a copy away is another, so the query parameter is checked
+  /// here too: the console hides the button, which stops nobody who can type a URL.
+  const download = c.req.query('download') === '1';
+  const me = c.get('user');
+  if (download && me && !can(me.role, 'media.download')) {
+    return c.json({ error: 'not allowed: media.download' }, 403);
+  }
+  await viewed(c, download ? 'media.download' : 'media.view', row.id, { kind: row.kind });
+  return sendFile(c, row, download);
+});
+
+/** Every file of the story still on disk, one zip, with an index of which camera, when and where. */
+clips.get('/:id/package', may('media.download'), async (c) => {
+  const found = await storyIndex(c.req.param('id'));
+  if (!found) return c.json({ error: 'no such file' }, 404);
+  const lines = found.lines.filter((l) => storage().holds(l.storageKey));
+  await audited(c, 'media.package', c.req.param('id'), { files: lines.length });
+  const index = lines.map(({ storageKey: _, ...l }) => l);
+  const name = lines[0]?.file.split('_ch')[0] ?? safe(found.unit);
+  return zipResponse(
+    [
+      { name: 'index.csv', data: new TextEncoder().encode(indexCsv(lines)) },
+      {
+        name: 'index.json',
+        data: new TextEncoder().encode(JSON.stringify({ unit: found.unit, files: index }, null, 2)),
+      },
+      ...lines.map((l) => ({
+        name: l.file,
+        data: storage().open(l.storageKey) as AsyncIterable<Uint8Array>,
+      })),
+    ],
+    `${name}.zip`,
+  );
+});
+
+clips.get('/:id/comments', signedIn, async (c) => {
+  const comments = await storyComments(c.req.param('id'));
+  if (!comments) return c.json({ error: 'no such file' }, 404);
+  return c.json({ comments });
+});
+
+clips.post('/:id/comments', may('card.write'), async (c) => {
+  const me = c.get('user')!;
+  const body = await bodyOf<{ body?: string }>(c);
+  const text = lineOf(body.body);
+  if (!text) return c.json({ error: 'body is required' }, 400);
+  const id = c.req.param('id');
+  const made = await addStoryComment(id, { id: me.id, name: me.name }, text);
+  if (!made) return c.json({ error: 'no such file' }, 404);
+  await audited(c, 'card.write', id, { comment: made.id });
+  return c.json(made, 201);
+});
+
+clips.post('/:id/event', may('video.record'), async (c) => {
+  const me = c.get('user');
+  const made = await makeStoryEvent(c.req.param('id'), me?.name ?? '');
+  if (!made) return c.json({ error: 'no such file' }, 404);
+  if (made.made) await audited(c, 'media.event', made.eventId, { from: c.req.param('id') });
+  return c.json({ eventId: made.eventId }, made.made ? 201 : 200);
+});
+
+clips.patch('/:id', may('card.write'), async (c) => {
+  const body = await bodyOf<{ title?: unknown }>(c);
+  const done = await nameStory(c.req.param('id'), body.title ?? null);
+  if (!done) return c.json({ error: 'no such file' }, 404);
+  if ('error' in done) return c.json({ error: done.error }, 400);
+  await audited(c, 'media.name', c.req.param('id'), { title: done.title });
+  return c.json(done);
+});
+
+clips.delete('/:id', may('media.delete'), async (c) => {
+  const gone = await dropMedia(c.req.param('id'));
+  if (!gone) return c.json({ error: 'no such file' }, 404);
+  for (const row of gone) if (row.status !== 'gone') await storage().remove(row.storageKey);
+  await audited(c, 'media.delete', c.req.param('id'), { files: gone.length });
+  return c.json({ deleted: gone.length });
+});

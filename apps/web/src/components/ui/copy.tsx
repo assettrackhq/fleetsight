@@ -1,0 +1,101 @@
+// A field that copies itself: a click or Enter puts the text on the clipboard, and the copy mark
+// in it turns to a check for a moment. The mark is the whole feedback; a polite live region
+// says Copied for a screen reader. What it shows may differ from what it copies, such as an
+// address over its coordinates.
+
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { Check, Copy } from '@/components/icons';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+
+const HOLD_MS = 2000;
+
+/** Whether the last copy is still being shown, and the copy itself; a second copy restarts the hold. */
+export function useCopy() {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(0);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const copy = (text: string) =>
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setCopied(false), HOLD_MS);
+    });
+  return [copied, copy] as const;
+}
+
+/**
+ * The copy glyph that becomes a check, for a `group/copy` host that sets `data-copied`. The two
+ * share one cell and cross-fade with a scale while the check draws itself; still motion makes it a
+ * plain swap. Neither plays on hover: the copy glyph's hover pose folds it into one square.
+ */
+export function CopyMark({ copied, className }: { copied: boolean; className?: string }) {
+  return (
+    <>
+      <span aria-hidden="true" className={cn('grid size-3 shrink-0', className)}>
+        <Copy
+          play={false}
+          className="col-start-1 row-start-1 size-full transition duration-200 group-data-copied/copy:scale-50 group-data-copied/copy:opacity-0"
+        />
+        <Check
+          play={copied}
+          className="col-start-1 row-start-1 size-full scale-50 text-success opacity-0 transition duration-200 group-data-copied/copy:scale-100 group-data-copied/copy:opacity-100"
+        />
+      </span>
+      <span aria-live="polite" className="sr-only">
+        {copied ? m.common_receipt_copied() : ''}
+      </span>
+    </>
+  );
+}
+
+const Copied = createContext(false);
+
+/**
+ * A field that copies itself as a whole: a click anywhere on it, or Enter, puts `text` on the
+ * clipboard. A clear button lies over the field, so the field keeps its own markup (a `dl`, a row
+ * of a list) and its own layout; put a `CopyHint` where the mark should show.
+ */
+export function CopyField({
+  text,
+  as: Host = 'div',
+  className,
+  children,
+}: {
+  text: string;
+  as?: 'div' | 'dl';
+  className?: string;
+  children: ReactNode;
+}) {
+  const [copied, copy] = useCopy();
+  return (
+    <Host
+      data-copy
+      data-copied={copied || undefined}
+      className={cn('group/copy relative', className)}
+    >
+      <Copied.Provider value={copied}>{children}</Copied.Provider>
+      <button
+        type="button"
+        aria-label={m.common_button_copy()}
+        onClick={() => copy(text)}
+        className="absolute inset-0 rounded-[inherit] transition-colors hover:bg-foreground/[0.05] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      ></button>
+    </Host>
+  );
+}
+
+/** The copy mark of the `CopyField` around it, shown on hover, on focus and while copied. */
+export function CopyHint({ className }: { className?: string }) {
+  const copied = useContext(Copied);
+  return (
+    <span
+      className={cn(
+        'pointer-events-none flex text-muted-foreground opacity-0 transition-opacity group-hover/copy:opacity-100 group-has-[button:focus-visible]/copy:opacity-100 group-data-copied/copy:opacity-100',
+        className,
+      )}
+    >
+      <CopyMark copied={copied} />
+    </span>
+  );
+}

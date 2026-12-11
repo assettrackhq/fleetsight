@@ -1,0 +1,1 @@
+CREATE INDEX "telemetry_driving" ON "telemetry" USING btree ("ident","at") WHERE "telemetry"."valid" and "telemetry"."acc";

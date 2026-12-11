@@ -1,0 +1,88 @@
+// The install's own settings read from the environment, parsed once at start:
+// secrets, paths and ports. Tunable thresholds live next door in limits.ts.
+// A missing ingest secret stops the process at start rather than at the first batch.
+export function num(name: string, fallback: number): number {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) throw new Error(`${name} is not a number: ${raw}`);
+  return parsed;
+}
+
+/// A comma-separated list; empty or unset is the fallback.
+export function list(name: string, fallback: string[]): string[] {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  return raw
+    .split(',')
+    .map((one) => one.trim())
+    .filter(Boolean);
+}
+
+export const env = {
+  port: num('FS_PORT', 5181),
+  /// A Postgres connection string. Empty runs Postgres inside the process (PGlite) on the folder
+  /// below, which suits a laptop or a small fleet; a test run keeps it in memory.
+  databaseUrl: process.env.FS_DATABASE_URL ?? '',
+  databaseDir: process.env.FS_DATABASE_DIR ?? (process.env.VITEST ? 'memory://' : 'var/pg'),
+  mediaDir: process.env.FS_MEDIA_DIR ?? 'media',
+  /// Where the gateway writes live playlists and segments: <ident>/<channel>/index.m3u8.
+  /// The two containers share this directory; nothing else reads it.
+  liveDir: process.env.FS_LIVE_DIR ?? 'var/live',
+  consoleDir: process.env.FS_CONSOLE_DIR ?? '',
+
+  /// The gateway signs every batch with this. Empty refuses every batch: an install with no
+  /// secret has nothing to check one against.
+  ingestSecret: process.env.FS_INGEST_SECRET ?? '',
+  /// Says out loud that this install takes batches nobody signed, which is only ever right on a
+  /// laptop. An empty secret on its own is refused rather than quietly trusted.
+  unsignedIngest: process.env.FS_INGEST_UNSIGNED === 'yes',
+
+  /// Live view and camera commands go through the gateway's own API, not the cameras.
+  gatewayUrl: process.env.FS_GATEWAY_URL ?? '',
+  gatewayToken: process.env.FS_GATEWAY_TOKEN ?? '',
+
+  /// What the camera is told to connect to. Shown in settings so the installer can read it
+  /// off the screen instead of out of a compose file.
+  publicHost: process.env.FS_PUBLIC_HOST ?? '',
+  /// The ports deploy/compose.yaml publishes for the gateway, under the same variables.
+  cameraPorts: {
+    jt808: num('FS_JT808_PORT', 8808),
+    attachments: num('FS_ATTACH_PORT', 8809),
+    video: num('FS_MEDIA_TCP_PORT', 1078),
+    ftp: num('FS_FTP_PORT', 8821),
+    ftpPassive: `${num('FS_FTP_PASSIVE_FROM', 8830)}-${num('FS_FTP_PASSIVE_TO', 8840)}`,
+  },
+
+  /// Turns a position into a street address (Nominatim's reverse API). Empty switches it off,
+  /// and tests never reach the internet, so the default is off under vitest.
+  geocoderUrl:
+    process.env.FS_GEOCODER_URL ??
+    (process.env.VITEST ? '' : 'https://nominatim.openstreetmap.org'),
+
+  /// Reads a VIN into make, model and year (NHTSA's vPIC). Empty switches it off; off under vitest.
+  vinDecoderUrl:
+    process.env.FS_VIN_DECODER_URL ??
+    (process.env.VITEST ? '' : 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues'),
+
+  /// The relay letters are handed to, as one URL: `smtps://user:pass@host:465` or
+  /// `smtp://host:587`. Empty switches mail off, and both callers have somewhere else to go: an
+  /// invitation is still a link the inviter copies, and an alert is still a card on Events.
+  smtpUrl: process.env.FS_SMTP_URL ?? '',
+  /// The address letters come from. Mail stays off until it is set, because a relay refuses an
+  /// envelope sender it does not own and a letter that bounces is worse than no letter.
+  mailFrom: process.env.FS_MAIL_FROM ?? '',
+  /// Where a link in a letter points. The console's own origin is unknown to a job, which has no
+  /// request to read it off; empty means an alert letter names the card without linking it.
+  consoleUrl: process.env.FS_CONSOLE_URL ?? '',
+
+  /// pino's levels: `debug` adds every accepted ingest batch, `warn` keeps only refusals and
+  /// failures. The suite is silent unless a test run asks otherwise.
+  logLevel: process.env.FS_LOG_LEVEL ?? (process.env.VITEST ? 'silent' : 'info'),
+  /// A Sentry or GlitchTip DSN. Empty reports failures to the log alone.
+  sentryDsn: process.env.FS_SENTRY_DSN ?? '',
+
+  sessionTtlDays: num('FS_SESSION_TTL_DAYS', 30),
+  retentionDays: num('FS_RETENTION_DAYS', 90),
+  secureCookie: process.env.FS_SECURE_COOKIE !== 'false',
+} as const;

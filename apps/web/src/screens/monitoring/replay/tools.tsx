@@ -1,0 +1,49 @@
+// The toolbar's three acts on the focused unit at the clock's second: a still, the card played
+// from there, and footage picked around it on the unit's lane.
+
+import { can } from '@/access';
+import type { Me, Unit } from '@/api';
+import { Camera, Download, MonitorPlay } from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { m } from '@/paraglide/messages.js';
+
+export function UnitActs({
+  me,
+  unit,
+  online,
+  hasCamera,
+  watching,
+  onPhoto,
+  onWatch,
+  onFootage,
+}: {
+  me: Me;
+  unit: Unit | null;
+  /** The camera answers now: stills and the card need it, a footage request is queued without. */
+  online: boolean;
+  hasCamera: boolean;
+  /** Its card plays now: a still is a playback order of its own and would replace it. */
+  watching: boolean;
+  onPhoto: () => void;
+  onWatch: () => void;
+  onFootage: () => void;
+}) {
+  const live = unit !== null && hasCamera && online;
+  const mayAsk = can(me, 'sd.request') && can(me, 'card.write');
+  return (
+    <div className="flex items-center gap-1">
+      <Button disabled={!live || watching} onClick={onPhoto}>
+        <Camera className="size-4" />
+        {m.common_term_photo()}
+      </Button>
+      <Button disabled={!live} onClick={onWatch}>
+        <MonitorPlay className="size-4" />
+        {m.monitoring_button_watch()}
+      </Button>
+      <Button disabled={unit === null || !hasCamera || !mayAsk} onClick={onFootage}>
+        <Download className="size-4" />
+        {m.unit_button_request_footage()}
+      </Button>
+    </div>
+  );
+}

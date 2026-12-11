@@ -1,0 +1,176 @@
+import { DAY_MS, localAt } from '../day.js';
+import type { Agg, Condition, Filter, Granularity, Metric, Op, ReportSpec, Row } from '../spec.js';
+import type { Level, Raw } from './types.js';
+
+export type Sort = NonNullable<ReportSpec['sort']>[number];
+
+const same = (left: unknown, right: unknown) =>
+  left === right || (left !== undefined && left !== null && String(left) === String(right));
+
+function test(left: unknown, op: Op, right: unknown): boolean {
+  /// A field that holds a list (the groups a unit is in) holds when one of its values does, and
+  /// `!=` when none of them is the value.
+  if (Array.isArray(left)) {
+    return op === '!='
+      ? left.every((one) => test(one, op, right))
+      : left.some((one) => test(one, op, right));
+  }
+  if (op === 'in') return Array.isArray(right) && right.some((one) => same(left, one));
+  if (op === 'contains') {
+    return String(left ?? '')
+      .toLowerCase()
+      .includes(String(right ?? '').toLowerCase());
+  }
+  if (op === '=') return same(left, right);
+  if (op === '!=') return !same(left, right);
+  const a = Number(left);
+  const b = Number(right);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  if (op === '>') return a > b;
+  if (op === '>=') return a >= b;
+  if (op === '<') return a < b;
+  return a <= b;
+}
+
+/// One node of the tree. A plain condition is a leaf; `all` wants every branch and `any` wants one.
+function passes(row: Raw, node: Filter): boolean {
+  if ('all' in node) return node.all.every((one) => passes(row, one));
+  if ('any' in node) return node.any.some((one) => passes(row, one));
+  return test(row[node.field], node.op, node.value);
+}
+
+/// The top of a filter is a list, and a list is `and`.
+export const matches = (row: Raw, filter: Filter[] | undefined) =>
+  (filter ?? []).every((one) => passes(row, one));
+
+export const leavesIn = (node: Filter): Condition[] =>
+  'all' in node ? node.all.flatMap(leavesIn) : 'any' in node ? node.any.flatMap(leavesIn) : [node];
+
+export const sum = (values: number[]) => values.reduce((total, one) => total + one, 0);
+
+/// One measure over one slice of the group. An empty slice counts as nothing, which is a 0 for the
+/// counting kinds and no answer at all for the rest: a unit that never moved has no first move.
+export function aggregate(rows: Raw[], metric: Metric): unknown {
+  const picked = metric.where ? rows.filter((row) => matches(row, metric.where)) : rows;
+  const present = picked
+    .map((row) => row[metric.field])
+    .filter((value) => value !== undefined && value !== null);
+  if (metric.agg === 'count') return present.length;
+  if (metric.agg === 'countDistinct') return new Set(present.map(String)).size;
+  /// Not a measure of the group but a value out of it, so the rows are read in the order the
+  /// dataset handed them over and nothing is converted to a number on the way.
+  if (metric.agg === 'first') return present[0];
+  if (metric.agg === 'last') return present[present.length - 1];
+
+  const numbers = present.map(Number).filter((value) => Number.isFinite(value));
+  if (metric.agg === 'sum') return sum(numbers);
+  if (numbers.length === 0) return undefined;
+  if (metric.agg === 'avg') return sum(numbers) / numbers.length;
+  if (metric.agg === 'min') return numbers.reduce((low, one) => Math.min(low, one));
+  if (metric.agg === 'max') return numbers.reduce((high, one) => Math.max(high, one));
+  /// Nearest rank, so p95 of a handful of rows is one of those rows and not an interpolation.
+  const sorted = [...numbers].sort((a, b) => a - b);
+  return sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)];
+}
+
+export const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+
+/// A day string, a stamp in milliseconds or a Date — every time a dataset puts in a row.
+export function msOf(value: unknown): number | undefined {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+  const parsed = Date.parse(String(value));
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+/// The ISO week the day belongs to, Monday first, as `2026-W49`.
+export function isoWeek(day: string): string {
+  const thursday = new Date(Date.parse(`${day}T00:00:00.000Z`));
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
+  const firstDay = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+  const week = Math.ceil(((thursday.getTime() - firstDay) / DAY_MS + 1) / 7);
+  return `${thursday.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+export function timeKey(ms: number, granularity: Granularity | undefined, zone: string): string {
+  const local = localAt(ms, zone);
+  switch (granularity) {
+    case 'hour':
+      return `${local.day} ${String(local.hour).padStart(2, '0')}`;
+    case 'week':
+      return isoWeek(local.day);
+    case 'month':
+      return local.day.slice(0, 7);
+    case 'weekday':
+      return WEEKDAYS[local.weekday]!;
+    default:
+      return local.day;
+  }
+}
+
+/// What the row is filed under at one level: the bucket of a time field, the value of anything else.
+export function bucketOf(raw: Raw, level: Level, zone: string): string {
+  const value = raw[level.field];
+  if (value === undefined || value === null) return '';
+  if (!level.time) return String(value);
+  const ms = msOf(value);
+  return ms === undefined ? String(value) : timeKey(ms, level.granularity, zone);
+}
+
+export function put(row: Row, key: string, value: string | number | undefined): void {
+  if (value !== undefined) row[key] = value;
+}
+
+export function compare(left: Row, right: Row, sort: Sort[]): number {
+  for (const one of sort) {
+    const sign = one.dir === 'desc' ? -1 : 1;
+    const a = left[one.by];
+    const b = right[one.by];
+    if (typeof a === 'number' && typeof b === 'number') {
+      if (a !== b) return (a - b) * sign;
+      continue;
+    }
+    const cmp = String(a ?? '').localeCompare(String(b ?? ''));
+    if (cmp !== 0) return cmp * sign;
+  }
+  return 0;
+}
+
+/// The units a filter names, which are both a row filter and the list a dense report fills in.
+/**
+ * Which units the question is about, read off the filter so the sources only ever load those. Only
+ * a leaf that has to hold narrows anything: a unit named inside an `any` is one of several answers,
+ * so a tree like that scopes to the whole fleet and the filter does the rest. Undefined is every
+ * unit; an empty list is none, which is what `unitId in []` (a scope of an empty group) asks.
+ */
+export function idsIn(filter: Filter[] | undefined): string[] | undefined {
+  const ids: string[] = [];
+  let narrowed = false;
+  const narrowing = (nodes: Filter[]): Condition[] =>
+    nodes.flatMap((node) => ('all' in node ? narrowing(node.all) : 'any' in node ? [] : [node]));
+  for (const one of narrowing(filter ?? [])) {
+    if (one.field !== 'unitId') continue;
+    if (one.op === '=' && typeof one.value === 'string') {
+      narrowed = true;
+      ids.push(one.value);
+    }
+    if (one.op === 'in' && Array.isArray(one.value)) {
+      narrowed = true;
+      for (const value of one.value) if (typeof value === 'string') ids.push(value);
+    }
+  }
+  return narrowed ? ids : undefined;
+}
+
+export const asObject = (value: unknown): Record<string, unknown> =>
+  (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+
+export const COMPARISONS = new Set<string>(['>', '>=', '<', '<=']);
+/// The shapes a number is kept in. A stamp is milliseconds, so `min` and `max` over one are the
+/// first and the last move — which is what the three screens have always called them.
+export const NUMBERS = new Set<string>(['int', 'num1', 'min', 'stamp']);
+/// The aggregations that are not arithmetic, so they read any field whatever shape it is kept in.
+export const PLAIN = new Set<Agg>(['count', 'countDistinct', 'first', 'last']);
+export const numeric = (value: unknown) =>
+  (typeof value === 'number' || (typeof value === 'string' && value.trim() !== '')) &&
+  Number.isFinite(Number(value));

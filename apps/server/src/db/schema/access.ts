@@ -1,0 +1,145 @@
+import type { Appearance, Notifying } from '@fleetsight-core/contract';
+import { index, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
+import { type Action, ROLES } from '../../access/rbac.js';
+import { byOrg, orgId, type Row, stamp } from './shared.js';
+
+export const user = pgTable(
+  'user',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    /// Unique across organisations: an address signs in to one, and sign-in finds it by the address.
+    email: text('email').notNull().unique(),
+    name: text('name').notNull().default(''),
+    /// Three roles. The owner changes settings, an operator works the fleet, a viewer only looks.
+    role: text('role', { enum: ROLES }).notNull().default('viewer'),
+    passwordHash: text('password_hash').notNull(),
+    /// The base32 TOTP secret; null until 2FA is turned on.
+    totpSecret: text('totp_secret'),
+    /// The SHA-256 of each backup code still unused; null until 2FA is turned on.
+    totpBackupHashes: jsonb('totp_backup_hashes').$type<string[]>(),
+    /// How this person asked their console to look; null until they saved one. The server never
+    /// reads inside it — only the console gives these values meaning.
+    appearance: jsonb('appearance').$type<Appearance>(),
+    /// Where this person's alarms reach them; null until they saved a choice, which the sweep reads
+    /// as the plain set.
+    notifying: jsonb('notifying').$type<Partial<Notifying>>(),
+    /// The letter cursor: every card stored up to here has been written to this person about, or
+    /// was not theirs to hear. Null is nobody has been written to yet.
+    alertedUpTo: stamp('alerted_up_to'),
+    /// Critical cards up to here already reached this person through their quiet hours, so the
+    /// letter that ends those hours leaves them out.
+    criticalUpTo: stamp('critical_up_to'),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    lastSeenAt: stamp('last_seen_at'),
+  },
+  (t) => [byOrg('user', t)],
+);
+
+export const session = pgTable(
+  'session',
+  {
+    orgId: orgId(),
+    /// The SHA-256 of the cookie, never the cookie: a stolen database is not a stolen login.
+    tokenHash: text('token_hash').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    expiresAt: stamp('expires_at').notNull(),
+  },
+  (t) => [
+    index('session_expiry').on(t.expiresAt),
+    index('session_user').on(t.userId),
+    byOrg('session', t),
+  ],
+);
+
+export const invite = pgTable(
+  'invite',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    email: text('email').notNull(),
+    role: text('role', { enum: ROLES }).notNull().default('viewer'),
+    /// The SHA-256 of the link token, never the token itself.
+    tokenHash: text('token_hash').notNull().unique(),
+    createdBy: text('created_by')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    expiresAt: stamp('expires_at').notNull(),
+    acceptedAt: stamp('accepted_at'),
+  },
+  (t) => [byOrg('invite', t)],
+);
+
+/// A reset link mailed to a person who forgot their password. One per person at a time: asking again
+/// replaces it, so only the newest letter works.
+export const passwordReset = pgTable(
+  'password_reset',
+  {
+    orgId: orgId(),
+    userId: text('user_id')
+      .primaryKey()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    /// The SHA-256 of the link token, never the token itself.
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: stamp('expires_at').notNull(),
+  },
+  (t) => [byOrg('password_reset', t)],
+);
+
+/**
+ * A key an agent signs in with. The token is shown once when it is minted and never again: this row
+ * keeps its digest and the first few characters, which is all the console needs to name it in a list.
+ */
+export const apiKey = pgTable(
+  'api_key',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    /// The same three roles people have, so one table decides what a person and a key may each do.
+    role: text('role', { enum: ROLES }).notNull().default('viewer'),
+    /// 'fsk_' and eight characters of the secret, for telling two keys apart on a screen.
+    prefix: text('prefix').notNull(),
+    /// Unique, which is also the index the Bearer header is resolved through.
+    hash: text('hash').notNull().unique(),
+    /// The name of whoever minted it and not their id: a key outlives the person who made it, and the
+    /// audit row already keeps the id.
+    createdBy: text('created_by').notNull().default(''),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    /// The actions this key may reach, always a subset of what its role allows and of the ceiling in
+    /// `access/apikey.ts`.
+    actions: jsonb('actions').notNull().$type<Action[]>(),
+    /// When the key stops working. Null is a key that does not.
+    expiresAt: stamp('expires_at'),
+    lastUsedAt: stamp('last_used_at'),
+    revokedAt: stamp('revoked_at'),
+  },
+  (t) => [byOrg('api_key', t)],
+);
+
+export type User = Row<typeof user>;
+
+export type Invite = Row<typeof invite>;
+
+export type ApiKey = Row<typeof apiKey>;
+
+/**
+ * A browser that asked to be pushed this person's alarms. The endpoint is the push service's
+ * address for that browser and is unique to it, so a browser that subscribes again replaces its row.
+ */
+export const pushSubscription = pgTable(
+  'push_subscription',
+  {
+    orgId: orgId(),
+    endpoint: text('endpoint').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => user.id, { onDelete: 'cascade' }),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('push_subscription_user').on(t.userId), byOrg('push_subscription', t)],
+);

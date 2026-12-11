@@ -1,0 +1,123 @@
+// What a gateway batch costs the database: statements and wall time for a large batch, and the plan
+// of the monitor's last-position read.
+
+import type { IngestPosition } from '@fleetsight-core/contract';
+import { PglitePreparedQuery } from 'drizzle-orm/pglite';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+
+const { db } = await import('../../db/client.js');
+const { telemetry, vehicle } = await import('../../db/schema.js');
+const { apply } = await import('./ingest.js');
+const { jobContext } = await import('../../adapters/engine/jobContext.js');
+
+const UNITS = 50;
+const PER_UNIT = 10;
+const START = Date.UTC(2026, 4, 4, 8, 0, 0);
+const MINUTE = 60_000;
+
+let statements = 0;
+const execute = PglitePreparedQuery.prototype.execute;
+beforeAll(() => {
+  PglitePreparedQuery.prototype.execute = function (
+    this: unknown,
+    ...args: Parameters<typeof execute>
+  ) {
+    statements += 1;
+    return execute.apply(this as never, args);
+  } as typeof execute;
+});
+afterAll(() => {
+  PglitePreparedQuery.prototype.execute = execute;
+});
+
+function fix(unit: number, step: number): IngestPosition {
+  const at = new Date(START + step * MINUTE).toISOString();
+  return {
+    ident: `perf-${unit}`,
+    occurredAt: at,
+    receivedAt: at,
+    valid: true,
+    lat: 59 + unit / 100 + step / 10_000,
+    lon: 18 + unit / 100,
+    speedKmh: 40,
+    headingDeg: 90,
+    altitudeM: 10,
+    acc: true,
+    odometerKm: step,
+    params: {
+      fuelPct: 80 - Math.floor(step / 3),
+      door: step % 4 === 0 ? 'open' : 'shut',
+      pto: false,
+    },
+  };
+}
+
+function batch(): IngestPosition[] {
+  const out: IngestPosition[] = [];
+  for (let step = 0; step < PER_UNIT; step += 1)
+    for (let unit = 0; unit < UNITS; unit += 1) out.push(fix(unit, step));
+  return out;
+}
+
+it('writes a large batch in a handful of statements', async () => {
+  await db.insert(vehicle).values(
+    Array.from({ length: UNITS }, (_, i) => ({
+      id: `pv-${i}`,
+      ident: `perf-${i}`,
+      name: `P${i}`,
+    })),
+  );
+  const positions = batch();
+  const asBatch = { gateway: 'perf', sentAt: new Date().toISOString(), positions };
+
+  statements = 0;
+  const began = process.cpuUsage();
+  await apply(asBatch);
+  const took = process.cpuUsage(began);
+  console.log(
+    `apply ${positions.length} positions: ${statements} statements, ${((took.user + took.system) / 1000).toFixed(0)} ms cpu`,
+  );
+
+  /// Fixes, parameters, units: the count stays flat as the batch grows.
+  expect(statements).toBeLessThanOrEqual(12);
+  expect(await db.$count(telemetry)).toBe(positions.length);
+  const again = process.cpuUsage();
+  statements = 0;
+  await apply(asBatch);
+  const redo = process.cpuUsage(again);
+  console.log(
+    `redelivered: ${statements} statements, ${((redo.user + redo.system) / 1000).toFixed(0)} ms cpu`,
+  );
+  expect(statements).toBeLessThanOrEqual(8);
+  expect(await db.$count(telemetry)).toBe(positions.length);
+}, 120_000);
+
+it('reads every unit last fix from a few thousand rows', async () => {
+  const rows = [];
+  for (let unit = 0; unit < UNITS; unit += 1)
+    for (let step = 0; step < 100; step += 1) {
+      const p = fix(unit, 100 + step);
+      rows.push({
+        ident: p.ident,
+        at: new Date(p.occurredAt),
+        lat: p.lat,
+        lon: p.lon,
+        valid: step % 17 !== 0,
+      });
+    }
+  await db.insert(telemetry).values(rows).onConflictDoNothing();
+  const idents = Array.from({ length: UNITS }, (_, i) => `perf-${i}`);
+
+  statements = 0;
+  const began = process.cpuUsage();
+  const latest = await jobContext.telemetry.latestPositions(idents);
+  const spent = process.cpuUsage(began);
+  const took = (spent.user + spent.system) / 1000;
+  const asked = statements;
+  console.log(
+    `latestPositions over ${await db.$count(telemetry)} rows: ${asked} statements, ${took.toFixed(0)} ms cpu`,
+  );
+  expect(asked).toBe(1);
+  expect(latest.size).toBe(UNITS);
+  expect(latest.get('perf-3')?.timestamp).toBe(new Date(START + 199 * MINUTE).toISOString());
+}, 120_000);

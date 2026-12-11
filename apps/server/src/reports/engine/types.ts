@@ -1,0 +1,49 @@
+import type { Catalog } from '../catalog.js';
+import type { Granularity } from '../spec.js';
+
+export type Raw = Record<string, unknown>;
+
+/// A unit as the reports know it: an id, the name a person reads, and whatever else the install
+/// says about it. Every source's attribute fields are read from here, not from the source's rows.
+export type Unit = { id: string; name: string; attrs: Raw };
+/// `start` and `end` are the window's first and last instant in `zone`, and every day a loader
+/// stamps on a row is a day in `zone`.
+export type Scope = { units: Unit[]; ids: string[]; start: number; end: number; zone: string };
+
+/// One source's rows for the units and the window in scope. Which fields they carry is the
+/// catalog's to say; a row names its unit by `unitId` and the engine fills in the unit's attributes.
+export type Loader<C> = (scope: Scope, ctx: C) => Promise<Raw[]>;
+
+/// The units a question may be about, sorted by name. No ids is every unit.
+export type UnitDirectory<C> = { list: (ids: string[], ctx: C) => Promise<Unit[]> };
+
+export type ReportsOptions<C, S extends string> = {
+  catalog: Catalog<S>;
+  /// One loader per source the catalog names: the only part of a source that knows the storage.
+  loaders: Record<S, Loader<C>>;
+  units: UnitDirectory<C>;
+  /// How many levels a grouping may have.
+  groupLevels: number;
+  /// How many time buckets one window may be cut into. The window itself is open — All time is a
+  /// question people ask — so this is the bound that keeps an hourly grain over a thousand years
+  /// from being a list of labels the process cannot hold.
+  mostBuckets: number;
+  /// The zone a window without its own is read in, asked on every run so a changed setting holds
+  /// from the next report on. UTC when absent.
+  zone?: () => string | Promise<string>;
+};
+
+/// Every widget on a screen may read the same source, so one render loads it once. The promise is
+/// kept rather than the rows, so widgets answered side by side share a load still in flight.
+export type Memo = { data: Map<string, Promise<Raw[]>>; units: Map<string, Promise<Unit[]>> };
+export const newMemo = (): Memo => ({ data: new Map(), units: new Map() });
+
+export const attrsOf = (unit: Unit): Raw => ({ unit: unit.name, unitId: unit.id, ...unit.attrs });
+
+/// A source of one row per unit in scope, for an install whose units are themselves a report.
+export const unitRows = (scope: Scope): Raw[] =>
+  scope.units.map((unit) => ({ unitId: unit.id, ...unit.attrs }));
+
+/// A level of grouping as the pipeline needs it: which field, how coarse, and whether it is time at
+/// all — only a time level can be filled in for a window, and only a unit level has attributes.
+export type Level = { field: string; granularity?: Granularity; time: boolean; unit: boolean };

@@ -1,0 +1,23 @@
+FleetSight Mobile
+Copyright 2026 AssetTrack HQ
+
+This product includes software developed at AssetTrack HQ
+(https://github.com/assettrackhq/fleetsight).
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+This directory is licensed separately from the rest of the repository. The
+FleetSight Core server and web console (everything outside mobile/) are licensed
+under AGPL-3.0-or-later; see ../LICENSE. The mobile client is a network API
+client of that server, distributed under Apache-2.0 so that it can be published
+on the Apple App Store and Google Play, whose terms conflict with the GPL
+family's, and so that an installer may rebrand and ship it.
+
+Keeping this boundary intact: no file under mobile/ may copy code from outside
+mobile/, and no file outside mobile/ may copy code from here.
+
+Wire shapes are the exception the boundary allows, because they cross no licence
+line: packages/contract and packages/sdk are themselves Apache-2.0, and the
+description this client reads — packages/contract/openapi.json — is generated
+from that package. src/api/schema.ts is generated from it and carries the same
+licence; nothing else enters this directory from outside it.

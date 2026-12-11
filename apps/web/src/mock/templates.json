@@ -1,0 +1,2664 @@
+{
+  "groups": [
+    {
+      "key": "driving",
+      "label": "Driving",
+      "question": "How much is the fleet moving?"
+    },
+    {
+      "key": "safety",
+      "label": "Safety",
+      "question": "What is going wrong out there?"
+    },
+    {
+      "key": "cameras",
+      "label": "Cameras",
+      "question": "Are the cameras up and recording?"
+    },
+    {
+      "key": "footage",
+      "label": "Footage",
+      "question": "What video do we hold, and how much of it?"
+    },
+    {
+      "key": "review",
+      "label": "Review",
+      "question": "Is anybody keeping up with the events?"
+    },
+    {
+      "key": "fleet",
+      "label": "Fleet",
+      "question": "What is in the fleet right now?"
+    }
+  ],
+  "templates": [
+    {
+      "id": "fleet-day",
+      "group": "driving",
+      "name": "Fleet day",
+      "about": "One lane per unit across the day: where it drove, stood with the engine on, parked, and the events on the way.",
+      "days": 1,
+      "widgets": [
+        {
+          "title": "Units out",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "query": {
+            "source": "trips",
+            "metrics": [
+              {
+                "field": "unitId",
+                "agg": "countDistinct",
+                "as": "units",
+                "label": "Units",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "units"
+          }
+        },
+        {
+          "title": "Driving",
+          "layout": {
+            "x": 3,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "query": {
+            "source": "trips",
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "durationMin",
+                "label": "Driving",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "durationMin"
+          }
+        },
+        {
+          "title": "Idling",
+          "layout": {
+            "x": 6,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "query": {
+            "source": "trips",
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "idleMin",
+                "label": "Idling",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "idle"
+                  }
+                ]
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "idleMin"
+          }
+        },
+        {
+          "title": "Events",
+          "layout": {
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "query": {
+            "source": "trips",
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "events"
+          }
+        },
+        {
+          "title": "The day, unit by unit",
+          "layout": {
+            "x": 0,
+            "y": 2,
+            "w": 12,
+            "h": 10
+          },
+          "query": {
+            "source": "trips",
+            "columns": [
+              "unit",
+              "kind",
+              "began",
+              "ended"
+            ],
+            "sort": [
+              {
+                "by": "unit"
+              },
+              {
+                "by": "began"
+              }
+            ],
+            "limit": 500
+          },
+          "view": {
+            "kind": "lanes"
+          }
+        }
+      ]
+    },
+    {
+      "id": "driving-week",
+      "group": "driving",
+      "name": "Driving this week",
+      "about": "Distance, time and trips, by day and by unit.",
+      "days": 7,
+      "widgets": [
+        {
+          "title": "Distance",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 3
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "distanceKm",
+                "agg": "sum",
+                "as": "distanceKm",
+                "label": "Distance",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "distanceKm"
+          }
+        },
+        {
+          "title": "Trips",
+          "layout": {
+            "x": 3,
+            "y": 0,
+            "w": 3,
+            "h": 3
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "unitId",
+                "agg": "count",
+                "as": "trips",
+                "label": "Trips",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "trips"
+          }
+        },
+        {
+          "title": "Driving",
+          "layout": {
+            "x": 6,
+            "y": 0,
+            "w": 3,
+            "h": 3
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "durationMin",
+                "label": "Driving",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "durationMin"
+          }
+        },
+        {
+          "title": "Idling",
+          "layout": {
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 3
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "idleMin",
+                "label": "Idling",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "idle"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "idleMin"
+          }
+        },
+        {
+          "title": "Distance per day",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "distanceKm",
+                "agg": "sum",
+                "as": "distanceKm",
+                "label": "Distance",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ]
+          },
+          "view": {
+            "kind": "column",
+            "field": "distanceKm"
+          }
+        },
+        {
+          "title": "Distance by unit",
+          "layout": {
+            "x": 6,
+            "y": 3,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "distanceKm",
+                "agg": "sum",
+                "as": "distanceKm",
+                "label": "Distance",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "distanceKm",
+                "dir": "desc"
+              }
+            ]
+          },
+          "view": {
+            "kind": "bar",
+            "field": "distanceKm"
+          }
+        },
+        {
+          "title": "Every unit",
+          "layout": {
+            "x": 0,
+            "y": 7,
+            "w": 12,
+            "h": 4
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "distanceKm",
+                "agg": "sum",
+                "as": "distanceKm",
+                "label": "Distance",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              },
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "durationMin",
+                "label": "Driving",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              },
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "idleMin",
+                "label": "Idling",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "idle"
+                  }
+                ]
+              },
+              {
+                "field": "maxSpeedKmh",
+                "agg": "max",
+                "as": "maxSpeedKmh",
+                "label": "Top speed",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              },
+              {
+                "field": "unitId",
+                "agg": "count",
+                "as": "trips",
+                "label": "Trips",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ]
+          },
+          "view": {
+            "kind": "table"
+          }
+        }
+      ]
+    },
+    {
+      "id": "idle-time",
+      "group": "driving",
+      "name": "Where the time goes",
+      "about": "A month of idling against driving, by unit and by day.",
+      "days": 30,
+      "widgets": [
+        {
+          "title": "Idling",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "idleMin",
+                "label": "Idling",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "idle"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "idleMin"
+          }
+        },
+        {
+          "title": "Driving",
+          "layout": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "durationMin",
+                "label": "Driving",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "durationMin"
+          }
+        },
+        {
+          "title": "Trips",
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "unitId",
+                "agg": "count",
+                "as": "trips",
+                "label": "Trips",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "trips"
+          }
+        },
+        {
+          "title": "Driving and idling per day",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 8,
+            "h": 4
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              },
+              {
+                "field": "kind"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "durationMin",
+                "label": "Minutes",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ]
+          },
+          "view": {
+            "kind": "area",
+            "field": "durationMin"
+          }
+        },
+        {
+          "title": "Idling, day by day",
+          "layout": {
+            "x": 8,
+            "y": 3,
+            "w": 4,
+            "h": 4
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "idleMin",
+                "label": "Idling",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "idle"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ]
+          },
+          "view": {
+            "kind": "calendar",
+            "field": "idleMin"
+          }
+        },
+        {
+          "title": "Idling by unit",
+          "layout": {
+            "x": 0,
+            "y": 7,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "idleMin",
+                "label": "Idling",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "idle"
+                  }
+                ]
+              }
+            ],
+            "sort": [
+              {
+                "by": "idleMin",
+                "dir": "desc"
+              }
+            ]
+          },
+          "view": {
+            "kind": "bar",
+            "field": "idleMin"
+          }
+        },
+        {
+          "title": "Driving against idling",
+          "layout": {
+            "x": 6,
+            "y": 7,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "trips",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "durationMin",
+                "label": "Driving",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              },
+              {
+                "field": "durationMin",
+                "agg": "sum",
+                "as": "idleMin",
+                "label": "Idling",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "idle"
+                  }
+                ]
+              },
+              {
+                "field": "distanceKm",
+                "agg": "sum",
+                "as": "distanceKm",
+                "label": "Distance",
+                "align": "right",
+                "where": [
+                  {
+                    "field": "kind",
+                    "op": "=",
+                    "value": "trip"
+                  }
+                ]
+              }
+            ],
+            "dense": true
+          },
+          "view": {
+            "kind": "table"
+          }
+        }
+      ]
+    },
+    {
+      "id": "safety-week",
+      "group": "safety",
+      "name": "Safety this week",
+      "about": "Every event of the week: how many, of what, and whose.",
+      "days": 7,
+      "widgets": [
+        {
+          "title": "Events",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Worst severity",
+          "layout": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "metrics": [
+              {
+                "field": "severity",
+                "agg": "max",
+                "as": "severity",
+                "label": "Severity",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "severity"
+          }
+        },
+        {
+          "title": "Units involved",
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "metrics": [
+              {
+                "field": "unitId",
+                "agg": "countDistinct",
+                "as": "units",
+                "label": "Units",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "units"
+          }
+        },
+        {
+          "title": "What happened, day by day",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 8,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              },
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ]
+          },
+          "view": {
+            "kind": "area",
+            "field": "events"
+          }
+        },
+        {
+          "title": "What happened",
+          "layout": {
+            "x": 8,
+            "y": 3,
+            "w": 4,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "groupBy": [
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "pie",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Events by unit",
+          "layout": {
+            "x": 0,
+            "y": 7,
+            "w": 12,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "events",
+                "dir": "desc"
+              }
+            ]
+          },
+          "view": {
+            "kind": "bar",
+            "field": "events"
+          }
+        }
+      ]
+    },
+    {
+      "id": "harsh-driving",
+      "group": "safety",
+      "name": "Harsh driving",
+      "about": "A month of braking, acceleration and cornering, unit by unit.",
+      "days": 30,
+      "widgets": [
+        {
+          "title": "Harsh events by unit",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "type",
+                "op": "contains",
+                "value": "harsh"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "bar",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Which kind",
+          "layout": {
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "type",
+                "op": "contains",
+                "value": "harsh"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "pie",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Harsh days",
+          "layout": {
+            "x": 0,
+            "y": 4,
+            "w": 4,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "type",
+                "op": "contains",
+                "value": "harsh"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ]
+          },
+          "view": {
+            "kind": "calendar",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Unit by kind",
+          "layout": {
+            "x": 4,
+            "y": 4,
+            "w": 8,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "type",
+                "op": "contains",
+                "value": "harsh"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "unit"
+              },
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              },
+              {
+                "field": "severity",
+                "agg": "avg",
+                "as": "severity",
+                "label": "Severity",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "table"
+          }
+        }
+      ]
+    },
+    {
+      "id": "camera-health",
+      "group": "cameras",
+      "name": "Camera health",
+      "about": "Every camera day by day, the silent ones first, with what to do about each.",
+      "days": 7,
+      "widgets": [
+        {
+          "title": "Cameras",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "query": {
+            "source": "health",
+            "metrics": [
+              {
+                "field": "unitId",
+                "agg": "countDistinct",
+                "as": "cameras",
+                "label": "Cameras",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "cameras"
+          }
+        },
+        {
+          "title": "Online hours",
+          "layout": {
+            "x": 3,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "query": {
+            "source": "health",
+            "metrics": [
+              {
+                "field": "onlineHours",
+                "agg": "sum",
+                "as": "onlineHours",
+                "label": "Online hours",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "onlineHours"
+          }
+        },
+        {
+          "title": "Clips",
+          "layout": {
+            "x": 6,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "query": {
+            "source": "health",
+            "metrics": [
+              {
+                "field": "clips",
+                "agg": "sum",
+                "as": "clips",
+                "label": "Clips",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "clips"
+          }
+        },
+        {
+          "title": "Events",
+          "layout": {
+            "x": 9,
+            "y": 0,
+            "w": 3,
+            "h": 2
+          },
+          "query": {
+            "source": "health",
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Every camera, day by day",
+          "layout": {
+            "x": 0,
+            "y": 2,
+            "w": 12,
+            "h": 9
+          },
+          "query": {
+            "source": "health",
+            "groupBy": [
+              {
+                "field": "unit"
+              },
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "onlineHours",
+                "agg": "sum",
+                "as": "onlineHours",
+                "label": "Online hours",
+                "align": "right"
+              }
+            ],
+            "dense": true
+          },
+          "view": {
+            "kind": "uptime",
+            "field": "onlineHours"
+          }
+        }
+      ]
+    },
+    {
+      "id": "quiet-cameras",
+      "group": "cameras",
+      "name": "Cameras that went quiet",
+      "about": "The least online first, so a dead camera is the top row.",
+      "days": 14,
+      "widgets": [
+        {
+          "title": "Least online first",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 4
+          },
+          "query": {
+            "source": "health",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "onlineHours",
+                "agg": "sum",
+                "as": "onlineHours",
+                "label": "Online hours",
+                "align": "right"
+              },
+              {
+                "field": "windowHours",
+                "agg": "sum",
+                "as": "windowHours",
+                "label": "Hours in window",
+                "align": "right"
+              },
+              {
+                "field": "clips",
+                "agg": "sum",
+                "as": "clips",
+                "label": "Clips",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "onlineHours"
+              }
+            ],
+            "dense": true
+          },
+          "view": {
+            "kind": "table"
+          }
+        },
+        {
+          "title": "When each one went quiet",
+          "layout": {
+            "x": 0,
+            "y": 4,
+            "w": 12,
+            "h": 5
+          },
+          "query": {
+            "source": "health",
+            "groupBy": [
+              {
+                "field": "unit"
+              },
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "onlineHours",
+                "agg": "sum",
+                "as": "onlineHours",
+                "label": "Online hours",
+                "align": "right"
+              }
+            ],
+            "dense": true
+          },
+          "view": {
+            "kind": "grid",
+            "field": "onlineHours"
+          }
+        }
+      ]
+    },
+    {
+      "id": "footage-week",
+      "group": "footage",
+      "name": "Footage this week",
+      "about": "Clips, their length and the data behind them, by day and by source.",
+      "days": 7,
+      "widgets": [
+        {
+          "title": "Clips",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "clips",
+                "agg": "sum",
+                "as": "clips",
+                "label": "Clips",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "clips"
+          }
+        },
+        {
+          "title": "Length",
+          "layout": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "durationSec",
+                "agg": "sum",
+                "as": "durationSec",
+                "label": "Length",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "durationSec"
+          }
+        },
+        {
+          "title": "Data",
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "dataBytes",
+                "agg": "sum",
+                "as": "dataBytes",
+                "label": "Data",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "dataBytes"
+          }
+        },
+        {
+          "title": "Clips per day, by source",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 8,
+            "h": 4
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              },
+              {
+                "field": "source"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "clips",
+                "agg": "sum",
+                "as": "clips",
+                "label": "Clips",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ]
+          },
+          "view": {
+            "kind": "stack",
+            "field": "clips"
+          }
+        },
+        {
+          "title": "Where it came from",
+          "layout": {
+            "x": 8,
+            "y": 3,
+            "w": 4,
+            "h": 4
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "source"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "clips",
+                "agg": "sum",
+                "as": "clips",
+                "label": "Clips",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "pie",
+            "field": "clips"
+          }
+        },
+        {
+          "title": "By unit",
+          "layout": {
+            "x": 0,
+            "y": 7,
+            "w": 12,
+            "h": 4
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "clips",
+                "agg": "sum",
+                "as": "clips",
+                "label": "Clips",
+                "align": "right"
+              },
+              {
+                "field": "durationSec",
+                "agg": "sum",
+                "as": "durationSec",
+                "label": "Length",
+                "align": "right"
+              },
+              {
+                "field": "dataBytes",
+                "agg": "sum",
+                "as": "dataBytes",
+                "label": "Data",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "table"
+          }
+        }
+      ]
+    },
+    {
+      "id": "storage-month",
+      "group": "footage",
+      "name": "What the month is holding",
+      "about": "A month of media by kind and state, and the units behind the bytes.",
+      "days": 30,
+      "widgets": [
+        {
+          "title": "By kind",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "clips",
+                "agg": "sum",
+                "as": "clips",
+                "label": "Clips",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "pie",
+            "field": "clips"
+          }
+        },
+        {
+          "title": "Data by unit",
+          "layout": {
+            "x": 6,
+            "y": 0,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "dataBytes",
+                "agg": "sum",
+                "as": "dataBytes",
+                "label": "Data",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "dataBytes",
+                "dir": "desc"
+              }
+            ]
+          },
+          "view": {
+            "kind": "bar",
+            "field": "dataBytes"
+          }
+        },
+        {
+          "title": "Data, day by day",
+          "layout": {
+            "x": 0,
+            "y": 4,
+            "w": 4,
+            "h": 4
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "dataBytes",
+                "agg": "sum",
+                "as": "dataBytes",
+                "label": "Data",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ]
+          },
+          "view": {
+            "kind": "calendar",
+            "field": "dataBytes"
+          }
+        },
+        {
+          "title": "Kind by state",
+          "layout": {
+            "x": 4,
+            "y": 4,
+            "w": 8,
+            "h": 4
+          },
+          "query": {
+            "source": "media",
+            "groupBy": [
+              {
+                "field": "type"
+              },
+              {
+                "field": "status"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "clips",
+                "agg": "sum",
+                "as": "clips",
+                "label": "Clips",
+                "align": "right"
+              },
+              {
+                "field": "dataBytes",
+                "agg": "sum",
+                "as": "dataBytes",
+                "label": "Data",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "table"
+          }
+        }
+      ]
+    },
+    {
+      "id": "review-backlog",
+      "group": "review",
+      "name": "The review backlog",
+      "about": "A month of events by where they stand, and what nobody has touched.",
+      "days": 30,
+      "widgets": [
+        {
+          "title": "Still open",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "!=",
+                "value": "done"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Waiting on somebody",
+          "layout": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "=",
+                "value": "action_needed"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Closed",
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "=",
+                "value": "done"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Where they stand, day by day",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 8,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              },
+              {
+                "field": "status"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ]
+          },
+          "view": {
+            "kind": "stack",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Where they stand",
+          "layout": {
+            "x": 8,
+            "y": 3,
+            "w": 4,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "groupBy": [
+              {
+                "field": "status"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "pie",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Open by unit",
+          "layout": {
+            "x": 0,
+            "y": 7,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "!=",
+                "value": "done"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "events",
+                "dir": "desc"
+              }
+            ]
+          },
+          "view": {
+            "kind": "bar",
+            "field": "events"
+          }
+        },
+        {
+          "title": "State by kind",
+          "layout": {
+            "x": 6,
+            "y": 7,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "groupBy": [
+              {
+                "field": "status"
+              },
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "table"
+          }
+        }
+      ]
+    },
+    {
+      "id": "needs-action",
+      "group": "review",
+      "name": "Waiting on somebody",
+      "about": "Only the events marked action needed, by unit and by kind.",
+      "days": 30,
+      "widgets": [
+        {
+          "title": "Waiting",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "=",
+                "value": "action_needed"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "day",
+                "granularity": "day"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "day"
+              }
+            ],
+            "totals": true
+          },
+          "view": {
+            "kind": "spark",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Average severity",
+          "layout": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "=",
+                "value": "action_needed"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "severity",
+                "agg": "avg",
+                "as": "severity",
+                "label": "Severity",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "severity"
+          }
+        },
+        {
+          "title": "Units waiting",
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 3
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "=",
+                "value": "action_needed"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "unitId",
+                "agg": "countDistinct",
+                "as": "units",
+                "label": "Units",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "units"
+          }
+        },
+        {
+          "title": "By unit",
+          "layout": {
+            "x": 0,
+            "y": 3,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "=",
+                "value": "action_needed"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "bar",
+            "field": "events"
+          }
+        },
+        {
+          "title": "By kind",
+          "layout": {
+            "x": 6,
+            "y": 3,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "=",
+                "value": "action_needed"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "pie",
+            "field": "events"
+          }
+        },
+        {
+          "title": "Unit by kind",
+          "layout": {
+            "x": 0,
+            "y": 7,
+            "w": 12,
+            "h": 4
+          },
+          "query": {
+            "source": "events",
+            "filter": [
+              {
+                "field": "status",
+                "op": "=",
+                "value": "action_needed"
+              }
+            ],
+            "groupBy": [
+              {
+                "field": "unit"
+              },
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "events",
+                "agg": "sum",
+                "as": "events",
+                "label": "Events",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "table"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fleet-now",
+      "group": "fleet",
+      "name": "The fleet right now",
+      "about": "Every unit as it stands: model, odometer and what its camera says.",
+      "days": 1,
+      "widgets": [
+        {
+          "title": "Units",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "query": {
+            "source": "units",
+            "metrics": [
+              {
+                "field": "unitId",
+                "agg": "count",
+                "as": "units",
+                "label": "Units",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "units"
+          }
+        },
+        {
+          "title": "Odometer",
+          "layout": {
+            "x": 4,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "query": {
+            "source": "units",
+            "metrics": [
+              {
+                "field": "odometerKm",
+                "agg": "sum",
+                "as": "odometerKm",
+                "label": "Odometer",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "odometerKm"
+          }
+        },
+        {
+          "title": "Top speed",
+          "layout": {
+            "x": 8,
+            "y": 0,
+            "w": 4,
+            "h": 2
+          },
+          "query": {
+            "source": "units",
+            "metrics": [
+              {
+                "field": "speedKmh",
+                "agg": "max",
+                "as": "speedKmh",
+                "label": "Speed",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "number",
+            "field": "speedKmh"
+          }
+        },
+        {
+          "title": "By model",
+          "layout": {
+            "x": 0,
+            "y": 2,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "units",
+            "groupBy": [
+              {
+                "field": "type"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "unitId",
+                "agg": "count",
+                "as": "units",
+                "label": "Units",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "pie",
+            "field": "units"
+          }
+        },
+        {
+          "title": "Odometer by unit",
+          "layout": {
+            "x": 6,
+            "y": 2,
+            "w": 6,
+            "h": 4
+          },
+          "query": {
+            "source": "units",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "odometerKm",
+                "agg": "max",
+                "as": "odometerKm",
+                "label": "Odometer",
+                "align": "right"
+              }
+            ]
+          },
+          "view": {
+            "kind": "bar",
+            "field": "odometerKm"
+          }
+        },
+        {
+          "title": "Every unit",
+          "layout": {
+            "x": 0,
+            "y": 6,
+            "w": 12,
+            "h": 4
+          },
+          "query": {
+            "source": "units",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "odometerKm",
+                "agg": "max",
+                "as": "odometerKm",
+                "label": "Odometer",
+                "align": "right"
+              },
+              {
+                "field": "speedKmh",
+                "agg": "max",
+                "as": "speedKmh",
+                "label": "Speed",
+                "align": "right"
+              }
+            ],
+            "dense": true
+          },
+          "view": {
+            "kind": "table"
+          }
+        }
+      ]
+    },
+    {
+      "id": "odometers",
+      "group": "fleet",
+      "name": "Odometers",
+      "about": "Plate against odometer, highest first — the servicing list.",
+      "days": 1,
+      "widgets": [
+        {
+          "title": "Plate by odometer",
+          "layout": {
+            "x": 0,
+            "y": 0,
+            "w": 12,
+            "h": 4
+          },
+          "query": {
+            "source": "units",
+            "groupBy": [
+              {
+                "field": "unit"
+              },
+              {
+                "field": "plate"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "odometerKm",
+                "agg": "max",
+                "as": "odometerKm",
+                "label": "Odometer",
+                "align": "right"
+              }
+            ],
+            "sort": [
+              {
+                "by": "odometerKm",
+                "dir": "desc"
+              }
+            ],
+            "dense": true
+          },
+          "view": {
+            "kind": "table"
+          }
+        },
+        {
+          "title": "Odometer by unit",
+          "layout": {
+            "x": 0,
+            "y": 4,
+            "w": 12,
+            "h": 3
+          },
+          "query": {
+            "source": "units",
+            "groupBy": [
+              {
+                "field": "unit"
+              }
+            ],
+            "metrics": [
+              {
+                "field": "odometerKm",
+                "agg": "max",
+                "as": "odometerKm",
+                "label": "Odometer",
+                "align": "right"
+              }
+            ],
+            "dense": true
+          },
+          "view": {
+            "kind": "bar",
+            "field": "odometerKm"
+          }
+        }
+      ]
+    }
+  ]
+}

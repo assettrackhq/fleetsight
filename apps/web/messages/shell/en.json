@@ -1,0 +1,106 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "shell_text_acting_as": "You are in {name}'s console as {by}, until {until}",
+  "shell_button_acting_exit": "Back to admin",
+  "shell_text_acting_read_only": "read only",
+  "shell_dialog_group_screens": "Screens",
+  "shell_empty_nothing_by_name": "Nothing by that name.",
+  "shell_error_http": "The server answered {status}.",
+  "shell_error_not_json": "The server sent an answer the console can't read.",
+  "shell_field_search_everything": "Units, events, footage, screens…",
+  "shell_menu_sign_out": "Sign out",
+  "shell_menu_support": "Get help",
+  "shell_text_privacy": "Privacy",
+  "shell_text_terms": "Terms",
+  "shell_text_powered_by": "Powered by FleetSight",
+  "shell_nav_alerts": "Alerts",
+  "shell_nav_alerts_note": "What becomes a card, and how loud each kind is",
+  "shell_nav_appearance_note": "Theme, density and charts",
+  "shell_nav_audit_note": "Who did what, in order",
+  "shell_nav_dashboards_note": "Tiles you arranged yourself",
+  "shell_nav_install": "Install",
+  "shell_nav_install_note": "Name, time zone and the app itself",
+  "shell_nav_keys": "Keys & MCP",
+  "shell_nav_keys_note": "API keys and the agent endpoint",
+  "shell_nav_email": "Email",
+  "shell_nav_email_note": "Where alert mail comes from and what it says",
+  "shell_nav_media_library": "Media library",
+  "shell_nav_media_library_note": "Clips already on the server",
+  "shell_nav_monitoring_note": "Where the fleet is now",
+  "shell_nav_notifications_note": "Where your own alarms reach you",
+  "shell_nav_people": "People",
+  "shell_nav_people_note": "Who may sign in, and as what",
+  "shell_nav_reports_note": "Templates run over any period and units",
+  "shell_nav_requests_note": "What was asked of the cameras",
+  "shell_nav_settings_note": "The install, its units and who may do what",
+  "shell_nav_tasks_note": "What needs someone to act, across the fleet",
+  "shell_nav_unit_groups": "Unit groups",
+  "shell_nav_unit_groups_note": "Named sets of units",
+  "shell_nav_unit_views": "Unit views",
+  "shell_nav_unit_views_note": "The tabs on a unit's General page",
+  "shell_nav_units_note": "Vehicles and their devices",
+  "shell_nav_video_note": "Saved clips and what was asked of the cameras",
+  "shell_panel_cameras_quiet": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "A camera has gone quiet",
+        "countPlural=*": "{count} cameras have gone quiet"
+      }
+    }
+  ],
+  "shell_panel_open_board": "Open Tasks",
+  "shell_panel_open_settings": "Open Settings",
+  "shell_panel_see_which": "See which",
+  "shell_panel_tasks_need_action": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "One task needs action",
+        "countPlural=*": "{count} tasks need action"
+      }
+    }
+  ],
+  "shell_term_theme_dark": "Dark",
+  "shell_term_theme_light": "Light",
+  "shell_term_theme_system": "System",
+  "shell_text_alarm_body": "{type} · {level}",
+  "shell_text_default_install_name": "This install",
+  "shell_text_unit_footage": "{name} footage",
+  "shell_tip_appearance_switch": "Appearance: {theme}. Switch to {next}.",
+  "shell_tip_back_to_map": "Back to the map",
+  "shell_tip_close_menu": "Close menu",
+  "shell_tip_collapse_menu": "Collapse menu",
+  "shell_tip_drag_to_resize": "Drag to resize",
+  "shell_tip_expand_menu": "Expand menu",
+  "shell_tip_hide_pages": "Hide {name} pages",
+  "shell_tip_open_menu": "Open menu",
+  "shell_tip_read_only": "Read only",
+  "shell_tip_resize_pane": "Resize the pane",
+  "shell_tip_search_everything": "Search everything",
+  "shell_tip_search_everything_shortcut": "Search everything (⌘K)",
+  "shell_tip_show_pages": "Show {name} pages",
+  "shell_tip_switch_to": "Switch to {next}",
+  "shell_nav_brand": "Brand",
+  "shell_nav_brand_note": "Your name, logo and colour on every page",
+  "shell_menu_unit_page": "Unit page",
+  "shell_dialog_group_recent": "Recent",
+  "shell_dialog_group_actions": "Actions",
+  "shell_text_key_open": "open",
+  "shell_text_key_actions": "actions",
+  "shell_text_key_back": "back",
+  "shell_text_key_close": "close",
+  "shell_tip_back_to_everything": "Back to everything"
+}

@@ -1,0 +1,598 @@
+// The media server: a camera pushes JT/T 1078 here after a 0x9101 and this cuts its own H.264
+// into HLS segments without re-encoding. Audio is dropped on purpose; see the note on the writer.
+package live
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/assettrackhq/jt808/stream"
+)
+
+type Options struct {
+	// Addr is the port the 0x9101 message points a camera at.
+	Addr string
+	// Dir is where playlists and segments land: one directory per camera and channel.
+	Dir    string
+	FFmpeg string
+	// Ident turns the twelve digits a media packet carries into the ident the rest of
+	// the platform uses. The media header holds six BCD bytes and nothing longer fits.
+	Ident func(sim string) string
+	// Segment is how long one .ts file is. Shorter means less delay and more files.
+	Segment time.Duration
+	// Keep is how many segments stay in the playlist behind the live edge.
+	Keep int
+	// Recorded is called with the finished file when somebody presses record and then
+	// stop — or when the camera hangs up while it is still recording. Without it a
+	// recording is a file on this disk and nothing else.
+	Recorded func(Recording)
+	Logger   *slog.Logger
+	// Linger is how long a finished stream's files stay for the viewer's player to catch
+	// up. Zero means a minute.
+	Linger time.Duration
+}
+
+type Server struct {
+	opts Options
+	log  *slog.Logger
+	srv  *stream.Server
+
+	mu      sync.Mutex
+	writers map[string]*writer
+	// refused remembers the streams already complained about, so a camera sending a
+	// codec this deployment cannot cut does not write a line per frame.
+	refused map[string]struct{}
+	// pending remembers the channels somebody asked to keep before the camera
+	// dialled: a record flag on the start command arrives before the stream it
+	// applies to, so the first key frame is what acts on it.
+	pending map[string]Arm
+	// grabs are the one-shot waits for a channel's next key frame: a still off the card.
+	grabs map[string]chan KeyFrame
+	// cards are the channels told to play their card: the next stream on one keeps its whole
+	// playlist, since the card arrives faster than it plays and a sliding window drops what
+	// the viewer has not reached yet.
+	cards  map[string]struct{}
+	closed bool
+	// kept counts the recordings being finished or handed to Options.Recorded, the segmenters
+	// writing their last playlist out, and the writers being stopped that may start either. Every writer leaves s.writers with its count taken
+	// under mu, so Close, which empties the map under mu before it waits, misses none.
+	kept sync.WaitGroup
+}
+
+// closeWait bounds how long Close waits for those recordings and segmenters: ffmpeg's own
+// wait is ten seconds, and the rest is for Options.Recorded to store the file.
+const closeWait = 30 * time.Second
+
+// How long a stopped ffmpeg gets to write its last segment or fragment before it is killed.
+const (
+	segmenterWait = 5 * time.Second
+	recorderWait  = 10 * time.Second
+)
+
+func New(o Options) *Server {
+	if o.FFmpeg == "" {
+		o.FFmpeg = "ffmpeg"
+	}
+	if o.Segment == 0 {
+		o.Segment = time.Second
+	}
+	if o.Keep == 0 {
+		o.Keep = 6
+	}
+	if o.Linger == 0 {
+		o.Linger = time.Minute
+	}
+	if o.Logger == nil {
+		o.Logger = slog.Default()
+	}
+	s := &Server{opts: o, log: o.Logger, writers: map[string]*writer{}, refused: map[string]struct{}{}, pending: map[string]Arm{}, cards: map[string]struct{}{}}
+	s.srv = stream.New(stream.Config{
+		Addr:    o.Addr,
+		Logger:  o.Logger,
+		OnOpen:  s.opened,
+		OnFrame: s.frame,
+		OnClose: s.ended,
+	})
+	return s
+}
+
+func (s *Server) Run() error { return s.srv.ListenAndServe() }
+
+// Serve is Run on a listener somebody else opened, which is how the tests get a port.
+func (s *Server) Serve(l net.Listener) error { return s.srv.Serve(l) }
+
+// Close stops accepting cameras and ends every stream. A recording still running is finished
+// and handed to Options.Recorded, and Close returns once every such hand-over has returned or
+// closeWait has passed, whichever is first: call it before stopping whatever Recorded
+// publishes to.
+func (s *Server) Close() error {
+	err := s.srv.Close()
+	s.mu.Lock()
+	s.closed = true
+	writers := make([]*writer, 0, len(s.writers))
+	for _, w := range s.writers {
+		writers = append(writers, w)
+	}
+	s.writers = map[string]*writer{}
+	s.pending = map[string]Arm{}
+	s.mu.Unlock()
+	for _, w := range writers {
+		w.stop()
+	}
+
+	done := make(chan struct{})
+	go func() { s.kept.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(closeWait):
+		s.log.Warn("recordings or segmenters were still running when the media server closed")
+	}
+	return err
+}
+
+func (s *Server) opened(st *stream.Stream) {
+	s.log.Info("camera streaming",
+		slog.String("sim", st.SIM), slog.Int("channel", int(st.Channel)),
+		slog.String("from", st.Remote))
+}
+
+func (s *Server) ended(st *stream.Stream, err error) {
+	packets, bytes, frames := st.Counts()
+	s.log.Info("stream ended",
+		slog.String("sim", st.SIM), slog.Int("packets", packets),
+		slog.Int64("bytes", bytes), slog.Int("frames", frames),
+		slog.Duration("ran", time.Since(st.Started)), slog.Any("err", err))
+
+	// One connection can carry several channels, and all of them end with it — but only
+	// the ones this connection opened. A camera that reconnects while the old socket is
+	// still being torn down must not have its new stream stopped by the old one's end.
+	s.mu.Lock()
+	var going []*writer
+	for key, w := range s.writers {
+		if w.owner == st {
+			going = append(going, w)
+			delete(s.writers, key)
+			delete(s.refused, key)
+		}
+	}
+	// A pending record survives the reconnect: the camera was asked to stream and
+	// keep, and the keep still stands when it dials again.
+	s.kept.Add(len(going))
+	s.mu.Unlock()
+	for _, w := range going {
+		w.stop()
+		s.kept.Done()
+	}
+}
+
+func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
+	// Sound is not carried. Live audio from a cab is a works-council question before it
+	// is an engineering one, and the codecs cameras use for it (G.711A, ADPCM, G.726)
+	// all need transcoding, which is the one thing this path refuses to spend CPU on.
+	if f.Type == stream.Audio {
+		return
+	}
+	ident := st.SIM
+	if s.opts.Ident != nil {
+		ident = s.opts.Ident(st.SIM)
+	}
+	key := chanKey(ident, int(f.Channel))
+
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
+	if f.Key {
+		s.handOver(key, f.Data, f.Codec)
+	}
+	w := s.writers[key]
+	if w != nil && w.owner != st {
+		// Two connections for one camera and channel: a reconnect whose predecessor has
+		// not been reaped yet, or a second operator watching the same cab. Both push the
+		// same pictures, and interleaving them into one encoder makes a mess of both.
+		_, complained := s.refused[key]
+		s.refused[key] = struct{}{}
+		s.mu.Unlock()
+		if !complained {
+			s.log.Info("second stream for a channel already being written; ignoring it",
+				slog.String("camera", ident), slog.Int("channel", int(f.Channel)))
+		}
+		return
+	}
+	if w == nil {
+		// A stream that starts on a P frame decodes to grey blocks until the next key
+		// frame; waiting for one costs a second and shows a picture instead.
+		if !f.Key {
+			s.mu.Unlock()
+			return
+		}
+		if _, ok := demuxerFor(f.Codec); !ok {
+			_, complained := s.refused[key]
+			s.refused[key] = struct{}{}
+			s.mu.Unlock()
+			if !complained {
+				s.log.Error("live stream refused: unsupported codec",
+					slog.String("camera", ident), slog.Int("channel", int(f.Channel)),
+					slog.Int("payloadType", int(f.Codec)))
+			}
+			return
+		}
+		var err error
+		w, err = s.start(st, ident, f.Channel, f.Codec)
+		if err != nil {
+			s.mu.Unlock()
+			s.log.Error("live writer", slog.String("camera", ident), slog.Any("err", err))
+			return
+		}
+		s.writers[key] = w
+		// The start command carried record:true and the camera has now dialled: the
+		// first key frame is what the intent was waiting for.
+		if arm, armed := s.pending[key]; armed {
+			delete(s.pending, key)
+			if err := w.startRecording(s.opts.recordDir(), ident, int(f.Channel), arm); err != nil {
+				s.log.Warn("pending recording did not start",
+					slog.String("camera", ident), slog.Int("channel", int(f.Channel)), slog.Any("err", err))
+			}
+		}
+	}
+	s.mu.Unlock()
+
+	if err := w.write(f.Data, f.Key, f.Timestamp); err != nil {
+		s.log.Warn("live write", slog.String("camera", ident), slog.Any("err", err))
+		s.mu.Lock()
+		_, held := s.writers[key]
+		delete(s.writers, key)
+		if held {
+			s.kept.Add(1)
+		}
+		s.mu.Unlock()
+		w.stop()
+		if held {
+			s.kept.Done()
+		}
+	}
+}
+
+// demuxerFor turns the payload type in the packet into the raw stream ffmpeg is about
+// to read. The standard's table 12 numbers H.264 98 and H.265 99; AVS and SVAC exist on
+// paper and on no camera we can buy, so they are refused rather than guessed at.
+func demuxerFor(codec uint8) (string, bool) {
+	switch codec {
+	case stream.CodecH264:
+		return "h264", true
+	case stream.CodecH265:
+		return "hevc", true
+	default:
+		return "", false
+	}
+}
+
+// start spawns the one process per channel that does the cutting.
+func (s *Server) start(owner *stream.Stream, ident string, channel uint8, codec uint8) (*writer, error) {
+	dir := filepath.Join(s.opts.Dir, safe(ident), strconv.Itoa(int(channel)))
+	// Yesterday's segments are not this session's; the playlist starts empty.
+	_ = os.RemoveAll(dir)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+
+	demuxer, _ := demuxerFor(codec)
+	key := chanKey(ident, int(channel))
+	keep, flags := strconv.Itoa(s.opts.Keep), "delete_segments+independent_segments+omit_endlist+temp_file"
+	if _, card := s.cards[key]; card {
+		delete(s.cards, key)
+		keep, flags = "0", "independent_segments+omit_endlist+temp_file"
+	}
+	var out []string
+	if demuxer == "hevc" {
+		// hvc1, not ffmpeg's default hev1: Safari and Chrome's MediaSource only take this tag.
+		out = append(out, "-tag:v", "hvc1")
+	}
+	out = append(out,
+		"-f", "hls",
+		// fMP4, not MPEG-TS: hls.js plays H.265 only from fMP4, and H.264 plays from either,
+		// so one format serves both codecs in every browser that can decode them.
+		"-hls_segment_type", "fmp4",
+		"-hls_fmp4_init_filename", "init.mp4",
+		"-hls_time", strconv.Itoa(int(s.opts.Segment.Seconds())),
+		"-hls_list_size", keep,
+		"-hls_flags", flags,
+		"-hls_segment_filename", filepath.Join(dir, "seg-%05d.m4s"),
+		filepath.Join(dir, "index.m3u8"),
+	)
+	w := &writer{
+		owner: owner, dir: dir, log: s.log, problems: &bytes.Buffer{}, out: out,
+		ffmpeg: s.opts.FFmpeg, demuxer: demuxer, onRecorded: s.recorded, kept: &s.kept,
+		linger: s.opts.Linger, ident: ident, channel: int(channel),
+	}
+	w.replaced = func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		now := s.writers[key]
+		return now != nil && now != w
+	}
+	return w, nil
+}
+
+// writer is one ffmpeg process: frames in, segments out.
+type writer struct {
+	// owner is the connection whose frames it carries, so the end of a different
+	// connection cannot close it.
+	owner    *stream.Stream
+	in       io.WriteCloser
+	cmd      *exec.Cmd
+	dir      string
+	log      *slog.Logger
+	problems *bytes.Buffer
+	// What a second ffmpeg would need to keep this channel, if anybody presses record.
+	ffmpeg     string
+	demuxer    string
+	onRecorded func(Recording)
+	kept       *sync.WaitGroup
+	linger     time.Duration
+	// replaced says whether a newer stream for the same camera and channel now writes
+	// into dir: a camera that redials within the linger must not lose its new files.
+	replaced func() bool
+	// out is what the segmenting ffmpeg writes, kept until the frame rate is known.
+	out     []string
+	ident   string
+	channel int
+
+	mu   sync.Mutex
+	done bool
+	rec  *recorder
+	// fps is the camera's frame rate, read off its own clock; 0 until enough frames came.
+	// Until then the frames wait in held and no ffmpeg runs.
+	fps  int
+	held []heldFrame
+	// recFrom is the first held frame the recording asked for: the ones before it came
+	// before anybody pressed record.
+	recFrom int
+}
+
+type heldFrame struct {
+	data []byte
+	key  bool
+	at   uint64
+}
+
+// A raw H.264/H.265 pipe carries no timestamps, so ffmpeg needs a frame rate. Arrival time
+// is not one: a modem delivers frames in bursts, and playback from the card arrives faster
+// than it was filmed. The camera stamps every frame with its own clock, so the spacing of
+// the first second of frames is the rate the file is written at.
+const (
+	rateWindowMs = 1000
+	rateMostHeld = 50
+	fallbackFPS  = 25
+)
+
+// rateOf is the frames per second the camera's own stamps say, or the fallback when the
+// stamps are missing or say something no camera films at.
+func rateOf(held []heldFrame) int {
+	if len(held) < 2 {
+		return fallbackFPS
+	}
+	first, last := held[0].at, held[len(held)-1].at
+	if last <= first {
+		return fallbackFPS
+	}
+	fps := int(float64(len(held)-1)*1000/float64(last-first) + 0.5)
+	if fps < 1 || fps > 60 {
+		return fallbackFPS
+	}
+	return fps
+}
+
+// inputArgs reads the raw stream at the camera's rate instead of the time it arrived.
+func inputArgs(demuxer string, fps int) []string {
+	return []string{
+		"-hide_banner", "-loglevel", "error", "-nostdin",
+		"-f", demuxer, "-framerate", strconv.Itoa(fps), "-i", "pipe:0",
+		"-an", "-c:v", "copy",
+		// A raw stream with B-frames reaches the muxer with no presentation time, and the HLS
+		// muxer then never cuts a segment. Presentation time taken from decode time cuts it;
+		// without B-frames the two are already equal and the output is byte for byte the same.
+		// note: B-frames then show in decode order in the browser, a jerk every few frames;
+		// the cure is the camera's stamps as presentation time, sent in a container.
+		"-bsf:v", "setts=pts=DTS",
+	}
+}
+
+// launch starts the segmenting ffmpeg, and a recording somebody already asked for, at the
+// rate now known, then hands both the frames that waited for it. Called with w.mu held.
+func (w *writer) launch(fps int) error {
+	w.fps = fps
+	cmd := exec.Command(w.ffmpeg, append(inputArgs(w.demuxer, fps), w.out...)...)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	cmd.Stderr = w.problems
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("ffmpeg: %w", err)
+	}
+	w.cmd, w.in = cmd, in
+	w.log.Info("live stream open", slog.String("camera", w.ident), slog.Int("channel", w.channel),
+		slog.String("codec", w.demuxer), slog.Int("fps", fps), slog.String("dir", w.dir))
+	if w.rec != nil {
+		if err := w.rec.launch(w.ffmpeg, w.demuxer, fps); err != nil {
+			w.log.Warn("recording did not start", slog.String("file", w.rec.path), slog.Any("err", err))
+			w.rec = nil
+		}
+	}
+	held, from := w.held, w.recFrom
+	w.held = nil
+	for i, f := range held {
+		if err := w.feed(f.data, f.key, f.at, i >= from); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+var startCode = []byte{0, 0, 0, 1}
+
+func (w *writer) write(frame []byte, key bool, at uint64) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.done {
+		return errors.New("stream closed")
+	}
+	if w.fps == 0 {
+		// The joiner reuses its buffer, so a frame that waits is a copy.
+		w.held = append(w.held, heldFrame{data: bytes.Clone(frame), key: key, at: at})
+		first := w.held[0].at
+		if len(w.held) < rateMostHeld && (at < first || at-first < rateWindowMs) {
+			return nil
+		}
+		return w.launch(rateOf(w.held))
+	}
+	return w.feed(frame, key, at, true)
+}
+
+// feed writes one frame to the segmenter and, when toRec, to the recording if there is one.
+func (w *writer) feed(frame []byte, key bool, at uint64, toRec bool) error {
+	// The same frames go to the recording, if there is one: one decode of the camera's
+	// stream, two files out of it, and nothing re-encoded either way.
+	if w.rec != nil && toRec {
+		if err := w.rec.write(frame, key, at); err != nil {
+			w.log.Warn("recording stopped writing", slog.String("file", w.rec.path), slog.Any("err", err))
+			rec := w.rec
+			w.rec = nil
+			w.finishAsync(rec)
+		}
+	}
+	return writeAnnexB(w.in, frame)
+}
+
+// finishAsync finishes a recording off the caller's path, and Close waits for it.
+func (w *writer) finishAsync(rec *recorder) {
+	w.kept.Add(1)
+	go func() {
+		defer w.kept.Done()
+		rec.finish(w.log, w.onRecorded)
+	}()
+}
+
+// writeAnnexB writes a frame to ffmpeg. Cameras send Annex-B, but not all of them repeat the
+// start code on every frame.
+func writeAnnexB(out io.Writer, frame []byte) error {
+	if !bytes.HasPrefix(frame, startCode) && !bytes.HasPrefix(frame, startCode[1:]) {
+		if _, err := out.Write(startCode); err != nil {
+			return err
+		}
+	}
+	_, err := out.Write(frame)
+	return err
+}
+
+// reap waits for a stopped process to exit, and kills it when it has not within limit.
+func reap(cmd *exec.Cmd, limit time.Duration) error {
+	wait := make(chan error, 1)
+	go func() { wait <- cmd.Wait() }()
+	select {
+	case err := <-wait:
+		return err
+	case <-time.After(limit):
+		_ = cmd.Process.Kill()
+		<-wait
+		return nil
+	}
+}
+
+func (w *writer) stop() {
+	w.mu.Lock()
+	if w.done {
+		w.mu.Unlock()
+		return
+	}
+	w.done = true
+	// A stream that ended inside its first second still leaves what it sent.
+	if w.fps == 0 {
+		if err := w.launch(rateOf(w.held)); err != nil {
+			w.log.Warn("live writer", slog.String("camera", w.ident), slog.Any("err", err))
+		}
+	}
+	rec := w.rec
+	w.rec = nil
+	if w.in != nil {
+		_ = w.in.Close()
+	}
+	w.mu.Unlock()
+
+	// A camera that hangs up while it is being recorded still leaves a recording: the
+	// person pressed the button, and what they get is the part that happened.
+	if rec != nil {
+		w.finishAsync(rec)
+	}
+
+	// Close waits for the segmenter to exit, so nothing writes into dir once it returns.
+	if w.cmd != nil {
+		w.kept.Add(1)
+	}
+	go func() {
+		// ffmpeg finishes the segment it is on and writes the playlist out; a process
+		// that will not go gets one kill rather than a stuck goroutine.
+		if w.cmd != nil {
+			if err := reap(w.cmd, segmenterWait); err != nil && w.problems.Len() > 0 {
+				w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.String("said", strings.TrimSpace(w.problems.String())))
+			}
+			w.kept.Done()
+		}
+		// The viewer's player is still a few segments behind the live edge; the files
+		// outlive the camera by a minute so the tail of the session can finish.
+		time.Sleep(w.linger)
+		if !w.replaced() {
+			_ = os.RemoveAll(w.dir)
+		}
+	}()
+}
+
+// safe keeps an ident that came off the wire from naming a directory of its choosing.
+func safe(ident string) string {
+	clean := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-' || r == '_' {
+			return r
+		}
+		return -1
+	}, ident)
+	if clean == "" {
+		return "unknown"
+	}
+	return clean
+}
+
+// chanKey names one camera channel in the server's maps.
+func chanKey(ident string, channel int) string { return ident + "/" + strconv.Itoa(channel) }
+
+// CardAsked says a card playback was ordered on the channel and its stream has not come yet.
+func (s *Server) CardAsked(ident string, channel int) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, asked := s.cards[chanKey(ident, channel)]
+	return asked
+}
+
+// PlayingCard says the channel's next stream is its card played back (on) or live (off).
+func (s *Server) PlayingCard(ident string, channel int, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := chanKey(ident, channel)
+	if on {
+		s.cards[key] = struct{}{}
+	} else {
+		delete(s.cards, key)
+	}
+}

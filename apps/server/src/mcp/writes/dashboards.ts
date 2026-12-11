@@ -1,0 +1,103 @@
+import { z } from 'zod';
+import { removeDashboard, saveDashboard, updateDashboard } from '../../domain/dashboards/index.js';
+import { actorOf, audited } from '../caller.js';
+import { noSuchDashboard } from '../common.js';
+import { type ToolShape, WRITE } from '../shapes.js';
+import { fail, ok } from '../wire.js';
+import { idempotencyKey, once } from './shared.js';
+
+export const DASHBOARD_WRITES: Record<string, ToolShape> = {
+  save_dashboard: {
+    title: 'Keep a dashboard under a name',
+    /// Two saves make two screens, so this one takes a key.
+    annotations: { ...WRITE, destructiveHint: false, idempotentHint: false },
+    input: {
+      name: z.string().describe('What to call it on the Reports screen.'),
+      definition: z
+        .record(z.string(), z.unknown())
+        .describe(
+          'The screen: `parameters` (from, to, unitIds, groupBy day|week|month), and either `cards` (key, x, y, w, h on a 12-column grid, config {data, show, fields, only, title, widget, text}) or, shorter, `widgets`, each with a `layout` (x, y, w, h), a `view` (number, table, bar, line, pie or text) and the `query` spec it answers — the same spec `run_report` takes. Each widget is kept as a report card; a `text` view as a note.',
+        ),
+      idempotencyKey,
+    },
+    run: (input, caller) =>
+      once('save_dashboard', caller, input, async () => {
+        const row = await saveDashboard(input.name, input.definition, actorOf(caller));
+        if ('error' in row) {
+          return fail(
+            'bad_request',
+            row.error,
+            'A dashboard wants a name and cards (or widgets) whose queries run: `describe_schema` lists every source and field, and a `text` widget takes no query.',
+          );
+        }
+        await audited(caller, 'report.save', row.id, {
+          name: row.name,
+          cards: row.definition.cards.length,
+        });
+        return ok(`Saved as “${row.name}”.`, {
+          id: row.id,
+          name: row.name,
+          cards: row.definition.cards.length,
+        });
+      }),
+  },
+
+  update_dashboard: {
+    title: 'Change a dashboard',
+    annotations: { ...WRITE, destructiveHint: false, idempotentHint: true },
+    input: {
+      dashboardId: z.string().describe('The dashboard, from `list_dashboards`.'),
+      name: z.string().optional().describe('A new name for it.'),
+      definition: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          'The whole screen again, in the shape `save_dashboard` takes. Replaces the cards.',
+        ),
+    },
+    run: async (input, caller) => {
+      const id = String(input.dashboardId ?? '');
+      if (input.name === undefined && input.definition === undefined) {
+        return fail('bad_request', 'nothing to change', 'Send a `name`, a `definition`, or both.');
+      }
+      const row = await updateDashboard(id, null, {
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.definition !== undefined ? { definition: input.definition } : {}),
+      });
+      if ('error' in row) {
+        if (row.error === 'no such dashboard') return noSuchDashboard(id);
+        return fail(
+          'bad_request',
+          row.error,
+          'Ids come from `list_dashboards`; a definition wants cards (or widgets) whose queries run.',
+        );
+      }
+      await audited(caller, 'report.save', row.id, {
+        dashboard: 'changed',
+        fields: Object.keys(input).filter((field) => field !== 'dashboardId'),
+      });
+      return ok(
+        `\u201c${row.name}\u201d now has ${row.definition.cards.length} card${row.definition.cards.length === 1 ? '' : 's'}.`,
+        {
+          id: row.id,
+          name: row.name,
+          cards: row.definition.cards.length,
+        },
+      );
+    },
+  },
+
+  delete_dashboard: {
+    title: 'Drop a dashboard',
+    annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
+    input: {
+      dashboardId: z.string().describe('The dashboard, from `list_dashboards`.'),
+    },
+    run: async (input, caller) => {
+      const id = String(input.dashboardId ?? '');
+      if (!(await removeDashboard(id, null))) return noSuchDashboard(id);
+      await audited(caller, 'report.save', id, { dashboard: 'deleted' });
+      return ok(`Dashboard ${id} is gone.`, { id });
+    },
+  },
+};

@@ -1,0 +1,78 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "video_badge_removed": "Removed",
+  "video_badge_uploading": "Uploading",
+  "video_button_pull_footage": "Pull footage from a camera",
+  "video_button_saving": "Saving…",
+  "video_dialog_delete_title": "Delete this story?",
+  "video_dialog_failed_title": "Couldn't do that",
+  "video_dialog_rename_hint": "Left empty, it goes back to Live, History or its event's type.",
+  "video_dialog_rename_title": "Rename the story",
+  "video_empty_library": "Nothing in the library yet",
+  "video_empty_not_loaded": "The library did not load",
+  "video_field_search": "Search video",
+  "video_field_shared_links_last": "Shared links last",
+  "video_field_who_may_share": "Who may share",
+  "video_menu_lock": "Lock",
+  "video_menu_make_event": "Create event",
+  "video_menu_rename": "Rename",
+  "video_menu_unlock": "Unlock",
+  "video_select_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "A day",
+        "countPlural=*": "{count} days"
+      }
+    }
+  ],
+  "video_select_gallery": "Gallery",
+  "video_term_event_upload": "Event upload",
+  "video_term_file": "File",
+  "video_term_footage_from_card": "From SD card",
+  "video_term_upload": "Upload",
+  "video_text_asked_footage": "{who} asked for the footage",
+  "video_text_became_event": "Became an event",
+  "video_text_cameras": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} camera",
+        "countPlural=*": "{count} cameras"
+      }
+    }
+  ],
+  "video_text_file_removed": "{camera}: file removed",
+  "video_text_files_gone": "These files are no longer on disk.",
+  "video_text_library_empty": "Clips land here when a camera uploads one for an event, or when footage is pulled from a camera’s card.",
+  "video_text_locked": "Locked by {who}: retention keeps it",
+  "video_text_locked_reason": "Locked by {who}: retention keeps it · {reason}",
+  "video_text_not_loaded": "The server did not answer. Nothing is lost; ask again in a moment.",
+  "video_text_photo_taken": "{camera}: photo taken",
+  "video_text_pull_details": "{from}–{to} · cameras {channels} · {quality}",
+  "video_text_pull_details_size": "{from}–{to} · ch {channels} · {quality} · {size}",
+  "video_text_recorded": "{camera}: {length} recorded",
+  "video_text_recorded_live": "{who} recorded live",
+  "video_text_someone": "someone",
+  "video_text_will_be_removed": "{camera}: will be removed by retention",
+  "video_tip_asked_history": "Asked for the history",
+  "video_tip_length": "Length",
+  "video_tip_locked_by": "Locked by {name}: retention keeps it",
+  "video_tip_open_event": "Open the event",
+  "video_tip_recorded_live": "Recorded live",
+  "video_tip_shared": "A share link is open",
+  "video_tip_size": "Size on disk",
+  "video_tip_story_actions": "Story actions"
+}

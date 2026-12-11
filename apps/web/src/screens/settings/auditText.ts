@@ -1,0 +1,199 @@
+// The audit log stores what the server needed to record: an action key, an id and a JSON string.
+// These turn a row into words a reader of the page can follow.
+
+import type { AuditEntry } from '@/api';
+import type { Tone } from '@/components/ui/tone';
+import { m } from '@/paraglide/messages.js';
+
+const ACTIONS: Record<string, string> = {
+  'card.open': m.settings_text_audit_card_open(),
+  'card.write': m.settings_text_audit_card_write(),
+  'dashboard.open': m.labels_select_audit_shared_screen_read(),
+  'dashboard.refused': m.settings_text_audit_dashboard_refused(),
+  'dashboard.share': m.labels_select_audit_screen_shared(),
+  'dashboard.share.revoke': m.settings_text_audit_dashboard_share_revoke(),
+  'keys.mint': m.settings_text_audit_keys_mint(),
+  'keys.revoke': m.settings_text_audit_keys_revoke(),
+  'live.record': m.labels_term_live_recording(),
+  'live.watch': m.labels_select_audit_live_watched(),
+  'media.delete': m.labels_select_audit_clip_deleted(),
+  'media.download': m.labels_select_audit_clip_downloaded(),
+  'media.event': m.settings_text_audit_media_event(),
+  'media.hold': m.settings_text_audit_media_hold(),
+  'media.name': m.settings_text_audit_media_name(),
+  'media.package': m.settings_text_audit_media_package(),
+  'media.release': m.settings_text_audit_media_release(),
+  'media.share': m.labels_select_audit_clip_shared(),
+  'media.share.revoke': m.settings_text_audit_media_share_revoke(),
+  'media.view': m.settings_text_audit_media_view(),
+  'report.save': m.settings_text_audit_report_save(),
+  'sd.remove': m.settings_text_audit_sd_remove(),
+  'sd.request': m.labels_select_audit_footage_pulled(),
+  'sd.retry': m.settings_text_audit_sd_retry(),
+  'settings.write': m.labels_select_audit_settings_changed(),
+  'share.open': m.settings_text_audit_share_open(),
+  'share.refused': m.settings_text_audit_share_refused(),
+  'trip.comment': m.settings_text_audit_trip_comment(),
+  'trip.note': m.settings_text_audit_trip_note(),
+  'unit-groups.create': m.settings_text_audit_unit_groups_create(),
+  'unit-groups.delete': m.settings_text_audit_unit_groups_delete(),
+  'unit-groups.update': m.settings_text_audit_unit_groups_update(),
+  'unit-views.write': m.settings_text_audit_unit_views_write(),
+  'users.invite': m.settings_text_audit_users_invite(),
+  'users.invite.relink': m.settings_text_audit_users_invite_relink(),
+  'users.password': m.settings_text_audit_users_password(),
+  'users.password.reset': m.settings_text_audit_users_password_reset(),
+  'users.twofactor.off': m.settings_text_audit_users_twofactor_off(),
+  'users.twofactor.on': m.settings_text_audit_users_twofactor_on(),
+};
+
+/** What an action's target is, by the family the action belongs to. */
+const KINDS: Record<string, string> = {
+  card: m.common_term_event(),
+  dashboard: m.settings_term_screen(),
+  keys: m.settings_term_key(),
+  live: m.common_term_unit(),
+  media: m.common_term_clip(),
+  report: m.common_term_report(),
+  sd: m.common_term_unit(),
+  share: m.common_term_link(),
+  trip: m.common_term_trip(),
+  'unit-groups': m.settings_term_group(),
+  'unit-views': m.settings_term_unit_view(),
+  users: m.common_term_person(),
+};
+
+/// An agent's read names an event or a unit; the tool's own name says which.
+const agentKind = (action: string) =>
+  /event/.test(action) ? m.common_term_event() : m.common_term_unit();
+
+const sentence = (text: string) => {
+  const spaced = text.replace(/[._-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2');
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1).toLowerCase();
+};
+
+/// An agent's read is `agent.<tool>`: one family, named by the tool the agent called.
+const AGENT = 'agent.';
+
+export function actionLabel(action: string): string {
+  if (action === AGENT) return m.settings_text_audit_agent_reads();
+  if (action.startsWith(AGENT)) return m.settings_text_audit_agent_read({ tool: action.slice(6) });
+  return ACTIONS[action] ?? sentence(action);
+}
+
+/** Every action the page has words for, by its words, for the filter. */
+export const KNOWN_ACTIONS = [
+  ...Object.entries(ACTIONS).map(([value, label]) => ({ value, label })),
+  { value: AGENT, label: m.settings_text_audit_agent_reads() },
+].sort((a, b) => a.label.localeCompare(b.label));
+
+/** Something was lost or a stranger was turned away. */
+const DANGER = new Set([
+  'dashboard.refused',
+  'media.delete',
+  'sd.remove',
+  'share.refused',
+  'unit-groups.delete',
+  'users.twofactor.off',
+]);
+
+/** Footage left the building, or who may do what changed. */
+const WARNING = new Set([
+  'dashboard.share',
+  'dashboard.share.revoke',
+  'keys.mint',
+  'keys.revoke',
+  'media.download',
+  'media.package',
+  'media.release',
+  'media.share',
+  'media.share.revoke',
+  'settings.write',
+  'users.invite',
+  'users.password.reset',
+]);
+
+export const IMPORTANT_ACTIONS = [...DANGER, ...WARNING];
+
+export function actionTone(action: string): Tone {
+  return DANGER.has(action) ? 'danger' : WARNING.has(action) ? 'warning' : 'neutral';
+}
+
+/** Names the page can look an id up in: what it already loads for its filters. */
+export type Names = {
+  units: Map<string, string>;
+  groups: Map<string, string>;
+  people: Map<string, string>;
+};
+
+const SHORT = 6;
+
+/** The target's name when something here knows it, else its kind and the start of its id. */
+export function targetLabel(entry: AuditEntry, names: Names): string {
+  const { target, action } = entry;
+  if (!target) return '—';
+  if (target === 'settings') return m.settings_text_install_settings();
+  const named = parseDetail(entry.detail).find(([key]) => key === 'Name');
+  if (named) return named[1];
+  const found = names.units.get(target) ?? names.groups.get(target) ?? names.people.get(target);
+  if (found) return found;
+  const kind = action.startsWith(AGENT)
+    ? agentKind(action)
+    : (KINDS[action.split('.')[0] ?? ''] ?? m.settings_term_item());
+  return target.length > SHORT + 2
+    ? m.settings_text_target_short({ kind, id: target.slice(0, SHORT) })
+    : m.settings_text_target({ kind, id: target });
+}
+
+const SKIPPED = new Set(['keyId', 'cursor', 'limit']);
+
+const show = (value: unknown): string =>
+  Array.isArray(value)
+    ? value.map(show).join(', ')
+    : typeof value === 'object' && value !== null
+      ? JSON.stringify(value)
+      : typeof value === 'boolean'
+        ? value
+          ? m.common_badge_yes()
+          : m.common_badge_no()
+        : String(value);
+
+/** The detail JSON as label and value pairs; anything that is not an object is shown whole, under no label. */
+export function parseDetail(detail: string | null): [string, string][] {
+  if (!detail) return [];
+  try {
+    const parsed: unknown = JSON.parse(detail);
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+      return [['', show(parsed)]];
+    return Object.entries(parsed)
+      .filter(([key]) => !SKIPPED.has(key))
+      .map(([key, value]) => [sentence(key), show(value)]);
+  } catch {
+    return [['', detail]];
+  }
+}
+
+/** Where a row's target lives in the console, or null when it has no page of its own. */
+export function targetHref(entry: AuditEntry, unitIds: Map<string, string>): string | null {
+  const { target, action } = entry;
+  if (!target || target === 'settings') return null;
+  const id = encodeURIComponent(target);
+  if (action.startsWith(AGENT)) {
+    if (/event/.test(action)) return `/events/${id}`;
+    const unit = unitIds.get(target);
+    return unit ? `/units/${encodeURIComponent(unit)}` : null;
+  }
+  const family = action.split('.')[0];
+  if (family === 'media' && action !== 'media.delete') return `/video/library?open=${id}`;
+  if (family === 'card') return `/events/${id}`;
+  if (family === 'dashboard') return `/dashboards/${id}`;
+  if (family === 'report') return `/reports/${id}`;
+  if (family === 'users') return '/settings/people';
+  if (family === 'keys') return '/settings/keys';
+  if (family === 'unit-groups') return '/settings/unit-groups';
+  if (family === 'live' || family === 'sd') {
+    const unit = unitIds.get(target);
+    return unit ? `/units/${encodeURIComponent(unit)}` : null;
+  }
+  return null;
+}

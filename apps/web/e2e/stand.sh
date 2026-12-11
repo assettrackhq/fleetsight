@@ -1,0 +1,24 @@
+#!/bin/sh
+# A throwaway install for the smoke test: the built console, an owner and a demo fleet in a fresh
+# temporary directory, on a port of its own so a running dev server is left alone.
+set -eu
+web=$(cd "$(dirname "$0")/.." && pwd)
+server="$web/../server"
+dir=$(mktemp -d "${TMPDIR:-/tmp}/fleetsight-e2e-XXXXXX")
+
+export FS_PORT="${E2E_PORT:-5199}"
+export FS_DATABASE_DIR="$dir/pg"
+export FS_MEDIA_DIR="$dir/media"
+export FS_LIVE_DIR="$dir/live"
+export FS_CONSOLE_DIR="$web/dist"
+export FS_SECURE_COOKIE=false
+export FS_INGEST_UNSIGNED=yes
+# No lookups leave the machine: addresses and VINs stay blank.
+export FS_GEOCODER_URL=
+export FS_VIN_DECODER_URL=
+
+(cd "$web" && pnpm build >/dev/null)
+cd "$server"
+npx tsx src/cli/main.ts seed --email "$E2E_EMAIL" --password "$E2E_PASSWORD" >/dev/null
+npx tsx src/cli/main.ts demo --units 3 --days 2 >/dev/null
+exec node --import tsx src/index.ts

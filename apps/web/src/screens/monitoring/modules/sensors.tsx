@@ -1,0 +1,122 @@
+import { type Sensors, type Unit, useLoad, type VinInfo } from '@/api';
+import { Loading } from '@/components/domain/modules/parts.js';
+import { Fact } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/feedback';
+import { dist, hours } from '@/format';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+
+export function SensorsModule({
+  unit,
+  picked,
+  onSensor,
+}: {
+  unit: Unit;
+  picked: string[];
+  onSensor: (key: string) => void;
+}) {
+  const { data } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, 30_000);
+  if (!data) return <Loading n={5} />;
+  if (data.sensors.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
+  return (
+    <ul className="text-body">
+      {data.sensors.map((sensor) => (
+        <li
+          key={sensor.key}
+          className={cn(
+            'flex items-center transition-colors',
+            picked.includes(sensor.key) ? 'bg-accent/10' : 'hover:bg-muted even:bg-stripe',
+          )}
+        >
+          {/* A click charts it; picked reads as a tint, with no mark that pushes the name along. */}
+          <button
+            type="button"
+            onClick={() => onSensor(sensor.key)}
+            aria-pressed={picked.includes(sensor.key)}
+            className="flex min-w-0 flex-1 items-baseline justify-between gap-3 px-4 py-2 text-left"
+          >
+            <span
+              className={cn(
+                'shrink-0',
+                picked.includes(sensor.key)
+                  ? 'font-medium text-foreground'
+                  : 'text-muted-foreground',
+              )}
+            >
+              {sensor.label}
+            </span>
+            <span className="tabular-nums min-w-0 truncate text-right">{sensor.value}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Every reading as a plain row, each value copying as it reads. */
+export function SensorFacts({ unit }: { unit: Unit }) {
+  const { data } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, 30_000);
+  if (!data) return <Loading n={5} />;
+  if (data.sensors.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
+  return (
+    <dl className="text-body">
+      {data.sensors.map((sensor) => (
+        <Fact key={sensor.key} label={sensor.label} value={sensor.value} copy={sensor.value} />
+      ))}
+    </dl>
+  );
+}
+
+/** The vehicle, not the tracker: what the unit's page says it is, and what its VIN says. */
+export function ProfileModule({ unit }: { unit: Unit }) {
+  const { data } = useLoad<VinInfo>(unit.vin ? `/vehicles/${unit.id}/vin` : null);
+  const v = data?.vehicle;
+  return (
+    <dl className="text-body">
+      <Fact label={m.common_term_name()} value={unit.name} copy={unit.name} />
+      <Fact
+        label={m.common_term_plate()}
+        value={unit.plate || '—'}
+        copy={unit.plate || undefined}
+      />
+      <Fact label={m.common_term_vin()} value={unit.vin || '—'} copy={unit.vin || undefined} />
+      {unit.vin && !data ? <Loading n={3} /> : null}
+      {v ? (
+        <>
+          <Fact label={m.common_term_make()} value={v.make || '—'} copy={v.make || undefined} />
+          <Fact label={m.common_term_model()} value={v.model || '—'} copy={v.model || undefined} />
+          <Fact
+            label={m.monitoring_term_year()}
+            value={v.year || '—'}
+            copy={v.year ? String(v.year) : undefined}
+          />
+          {v.body ? <Fact label={m.monitoring_term_body()} value={v.body} copy={v.body} /> : null}
+          {v.fuel ? <Fact label={m.common_term_fuel()} value={v.fuel} copy={v.fuel} /> : null}
+          {v.engine ? (
+            <Fact label={m.common_term_engine()} value={v.engine} copy={v.engine} />
+          ) : null}
+          {v.country ? (
+            <Fact label={m.monitoring_term_built_in()} value={v.country} copy={v.country} />
+          ) : null}
+        </>
+      ) : null}
+    </dl>
+  );
+}
+
+export function CountersModule({ unit }: { unit: Unit }) {
+  return (
+    <dl className="text-body">
+      <Fact
+        label={m.common_term_odometer()}
+        value={dist(unit.odometerKm)}
+        copy={dist(unit.odometerKm)}
+      />
+      <Fact
+        label={m.common_term_engine_hours()}
+        value={hours(unit.engineHours)}
+        copy={hours(unit.engineHours)}
+      />
+    </dl>
+  );
+}

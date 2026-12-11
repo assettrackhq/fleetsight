@@ -1,0 +1,105 @@
+// One fetch for the whole app, against whichever install the phone is signed in to.
+import { LIMITS } from '@/config/limits';
+import type { Answer, Body, Params, Query, Route, Verb } from './schema';
+
+/** The server's one error shape, carried as an exception a screen can print. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
+}
+
+export interface Options<P extends Route, M extends Verb<P>> {
+  params?: Params<P, M>;
+  query?: Partial<Record<keyof Query<P, M>, string | number | undefined>>;
+  body?: Body<P, M>;
+  signal?: AbortSignal;
+}
+
+const bare = (base: string): string => base.replace(/\/+$/, '');
+
+/** A path parameter the route names and the caller did not pass is a bug, not a 404. */
+const fill = (path: string, params: Record<string, unknown> | undefined): string =>
+  path.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = params?.[name];
+    if (value === undefined || value === null) throw new Error(`${path} needs a ${name}`);
+    return encodeURIComponent(String(value));
+  });
+
+export const endpoint = (
+  base: string,
+  path: string,
+  params?: Record<string, unknown>,
+  query?: Record<string, string | number | undefined>,
+): string => {
+  const search = new URLSearchParams();
+  for (const [name, value] of Object.entries(query ?? {})) {
+    if (value !== undefined && value !== '') search.set(name, String(value));
+  }
+  const tail = search.toString();
+  return `${bare(base)}${fill(path, params)}${tail ? `?${tail}` : ''}`;
+};
+
+/**
+ * The raw answer, for the two callers that need more than the JSON: sign-in reads `Set-Cookie`,
+ * and the clip player needs the URL and the headers rather than the bytes.
+ */
+export async function send<P extends Route, M extends Verb<P>>(
+  base: string,
+  method: M,
+  path: P,
+  options: Options<P, M> = {},
+): Promise<Response> {
+  const give = new AbortController();
+  const timer = setTimeout(() => give.abort(), LIMITS.timeoutMs);
+  // A caller's signal outlives this call, so the listener is taken off again: a polled screen
+  // would otherwise leave one behind on every tick.
+  const relay = () => give.abort();
+  options.signal?.addEventListener('abort', relay);
+  try {
+    return await fetch(
+      endpoint(base, path, options.params as Record<string, unknown> | undefined, options.query),
+      {
+        method: String(method).toUpperCase(),
+        credentials: 'include',
+        headers: options.body === undefined ? undefined : { 'Content-Type': 'application/json' },
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        signal: give.signal,
+      },
+    );
+  } catch (reason) {
+    // A refused connection and a wrong URL arrive the same way, and both mean the same thing to
+    // somebody standing in a yard: the install is not answering.
+    if (give.signal.aborted) throw new ApiError(0, 'The install did not answer in time.');
+    throw new ApiError(0, `Cannot reach ${bare(base)}. ${String(reason)}`);
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener('abort', relay);
+  }
+}
+
+const refusal = async (answer: Response): Promise<string> => {
+  try {
+    const read = (await answer.json()) as { error?: string };
+    if (read.error) return read.error;
+  } catch {
+    /* not JSON: the status is all there is to say */
+  }
+  return `The install refused that (${answer.status}).`;
+};
+
+export async function call<P extends Route, M extends Verb<P>>(
+  base: string,
+  method: M,
+  path: P,
+  options: Options<P, M> = {},
+): Promise<Answer<P, M>> {
+  const answer = await send(base, method, path, options);
+  if (!answer.ok) throw new ApiError(answer.status, await refusal(answer));
+  if (answer.status === 204) return undefined as Answer<P, M>;
+  return (await answer.json()) as Answer<P, M>;
+}

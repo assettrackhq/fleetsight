@@ -1,0 +1,312 @@
+// Every knob the gateway has, read from the environment once at start.
+// Defaults are the ones that make a laptop run work; production sets the rest.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	// JT808Addr is where cameras connect.
+	JT808Addr  string
+	AttachAddr string
+	APIAddr    string
+	// APIReadTimeout and APIWriteTimeout bound one control API request; the write side has to
+	// outlast the longest wait for a camera. HTTPIdleTimeout is how long a kept-alive
+	// connection may sit unused on either listener.
+	APIReadTimeout  time.Duration
+	APIWriteTimeout time.Duration
+	HTTPIdleTimeout time.Duration
+
+	// PublicHost is what the gateway tells a camera to dial for attachments. Behind NAT
+	// it is not the address the listener is bound to, which is why it is separate.
+	PublicHost string
+	AttachPort int
+
+	WebhookURL    string
+	WebhookSecret string
+	APIToken      string
+
+	MediaDir string
+	// S3 is where clips go when there is a bucket: the gateway's disk holds nothing that
+	// has to survive it. An empty bucket name keeps everything local, which is the laptop.
+	S3Endpoint string
+	S3Bucket   string
+	S3Region   string
+	S3Key      string
+	S3Secret   string
+
+	// The FTP receiver a camera uploads a card window to. It is ours because the
+	// alternative is a third party holding the only copy of the evidence, and because a
+	// file on somebody else's disk never becomes a clip on a screen.
+	FTPAddr string
+	// FTPPublicHost and FTPPublicPort are what the camera is told to dial: behind NAT
+	// they are not the address the listener is bound to. An empty host disables the
+	// receiver, and the platform then has to name an FTP server of its own.
+	FTPPublicHost string
+	FTPPublicPort int
+	FTPUser       string
+	FTPPass       string
+
+	// The receiver for a camera that POSTs its files over HTTP instead of pushing them
+	// over the 808 socket. Its own listener, not a route on the control API: that API is
+	// one bearer token on every route and a camera has no token, only a URL it was given.
+	// Empty, the default, leaves the port closed.
+	UploadAddr string
+	// UploadMaxMB is the largest body accepted. A camera that has been saving clips for a
+	// week will try to send the week.
+	UploadMaxMB int
+	// UploadReadTimeout is how long one upload request may take to arrive, counted from its
+	// headers. It is sized for the largest body on a slow mobile link, not for a normal one.
+	UploadReadTimeout time.Duration
+	// FTPPassiveFrom and FTPPassiveTo are the ports a data connection may use. A camera
+	// behind NAT can only reach the ones somebody forwarded, so this is a range, not a
+	// random port.
+	FTPPassiveFrom int
+	FTPPassiveTo   int
+
+	// DeviceTZ is the zone device clocks are read in. JT/T 808 says GMT+8; until the
+	// factory confirms the cameras ship that way, this stays a setting.
+	DeviceTZ *time.Location
+
+	// MediaServer is the host:port a camera streams live video to (JT/T 1078).
+	MediaServer string
+	MediaTCP    int
+	MediaUDP    int
+	// LiveAddr is where that stream is actually received; MediaServer is only what the
+	// camera is told, and behind NAT the two are not the same string.
+	LiveAddr string
+	// LiveDir holds the playlists and segments the platform serves to a browser.
+	LiveDir string
+	FFmpeg  string
+	// LiveSegment is one .ts file. A shorter segment is less delay and more requests.
+	LiveSegment time.Duration
+	LiveKeep    int
+
+	// AllowIdents and AllowFile are the device numbers this gateway will talk to: the ones
+	// named directly, and a file with one per line that is re-read as it changes. Both empty
+	// accepts every camera that dials in — a bench, never a deployment, since the JT/T 808
+	// port has to be reachable from any mobile network.
+	AllowIdents []string
+	AllowFile   string
+
+	// RawLog is where messages and additions the gateway cannot read are written down,
+	// bytes and all. Empty keeps the journal in memory only, which is the normal state:
+	// it is opened for the days around a camera model nobody has profiled yet.
+	RawLog string
+
+	// ProfileIdents and ProfileFiles say which cameras run which vendor profile, named
+	// the same two ways as the allowlist and keyed by profile name:
+	//
+	//	FS_PROFILE_IDENTS=jimi=358001,358002;streamax-bus=2080229926
+	//	FS_PROFILE_FILE=jimi=/etc/fleetsight/jimi.txt;streamax-bus=/etc/fleetsight/bus.txt
+	//
+	// A profile reads additions the standard leaves open, or reads an id JT/T 1078 has
+	// already spent as the vendor's own — which no byte on the wire tells apart, so
+	// naming the wrong camera loses it the standard's reading of that id. Naming none,
+	// the default, reads every camera as plain 808, 1078 and T/JSATL12.
+	//
+	// FS_BUS_IDENTS and FS_BUS_FILE are the older names for the streamax-bus profile
+	// and still work; they are folded into these two at load.
+	ProfileIdents map[string][]string
+	ProfileFiles  map[string]string
+	// ProfileDefault is the profile for every camera no list names, which is the whole of
+	// a single-vendor fleet: one variable, and nothing to keep up to date per camera.
+	ProfileDefault string
+
+	// DialectFiles are vendor dialects read at start, in order. What one claims the next
+	// never sees, and what none of them claim goes to the raw journal.
+	DialectFiles []string
+
+	QueueSize     int
+	BatchMax      int
+	BatchInterval time.Duration
+
+	// SpoolDir is where batches the platform refused, and items the queue had no room for,
+	// wait for it to come back; SpoolMaxMB is the floor under the disk: over it, the oldest
+	// batch is dropped. Zero megabytes turns the spool off: a refused batch is retried five
+	// times and then lost, and a full queue drops.
+	SpoolDir   string
+	SpoolMaxMB int
+}
+
+func Load() (Config, error) {
+	var ev envErrors
+	tz := env("FS_DEVICE_TZ", "Asia/Shanghai")
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		return Config{}, fmt.Errorf("FS_DEVICE_TZ %q: %w", tz, err)
+	}
+	mediaTCP := ev.port("FS_MEDIA_TCP_PORT", 1078, false)
+	c := Config{
+		JT808Addr:         env("FS_JT808_ADDR", "0.0.0.0:8808"),
+		AttachAddr:        env("FS_ATTACH_ADDR", "0.0.0.0:8809"),
+		APIAddr:           env("FS_API_ADDR", "127.0.0.1:8080"),
+		PublicHost:        env("FS_PUBLIC_HOST", "127.0.0.1"),
+		AttachPort:        ev.port("FS_ATTACH_PORT", 8809, false),
+		WebhookURL:        os.Getenv("FS_WEBHOOK_URL"),
+		WebhookSecret:     os.Getenv("FS_WEBHOOK_SECRET"),
+		APIToken:          os.Getenv("FS_API_TOKEN"),
+		MediaDir:          env("FS_MEDIA_DIR", "./media"),
+		S3Endpoint:        os.Getenv("FS_S3_ENDPOINT"),
+		S3Bucket:          os.Getenv("FS_S3_BUCKET"),
+		S3Region:          env("FS_S3_REGION", "eu-central-1"),
+		S3Key:             os.Getenv("FS_S3_KEY"),
+		S3Secret:          os.Getenv("FS_S3_SECRET"),
+		FTPAddr:           env("FS_FTP_ADDR", "0.0.0.0:8821"),
+		FTPPublicHost:     os.Getenv("FS_FTP_PUBLIC_HOST"),
+		FTPPublicPort:     ev.port("FS_FTP_PUBLIC_PORT", 8821, false),
+		UploadAddr:        os.Getenv("FS_UPLOAD_ADDR"),
+		UploadMaxMB:       ev.int("FS_UPLOAD_MAX_MB", 256),
+		UploadReadTimeout: time.Duration(ev.int("FS_UPLOAD_READ_TIMEOUT_SECONDS", 900)) * time.Second,
+		APIReadTimeout:    time.Duration(ev.int("FS_API_READ_TIMEOUT_SECONDS", 30)) * time.Second,
+		APIWriteTimeout:   time.Duration(ev.int("FS_API_WRITE_TIMEOUT_SECONDS", 120)) * time.Second,
+		HTTPIdleTimeout:   time.Duration(ev.int("FS_HTTP_IDLE_TIMEOUT_SECONDS", 120)) * time.Second,
+		FTPUser:           env("FS_FTP_USER", "fleetsight"),
+		FTPPass:           os.Getenv("FS_FTP_PASS"),
+		FTPPassiveFrom:    ev.port("FS_FTP_PASSIVE_FROM", 0, true),
+		FTPPassiveTo:      ev.port("FS_FTP_PASSIVE_TO", 0, true),
+		DeviceTZ:          loc,
+		MediaServer:       env("FS_MEDIA_SERVER", "127.0.0.1"),
+		MediaTCP:          mediaTCP,
+		MediaUDP:          ev.port("FS_MEDIA_UDP_PORT", 0, true),
+		LiveAddr:          env("FS_LIVE_ADDR", fmt.Sprintf("0.0.0.0:%d", mediaTCP)),
+		LiveDir:           env("FS_LIVE_DIR", filepath.Join(env("FS_MEDIA_DIR", "./media"), "live")),
+		FFmpeg:            env("FS_FFMPEG", "ffmpeg"),
+		LiveSegment:       time.Duration(ev.int("FS_LIVE_SEGMENT_SECONDS", 1)) * time.Second,
+		LiveKeep:          ev.int("FS_LIVE_KEEP", 6),
+		AllowIdents:       list(os.Getenv("FS_ALLOW_IDENTS")),
+		AllowFile:         os.Getenv("FS_ALLOW_FILE"),
+		ProfileIdents:     pairsList("FS_PROFILE_IDENTS"),
+		ProfileFiles:      pairs("FS_PROFILE_FILE"),
+		ProfileDefault:    os.Getenv("FS_PROFILE_DEFAULT"),
+		RawLog:            os.Getenv("FS_RAW_LOG"),
+		DialectFiles:      list(os.Getenv("FS_DIALECT_FILE")),
+		QueueSize:         ev.int("FS_QUEUE_SIZE", 10000),
+		BatchMax:          ev.int("FS_BATCH_MAX", 200),
+		BatchInterval:     time.Duration(ev.int("FS_BATCH_INTERVAL_MS", 1000)) * time.Millisecond,
+		SpoolDir:          env("FS_SPOOL_DIR", filepath.Join(env("FS_MEDIA_DIR", "./media"), "spool")),
+		SpoolMaxMB:        ev.int("FS_SPOOL_MAX_MB", 512),
+	}
+	// The streamax-bus profile under its first two names, kept because deployments are
+	// configured with them. Named both ways, the profile's own variables win.
+	if v := list(os.Getenv("FS_BUS_IDENTS")); len(v) > 0 {
+		if _, named := c.ProfileIdents["streamax-bus"]; !named {
+			c.ProfileIdents["streamax-bus"] = v
+		}
+	}
+	if v := os.Getenv("FS_BUS_FILE"); v != "" {
+		if _, named := c.ProfileFiles["streamax-bus"]; !named {
+			c.ProfileFiles["streamax-bus"] = v
+		}
+	}
+	if c.WebhookURL == "" {
+		ev.add(errors.New("FS_WEBHOOK_URL is required"))
+	}
+	if (c.FTPPassiveFrom == 0) != (c.FTPPassiveTo == 0) {
+		ev.add(errors.New("FS_FTP_PASSIVE_FROM and FS_FTP_PASSIVE_TO are set together or not at all"))
+	} else if c.FTPPassiveFrom > c.FTPPassiveTo {
+		ev.add(fmt.Errorf("FS_FTP_PASSIVE_FROM %d is above FS_FTP_PASSIVE_TO %d", c.FTPPassiveFrom, c.FTPPassiveTo))
+	}
+	for key, d := range map[string]time.Duration{
+		"FS_UPLOAD_READ_TIMEOUT_SECONDS": c.UploadReadTimeout, "FS_API_READ_TIMEOUT_SECONDS": c.APIReadTimeout,
+		"FS_API_WRITE_TIMEOUT_SECONDS": c.APIWriteTimeout, "FS_HTTP_IDLE_TIMEOUT_SECONDS": c.HTTPIdleTimeout,
+	} {
+		if d <= 0 {
+			ev.add(fmt.Errorf("%s must be above zero", key))
+		}
+	}
+	if c.SpoolMaxMB < 0 {
+		ev.add(fmt.Errorf("FS_SPOOL_MAX_MB %d is negative: 0 turns the spool off", c.SpoolMaxMB))
+	}
+	if err := ev.err(); err != nil {
+		return c, err
+	}
+	if c.WebhookSecret == "" {
+		slog.Warn("FS_WEBHOOK_SECRET is empty: batches reach the platform unsigned")
+	}
+	return c, nil
+}
+
+// envErrors collects every setting that could not be read, so a deployment learns all of
+// them from one start rather than one per restart.
+type envErrors struct{ errs []error }
+
+func (e *envErrors) add(err error) { e.errs = append(e.errs, err) }
+
+func (e *envErrors) err() error { return errors.Join(e.errs...) }
+
+// int reads a whole number. Unset is the fallback; set and unreadable is an error, because a
+// typo that quietly becomes the default is a setting nobody knows is not in force.
+func (e *envErrors) int(key string, fallback int) int {
+	v := strings.TrimSpace(os.Getenv(key))
+	if v == "" {
+		return fallback
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		e.add(fmt.Errorf("%s %q is not a whole number", key, v))
+		return fallback
+	}
+	return n
+}
+
+// port reads a TCP port. Zero means "not set" for the few settings that document it.
+func (e *envErrors) port(key string, fallback int, zeroOK bool) int {
+	n := e.int(key, fallback)
+	if n < 0 || n > 65535 || (n == 0 && !zeroOK) {
+		e.add(fmt.Errorf("%s %d is not a port: 1 to 65535", key, n))
+	}
+	return n
+}
+
+// list splits a comma-separated setting and drops the empties, so a trailing comma or an
+// unset variable is not a file named "".
+// pairs reads name=value pairs separated by semicolons. A pair with no name or no value is
+// dropped: half a setting is a typo, and acting on it would assign cameras by accident.
+func pairs(key string) map[string]string {
+	out := map[string]string{}
+	for _, part := range strings.Split(os.Getenv(key), ";") {
+		name, value, ok := strings.Cut(part, "=")
+		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
+		if ok && name != "" && value != "" {
+			out[name] = value
+		}
+	}
+	return out
+}
+
+// pairsList is pairs whose values are comma-separated lists.
+func pairsList(key string) map[string][]string {
+	out := map[string][]string{}
+	for name, value := range pairs(key) {
+		if v := list(value); len(v) > 0 {
+			out[name] = v
+		}
+	}
+	return out
+}
+
+func list(v string) []string {
+	var out []string
+	for _, part := range strings.Split(v, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}

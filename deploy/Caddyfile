@@ -1,0 +1,33 @@
+# One host, one certificate, everything proxied to the server that also serves the console.
+# Caddy issues and renews on its own, so there is no certbot timer to forget.
+{
+	email {$FS_ACME_EMAIL}
+}
+
+{$FS_DOMAIN} {
+	encode zstd gzip
+
+	# A body no route here reads whole is refused before it reaches the server's memory. The
+	# ingest route holds a tighter cap of its own (FS_INGEST_MOST_MB); this one is the ceiling
+	# for everything, clip bytes included.
+	request_body {
+		max_size {$FS_MOST_BODY_MB:64}MB
+	}
+
+	# A live playlist is rewritten every second and a clip is a stream: buffering either of
+	# them is a frozen picture.
+	reverse_proxy server:5181 {
+		flush_interval -1
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		# Everything the console loads is this origin, except the map: its style, tiles,
+		# fonts and sprites come from CARTO.
+		Content-Security-Policy "default-src 'self'; script-src 'self'; object-src 'none'; form-action 'self'; img-src 'self' data: blob: https://*.cartocdn.com; media-src 'self' blob:; connect-src 'self' https://*.cartocdn.com; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'self'"
+		-Server
+	}
+}

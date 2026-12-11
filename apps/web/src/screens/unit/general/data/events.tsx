@@ -1,0 +1,309 @@
+// Events: what the unit did over the period, read as the chronology reads it: its summary on top,
+// then the same legs as its list, or every trip, stop and task as a row of a table.
+
+import { type ReactNode, useMemo } from 'react';
+import { type EventPage, type EventRow, type People, type Trips, type Unit, useLoad } from '@/api';
+import { PURPOSE } from '@/components/domain/modules/feed.js';
+import { DayHead } from '@/components/domain/modules/parts.js';
+import { periodText } from '@/components/domain/PeriodField';
+import { History, Route } from '@/components/icons';
+import { Badge } from '@/components/ui/badge';
+import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { ScrollArea } from '@/components/ui/scroll';
+import { type Column, DataTable } from '@/components/ui/table';
+import { CARD_META, CARD_ORDER } from '@/domain/meta';
+import type { Period } from '@/domain/period';
+import { day, dist, label, span, speed, stamp } from '@/format';
+import { m } from '@/paraglide/messages.js';
+import { DayLegs, KINDS, type Leg, type LegKind, legsOf, onlyKinds } from '../../chronology/list';
+import { writeOpen } from '../../chronology/open';
+import { ChartBody } from './custom';
+import { ChartRows, charted, START } from './custom-panel';
+import {
+  type BodyProps,
+  type Config,
+  type Field,
+  keeps,
+  type Only,
+  picked,
+  type Scope,
+  type Source,
+  unitsQuery,
+} from './model';
+
+type Event = EventRow['event'];
+type Trip = Extract<Leg, { kind: 'trip' }>['trip'];
+type Stop = Extract<Leg, { kind: 'stop' }>;
+
+const FIELDS: Field[] = [
+  { key: 'distance', label: m.common_term_distance() },
+  { key: 'duration', label: m.common_term_duration() },
+  { key: 'maxSpeed', label: m.common_term_max_speed() },
+  { key: 'avgSpeed', label: m.common_term_average_speed() },
+  { key: 'route', label: m.unit_field_from_and_to() },
+  { key: 'purpose', label: m.common_term_purpose() },
+  { key: 'note', label: m.common_term_note() },
+  { key: 'type', label: m.unit_field_task_type() },
+  { key: 'status', label: m.common_term_status() },
+  { key: 'assignee', label: m.common_term_assignee() },
+  { key: 'place', label: m.unit_term_place() },
+];
+
+const TASK_ONLY = new Set(['type', 'status', 'assignee']);
+export const TASK_FIELDS = FIELDS.filter((f) => TASK_ONLY.has(f.key) || f.key === 'place');
+
+const lasted = (t: Trip) => Date.parse(t.end) - Date.parse(t.begin);
+
+export type Who = (id: string | null) => string;
+type Value = ReactNode | number | string | null;
+
+/** Each field's value for a trip, a stop and a task; a field a row does not have is left out. */
+const CELLS: Record<
+  string,
+  {
+    trip?: (t: Trip) => Value;
+    stop?: (s: Stop) => Value;
+    task?: (e: Event, who: Who) => Value;
+    sort?: (t: Trip) => number;
+  }
+> = {
+  distance: { trip: (t) => dist(t.distanceKm), sort: (t) => t.distanceKm },
+  duration: {
+    trip: (t) => span(lasted(t)),
+    stop: (s) => (s.until ? span(Date.parse(s.until) - Date.parse(s.at)) : null),
+    sort: lasted,
+  },
+  maxSpeed: { trip: (t) => speed(t.maxSpeedKmh), sort: (t) => t.maxSpeedKmh },
+  avgSpeed: { trip: (t) => speed(t.avgSpeedKmh), sort: (t) => t.avgSpeedKmh },
+  route: { trip: (t) => [t.startAddress, t.endAddress].filter(Boolean).join(' → ') || null },
+  purpose: { trip: (t) => (t.purpose ? PURPOSE[t.purpose] : null) },
+  note: { trip: (t) => t.note },
+  type: { task: (e) => label(e.type) },
+  status: {
+    task: (e) => (
+      <Badge tone={CARD_META[e.reviewStatus].tone}>{CARD_META[e.reviewStatus].label}</Badge>
+    ),
+  },
+  assignee: { task: (e, who) => who(e.assigneeId) },
+  place: { trip: (t) => t.endAddress, stop: (s) => s.place, task: (e) => e.address },
+};
+
+/** The legs of the chronology: trips and parking are events, tasks a source of their own. */
+export const EVENT_KINDS: LegKind[] = ['trip', 'stop'];
+
+const kindsOf = (config: Config, allowed: LegKind[]): LegKind[] => {
+  const kept = (config.only.kind ?? []).filter((k) => allowed.includes(k as LegKind));
+  return kept.length ? (kept as LegKind[]) : allowed;
+};
+
+/** The legs the card keeps: its task status and type narrow the tasks, then its kinds the legs. */
+function keptLegs(legs: Leg[], config: Config, allowed: LegKind[]): Leg[] {
+  const narrowed = legs.map((leg) => ({
+    ...leg,
+    events: leg.events.filter(
+      (e) => keeps(config, 'status', e.reviewStatus) && keeps(config, 'type', e.type),
+    ),
+  }));
+  return onlyKinds(narrowed, kindsOf(config, allowed));
+}
+
+export type Row =
+  | { id: string; at: string; kind: 'trip'; trip: Trip }
+  | { id: string; at: string; kind: 'stop'; stop: Stop }
+  | { id: string; at: string; kind: 'task'; task: Event };
+
+const KIND_LABEL: Record<LegKind, string> = {
+  trip: m.common_term_trip(),
+  stop: m.unit_term_parking(),
+  task: m.unit_term_task(),
+};
+
+/** One row per kept trip, stop and task, newest first. A leg kept only for its tasks has no row. */
+function rowsOf(legs: Leg[], kinds: LegKind[]): Row[] {
+  return legs.flatMap((leg): Row[] => {
+    const own: Row[] = !kinds.includes(leg.kind)
+      ? []
+      : leg.kind === 'trip'
+        ? [
+            {
+              id: writeOpen({ kind: 'trip', id: leg.trip.id }),
+              at: leg.at,
+              kind: 'trip',
+              trip: leg.trip,
+            },
+          ]
+        : [{ id: writeOpen({ kind: 'stop', at: leg.at }), at: leg.at, kind: 'stop', stop: leg }];
+    const tasks = [...leg.events]
+      .reverse()
+      .map((e): Row => ({ id: e.id, at: e.occurredAt, kind: 'task', task: e }));
+    return [...own, ...tasks];
+  });
+}
+
+function cellOf(row: Row, key: string, who: Who): ReactNode {
+  const cell = CELLS[key];
+  const value =
+    row.kind === 'trip'
+      ? cell?.trip?.(row.trip)
+      : row.kind === 'stop'
+        ? cell?.stop?.(row.stop)
+        : cell?.task?.(row.task, who);
+  return value ?? '—';
+}
+
+export function columnsOf(config: Config, who: Who, kinds: LegKind[]): Column<Row>[] {
+  const kind: Column<Row> = {
+    key: 'kind',
+    header: m.common_term_type(),
+    cell: (r) => KIND_LABEL[r.kind],
+    sort: (r) => r.kind,
+  };
+  return [
+    ...(kinds.length > 1 ? [kind] : []),
+    { key: 'begin', header: m.common_term_start(), cell: (r) => stamp(r.at), sort: (r) => r.at },
+    ...picked(FIELDS, config.fields).map((f): Column<Row> => {
+      const sort = CELLS[f.key]?.sort;
+      return {
+        key: f.key,
+        header: f.label,
+        className: ['route', 'note', 'place'].includes(f.key) ? 'max-w-60 truncate' : undefined,
+        cell: (r) => cellOf(r, f.key, who),
+        sort: sort
+          ? (r) => (r.kind === 'trip' ? sort(r.trip) : null)
+          : (r) => {
+              const v = cellOf(r, f.key, who);
+              return typeof v === 'string' ? v : null;
+            },
+      };
+    }),
+  ];
+}
+
+/** The chronology's own summary over the period: distance, driving and parked. */
+function Summary({ trips, period }: { trips: Trip[]; period: Period }) {
+  if (!trips.length || !period.from) return null;
+  const ymd = day(new Date(period.from));
+  const oneDay = ymd === day(new Date(period.to));
+  return <DayHead ymd={ymd} title={oneDay ? undefined : periodText(period)} trips={trips} />;
+}
+
+function Body(props: BodyProps) {
+  return charted(props.config.show) ? (
+    <ChartBody {...props} />
+  ) : (
+    <Rows {...props} allowed={EVENT_KINDS} />
+  );
+}
+
+/** The chronology of the period, kept to the kinds of legs a source shows: one unit's. */
+export function Rows({
+  scope,
+  config,
+  period,
+  trips: given,
+  go,
+  allowed,
+}: BodyProps & { allowed: LegKind[] }) {
+  const unit = scope.unit as Unit;
+  const { from, to } = period;
+  const { data: loaded } = useLoad<Trips>(
+    given ? null : `/vehicles/${unit.id}/trips?from=${from}&to=${to}`,
+  );
+  const trips = given ?? loaded;
+  // shortcut: the newest 100 of the period only; page through once a unit holds more in a month.
+  const { data: events } = useLoad<EventPage>(
+    `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=100`,
+    60_000,
+  );
+  const { data: people } = useLoad<People>('/users');
+  const legs = useMemo(
+    () =>
+      keptLegs(
+        legsOf(
+          trips?.trips ?? [],
+          (events?.events ?? []).map((r) => r.event),
+        ),
+        config,
+        allowed,
+      ),
+    [trips, events, config, allowed],
+  );
+  if (!trips || !events) return <Skeletons n={4} className={ROW_SKELETON} />;
+  const empty = <EmptyState icon={<Route />} title={m.common_empty_nothing_in_period()} />;
+  const who: Who = (id) => people?.users.find((u) => u.id === id)?.name ?? '—';
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      {allowed.includes('trip') ? <Summary trips={trips.trips} period={period} /> : null}
+      {config.show === 'table' ? (
+        <DataTable
+          dense
+          height="min-h-0 flex-1"
+          rows={rowsOf(legs, kindsOf(config, allowed))}
+          columns={columnsOf(config, who, kindsOf(config, allowed))}
+          onRowClick={(r) => go('chronology', r.id)}
+          empty={empty}
+        />
+      ) : legs.length ? (
+        <ScrollArea className="min-h-0 flex-1">
+          <DayLegs
+            legs={legs}
+            people={people}
+            trip={null}
+            onTrip={(t) => go('chronology', t ? writeOpen({ kind: 'trip', id: t.id }) : undefined)}
+            event={null}
+            onEvent={(id) => go('chronology', id)}
+            onStop={(at) => go('chronology', writeOpen({ kind: 'stop', at }))}
+          />
+        </ScrollArea>
+      ) : (
+        empty
+      )}
+    </div>
+  );
+}
+
+export const STATUS: Only = {
+  key: 'status',
+  label: m.common_term_status(),
+  options: CARD_ORDER.map((s) => ({ value: s, label: CARD_META[s].label })),
+};
+
+/** The task types the scope's units have had. */
+export function useTaskTypes(scope: Scope): Only {
+  // shortcut: the types among the newest 100 tasks; a type older than those is not offered.
+  const { data } = useLoad<EventPage>(`/events?${unitsQuery(scope)}&pageSize=100`);
+  const types = useMemo(
+    () => [...new Set((data?.events ?? []).map((r) => r.event.type))].sort(),
+    [data],
+  );
+  return {
+    key: 'type',
+    label: m.common_term_type(),
+    options: types.map((t) => ({ value: t, label: label(t) })),
+  };
+}
+
+const SHOWN_KINDS: Only[] = [
+  {
+    key: 'kind',
+    label: m.unit_select_group_show(),
+    options: KINDS.filter((k) => EVENT_KINDS.includes(k.value)),
+  },
+];
+
+export const EVENTS: Source = {
+  key: 'events',
+  label: m.unit_title_trips_and_stops(),
+  icon: History,
+  shows: ['list', 'table', 'number', 'line', 'bars'],
+  // Trips are read a unit at a time; across many units only the report engine's charts answer.
+  many: ['number', 'line', 'bars'],
+  defaults: { show: 'list', fields: ['distance', 'duration', 'route'], only: {} },
+  size: { w: 3, h: 4 },
+  flush: (show) => !charted(show),
+  useFields: () => FIELDS.filter((f) => !TASK_ONLY.has(f.key)),
+  useOnly: () => SHOWN_KINDS,
+  Body,
+  chart: START,
+  Extra: ChartRows,
+};

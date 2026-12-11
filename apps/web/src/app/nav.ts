@@ -1,0 +1,234 @@
+// The navigation is data: the sidebar lists the screens, the view tabs above a screen list its
+// views, and the command palette searches the same table. Adding a screen means adding a line
+// here and a route in app.tsx, in that order.
+import { type Action, can } from '@/access';
+import type { Me, Unit } from '@/api';
+import { Beacon, ClipStack, type Icon, LensLive, Report, Sliders, Tiles } from '@/components/icons';
+import { m } from '@/paraglide/messages.js';
+
+export interface NavItem {
+  to: string;
+  label: string;
+  icon: Icon;
+  /** One line of what the screen is for, shown beside its name in the command palette. */
+  note?: string;
+  /** Only the exact path counts as active: without it, "/" would light up everywhere. */
+  exact?: boolean;
+  /** Other prefixes that belong to this link, like a unit page under Monitoring. */
+  also?: string[];
+  badge?: 'cards';
+  /** Pages of one section, each its own route. */
+  /** `end`: only the exact path, for a page that is also the section's root. `may`: role-gated. */
+  pages?: { to: string; label: string; note?: string; end?: boolean; may?: Action }[];
+  /** The pages are the screen's own tabs: the palette lands on each, the sidebar lists none. */
+  tabbed?: boolean;
+}
+
+export const NAV: NavItem[] = [
+  {
+    to: '/',
+    label: m.common_term_monitoring(),
+    note: m.shell_nav_monitoring_note(),
+    icon: Beacon,
+    exact: true,
+    also: ['/units'],
+  },
+  {
+    to: '/events',
+    label: m.common_term_tasks(),
+    note: m.shell_nav_tasks_note(),
+    icon: ClipStack,
+    badge: 'cards',
+  },
+  {
+    to: '/video/library',
+    label: m.common_term_video(),
+    note: m.shell_nav_video_note(),
+    icon: LensLive,
+    also: ['/video'],
+    tabbed: true,
+    pages: [
+      {
+        to: '/video/library',
+        label: m.shell_nav_media_library(),
+        note: m.shell_nav_media_library_note(),
+      },
+      {
+        to: '/video/requests',
+        label: m.common_term_requests(),
+        note: m.shell_nav_requests_note(),
+      },
+    ],
+  },
+  {
+    to: '/dashboards',
+    label: m.common_term_dashboards(),
+    note: m.shell_nav_dashboards_note(),
+    icon: Tiles,
+    also: ['/dashboards'],
+  },
+  {
+    to: '/reports',
+    label: m.common_term_reports(),
+    note: m.shell_nav_reports_note(),
+    icon: Report,
+  },
+];
+
+/** Reached from the account menu; the sidebar shows it only while one of its pages is open. */
+export const SETTINGS: NavItem = {
+  to: '/settings',
+  label: m.common_term_settings(),
+  note: m.shell_nav_settings_note(),
+  icon: Sliders,
+  pages: [
+    {
+      to: '/settings',
+      label: m.shell_nav_install(),
+      note: m.shell_nav_install_note(),
+      end: true,
+    },
+    {
+      to: '/settings/brand',
+      label: m.shell_nav_brand(),
+      note: m.shell_nav_brand_note(),
+      may: 'settings.write',
+    },
+    {
+      to: '/settings/appearance',
+      label: m.common_term_appearance(),
+      note: m.shell_nav_appearance_note(),
+    },
+    {
+      to: '/settings/notifications',
+      label: m.common_term_notifications(),
+      note: m.shell_nav_notifications_note(),
+    },
+    {
+      to: '/settings/alerts',
+      label: m.shell_nav_alerts(),
+      note: m.shell_nav_alerts_note(),
+      may: 'settings.write',
+    },
+    {
+      to: '/settings/email',
+      label: m.shell_nav_email(),
+      note: m.shell_nav_email_note(),
+      may: 'settings.write',
+    },
+    { to: '/settings/units', label: m.common_term_units(), note: m.shell_nav_units_note() },
+    {
+      to: '/settings/unit-groups',
+      label: m.shell_nav_unit_groups(),
+      note: m.shell_nav_unit_groups_note(),
+    },
+    {
+      to: '/settings/unit-views',
+      label: m.shell_nav_unit_views(),
+      note: m.shell_nav_unit_views_note(),
+      may: 'settings.write',
+    },
+    { to: '/settings/people', label: m.shell_nav_people(), note: m.shell_nav_people_note() },
+    { to: '/settings/keys', label: m.shell_nav_keys(), note: m.shell_nav_keys_note() },
+    {
+      to: '/settings/audit',
+      label: m.common_term_audit(),
+      note: m.shell_nav_audit_note(),
+      may: 'audit.read',
+    },
+  ],
+};
+
+export function isActive(item: NavItem, pathname: string): boolean {
+  if (item.exact ? pathname === item.to : pathname.startsWith(item.to)) return true;
+  return (item.also ?? []).some((prefix) => pathname.startsWith(prefix));
+}
+
+/** The rows for one screen's own pages: what the sidebar lists under it. */
+export function subLinks(item: NavItem, pathname: string, me: Me) {
+  if (!item.pages || item.tabbed) return [];
+  return item.pages
+    .filter((page) => !page.may || can(me, page.may))
+    .map((page) => ({
+      label: page.label,
+      to: page.to,
+      on: page.end ? pathname === page.to : pathname.startsWith(page.to),
+    }));
+}
+
+/**
+ * Every screen the palette can land on: a section's pages stand for it, not the section — except
+ * a tabbed one, which is a screen under its own name as well as the tabs it opens on.
+ */
+export const SCREENS: (NavItem & { may?: Action; end?: boolean })[] = [...NAV, SETTINGS].flatMap(
+  (item) =>
+    item.pages
+      ? [
+          ...(item.tabbed ? [{ ...item, pages: undefined }] : []),
+          ...item.pages.map((page) => ({ ...item, ...page, pages: undefined })),
+        ]
+      : [item],
+);
+
+/** The name of the screen a path is on, for the tab's title: the most specific row that holds it. */
+export function screenName(pathname: string): string | undefined {
+  return SCREENS.filter((screen) =>
+    screen.end ? pathname === screen.to : isActive(screen, pathname),
+  ).sort((a, b) => b.to.length - a.to.length)[0]?.label;
+}
+
+/** Enough units to pick from without turning the palette into a list to scroll. */
+const MAX_UNITS = 6;
+
+export interface Hit {
+  key: string;
+  label: string;
+  note: string;
+  to: string;
+  icon?: Icon;
+  /** A unit's row draws the unit's own vehicle in the icon's place. */
+  unit?: Unit;
+  /** The heading the palette shows over the first row of each run of one group. */
+  group: string;
+  /** What Tab on this row lists instead: the things that can be opened for it. */
+  steps?: () => Hit[];
+}
+
+/** What the palette offers for a query: screens by name, units by name, plate or device number. */
+export function hitsFor(query: string, units: readonly Unit[] | null, me: Me): Hit[] {
+  const needle = query.trim().toLowerCase();
+  const screens = SCREENS.filter(
+    (screen) =>
+      (!screen.may || can(me, screen.may)) &&
+      (!needle || screen.label.toLowerCase().includes(needle)),
+  ).map((screen) => ({
+    // A section and its first page share a path, so the name tells their rows apart.
+    key: `${screen.to} ${screen.label}`,
+    label: screen.label,
+    note: screen.note ?? '',
+    to: screen.to,
+    icon: screen.icon,
+    group: m.shell_dialog_group_screens(),
+  }));
+  if (!needle) return screens;
+  const found = (units ?? [])
+    .filter((unit) => `${unit.name} ${unit.plate} ${unit.ident}`.toLowerCase().includes(needle))
+    .slice(0, MAX_UNITS)
+    .map((unit) => ({
+      key: unit.id,
+      label: unit.name,
+      note: [unit.plate, unit.ident].filter(Boolean).join(' · '),
+      to: `/?unit=${unit.id}`,
+      unit,
+      group: m.common_term_units(),
+    }));
+  // A unit's footage is one more row per unit found: the library, filtered to it.
+  const footage = found.map((hit) => ({
+    key: `footage-${hit.key}`,
+    label: m.shell_text_unit_footage({ name: hit.label }),
+    note: m.shell_nav_media_library(),
+    to: `/video/library?unit=${hit.key}`,
+    group: m.common_term_footage(),
+  }));
+  return [...found, ...footage, ...screens];
+}

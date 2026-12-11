@@ -1,0 +1,111 @@
+import { z } from 'zod';
+import { CARD_STATUS } from '../../domain/core/index.js';
+import { UNIT_STATUS } from '../../domain/fleet/index.js';
+import { LIMIT_HINT } from '../wire.js';
+
+/// A walk, for a tool that answers a `nextCursor`. A tool that hands one back without taking it
+/// again sends a model round the first page for ever, so the two always travel together.
+const paging = {
+  cursor: z
+    .string()
+    .optional()
+    .describe('The nextCursor from the previous page, passed back unread.'),
+  limit: z.number().int().optional().describe(LIMIT_HINT),
+};
+
+const listing = {
+  fields: z.array(z.string()).optional().describe('Only these fields on every row.'),
+  ...paging,
+};
+
+const DAY = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "a day in the install's time zone, as YYYY-MM-DD")
+  .optional();
+
+export const schemas = {
+  describe_schema: {
+    of: z
+      .enum(['unit', 'event', 'report'])
+      .optional()
+      .describe('One shape, or every shape when absent.'),
+  },
+  list_units: {
+    status: z.enum(UNIT_STATUS).optional().describe('Only units in this state.'),
+    ...listing,
+  },
+  list_unit_groups: {
+    ...listing,
+  },
+  list_events: {
+    from: DAY.describe('First day of the window. Seven days back when absent.'),
+    to: DAY.describe('Last day of the window, inclusive. Today when absent.'),
+    type: z.string().optional().describe('An event type, exactly as list_events answers it.'),
+    unit: z.string().optional().describe('A unit id from list_units.'),
+    severity: z.number().int().optional().describe('This severity and above.'),
+    review: z.enum(CARD_STATUS).optional().describe('Only cards in this review state.'),
+    q: z
+      .string()
+      .optional()
+      .describe('Free text over the type, the unit name, the plate and the street address.'),
+    ...listing,
+  },
+  get_idling: {
+    from: DAY.describe('First day of the window. Seven days back when absent.'),
+    to: DAY.describe('Last day of the window, inclusive. Today when absent.'),
+    unit: z.string().optional().describe('A unit id from list_units.'),
+    ...paging,
+  },
+  find_nearest_units: {
+    lat: z.number().describe('Latitude of the point.'),
+    lon: z.number().describe('Longitude of the point.'),
+    withinKm: z.number().optional().describe('Only units within this many kilometres.'),
+    ...paging,
+  },
+  get_event: {
+    eventId: z.string().describe('The card, from `list_events`.'),
+  },
+  get_unit: {
+    unitId: z.string().describe('The unit, from `list_units`.'),
+  },
+  list_trips: {
+    unitId: z.string().describe('The unit, from `list_units`.'),
+    day: DAY.describe("The day the trips began on. Today in the install's zone when absent."),
+    ...paging,
+  },
+  get_trip_thread: {
+    unitId: z.string().describe('The unit, from `list_units`.'),
+    begin: z.string().describe('The trip start, exactly as `list_trips` answers it.'),
+  },
+  read_sensors: {
+    unitId: z.string().describe('The unit, from `list_units`.'),
+    from: z
+      .string()
+      .optional()
+      .describe('ISO start of a window. The last reading alone when absent.'),
+    to: z.string().optional().describe('ISO end of that window. Now when absent.'),
+  },
+  list_people: {
+    ...listing,
+  },
+  get_settings: {},
+  list_saved_reports: {
+    ...listing,
+  },
+  list_audit: {
+    action: z.string().optional().describe('An action or its prefix: `media.share`, or `auth`.'),
+    q: z.string().optional().describe('Free text over the actor, the action and the target.'),
+    from: DAY.describe('First day of the window. No bound when absent.'),
+    to: DAY.describe('Last day of the window, inclusive. No bound when absent.'),
+    ...paging,
+  },
+  get_fleet_digest: {
+    days: z
+      .number()
+      .int()
+      .min(1)
+      .max(31)
+      .optional()
+      .describe('How many days back the digest looks, 7 by default.'),
+  },
+} as const;

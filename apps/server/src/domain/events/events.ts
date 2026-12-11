@@ -1,0 +1,221 @@
+// The board's events: the card, its filters and counts. The thread and a person's writes are in
+// eventThread.ts.
+import { and, count, desc, eq, gte, inArray, isNull, like, lte, or, sql } from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { columns, db } from '../../db/client.js';
+import { type Event, event, place, vehicle } from '../../db/schema.js';
+import { daySpan } from '../../reports/day.js';
+import { addressAt, CARD_STATUS, type CardStatus, type EventSearch } from '../core/index.js';
+import { scopeIds, unitsOf } from '../fleet/index.js';
+import { installZone } from '../settings/index.js';
+
+type Param = (key: string) => string | undefined;
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/// A day input names a whole day in the install's zone, not a moment: `<input type="date">` sends
+/// `2026-11-24`, and `new Date(Number('2026-11-24'))` is `Invalid Date`, so a day gets its own branch.
+async function moment(value: string | undefined, endOfDay: boolean): Promise<Date | null> {
+  if (!value) return null;
+  if (/^\d+$/.test(value)) return new Date(Number(value));
+  if (DAY.test(value)) {
+    const span = daySpan(value, await installZone());
+    return new Date(endOfDay ? span.end - 1 : span.start);
+  }
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+async function window(q: Param): Promise<{ from: Date; to: Date }> {
+  const to = (await moment(q('to'), true)) ?? new Date();
+  const from =
+    (await moment(q('from'), false)) ?? new Date(to.getTime() - limits.console.defaultWindow);
+  return { from, to };
+}
+
+/// The screen's filters, shared by the list and the counts: everything but `review` and
+/// `assignee`, which the two answer differently.
+export async function cardFilters(q: Param) {
+  const { from, to } = await window(q);
+  const type = q('type');
+  const unit = q('unit');
+  const units = await scopeIds(unitsOf(q('units')), unitsOf(q('groups')));
+  const severity = Number(q('severity'));
+  const text = q('q')?.trim().toLowerCase();
+  const term = text ? `%${text}%` : null;
+
+  return and(
+    eq(event.onBoard, true),
+    gte(event.occurredAt, from),
+    lte(event.occurredAt, to),
+    type ? eq(event.type, type) : undefined,
+    Number.isFinite(severity) ? gte(event.severity, severity) : undefined,
+    unit ? eq(event.vehicleId, unit) : undefined,
+    units ? inArray(event.vehicleId, units) : undefined,
+    term
+      ? or(
+          like(sql`replace(lower(${event.type}), '_', ' ')`, term),
+          like(sql`lower(${vehicle.name})`, term),
+          like(sql`lower(${vehicle.plate})`, term),
+          // Keyed as geocode.ts keys its cache; a spot not looked up yet has no address to match.
+          like(
+            sql`lower((select ${place.address} from ${place} where ${place.key} = round(${event.lat}::numeric, 4)::text || ',' || round(${event.lon}::numeric, 4)::text))`,
+            term,
+          ),
+        )
+      : undefined,
+  );
+}
+
+export const cardColumns = {
+  event: columns(event),
+  vehicleName: vehicle.name,
+  vehiclePlate: vehicle.plate,
+  /// Counted and picked in the same statement as the card, so a page of 60 is still one query.
+  comments: sql<number>`(select count(*)::int from event_comment where event_comment.event_id = ${event.id} and event_comment.kind = 'comment')`,
+  clipId: sql<string | null>`(
+    select media.id from media
+    where media.event_id = ${event.id} and media.kind = 'clip' and media.status = 'ready'
+    order by media.started_at desc limit 1
+  )`,
+  clipIds: sql<string>`(
+    select coalesce(json_agg(picked.id order by picked.channel nulls first, picked.id), '[]')::text
+    from (
+      select m.id, m.channel from media m
+      where m.event_id = ${event.id} and m.kind = 'clip' and m.status = 'ready'
+        and m.started_at = (
+          select max(m2.started_at) from media m2
+          where m2.event_id = m.event_id and m2.channel is not distinct from m.channel
+            and m2.kind = 'clip' and m2.status = 'ready'
+        )
+      order by m.channel nulls first, m.id limit 4
+    ) picked
+  )`,
+};
+
+type CardRow = {
+  event: Event;
+  vehicleName: string | null;
+  vehiclePlate: string | null;
+  comments: number;
+  clipId: string | null;
+  clipIds: string;
+};
+
+/// The console's card: the event plus what it shows that the event row does not carry. `key`,
+/// `onBoard` and `ingestedAt` stay behind — the gateway's idempotency key, intake's decision about
+/// whether this is work, the alert job's clock — and a client could do nothing with them.
+export async function card(row: CardRow) {
+  const { key, onBoard, ingestedAt, ...event } = row.event;
+  return {
+    event: {
+      ...event,
+      address:
+        row.event.lat === null || row.event.lon === null
+          ? null
+          : await addressAt(row.event.lat, row.event.lon),
+      comments: row.comments,
+    },
+    vehicleName: row.vehicleName,
+    vehiclePlate: row.vehiclePlate,
+    clipId: row.clipId,
+    clipIds: JSON.parse(row.clipIds || '[]') as string[],
+  };
+}
+
+/// Cards only: an event intake kept as a record is not work and has no place on the board.
+export async function findCard(id: string): Promise<CardRow | undefined> {
+  return (
+    await db
+      .select(cardColumns)
+      .from(event)
+      .leftJoin(vehicle, eq(vehicle.id, event.vehicleId))
+      .where(and(eq(event.id, id), eq(event.onBoard, true)))
+  )[0];
+}
+
+/**
+ * The console's card: the event plus the things it shows that the event row does not carry.
+ * The contract's `EventCard` is this once JSON has turned the dates into strings; the two are held
+ * together by the route's contract test, not by this type, because here the dates are still Dates.
+ */
+export type EventCard = {
+  event: Omit<Event, 'key' | 'onBoard' | 'ingestedAt'> & {
+    address: string | null;
+    comments: number;
+  };
+  vehicleName: string | null;
+  vehiclePlate: string | null;
+  clipId: string | null;
+  clipIds: string[];
+};
+
+function isCardStatus(value: string | undefined): value is CardStatus {
+  return CARD_STATUS.includes(value as CardStatus);
+}
+
+/** A whole number from 1 to `most`, or `fallback` when the value is not a number. */
+function countOf(value: string | undefined, fallback: number, most = Number.POSITIVE_INFINITY) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.min(most, Math.max(1, Math.floor(n))) : fallback;
+}
+
+/// A filtered page of cards and the count the pager needs.
+export async function searchEvents(input: EventSearch): Promise<{
+  events: EventCard[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  const review = input.review;
+  const assignee = input.assignee;
+  const page = countOf(input.page, 1);
+  const pageSize = countOf(input.pageSize, limits.pages.events.size, limits.pages.events.most);
+
+  const where = and(
+    await cardFilters((key) => input[key]),
+    isCardStatus(review) ? eq(event.reviewStatus, review) : undefined,
+    assignee === 'none'
+      ? isNull(event.assigneeId)
+      : assignee
+        ? eq(event.assigneeId, assignee)
+        : undefined,
+  );
+
+  const rows = await db
+    .select(cardColumns)
+    .from(event)
+    .leftJoin(vehicle, eq(vehicle.id, event.vehicleId))
+    .where(where)
+    .orderBy(desc(event.occurredAt), desc(event.id))
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+
+  const total = (
+    await db
+      .select({ n: count() })
+      .from(event)
+      .leftJoin(vehicle, eq(vehicle.id, event.vehicleId))
+      .where(where)
+  )[0]?.n;
+
+  return { events: await Promise.all(rows.map(card)), total: total ?? 0, page, pageSize };
+}
+
+/// The column counts, filtered like the list; `mine` is the badge on "My work": the cards assigned
+/// to the caller that still need something.
+export async function eventCounts(q: Param, userId: string) {
+  return (
+    await db
+      .select({
+        new: sql<number>`coalesce(sum(case when ${event.reviewStatus} = 'new' then 1 else 0 end), 0)::int`,
+        in_review: sql<number>`coalesce(sum(case when ${event.reviewStatus} = 'in_review' then 1 else 0 end), 0)::int`,
+        action_needed: sql<number>`coalesce(sum(case when ${event.reviewStatus} = 'action_needed' then 1 else 0 end), 0)::int`,
+        done: sql<number>`coalesce(sum(case when ${event.reviewStatus} = 'done' then 1 else 0 end), 0)::int`,
+        mine: sql<number>`coalesce(sum(case when ${event.assigneeId} = ${userId} and ${event.reviewStatus} <> 'done' then 1 else 0 end), 0)::int`,
+      })
+      .from(event)
+      .leftJoin(vehicle, eq(vehicle.id, event.vehicleId))
+      .where(await cardFilters(q))
+  )[0];
+}

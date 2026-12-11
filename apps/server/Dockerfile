@@ -1,0 +1,37 @@
+# One image: the API, the retention sweep and the built console.
+# Runs TypeScript through tsx rather than emitting, same as the parent platform.
+FROM node:24-slim AS base
+RUN corepack enable
+WORKDIR /app
+# A frozen install compares the lockfile against every workspace member, so every manifest goes in
+# before the filter decides what is downloaded.
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY packages/contract/package.json packages/contract/
+COPY packages/sdk/package.json packages/sdk/
+
+FROM base AS deps
+# The trailing dots take the workspace packages the app imports, with their own dependencies.
+RUN pnpm install --filter @fleetsight-core/server... --frozen-lockfile
+
+FROM base AS console
+RUN pnpm install --filter @fleetsight-core/web... --frozen-lockfile
+COPY packages/contract packages/contract
+COPY apps/web apps/web
+RUN pnpm --filter @fleetsight-core/web build
+
+FROM base
+# tsx runs the sources, so what the build stage installed is the runtime: there is nothing to emit.
+COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/apps/server/node_modules ./apps/server/node_modules
+COPY --from=deps /app/packages/contract/node_modules ./packages/contract/node_modules
+COPY packages/contract packages/contract
+COPY apps/server apps/server
+COPY --from=console /app/apps/web/dist ./apps/server/console
+WORKDIR /app/apps/server
+ENV FS_CONSOLE_DIR=/app/apps/server/console FS_MEDIA_DIR=/media FS_LIVE_DIR=/media/live
+EXPOSE 5181
+# node directly, not through pnpm, which does not pass SIGTERM on: the server has to hear it to
+# close the database before Docker kills the container.
+CMD ["node", "--import", "tsx", "src/index.ts"]

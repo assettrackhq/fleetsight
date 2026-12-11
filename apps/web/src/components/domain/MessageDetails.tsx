@@ -1,0 +1,101 @@
+// One message as the device sent it: time and place, the sensors, then the raw parameters.
+// A pane, the unit page and an event's thread all show the same message, so it lives here.
+
+import { type Message, type Messages, type Unit, useLoad } from '@/api';
+import { Fact } from '@/components/ui/card';
+import { EmptyState, Skeletons } from '@/components/ui/feedback';
+import { PaneSection } from '@/components/ui/panel';
+import { atExact, coords, dist, speed } from '@/format';
+import { m } from '@/paraglide/messages.js';
+
+/** How long after the device wrote it the server had it, when that is worth saying. */
+export function delay(msg: Message): string | null {
+  if (!msg.receivedAt) return null;
+  const s = Math.round((Date.parse(msg.receivedAt) - Date.parse(msg.at)) / 1000);
+  if (s < 60) return null;
+  return s < 3600 ? `+${Math.round(s / 60)} min` : `+${Math.round(s / 360) / 10} h`;
+}
+
+export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
+  const q = `from=${encodeURIComponent(at)}&to=${encodeURIComponent(at)}`;
+  const { data } = useLoad<Messages>(`/vehicles/${unit.id}/messages?${q}`);
+  if (!data)
+    return (
+      <div className="space-y-2 p-3">
+        <Skeletons n={6} className="h-7 w-full" />
+      </div>
+    );
+  const msg = data.messages[0];
+  if (!msg) return <EmptyState title={m.parts_empty_message_gone()} />;
+  const raw = Object.entries(msg.params).sort(([x], [y]) => x.localeCompare(y));
+  const late = delay(msg);
+
+  return (
+    <>
+      <dl className="tabular-nums divide-y divide-border border-b border-border text-body">
+        <Fact label={m.common_term_time()} value={atExact(msg.at)} />
+        <Fact
+          label={m.common_term_received()}
+          value={msg.receivedAt ? `${atExact(msg.receivedAt)}${late ? ` (${late})` : ''}` : '—'}
+        />
+        <Fact
+          label={m.common_term_coordinates()}
+          value={msg.valid ? coords(msg.lat, msg.lon) : m.parts_text_no_fix()}
+        />
+        <Fact label={m.common_term_address()} value={msg.address ?? '—'} />
+      </dl>
+      <PaneSection title={m.common_term_sensors()}>
+        <dl className="tabular-nums divide-y divide-border text-body">
+          <Fact label={m.common_term_speed()} value={msg.valid ? speed(msg.speedKmh) : '—'} />
+          <Fact label={m.common_term_heading()} value={msg.valid ? `${msg.headingDeg}°` : '—'} />
+          <Fact label={m.common_term_altitude()} value={msg.valid ? `${msg.altitudeM} m` : '—'} />
+          <Fact
+            label={m.common_term_ignition()}
+            value={msg.acc ? m.common_badge_on() : m.common_badge_off()}
+          />
+          <Fact label={m.common_term_satellites()} value={String(msg.satellites)} />
+          <Fact label={m.common_term_signal()} value={String(msg.rssi)} />
+          <Fact label={m.common_term_odometer()} value={dist(msg.odometerKm)} />
+        </dl>
+      </PaneSection>
+      <PaneSection
+        title={m.parts_panel_raw_data({ count: raw.length + (msg.alarms.length ? 1 : 0) })}
+      >
+        {raw.length === 0 && msg.alarms.length === 0 ? (
+          <p className="px-4 py-3 text-label text-muted-foreground">{m.common_badge_none()}</p>
+        ) : (
+          <Params
+            list={[
+              ...raw,
+              ...(msg.alarms.length ? [['alarms', msg.alarms.join(', ')] as const] : []),
+            ]}
+          />
+        )}
+      </PaneSection>
+    </>
+  );
+}
+
+function Params({ list }: { list: (readonly [string, number | string | boolean])[] }) {
+  return (
+    <dl className="tabular-nums divide-y divide-border text-body">
+      {list.map(([name, value]) => (
+        <Fact
+          key={name}
+          label={name}
+          value={show(name, value)}
+          raw
+          quiet={value === '' || value === 0}
+        />
+      ))}
+    </dl>
+  );
+}
+
+/** A word is a set of flags, so it reads as hex; an empty value is said, not left blank. */
+function show(name: string, value: number | string | boolean): string {
+  if (value === '') return m.parts_text_empty();
+  if (typeof value === 'number' && name.endsWith('_word'))
+    return `0x${value.toString(16).padStart(8, '0')}`;
+  return String(value);
+}

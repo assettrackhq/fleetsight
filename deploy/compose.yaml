@@ -1,0 +1,139 @@
+# The whole product on one box: the gateway cameras dial, the server, Postgres and Caddy for TLS.
+# docker compose up -d with a .env beside it. No bucket, no queue.
+#
+# Both images are published from this repository; `docker compose up -d --build` builds the
+# server from a clone instead, and `gateway/Dockerfile` builds the gateway.
+name: fleetsight
+
+# One JSON line per request from the server; rotated so a quiet box does not fill its disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
+services:
+  gateway:
+    image: ghcr.io/assettrackhq/fleetsight-gateway:${FS_GATEWAY_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      FS_WEBHOOK_URL: http://server:5181/v1/ingest
+      FS_WEBHOOK_SECRET: ${FS_INGEST_SECRET:?set the shared ingest secret}
+      FS_API_TOKEN: ${FS_GATEWAY_TOKEN:?set the gateway token}
+      # What a camera is told to dial. Passive FTP announces this address, so it has to be
+      # the one the camera can actually reach — a static public IPv4 or a name for it.
+      FS_PUBLIC_HOST: ${FS_PUBLIC_HOST:?set the host cameras can reach}
+      FS_MEDIA_SERVER: ${FS_PUBLIC_HOST}
+      FS_FTP_PUBLIC_HOST: ${FS_PUBLIC_HOST}
+      FS_FTP_USER: ${FS_FTP_USER:-fleetsight}
+      FS_FTP_PASS: ${FS_FTP_PASS:?set the ftp password the camera is given}
+      FS_FTP_PASSIVE_FROM: ${FS_FTP_PASSIVE_FROM:-8830}
+      FS_FTP_PASSIVE_TO: ${FS_FTP_PASSIVE_TO:-8840}
+      FS_DEVICE_TZ: ${FS_DEVICE_TZ:-Asia/Shanghai}
+      FS_MEDIA_DIR: /media
+      # Empty bucket on purpose: clips stay on the disk the server also reads.
+      FS_S3_BUCKET: ""
+    volumes:
+      - media:/media
+    ports:
+      # Raw TCP, not HTTP, which is why this product needs a box and not a platform.
+      - "${FS_JT808_PORT:-8808}:8808"
+      - "${FS_ATTACH_PORT:-8809}:8809"
+      - "${FS_MEDIA_TCP_PORT:-1078}:1078"
+      - "${FS_FTP_PORT:-8821}:8821"
+      - "${FS_FTP_PASSIVE_FROM:-8830}-${FS_FTP_PASSIVE_TO:-8840}:${FS_FTP_PASSIVE_FROM:-8830}-${FS_FTP_PASSIVE_TO:-8840}"
+    logging: *logging
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fleetsight
+      # The superuser: administration and pg_dump. The server does not connect as it.
+      POSTGRES_PASSWORD: ${FS_DB_PASSWORD:?set the database password}
+      # The login the server connects as, created by postgres-init.sh on the first start.
+      FS_DB_APP_PASSWORD: ${FS_DB_APP_PASSWORD:?set the password of the server's database role}
+      # Byte order for text, as the embedded Postgres in development and tests sorts it.
+      POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
+      POSTGRES_DB: fleetsight
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-owner.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "fleetsight", "-d", "fleetsight"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging: *logging
+
+  server:
+    image: ghcr.io/assettrackhq/fleetsight:${FS_TAG:-latest}
+    build:
+      context: ..
+      dockerfile: apps/server/Dockerfile
+    restart: unless-stopped
+    # Every tuning variable in .env — the FS_ names in apps/server/src/config/limits.ts — reaches
+    # the server as it stands; the values below are the ones this file decides.
+    env_file:
+      - .env
+    environment:
+      FS_INGEST_SECRET: ${FS_INGEST_SECRET}
+      FS_GATEWAY_URL: http://gateway:8080
+      FS_GATEWAY_TOKEN: ${FS_GATEWAY_TOKEN}
+      FS_PUBLIC_HOST: ${FS_PUBLIC_HOST}
+      # The domain Caddy serves is also where a link in a letter points, so it is not asked twice.
+      FS_CONSOLE_URL: https://${FS_DOMAIN}
+      # The superuser password stays out of the server's environment: env_file would pass it, and
+      # with it a way past row-level security.
+      FS_DB_PASSWORD: ""
+      FS_DATABASE_URL: postgres://fleetsight_app:${FS_DB_APP_PASSWORD}@postgres:5432/fleetsight
+      FS_MEDIA_DIR: /media
+      # The gateway writes playlists under the media directory it shares with the server.
+      FS_LIVE_DIR: /media/live
+      FS_RETENTION_DAYS: ${FS_RETENTION_DAYS:-90}
+      FS_SECURE_COOKIE: ${FS_SECURE_COOKIE:-true}
+      # Caddy is the one proxy in front: the address it appends to X-Forwarded-For is the caller.
+      FS_TRUSTED_PROXIES: 1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - media:/media
+    # /health runs a query; 503 means the database stopped answering and a restart may mend it.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://localhost:5181/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      server:
+        condition: service_healthy
+    environment:
+      FS_DOMAIN: ${FS_DOMAIN:?set the name the console is opened at}
+      FS_ACME_EMAIL: ${FS_ACME_EMAIL:?set an email for the certificate}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "80:80"
+      - "443:443"
+    logging: *logging
+
+volumes:
+  postgres:
+  media:
+  caddy_data:
+  caddy_config:

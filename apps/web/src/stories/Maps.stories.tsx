@@ -1,0 +1,176 @@
+// The two maps on the demo fleet: every unit where it stands, and one unit's day driven. maplibre
+// fills its box, so each story gives it a fixed height.
+
+import { UNIT_COLORS, UNIT_ICONS } from '@fleetsight-core/contract';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useEffect, useRef, useState } from 'react';
+import type { UnitColor } from '@/api';
+import { MapLoading } from '@/components/domain/map-controls';
+import { FleetMap, type Mark, TrackMap } from '@/components/domain/maps';
+import { type VehicleKind, type VehicleLook, vehicle } from '@/components/domain/vehicle';
+import { VehicleIcon } from '@/components/domain/vehicle-icon';
+import { PAINT } from '@/components/domain/vehicle-paint';
+import { DAY, units, ymd, zones } from '@/mock/fixtures';
+import { trackFor } from '@/mock/query';
+
+const meta: Meta = { title: 'Parts/Maps', parameters: { layout: 'fullscreen' } };
+export default meta;
+
+const BOX =
+  'relative h-[calc(100vh-2rem)] min-h-[480px] w-full overflow-hidden rounded-xl border border-border';
+const day = ymd(DAY);
+const track = (id: string) => {
+  const unit = units.find((u) => u.id === id);
+  return unit ? trackFor(unit, `${day}T00:00:00.000Z`, `${day}T23:59:59.999Z`) : [];
+};
+
+type FleetArgs = { selected: string; withTrack: boolean; covered: number };
+
+function FleetDemo({ selected, withTrack, covered }: FleetArgs) {
+  const [id, setId] = useState<string | null>(selected || null);
+  return (
+    <div className={BOX}>
+      <FleetMap
+        units={units}
+        selectedId={id}
+        onSelect={setId}
+        track={withTrack && id ? track(id) : undefined}
+        covered={covered}
+        className="absolute inset-0"
+      />
+    </div>
+  );
+}
+
+export const Fleet: StoryObj<FleetArgs> = {
+  name: 'FleetMap',
+  args: { selected: 'v1', withTrack: true, covered: 0 },
+  argTypes: {
+    selected: { control: 'select', options: ['', ...units.map((u) => u.id)] },
+    covered: { control: { type: 'range', min: 0, max: 400, step: 20 } },
+  },
+  render: (args) => <FleetDemo key={args.selected} {...args} />,
+};
+
+type TrackArgs = { unitId: string; marks: boolean; cursor: boolean };
+
+export const Track: StoryObj<TrackArgs> = {
+  name: 'TrackMap',
+  args: { unitId: 'v1', marks: true, cursor: true },
+  argTypes: { unitId: { control: 'select', options: units.map((u) => u.id) } },
+  render: ({ unitId, marks, cursor }) => {
+    const points = track(unitId);
+    const middle = points[Math.floor(points.length / 2)];
+    const shown: Mark[] = marks
+      ? [
+          ...zones
+            .slice(0, 2)
+            .map((z) => ({ lat: z.lat, lon: z.lon, tone: 'info' as const, title: z.name })),
+          ...(points[0]
+            ? [{ lat: points[0].lat, lon: points[0].lon, tone: 'success' as const }]
+            : []),
+          ...(points.at(-1)
+            ? [
+                {
+                  lat: points.at(-1)?.lat ?? 0,
+                  lon: points.at(-1)?.lon ?? 0,
+                  tone: 'danger' as const,
+                },
+              ]
+            : []),
+        ]
+      : [];
+    return (
+      <div className={BOX}>
+        <TrackMap
+          key={unitId}
+          points={points}
+          marks={shown}
+          cursor={cursor && middle ? { lat: middle.lat, lon: middle.lon } : null}
+          className="absolute inset-0"
+        />
+      </div>
+    );
+  },
+};
+
+export const Loading: StoryObj = {
+  name: 'MapLoading',
+  render: () => (
+    <div className={`${BOX} bg-muted/40`}>
+      <MapLoading />
+    </div>
+  ),
+};
+
+type VehicleArgs = {
+  kind: VehicleKind;
+  heading: number;
+  bearing: number;
+  pitch: number;
+  color: UnitColor;
+  enlarge: number;
+};
+
+const HEADINGS = [0, 45, 90, 135, 180, 270];
+
+/** A marker element as the fleet map makes it, enlarged with CSS zoom so its pixels show. */
+function Marker({ look, enlarge }: { look: VehicleLook; enlarge: number }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.replaceChildren(vehicle(look));
+  });
+  return <div ref={box} style={{ zoom: enlarge }} />;
+}
+
+/** One vehicle under the controls, every kind at six headings below it, then the still icons. */
+function VehicleDemo({ kind, color, enlarge, ...rest }: VehicleArgs) {
+  const look = { ...rest, kind, body: PAINT[color] };
+  return (
+    <div className="flex flex-col gap-6 p-4">
+      <div className="flex items-end gap-8">
+        <Marker look={look} enlarge={enlarge} />
+        <Marker look={look} enlarge={1} />
+      </div>
+      {UNIT_ICONS.map((k) => (
+        <div key={k} className="flex flex-wrap items-end gap-4">
+          <code className="w-24 shrink-0 text-caption text-muted-foreground">{k}</code>
+          {HEADINGS.map((heading) => (
+            <Marker
+              key={heading}
+              look={{ ...look, kind: k, body: PAINT[color], heading }}
+              enlarge={enlarge / 2}
+            />
+          ))}
+        </div>
+      ))}
+      <div className="flex flex-wrap items-end gap-4">
+        {UNIT_ICONS.map((k) => (
+          <VehicleIcon key={k} kind={k} color={color} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export const Vehicle: StoryObj<VehicleArgs> = {
+  name: 'Vehicles',
+  parameters: { layout: 'padded' },
+  args: {
+    kind: 'van',
+    heading: 45,
+    bearing: 0,
+    pitch: 0,
+    color: 'blue',
+    enlarge: 6,
+  },
+  argTypes: {
+    kind: { control: 'select', options: UNIT_ICONS },
+    heading: { control: { type: 'range', min: 0, max: 359, step: 1 } },
+    bearing: { control: { type: 'range', min: -180, max: 180, step: 1 } },
+    pitch: { control: { type: 'range', min: 0, max: 60, step: 1 } },
+    color: { control: 'select', options: UNIT_COLORS },
+    enlarge: { control: { type: 'range', min: 1, max: 12, step: 1 } },
+  },
+  render: (args) => <VehicleDemo {...args} />,
+};

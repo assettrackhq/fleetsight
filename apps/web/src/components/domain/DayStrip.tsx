@@ -1,0 +1,208 @@
+// A unit's days in a row, the picked one marked, each with how much it holds of what the screen
+// shows: messages, trips, events or media. Someone sees which day has anything before opening it.
+
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type DayCounts, useLoad } from '@/api';
+import { ChevronLeft, ChevronRight, Ellipsis } from '@/components/icons';
+import { DateField } from '@/components/ui/field/date';
+import { addDays } from '@/domain/period';
+import { day as ymdOf } from '@/format';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+
+export type DayMetric = 'messages' | 'trips' | 'events' | 'media';
+
+const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' });
+const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
+
+/** The last day shown so `ymd` sits in a strip of `size`, never past today. */
+function lastShown(ymd: string, size: number, today: string): string {
+  return [addDays(ymd, Math.floor(size / 2)), today].sort()[0] ?? today;
+}
+
+export function DayStrip({
+  unitId,
+  ymd,
+  onYmd,
+  metric,
+  size = 7,
+  arrows = true,
+  dots = false,
+  calendarFooter,
+  className,
+}: {
+  unitId: string;
+  ymd: string;
+  onYmd: (next: string) => void;
+  /** What the number under each day counts; none shows the days alone. */
+  metric?: DayMetric;
+  size?: number;
+  /** Arrows paging a week; without them the row still slides on a sideways scroll or a swipe. */
+  arrows?: boolean;
+  /** A plain three-dot button for the calendar, as in the panes beside the map. */
+  dots?: boolean;
+  /** Settings shown under the calendar, in the same popup. */
+  calendarFooter?: ReactNode;
+  className?: string;
+}) {
+  const today = ymdOf(new Date());
+  const [last, setLast] = useState(() => lastShown(ymd, size, today));
+  // A day picked off the calendar outside the strip brings the strip to it.
+  const first = addDays(last, -(size - 1));
+  const end = ymd < first || ymd > last ? lastShown(ymd, size, today) : last;
+  if (end !== last) setLast(end);
+  const days = Array.from({ length: size }, (_, i) => addDays(end, i - (size - 1)));
+  const { data } = useLoad<DayCounts>(
+    metric ? `/vehicles/${unitId}/days?from=${days[0]}&to=${end}` : null,
+    60_000,
+  );
+  const count = new Map((data?.days ?? []).map((d) => [d.day, metric ? d[metric] : 0]));
+
+  // The calendar dots the days of the month it shows that hold anything.
+  const [month, setMonth] = useState<string | null>(null);
+  const shownMonth = month ?? ymd.slice(0, 7);
+  const monthEnd = addDays(`${addDays(`${shownMonth}-28`, 4).slice(0, 7)}-01`, -1);
+  const { data: inMonth } = useLoad<DayCounts>(
+    metric && `${shownMonth}-01` <= today
+      ? `/vehicles/${unitId}/days?from=${shownMonth}-01&to=${[monthEnd, today].sort()[0]}`
+      : null,
+    60_000,
+  );
+  const marked = new Set(
+    (inMonth?.days ?? []).filter((d) => metric && d[metric] > 0).map((d) => d.day),
+  );
+
+  // A sideways scroll or a swipe moves the row a day at a time.
+  const slide = (days: number) => {
+    if (days === 0) return;
+    setLast([addDays(end, days), today].sort()[0] ?? today);
+  };
+  const scrolled = useRef(0);
+  const swipe = useRef<number | null>(null);
+  const STEP_PX = 40;
+  const row = useRef<HTMLDivElement>(null);
+  const latestSlide = useRef(slide);
+  latestSlide.current = slide;
+  // Any scroll over the row, up and down as well as sideways, moves it a day at a time. Attached
+  // by hand: React's wheel listener is passive, so the pane under it would scroll as well.
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      scrolled.current += Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+      const days = Math.trunc(scrolled.current / STEP_PX);
+      scrolled.current -= days * STEP_PX;
+      latestSlide.current(days);
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => el.removeEventListener('wheel', wheel);
+  }, []);
+  const arrow =
+    'grid w-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30';
+
+  return (
+    <div
+      ref={row}
+      className={cn('flex touch-pan-y items-stretch gap-1', className)}
+      onPointerDown={(e) => {
+        if (e.pointerType !== 'mouse') swipe.current = e.clientX;
+      }}
+      onPointerUp={(e) => {
+        if (swipe.current === null) return;
+        slide(-Math.round((e.clientX - swipe.current) / STEP_PX));
+        swipe.current = null;
+      }}
+    >
+      {arrows ? (
+        <button
+          type="button"
+          aria-label={m.parts_tip_earlier_days()}
+          className={arrow}
+          onClick={() => setLast(addDays(end, -size))}
+        >
+          <ChevronLeft className="size-4" />
+        </button>
+      ) : null}
+      <div className="flex min-w-0 flex-1 gap-1">
+        {days.map((d) => {
+          const n = count.get(d);
+          const at = new Date(`${d}T00:00:00`);
+          return (
+            <button
+              key={d}
+              type="button"
+              aria-pressed={d === ymd}
+              title={dayMonth.format(at)}
+              onClick={() => onYmd(d)}
+              className={cn(
+                'flex min-w-0 flex-1 flex-col items-center rounded-md px-0.5 py-1 text-caption leading-tight whitespace-nowrap transition-colors',
+                d === ymd
+                  ? 'bg-accent text-accent-foreground'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+            >
+              <span className="font-medium">
+                {d === today
+                  ? m.common_badge_today()
+                  : metric
+                    ? `${weekday.format(at)} ${at.getDate()}`
+                    : weekday.format(at)}
+              </span>
+              {!metric ? (
+                <span className={cn('tabular-nums', d !== ymd && 'text-foreground')}>
+                  {dayMonth.format(at)}
+                </span>
+              ) : null}
+              {metric ? (
+                <span
+                  className={cn(
+                    'tabular-nums',
+                    d !== ymd && n !== undefined && n > 0 && 'text-foreground',
+                  )}
+                >
+                  {n === undefined ? '·' : n}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+      {arrows ? (
+        <button
+          type="button"
+          aria-label={m.parts_tip_later_days()}
+          disabled={end >= today}
+          className={arrow}
+          onClick={() => {
+            // Days compare as text: the earlier of two is the first once sorted.
+            setLast([addDays(end, size), today].sort()[0] ?? today);
+          }}
+        >
+          <ChevronRight className="size-4" />
+        </button>
+      ) : null}
+      <DateField
+        iconOnly
+        icon={
+          dots || calendarFooter ? <Ellipsis className="size-4 text-muted-foreground" /> : undefined
+        }
+        aria-label={calendarFooter ? m.parts_tip_day_and_show() : m.parts_tip_pick_day()}
+        value={ymd}
+        max={today}
+        marked={marked}
+        footer={calendarFooter}
+        onMonth={(shown) => setMonth(ymdOf(shown).slice(0, 7))}
+        onChange={(e) => {
+          setMonth(null);
+          onYmd(e.currentTarget.value);
+        }}
+        className={cn(
+          'w-8 justify-center px-0',
+          (dots || calendarFooter) &&
+            'border-transparent bg-transparent shadow-none hover:bg-muted',
+        )}
+      />
+    </div>
+  );
+}

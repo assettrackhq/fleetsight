@@ -1,0 +1,60 @@
+# The console, the wire and who may do what
+
+## The console
+
+| Screen         | What it answers                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Monitoring** | the fleet on a map or in a table, same filters either way, selection and view kept in the URL so a view is a link                           |
+| **Unit**       | one vehicle's day — the track, its trips, sensors, events, live, and what its SIM has spent                                                 |
+| **Events**     | alarms as a board with four states, a comment thread per card, and a listing of everything else that was kept                               |
+| **Video**      | a live wall of up to sixteen tiles under named layouts, a library of every clip the server holds, and what is still on the camera's SD card |
+| **Reports**    | trips, utilisation and camera health over a window: read on screen, saved to run again, or taken as CSV or Markdown                         |
+| **Settings**   | the install's connection details, units, people, share links, API keys, the audit log                                                       |
+
+A clip leaves the install two ways and no other: a signed-in download, or a share link with a
+password shown once and an end date. The app serves the bytes itself, with Range so a browser can
+seek, because a session cookie decides who may see a clip and a web server handing out files cannot
+check one.
+
+## The wire
+
+| Protocol      | What it carries                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------- |
+| **JT/T 808**  | registration, heartbeats, positions, alarm flags, and the commands a camera is sent                       |
+| **JT/T 1078** | live video and playback over the gateway's own TCP ports, turned into HLS the browser plays               |
+| **T/JSATL12** | the ADAS and driver-monitoring alarms that carry an attachment, uploaded to the gateway's attachment port |
+
+The gateway is the Go service in [`gateway/`](../gateway/README.md), built into an image of its own
+on the protocol library [jt808](https://github.com/assettrackhq/jt808). It posts signed batches to
+`/v1/ingest`; everything behind that endpoint is in this repository. Positions land raw in
+`telemetry`, then go through the embedded
+[fleet-telematics-engine](https://github.com/assettrackhq/fleet-telematics-engine), which is what a
+trip, a stop and the monitoring columns are computed from — this repository configures that engine
+and does not repeat its arithmetic. Three timer jobs run beside it in the same process: the
+engine's interval sweeps, retention, and the queue that hands SD pulls to the gateway one camera
+at a time.
+
+## People and agents
+
+Three roles (owner, operator, viewer) are answered from one table of fifteen actions in
+[`packages/contract/src/plain/access.ts`](../packages/contract/src/plain/access.ts), which the
+console greys its buttons out from and the server refuses by. Video is the sensitive thing in this
+product, so a viewer watches and reads and takes no copy, an operator works the fleet, and only an
+owner hands out access or changes what the install is. People arrive by an invitation link with a
+code. Mail is optional: given an SMTP relay (`FS_SMTP_URL`, `FS_MAIL_FROM`), the install mails the
+invitation, a link to set a forgotten password, and a note about the events worth a look; without
+one the inviter hands the link over, a forgotten password is an owner's job, and events stay cards
+on Events. Two-step verification is a TOTP secret, turned on per account.
+
+Something that is not a browser gets an API key instead, and the same action table answers for it.
+`/v1/mcp` speaks MCP over such a key, with thirty-seven tools: everything the console can answer
+about the fleet, a unit, a card, a trip, a sensor, a report or a dashboard, and the writes that go
+with them — review a card and comment on it, pull footage, share a clip, keep and drop a report or a
+screen, register and change a unit, change the install's settings, read the audit log. A key
+carries an explicit set of those, narrower than its role, with a term it expires at; it cannot mint
+keys, touch people or delete footage whatever role it holds, and it cannot sign in to the console.
+Every write either kind of actor makes is a row in the audit log, naming the key that made it. A
+client that speaks no HTTP gets the same thirty-seven over stdio from `fleetsight mcp`;
+[`plugin/clients/`](../plugin/clients/README.md) holds the snippet for Claude Code, Codex, Cursor and
+VS Code, and in Claude Code the repository installs as a plugin, skills and slash commands included.
+[06-agent-access.md](06-agent-access.md) says why keys carry an action set rather than OAuth.

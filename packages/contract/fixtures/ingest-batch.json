@@ -1,0 +1,116 @@
+{
+  "gateway": "gw-1",
+  "sentAt": "2026-12-11T10:00:05.123Z",
+  "positions": [
+    {
+      "ident": "013912345678",
+      "occurredAt": "2026-12-11T10:00:00Z",
+      "receivedAt": "2026-12-11T10:00:01.5Z",
+      "valid": true,
+      "lat": 52.2297,
+      "lon": 21.0122,
+      "speedKmh": 48.5,
+      "headingDeg": 270,
+      "altitudeM": 105,
+      "odometerKm": 12345.6,
+      "satellites": 11,
+      "rssi": 24,
+      "batteryV": 4.1,
+      "powerV": 12.6,
+      "acc": true,
+      "alarms": ["overspeed"],
+      "kind": "stored",
+      "params": { "fuel_pct": 63, "ign": true, "door": "closed" }
+    },
+    {
+      "ident": "013912345678",
+      "occurredAt": "2026-12-11T10:00:10Z",
+      "receivedAt": "2026-12-11T10:00:11Z",
+      "valid": false,
+      "lat": 0,
+      "lon": 0,
+      "speedKmh": 0,
+      "headingDeg": 0,
+      "altitudeM": 0,
+      "acc": false
+    }
+  ],
+  "events": [
+    {
+      "key": "013912345678-65-0001",
+      "ident": "013912345678",
+      "type": "fatigue",
+      "severity": 2,
+      "occurredAt": "2026-12-11T10:00:02Z",
+      "receivedAt": "2026-12-11T10:00:03Z",
+      "confidence": null,
+      "lat": 52.2297,
+      "lon": 21.0122,
+      "speedKmh": 48,
+      "channel": 1,
+      "alarmNo": "0001",
+      "source": "jsatl12/0x65",
+      "detail": { "level": 2 }
+    },
+    {
+      "key": "013912345678-alarm-bit-7",
+      "ident": "013912345678",
+      "type": "overspeed",
+      "severity": 1,
+      "occurredAt": "2026-12-11T10:00:04Z",
+      "receivedAt": "2026-12-11T10:00:04.25Z",
+      "confidence": null,
+      "lat": null,
+      "lon": null,
+      "speedKmh": null,
+      "source": "jt808/alarm-bit"
+    }
+  ],
+  "media": [
+    {
+      "key": "013912345678-0001-clip",
+      "ident": "013912345678",
+      "alarmNo": "0001",
+      "kind": "clip",
+      "channel": 1,
+      "startedAt": "2026-12-11T09:59:55Z",
+      "durationMs": 15000,
+      "sizeBytes": 2097152,
+      "status": "ready",
+      "storageKey": "013912345678/2026-12-11/0001.mp4",
+      "contentType": "video/mp4",
+      "fileName": "00_64_0001_1.mp4",
+      "requestId": "pull-1",
+      "filmedAt": "2026-12-11T09:59:50Z"
+    },
+    {
+      "key": "013912345678-0001-photo",
+      "ident": "013912345678",
+      "kind": "photo",
+      "startedAt": "2026-12-11T09:59:56Z",
+      "durationMs": 0,
+      "sizeBytes": 40960,
+      "status": "pending",
+      "storageKey": "013912345678/2026-12-11/0001.jpg",
+      "contentType": "image/jpeg",
+      "fileName": "00_64_0001_2.jpg"
+    }
+  ],
+  "health": [
+    {
+      "ident": "013912345678",
+      "at": "2026-12-11T10:00:00Z",
+      "online": true,
+      "sd": "ok",
+      "obstructed": false,
+      "lostChannels": [2, 3],
+      "videoChannels": 4
+    },
+    { "ident": "013912345679", "at": "2026-12-11T10:00:00Z" }
+  ],
+  "usage": [{ "ident": "013912345678", "day": "2026-12-11", "bytes": 5242880 }],
+  "uploads": [
+    { "requestId": "pull-1", "ident": "013912345678", "at": "2026-12-11T10:00:04Z", "result": 0 },
+    { "requestId": "pull-2", "at": "2026-12-11T10:00:05Z", "result": 1 }
+  ]
+}

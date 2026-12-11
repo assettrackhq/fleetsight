@@ -1,0 +1,53 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "reports_dialog_delete_title": "Delete this report?",
+  "reports_empty_no_such": "No such report",
+  "reports_empty_none_yet": "No reports yet",
+  "reports_empty_not_run": "Nothing run yet",
+  "reports_field_aggregate": "Aggregate",
+  "reports_field_order": "Order",
+  "reports_field_row_limit": "Row limit",
+  "reports_field_search": "Search reports",
+  "reports_field_sort": "Sort",
+  "reports_field_totals": "Totals row",
+  "reports_menu_edit": "Edit report",
+  "reports_menu_export_markdown": "Export Markdown",
+  "reports_menu_new": "New report",
+  "reports_panel_group_rows": "Rows",
+  "reports_receipt_deleted": "Report deleted.",
+  "reports_receipt_duplicated": "Report duplicated.",
+  "reports_receipt_saved": "Report saved.",
+  "reports_select_a_to_z": "A → Z",
+  "reports_select_ascending": "Ascending",
+  "reports_select_descending": "Descending",
+  "reports_select_first_n": "First {count}",
+  "reports_select_highest_first": "Highest first",
+  "reports_select_lowest_first": "Lowest first",
+  "reports_select_month": "Month",
+  "reports_select_newest_first": "Newest first",
+  "reports_select_no_limit": "No limit",
+  "reports_select_oldest_first": "Oldest first",
+  "reports_select_unit_group": "Unit group",
+  "reports_select_week": "Week",
+  "reports_select_z_to_a": "Z → A",
+  "reports_term_camera_health": "Camera health",
+  "reports_term_video_clips": "Video clips",
+  "reports_text_none_yet": "A report is a saved question about the fleet, such as trips, distance or events per unit, asked again for any period.",
+  "reports_text_none_yet_ask": "Someone who may save reports adds the first one, and it shows here for everyone.",
+  "reports_text_rows": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} row",
+        "countPlural=*": "{count} rows"
+      }
+    }
+  ],
+  "reports_tip_running": "Running the report"
+}

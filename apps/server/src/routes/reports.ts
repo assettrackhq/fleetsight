@@ -1,0 +1,74 @@
+// The report routes: the templates an install keeps, and a run that answers in display-ready rows,
+// as JSON for the console, CSV for a spreadsheet or Markdown for whoever asked in words.
+import { Hono } from 'hono';
+import {
+  deleteSavedReport,
+  fieldCatalog,
+  listSavedReports,
+  runReport,
+  type SavedTemplate,
+  saveReport,
+  updateReport,
+} from '../domain/dashboards/index.js';
+import { FORMATS, type Format, MIME, render } from '../reports/render.js';
+import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
+
+export const reports = new Hono<Vars>();
+
+function saved(row: SavedTemplate) {
+  return {
+    id: row.id,
+    name: row.name,
+    spec: row.spec,
+    lastRunAt: row.lastRunAt?.toISOString() ?? null,
+  };
+}
+
+reports.get('/fields', signedIn, (c) => c.json(fieldCatalog()));
+
+reports.get('/saved', signedIn, async (c) => {
+  return c.json({ reports: (await listSavedReports()).map(saved) });
+});
+
+reports.post('/run', may('report.run'), async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const asked = c.req.query('format') ?? 'json';
+  const format = FORMATS.find((one) => one === asked) as Format | undefined;
+  if (!format) return c.json({ error: `format: ${FORMATS.join(', ')}` }, 400);
+
+  const result = await runReport(body);
+  if ('error' in result) return c.json({ error: result.error }, 400);
+  /// The console reads the rows and lays them out itself; the other two are files, so they are
+  /// handed over as text with the type that makes a browser offer to save them.
+  if (format === 'json') return c.json(result);
+  return c.body(render(result, format), 200, { 'content-type': MIME[format] });
+});
+
+reports.post('/saved', may('report.save'), async (c) => {
+  const body = await bodyOf<{ name?: unknown; spec?: unknown }>(c);
+  const me = c.get('user');
+  const row = await saveReport(body.name, body.spec, { id: me?.id ?? null, name: me?.name ?? '' });
+  if ('error' in row) return c.json({ error: row.error }, 400);
+  await audited(c, 'report.save', row.id, { name: row.name });
+  return c.json(saved(row), 201);
+});
+
+reports.patch('/saved/:id', may('report.save'), async (c) => {
+  const id = c.req.param('id');
+  const body = await bodyOf<{ name?: unknown; spec?: unknown }>(c);
+  const row = await updateReport(id, body);
+  if ('missing' in row) return c.json({ error: row.error }, 404);
+  if ('error' in row) return c.json({ error: row.error }, 400);
+  await audited(c, 'report.save', id, {
+    name: row.name,
+    ...(body.spec ? { spec: 'replaced' } : {}),
+  });
+  return c.json(saved(row));
+});
+
+reports.delete('/saved/:id', may('report.save'), async (c) => {
+  const id = c.req.param('id');
+  if (!(await deleteSavedReport(id))) return c.json({ error: 'no such report' }, 404);
+  await audited(c, 'report.save', id, { report: 'deleted' });
+  return c.json({ ok: true });
+});

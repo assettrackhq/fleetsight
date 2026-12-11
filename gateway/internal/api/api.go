@@ -1,0 +1,372 @@
+// The gateway's control surface: routes, the bearer check, and the shapes every handler shares.
+// The commands themselves live next door in commands.go, one verb per screen action.
+package api
+
+import (
+	"context"
+	"crypto/subtle"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/assettrackhq/jt808"
+
+	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
+	"github.com/assettrackhq/fleetsight/gateway/internal/live"
+	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
+	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
+	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+)
+
+// commandWait is how long a caller waits for a camera to answer. Longer than a round trip
+// on a bad modem, shorter than a person's patience.
+const commandWait = 5 * time.Second
+
+// A parked camera ignores the first order after a quiet spell and takes a later one, as live
+// view found: the order is said again on silence, within the platform's ten-second wait.
+const (
+	commandTries = 3
+	tryWait      = 3 * time.Second
+)
+
+// maxBody is generous for a command and far too small to be worth abusing.
+const maxBody = 1 << 16
+
+type Options struct {
+	Token  string
+	Server *ingest.Server
+	Sink   *sink.Sink
+	// Profiles is what the vendor-profile selector was given, for /healthz to show.
+	Profiles string
+	// MediaHost is where a camera is told to send video: the JT/T 1078 media server.
+	MediaHost string
+	MediaTCP  int
+	MediaUDP  int
+	// AttachHost and AttachPort are echoed to a camera when attachments are asked for by hand.
+	AttachHost string
+	AttachPort int
+	// FTPHost and the three beside it are this gateway's own receiver, which is where a
+	// camera is sent when the platform does not name an FTP server of its own.
+	FTPHost string
+	FTPPort int
+	FTPUser string
+	FTPPass string
+	// Pulls remembers the card windows this gateway ordered, so a file that lands and a
+	// result that arrives can both be named.
+	Pulls *pull.Registry
+	// Live is the media server, for the one action that is not a message to a camera:
+	// keeping what it is already sending.
+	Live *live.Server
+	// Raw is what this build could not read. On the first day of a new camera it is the
+	// most interesting screen there is.
+	Raw *rawlog.Log
+	Loc *time.Location
+
+	// framing is the cameras with a still in flight. A camera plays one window at a time, and
+	// a second order would cut the first one's stream off. Set by Handler.
+	framing *sync.Map
+}
+
+func Handler(o Options) http.Handler {
+	if o.Token == "" {
+		slog.Warn("the control API has no token: every caller is let in")
+	}
+	o.framing = new(sync.Map)
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		write(w, http.StatusOK, map[string]any{
+			"ok":      true,
+			"devices": len(o.Server.Devices()),
+			"sink":    o.Sink.Stats(),
+			// Which cameras run which vendor profile. Read as plain 808 is a silent
+			// outcome, and this is where someone asking why checks first.
+			"profiles": o.Profiles,
+		})
+	})
+	// Everything the gateway did not understand, most frequent first: unknown messages,
+	// unknown additions inside a location report, bodies that would not decode.
+	mux.HandleFunc("GET /v1/unknown", func(w http.ResponseWriter, r *http.Request) {
+		seen := o.Raw.Seen()
+		write(w, http.StatusOK, map[string]any{"rows": seen, "total": len(seen)})
+	})
+	// Cameras dialling in that no vehicle has claimed yet: the console's "knocking" list.
+	mux.HandleFunc("GET /v1/knocking", func(w http.ResponseWriter, r *http.Request) {
+		rows := o.Server.Knocking()
+		write(w, http.StatusOK, map[string]any{"rows": rows, "total": len(rows)})
+	})
+	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
+		write(w, http.StatusOK, o.Server.Devices())
+	})
+	mux.HandleFunc("POST /v1/devices/{ident}/live", o.live)
+	mux.HandleFunc("POST /v1/devices/{ident}/record", o.record)
+	mux.HandleFunc("POST /v1/devices/{ident}/playback", o.playback)
+	mux.HandleFunc("POST /v1/devices/{ident}/frame", o.frame)
+	mux.HandleFunc("POST /v1/devices/{ident}/playback/stop", o.stopPlayback)
+	mux.HandleFunc("POST /v1/devices/{ident}/sd/list", o.listCard)
+	mux.HandleFunc("POST /v1/devices/{ident}/sd/upload", o.uploadFromCard)
+	mux.HandleFunc("POST /v1/devices/{ident}/attachments", o.attachments)
+	mux.HandleFunc("POST /v1/devices/{ident}/talk", o.talk)
+	mux.HandleFunc("POST /v1/devices/{ident}/photo", o.photo)
+	mux.HandleFunc("POST /v1/devices/{ident}/params", o.setParams)
+	mux.HandleFunc("POST /v1/devices/{ident}/params/query", o.queryParams)
+	mux.HandleFunc("POST /v1/devices/{ident}/control", o.control)
+	mux.HandleFunc("POST /v1/devices/{ident}/message", o.message)
+	mux.HandleFunc("POST /v1/devices/{ident}/ptz", o.ptz)
+
+	return auth(o.Token, mux)
+}
+
+// window is the time range every card operation takes. Device clocks are local, so the
+// platform sends UTC and the gateway converts — the same setting the decoder reads with.
+type window struct {
+	Channel int       `json:"channel"`
+	From    time.Time `json:"from"`
+	To      time.Time `json:"to"`
+}
+
+// check refuses a window a card cannot be asked for.
+func (win window) check(w http.ResponseWriter) bool {
+	if !fits(w, "channel", win.Channel, maxByte) {
+		return false
+	}
+	if win.From.IsZero() {
+		write(w, http.StatusBadRequest, map[string]string{"error": "from is required"})
+		return false
+	}
+	if win.To.Before(win.From) {
+		write(w, http.StatusBadRequest, map[string]string{"error": "to must not be before from"})
+		return false
+	}
+	return true
+}
+
+func (w window) from(loc *time.Location) jt808.Time { return clock(w.From, loc) }
+func (w window) to(loc *time.Location) jt808.Time   { return clock(w.To, loc) }
+
+func clock(t time.Time, loc *time.Location) jt808.Time {
+	t = t.In(loc)
+	return jt808.Time{
+		Year: uint8(t.Year() % 100), Month: uint8(t.Month()), Day: uint8(t.Day()),
+		Hour: uint8(t.Hour()), Minute: uint8(t.Minute()), Second: uint8(t.Second()),
+	}
+}
+
+// send puts the command on the wire and turns the camera's answer into a response.
+// It reports whether the camera answered, so a caller that armed something on the
+// way in can take it back when nothing is going to happen.
+func send(w http.ResponseWriter, o Options, r *http.Request, id jt808.MsgID, body []byte, want ...jt808.MsgID) bool {
+	ident := r.PathValue("ident")
+	msg, err := askAgain(r.Context(), o, ident, id, body, want...)
+	if err != nil {
+		fail(w, ident, err)
+		return false
+	}
+	if refused(w, ident, id, msg) {
+		return false
+	}
+
+	out := map[string]any{
+		"ident":   ident,
+		"command": id.String(),
+		"seq":     msg.Header.Serial,
+	}
+	// Some commands are only useful for what comes back. An answer that will not decode
+	// is left out rather than reported: the command itself did reach the camera.
+	switch msg.Header.ID {
+	case jt808.MsgResourceList:
+		var list jt808.ResourceList
+		if err := list.Decode(msg.Body); err == nil {
+			out["resources"] = resources(list, o.Loc)
+		}
+	case jt808.MsgShootReply:
+		var reply jt808.ShootReply
+		if err := reply.Decode(msg.Body); err == nil {
+			out["result"] = reply.Result
+			out["mediaIds"] = reply.IDs
+		}
+	case jt808.MsgParameterList:
+		var list jt808.ParameterList
+		if err := list.Decode(msg.Body); err == nil {
+			out["params"] = params(list)
+		}
+	}
+	write(w, http.StatusOK, out)
+	return true
+}
+
+// The widths the messages give a number; a caller's value past them would be cut short on
+// the wire into a different channel, port or serial.
+const (
+	maxByte = 1<<8 - 1
+	maxWord = 1<<16 - 1
+)
+
+// fits answers 400 and reports false when v does not fit in the width the message gives it.
+func fits(w http.ResponseWriter, name string, v, max int) bool {
+	if v >= 0 && v <= max {
+		return true
+	}
+	write(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("%s must be between 0 and %d", name, max)})
+	return false
+}
+
+// pullHasChannel answers 409 when a card pull is playing on the channel: any other order for
+// it would cut the footage somebody asked for.
+func (o Options) pullHasChannel(w http.ResponseWriter, ident string, channel int) bool {
+	if o.Live == nil || !o.Live.Pulling(ident, channel) {
+		return false
+	}
+	write(w, http.StatusConflict, map[string]string{"error": "a card pull is playing on this channel", "ident": ident})
+	return true
+}
+
+// fail answers for a command that got no answer from the camera. A camera that is not
+// connected is the normal case, not a server fault.
+func fail(w http.ResponseWriter, ident string, err error) {
+	code := http.StatusConflict
+	if !errors.Is(err, ingest.ErrNotConnected) {
+		code = http.StatusBadGateway
+	}
+	write(w, code, map[string]string{"error": err.Error(), "ident": ident})
+}
+
+// refused answers 502 when the camera's general reply says no, which is the camera having
+// heard the order and declined it: nothing it was told to do is happening.
+func refused(w http.ResponseWriter, ident string, id jt808.MsgID, msg *jt808.Message) bool {
+	var reply jt808.GeneralReply
+	if msg.Header.ID != jt808.MsgTerminalReply || reply.Decode(msg.Body) != nil || reply.Result == jt808.ResultOK {
+		return false
+	}
+	write(w, http.StatusBadGateway, map[string]string{
+		"error": fmt.Sprintf("camera refused %s: result %d", id, reply.Result),
+		"ident": ident,
+	})
+	return true
+}
+
+// resource is one window on the card, with its clock turned back into an instant the
+// platform can compare against everything else it stores.
+type resource struct {
+	Channel   int       `json:"channel"`
+	From      time.Time `json:"from"`
+	To        time.Time `json:"to"`
+	SizeBytes int64     `json:"sizeBytes"`
+	Stream    int       `json:"stream"`
+	Storage   int       `json:"storage"`
+	AlarmBits uint64    `json:"alarmBits,omitempty"`
+}
+
+func resources(list jt808.ResourceList, loc *time.Location) []resource {
+	out := make([]resource, 0, len(list.Items))
+	for _, r := range list.Items {
+		out = append(out, resource{
+			Channel:   int(r.Channel),
+			From:      r.From.In(loc).UTC(),
+			To:        r.To.In(loc).UTC(),
+			SizeBytes: int64(r.Size),
+			Stream:    int(r.Stream),
+			Storage:   int(r.Storage),
+			AlarmBits: r.Alarm,
+		})
+	}
+	return out
+}
+
+// setting is one terminal parameter on its way to a screen. The hex is always right;
+// number and text are the two readings that are usually what a person wanted, and each
+// is left out when the bytes cannot be read that way.
+type setting struct {
+	ID     uint32  `json:"id"`
+	Hex    string  `json:"hex"`
+	Number *uint32 `json:"number,omitempty"`
+	Text   string  `json:"text,omitempty"`
+}
+
+func params(list jt808.ParameterList) []setting {
+	out := make([]setting, 0, len(list.Params))
+	for _, p := range list.Params {
+		s := setting{ID: p.ID, Hex: hex.EncodeToString(p.Value)}
+		if n, ok := number(p.Value); ok {
+			s.Number = &n
+		}
+		if printable(p.Value) {
+			s.Text = string(p.Value)
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// number reads the widths the standard uses for a numeric setting. Anything else is a
+// string, a structure, or a device being creative — all of which stay hex.
+func number(v []byte) (uint32, bool) {
+	switch len(v) {
+	case 1:
+		return uint32(v[0]), true
+	case 2:
+		return uint32(binary.BigEndian.Uint16(v)), true
+	case 4:
+		return binary.BigEndian.Uint32(v), true
+	}
+	return 0, false
+}
+
+func printable(v []byte) bool {
+	if len(v) == 0 {
+		return false
+	}
+	for _, b := range v {
+		if b < 0x20 || b > 0x7E {
+			return false
+		}
+	}
+	return true
+}
+
+func auth(token string, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		given, want := []byte(r.Header.Get("Authorization")), []byte("Bearer "+token)
+		if token != "" && subtle.ConstantTimeCompare(given, want) != 1 {
+			write(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func read(w http.ResponseWriter, r *http.Request, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
+		write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return false
+	}
+	return true
+}
+
+func write(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// askAgain asks up to commandTries times while the camera stays silent; a refusal or a camera
+// that is not connected is an answer and ends it.
+func askAgain(parent context.Context, o Options, ident string, id jt808.MsgID, body []byte, want ...jt808.MsgID) (*jt808.Message, error) {
+	var err error
+	for range commandTries {
+		ctx, cancel := context.WithTimeout(parent, tryWait)
+		var msg *jt808.Message
+		msg, err = o.Server.Ask(ctx, ident, id, body, want...)
+		cancel()
+		if err == nil || !errors.Is(err, context.DeadlineExceeded) || parent.Err() != nil {
+			return msg, err
+		}
+	}
+	return nil, err
+}

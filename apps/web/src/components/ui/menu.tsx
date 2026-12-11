@@ -1,0 +1,120 @@
+// The "more" button: actions a pane needs now and then, kept out of its main row.
+import * as Popover from '@radix-ui/react-popover';
+import { type ComponentProps, type ReactNode, useState } from 'react';
+import { Copy, Ellipsis, Sliders, Trash2 } from '@/components/icons';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+import { Button } from './button';
+import { Check } from './field';
+
+/** One row of a menu, for a popover that lists more than MoreMenu's items can carry. */
+export const MENU_ROW =
+  'flex min-h-row w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-body hover:bg-muted disabled:text-muted-foreground [&_svg]:size-4';
+
+/** A menu row that turns something on or off: the whole row is the checkbox's label. */
+export function MenuCheck(props: ComponentProps<typeof Check>) {
+  return (
+    <div
+      className={cn(
+        MENU_ROW,
+        'p-0 [&>label]:flex-1 [&>label]:gap-2.5 [&>label]:px-2.5 [&>label]:py-2',
+      )}
+    >
+      <Check {...props} />
+    </div>
+  );
+}
+
+export type MenuItem = {
+  label: string;
+  icon?: ReactNode;
+  onSelect: () => void;
+  danger?: boolean;
+  disabled?: boolean;
+};
+
+export const duplicateItem = (onSelect: () => void): MenuItem => ({
+  label: m.common_button_duplicate(),
+  icon: <Copy />,
+  onSelect,
+});
+
+/** Delete or Remove: the row that drops the thing the menu belongs to. */
+export const deleteItem = (onSelect: () => void, label = m.common_button_delete()): MenuItem => ({
+  label,
+  icon: <Trash2 />,
+  onSelect,
+  danger: true,
+});
+
+export function MoreMenu({
+  items,
+  label = m.kit_tip_more(),
+  trigger,
+}: {
+  items: MenuItem[];
+  label?: string;
+  /** A button of its own in place of the ⋯, such as "New dashboard". */
+  trigger?: ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  if (items.length === 0) return null;
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger asChild>
+        {trigger ?? (
+          <Button variant="ghost" size="icon" aria-label={label} title={label}>
+            <Ellipsis className="size-4" />
+          </Button>
+        )}
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          align="end"
+          sideOffset={4}
+          className="z-50 w-48 rounded-md border border-border bg-card p-1 shadow-pop"
+        >
+          <MenuRows items={items} onPicked={() => setOpen(false)} />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
+
+/** The rows of a menu: a pick closes it, then does what the row says. */
+function MenuRows({ items, onPicked }: { items: MenuItem[]; onPicked: () => void }) {
+  return items.map((item) => (
+    <button
+      type="button"
+      key={item.label}
+      disabled={item.disabled}
+      onClick={() => {
+        onPicked();
+        item.onSelect();
+      }}
+      className={cn(MENU_ROW, item.danger ? 'text-danger' : '[&_svg]:text-muted-foreground')}
+    >
+      {item.icon}
+      {item.label}
+    </button>
+  ));
+}
+
+/** The ⚙ at the end of a page's toolbar: making another of what the page shows, and what to do with the open one. */
+export function GearMenu({ items }: { items: MenuItem[] }) {
+  return (
+    <MoreMenu
+      items={items}
+      trigger={
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label={m.common_term_settings()}
+          title={m.common_term_settings()}
+        >
+          <Sliders className="size-4" />
+        </Button>
+      }
+    />
+  );
+}

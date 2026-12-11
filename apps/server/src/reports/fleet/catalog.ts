@@ -1,0 +1,199 @@
+// The fleet's catalog: the five sources a telematics install reports on, every field each one
+// answers with, the columns worked out from their neighbours and the short names for grouping.
+import { defineCatalog, type FieldDef } from '../catalog.js';
+
+/// Every source carries the unit it is about: the name a person reads, the id a filter names, and
+/// the groups it is in. A unit in two groups is grouped under both, so group totals may overlap.
+const UNIT = {
+  unit: { label: 'Unit', kind: 'attr', shape: 'text' },
+  unitId: { label: 'Unit id', kind: 'dimension', shape: 'text' },
+  unitGroup: { label: 'Unit group', kind: 'dimension', shape: 'text' },
+} as const satisfies Record<string, FieldDef>;
+
+const SPEED = {
+  label: 'Speed',
+  kind: 'measure',
+  shape: 'int',
+  unit: 'kmh',
+  align: 'right',
+  additive: false,
+} as const satisfies FieldDef;
+
+const DAY = { label: 'Day', kind: 'dimension', shape: 'text' } as const satisfies FieldDef;
+
+/// The camera's own state, read off the vehicle row rather than out of any source's rows.
+const CAMERA = {
+  sd: { label: 'SD card', kind: 'attr', shape: 'text' },
+  obstructed: { label: 'Lens blocked', kind: 'attr', shape: 'text', align: 'right' },
+  lastSeen: { label: 'Last seen', kind: 'attr', shape: 'stamp' },
+} as const satisfies Record<string, FieldDef>;
+
+/**
+ * Every field every source can answer with: what a filter may name, what a metric may aggregate and
+ * what a column may show. `describe_schema` answers an agent from this, so a key here is a promise.
+ * Field order is column order in a report that names no columns.
+ */
+export const FLEET_CATALOG = defineCatalog({
+  sources: {
+    trips: {
+      grain: 'one interval, a trip or an idle; never raw telemetry',
+      fields: {
+        unit: UNIT.unit,
+        unitId: UNIT.unitId,
+        unitGroup: UNIT.unitGroup,
+        day: DAY,
+        kind: { label: 'Kind', kind: 'dimension', shape: 'text' },
+        severity: { label: 'Severity', kind: 'dimension', shape: 'text' },
+        began: { label: 'Began', kind: 'measure', shape: 'stamp' },
+        ended: { label: 'Ended', kind: 'measure', shape: 'stamp' },
+        distanceKm: {
+          label: 'Distance',
+          kind: 'measure',
+          shape: 'num1',
+          unit: 'km',
+          align: 'right',
+        },
+        durationMin: { label: 'Driving', kind: 'measure', shape: 'min', align: 'right' },
+        idleMin: { label: 'Idling', kind: 'measure', shape: 'min', align: 'right' },
+        maxSpeedKmh: {
+          label: 'Top speed',
+          kind: 'measure',
+          shape: 'int',
+          unit: 'kmh',
+          align: 'right',
+          additive: false,
+        },
+        events: { label: 'Events', kind: 'measure', shape: 'int', align: 'right' },
+      },
+    },
+    events: {
+      grain: 'one event a camera raised',
+      fields: {
+        unit: UNIT.unit,
+        unitId: UNIT.unitId,
+        unitGroup: UNIT.unitGroup,
+        day: DAY,
+        type: { label: 'Type', kind: 'dimension', shape: 'text' },
+        status: { label: 'Review', kind: 'dimension', shape: 'text' },
+        onBoard: { label: 'On board', kind: 'dimension', shape: 'text' },
+        at: { label: 'Occurred', kind: 'measure', shape: 'stamp' },
+        severity: {
+          label: 'Severity',
+          kind: 'measure',
+          shape: 'int',
+          align: 'right',
+          additive: false,
+        },
+        speedKmh: SPEED,
+        events: { label: 'Events', kind: 'measure', shape: 'int', align: 'right' },
+      },
+    },
+    media: {
+      grain: 'one clip or photo the install holds',
+      fields: {
+        unit: UNIT.unit,
+        unitId: UNIT.unitId,
+        unitGroup: UNIT.unitGroup,
+        day: DAY,
+        type: { label: 'Kind', kind: 'dimension', shape: 'text' },
+        source: { label: 'Source', kind: 'dimension', shape: 'text' },
+        status: { label: 'Status', kind: 'dimension', shape: 'text' },
+        at: { label: 'Started', kind: 'measure', shape: 'stamp' },
+        clips: { label: 'Clips', kind: 'measure', shape: 'int', align: 'right' },
+        durationSec: {
+          label: 'Length',
+          kind: 'measure',
+          shape: 'int',
+          unit: 'sec',
+          align: 'right',
+        },
+        dataBytes: { label: 'Data', kind: 'measure', shape: 'int', unit: 'bytes', align: 'right' },
+      },
+    },
+    units: {
+      grain: 'one unit, as it is now',
+      fields: {
+        unit: UNIT.unit,
+        unitId: UNIT.unitId,
+        unitGroup: UNIT.unitGroup,
+        plate: { label: 'Plate', kind: 'dimension', shape: 'text' },
+        type: { label: 'Model', kind: 'dimension', shape: 'text' },
+        sd: CAMERA.sd,
+        obstructed: CAMERA.obstructed,
+        online: { label: 'Camera online', kind: 'attr', shape: 'text', align: 'right' },
+        speedKmh: SPEED,
+        odometerKm: {
+          label: 'Odometer',
+          kind: 'measure',
+          shape: 'num1',
+          unit: 'km',
+          align: 'right',
+          additive: false,
+        },
+        lastSeen: CAMERA.lastSeen,
+      },
+    },
+    health: {
+      grain: 'one unit on one day of the window, whether or not it said anything',
+      fields: {
+        unit: UNIT.unit,
+        unitId: UNIT.unitId,
+        unitGroup: UNIT.unitGroup,
+        day: DAY,
+        onlineHours: {
+          label: 'Online hours',
+          kind: 'measure',
+          shape: 'int',
+          unit: 'hours',
+          align: 'right',
+        },
+        windowHours: {
+          label: 'Hours in window',
+          kind: 'measure',
+          shape: 'int',
+          unit: 'hours',
+          align: 'right',
+        },
+        clips: { label: 'Clips', kind: 'measure', shape: 'int', align: 'right' },
+        events: { label: 'Events', kind: 'measure', shape: 'int', align: 'right' },
+        dataBytes: { label: 'Data', kind: 'measure', shape: 'int', unit: 'bytes', align: 'right' },
+        sd: CAMERA.sd,
+        obstructed: CAMERA.obstructed,
+        lastSeen: CAMERA.lastSeen,
+      },
+    },
+  },
+
+  /// Read off sums, not rows: `drivingMin` and `idleMin` are what the utilization preset names its
+  /// two duration sums, and a health row's hours are summed over the window first.
+  derived: {
+    idleShare: {
+      label: 'Idle share',
+      align: 'right',
+      op: 'share',
+      part: 'idleMin',
+      of: ['drivingMin', 'idleMin'],
+    },
+    onlineShare: {
+      label: 'Online',
+      align: 'right',
+      op: 'share',
+      part: 'onlineHours',
+      of: ['windowHours'],
+    },
+    quietHours: {
+      label: 'Quiet',
+      align: 'right',
+      op: 'difference',
+      from: 'windowHours',
+      minus: 'onlineHours',
+      unit: 'hours',
+    },
+  },
+
+  /// The three short names the console's templates have always grouped by, kept so a saved report
+  /// that says `'unit'` still means `{ field: 'unitId' }`.
+  dimensions: { unit: 'unitId', day: 'day', type: 'type' },
+});
+
+export type FleetSource = keyof typeof FLEET_CATALOG.sources;

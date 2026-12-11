@@ -1,0 +1,566 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { expect, it, vi } from 'vitest';
+import type { Role } from '../access/rbac.js';
+import type { ApiKey } from '../db/schema.js';
+
+const broken = vi.hoisted(() => ({ audit: false }));
+vi.mock('../infra/audit.js', async (original) => {
+  const real = await original<typeof import('../infra/audit.js')>();
+  return {
+    ...real,
+    writeAudit: (deed: Parameters<typeof real.writeAudit>[0]) => {
+      if (broken.audit) throw new Error('audit table on 10.0.0.5 is gone');
+      return real.writeAudit(deed);
+    },
+  };
+});
+
+const { db } = await import('../db/client.js');
+const { event, vehicle } = await import('../db/schema.js');
+const { createFleetMcpServer } = await import('./server.js');
+const { guard } = await import('./caller.js');
+const { HANDLERS, SERVED } = await import('./handlers.js');
+const { limits } = await import('../config/limits.js');
+const { keyCeiling } = await import('../access/apikey.js');
+
+const keyFor = (role: Role, patch: Partial<ApiKey> = {}): ApiKey => ({
+  id: `k-${role}`,
+  name: `${role} key`,
+  role,
+  prefix: 'fsk_abcdefgh',
+  hash: `hash-${role}`,
+  createdBy: 'Owner',
+  createdAt: new Date(0),
+  lastUsedAt: null,
+  revokedAt: null,
+  /// Everything the role allows: the widest a key of that role can be, and so the right default
+  /// for a test about everything else.
+  actions: keyCeiling(role),
+  expiresAt: null,
+  ...patch,
+});
+
+/// One client talking to one server over the pair the SDK hands out: the same handshake and the same
+/// framing a real client gets, with no HTTP in the way.
+async function connect(key: ApiKey | null): Promise<Client> {
+  const client = new Client({ name: 'test', version: '0' });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([
+    client.connect(clientSide),
+    createFleetMcpServer({ key }).connect(serverSide),
+  ]);
+  return client;
+}
+
+type Called = {
+  content: { type: string; text: string }[];
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+};
+
+const call = (client: Client, name: string, args: Record<string, unknown> = {}) =>
+  client.callTool({ name, arguments: args }) as Promise<Called>;
+
+const data = (answer: Called) => answer.structuredContent ?? {};
+const rowsOf = (answer: Called) => (data(answer).rows ?? []) as Record<string, unknown>[];
+const err = (answer: Called) => data(answer) as { error?: string; code?: string; hint?: string };
+
+/// A resource answers JSON in its one text block; a blob would be a bug in the server, not a shape
+/// the test has to carry.
+function read(answer: { contents: unknown[] }): Record<string, unknown> {
+  const first = answer.contents[0] as { text?: string };
+  if (typeof first?.text !== 'string') throw new Error('a resource answered no text');
+  return JSON.parse(first.text) as Record<string, unknown>;
+}
+
+async function addVehicle(id: string, patch: Partial<typeof vehicle.$inferInsert> = {}) {
+  await db.insert(vehicle).values({ id, ident: `${id}-ident`, name: id, ...patch });
+}
+
+async function addEvent(
+  id: string,
+  vehicleId: string,
+  patch: Partial<typeof event.$inferInsert> = {},
+) {
+  await db.insert(event).values({
+    id,
+    key: `key-${id}`,
+    ident: `${vehicleId}-ident`,
+    vehicleId,
+    type: 'harsh_brake',
+    severity: 2,
+    occurredAt: new Date(),
+    receivedAt: new Date(),
+    ...patch,
+  });
+}
+
+/**
+ * One fleet for the whole file, because one database serves the whole file: a test that added its
+ * own units would change what `list_units` counts for every other test. Each test that needs cards
+ * puts them on a unit of its own instead, and filters by it.
+ */
+const NOW = Date.now();
+await addVehicle('veh-1', { name: 'Van', acc: true, speedKmh: 40, lastSeenAt: new Date(NOW) });
+await addVehicle('veh-2', { name: 'Truck', acc: false, speedKmh: 0, lastSeenAt: new Date(NOW) });
+await addVehicle('veh-3', { name: 'Trailer', lastSeenAt: new Date(NOW - 60 * 60 * 1000) });
+
+/// The ones that write. Named here rather than read off the handlers, so a read that quietly starts
+/// writing fails this test instead of passing it.
+const WRITING = new Set([
+  'run_report',
+  'save_report',
+  'review_event',
+  'request_footage',
+  'share_clip',
+  'save_dashboard',
+  'comment_on_event',
+  'comment_on_trip',
+  'delete_saved_report',
+  'update_saved_report',
+  'update_dashboard',
+  'delete_dashboard',
+  'add_unit',
+  'import_units',
+  'update_unit',
+  'remove_unit',
+  'save_unit_group',
+  'delete_unit_group',
+  'update_settings',
+]);
+
+/// The writes that take something away. A client that asks a person before a destructive call reads
+/// this annotation, so the ones that delete have to carry it and nothing else may.
+const DESTROYING = new Set([
+  'delete_saved_report',
+  'delete_dashboard',
+  'remove_unit',
+  'delete_unit_group',
+]);
+
+it('answers the tool list and the skill without a key', async () => {
+  const client = await connect(null);
+
+  const listed = await client.listTools();
+  /// The card in Settings and the server have to name the same tools, or somebody pastes a key and
+  /// then watches a client fail on a tool it was promised.
+  expect(listed.tools.map((tool) => tool.name)).toEqual(SERVED.map((tool) => tool.name));
+
+  for (const tool of listed.tools) {
+    /// A write says it is one, because a client that asks the person first has to be able to tell,
+    /// and says whether it takes something away.
+    expect(tool.annotations?.readOnlyHint).toBe(!WRITING.has(tool.name));
+    expect(tool.annotations?.destructiveHint, tool.name).toBe(DESTROYING.has(tool.name));
+    /// snake_case is the wire name; a client shows the title to a person.
+    expect(tool.annotations?.title).not.toMatch(/_/);
+    expect(tool.description).toBeTruthy();
+  }
+
+  const instructions = client.getInstructions() ?? '';
+  expect(instructions).toContain('| What is asked | Tool |');
+  for (const tool of listed.tools) expect(instructions).toContain(tool.name);
+});
+
+/// The tools whose arguments are required: a key is checked before them, but the client validates
+/// the shape first, so the sweep has to send something a schema accepts.
+const SAMPLE: Record<string, Record<string, unknown>> = {
+  find_nearest_units: { lat: 10, lon: 20 },
+  review_event: { eventId: 'evt-1' },
+  request_footage: {
+    vehicleId: 'veh-1',
+    channels: [1],
+    from: '2026-01-01T00:00:00.000Z',
+    to: '2026-01-01T00:10:00.000Z',
+  },
+  share_clip: { mediaId: 'med-1' },
+  run_report: { reportId: 'trips', from: '2026-01-01', to: '2026-01-01' },
+  save_report: { name: 'nope', spec: {} },
+  update_saved_report: { reportId: 'trips' },
+  run_dashboard: { dashboardId: 'dash-1' },
+  save_dashboard: { name: 'nope', definition: { widgets: [] } },
+  get_event: { eventId: 'evt-1' },
+  get_unit: { unitId: 'veh-1' },
+  list_trips: { unitId: 'veh-1' },
+  get_trip_thread: { unitId: 'veh-1', begin: '2026-01-01T00:00:00.000Z' },
+  read_sensors: { unitId: 'veh-1' },
+  comment_on_event: { eventId: 'evt-1', text: 'nope' },
+  comment_on_trip: { unitId: 'veh-1', begin: '2026-01-01T00:00:00.000Z', text: 'nope' },
+  delete_saved_report: { reportId: 'rep-1' },
+  update_dashboard: { dashboardId: 'dash-1', name: 'nope' },
+  delete_dashboard: { dashboardId: 'dash-1' },
+  add_unit: { name: 'nope', ident: 'nope' },
+  import_units: { rows: [{ ident: 'nope' }] },
+  update_unit: { unitId: 'veh-1', name: 'nope' },
+  remove_unit: { unitId: 'veh-1' },
+  delete_unit_group: { groupId: 'grp-1' },
+  update_settings: { fleetName: 'nope' },
+};
+
+it('refuses every tool without a key, and says where to get one', async () => {
+  const client = await connect(null);
+
+  for (const tool of SERVED) {
+    const answer = await call(client, tool.name, SAMPLE[tool.name] ?? {});
+    expect(answer.isError, `${tool.name} answered without a key`).toBe(true);
+    expect(err(answer).code).toBe('no_key');
+    expect(err(answer).hint).toContain('Bearer fsk_');
+  }
+});
+
+it('holds a tool to what the key may do, not to what the role may do', () => {
+  const viewer = keyFor('viewer');
+  const owner = keyFor('owner');
+
+  /// A token that was sent and named no live key is told which, not that nothing arrived.
+  expect(guard(null, { key: null, unresolved: 'revoked' })?.structuredContent).toMatchObject({
+    code: 'not_allowed',
+    error: 'this key is revoked',
+  });
+  expect(guard(null, { key: null, unresolved: 'unknown' })?.structuredContent?.code).toBe(
+    'unknown_key',
+  );
+  expect(guard(null, { key: viewer })).toBe(null);
+
+  /// Running a report is open to every role, so a viewer's key runs one. Saving it is not, and
+  /// that is the line the guard has to hold: the key's own role, not the tool's reputation.
+  expect(guard('report.run', { key: viewer })).toBe(null);
+  const low = guard('report.save', { key: viewer });
+  expect(low?.structuredContent?.code).toBe('not_allowed');
+  expect(low?.structuredContent?.hint).toContain('operator');
+  expect(guard('report.save', { key: owner })).toBe(null);
+
+  /// On no key's list, whatever the role: a leaked key must not mint itself a wider one, lock its
+  /// owner out of the console, or destroy the footage the product exists to keep.
+  for (const action of ['users.write', 'keys.write', 'media.delete', 'unit.control'] as const) {
+    const refused = guard(action, { key: owner });
+    expect(refused?.structuredContent?.code).toBe('not_allowed');
+    expect(refused?.structuredContent?.hint).toContain('whatever its role');
+  }
+
+  /// A revoked key is already gone by the time a request resolves it, but the check does not lean
+  /// on that: revoked is refused here too.
+  const revoked = guard('report.run', { key: keyFor('owner', { revokedAt: new Date() }) });
+  expect(revoked?.structuredContent?.code).toBe('not_allowed');
+});
+
+it('refuses a key narrower than its role, and says it was not given the action', () => {
+  /// What the screen mints by default is the whole ceiling; this is the key somebody unticked.
+  const narrow = keyFor('owner', { actions: ['report.run'] });
+
+  expect(guard('report.run', { key: narrow })).toBe(null);
+  const refused = guard('settings.write', { key: narrow });
+  expect(refused?.structuredContent?.code).toBe('not_allowed');
+  /// Three refusals wear the same code, so the hint has to say which question said no: an agent
+  /// told only "not allowed" retries, and a wider role would not help here.
+  expect(refused?.structuredContent?.hint).toContain('was not given it');
+  expect(refused?.structuredContent?.hint).toContain('report.run');
+});
+
+it('refuses an expired key by name rather than as a missing one', () => {
+  const stale = keyFor('owner', { expiresAt: new Date(Date.now() - 1000) });
+
+  /// Even the read every role may do: the key itself stopped working, before any question about
+  /// what it may reach.
+  const refused = guard(null, { key: stale });
+  expect(refused?.structuredContent?.code).toBe('expired');
+  expect(refused?.structuredContent?.hint).toContain('will not work');
+
+  expect(
+    guard('report.run', { key: keyFor('owner', { expiresAt: new Date(Date.now() + 1000) }) }),
+  ).toBe(null);
+});
+
+it('reads the key again on every call when handed a function, so a revocation lands mid-session', async () => {
+  let key: ApiKey | null = keyFor('viewer');
+  const client = new Client({ name: 'test', version: '0' });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([
+    client.connect(clientSide),
+    createFleetMcpServer(async () => ({ key })).connect(serverSide),
+  ]);
+
+  expect((await call(client, 'list_units')).isError).toBeFalsy();
+  key = null;
+  expect((await call(client, 'list_units')).isError).toBe(true);
+});
+
+it('lists units with the board figures, a page at a time', async () => {
+  const client = await connect(keyFor('viewer'));
+
+  const all = await call(client, 'list_units');
+  expect(all.isError).toBeUndefined();
+  expect(data(all).total).toBe(3);
+  expect(all.content[0]?.text).toContain('3 units');
+  expect(all.content[0]?.text).toContain('1 moving');
+  expect(all.content[0]?.text).toContain('1 off the air');
+
+  const moving = await call(client, 'list_units', { status: 'moving' });
+  expect(rowsOf(moving).map((row) => row.id)).toEqual(['veh-1']);
+
+  const first = await call(client, 'list_units', { limit: 2 });
+  expect(rowsOf(first)).toHaveLength(2);
+  expect(data(first).nextCursor).toBe('2');
+  const second = await call(client, 'list_units', { limit: 2, cursor: '2' });
+  expect(rowsOf(second)).toHaveLength(1);
+  expect(data(second).nextCursor).toBeUndefined();
+
+  /// `fields` is the whole reason a first unfiltered list does not eat a context window.
+  const thin = await call(client, 'list_units', { fields: ['id', 'status'] });
+  expect(Object.keys(rowsOf(thin)[0] ?? {})).toEqual(['id', 'status']);
+  /// A `fields` naming nothing real would otherwise answer a page of empty objects, which reads as
+  /// an empty fleet.
+  const nonsense = await call(client, 'list_units', { fields: ['nope'] });
+  expect(Object.keys(rowsOf(nonsense)[0] ?? {})).toContain('status');
+});
+
+it('lists cards the way the board filters them, and keeps a key out of the text', async () => {
+  await addEvent('t-1', 'veh-2', { type: 'harsh_brake', severity: 2 });
+  await addEvent('t-2', 'veh-2', { type: 'speeding', severity: 5 });
+  await addEvent('t-3', 'veh-2', { type: 'lens_obstructed', severity: 1, onBoard: false });
+  /// Somebody pasted a key into a review note. It comes back out through this tool, which is the
+  /// one place to catch it.
+  await addEvent('t-4', 'veh-2', {
+    type: 'speeding',
+    severity: 4,
+    outcome: 'see fsk_livekey12345678 for the pull',
+  });
+  const client = await connect(keyFor('viewer'));
+  const mine = { unit: 'veh-2' };
+
+  const all = await call(client, 'list_events', mine);
+  /// `t-3` is an intake kept as a record, not work on the board.
+  expect(data(all).total).toBe(3);
+
+  const hard = await call(client, 'list_events', { ...mine, severity: 4 });
+  expect(rowsOf(hard)).toHaveLength(2);
+
+  const speeding = await call(client, 'list_events', { ...mine, type: 'speeding' });
+  expect(rowsOf(speeding)).toHaveLength(2);
+
+  const named = await call(client, 'list_events', { ...mine, q: 'truck' });
+  expect(rowsOf(named)).toHaveLength(3);
+
+  /// A window that ends before anything happened finds nothing, rather than ignoring the window.
+  const old = await call(client, 'list_events', { ...mine, from: '2020-01-01', to: '2020-01-02' });
+  expect(data(old).total).toBe(0);
+
+  const text = JSON.stringify(all);
+  expect(text).not.toContain('fsk_livekey12345678');
+  expect(text).toContain('fsk_…');
+});
+
+it('walks the cards without repeating or skipping one', async () => {
+  /// Minutes apart and inside the default window, because a list with no window answers the last
+  /// seven days: cards dated 1970 would make this a walk over nothing.
+  for (let n = 0; n < 5; n++) {
+    await addEvent(`w-${n}`, 'veh-3', { occurredAt: new Date(NOW - n * 60_000) });
+  }
+  const client = await connect(keyFor('viewer'));
+
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const answer = await call(client, 'list_events', {
+      unit: 'veh-3',
+      limit: 2,
+      ...(cursor ? { cursor } : {}),
+    });
+    for (const row of rowsOf(answer)) {
+      seen.push((row.event as { id: string }).id);
+    }
+    cursor = data(answer).nextCursor as string | undefined;
+  } while (cursor);
+
+  expect(seen).toHaveLength(5);
+  expect(new Set(seen).size).toBe(5);
+});
+
+it("walks past the board's own page cap when asked for a bigger page", async () => {
+  /// The board answers at most `limits.pages.events.most` cards a page; a cursor built from the
+  /// size the caller asked for would point back at the first page once a walk got that far.
+  const most = limits.pages.events.most;
+  for (let n = 0; n <= most; n++) {
+    await addEvent(`cap-${n}`, 'veh-3', { occurredAt: new Date(NOW - n * 1000) });
+  }
+  const client = await connect(keyFor('viewer'));
+
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  for (let round = 0; round < 5; round++) {
+    const answer = await call(client, 'list_events', {
+      unit: 'veh-3',
+      limit: 500,
+      ...(cursor ? { cursor } : {}),
+    });
+    for (const row of rowsOf(answer)) seen.add((row.event as { id: string }).id);
+    cursor = data(answer).nextCursor as string | undefined;
+    if (!cursor) break;
+  }
+
+  expect(cursor).toBeUndefined();
+  expect([...seen].filter((id) => id.startsWith('cap-'))).toHaveLength(most + 1);
+});
+
+it('names the fields the reports really use', async () => {
+  const client = await connect(keyFor('viewer'));
+
+  const all = await call(client, 'describe_schema');
+  const shapes = data(all).shapes as Record<string, { fields: Record<string, unknown> }>;
+  expect(Object.keys(shapes)).toEqual(['unit', 'event', 'report']);
+
+  /// The hole this tool closes: the trips source calls it `durationMin`, and a mock once called it
+  /// something else.
+  expect(JSON.stringify(shapes.report)).toContain('durationMin');
+  expect(Object.keys(shapes.report?.fields ?? {})).toEqual([
+    'trips',
+    'events',
+    'media',
+    'units',
+    'health',
+  ]);
+  expect(Object.keys(shapes.unit?.fields ?? {})).toContain('dataMonthBytes');
+
+  const one = await call(client, 'describe_schema', { of: 'event' });
+  expect(Object.keys((data(one).shapes ?? {}) as object)).toEqual(['event']);
+});
+
+it('addresses one unit and one card, and refuses both without a key', async () => {
+  await addEvent('r-1', 'veh-1');
+  const client = await connect(keyFor('viewer'));
+
+  const listed = await client.listResourceTemplates();
+  expect(listed.resourceTemplates.map((one) => one.uriTemplate)).toEqual([
+    'fleetsight://unit/{id}',
+    'fleetsight://event/{id}',
+  ]);
+
+  expect(read(await client.readResource({ uri: 'fleetsight://unit/veh-1' })).name).toBe('Van');
+  expect(read(await client.readResource({ uri: 'fleetsight://event/r-1' })).vehicleName).toBe(
+    'Van',
+  );
+  expect(read(await client.readResource({ uri: 'fleetsight://unit/nope' })).code).toBe('not_found');
+
+  const stranger = await connect(null);
+  const refused = await stranger.readResource({ uri: 'fleetsight://unit/veh-1' });
+  expect(read(refused).code).toBe('no_key');
+});
+
+it("leaves an audit row for an agent's read, naming the key and what it asked about", async () => {
+  const { audit } = await import('../db/schema.js');
+  const client = await connect(keyFor('viewer'));
+  await call(client, 'list_events', { unit: 'veh-1' });
+
+  const line = (await db.select().from(audit))
+    .filter((row) => row.action === 'agent.list_events')
+    .at(-1);
+  expect(line).toMatchObject({ actorName: 'viewer key', actorKind: 'agent', target: 'veh-1' });
+  expect(line?.detail).toMatchObject({ unit: 'veh-1', keyId: 'k-viewer' });
+});
+
+it('audits an agent running a report or reading dashboards like any other read', async () => {
+  const { audit } = await import('../db/schema.js');
+  const client = await connect(keyFor('viewer'));
+  await call(client, 'run_report', SAMPLE.run_report!);
+  await call(client, 'list_dashboards', {});
+  await call(client, 'run_dashboard', SAMPLE.run_dashboard!);
+
+  const actions = new Set((await db.select().from(audit)).map((row) => row.action));
+  for (const tool of ['run_report', 'list_dashboards', 'run_dashboard'])
+    expect(actions, tool).toContain(`agent.${tool}`);
+});
+
+it("audits an agent's read of a resource, naming the key and the unit or card", async () => {
+  const { audit } = await import('../db/schema.js');
+  const client = await connect(keyFor('viewer'));
+  await client.readResource({ uri: 'fleetsight://unit/veh-1' });
+  await client.readResource({ uri: 'fleetsight://event/r-1' });
+
+  const rows = await db.select().from(audit);
+  const unit = rows.filter((row) => row.action === 'agent.resource.unit').at(-1);
+  const card = rows.filter((row) => row.action === 'agent.resource.event').at(-1);
+  expect(unit).toMatchObject({ actorName: 'viewer key', actorKind: 'agent', target: 'veh-1' });
+  expect(unit?.detail).toMatchObject({ keyId: 'k-viewer' });
+  expect(card).toMatchObject({ actorKind: 'agent', target: 'r-1' });
+});
+
+it('leaves no resource row for a caller with no key', async () => {
+  const { audit } = await import('../db/schema.js');
+  const before = (await db.select().from(audit)).length;
+  await (await connect(null)).readResource({ uri: 'fleetsight://unit/veh-1' });
+  expect((await db.select().from(audit)).length).toBe(before);
+});
+
+it('turns a throw in the domain into a refusal with a hint, keeps the cause in the log and audits the call', async () => {
+  const { audit } = await import('../db/schema.js');
+  const { log } = await import('../infra/log.js');
+  const logged = vi.spyOn(log, 'error').mockImplementation(() => undefined);
+  const shape = HANDLERS.list_units!;
+  const real = shape.run;
+  shape.run = async () => {
+    throw new Error('connection to 10.0.0.5:5432 refused');
+  };
+  try {
+    const answer = await call(await connect(keyFor('viewer')), 'list_units', {});
+
+    expect(answer.isError).toBe(true);
+    expect(err(answer).code).toBe('internal');
+    expect(err(answer).hint).toBeTruthy();
+    const said = JSON.stringify(answer);
+    expect(said).not.toContain('10.0.0.5');
+    expect(said).not.toMatch(/\bat .*\.ts/);
+
+    expect(logged).toHaveBeenCalledOnce();
+    expect(logged.mock.calls[0]?.[0]).toMatchObject({
+      tool: 'list_units',
+      err: { message: expect.stringContaining('10.0.0.5') },
+    });
+
+    const line = (await db.select().from(audit))
+      .filter((row) => row.action === 'agent.list_units')
+      .at(-1);
+    expect(line?.detail).toMatchObject({ keyId: 'k-viewer', refused: 'internal' });
+  } finally {
+    shape.run = real;
+    logged.mockRestore();
+  }
+});
+
+it('turns a failed audit of a read into a refusal without the cause', async () => {
+  const { log } = await import('../infra/log.js');
+  const logged = vi.spyOn(log, 'error').mockImplementation(() => undefined);
+  broken.audit = true;
+  try {
+    const answer = await call(await connect(keyFor('viewer')), 'list_units', {});
+
+    expect(answer.isError).toBe(true);
+    expect(err(answer).code).toBe('internal');
+    expect(JSON.stringify(answer)).not.toContain('10.0.0.5');
+    expect(logged.mock.calls[0]?.[0]).toMatchObject({
+      tool: 'list_units',
+      err: { message: expect.stringContaining('10.0.0.5') },
+    });
+  } finally {
+    broken.audit = false;
+    logged.mockRestore();
+  }
+});
+
+it('rolls a write back when its audit row cannot be written, so the refusal tells the truth', async () => {
+  const { log } = await import('../infra/log.js');
+  const logged = vi.spyOn(log, 'error').mockImplementation(() => undefined);
+  const client = await connect(keyFor('owner'));
+  const before = data(await call(client, 'get_settings', {})).fleetName;
+  broken.audit = true;
+  try {
+    const answer = await call(client, 'update_settings', { fleetName: 'Written before the audit' });
+
+    expect(answer.isError).toBe(true);
+    expect(err(answer).code).toBe('internal');
+    expect(JSON.stringify(answer)).not.toContain('10.0.0.5');
+  } finally {
+    broken.audit = false;
+    logged.mockRestore();
+  }
+  expect(data(await call(client, 'get_settings', {})).fleetName).toBe(before);
+});

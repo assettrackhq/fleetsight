@@ -1,0 +1,173 @@
+// The fixes of a gateway batch, inside `apply`'s transaction: telemetry rows, the parameters they
+// carried, and where each unit now stands.
+
+import type { IngestPosition } from '@fleetsight-core/contract';
+import { sql } from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { telemetry, vehicle } from '../../db/schema.js';
+import type { Tx } from '../fleet/index.js';
+import { ms, type Part } from './ingestRows.js';
+import { paramWriter } from './params.js';
+
+/// The last valid fix a unit had before a batch: where the engine resumes from, and the line between
+/// a point that arrives on time and one that arrives after its successors.
+export type Prior = { at: Date; lat: number; lon: number };
+
+/// What `writePositions` did: how many it was sent, the valid fixes that were new, oldest first, and
+/// each ident's last valid fix as it stood before the batch.
+export interface Written {
+  count: number;
+  fresh: IngestPosition[];
+  prior: Map<string, Prior>;
+}
+
+/// A receiver with no fix often reports 0,0 and calls it valid; nobody drives in the Gulf of Guinea.
+function atNullIsland(p: IngestPosition): boolean {
+  return Math.abs(p.lat) < 1e-3 && Math.abs(p.lon) < 1e-3;
+}
+
+export async function writePositions(tx: Tx, positions: Part<'positions'>): Promise<Written> {
+  const idents = [...new Set(positions.map((p) => p.ident))];
+  /// A lateral `limit 1` per ident walks the (ident, at) key backwards; `distinct on` over the same
+  /// idents sorts each unit's whole history first.
+  const last = idents.length
+    ? (
+        (await tx.execute(sql`
+        select i.ident, t.at, t.lat, t.lon
+        from unnest(array[${sql.join(
+          idents.map((ident) => sql`${ident}`),
+          sql`, `,
+        )}]::text[]) as i(ident)
+        cross join lateral (
+          select at, lat, lon from ${telemetry}
+          where ${telemetry.ident} = i.ident and ${telemetry.valid}
+          order by ${telemetry.at} desc limit 1
+        ) t`)) as unknown as {
+          rows: { ident: string; at: Date | string; lat: number; lon: number }[];
+        }
+      ).rows
+    : [];
+  const prior = new Map<string, Prior>(
+    last.map((row) => [row.ident, { at: new Date(row.at), lat: row.lat, lon: row.lon }]),
+  );
+
+  const newest = Date.now() + limits.units.fixAhead;
+  const rows = positions.map((p) => ({
+    p,
+    valid: p.valid && !atNullIsland(p) && ms(p.occurredAt).getTime() <= newest,
+  }));
+  /// A bad fix is stored too, marked: the reads that draw a position filter it out, and a report
+  /// over messages is where a device's bad fixes are counted.
+  const keepParams = paramWriter(tx);
+  await keepParams.load(
+    rows.flatMap(({ p }) => (p.params ? [{ ident: p.ident, at: ms(p.occurredAt) }] : [])),
+  );
+  const stored = await storeFixes(tx, rows);
+  keepParams.hide(
+    rows.flatMap(({ p }, i) => (stored.has(i) ? [{ ident: p.ident, at: ms(p.occurredAt) }] : [])),
+  );
+
+  // Last position wins per ident, so the vehicle row is written once per batch and not
+  // once per point.
+  const latest = new Map<string, IngestPosition>();
+  // Any message is the unit talking, with a fix or without: online is about the link, not GPS.
+  const heard = new Map<string, Date>();
+  const fresh: IngestPosition[] = [];
+  for (const [i, { p, valid }] of rows.entries()) {
+    const isNew = stored.has(i);
+    if (isNew) {
+      await keepParams(p.ident, ms(p.occurredAt), p.params);
+    }
+    const got = ms(p.receivedAt);
+    const before = heard.get(p.ident);
+    if (!before || before < got) heard.set(p.ident, got);
+    if (!valid) continue;
+    if (isNew) fresh.push(p);
+    const seen = latest.get(p.ident);
+    if (!seen || ms(seen.occurredAt) < ms(p.occurredAt)) latest.set(p.ident, p);
+  }
+
+  await keepParams.flush();
+  await moveUnits(tx, heard, latest, prior);
+  fresh.sort((a, b) => ms(a.occurredAt).getTime() - ms(b.occurredAt).getTime());
+  return { count: positions.length, fresh, prior };
+}
+
+/// Inserts every fix in statements of `limits.ingest.rowsPerInsert` rows, and answers which of them
+/// were new, by index. A fix the table already holds, or an earlier one of this batch with the same
+/// ident and time, inserts nothing: the first of two such fixes is the stored one.
+async function storeFixes(
+  tx: Tx,
+  rows: { p: IngestPosition; valid: boolean }[],
+): Promise<Set<number>> {
+  const keyOf = (ident: string, at: Date) => `${ident}\u0000${at.getTime()}`;
+  const added = new Set<string>();
+  for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
+    const inserted = await tx
+      .insert(telemetry)
+      .values(
+        rows.slice(from, from + limits.ingest.rowsPerInsert).map(({ p, valid }) => ({
+          ident: p.ident,
+          at: ms(p.occurredAt),
+          lat: p.lat,
+          lon: p.lon,
+          speedKmh: p.speedKmh,
+          headingDeg: p.headingDeg,
+          altitudeM: p.altitudeM,
+          odometerKm: p.odometerKm ?? 0,
+          acc: p.acc,
+          satellites: p.satellites ?? 0,
+          rssi: p.rssi ?? 0,
+          valid,
+          alarms: p.alarms ?? [],
+          receivedAt: ms(p.receivedAt),
+          kind: p.kind ?? null,
+        })),
+      )
+      .onConflictDoNothing()
+      .returning({ ident: telemetry.ident, at: telemetry.at });
+    for (const row of inserted) added.add(keyOf(row.ident, row.at));
+  }
+  const stored = new Set<number>();
+  for (const [i, { p }] of rows.entries()) {
+    const key = keyOf(p.ident, ms(p.occurredAt));
+    if (added.delete(key)) stored.add(i);
+  }
+  return stored;
+}
+
+/// One statement for the batch's units: the newest valid fix of each moves its pin, and every unit
+/// that spoke is seen now. A null column keeps what the vehicle had.
+async function moveUnits(
+  tx: Tx,
+  heard: Map<string, Date>,
+  latest: Map<string, IngestPosition>,
+  prior: Map<string, Prior>,
+): Promise<void> {
+  if (heard.size === 0) return;
+  const rows = [...heard].map(([ident, seenAt]) => {
+    const p = latest.get(ident);
+    /// A batch the gateway held back must not move the unit to where it was an hour ago.
+    const last = prior.get(ident);
+    const moves = p && !(last && ms(p.occurredAt) <= last.at) ? p : undefined;
+    return sql`(${ident}::text, ${seenAt.toISOString()}::timestamptz,
+      ${moves?.lat ?? null}::double precision, ${moves?.lon ?? null}::double precision,
+      ${moves?.speedKmh ?? null}::double precision, ${moves?.headingDeg ?? null}::integer,
+      ${moves?.odometerKm ?? null}::double precision, ${moves?.acc ?? null}::boolean)`;
+  });
+  for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
+    await tx.execute(sql`
+      update ${vehicle} set
+        last_seen_at = u.seen_at,
+        camera_online = true,
+        lat = coalesce(u.lat, ${vehicle.lat}),
+        lon = coalesce(u.lon, ${vehicle.lon}),
+        speed_kmh = coalesce(u.speed_kmh, ${vehicle.speedKmh}),
+        heading_deg = coalesce(u.heading_deg, ${vehicle.headingDeg}),
+        odometer_km = coalesce(u.odometer_km, ${vehicle.odometerKm}),
+        acc = coalesce(u.acc, ${vehicle.acc})
+      from (values ${sql.join(rows.slice(from, from + limits.ingest.rowsPerInsert), sql`, `)})
+        as u(ident, seen_at, lat, lon, speed_kmh, heading_deg, odometer_km, acc)
+      where ${vehicle.ident} = u.ident`);
+  }
+}

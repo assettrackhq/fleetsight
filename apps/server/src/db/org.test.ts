@@ -1,0 +1,161 @@
+// An install that serves several organisations has none of its own: every row written has to take
+// the organisation of whoever the request runs for, and a write nobody named one for is refused.
+
+import { eq } from 'drizzle-orm';
+import { expect, it } from 'vitest';
+
+const ports = await import('../ports/index.js');
+ports.install({ ...ports.deps(), org: undefined });
+
+const { db } = await import('./client.js');
+const { acrossOrgs, withOrg } = await import('./org.js');
+const { apiKey, audit, organization, pushSubscription, savedReport, session, setting, user } =
+  await import('./schema.js');
+const { hashPassword } = await import('../auth/password.js');
+const { eachOrg } = await import('../domain/core/index.js');
+const { buildApp } = await import('../app.js');
+
+const app = buildApp(ports.deps());
+const PASSWORD = 'correct horse battery staple';
+
+await acrossOrgs(() =>
+  db.insert(organization).values([
+    { id: 'acme', name: 'Acme' },
+    { id: 'beta', name: 'Beta' },
+  ]),
+);
+const HASH = await hashPassword(PASSWORD);
+await withOrg('acme', () =>
+  db.insert(user).values({
+    id: 'u-acme',
+    email: 'owner@acme.example',
+    name: 'Owner',
+    role: 'owner',
+    passwordHash: HASH,
+  }),
+);
+
+it('refuses a row written for no organisation', async () => {
+  await expect(
+    db.insert(user).values({
+      id: 'u-nobody',
+      email: 'nobody@example.com',
+      name: 'Nobody',
+      role: 'viewer',
+      passwordHash: 'x',
+    }),
+  ).rejects.toThrow('no organisation');
+});
+
+it("writes what a signed-in person does as their organisation's", async () => {
+  const signedIn = await app.request('/v1/auth/sign-in', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'owner@acme.example', password: PASSWORD }),
+  });
+  expect(signedIn.status).toBe(200);
+  const cookie = signedIn.headers.get('set-cookie')?.split(';')[0] ?? '';
+
+  const minted = await app.request('/v1/keys', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ name: 'Agent', role: 'viewer' }),
+  });
+  expect(minted.status).toBe(201);
+
+  const orgs = async (table: typeof session | typeof apiKey | typeof audit) =>
+    new Set(
+      (await acrossOrgs(() => db.select({ org: table.orgId }).from(table))).map((r) => r.org),
+    );
+  expect(await orgs(session)).toEqual(new Set(['acme']));
+  expect(await orgs(apiKey)).toEqual(new Set(['acme']));
+  expect(await orgs(audit)).toEqual(new Set(['acme']));
+
+  const { secret } = (await minted.json()) as { secret: string };
+  await acrossOrgs(() => db.update(apiKey).set({ orgId: 'beta' }));
+  const mixed = await app.request('/v1/keys', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie, authorization: `Bearer ${secret}` },
+    body: JSON.stringify({ name: 'Second', role: 'viewer' }),
+  });
+  expect(mixed.status).toBe(401);
+  expect(await mixed.json()).toEqual({
+    error: 'a key cannot use this route: speak MCP at /v1/mcp',
+  });
+  const second = await acrossOrgs(() =>
+    db.select({ org: apiKey.orgId }).from(apiKey).where(eq(apiKey.name, 'Second')),
+  );
+  expect(second).toEqual([]);
+});
+
+it('runs work nobody asked for once in every organisation', async () => {
+  const seen: string[] = [];
+  const { currentOrg } = await import('./org.js');
+  await eachOrg(async () => {
+    seen.push(currentOrg());
+  });
+  expect(seen).toEqual(['acme', 'beta', 'fleetsight-core']);
+});
+
+it('runs the other organisations when one fails, then reports the failure', async () => {
+  const seen: string[] = [];
+  const { currentOrg } = await import('./org.js');
+  await expect(
+    eachOrg(async () => {
+      seen.push(currentOrg());
+      if (currentOrg() === 'acme') throw new Error('acme broke');
+    }),
+  ).rejects.toThrow('acme broke');
+  expect(seen).toEqual(['acme', 'beta', 'fleetsight-core']);
+});
+
+it('keeps the names one organisation uses apart from the same names in another', async () => {
+  const save = (value: string) =>
+    db
+      .insert(setting)
+      .values({ key: 'installName', value })
+      .onConflictDoUpdate({ target: [setting.orgId, setting.key], set: { value } });
+  await withOrg('acme', () => save('first'));
+  await withOrg('beta', () => save('beta'));
+  await withOrg('acme', () => save('acme'));
+  const names = await acrossOrgs(() =>
+    db
+      .select({ org: setting.orgId, value: setting.value })
+      .from(setting)
+      .where(eq(setting.key, 'installName')),
+  );
+  expect(names.filter((r) => r.org !== 'fleetsight-core')).toEqual(
+    expect.arrayContaining([
+      { org: 'acme', value: 'acme' },
+      { org: 'beta', value: 'beta' },
+    ]),
+  );
+
+  const starter = () =>
+    db.insert(savedReport).values({ id: 'starter', name: 'Starter', query: {} as never });
+  await withOrg('acme', starter);
+  await withOrg('beta', starter);
+  await expect(withOrg('acme', starter)).rejects.toThrow();
+});
+
+it('moves a browser that subscribes again to the organisation of whoever it now belongs to', async () => {
+  const { savePushEndpoint } = await import('../domain/events/index.js');
+  await withOrg('beta', () =>
+    db.insert(user).values({
+      id: 'u-beta',
+      email: 'b@beta.example',
+      name: 'B',
+      role: 'owner',
+      passwordHash: 'x',
+    }),
+  );
+  await withOrg('acme', () => savePushEndpoint('u-acme', 'https://push.example/one'));
+  await withOrg('beta', () => savePushEndpoint('u-beta', 'https://push.example/one'));
+  expect(
+    await acrossOrgs(() =>
+      db
+        .select({ org: pushSubscription.orgId, user: pushSubscription.userId })
+        .from(pushSubscription),
+    ),
+  ).toEqual([{ org: 'beta', user: 'u-beta' }]);
+});

@@ -1,0 +1,149 @@
+import { expect, it } from 'vitest';
+import type { User } from '../db/schema.js';
+
+process.env.FS_CONTRACT_CHECK = 'on';
+
+const { db } = await import('../db/client.js');
+const { audit, event, telemetry, unitGroup, user, vehicle } = await import('../db/schema.js');
+const { hashPassword } = await import('../auth/password.js');
+const { deps } = await import('../ports/index.js');
+const { buildApp } = await import('../app.js');
+const { listUnitGroups } = await import('../domain/fleet/unitGroups.js');
+const { listUnits } = await import('../domain/fleet/units.js');
+
+const PASSWORD = 'a password long enough';
+const HASH = await hashPassword(PASSWORD);
+const person = (id: string, role: User['role']): User => ({
+  id,
+  email: `${id}@example.com`,
+  name: id,
+  role,
+  passwordHash: HASH,
+  totpSecret: null,
+  totpBackupHashes: null,
+  appearance: null,
+  notifying: null,
+  alertedUpTo: null,
+  criticalUpTo: null,
+  createdAt: new Date(0),
+  lastSeenAt: null,
+});
+await db.insert(user).values([person('owner', 'owner'), person('operator', 'operator')]);
+await db.insert(vehicle).values({ id: 'v1', ident: 'cam-old', name: 'Old van', plate: 'WA 1' });
+// A camera mounted before anyone listed it: it reports with no fix, and has raised an event.
+const at = new Date();
+await db.insert(telemetry).values({ ident: 'cam-1', at, valid: false, satellites: 2 });
+await db
+  .insert(event)
+  .values({ id: 'e1', key: 'e1', ident: 'cam-1', type: 'sos', occurredAt: at, receivedAt: at });
+
+const app = buildApp(deps());
+
+async function signIn(id: string) {
+  const res = await app.request('/v1/auth/sign-in', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: `${id}@example.com`, password: PASSWORD }),
+  });
+  return res.headers.get('set-cookie') ?? '';
+}
+const asOwner = await signIn('owner');
+
+const send = (cookie: string, body: unknown) =>
+  app.request('/v1/vehicles/import', {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+type Imported = {
+  lines: {
+    ident: string;
+    outcome: string;
+    error: string | null;
+    changes: string[];
+    unitId: string | null;
+    knocking: boolean;
+  }[];
+  newGroups: string[];
+  applied: boolean;
+};
+
+const ROWS = [
+  { ident: 'cam-1', plate: 'KR 100', group: 'Kraków' },
+  { ident: 'cam-2', name: 'Van 2', cameraChannels: 4, group: 'kraków' },
+  { ident: 'cam-old', plate: 'WA 1', group: 'Kraków' },
+  { ident: 'cam-2', name: 'Twice' },
+  { ident: 'cam-3', cameraChannels: 40 },
+  { ident: ' ' },
+];
+
+it('says on a dry run what each row would do, and writes nothing', async () => {
+  const res = await send(asOwner, { rows: ROWS, dryRun: true });
+  expect(res.status).toBe(200);
+  const dry = (await res.json()) as Imported;
+  expect(dry.applied).toBe(false);
+  expect(dry.newGroups).toEqual(['Kraków']);
+  expect(dry.lines.map((l) => [l.outcome, l.error])).toEqual([
+    ['add', null],
+    ['add', null],
+    ['update', null],
+    ['error', 'the same ident as row 2'],
+    ['error', 'channels must be a whole number from 1 to 16'],
+    ['error', 'no ident'],
+  ]);
+  expect(dry.lines[0]?.knocking).toBe(true);
+  expect(dry.lines[1]?.knocking).toBe(false);
+  expect(dry.lines[2]?.changes).toEqual(['group']);
+  expect(await db.select().from(vehicle)).toHaveLength(1);
+  expect(await db.select().from(unitGroup)).toEqual([]);
+});
+
+it('does what the dry run said: adds, hands over, groups, and audits each unit', async () => {
+  const done = (await (await send(asOwner, { rows: ROWS })).json()) as Imported;
+  expect(done.applied).toBe(true);
+  const added = (await listUnits()).find((u) => u.ident === 'cam-1');
+  expect(added).toMatchObject({
+    name: 'KR 100',
+    plate: 'KR 100',
+    cameraChannels: 2,
+    fix: false,
+    satellites: 2,
+  });
+  expect(done.lines[0]?.unitId).toBe(added?.id);
+  expect((await db.select().from(event))[0]?.vehicleId).toBe(added?.id);
+  expect((await listUnits()).find((u) => u.ident === 'cam-2')).toMatchObject({
+    name: 'Van 2',
+    cameraChannels: 4,
+  });
+
+  const groups = await listUnitGroups();
+  expect(groups.map((g) => [g.name, g.unitIds.length])).toEqual([['Kraków', 3]]);
+  const rows = (await db.select().from(audit)).filter(
+    (a) => (a.detail as { via?: string } | null)?.via === 'import',
+  );
+  expect(rows).toHaveLength(3);
+});
+
+it('changes nothing when the same list comes again, and only what a corrected one corrects', async () => {
+  const again = (await (await send(asOwner, { rows: ROWS.slice(0, 3) })).json()) as Imported;
+  expect(again.lines.map((l) => l.outcome)).toEqual(['same', 'same', 'same']);
+  expect(again.newGroups).toEqual([]);
+
+  const fixed = (await (
+    await send(asOwner, { rows: [{ ident: 'cam-1', plate: 'KR 101' }] })
+  ).json()) as Imported;
+  expect(fixed.lines[0]).toMatchObject({ outcome: 'update', changes: ['plate'] });
+  expect((await listUnits()).find((u) => u.ident === 'cam-1')).toMatchObject({
+    name: 'KR 100',
+    plate: 'KR 101',
+  });
+});
+
+it('refuses an empty list, a list over the limit, and a role without settings', async () => {
+  expect((await send(asOwner, { rows: [] })).status).toBe(400);
+  expect((await send(asOwner, { rows: ['cam-9'] })).status).toBe(400);
+  const many = Array.from({ length: 501 }, (_, i) => ({ ident: `x${i}` }));
+  expect((await send(asOwner, { rows: many })).status).toBe(400);
+  expect((await send(await signIn('operator'), { rows: [{ ident: 'cam-9' }] })).status).toBe(403);
+});

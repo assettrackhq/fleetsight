@@ -1,0 +1,129 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "parts_badge_connecting_now": "Connecting…",
+  "parts_badge_live": "LIVE",
+  "parts_badge_never_seen": "Never seen",
+  "parts_badge_online": "Online",
+  "parts_badge_paused": "Paused",
+  "parts_badge_rec": "REC",
+  "parts_badge_unknown": "Unknown",
+  "parts_button_comment": "Comment",
+  "parts_button_discard": "Discard",
+  "parts_button_keep": "Keep",
+  "parts_button_looked_all": "All {count} in the audit",
+  "parts_button_make_link": "Make the link",
+  "parts_button_one_more_minute": "+1 min",
+  "parts_button_open_it": "Open it",
+  "parts_dialog_link_address": "Link address",
+  "parts_dialog_remove_timer": "Remove timer?",
+  "parts_empty_file_gone": "This file is no longer on disk.",
+  "parts_empty_looked": "No one has looked yet",
+  "parts_empty_message_gone": "That message is no longer kept",
+  "parts_field_add_comment": "Add a comment",
+  "parts_field_comment": "Comment",
+  "parts_field_expires_on": "Expires on",
+  "parts_menu_map_buildings": "3D buildings",
+  "parts_menu_map_plain": "Map",
+  "parts_menu_map_roads": "Roads",
+  "parts_panel_raw_data": "Raw data · {count}",
+  "parts_receipt_link_dead": "The link no longer works.",
+  "parts_receipt_screenshot_saved": "Screenshot saved.",
+  "parts_receipt_switching_to_hd": "Switching to HD…",
+  "parts_receipt_switching_to_sd": "Switching to SD…",
+  "parts_select_in_a_day": "In a day",
+  "parts_select_in_a_week": "In a week",
+  "parts_select_longest": [
+    {
+      "declarations": [
+        "input days",
+        "local daysPlural = days: plural"
+      ],
+      "selectors": [
+        "daysPlural"
+      ],
+      "match": {
+        "daysPlural=one": "As long as allowed ({days} day)",
+        "daysPlural=*": "As long as allowed ({days} days)"
+      }
+    }
+  ],
+  "parts_select_on_date": "On a date and time…",
+  "parts_tab_looked": "Looked",
+  "parts_table_created": "Created",
+  "parts_table_views": "Views",
+  "parts_text_active_count": "{count} active",
+  "parts_text_discarded": "Discarded.",
+  "parts_text_empty": "empty",
+  "parts_text_expires_on": "Expires {day}.",
+  "parts_text_groups": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} group",
+        "countPlural=*": "{count} groups"
+      }
+    }
+  ],
+  "parts_text_loading_map": "Loading map",
+  "parts_text_looked_asked": "{name} asked {tool}",
+  "parts_text_looked_downloaded": "{name} downloaded",
+  "parts_text_looked_opened": "{name} opened",
+  "parts_text_looked_watched": "{name} watched",
+  "parts_text_map_unavailable": "This browser cannot draw the map right now",
+  "parts_text_no_fix": "no fix",
+  "parts_text_not_answering": "Not answering, trying again…",
+  "parts_text_saved_as_event": "Saved as an event.",
+  "parts_text_saved_to_library": "Saved to the library.",
+  "parts_text_stops_working": "Stops working {day}, {time}.",
+  "parts_text_time_of": "{at} of {total}",
+  "parts_text_units": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} unit",
+        "countPlural=*": "{count} units"
+      }
+    }
+  ],
+  "parts_tip_bold": "Bold",
+  "parts_tip_bulleted_list": "Bulleted list",
+  "parts_tip_copy_link": "Copy link",
+  "parts_tip_copy_password": "Copy password",
+  "parts_tip_day_and_show": "Day and what to show",
+  "parts_tip_earlier_days": "Earlier days",
+  "parts_tip_face_north": "Face north",
+  "parts_tip_fit_to_view": "Fit to view",
+  "parts_tip_in_group": "In {name}",
+  "parts_tip_italic": "Italic",
+  "parts_tip_later_days": "Later days",
+  "parts_tip_loading_preview": "Loading preview",
+  "parts_tip_map_view": "Map view",
+  "parts_tip_no_picture": "No picture",
+  "parts_tip_numbered_list": "Numbered list",
+  "parts_tip_one_more_minute": "One more minute",
+  "parts_tip_open_unit": "Open the unit",
+  "parts_tip_pause_recording": "Pause recording",
+  "parts_tip_pick_day": "Pick a day",
+  "parts_tip_quote": "Quote",
+  "parts_tip_remove_timer": "Remove timer",
+  "parts_tip_resume_recording": "Resume recording",
+  "parts_tip_stop_recording": "Stop recording",
+  "parts_tip_strikethrough": "Strikethrough",
+  "parts_tip_switch_to_hd": "Switch to HD",
+  "parts_tip_switch_to_sd": "Switch to SD",
+  "parts_tip_view_options": "View options",
+  "parts_title_link_ready": "The link is ready",
+  "parts_title_links": "Links"
+}

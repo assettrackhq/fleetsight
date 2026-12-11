@@ -1,0 +1,79 @@
+# Scope
+
+FleetSight is the single-tenant end of the product. The hosted edition is built for a
+reseller above a fleet manager above fifty vehicles, with the isolation, the partner screens and the
+mail relay that implies. This repository keeps one install, and spends what it saves on the
+things a small fleet actually asks for: a map, a card for every event, a report it can ask its own
+questions with, footage off the card, and an agent that can do all of that in a conversation.
+
+It is sized for a van and up. Ten or so vehicles fit a 100 GB disk at the default ninety-day
+retention (see "What the server needs" in the README) and past that it is the disk that gives
+first, not the schema: nothing here counts vehicles or gates on them.
+
+## Kept
+
+| Screen        | What it is for                                                                   |
+| ------------- | -------------------------------------------------------------------------------- |
+| Sign-in       | Password, then a six-digit code when the account has two-step verification on.   |
+| Monitoring    | The map and the unit list, one beside the other: who is moving, idling, off air. |
+| Units         | A unit's own page — its track, its trips, its camera, its last day.              |
+| Events        | Cards, filtered by day, type, severity and review state.                         |
+| Event detail  | The clip, the position, who it belongs to and what was done about it.            |
+| Live          | What a camera sees right now, and a recording started from the tile.             |
+| Media library | Every clip the server holds, found by unit and day and watched again.            |
+| Reports       | The three templates, plus a saved question of the owner's own making.            |
+| History       | Footage pulled off the card: what was asked for, and where each request stands.  |
+| Settings      | The fleet's name, zone and units, retention, sharing, people, keys, the theme.   |
+
+Thirty-three Postgres tables. Each row carries an `org_id`, and this install holds one organization.
+
+Three roles (owner, operator, viewer) are answered from one table of fifteen actions. Video is the
+sensitive thing here, so a viewer watches and takes no copy, an operator works the fleet, and only
+an owner hands out access or changes the install. People arrive by an invitation link with a code, which the
+server mails when the install has been given a relay and the inviter hands over otherwise.
+
+**Agents are a first-class caller, not an add-on.** An API key carries a role through the same
+action table, and `/v1/mcp`, or `fleetsight mcp` over stdio, answers thirty-seven tools on it: the
+fleet, the cards, trips, sensors, reports and dashboards, and the writes that go with them. A key
+cannot sign in to the console, cannot create keys, manage people or delete footage whatever role it
+carries, and every write it makes is a
+row in the same audit log a person's writes land in.
+
+## Cut, and why
+
+**Multi-tenancy.** No tenant administration, no isolation check, no act-as. One install serves one
+owner: every table carries an `org_id`, and in this edition it always names the same organization.
+
+**The partner contour.** Clients, users, usage, audit-as-a-product: four screens that exist so a
+distributor can resell. A distributor is not installing this repository.
+
+**Mail, except three letters.** `FS_SMTP_URL` and `FS_MAIL_FROM` buy an invitation that arrives by
+itself, a link to set a forgotten password (with `FS_CONSOLE_URL` too), and one note about the
+events worth looking at tonight — `infra/mail.ts` hands a letter to a relay and never throws, and
+`jobs/notify.ts` sends at most one per sweep. Everything else the spec
+meant to send a letter about is a state in the console instead: a request's status in History, a
+report's last-run time, the connectivity line on a unit. There are still no notification settings,
+no per-person subscriptions and no mailed reports; empty variables switch the three letters off and
+leave the install exactly as it was. `docs/02-architecture.md` describes how.
+
+**Driver scoring, zones and alert rules.** Who is costing money, a geofence crossed, a rule that
+fires: these answer a question an owner with a handful of drivers already knows the answer to. A
+zone also wants a table this repository does not have, which is why no tool answers for one.
+
+**Evidence holds, redaction, signed export bundles.** A clip locked past retention, faces blurred,
+an export an insurer can verify. This is what a works council or a claims department asks for, and
+each one is a product of its own.
+
+**Scheduled reports as files.** A report is answered on request, and saved as a question rather than
+as last month's PDF. Export is a download the person asks for, not a job that mails itself.
+
+**Object storage, ClickHouse, Redis, a queue.** At a gigabyte or so of clips per vehicle per month the
+disk is the storage layer and one Postgres is the database. Retention runs on an interval in
+the same process, and a backup is `pg_dump` run as a superuser: row-level security is forced, so a
+role without `BYPASSRLS` dumps no rows.
+
+## Not a limitation, a different product
+
+Everything above exists in the hosted edition. This repository is not a trial of it and has no upgrade nag: it
+is the same gateway and the same wire contract, so an install that outgrows one owner is a migration
+of data, not a rewrite of the cameras.

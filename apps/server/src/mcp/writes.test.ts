@@ -1,0 +1,616 @@
+import { expect, it } from 'vitest';
+
+/// The link a tool answers is built from this and never from a request: an MCP call has no origin.
+process.env.FS_PUBLIC_HOST = 'https://fleet.example.com';
+
+const { db } = await import('../db/client.js');
+const {
+  audit,
+  eventComment,
+  dashboard,
+  event,
+  media,
+  savedReport,
+  sdRequest,
+  setting,
+  shareLink,
+  toolCall,
+  vehicle,
+} = await import('../db/schema.js');
+const { WRITES } = await import('./writes/index.js');
+const { READS } = await import('./tools/index.js');
+
+/// A key, as the scope check would have left it: the handlers read its id and its name and nothing
+/// else, so the row itself does not have to exist.
+const CALLER = {
+  key: {
+    id: 'key-1',
+    name: 'Nightly digest',
+    role: 'owner',
+    prefix: 'fsk_abcd1234',
+    hash: 'h',
+    createdBy: '',
+    createdAt: new Date(),
+    lastUsedAt: null,
+    revokedAt: null,
+    expiresAt: null,
+  },
+} as Parameters<(typeof WRITES)['share_clip']['run']>[1];
+
+const NOW = Date.UTC(2026, 2, 2, 12, 0, 0);
+
+const run = async (tool: string, input: Record<string, unknown>) => {
+  const shape = WRITES[tool] ?? READS[tool];
+  if (!shape) throw new Error(`no tool ${tool}`);
+  const answer = await shape.run(input, CALLER);
+  return {
+    answer,
+    data: (answer.structuredContent ?? {}) as Record<string, unknown>,
+    err: (answer.structuredContent ?? {}) as { error?: string; code?: string; hint?: string },
+  };
+};
+
+await db.insert(vehicle).values({
+  id: 'veh-1',
+  ident: 'cam-1',
+  name: 'Van A',
+  plate: 'AA-01',
+  lastSeenAt: new Date(NOW),
+  cameraOnline: true,
+  cameraSd: 'ok',
+});
+
+await db.insert(event).values({
+  id: 'ev-1',
+  key: 'ev-1',
+  ident: 'cam-1',
+  vehicleId: 'veh-1',
+  type: 'harsh_brake',
+  severity: 2,
+  occurredAt: new Date(NOW),
+  receivedAt: new Date(NOW),
+  onBoard: true,
+});
+
+await db.insert(media).values({
+  id: 'med-1',
+  key: 'med-1',
+  ident: 'cam-1',
+  vehicleId: 'veh-1',
+  kind: 'clip',
+  source: 'event',
+  channel: 1,
+  startedAt: new Date(NOW),
+  durationMs: 12_000,
+  sizeBytes: 1024,
+  status: 'ready',
+  storageKey: 'med-1.mp4',
+});
+
+it('writes a verdict to a card and names the key that did it', async () => {
+  const done = await run('review_event', { eventId: 'ev-1', status: 'done', outcome: 'coached' });
+  expect(done.answer.isError).toBeUndefined();
+  expect(done.data).toMatchObject({
+    id: 'ev-1',
+    status: 'done',
+    outcome: 'coached',
+    unit: 'Van A',
+  });
+
+  /// The audit row is the point: somebody looking at a card that changed overnight has to be able
+  /// to see which key changed it, and a key has no user row to name instead.
+  const line = (await db.select().from(audit)).at(-1);
+  expect(line).toMatchObject({
+    action: 'card.write',
+    target: 'ev-1',
+    actorName: 'Nightly digest',
+    actorKind: 'agent',
+  });
+  expect(line?.actorId).toBeNull();
+  expect(line?.detail).toMatchObject({ keyId: 'key-1', status: 'done' });
+
+  const gone = await run('review_event', { eventId: 'nope', status: 'done' });
+  expect(gone.answer.isError).toBe(true);
+  expect(gone.err.code).toBe('not_found');
+  expect(gone.err.hint).toContain('list_events');
+
+  const nothing = await run('review_event', { eventId: 'ev-1' });
+  expect(nothing.answer.isError).toBe(true);
+  expect(nothing.err).toMatchObject({ code: 'bad_request', error: 'nothing to change' });
+});
+
+it('queues one pull however often a lost reply is retried', async () => {
+  const pull = {
+    vehicleId: 'veh-1',
+    channels: [1, 1, 2],
+    from: '2026-03-02T10:00:00.000Z',
+    to: '2026-03-02T10:05:00.000Z',
+    mode: 'when_online',
+    idempotencyKey: 'pull-1',
+  };
+  const first = await run('request_footage', pull);
+  expect(first.answer.isError).toBeUndefined();
+  /// The same channel twice is one channel, which is the domain's doing and worth seeing through.
+  expect(first.data.channels).toEqual([1, 2]);
+  expect(first.data.status).toBe('queued');
+
+  const again = await run('request_footage', pull);
+  expect(again.data).toMatchObject({ id: first.data.id, replayed: true });
+  expect(await db.select().from(sdRequest)).toHaveLength(1);
+
+  /// A new key is a new pull: the ledger holds a retry, not the tool.
+  await run('request_footage', { ...pull, idempotencyKey: 'pull-2' });
+  expect(await db.select().from(sdRequest)).toHaveLength(2);
+
+  /// Without a key nothing is remembered, because nothing was asked to be.
+  const loose = await run('request_footage', { ...pull, idempotencyKey: undefined });
+  expect(loose.data.replayed).toBeUndefined();
+  expect(await db.select().from(sdRequest)).toHaveLength(3);
+
+  /// A used key sent with a different window is refused rather than answered off the ledger: a
+  /// replay here would report a queued pull for nine hours that nobody ever queued.
+  const nine = { ...pull, to: '2026-03-02T19:00:00.000Z' };
+  const reused = await run('request_footage', nine);
+  expect(reused.answer.isError).toBe(true);
+  expect(reused.err.code).toBe('key_reused');
+  expect(await db.select().from(sdRequest)).toHaveLength(3);
+
+  /// Under a key of its own the window itself is what refuses, in the domain's own words, and a
+  /// refusal is not kept: the same key may be sent again once the call is fixed.
+  const refused = await run('request_footage', { ...nine, idempotencyKey: 'pull-3' });
+  expect(refused.answer.isError).toBe(true);
+  expect(refused.err.error).toBe('five minutes at the most in one pull');
+  expect(await db.select().from(sdRequest)).toHaveLength(3);
+  const fixed = await run('request_footage', { ...pull, idempotencyKey: 'pull-3' });
+  expect(fixed.answer.isError).toBeUndefined();
+  expect(await db.select().from(sdRequest)).toHaveLength(4);
+});
+
+it('answers a link on the public host, and the password only to the first call', async () => {
+  const made = await run('share_clip', { mediaId: 'med-1', days: 3, idempotencyKey: 'share-1' });
+  expect(made.answer.isError).toBeUndefined();
+  expect(made.data.url).toMatch(/^https:\/\/fleet\.example\.com\/share\/[\w-]+$/);
+  expect(typeof made.data.password).toBe('string');
+  expect(made.data.days).toBe(3);
+
+  /// A retry gets the link back and no password: it was shown once and stored as a hash, so there
+  /// is nothing to look up. The ledger must not become the place a password is kept either.
+  const again = await run('share_clip', { mediaId: 'med-1', days: 3, idempotencyKey: 'share-1' });
+  expect(again.data).toMatchObject({ id: made.data.id, replayed: true, password: null });
+  expect(again.data.passwordShownOnce).toBe(true);
+  expect(JSON.stringify(again.data)).not.toContain(String(made.data.password));
+  expect(await db.select().from(shareLink)).toHaveLength(1);
+
+  /// And the link itself never carries bytes: the token is a URL, not a clip.
+  expect(JSON.stringify(made.data)).not.toContain('sizeBytes');
+
+  const gone = await run('share_clip', { mediaId: 'med-404' });
+  expect(gone.err.code).toBe('not_found');
+  const long = await run('share_clip', { mediaId: 'med-1', days: 400 });
+  expect(long.err.error).toBe('a link lasts between 1 and 30 days');
+});
+
+it('keeps a refused write out of the ledger and a saved one in it', async () => {
+  const empty = await run('save_report', { name: '  ', idempotencyKey: 'rep-1' });
+  expect(empty.answer.isError).toBe(true);
+  expect(empty.err.error).toBe('a name');
+
+  /// The same key again, now with a name: a refusal is not an outcome, so the key is still free.
+  const MILEAGE = {
+    source: 'trips',
+    groupBy: [{ field: 'unitId' }],
+    metrics: [{ field: 'distanceKm', agg: 'sum' }],
+  };
+  const kept = await run('save_report', {
+    name: 'Mileage, last week',
+    spec: MILEAGE,
+    idempotencyKey: 'rep-1',
+  });
+  expect(kept.data.replayed).toBeUndefined();
+  expect(kept.data.name).toBe('Mileage, last week');
+
+  const twice = await run('save_report', {
+    name: 'Mileage, last week',
+    spec: MILEAGE,
+    idempotencyKey: 'rep-1',
+  });
+  expect(twice.data).toMatchObject({ id: kept.data.id, replayed: true });
+  /// The three starter templates, and the one saved here, once.
+  expect(await db.select().from(savedReport)).toHaveLength(4);
+
+  const line = (await db.select().from(audit)).at(-1);
+  expect(line).toMatchObject({ action: 'report.save', actorName: 'Nightly digest' });
+});
+
+it('runs a saved report or a spec, and says why one will not run', async () => {
+  const DAY = { from: '2026-03-02', to: '2026-03-02' };
+  const bad = await run('run_report', { reportId: 'nope', ...DAY });
+  expect(bad.answer.isError).toBe(true);
+  expect(bad.err.code).toBe('bad_request');
+  expect(bad.err.hint).toContain('list_saved_reports');
+
+  const starter = await run('run_report', { reportId: 'trips', ...DAY });
+  expect(starter.answer.isError).toBeUndefined();
+  expect((starter.data.columns as unknown[]).length).toBeGreaterThan(0);
+
+  /// A spec is the other half of the same tool: one question, two ways of asking it.
+  const spec = await run('run_report', {
+    spec: { source: 'units', columns: ['unit', 'plate'] },
+    ...DAY,
+    unitIds: ['veh-1'],
+  });
+  expect(spec.answer.isError).toBeUndefined();
+  expect((spec.data.rows as { unit?: string }[]).map((row) => row.unit)).toEqual(['Van A']);
+
+  /// It writes `lastRunAt`, which is why it is not advertised as a read — and the write is what is
+  /// asserted here, not the annotation: a tool that quietly stopped stamping would otherwise leave
+  /// this suite green, with the console's "last run" frozen and nobody the wiser.
+  const saved = await run('save_report', {
+    name: 'Units',
+    spec: { source: 'units', columns: ['unit'] },
+  });
+  const row = async () =>
+    (await db.select().from(savedReport)).find((one) => one.id === saved.data.id);
+  expect((await row())?.lastRunAt).toBeNull();
+  await run('run_report', { reportId: saved.data.id, ...DAY });
+  expect((await row())?.lastRunAt).toBeInstanceOf(Date);
+
+  /// And so is the pair of hints: a call that moves a timestamp is neither read-only nor repeatable.
+  expect(READS.run_report?.annotations.idempotentHint).toBe(false);
+});
+
+it('renames a saved report or replaces its spec, and refuses an id it does not have', async () => {
+  const made = await run('save_report', { name: 'Before', spec: { source: 'units' } });
+  const id = String(made.data.id);
+  const renamed = await run('update_saved_report', {
+    reportId: id,
+    name: 'After',
+    spec: { source: 'units', columns: ['unit'] },
+  });
+  expect(renamed.data).toMatchObject({ id, name: 'After', spec: { columns: ['unit'] } });
+  expect(await lastAudit()).toMatchObject({ action: 'report.save', target: id });
+
+  const bad = await run('update_saved_report', { reportId: id, spec: { source: 'fuel' } });
+  expect(bad.err.code).toBe('bad_request');
+  const gone = await run('update_saved_report', { reportId: 'nope', name: 'x' });
+  expect(gone.err.code).toBe('not_found');
+  expect(gone.err.hint).toContain('list_saved_reports');
+});
+
+it("takes the install's own sharing policy, both the length and who may", async () => {
+  const policy = async (value: unknown) =>
+    await db
+      .insert(setting)
+      .values({ key: 'sharing', value, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: [setting.orgId, setting.key],
+        set: { value, updatedAt: new Date() },
+      });
+
+  /// A link made with no `days` lasts as long as Settings says, not as long as the domain's own
+  /// constant: an owner who shortened every link would otherwise find the tools ignoring it.
+  await policy({ defaultExpiryDays: 2, whoMayShare: ['owner', 'operator'] });
+  const short = await run('share_clip', { mediaId: 'med-1' });
+  expect(short.data.days).toBe(2);
+
+  /// And sharing turned off is turned off for a key too, whatever role it carries: `rbac` says the
+  /// role may, this says the install does not.
+  await policy({ defaultExpiryDays: 2, whoMayShare: [] });
+  const refused = await run('share_clip', { mediaId: 'med-1' });
+  expect(refused.answer.isError).toBe(true);
+  expect(refused.err).toMatchObject({ code: 'not_allowed' });
+  expect(refused.err.error).toBe('this install does not let an owner share a clip');
+});
+
+/// A screen an agent saved, read back and answered. The one event in this file is on 2026-03-02,
+/// so a window the screen carries and a window the caller overrides answer different numbers —
+/// which is the whole point of the parameter bar being on top of the screen.
+const SCREEN = {
+  parameters: { from: '2026-03-01', to: '2026-03-07' },
+  widgets: [
+    {
+      id: 'w1',
+      title: 'Alarms a day',
+      layout: { x: 0, y: 0, w: 6, h: 4 },
+      query: {
+        source: 'events',
+        window: { from: '2026-03-01', to: '2026-03-07' },
+        groupBy: [{ field: 'at', granularity: 'day' }],
+        metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
+      },
+      view: { kind: 'line', field: 'events' },
+    },
+    { id: 'w2', layout: { x: 6, y: 0, w: 6, h: 4 }, view: { kind: 'text', text: 'Read me' } },
+  ],
+};
+
+it('saves a dashboard, lists it and answers every widget on it', async () => {
+  const made = await run('save_dashboard', { name: 'Week', definition: SCREEN });
+  expect(made.answer.isError).toBeUndefined();
+  expect(made.data).toMatchObject({ name: 'Week', cards: 2 });
+  const id = String(made.data.id);
+
+  const listed = await run('list_dashboards', {});
+  expect(listed.data.total).toBe(1);
+  expect((listed.data.rows as { id: string; cards: number }[])[0]).toMatchObject({
+    id,
+    cards: 2,
+  });
+
+  const ran = await run('run_dashboard', { dashboardId: id });
+  const widgets = ran.data.widgets as {
+    id: string;
+    answer?: { rows: unknown[] };
+    error?: string;
+  }[];
+  expect(widgets).toHaveLength(2);
+  expect(widgets[0]?.answer?.rows).toHaveLength(1);
+  /// A note has nothing to ask, so it comes back with neither an answer nor a refusal.
+  expect(widgets[1]).toMatchObject({ id: 'w2', view: { kind: 'text', text: 'Read me' } });
+  expect(widgets[1]).not.toHaveProperty('answer');
+  expect(widgets[1]).not.toHaveProperty('error');
+
+  /// The override reaches past the window the screen was saved with: March holds the one event,
+  /// April holds none, and the widget still answers rather than refusing.
+  const april = await run('run_dashboard', {
+    dashboardId: id,
+    from: '2026-04-01',
+    to: '2026-04-07',
+  });
+  const first = (april.data.widgets as { answer?: { rows: unknown[] } }[])[0];
+  expect(first?.answer?.rows).toHaveLength(0);
+
+  const one = await run('run_dashboard', { dashboardId: id, widgetId: 'w2' });
+  expect(one.data.widgets).toHaveLength(1);
+  expect((await run('run_dashboard', { dashboardId: id, widgetId: 'w9' })).err.code).toBe(
+    'bad_request',
+  );
+  expect((await run('run_dashboard', { dashboardId: 'nope' })).err.code).toBe('not_found');
+});
+
+it('refuses a screen whose widget asks something the compiler cannot answer', async () => {
+  const bad = await run('save_dashboard', {
+    name: 'Bad',
+    definition: { widgets: [{ ...SCREEN.widgets[0], query: { source: 'nope' } }] },
+  });
+  expect(bad.err.code).toBe('bad_request');
+  expect(bad.err.error).toContain('cards.0.config.widget.query:');
+  expect(bad.err.hint).toContain('describe_schema');
+});
+
+it('replays a saved dashboard under the same idempotency key', async () => {
+  const key = { name: 'Once', definition: SCREEN, idempotencyKey: 'k-1' };
+  const first = await run('save_dashboard', key);
+  const again = await run('save_dashboard', key);
+  expect(again.data.id).toBe(first.data.id);
+  expect(again.data.replayed).toBe(true);
+});
+
+it('leaves no pull and no receipt behind when the audit row cannot be written', async () => {
+  const { sql } = await import('drizzle-orm');
+  const pulls = async () => (await db.select().from(sdRequest)).length;
+  const receipts = async () => (await db.select().from(toolCall)).length;
+  const before = { pulls: await pulls(), receipts: await receipts() };
+
+  // Schema changes are the owner's, not the role queries run as.
+  const { asOwner } = await import('../db/org.js');
+  await asOwner(async () => {
+    await db.execute(
+      sql`create function audit_down() returns trigger language plpgsql as $$ begin raise exception 'audit down'; end $$`,
+    );
+    await db.execute(
+      sql`create trigger audit_down before insert on audit for each row execute function audit_down()`,
+    );
+  });
+  try {
+    await expect(
+      run('request_footage', {
+        vehicleId: 'veh-1',
+        channels: [1],
+        from: '2026-03-02T11:00:00.000Z',
+        to: '2026-03-02T11:05:00.000Z',
+        mode: 'when_online',
+        idempotencyKey: 'pull-down',
+      }),
+    ).rejects.toMatchObject({ cause: { message: 'audit down' } });
+  } finally {
+    await asOwner(async () => {
+      await db.execute(sql`drop trigger audit_down on audit`);
+      await db.execute(sql`drop function audit_down()`);
+    });
+  }
+
+  expect({ pulls: await pulls(), receipts: await receipts() }).toEqual(before);
+});
+
+/// The last audit row, which is what every write here has to leave behind with the key on it.
+const lastAudit = async () => (await db.select().from(audit)).at(-1);
+
+it("adds a line to a card's thread, and says two retries are two lines unless keyed", async () => {
+  const before = (await db.select().from(eventComment)).length;
+  const first = await run('comment_on_event', {
+    eventId: 'ev-1',
+    text: 'Driver coached.',
+    idempotencyKey: 'c-1',
+  });
+  expect(first.answer.isError).toBeUndefined();
+  expect(first.data).toMatchObject({ eventId: 'ev-1', authorName: 'Nightly digest (key)' });
+  expect(await lastAudit()).toMatchObject({ action: 'card.write', target: 'ev-1' });
+  expect((await lastAudit())?.detail).toMatchObject({ keyId: 'key-1' });
+
+  /// The thread is append-only, so the key is the only thing between a lost reply and a thread
+  /// that says the same thing twice.
+  const again = await run('comment_on_event', {
+    eventId: 'ev-1',
+    text: 'Driver coached.',
+    idempotencyKey: 'c-1',
+  });
+  expect(again.data.replayed).toBe(true);
+  expect(await db.select().from(eventComment)).toHaveLength(before + 1);
+
+  const empty = await run('comment_on_event', { eventId: 'ev-1', text: '   ' });
+  expect(empty.err).toMatchObject({ code: 'bad_request' });
+
+  const gone = await run('comment_on_event', { eventId: 'nope', text: 'Hello' });
+  expect(gone.err.code).toBe('not_found');
+  expect(gone.err.hint).toContain('list_events');
+});
+
+it('drops a saved question, once, and refuses an id that is already gone', async () => {
+  const made = await run('save_report', { name: 'Drop me', spec: { source: 'units' } });
+  const id = String(made.data.id);
+
+  const dropped = await run('delete_saved_report', { reportId: id });
+  expect(dropped.answer.isError).toBeUndefined();
+  expect(await lastAudit()).toMatchObject({ action: 'report.save', target: id });
+  expect((await lastAudit())?.detail).toMatchObject({ keyId: 'key-1', report: 'deleted' });
+  expect((await db.select().from(savedReport)).some((row) => row.id === id)).toBe(false);
+
+  const twice = await run('delete_saved_report', { reportId: id });
+  expect(twice.err.code).toBe('not_found');
+  expect(twice.err.hint).toContain('list_saved_reports');
+});
+
+it('renames a screen, replaces its cards, and drops it', async () => {
+  const made = await run('save_dashboard', { name: 'Changing', definition: SCREEN });
+  const id = String(made.data.id);
+
+  const renamed = await run('update_dashboard', { dashboardId: id, name: 'Renamed' });
+  expect(renamed.data).toMatchObject({ id, name: 'Renamed' });
+
+  /// A definition replaces the widgets rather than merging into them: a screen somebody rebuilt
+  /// with one widget has one widget, not three.
+  const trimmed = await run('update_dashboard', {
+    dashboardId: id,
+    definition: { ...SCREEN, widgets: [SCREEN.widgets[1]] },
+  });
+  expect(trimmed.data.cards).toBe(1);
+
+  const nothing = await run('update_dashboard', { dashboardId: id });
+  expect(nothing.err).toMatchObject({ code: 'bad_request', error: 'nothing to change' });
+  expect((await run('update_dashboard', { dashboardId: 'nope', name: 'x' })).err.code).toBe(
+    'not_found',
+  );
+
+  const dropped = await run('delete_dashboard', { dashboardId: id });
+  expect(dropped.answer.isError).toBeUndefined();
+  expect((await lastAudit())?.detail).toMatchObject({ keyId: 'key-1', dashboard: 'deleted' });
+  expect((await db.select().from(dashboard)).some((row) => row.id === id)).toBe(false);
+  expect((await run('delete_dashboard', { dashboardId: id })).err.code).toBe('not_found');
+});
+
+it('registers a unit against one ident, changes it, and leaves its clips behind when it goes', async () => {
+  const made = await run('add_unit', {
+    name: 'Van Z',
+    ident: 'cam-z',
+    plate: 'ZZ-09',
+    idempotencyKey: 'u-1',
+  });
+  expect(made.answer.isError).toBeUndefined();
+  const id = String(made.data.id);
+  expect(await lastAudit()).toMatchObject({ action: 'settings.write', target: id });
+  expect((await lastAudit())?.detail).toMatchObject({ keyId: 'key-1' });
+
+  /// One device, one unit: the second call with the same ident is refused rather than doubled, and
+  /// the key is what makes a retry of the first one free.
+  const retried = await run('add_unit', {
+    name: 'Van Z',
+    ident: 'cam-z',
+    plate: 'ZZ-09',
+    idempotencyKey: 'u-1',
+  });
+  expect(retried.data.replayed).toBe(true);
+  const clash = await run('add_unit', { name: 'Another', ident: 'cam-z' });
+  expect(clash.answer.isError).toBe(true);
+
+  const changed = await run('update_unit', {
+    unitId: id,
+    plate: 'ZZ-10',
+    vin: ' wvwzzz1kz ',
+    icon: 'tractor',
+    color: 'red',
+  });
+  expect(changed.data).toMatchObject({
+    plate: 'ZZ-10',
+    vin: 'WVWZZZ1KZ',
+    icon: 'tractor',
+    color: 'red',
+  });
+  expect((await lastAudit())?.detail).toMatchObject({ fields: ['plate', 'vin', 'icon', 'color'] });
+  expect((await run('update_unit', { unitId: id, icon: 'boat' })).answer.isError).toBe(true);
+  expect((await run('update_unit', { unitId: 'nope', plate: 'x' })).err.code).toBe('not_found');
+
+  const gone = await run('remove_unit', { unitId: id });
+  expect(gone.answer.isError).toBeUndefined();
+  /// The clips stay, unclaimed under the ident the camera reports: the answer says so, because an
+  /// agent that read "removed" would otherwise tell somebody the footage went with it.
+  expect(gone.answer.content[0]?.text).toContain('unclaimed');
+  expect(gone.data).toMatchObject({ ident: 'cam-z' });
+  expect((await db.select().from(vehicle)).some((row) => row.id === id)).toBe(false);
+  expect((await run('remove_unit', { unitId: id })).err.code).toBe('not_found');
+});
+
+it('changes the install, field by field, and refuses a change nobody asked for', async () => {
+  const changed = await run('update_settings', { fleetName: 'Night fleet', distance: 'mi' });
+  expect(changed.answer.isError).toBeUndefined();
+  expect(changed.data).toMatchObject({ fleetName: 'Night fleet', distance: 'mi' });
+  /// The audit row names the fields rather than the whole document: retention decides what tonight
+  /// deletes, so somebody reading the log has to see that it moved.
+  expect(await lastAudit()).toMatchObject({ action: 'settings.write', target: 'settings' });
+  expect((await lastAudit())?.detail).toMatchObject({
+    keyId: 'key-1',
+    fields: ['fleetName', 'distance'],
+  });
+
+  const nothing = await run('update_settings', {});
+  expect(nothing.err).toMatchObject({ code: 'bad_request' });
+
+  const bad = await run('update_settings', { timezone: 'Mars/Olympus' });
+  expect(bad.answer.isError).toBe(true);
+  expect(bad.err.hint).toContain('get_settings');
+});
+
+it('makes a unit group, refills it, refuses a taken name, and drops it with its units still there', async () => {
+  const made = await run('save_unit_group', { name: 'Vans', unitIds: ['veh-1'] });
+  expect(made.data).toMatchObject({ name: 'Vans', unitIds: ['veh-1'] });
+  const id = String(made.data.id);
+
+  expect((await run('save_unit_group', { name: 'vans' })).err.code).toBe('bad_request');
+  expect((await run('save_unit_group', { groupId: 'nope', name: 'X' })).err.code).toBe('not_found');
+  const emptied = await run('save_unit_group', { groupId: id, unitIds: [] });
+  expect(emptied.data).toMatchObject({ id, name: 'Vans', unitIds: [] });
+
+  const listed = await READS.list_unit_groups!.run({}, CALLER);
+  expect((listed.structuredContent as { rows: unknown[] }).rows).toHaveLength(1);
+
+  expect((await run('delete_unit_group', { groupId: id })).data).toEqual({ id, name: 'Vans' });
+  expect((await run('delete_unit_group', { groupId: id })).err.code).toBe('not_found');
+  expect((await db.select().from(vehicle)).some((one) => one.id === 'veh-1')).toBe(true);
+
+  const rows = await db.select().from(audit);
+  const actions = rows.map((row) => row.action).filter((one) => one.startsWith('unit-groups.'));
+  expect(actions).toEqual(['unit-groups.create', 'unit-groups.update', 'unit-groups.delete']);
+  expect(rows.find((row) => row.action === 'unit-groups.create')?.actorName).toBe('Nightly digest');
+});
+
+it('imports units from a list: a dry run writes nothing, the write audits each unit', async () => {
+  const rows = [
+    { ident: 'cam-i1', plate: 'IM-1', group: 'Imported' },
+    { ident: 'cam-i2', cameraChannels: 99 },
+  ];
+  const dry = await run('import_units', { rows, dryRun: true });
+  expect(dry.answer.isError).toBeUndefined();
+  expect(dry.data).toMatchObject({ applied: false, newGroups: ['Imported'] });
+  expect((dry.data.lines as { outcome: string }[]).map((l) => l.outcome)).toEqual(['add', 'error']);
+  expect((await db.select().from(vehicle)).some((v) => v.ident === 'cam-i1')).toBe(false);
+
+  const done = await run('import_units', { rows, idempotencyKey: 'imp-1' });
+  const [line] = done.data.lines as { unitId: string }[];
+  expect(await lastAudit()).toMatchObject({ action: 'settings.write', target: line?.unitId });
+  expect((await lastAudit())?.detail).toMatchObject({
+    keyId: 'key-1',
+    via: 'import',
+    unit: 'added',
+  });
+  expect((await run('import_units', { rows: [] })).err.code).toBe('bad_request');
+});

@@ -1,0 +1,198 @@
+// The screen the console opens on: the fleet on a map, with at most two panes floating over it.
+// Map or table, the same filters and the same selection, all of it kept in the URL so a view is a link.
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Me, Media, SensorSeries, TrackPoint, Units } from '@/api';
+import { useLoad } from '@/api';
+import { useEventClock } from '@/components/domain/event';
+import { FleetMap, type Mark } from '@/components/domain/maps';
+import { useRecordings } from '@/components/domain/recording';
+import { setPicked, toggled, usePicked } from '@/components/domain/timeline';
+import { Beacon, History, MapIcon, Radio } from '@/components/icons';
+import { PageHeader, Sheet } from '@/components/layout/Page';
+import { Segmented } from '@/components/ui/tabs';
+import { useDay } from '@/domain/period';
+import { forgetReturn } from '@/lib/back';
+import { m } from '@/paraglide/messages.js';
+import { useCardChips } from './monitoring/chips';
+import { useCovered } from './monitoring/covered';
+import { LiveView } from './monitoring/live';
+import { useMoment } from './monitoring/moment';
+import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
+import { UnitPanels } from './monitoring/Panels';
+import { PlaybackView } from './monitoring/replay';
+import { useEscapeStack, useMonitoringUrl } from './monitoring/url';
+import { StateMenu, unitsTitle, Worklist } from './monitoring/Worklist';
+
+const NO_MARKS: Mark[] = [];
+
+export function Monitoring({ me }: { me: Me }) {
+  const url = useMonitoringUrl();
+  const { view, status, unitId, module, sensorKeys, set } = url;
+  const recs = useRecordings();
+  const [sensorTrack, setSensorTrack] = useState<TrackPoint[]>(NO_TRACK);
+  const [cursor, setCursor] = useState<{ lat: number; lon: number } | null>(null);
+  const clock = useEventClock();
+  const [series, setSeries] = useState<SensorSeries | null>(null);
+  const [marks, setMarks] = useState<Mark[]>(NO_MARKS);
+  const [picked] = usePicked();
+
+  const when = useDay();
+  const [media, setMedia] = useState<Media | null>(null);
+
+  const { data } = useLoad<Units>('/vehicles', 15_000, 'units');
+  const units = data?.vehicles ?? null;
+
+  const shown = (units ?? []).filter((unit) => status === 'all' || unit.status === status);
+  const stateMenu = (
+    <StateMenu
+      status={status}
+      onStatus={(value) => set({ status: value === 'all' ? null : value }, true)}
+    />
+  );
+  const chosen = units?.find((unit) => unit.id === unitId) ?? null;
+  const { trip, reloadTrip, points } = useMapOverlay(chosen, url, when);
+  const [chips, setChips] = useCardChips(unitId);
+  const row = useRef<HTMLDivElement>(null);
+  const covered = useCovered(row);
+  const track = sensorKeys.length ? sensorTrack : points;
+  const moment = useMoment(track, clock, series);
+
+  const shownMarks = useMemo(() => [...marks, ...moment.stops], [marks, moment.stops]);
+
+  // A different unit or module is a different question: the picked media and cursor go back, and
+  // with another trip the shared moment too. Adjusted during the render and not in an effect, so
+  // the panel never paints the old unit's media.
+  const question = `${unitId}/${module}/`;
+  const [last, setLast] = useState(`${question}${url.tripBegin}`);
+  if (last !== `${question}${url.tripBegin}`) {
+    if (!last.startsWith(question)) {
+      setMedia(null);
+      setCursor(null);
+    }
+    setLast(`${question}${url.tripBegin}`);
+    clock.setNow(null);
+    clock.setHover(null);
+  }
+
+  // A link names its sensors: they become the picked ones, as if picked here.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: read once, as the page opens
+  useEffect(() => {
+    if (sensorKeys.length === 0 || sensorKeys.join() === picked.map((p) => p.key).join()) return;
+    const kept = picked.filter((p) => sensorKeys.includes(p.key));
+    setPicked(
+      sensorKeys.reduce(
+        (list, key) => (list.some((p) => p.key === key) ? list : toggled(list, key)),
+        kept,
+      ),
+    );
+  }, []);
+
+  // Back on the map: the way back has been used, so pages stop offering it.
+  useEffect(forgetReturn, []);
+  useEscapeStack(url, trip, media ? () => setMedia(null) : null);
+
+  const recording = recs.some((r) => r.endedAt === null);
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <PageHeader
+        icon={Beacon}
+        title={m.common_term_monitoring()}
+        tabs={
+          <Segmented<'map' | 'live' | 'playback'>
+            value={view}
+            onChange={(next) =>
+              set({
+                view: next === 'map' ? null : next,
+                // The unit picked on the map is the one played back, unless the link names others.
+                ...(next === 'playback' && unitId && url.playback.unitIds.length === 0
+                  ? { units: unitId, focus: unitId }
+                  : {}),
+              })
+            }
+            options={[
+              { value: 'map', label: m.common_term_map(), icon: <MapIcon className="size-3.5" /> },
+              {
+                value: 'live',
+                label: m.common_badge_live(),
+                // Something is being recorded: the tab says so from anywhere on the page.
+                icon: recording ? (
+                  <span className="size-2 animate-pulse rounded-full bg-danger" />
+                ) : (
+                  <Radio className="size-3.5" />
+                ),
+              },
+              {
+                value: 'playback',
+                label: m.monitoring_tab_playback(),
+                icon: <History className="size-3.5" />,
+              },
+            ]}
+          />
+        }
+      />
+      <Sheet className="@container relative overflow-hidden">
+        {view === 'playback' ? (
+          <PlaybackView me={me} units={units} url={url} />
+        ) : view === 'live' ? (
+          <LiveView
+            me={me}
+            units={units ? shown : null}
+            title={unitsTitle(status)}
+            menu={stateMenu}
+          />
+        ) : (
+          <>
+            <FleetMap
+              units={shown}
+              selectedId={unitId}
+              onSelect={(id) => set({ unit: id, trip: null })}
+              track={track}
+              cursor={moment.cursor ?? (sensorKeys.length || module === 'timeline' ? cursor : null)}
+              marks={shownMarks}
+              onTrackHover={clock.setHover}
+              onTrackPick={clock.seek}
+              covered={covered}
+              className="absolute inset-0"
+            />
+            {/* The panels float: the map keeps every pixel they are not covering. */}
+            <div
+              ref={row}
+              className="pointer-events-none absolute inset-0 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto scroll-px-3 p-3 sm:snap-none"
+            >
+              <Worklist
+                className={chosen ? 'hidden' : undefined}
+                title={unitsTitle(status)}
+                menu={stateMenu}
+                units={units ? shown : null}
+                chosen={unitId}
+                onPick={(id) => set({ unit: id, trip: null })}
+              />
+              {chosen ? (
+                <UnitPanels
+                  unit={chosen}
+                  unitsLabel={unitsTitle(status)}
+                  me={me}
+                  url={url}
+                  when={when}
+                  trip={trip}
+                  onTripSaved={reloadTrip}
+                  media={media}
+                  onMedia={setMedia}
+                  onCursor={setCursor}
+                  onSensorTrack={setSensorTrack}
+                  chips={chips}
+                  onChips={setChips}
+                  track={points}
+                  clock={clock}
+                  onSeries={setSeries}
+                  onMarks={setMarks}
+                />
+              ) : null}
+            </div>
+          </>
+        )}
+      </Sheet>
+    </div>
+  );
+}

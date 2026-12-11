@@ -1,0 +1,121 @@
+// A camera's clock is set to where it was installed, and every time it sends is that wall clock
+// with no zone on it. Each camera's offset is learned from its own live reports, so this install
+// stores and shows UTC and asks a camera for footage in the camera's own time.
+
+import type { IngestBatch } from '@fleetsight-core/contract';
+import { and, eq, inArray } from 'drizzle-orm';
+import { HOUR_MS, MINUTE_MS } from '../../config/time.js';
+import { db } from '../../db/client.js';
+import { calcState, sdRequest, vehicle } from '../../db/schema.js';
+
+/// Zones are whole quarter hours, and a live report arrives seconds after it was taken.
+const STEP = 15 * MINUTE_MS;
+/// No zone is further from UTC than this; a wider gap is a clock that was never set.
+const WIDEST = 14 * HOUR_MS;
+const NAME = 'clock';
+
+type Clock = { offsetMs: number };
+
+async function vehiclesOf(idents: string[]): Promise<Map<string, string>> {
+  if (idents.length === 0) return new Map();
+  return new Map(
+    (
+      await db
+        .select({ id: vehicle.id, ident: vehicle.ident })
+        .from(vehicle)
+        .where(inArray(vehicle.ident, idents))
+    ).map((row) => [row.ident, row.id]),
+  );
+}
+
+async function stored(vehicleIds: string[]): Promise<Map<string, number>> {
+  if (vehicleIds.length === 0) return new Map();
+  return new Map(
+    (
+      await db
+        .select({ key: calcState.deviceKey, state: calcState.state })
+        .from(calcState)
+        .where(and(inArray(calcState.deviceKey, vehicleIds), eq(calcState.name, NAME)))
+    ).map((row) => [row.key, (row.state as Clock).offsetMs]),
+  );
+}
+
+/** How far a camera's clock runs ahead of UTC, from one report taken just before it arrived. */
+export function offsetFrom(occurredAt: string, receivedAt: string): number | null {
+  const gap = Date.parse(occurredAt) - Date.parse(receivedAt);
+  if (!Number.isFinite(gap) || Math.abs(gap) > WIDEST) return null;
+  return Math.round(gap / STEP) * STEP || 0;
+}
+
+/**
+ * The batch with every camera-clock time turned to UTC. A live, valid report updates the camera's
+ * offset first, so a clock moved for summer time is followed by its next report. A live clip the
+ * gateway stamped itself is UTC already; a pulled one starts where its request does, which this
+ * install holds in UTC (the gateway echoes the window it was sent, in the camera's time).
+ */
+export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
+  const idents = new Set<string>();
+  for (const p of batch.positions ?? []) idents.add(p.ident);
+  for (const e of batch.events ?? []) idents.add(e.ident);
+  for (const m of batch.media ?? []) idents.add(m.ident);
+  const ids = await vehiclesOf([...idents]);
+  const offsets = await stored([...ids.values()]);
+
+  for (const p of batch.positions ?? []) {
+    const id = ids.get(p.ident);
+    if (!id || !p.valid || p.kind !== 'live') continue;
+    const offsetMs = offsetFrom(p.occurredAt, p.receivedAt);
+    if (offsetMs === null || offsets.get(id) === offsetMs) continue;
+    offsets.set(id, offsetMs);
+    await db
+      .insert(calcState)
+      .values({ deviceKey: id, name: NAME, state: { offsetMs } satisfies Clock })
+      .onConflictDoUpdate({
+        target: [calcState.deviceKey, calcState.name],
+        set: { state: { offsetMs } satisfies Clock, updatedAt: new Date() },
+      });
+  }
+
+  const utc = (ident: string, at: string) => {
+    const offsetMs = offsets.get(ids.get(ident) ?? '') ?? 0;
+    return offsetMs ? new Date(Date.parse(at) - offsetMs).toISOString() : at;
+  };
+  const asked = new Map(
+    (
+      await db
+        .select({ id: sdRequest.id, from: sdRequest.from })
+        .from(sdRequest)
+        .where(
+          inArray(
+            sdRequest.id,
+            (batch.media ?? []).flatMap((m) => (m.requestId ? [m.requestId] : [])),
+          ),
+        )
+    ).map((row) => [row.id, row.from.toISOString()]),
+  );
+  return {
+    ...batch,
+    positions: batch.positions?.map((p) => ({ ...p, occurredAt: utc(p.ident, p.occurredAt) })),
+    events: batch.events?.map((e) => ({ ...e, occurredAt: utc(e.ident, e.occurredAt) })),
+    media: batch.media?.map((m) => {
+      if (m.requestId) return { ...m, startedAt: asked.get(m.requestId) ?? m.startedAt };
+      if (m.kind !== 'live_record') return { ...m, startedAt: utc(m.ident, m.startedAt) };
+      return m.filmedAt ? { ...m, filmedAt: utc(m.ident, m.filmedAt) } : m;
+    }),
+  };
+}
+
+/** How far this vehicle's camera clock runs ahead of UTC; 0 until it has reported live. */
+export async function offsetOf(vehicleId: string): Promise<number> {
+  return (await stored([vehicleId])).get(vehicleId) ?? 0;
+}
+
+/** A UTC instant as the camera's own clock reads it, still written as an ISO string. */
+export const onCamera = async (vehicleId: string, at: Date): Promise<string> =>
+  new Date(at.getTime() + (await offsetOf(vehicleId))).toISOString();
+
+/** Reads times the camera's clock gave back as UTC, its offset looked up once for all of them. */
+export async function fromCamera(vehicleId: string): Promise<(at: string) => string> {
+  const offset = await offsetOf(vehicleId);
+  return (at) => new Date(Date.parse(at) - offset).toISOString();
+}

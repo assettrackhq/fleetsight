@@ -1,0 +1,8 @@
+FleetSight SDK
+Copyright 2026 AssetTrack HQ
+
+This package is licensed under the Apache License, Version 2.0, and not under the
+AGPL-3.0-or-later that covers the rest of this repository, for the reason given in
+packages/contract/NOTICE: a client library is only useful if every client may hold it.
+
+It depends on @fleetsight-core/contract and on zod, and on nothing from apps/.

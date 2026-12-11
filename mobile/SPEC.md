@@ -1,0 +1,95 @@
+# SPEC.md — mobile/
+
+What this app is, screen by screen, and the order to build it in. `README.md` says why the stack is
+what it is; `ARCHITECTURE.md` says where code goes; `AGENTS.md` says how to behave while writing it.
+
+## 1. The product
+
+A phone client for one FleetSight Core install: where the fleet is now, what one vehicle has been
+doing, and what the cameras filed. The console is a desk tool with twelve screens; this is six, and
+each one answers a question somebody asks while walking.
+
+| Screen  | The question it answers                                     |
+| ------- | ----------------------------------------------------------- |
+| Sign in | Which install, and who am I.                                |
+| Fleet   | Where is everything, and what is moving.                    |
+| Unit    | What is this vehicle doing, and what does it report.        |
+| Track   | Where has it been today, trip by trip.                      |
+| Events  | What did the cameras flag, and what still needs a decision. |
+| Event   | What happened — the footage, the place, the review.         |
+
+Settings is not a seventh screen: **Account** in the fleet's header opens an action sheet that names
+who is signed in and offers signing out, marked destructive. A red word in a header is one mis-tap
+away from signing a reviewer out of their install, which is why the sheet is between them.
+
+## 2. Not in this app
+
+Deliberately absent, and not a first milestone:
+
+- Reports and dashboards. They are a page of numbers on a desk; a phone is the wrong size for them.
+- Live view, SD-card pulls and the multi-camera grid. They need a gateway session and a bill of
+  bandwidth nobody wants on a mobile connection.
+- Writing anything beyond an event's review and a trip's note. No unit edits, no user admin,
+  no key management.
+- Push notifications, offline writes, background location, analytics, crash reporting.
+- A UI kit, a data-fetching library, a state manager, an i18n framework.
+
+## 3. The stack
+
+Fixed, and justified one by one in `README.md`. Adding to it is a decision, not an implementation
+detail: ask, with the one line of code the package would replace.
+
+| Package                                                                  | Why                                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `expo` + `expo-router`                                                   | The native project is generated, not committed.                                                                                                                                                                                                                                                                                                                                                         |
+| `react-native`, `react`                                                  | The platform.                                                                                                                                                                                                                                                                                                                                                                                           |
+| `@maplibre/maplibre-react-native`                                        | The same engine and the same keyless tiles as the console.                                                                                                                                                                                                                                                                                                                                              |
+| `expo-video`                                                             | Clip playback with Range requests and headers.                                                                                                                                                                                                                                                                                                                                                          |
+| `expo-secure-store`                                                      | The install's URL and the session, in the Keychain.                                                                                                                                                                                                                                                                                                                                                     |
+| `react-native-safe-area-context`, `react-native-screens`, `expo-linking` | expo-router's and maplibre's own peers; expo-router's router resolves expo-linking at startup. gesture-handler, reanimated and worklets are optional peers of expo-router: navigation here is the native stack, nothing declares a gesture-handler gesture, and the three weighed 38% of the JS bundle.                                                                                                 |
+| `expo-haptics`                                                           | The Taptic Engine, which is how iOS answers a tap: a selection tick when a row opens a screen, a success or error pattern when the install takes or refuses a write. There is no way to ask for one without a native module, and the alternative is an app where a write that failed looks exactly like one that worked. `src/lib/feel.ts` is the only caller, and every call swallows its own refusal. |
+| `typescript`, `@types/*`                                                 | Type-check only; the repository's Biome lints this directory.                                                                                                                                                                                                                                                                                                                                           |
+
+## 4. The contract
+
+Every wire shape comes from `../packages/contract/openapi.json` through
+`scripts/contract-types.mjs`, which emits `src/api/schema.ts`. That file is generated on install,
+not committed, and `npm run contract:check` fails when it no longer matches the contract. No request body, answer or
+enum is written out by hand anywhere in this directory. `ARCHITECTURE.md` §3 says how the generator
+works and why it is hand-written rather than `openapi-typescript` or Hey API.
+
+## 5. Auth as the server actually does it
+
+The server has no bearer-token route. `POST /v1/auth/sign-in` answers either `{ twoFactor: true }`
+or the signed-in user, and sets an HttpOnly cookie `fs_session`. React Native's networking keeps
+cookies per origin, so every JSON read works with no header of the app's own.
+
+Clip bytes are the one place that is not automatic: `expo-video` plays through AVPlayer and
+NSURLSession, which share the cookie store with `fetch` on iOS but not on Android. The video source
+therefore carries the cookie as an explicit header, read from the sign-in response's `Set-Cookie`.
+If a platform refuses that, the gap is reported — `POST /v1/auth/token` is the server's work and the
+server is outside this directory.
+
+## 6. Build order
+
+1. `package.json`, `tsconfig.json`, `app.config.ts`, `npm install`.
+2. `scripts/contract-types.mjs` and `src/api/schema.ts`.
+3. `src/config/limits.ts`, `src/theme/`, `src/ui/` — the primitives every screen needs.
+4. `src/api/client.ts`, `src/api/session.tsx`, `src/api/hooks.ts`.
+5. Sign in, including the two-factor step.
+6. Fleet: the list, then the map over it.
+7. Unit, then Track.
+8. Events, then Event with its clip.
+9. `npx expo prebuild --platform ios`, run on the simulator, screenshot every screen.
+
+## 7. The gates
+
+```sh
+npm run contract:check   # the generated types still match the contract
+npm run type-check
+npm run lint             # the repository's Biome, from the root config
+npx expo prebuild --platform ios && npx expo run:ios --device "Agent Slim"
+```
+
+The repository's own gates must stay green too: `pnpm check`, `pnpm -r type-check`, `pnpm -r test`,
+`pnpm --filter @fleetsight-core/web build`.

@@ -1,0 +1,7 @@
+// The engine adapter's public surface: calculators, messages, and the database context port.
+// Import from here so callers never reach past the adapter's own modules.
+export * from './calculators.js';
+export * from './context.js';
+export * from './feed.js';
+export * from './jobContext.js';
+export * from './message.js';

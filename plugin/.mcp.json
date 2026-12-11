@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "fleetsight": {
+      "type": "http",
+      "url": "${FLEETSIGHT_URL:-http://localhost:5181}/v1/mcp",
+      "headers": { "Authorization": "Bearer ${FLEETSIGHT_KEY}" }
+    }
+  }
+}

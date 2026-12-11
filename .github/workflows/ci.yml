@@ -1,0 +1,119 @@
+# Format, types, every suite and a real build, on every push.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  # `edited`: a fixed description re-runs the check on the squash commit; nothing else needs it.
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  # The runner has two cores, and vitest keeps one for itself, so the suites run one file at a
+  # time. They are split across jobs instead: the server's PGlite files over four shards, the
+  # console's tests on their own, and everything that is not a test in this one.
+  check:
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # No version here: the root package.json's packageManager is the one source, and the
+      # action refuses to run when both say a version.
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm max-lines
+      - run: pnpm doc-paths
+      # Emits the mobile client's types from openapi.json: a keyword the generator does not know throws.
+      - run: pnpm mobile-types
+      - run: pnpm -r type-check
+      - run: pnpm --filter @fleetsight-core/contract --filter @fleetsight-core/sdk test
+      - run: pnpm --filter @fleetsight-core/web build
+
+  web:
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @fleetsight-core/web i18n
+      - run: pnpm --filter @fleetsight-core/web test
+
+  server:
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @fleetsight-core/server test --shard=${{ matrix.shard }}/4 --maxWorkers=2
+
+  # The commits this push or pull request adds, and the commit its squash merge will write, against
+  # the rules in AGENTS.md ("Commits"). The commit-msg hook holds the same rules locally, but a
+  # commit made with --no-verify or on github.com never ran it, and the squash commit is written
+  # from the pull request's title and description.
+  commits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          # setup-node reads packageManager and caches for pnpm, which this job never installs.
+          package-manager-cache: false
+      - name: pull request
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+          NUMBER: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          node scripts/commit-msg.mjs --squash "$BASE..$HEAD"
+          node scripts/commit-msg.mjs --range "$BASE..$HEAD"
+      # A push that creates the branch or rewrites it has no usable "before"; there is no range
+      # to read then, and the pull request that led to it was already checked.
+      - name: push
+        if: github.event_name == 'push' && !github.event.forced && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: node scripts/commit-msg.mjs --range "$BEFORE..$AFTER"
+
+  gateway:
+    if: github.event.action != 'edited'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: gateway/go.mod
+          cache-dependency-path: gateway/go.sum
+      - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      # The live tests that run a real ffmpeg skip without it.
+      - run: command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg; }
+      - run: go test ./...

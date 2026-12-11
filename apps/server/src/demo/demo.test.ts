@@ -1,0 +1,75 @@
+// That a stand is a fleet somebody can be shown: units in groups, a fortnight that reads as
+// weekdays, cards on the board with clips behind the worst of them, and the same stand twice from
+// the same seed.
+
+import { expect, it } from 'vitest';
+
+const { eq } = await import('drizzle-orm');
+const { db } = await import('../db/client.js');
+const { dataUsage, event, interval, media, telemetry, unitGroupMember, vehicle } = await import(
+  '../db/schema.js'
+);
+const { fillDemo } = await import('./index.js');
+const { rng } = await import('./fleet.js');
+
+const filled = await fillDemo({ units: 4, days: 10, seed: 7 });
+
+it('puts a fleet on the stand, each unit in a group and carrying a camera', async () => {
+  const units = await db.select().from(vehicle);
+  expect(units.length).toBe(4);
+  expect(units.every((u) => u.plate !== '' && u.model !== '' && u.ident.startsWith('demo-'))).toBe(
+    true,
+  );
+  /// Somewhere other than 0,0: a map that opens in the Atlantic is the first thing anybody notices.
+  expect(units.every((u) => u.lat > 45 && u.lon > 14)).toBe(true);
+  expect((await db.select().from(unitGroupMember)).length).toBe(4);
+});
+
+it('drives it, and the driving becomes trips rather than one long day', async () => {
+  expect(filled.positions).toBeGreaterThan(2_000);
+  expect(filled.trips).toBeGreaterThan(filled.units);
+  const trips = await db.select().from(interval).where(eq(interval.type, 'trip'));
+  /// A trip that ran for half a day is the engine never seeing the key come out.
+  expect(trips.every((t) => t.end.getTime() - t.begin.getTime() < 3 * 60 * 60 * 1000)).toBe(true);
+  expect((await db.select().from(dataUsage)).length).toBeGreaterThan(0);
+});
+
+it('leaves cards worth looking at, and a clip behind the worst of them', async () => {
+  const cards = await db.select().from(event);
+  expect(cards.length).toBeGreaterThan(20);
+  expect(cards.every((c) => c.onBoard)).toBe(true);
+  expect(new Set(cards.map((c) => c.type)).size).toBeGreaterThan(4);
+
+  const clips = await db.select().from(media);
+  expect(clips.length).toBeGreaterThan(0);
+  /// Pending, because a stand has no video behind it: a row claiming to be ready is a player that
+  /// fails rather than one that says it is waiting.
+  expect(clips.every((m) => m.status === 'pending' && m.eventId !== null)).toBe(true);
+});
+
+it('draws the same numbers from the same seed, and others from another', () => {
+  const once = Array.from({ length: 5 }, rng(7));
+  const again = Array.from({ length: 5 }, rng(7));
+  expect(again).toEqual(once);
+  expect(Array.from({ length: 5 }, rng(8))).not.toEqual(once);
+});
+
+/// The second pass is the whole stand again, under the timeout rather than the import: alone it
+/// takes a fraction of a second, but `pnpm -r test` runs every package's workers at once.
+it('adds no rows the second time over a stand that is already there', {
+  timeout: 30_000,
+}, async () => {
+  const before = {
+    units: (await db.select().from(vehicle)).length,
+    reports: (await db.select().from(telemetry)).length,
+    cards: (await db.select().from(event)).length,
+  };
+  /// The same seed writes the same keys, and every insert on this path is keyed: a stand filled
+  /// twice is the stand, not two of it.
+  await fillDemo({ units: 4, days: 10, seed: 7 });
+  expect({
+    units: (await db.select().from(vehicle)).length,
+    reports: (await db.select().from(telemetry)).length,
+    cards: (await db.select().from(event)).length,
+  }).toEqual(before);
+});

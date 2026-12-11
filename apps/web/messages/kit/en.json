@@ -1,0 +1,46 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "kit_button_apply": "Apply",
+  "kit_button_previous": "Previous",
+  "kit_button_select_all": "Select all",
+  "kit_empty_no_such_column": "No such column",
+  "kit_empty_nothing_to_rank": "Nothing to rank",
+  "kit_empty_nothing_to_share": "Nothing to show",
+  "kit_empty_nothing_to_spread": "Nothing to spread",
+  "kit_field_any_day": "Any day",
+  "kit_field_date_range": "Date range",
+  "kit_field_find_column": "Find a column",
+  "kit_field_hour": "Hour",
+  "kit_field_minute": "Minute",
+  "kit_nav_path": "Path",
+  "kit_term_everything_else": "Everything else",
+  "kit_term_median": "Median",
+  "kit_text_all_time": "All time",
+  "kit_text_earlier": "Earlier",
+  "kit_text_page_of": "Page {page} of {pages}",
+  "kit_text_this_period": "This period",
+  "kit_tip_before": "Before · {value}",
+  "kit_tip_columns_shown": "{shown} of {total} columns shown",
+  "kit_tip_count_of": "{count} of {total}",
+  "kit_tip_exit_full_screen": "Exit full screen",
+  "kit_tip_fold": "Fold",
+  "kit_tip_more": "More",
+  "kit_tip_now": "Now · {value}",
+  "kit_tip_turn_off": "Turn off {label}",
+  "kit_tip_unfold": "Unfold",
+  "kit_tip_values_median": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} value, the middle one at {median}",
+        "countPlural=*": "{count} values, the middle one at {median}"
+      }
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+// The one dialog, built on native <dialog>: Escape, the focus trap and the backdrop come free.
+// Mounted only while open, so a form inside starts empty every time it is opened.
+
+import { type ReactNode, useEffect, useRef } from 'react';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+import { Button, CloseButton } from './button';
+
+export function Modal({
+  open,
+  onClose,
+  title,
+  hint,
+  footer,
+  wide = false,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  hint?: string;
+  footer?: ReactNode;
+  wide?: boolean;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return;
+    if (open && !node.open) node.showModal();
+    if (!open && node.open) node.close();
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it through onCancel below
+    <dialog
+      ref={ref}
+      // Escape fires cancel, not close: without this the dialog shuts while the prop still says open.
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) onClose();
+      }}
+      className={cn(
+        'fixed inset-0 m-auto w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-0 text-foreground shadow-pop',
+        wide ? 'max-w-3xl' : 'max-w-lg',
+      )}
+    >
+      <div className="flex items-start gap-3 border-b border-border px-4 py-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-field leading-5 font-semibold">{title}</h2>
+          {hint ? <p className="mt-0.5 text-label text-muted-foreground">{hint}</p> : null}
+        </div>
+        <CloseButton onClose={onClose} />
+      </div>
+      <div className="max-h-[70vh] overflow-y-auto px-4 py-4">{children}</div>
+      {footer ? (
+        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
+          {footer}
+        </div>
+      ) : null}
+    </dialog>
+  );
+}
+
+/** A dialog that asks one question. The verb on the button is the thing that will happen. */
+export function Confirm({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  body,
+  verb,
+  danger = false,
+  busy = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  body?: string;
+  verb: string;
+  danger?: boolean;
+  busy?: boolean;
+}) {
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      title={title}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            {m.common_button_cancel()}
+          </Button>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
+            {busy ? m.common_badge_working() : verb}
+          </Button>
+        </>
+      }
+    >
+      {body ? <p className="text-body text-muted-foreground">{body}</p> : null}
+    </Modal>
+  );
+}

@@ -1,0 +1,46 @@
+name: Bug report
+description: Something in the server, the console or the install does not work
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you expected, and what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: camera
+    attributes:
+      label: Camera model and firmware
+      description: Leave blank if no camera is involved.
+      placeholder: BSJ-XXXX, firmware 1.2.3
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where it goes wrong
+      options:
+        - Install script
+        - Camera never connects
+        - Positions
+        - Events or clips
+        - Live view
+        - Console
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The commit you are running, or the image tag.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >
+        `docker compose logs --tail 50 gateway server`, trimmed to the decisive lines.
+        Remove anything you do not want public — device identifiers included.
+      render: text

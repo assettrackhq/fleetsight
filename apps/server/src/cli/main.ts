@@ -1,0 +1,201 @@
+#!/usr/bin/env node
+// The `fleetsight` command: migrate, seed, backup, issue a key, and serve MCP over stdio.
+// The same domain the console and the HTTP endpoint use, so a box with no browser is enough.
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { readApiKey } from '../access/apikey.js';
+import { createFleetMcpServer } from '../mcp/server.js';
+import { deps, install } from '../ports/index.js';
+import { openDeps } from '../ports/open.js';
+import {
+  backupTo,
+  clearTwoFactor,
+  defaultBackupTarget,
+  issueKey,
+  parse,
+  roleOf,
+  seedOwner,
+  setPassword,
+} from './commands.js';
+
+const HELP = `fleetsight — one fleet, one box
+
+  fleetsight migrate                  bring the database up to date
+  fleetsight seed [--email] [--password] [--ident] [--vehicle]
+                                      the owner an install needs, and a first vehicle
+  fleetsight password <email> [--password]
+                                      a new password for someone; made up and shown once
+                                      if not given, and their sessions end
+  fleetsight twostep clear <email>    take somebody's second step away when their
+                                        authenticator is gone; their sessions end
+  fleetsight demo [--units N] [--days N] [--seed N]
+                                      fill this install with a believable fleet and its
+                                      history; the same seed builds the same stand twice
+  fleetsight backup [target]          a checked copy of the database
+  fleetsight key issue <name> --role owner|operator|viewer
+                                      a key for an agent; the token is shown once
+  fleetsight mcp [--key fsk_…]        speak MCP on stdin and stdout
+  fleetsight intake retry             put the gateway batches set aside back in the
+                                      queue, once what failed them is fixed
+
+Environment: FS_DATABASE_URL or FS_DATABASE_DIR, FS_PUBLIC_HOST, FLEETSIGHT_KEY.`;
+
+/// Anything that is not the protocol goes to stderr: `fleetsight mcp` owns stdout, and a single
+/// stray line on it is a client that cannot parse the handshake.
+const say = (line: string) => process.stderr.write(`${line}\n`);
+
+function stop(line: string): never {
+  say(line);
+  process.exit(1);
+}
+
+/**
+ * MCP on a pipe, for a client that starts this process itself. The key is resolved the same way the
+ * HTTP endpoint resolves a bearer, because a person at a terminal is still a caller: without one
+ * every tool would answer `no_key`, which is a worse way to learn that a key is needed.
+ */
+async function speakMcp(given: string | true | undefined): Promise<void> {
+  const token = typeof given === 'string' ? given : (process.env.FLEETSIGHT_KEY ?? '');
+  if (!token) stop('No key. Issue one with `fleetsight key issue <name> --role operator`.');
+  const found = await readApiKey(token);
+  if (!found || !('key' in found)) stop('That key is not known here, or it was revoked.');
+  /// The pipe speaks for one key, so the whole process runs as the key's organisation: a tool call
+  /// arrives from stdin, outside any context this function could set.
+  install({ ...deps(), org: found.org });
+
+  const server = createFleetMcpServer(async () => {
+    const now = await readApiKey(token);
+    return now && 'key' in now
+      ? { key: now.key }
+      : { key: null, unresolved: now?.unresolved ?? null };
+  });
+  await server.connect(new StdioServerTransport());
+  say(`fleetsight mcp ready as ${found.key.name} (${found.key.role})`);
+}
+
+type Flags = Record<string, string | true>;
+
+/// Opening the database ran the migrations; there is nothing else to do and saying so is the whole
+/// point of the subcommand.
+async function migrate(): Promise<void> {
+  const { rawQuery } = await import('../db/client.js');
+  const { rows } = await rawQuery(
+    "select count(*)::int as n from information_schema.tables where table_schema = 'public'",
+  );
+  say(`${deps().database.where}  up to date, ${rows[0]?.n ?? 0} tables`);
+}
+
+async function seed(_words: string[], flags: Flags): Promise<void> {
+  const made = await seedOwner({
+    ...(typeof flags.email === 'string' ? { email: flags.email } : {}),
+    ...(typeof flags.password === 'string' ? { password: flags.password } : {}),
+    ...(typeof flags.ident === 'string' ? { ident: flags.ident } : {}),
+    ...(typeof flags.vehicle === 'string' ? { vehicle: flags.vehicle } : {}),
+  });
+  if (made.password === null) {
+    say(`owner ${made.email} already exists, nothing to do`);
+  } else {
+    say(`owner     ${made.email}`);
+    say(`password  ${made.password}`);
+    say('This is the only time it is shown.');
+  }
+  if (made.vehicle) say(`vehicle   ${made.vehicle} waiting for its camera`);
+}
+
+async function password(words: string[], flags: Flags): Promise<void> {
+  const email = (words[0] ?? '').trim();
+  if (!email) stop('Whose? `fleetsight password <email> [--password …]`');
+  const done = await setPassword(
+    email,
+    typeof flags.password === 'string' ? flags.password : undefined,
+  );
+  if (!done.ok) stop(done.why);
+  say(`${email.toLowerCase()}  password changed, signed out everywhere`);
+  if (typeof flags.password !== 'string') {
+    process.stdout.write(`${done.password}\n`);
+    say('Shown once.');
+  }
+}
+
+async function twostep(words: string[]): Promise<void> {
+  const email = (words[1] ?? '').trim();
+  if (words[0] !== 'clear' || !email) stop('`fleetsight twostep clear <email>`');
+  const done = await clearTwoFactor(email);
+  if (!done.ok) stop(done.why);
+  say(`${email.toLowerCase()}  two-step off, signed out everywhere`);
+}
+
+const positive = (given: string | true | undefined): number | undefined => {
+  const n = Number(given);
+  return typeof given === 'string' && Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined;
+};
+
+/// A stand, not a fixture: everything goes in through the same intake a camera is read by, so what
+/// the console shows here is what it would show on a real fleet.
+async function demo(_words: string[], flags: Flags): Promise<void> {
+  const { fillDemo } = await import('../demo/index.js');
+  const units = positive(flags.units);
+  const days = positive(flags.days);
+  const seed = positive(flags.seed);
+  const filled = await fillDemo({
+    ...(units === undefined ? {} : { units }),
+    ...(days === undefined ? {} : { days }),
+    ...(seed === undefined ? {} : { seed }),
+    onDay: (day, of) => say(`day ${day}/${of}`),
+  });
+  say(
+    `${filled.units} units, ${filled.days} days, ${filled.positions} reports, ` +
+      `${filled.events} events, ${filled.media} clips, ${filled.trips} trips, ` +
+      `${filled.parkings} parkings`,
+  );
+}
+
+async function backup(words: string[]): Promise<void> {
+  const made = await backupTo(words[0] ?? defaultBackupTarget());
+  if ('error' in made) stop(made.error);
+  say(`${made.target}  ${made.vehicles} vehicles, ${made.events} events, read back ok`);
+}
+
+async function key(words: string[], flags: Flags): Promise<void> {
+  if (words[0] !== 'issue') stop('Only `fleetsight key issue <name> --role <role>` for now.');
+  const name = (words[1] ?? '').trim();
+  if (!name) stop('A key needs a name: the thing that will carry it.');
+  const role = roleOf(flags.role);
+  if (!role) stop('--role must be owner, operator or viewer.');
+  const made = await issueKey(name, role);
+  say(`${name}  ${role}  ${made.prefix}…`);
+  /// The token is the one thing a person came here to copy, so it goes to stdout on its own line
+  /// and nothing else does: `fleetsight key issue … | pbcopy` has to work.
+  process.stdout.write(`${made.token}\n`);
+  say('Shown once. Paste it into the client now.');
+}
+
+async function intake(words: string[]): Promise<void> {
+  if (words[0] !== 'retry') stop('Only `fleetsight intake retry` for now.');
+  const { retrySetAside } = await import('../domain/ingest/index.js');
+  const back = await retrySetAside();
+  say(`${back} batches back in the queue; the server's intake takes them on its next tick`);
+}
+
+function help(): void {
+  say(HELP);
+}
+
+const COMMANDS: Record<string, (words: string[], flags: Flags) => void | Promise<void>> = {
+  migrate,
+  seed,
+  password,
+  twostep,
+  demo,
+  backup,
+  key,
+  intake,
+  mcp: (_words, flags) => speakMcp(flags.key),
+  '': help,
+  help,
+};
+
+const { command, words, flags } = parse(process.argv.slice(2));
+const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
+if (!run) stop(`No such command: ${command}\n\n${HELP}`);
+if (run !== help) install(await openDeps());
+await run(words, flags);

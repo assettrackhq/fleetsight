@@ -1,0 +1,122 @@
+// The gateway is shared by every organisation of an install, so its batches are cut by owner.
+
+import type { IngestBatch, IngestPosition } from '@fleetsight-core/contract';
+import { eq } from 'drizzle-orm';
+import { expect, it } from 'vitest';
+
+const ports = await import('../../ports/index.js');
+ports.install({ ...ports.deps(), org: undefined });
+
+const { db } = await import('../../db/client.js');
+const { acrossOrgs, withOrg } = await import('../../db/org.js');
+const { eachOrg } = await import('../core/index.js');
+const { batchQueue, organization, sdRequest, telemetry, vehicle } = await import(
+  '../../db/schema.js'
+);
+const { drainQueue, queueBatch } = await import('./index.js');
+const { splitByOrg } = await import('./owners.js');
+
+await acrossOrgs(() =>
+  db.insert(organization).values([
+    { id: 'acme', name: 'Acme' },
+    { id: 'beta', name: 'Beta' },
+  ]),
+);
+await withOrg('acme', () => db.insert(vehicle).values({ id: 'v-a', ident: 'cam-a', name: 'A' }));
+await withOrg('beta', () => db.insert(vehicle).values({ id: 'v-b', ident: 'cam-b', name: 'B' }));
+await withOrg('beta', () =>
+  db.insert(sdRequest).values({
+    id: 'pull-b',
+    vehicleId: 'v-b',
+    channels: [1],
+    from: new Date('2026-12-04T22:26:00Z'),
+    to: new Date('2026-12-04T22:27:00Z'),
+    status: 'running',
+    mediaIds: [],
+  }),
+);
+
+const fix = (ident: string): IngestPosition => ({
+  ident,
+  occurredAt: '2026-12-04T08:00:00.000Z',
+  receivedAt: '2026-12-04T08:00:00.000Z',
+  valid: true,
+  lat: 57.7,
+  lon: 11.9,
+  speedKmh: 30,
+  headingDeg: 90,
+  altitudeM: 20,
+  acc: true,
+});
+const batch: IngestBatch = {
+  gateway: 'gw',
+  sentAt: '2026-12-04T08:00:01.000Z',
+  positions: [fix('cam-a'), fix('cam-b'), fix('cam-nobody')],
+  health: [{ ident: 'cam-b', at: '2026-12-04T08:00:00.000Z', online: true }],
+  uploads: [{ requestId: 'pull-b', at: '2026-12-04T08:00:00.000Z', result: 1 }],
+};
+
+it('gives each organisation the rows of its own units and the verdicts on its own pulls', async () => {
+  const parts = await splitByOrg(batch);
+  expect([...parts.keys()].sort()).toEqual(['acme', 'beta']);
+  expect(parts.get('acme')).toEqual({
+    gateway: 'gw',
+    sentAt: batch.sentAt,
+    positions: [fix('cam-a')],
+  });
+  expect(parts.get('beta')).toEqual({
+    gateway: 'gw',
+    sentAt: batch.sentAt,
+    positions: [fix('cam-b')],
+    health: batch.health,
+    uploads: batch.uploads,
+  });
+});
+
+it('sends a unit with no vehicle to the install’s own organisation when it has one', async () => {
+  ports.install({ ...ports.deps(), org: 'acme' });
+  try {
+    const parts = await splitByOrg(batch);
+    expect(parts.get('acme')?.positions).toEqual([fix('cam-a'), fix('cam-nobody')]);
+  } finally {
+    ports.install({ ...ports.deps(), org: undefined });
+  }
+});
+
+it('queues one row per organisation and stores each unit’s fixes as its owner’s', async () => {
+  await queueBatch(batch);
+  // As the intake job runs it: once for each organisation, which sees only its own queue rows.
+  await eachOrg(() => drainQueue());
+  expect(await acrossOrgs(() => db.select().from(batchQueue))).toEqual([]);
+  const stored = await acrossOrgs(() =>
+    db
+      .select({ ident: telemetry.ident, org: telemetry.orgId })
+      .from(telemetry)
+      .orderBy(telemetry.ident),
+  );
+  expect(stored).toEqual([
+    { ident: 'cam-a', org: 'acme' },
+    { ident: 'cam-b', org: 'beta' },
+  ]);
+  const [pull] = await withOrg('beta', () =>
+    db.select().from(sdRequest).where(eq(sdRequest.id, 'pull-b')),
+  );
+  expect(pull?.status).toBe('failed');
+});
+
+it('queues nothing for a batch none of whose rows has an owner', async () => {
+  const queued = () => acrossOrgs(() => db.select().from(batchQueue));
+  const before = await queued();
+  expect(
+    await queueBatch({
+      gateway: 'gw',
+      sentAt: batch.sentAt,
+      positions: [fix('cam-nobody')],
+      uploads: [
+        { requestId: 'pull-nobody', at: '2026-12-04T08:00:00.000Z', result: 1 },
+        { result: 1 } as never,
+      ],
+    }),
+  ).toEqual({ seq: 0 });
+  expect(await queued()).toEqual(before);
+});

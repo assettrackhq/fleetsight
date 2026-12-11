@@ -1,0 +1,355 @@
+/* Tailwind entry: maps the theme variables into Tailwind's token space. */
+/* Every colour used in the app resolves here, so a rebrand touches theme.css only. */
+@import 'tailwindcss';
+@import './theme.css';
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle: var(--subtle);
+  --color-stripe: var(--stripe);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
+  --color-info: var(--info);
+  --color-overlay: var(--overlay);
+  --color-knob: var(--knob);
+
+  /* One corner for everything square-ish — buttons, fields, menus, cards — so nothing side by side
+     disagrees. Circles (avatars, dots, switches) use rounded-full. */
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+  --radius-xl: var(--radius);
+  --radius-2xl: var(--radius);
+  /* A pill inside a control that already has the one corner: segmented tabs, the record bar. */
+  --radius-inner: 5px;
+
+  /* The console's three heights. A control (button, field, tab strip) is 32px; every row of a
+     list, a table, a menu or the sidebar is 36px, so a cell's own control fits with 2px to spare;
+     a head over a card, panel or the sidebar is 44px. Touch screens raise controls and rows to 44px. */
+  --spacing-control: 2rem;
+  --spacing-row: 2.25rem;
+  --spacing-head: 2.75rem;
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
+
+  --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, 'JetBrains Mono', monospace;
+}
+
+/* The console's type scale, the only font sizes it draws. Static, so every size reaches :root and
+   lib/type-scale.ts can read it for the text a chart draws in SVG and measures on a canvas. The
+   default scale is dropped so a size from outside this list fails to compile instead of drifting. */
+@theme static {
+  /* One curve for everything that arrives or settles: fast out of the gate, long soft landing.
+     Tailwind's `ease-out` reads it, so every utility and the CSS below move alike. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --text-*: initial;
+  --text-micro: 10px;
+  --text-tick: 10.5px;
+  --text-caption: 11px;
+  --text-label: 12px;
+  --text-body: 13px;
+  --text-field: 14px;
+  --text-title: 15px;
+  --text-heading: 17px;
+  --text-figure: 18px;
+  --text-figure-lg: 20px;
+  --text-stat: 26px;
+  --text-hero: 30px;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body,
+  aside,
+  main {
+    transition:
+      background-color 180ms ease,
+      border-color 180ms ease,
+      color 180ms ease;
+  }
+  html,
+  body {
+    overscroll-behavior: none;
+  }
+  body {
+    background: var(--card);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'tnum';
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: color-mix(in oklch, var(--foreground) 18%, transparent);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
+  }
+  dialog::backdrop {
+    background: var(--overlay);
+    animation: fade-in 160ms var(--ease-out);
+  }
+  /* Motion is decoration here. `system` is what the OS was asked for; the other two answer for this
+     console alone, because a person may want the console still and the rest of the desktop not. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-motion='system'] *,
+    [data-motion='system'] *::before,
+    [data-motion='system'] *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+  [data-motion='none'] *,
+  [data-motion='none'] *::before,
+  [data-motion='none'] *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  /* A route change crosses one screen into the next. The whole page is the browser's default
+     subject, which would fade the frame into itself as well, so the root is left unnamed and the
+     screen names itself in the utility below. */
+  :root {
+    view-transition-name: none;
+  }
+  ::view-transition-old(screen),
+  ::view-transition-new(screen) {
+    animation-duration: 220ms;
+    animation-timing-function: var(--ease-out);
+  }
+  ::view-transition-old(screen) {
+    animation-name: screen-out;
+  }
+  ::view-transition-new(screen) {
+    animation-name: screen-in;
+  }
+  @keyframes screen-out {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes screen-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+
+  /* Everything the console draws, read bigger or smaller. This is a zoom rather than a root
+     font-size because a great many sizes in this console are written in px, which a font-size
+     would leave where they are. */
+  [data-scale='small'] {
+    zoom: 0.92;
+  }
+  [data-scale='large'] {
+    zoom: 1.1;
+  }
+}
+
+@layer utilities {
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes page-in {
+    from {
+      opacity: 0;
+      transform: translateY(5px);
+    }
+  }
+  /* A placeholder waits before it shows, so an answer that lands within the wait goes from
+     nothing straight to content instead of flashing a skeleton for a frame or two. */
+  .skeleton {
+    animation:
+      fade-in 200ms var(--ease-out) 150ms both,
+      pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 350ms infinite;
+  }
+  /* Rows that scroll sideways on a phone should not spend 10px on a bar nobody drags. */
+  .no-bar {
+    scrollbar-width: none;
+  }
+  .no-bar::-webkit-scrollbar {
+    display: none;
+  }
+  /* The screen area is the only thing a route change redraws, so it is the only thing named to
+     the view transition: the sidebar, the top bar and the frame keep the paint they have. */
+  .screen-swap {
+    view-transition-name: screen;
+  }
+  /* Without the transition there is no old screen to cross into, so the new one arrives on its own. */
+  @supports not (view-transition-name: screen) {
+    .screen-swap {
+      animation: page-in 190ms var(--ease-out);
+    }
+  }
+  /* Behind the brand setup's sketch: two soft pools of the colour being picked, so the page
+     changes with the pick while the sketch itself stays readable. */
+  .onboard-wash {
+    background:
+      radial-gradient(
+        ellipse 70% 60% at 85% 0%,
+        color-mix(in oklab, var(--accent) 28%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        ellipse 60% 50% at 0% 100%,
+        color-mix(in oklab, var(--accent) 14%, transparent),
+        transparent 70%
+      ),
+      var(--muted);
+  }
+  /* Rows and cards that appear in a list already on screen: they fade in where they land rather
+     than popping, and nothing re-runs when the list around them changes. */
+  .enters {
+    @starting-style {
+      opacity: 0;
+    }
+    transition: opacity 180ms var(--ease-out);
+  }
+}
+
+/* A <summary> that is a plain click target: no disclosure triangle, in any engine. */
+@utility summary-reset {
+  cursor: pointer;
+  list-style: none;
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
+/* The inside of <input type="color">: the swatch with a small gutter and the console's corner. */
+@utility swatch-input {
+  &::-webkit-color-swatch-wrapper {
+    @apply p-0.5;
+  }
+  &::-webkit-color-swatch {
+    @apply rounded-sm border-0;
+  }
+}
+
+/* Cards that wrap into as many 220px-or-wider columns as the row holds. */
+@utility grid-cards {
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
+/* The PDF is the browser's own print output, so the sheet on screen is the page: A4 landscape with
+   its margin inside the sheet, one break per sheet, and the preview's own controls left off paper. */
+@page {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  /* The console prints the one card marked data-print, with everything else hidden. A sheet is
+     already a page, so the sheets keep the marking and drop the positioning that rule carries. */
+  .sheets[data-print] {
+    position: static;
+    zoom: 1 !important;
+  }
+  .sheet {
+    break-inside: avoid;
+    break-after: page;
+  }
+  .sheet:last-child {
+    break-after: auto;
+  }
+}
+
+/* Squircle corners (a superellipse, the continuous curve Apple draws) on every rounded box.
+   A squircle reads tighter than a circular arc of the same radius, so the radius grows with it.
+   Browsers without corner-shape keep the plain arc. Unlayered, so it outranks theme.css. */
+@supports (corner-shape: squircle) {
+  [data-theme][data-theme] {
+    --radius: 1rem;
+  }
+  /* The reader's own choice, grown the same way. Doubled, because theme.css sets the plain-arc
+     values at single specificity and the squircle ones have to outrank them in turn. */
+  [data-radius='none'][data-radius] {
+    --radius: 0;
+  }
+  [data-radius='sharp'][data-radius] {
+    --radius: 0.35rem;
+  }
+  [data-radius='round'][data-radius] {
+    --radius: 1.6rem;
+  }
+  [data-radius='wide'][data-radius] {
+    --radius: 2.2rem;
+  }
+  * {
+    corner-shape: squircle;
+  }
+  /* Circles stay circles: a dot, an avatar, a switch knob. */
+  .rounded-full {
+    corner-shape: round;
+  }
+}
+
+/* maplibre ships its own light chrome for the credits and the scale bar, which sit in the bottom corners
+   over whichever basemap the theme picked. Dropping its backgrounds onto the theme's own tokens is
+   cheaper than redrawing either control ourselves. */
+.maplibregl-ctrl-attrib,
+.maplibregl-ctrl-scale {
+  background: color-mix(in oklab, var(--card) 80%, transparent) !important;
+  color: var(--muted-foreground) !important;
+  border-color: var(--border) !important;
+  font-size: var(--text-micro);
+}
+/* Both sit under everything else and stay put: a pane docked over the corner hides them rather than
+   pushing them aside. maplibre lifts its corners to z-index 2, over pins, popups and panes. */
+.maplibregl-ctrl-bottom-left,
+.maplibregl-ctrl-bottom-right {
+  z-index: 0;
+}
+.maplibregl-marker,
+.maplibregl-popup {
+  z-index: 1;
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--muted-foreground) !important;
+}
+.maplibregl-ctrl-attrib-button {
+  filter: var(--map-ctrl-filter, none);
+}
+[data-theme='dark'] {
+  --map-ctrl-filter: invert(1) opacity(0.7);
+}

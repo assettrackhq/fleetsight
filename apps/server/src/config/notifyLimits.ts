@@ -1,0 +1,63 @@
+// The letters and pushes an install sends: how often, how many, how long a relay may take. Part
+// of the `limits` table, kept apart only for its length.
+
+import { list, num } from './env.js';
+import { HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
+
+export const notifyLimits = {
+  /// Handing a letter to the relay.
+  mail: {
+    /// A relay on the same network answers in milliseconds and one over the internet in a second
+    /// or two. Past this it is the relay that is not answering, and neither a route nor a sweep
+    /// may wait on it.
+    deadline: num('FS_MAIL_DEADLINE_SECONDS', 20) * SECOND_MS,
+    /// Letters one address is handed in one window. A fleet that cards a hundred alarms a minute
+    /// must not spend the relay's reputation, and the hundred-and-first letter says nothing the
+    /// first ten did not.
+    perAddress: num('FS_MAIL_PER_ADDRESS', 20),
+    perAddressWindow: num('FS_MAIL_ADDRESS_WINDOW_MINUTES', 60) * MINUTE_MS,
+  },
+
+  /// Which events are worth a letter, and how often the job looks.
+  alerts: {
+    sweepEvery: num('FS_ALERT_SWEEP_MINUTES', 5) * MINUTE_MS,
+    /// How old an alarm may be when it lands and still be news. A camera that uploads a week of its
+    /// card at once would otherwise mail a week of alarms.
+    fresh: num('FS_ALERT_FRESH_HOURS', 6) * HOUR_MS,
+    /// The longest a letter waits: through quiet hours, or for a relay that is down. Past this the
+    /// card is on the board and the letter is no longer news.
+    held: num('FS_ALERT_HELD_HOURS', 24) * HOUR_MS,
+    /// One letter per sweep, listing at most this many cards: ten alarms in five minutes is one
+    /// thing to read, not ten.
+    batch: num('FS_ALERT_BATCH', 20),
+    /// Things one person may have muted at once. Past this the screen is a second intake filter,
+    /// and that one belongs in Events and alerts.
+    mostMutes: num('FS_ALERT_MOST_MUTES', 100),
+    /// The longest template an owner may write. A letter is read on a phone.
+    longestTemplate: num('FS_LETTER_LONGEST', 4000),
+    /// A button is a few words; a long one wraps badly in a narrow mail client.
+    longestButton: num('FS_LETTER_LONGEST_BUTTON', 40),
+    /// What closes every letter: a name and a line or two, not a second letter.
+    longestSignature: num('FS_LETTER_LONGEST_SIGNATURE', 600),
+  },
+
+  /// Notifications pushed to a browser with no tab open.
+  push: {
+    /// The push services this install posts to. The endpoint is whatever a browser handed over, so
+    /// without this list a signed-in person could aim the server's requests anywhere.
+    hosts: list('FS_PUSH_HOSTS', [
+      'fcm.googleapis.com',
+      'updates.push.services.mozilla.com',
+      'push.apple.com',
+      'notify.windows.com',
+    ]),
+    /// How long a push service keeps trying a browser that is off. An alarm older than this is on
+    /// the board and no longer news.
+    ttl: num('FS_PUSH_TTL_MINUTES', 60) * MINUTE_MS,
+    /// How far back `latest` looks for the alarm a pushed notification shows.
+    latest: num('FS_PUSH_LATEST_MINUTES', 10) * MINUTE_MS,
+    /// Browsers one person may have subscribed; the oldest goes when another is added.
+    mostPerPerson: num('FS_PUSH_MOST_PER_PERSON', 10),
+    deadline: num('FS_PUSH_DEADLINE_SECONDS', 10) * SECOND_MS,
+  },
+} as const;

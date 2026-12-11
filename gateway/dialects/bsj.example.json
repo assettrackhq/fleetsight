@@ -1,0 +1,21 @@
+{
+  "name": "bsj-example",
+  "additions": [
+    {
+      "id": "0xe5",
+      "codeAt": 0,
+      "codes": {
+        "0x01": "no_seatbelt",
+        "0x02": "smoking"
+      },
+      "levelAt": 1,
+      "minLen": 2
+    },
+    {
+      "id": "0xe6",
+      "type": "sos",
+      "severity": 5,
+      "minLen": 1
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+// An invitation's link points at the configured console whatever Host the request named: a person
+// who may invite chooses the Host, and a letter carrying a live token must not follow it.
+import { Hono } from 'hono';
+import { beforeEach, expect, it, vi } from 'vitest';
+import type { Letter } from '../infra/mail.js';
+import type { Vars } from './kit.js';
+
+process.env.FS_CONSOLE_URL = 'https://fleet.example.com';
+
+const mail = vi.hoisted(() => ({ sent: [] as Letter[] }));
+vi.mock('../infra/mail.js', () => ({
+  mailConfigured: () => true,
+  sendMail: async (letter: Letter) => {
+    mail.sent.push(letter);
+    return true;
+  },
+}));
+
+const { db } = await import('../db/client.js');
+const { user } = await import('../db/schema.js');
+const { env } = await import('../config/env.js');
+const { users } = await import('./users.js');
+
+const owner = {
+  id: 'u-owner',
+  email: 'owner@example.com',
+  name: 'Olga',
+  role: 'owner' as const,
+  passwordHash: 'x',
+};
+await db.insert(user).values(owner);
+
+const app = new Hono<Vars>();
+app.use('*', async (c, next) => {
+  c.set('user', { ...owner, totpSecret: null } as never);
+  await next();
+});
+app.route('/users', users);
+
+const invite = (email: string, host: string) =>
+  app.request(`http://${host}/users/invites`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', host },
+    body: JSON.stringify({ email, role: 'viewer' }),
+  });
+
+beforeEach(() => {
+  mail.sent.length = 0;
+  (env as { consoleUrl: string }).consoleUrl = 'https://fleet.example.com';
+});
+
+it('links an invitation, in the answer and in the letter, to the configured console', async () => {
+  const res = await invite('new@example.com', 'evil.example.net');
+  expect(res.status).toBe(201);
+  const made = (await res.json()) as { id: string; link: string };
+  expect(made.link).toMatch(/^https:\/\/fleet\.example\.com\/join\/[\w-]+$/);
+  expect(mail.sent[0]?.text).toContain(made.link);
+
+  mail.sent.length = 0;
+  const again = await app.request(`http://evil.example.net/users/invites/${made.id}/link`, {
+    method: 'POST',
+    headers: { host: 'evil.example.net' },
+  });
+  const relinked = (await again.json()) as { link: string };
+  expect(relinked.link).toMatch(/^https:\/\/fleet\.example\.com\/join\//);
+  expect(mail.sent[0]?.text).toContain(relinked.link);
+  expect(mail.sent[0]?.text).not.toContain('evil.example.net');
+});
+
+it('without a configured console shows the link to the inviter and mails nothing', async () => {
+  (env as { consoleUrl: string }).consoleUrl = '';
+  const res = await invite('other@example.com', 'console.internal:5181');
+  const made = (await res.json()) as { link: string; delivered: boolean };
+  expect(made.link).toMatch(/^http:\/\/console\.internal:5181\/join\//);
+  expect(made.delivered).toBe(false);
+  expect(mail.sent).toHaveLength(0);
+});
+
+it('leaves no invitation behind when the configured console address is not a URL', async () => {
+  const { outstandingInvites } = await import('../access/invite.js');
+  const before = (await outstandingInvites()).length;
+  (env as { consoleUrl: string }).consoleUrl = 'fleet.example.com';
+  const res = await invite('orphan@example.com', 'fleet.example.com');
+  expect(res.status).toBeGreaterThanOrEqual(500);
+  expect((await outstandingInvites()).length).toBe(before);
+});

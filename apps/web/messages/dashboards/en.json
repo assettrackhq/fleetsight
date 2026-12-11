@@ -1,0 +1,137 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "dashboards_badge_snapshot": "Snapshot",
+  "dashboards_button_new": "New dashboard",
+  "dashboards_button_print": "Print or save as PDF",
+  "dashboards_button_use_it": "Use it",
+  "dashboards_dialog_delete_title": "Delete this dashboard?",
+  "dashboards_dialog_share_title": "Share this dashboard",
+  "dashboards_empty_no_bars": "Nothing to put in bars",
+  "dashboards_empty_no_such": "No such dashboard",
+  "dashboards_empty_no_such_screen": "No such dashboard, or you are signed out",
+  "dashboards_empty_no_templates": "No templates yet",
+  "dashboards_empty_none_yet": "No dashboards yet",
+  "dashboards_empty_not_run": "Not run yet",
+  "dashboards_empty_nothing_on_it": "Nothing on this dashboard yet",
+  "dashboards_error_no_dashboard": "That file holds no dashboard.",
+  "dashboards_error_not_json": "That file is not JSON.",
+  "dashboards_field_what_they_read": "What they read",
+  "dashboards_field_who_can_see": "Who can see it",
+  "dashboards_menu_edit": "Edit dashboard",
+  "dashboards_menu_export": "Export",
+  "dashboards_menu_from_template": "From a template",
+  "dashboards_menu_import": "Import a file",
+  "dashboards_receipt_deleted": "Dashboard deleted.",
+  "dashboards_receipt_duplicated": "Dashboard duplicated.",
+  "dashboards_receipt_imported": "Dashboard imported.",
+  "dashboards_receipt_saved": "Dashboard saved.",
+  "dashboards_select_everyone_here": "Everyone here",
+  "dashboards_select_live": "Live",
+  "dashboards_select_only_me": "Only me",
+  "dashboards_select_snapshot": "Snapshot",
+  "dashboards_text_answered_page": "Answered {at} · {page} of {pages}",
+  "dashboards_text_default_name": "Dashboard",
+  "dashboards_text_none_yet": "Start from one of the templates below, or from an empty grid.",
+  "dashboards_text_nothing_on_it": "Edit it to add cards: numbers, charts and lists about the fleet.",
+  "dashboards_text_page": "{page} of {pages}",
+  "dashboards_text_sheets": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "One sheet, A4 landscape.",
+        "countPlural=*": "{count} sheets, A4 landscape."
+      }
+    }
+  ],
+  "dashboards_text_span": "{from} – {to}",
+  "dashboards_text_template_days": [
+    {
+      "declarations": [
+        "input widgets",
+        "local widgetsPlural = widgets: plural"
+      ],
+      "selectors": [
+        "widgetsPlural"
+      ],
+      "match": {
+        "widgetsPlural=one": "{widgets} widget · {views} · last {days} days",
+        "widgetsPlural=*": "{widgets} widgets · {views} · last {days} days"
+      }
+    }
+  ],
+  "dashboards_text_template_today": [
+    {
+      "declarations": [
+        "input widgets",
+        "local widgetsPlural = widgets: plural"
+      ],
+      "selectors": [
+        "widgetsPlural"
+      ],
+      "match": {
+        "widgetsPlural=one": "{widgets} widget · {views} · today",
+        "widgetsPlural=*": "{widgets} widgets · {views} · today"
+      }
+    }
+  ],
+  "dashboards_title_templates": "Templates",
+  "dashboards_empty_no_spans": "No trips or idling in this window",
+  "dashboards_tip_first_to_last_day": "Change from the first day to the last",
+  "dashboards_table_driving": "Driving",
+  "dashboards_text_lane_events": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} ev",
+        "countPlural=*": "{count} ev"
+      }
+    }
+  ],
+  "dashboards_term_engine_on_standing": "Engine on, standing",
+  "dashboards_term_lower_levels": "Medium or low",
+  "dashboards_tip_click_event": "Click an event to see where and when it happened",
+  "dashboards_button_open_event": "Open the event",
+  "dashboards_tab_silent": "Silent",
+  "dashboards_tab_gaps": "Gaps",
+  "dashboards_tab_healthy": "Healthy",
+  "dashboards_badge_silent": "Silent",
+  "dashboards_badge_gaps": "Gaps",
+  "dashboards_badge_healthy": "Healthy",
+  "dashboards_badge_silent_days": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Silent · {count} d",
+        "countPlural=*": "Silent · {count} d"
+      }
+    }
+  ],
+  "dashboards_table_recording_by_day": "Recording, by day",
+  "dashboards_table_today": "Today",
+  "dashboards_table_uptime": "Uptime",
+  "dashboards_table_last_video": "Last video",
+  "dashboards_text_online_hours": "{hours} h online",
+  "dashboards_term_online_all_day": "Online a full day",
+  "dashboards_term_online_part_day": "Part of the day",
+  "dashboards_term_not_online": "Not online",
+  "dashboards_tip_uptime": "Uptime is the hours online against a normal day of this fleet",
+  "dashboards_empty_no_camera_days": "No camera reported in this window"
+}

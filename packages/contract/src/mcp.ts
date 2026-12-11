@@ -1,0 +1,234 @@
+// The MCP tool surface: one list of what this install serves over `/v1/mcp` and over stdio, what
+// each tool is for, and the action a key must hold to call it. The server dispatches from it, the
+// skill document and the README are held to it, and a client can read it without the server.
+
+import type { Action } from './plain/access.js';
+
+export interface McpTool {
+  name: string;
+  /// One sentence, as the tool list shows it to a model.
+  does: string;
+  /// The action the caller's key must be allowed, or null for a read every signed-in role may do.
+  action: Action | null;
+  /// Whether calling it changes something. A write leaves an audit row and takes an idempotency key
+  /// where a retry would otherwise say the same thing twice.
+  writes: boolean;
+}
+
+export const MCP_TOOLS: readonly McpTool[] = [
+  {
+    name: 'describe_schema',
+    does: 'The fields every other tool answers with.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'list_units',
+    does: 'Every unit with where it is and what it is doing.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'list_unit_groups',
+    does: 'The named groups of units, and who is in each.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'list_events',
+    does: 'Cards, filtered the way the board filters them.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'get_idling',
+    does: 'Where the fleet stands still with the engine on, worst first.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'find_nearest_units',
+    does: 'The units closest to a point on the map.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'get_fleet_digest',
+    does: 'The whole morning question: fleet, attention, cards and driving in one call.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'get_event',
+    does: 'One card whole: its clips, its thread and its verdict.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'get_unit',
+    does: "One unit's profile, its camera and the SIM's bytes per day.",
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'list_trips',
+    does: 'A unit’s trips on one day, with where each went.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'get_trip_thread',
+    does: 'One trip whole: its purpose, its notes and the cards that happened during it.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'read_sensors',
+    does: 'The last reading of every sensor on a unit, or a series over a window.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'list_people',
+    does: 'Who holds an account here, and what each may do.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'get_settings',
+    does: 'The install’s own settings: name, zone, units, retention, intake and sharing.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'list_saved_reports',
+    does: 'The report templates this install keeps, each a spec with no window.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'list_audit',
+    does: 'The audit log, newest first, filtered by action, text and window.',
+    action: 'audit.read',
+    writes: false,
+  },
+  {
+    name: 'run_report',
+    does: 'A saved report template, or a spec, over a window and units.',
+    action: 'report.run',
+    writes: false,
+  },
+  {
+    name: 'save_report',
+    does: 'Keep a report template somebody will want again.',
+    action: 'report.save',
+    writes: true,
+  },
+  {
+    name: 'list_dashboards',
+    does: 'The saved screens this install has.',
+    action: 'report.run',
+    writes: false,
+  },
+  {
+    name: 'run_dashboard',
+    does: 'Every report card and note of a saved screen, over a window you may override.',
+    action: 'report.run',
+    writes: false,
+  },
+  {
+    name: 'save_dashboard',
+    does: 'Keep a screen of cards under a name.',
+    action: 'report.save',
+    writes: true,
+  },
+  { name: 'review_event', does: 'Judge a card and say why.', action: 'card.write', writes: true },
+  {
+    name: 'request_footage',
+    does: "Pull a window off a unit's card.",
+    action: 'sd.request',
+    writes: true,
+  },
+  {
+    name: 'share_clip',
+    does: 'Make a link with a password and an end date.',
+    action: 'media.share',
+    writes: true,
+  },
+  {
+    name: 'comment_on_event',
+    does: 'Add a line to a card’s thread.',
+    action: 'card.write',
+    writes: true,
+  },
+  {
+    name: 'comment_on_trip',
+    does: 'Add a note to a trip.',
+    action: 'card.write',
+    writes: true,
+  },
+  {
+    name: 'delete_saved_report',
+    does: 'Drop a saved question nobody asks any more.',
+    action: 'report.save',
+    writes: true,
+  },
+  {
+    name: 'update_saved_report',
+    does: 'Rename a saved report, or replace its question; cards showing it follow.',
+    action: 'report.save',
+    writes: true,
+  },
+  {
+    name: 'update_dashboard',
+    does: 'Rename a screen, or replace its cards.',
+    action: 'report.save',
+    writes: true,
+  },
+  { name: 'delete_dashboard', does: 'Drop a saved screen.', action: 'report.save', writes: true },
+  {
+    name: 'add_unit',
+    does: 'Register a unit against the ident its camera reports.',
+    action: 'settings.write',
+    writes: true,
+  },
+  {
+    name: 'import_units',
+    does: 'Add and update many units from a list by ident; a dry run says what it would do.',
+    action: 'settings.write',
+    writes: true,
+  },
+  {
+    name: 'update_unit',
+    does: "Change a unit's name, plate, VIN, map icon, colour or channels.",
+    action: 'settings.write',
+    writes: true,
+  },
+  {
+    name: 'remove_unit',
+    does: 'Remove a unit, with its trip notes, comments and card pulls; its events and clips stay, unclaimed.',
+    action: 'settings.write',
+    writes: true,
+  },
+  {
+    name: 'save_unit_group',
+    does: 'Make a unit group, or rename one or replace its members.',
+    action: 'settings.write',
+    writes: true,
+  },
+  {
+    name: 'delete_unit_group',
+    does: 'Drop a unit group; its units stay.',
+    action: 'settings.write',
+    writes: true,
+  },
+  {
+    name: 'update_settings',
+    does: 'Change what the owner changes: name, zone, units, retention, intake, sharing.',
+    action: 'settings.write',
+    writes: true,
+  },
+];
+
+export const mcpTool = (name: string): McpTool | undefined =>
+  MCP_TOOLS.find((tool) => tool.name === name);

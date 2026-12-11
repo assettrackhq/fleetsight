@@ -1,0 +1,335 @@
+import { expect, it } from 'vitest';
+import type { User } from '../db/schema.js';
+import type { Vars } from './kit.js';
+
+const { db } = await import('../db/client.js');
+const { user } = await import('../db/schema.js');
+const { dashboards, sharedScreens } = await import('./dashboards.js');
+const { Hono } = await import('hono');
+
+const owner: User = {
+  id: 'u1',
+  email: 'owner@example.com',
+  name: 'Owner',
+  role: 'owner',
+  passwordHash: '',
+  totpSecret: null,
+  totpBackupHashes: null,
+  appearance: null,
+  notifying: null,
+  alertedUpTo: null,
+  criticalUpTo: null,
+  createdAt: new Date(0),
+  lastSeenAt: null,
+};
+const mate: User = { ...owner, id: 'u2', email: 'm@example.com', name: 'Mate', role: 'operator' };
+const viewer: User = { ...owner, id: 'u3', email: 'v@example.com', name: 'Vee', role: 'viewer' };
+await db.insert(user).values([owner, mate, viewer]);
+
+function appFor(who: User) {
+  const app = new Hono<Vars>();
+  app.use('*', (c, next) => {
+    c.set('user', who);
+    return next();
+  });
+  app.route('/dashboards', dashboards);
+  return app;
+}
+
+/// Nobody is signed in on the far end of a link, which is the whole point of it.
+const asStranger = (() => {
+  const app = new Hono<Vars>();
+  app.route('/shared', sharedScreens);
+  return app;
+})();
+
+const asOwner = appFor(owner);
+const asMate = appFor(mate);
+const asViewer = appFor(viewer);
+
+const send = (target: ReturnType<typeof appFor>, method: string, path: string, body?: unknown) =>
+  target.request(path, {
+    method,
+    headers: { 'content-type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+const WINDOW = { from: '2026-03-01', to: '2026-03-07' };
+const screen = {
+  parameters: WINDOW,
+  widgets: [
+    {
+      title: 'Alarms a day',
+      layout: { x: 0, y: 0, w: 6, h: 4 },
+      query: {
+        source: 'events',
+        window: WINDOW,
+        groupBy: [{ field: 'at', granularity: 'day' }],
+        metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
+      },
+      view: { kind: 'line', field: 'events' },
+    },
+  ],
+};
+
+it('saves a screen, lists it and patches it', async () => {
+  const made = await send(asOwner, 'POST', '/dashboards', { name: 'Week', definition: screen });
+  expect(made.status).toBe(201);
+  const body = (await made.json()) as {
+    id: string;
+    definition: { cards: { key: string; config: { data: string } }[] };
+  };
+  expect(body.definition.cards[0]?.key).toMatch(/\S/);
+  expect(body.definition.cards[0]?.config.data).toBe('report');
+
+  const listed = (await (await send(asOwner, 'GET', `/dashboards`)).json()) as {
+    dashboards: { id: string }[];
+  };
+  expect(listed.dashboards.map((one) => one.id)).toContain(body.id);
+
+  const patched = await send(asOwner, 'PATCH', `/dashboards/${body.id}`, { name: 'This week' });
+  expect(((await patched.json()) as { name: string }).name).toBe('This week');
+
+  expect((await send(asOwner, 'GET', '/dashboards/nope')).status).toBe(404);
+  expect((await send(asOwner, 'DELETE', `/dashboards/${body.id}`)).status).toBe(200);
+  expect((await send(asOwner, 'GET', `/dashboards/${body.id}`)).status).toBe(404);
+});
+
+it('answers the whole screen under the parameters the bar sends', async () => {
+  const made = await send(asOwner, 'POST', '/dashboards', { name: 'Run me', definition: screen });
+  const { id } = (await made.json()) as { id: string };
+
+  const ran = await send(asOwner, 'POST', `/dashboards/${id}/run`, {});
+  expect(ran.status).toBe(200);
+  const body = (await ran.json()) as { name: string; widgets: { answer?: { rows: unknown[] } }[] };
+  expect(body.name).toBe('Run me');
+  /// No events in this database at all, and the widget still answers: an empty screen is an answer.
+  expect(body.widgets[0]?.answer?.rows).toEqual([]);
+
+  const nobody = await send(asViewer, 'POST', `/dashboards/${id}/run`, { from: '2026-04-01' });
+  expect(nobody.status).toBe(200);
+  expect((await send(asOwner, 'POST', '/dashboards/nope/run', {})).status).toBe(404);
+});
+
+it('answers a screen that has not been saved yet', async () => {
+  const ran = await send(asOwner, 'POST', '/dashboards/run', {
+    definition: screen,
+    from: '2026-04-01',
+    to: '2026-04-07',
+  });
+  expect(ran.status).toBe(200);
+  const body = (await ran.json()) as { widgets: { id: string }[] };
+  /// Every widget got an id on the way through, although the draft never named one.
+  expect(body.widgets.every((one) => one.id.length > 0)).toBe(true);
+
+  const bad = await send(asOwner, 'POST', '/dashboards/run', {
+    definition: {
+      widgets: [
+        { layout: { x: 0, y: 0, w: 6, h: 2 }, view: { kind: 'table' }, query: { source: 'nope' } },
+      ],
+    },
+  });
+  expect(bad.status).toBe(400);
+});
+
+it('refuses a widget the compiler cannot answer, and a viewer who tries to save', async () => {
+  const bad = await send(asOwner, 'POST', '/dashboards', {
+    name: 'Bad',
+    definition: { widgets: [{ ...screen.widgets[0], query: { source: 'nope', window: WINDOW } }] },
+  });
+  expect(bad.status).toBe(400);
+  expect((await bad.json()) as unknown).toMatchObject({
+    error: expect.stringContaining('cards.0.config.widget.query:'),
+  });
+
+  const refused = await send(asViewer, 'POST', '/dashboards', { name: 'Mine', definition: screen });
+  expect(refused.status).toBe(403);
+  expect((await refused.json()) as unknown).toEqual({ error: 'not allowed: report.save' });
+  /// A viewer still reads: a dashboard is a question, and running questions is what the role is for.
+  expect((await send(asViewer, 'GET', '/dashboards')).status).toBe(200);
+});
+
+it('keeps a private screen out of everyone else’s sight', async () => {
+  const made = await send(asOwner, 'POST', '/dashboards', {
+    name: 'Draft',
+    definition: screen,
+    visibility: 'private',
+  });
+  const { id } = (await made.json()) as { id: string };
+
+  const theirs = (await (await send(asMate, 'GET', '/dashboards')).json()) as {
+    dashboards: { id: string }[];
+  };
+  expect(theirs.dashboards.map((one) => one.id)).not.toContain(id);
+  for (const method of ['GET', 'PATCH', 'DELETE']) {
+    const answer = await send(
+      asMate,
+      method,
+      `/dashboards/${id}`,
+      method === 'GET' ? undefined : { name: 'Theirs now' },
+    );
+    expect(answer.status).toBe(404);
+  }
+  expect((await send(asOwner, 'GET', `/dashboards/${id}`)).status).toBe(200);
+});
+
+/// The catalogue is data, so nothing but a run proves it: every widget of every template goes
+/// through the compiler and then the database, and a typo in a field name fails here and not on
+/// the morning somebody opens the screen.
+it('offers a catalogue whose every template answers', async () => {
+  const listed = (await (await send(asOwner, 'GET', '/dashboards/templates')).json()) as {
+    groups: { key: string }[];
+    templates: { id: string; group: string; widgets: number }[];
+  };
+  expect(listed.groups).toHaveLength(6);
+  const groups = new Set(listed.groups.map((one) => one.key));
+  expect(listed.templates.length).toBeGreaterThanOrEqual(groups.size);
+  for (const one of listed.templates) {
+    expect(groups.has(one.group)).toBe(true);
+    expect(one.widgets).toBeGreaterThan(0);
+  }
+
+  for (const one of listed.templates) {
+    const made = await send(asOwner, 'POST', `/dashboards/templates/${one.id}`);
+    expect(made.status, one.id).toBe(201);
+    const copy = (await made.json()) as {
+      id: string;
+      definition: { parameters: { from: string; to: string }; cards: { key: string }[] };
+    };
+    expect(copy.definition.parameters.from <= copy.definition.parameters.to).toBe(true);
+    expect(copy.definition.cards).toHaveLength(one.widgets);
+    expect(new Set(copy.definition.cards.map((card) => card.key)).size).toBe(one.widgets);
+
+    const ran = (await (await send(asOwner, 'POST', `/dashboards/${copy.id}/run`, {})).json()) as {
+      widgets: { title?: string; error?: string }[];
+    };
+    for (const widget of ran.widgets)
+      expect(widget.error, `${one.id}: ${widget.title ?? ''}`).toBeUndefined();
+  }
+});
+
+it('has no template under a name it does not know, and none for a viewer', async () => {
+  expect((await send(asOwner, 'POST', '/dashboards/templates/nope')).status).toBe(404);
+  const refused = await send(asViewer, 'POST', '/dashboards/templates/driving-week');
+  expect(refused.status).toBe(403);
+  expect((await send(asViewer, 'GET', '/dashboards/templates')).status).toBe(200);
+});
+
+type Made = { id: string; token: string; password: string; mode: string; url: string };
+
+const open = (token: string, password: unknown, peer = '') =>
+  asStranger.request(
+    `/shared/${token}/open`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password }),
+    },
+    { incoming: { socket: { remoteAddress: peer } } },
+  );
+
+it('hands out a live link and a snapshot, and only the live one moves', async () => {
+  const saved = (await (
+    await send(asOwner, 'POST', '/dashboards', { name: 'Shared week', definition: screen })
+  ).json()) as { id: string };
+
+  const frozen = (await (
+    await send(asOwner, 'POST', `/dashboards/${saved.id}/share`, { mode: 'snapshot', days: 3 })
+  ).json()) as Made;
+  const living = (await (
+    await send(asOwner, 'POST', `/dashboards/${saved.id}/share`, {})
+  ).json()) as Made;
+  expect(frozen.mode).toBe('snapshot');
+  expect(living.mode).toBe('live');
+  expect(frozen.url).toContain(`/shared/${frozen.token}`);
+  expect(frozen.token).not.toBe(living.token);
+
+  /// A wrong password is the same answer as an empty one, and neither says whether the token exists.
+  expect((await open(frozen.token, 'guess')).status).toBe(401);
+  expect((await open(frozen.token, '')).status).toBe(401);
+
+  const read = await open(frozen.token, frozen.password);
+  expect(read.status).toBe(200);
+  const answer = (await read.json()) as {
+    name: string;
+    mode: string;
+    takenAt: string | null;
+    widgets: { error?: string }[];
+  };
+  expect(answer.takenAt).toMatch(/\d/);
+  expect(answer.widgets).toHaveLength(1);
+  expect(answer.widgets[0]?.error).toBeUndefined();
+
+  /// Rename the screen: the snapshot keeps the name it was shared under, the live link follows.
+  await send(asOwner, 'PATCH', `/dashboards/${saved.id}`, { name: 'Renamed since' });
+  expect(
+    ((await (await open(frozen.token, frozen.password)).json()) as { name: string }).name,
+  ).toBe('Shared week');
+  expect(
+    ((await (await open(living.token, living.password)).json()) as { name: string }).name,
+  ).toBe('Renamed since');
+
+  const listed = (await (await send(asOwner, 'GET', '/dashboards/shares')).json()) as {
+    links: { id: string; opens: number; mode: string }[];
+  };
+  const mine = listed.links.find((one) => one.id === frozen.id);
+  expect(mine?.opens).toBe(2);
+  expect(listed.links.map((one) => one.mode).sort()).toEqual(['live', 'snapshot']);
+});
+
+it('refuses a link to a screen that is not yours, and a revoked one looks like no link at all', async () => {
+  const saved = (await (
+    await send(asOwner, 'POST', '/dashboards', { name: 'To revoke', definition: screen })
+  ).json()) as { id: string };
+  const made = (await (
+    await send(asOwner, 'POST', `/dashboards/${saved.id}/share`, {})
+  ).json()) as Made;
+  expect((await open(made.token, made.password)).status).toBe(200);
+
+  expect((await send(asOwner, 'DELETE', `/dashboards/shares/${made.id}`)).status).toBe(200);
+  expect((await open(made.token, made.password)).status).toBe(404);
+  /// Revoking twice is not an error anybody can act on, but it is not a second success either.
+  expect((await send(asOwner, 'DELETE', `/dashboards/shares/${made.id}`)).status).toBe(404);
+  expect((await open('nosuchtoken', 'x')).status).toBe(404);
+
+  /// A viewer may not share, and a screen somebody else is keeping private is not there to share.
+  expect((await send(asViewer, 'POST', `/dashboards/${saved.id}/share`, {})).status).toBe(403);
+  const hidden = (await (
+    await send(asMate, 'POST', '/dashboards', {
+      name: 'Mine alone',
+      definition: screen,
+      visibility: 'private',
+    })
+  ).json()) as { id: string };
+  expect((await send(asOwner, 'POST', `/dashboards/${hidden.id}/share`, {})).status).toBe(404);
+  expect((await send(asOwner, 'POST', `/dashboards/${saved.id}/share`, { days: 999 })).status).toBe(
+    400,
+  );
+});
+
+it('turns a password guesser away after a few misses, right password included, and stops writing refusals', async () => {
+  const { limits } = await import('../config/limits.js');
+  const { audit } = await import('../db/schema.js');
+  const saved = (await (
+    await send(asOwner, 'POST', '/dashboards', { name: 'Guessed at', definition: screen })
+  ).json()) as { id: string };
+  const made = (await (
+    await send(asOwner, 'POST', `/dashboards/${saved.id}/share`, {})
+  ).json()) as Made;
+
+  for (let i = 0; i <= limits.access.attempts; i++) {
+    expect((await open(made.token, `guess-${i}`, '192.0.2.1')).status).toBe(401);
+  }
+  const held = await open(made.token, made.password, '192.0.2.1');
+  expect(held.status).toBe(429);
+  expect(Number(held.headers.get('retry-after'))).toBeGreaterThan(0);
+  for (let i = 0; i < 5; i++) await open(made.token, `more-${i}`, '192.0.2.1');
+
+  /// The count is the guesser's, not the link's: anybody else holding the URL still gets in.
+  expect((await open(made.token, made.password, '192.0.2.77')).status).toBe(200);
+
+  const refusals = (await db.select().from(audit)).filter(
+    (row) => row.action === 'dashboard.refused' && row.target === saved.id,
+  );
+  expect(refusals).toHaveLength(limits.access.attempts + 1);
+});

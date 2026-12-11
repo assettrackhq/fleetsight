@@ -1,0 +1,101 @@
+// The sweep deletes in batches, so a file the store cannot delete must neither stop the pass nor
+// sit at the front of every later one.
+import { eq } from 'drizzle-orm';
+import { expect, it } from 'vitest';
+
+const ports = await import('../../ports/index.js');
+const removed: string[] = [];
+const stuck = new Set<string>();
+ports.install({
+  ...ports.deps(),
+  media: {
+    ...ports.deps().media,
+    remove: async (key) => {
+      if (stuck.has(key)) throw new Error(`cannot delete ${key}`);
+      removed.push(key);
+    },
+  },
+});
+
+const { db } = await import('../../db/client.js');
+const { limits } = await import('../../config/limits.js');
+const { media, vehicle } = await import('../../db/schema.js');
+const { expireClips } = await import('./index.js');
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = new Date();
+
+await db.insert(vehicle).values({ id: 'v1', ident: 'dev-1', name: 'Van 1' });
+
+async function clip(n: number) {
+  await db.insert(media).values({
+    id: `m${n}`,
+    key: `gw-${n}`,
+    ident: 'dev-1',
+    vehicleId: 'v1',
+    kind: 'clip',
+    source: 'event',
+    channel: 1,
+    startedAt: new Date(NOW.getTime() - 40 * DAY),
+    durationMs: 10_000,
+    sizeBytes: 1,
+    status: 'ready',
+    storageKey: `k${n}.mp4`,
+    contentType: 'video/mp4',
+    fileName: `k${n}.mp4`,
+    /// Older numbers expire earlier, so the stuck one is first in line.
+    expiresAt: new Date(NOW.getTime() - 1_000_000 + n),
+  });
+}
+const status = async (n: number) =>
+  (
+    await db
+      .select()
+      .from(media)
+      .where(eq(media.id, `m${n}`))
+  )[0]?.status;
+
+it('expires the rest of the pass when one file cannot be deleted', async () => {
+  for (const n of [1, 2, 3]) await clip(n);
+  stuck.add('k1.mp4');
+
+  expect(await expireClips(NOW)).toBe(2);
+  expect(removed).toEqual(['k2.mp4', 'k3.mp4']);
+  expect(await status(1)).toBe('ready');
+  expect(await status(2)).toBe('gone');
+  expect(await status(3)).toBe('gone');
+});
+
+it('does not let files that keep failing use up the batch', async () => {
+  const batch = limits.retention.batch;
+  stuck.clear();
+  for (let n = 10; n < 10 + batch - 1; n += 1) {
+    await clip(n);
+    stuck.add(`k${n}.mp4`);
+  }
+  await clip(10 + batch);
+
+  await expireClips(NOW);
+  expect(await status(10 + batch)).toBe('gone');
+  expect(await status(1)).toBe('gone');
+});
+
+it('stops after a batch of refusals when the store is down', async () => {
+  const batch = limits.retention.batch;
+  await db.delete(media);
+  stuck.clear();
+  for (let n = 1; n <= batch + 100; n += 1) {
+    await clip(n);
+    stuck.add(`k${n}.mp4`);
+  }
+  let calls = 0;
+  const { media: store } = ports.deps();
+  const remove = store.remove;
+  store.remove = async (key) => {
+    calls += 1;
+    return remove(key);
+  };
+
+  expect(await expireClips(NOW)).toBe(0);
+  expect(calls).toBeLessThanOrEqual(batch);
+});

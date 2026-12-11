@@ -1,0 +1,255 @@
+import {
+  PURPOSES,
+  SD_STATES,
+  TRIP_COMMENT_KINDS,
+  UNIT_COLORS,
+  UNIT_ICONS,
+} from '@fleetsight-core/contract';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import { byOrg, orgId, type Row, stamp } from './shared.js';
+
+export const vehicle = pgTable(
+  'vehicle',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    plate: text('plate').notNull().default(''),
+    /// The vehicle identification number, as typed on the unit's profile.
+    vin: text('vin').notNull().default(''),
+    /// The terminal id the camera authenticates with. One device, one vehicle, and so one
+    /// organisation: unique across all of them, since a batch finds its organisation by it.
+    ident: text('ident').notNull().unique(),
+    model: text('model').notNull().default(''),
+    /// The vehicle the map draws it as, one of UNIT_ICONS.
+    icon: text('icon', { enum: UNIT_ICONS }).notNull().default('van'),
+    /// The paint the map draws it in, one of UNIT_COLORS.
+    color: text('color', { enum: UNIT_COLORS }).notNull().default('blue'),
+
+    lat: doublePrecision('lat').notNull().default(0),
+    lon: doublePrecision('lon').notNull().default(0),
+    speedKmh: doublePrecision('speed_kmh').notNull().default(0),
+    headingDeg: integer('heading_deg').notNull().default(0),
+    odometerKm: doublePrecision('odometer_km').notNull().default(0),
+    acc: boolean('acc').notNull().default(false),
+    lastSeenAt: stamp('last_seen_at'),
+
+    cameraOnline: boolean('camera_online').notNull().default(false),
+    cameraChannels: integer('camera_channels').notNull().default(2),
+    cameraSd: text('camera_sd', { enum: SD_STATES }).notNull().default('unknown'),
+    cameraObstructed: boolean('camera_obstructed').notNull().default(false),
+    /// The channels whose video input the camera last said it had lost, 1-based.
+    cameraLostChannels: jsonb('camera_lost_channels').$type<number[]>().notNull().default([]),
+    cameraLastClipAt: stamp('camera_last_clip_at'),
+
+    /// Per channel, in order: the name people call it and whether it may be used at all. Shorter
+    /// than camera_channels is fine; domain/channels fills the rest with defaults.
+    channels: jsonb('channels').$type<{ name: string; on: boolean }[]>().notNull().default([]),
+
+    createdAt: stamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [byOrg('vehicle', t)],
+);
+
+export const telemetry = pgTable(
+  'telemetry',
+  {
+    orgId: orgId(),
+    ident: text('ident').notNull(),
+    at: stamp('at').notNull(),
+    lat: doublePrecision('lat').notNull().default(0),
+    lon: doublePrecision('lon').notNull().default(0),
+    speedKmh: doublePrecision('speed_kmh').notNull().default(0),
+    headingDeg: integer('heading_deg').notNull().default(0),
+    altitudeM: doublePrecision('altitude_m').notNull().default(0),
+    odometerKm: doublePrecision('odometer_km').notNull().default(0),
+    acc: boolean('acc').notNull().default(false),
+    satellites: integer('satellites').notNull().default(0),
+    rssi: integer('rssi').notNull().default(0),
+
+    /// A fix the device itself called bad. The row is kept — a gap in the track is an answer, and a
+    /// report over messages is the only place to see one — so every read of a position filters on it.
+    valid: boolean('valid').notNull().default(true),
+
+    /// What the device raised on this message, by the gateway's own names. Empty on almost every row.
+    alarms: jsonb('alarms').$type<string[]>().notNull().default([]),
+
+    /// When the gateway took the message off the wire: a stored report arrives hours after `at`.
+    /// Null on rows from before it was kept.
+    receivedAt: stamp('received_at'),
+    /// How it arrived: 'live', 'stored' (a blind-spot catch-up) or 'batch'. Null before it was kept.
+    kind: text('kind'),
+  },
+  (t) => [
+    /// (ident, at) is the row: a redelivered batch inserts nothing.
+    primaryKey({ columns: [t.ident, t.at] }),
+    /// Retention deletes by time across every vehicle, and the primary key leads on ident.
+    index('telemetry_at').on(t.at),
+    byOrg('telemetry', t),
+    /// The messages of an engine that is running. The board asks when a unit last moved, and for a
+    /// unit parked for weeks that is a walk back past every heartbeat it sent since; this index
+    /// holds only the messages that can have been moving, so the walk is as short as the last stop.
+    index('telemetry_driving').on(t.ident, t.at).where(sql`${t.valid} and ${t.acc}`),
+  ],
+);
+
+/**
+ * The device's own parameters, under the gateway's names, kept only when one changes: a value
+ * holds from its `at` until the next row for the same key. Most of them sit still for hours, and
+ * a copy on every message was most of what telemetry weighed.
+ */
+export const sensorChange = pgTable(
+  'sensor_change',
+  {
+    orgId: orgId(),
+    ident: text('ident').notNull(),
+    key: text('key').notNull(),
+    at: stamp('at').notNull(),
+    /// Null says the key had no value from here on: written where a late message's change has to
+    /// end before the messages already stored after it, which never carried the key.
+    value: jsonb('value').$type<number | string | boolean>(),
+  },
+  (t) => [primaryKey({ columns: [t.ident, t.key, t.at] }), byOrg('sensor_change', t)],
+);
+
+/**
+ * What a person said one trip was for: business or private. Keyed by the unit and the moment the
+ * trip began, not by the trip's row, because a recalculation writes the trips again under new ids
+ * and the purpose has to find its trip afterwards. Its notes are lines of `trip_comment`.
+ */
+export const tripNote = pgTable(
+  'trip_note',
+  {
+    orgId: orgId(),
+    vehicleId: text('vehicle_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    begin: stamp('begin').notNull(),
+    purpose: text('purpose', { enum: PURPOSES }),
+    byName: text('by_name').notNull().default(''),
+    updatedAt: stamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.vehicleId, t.begin] }), byOrg('trip_note', t)],
+);
+
+/**
+ * The thread on one trip, keyed like `trip_note` by the unit and the moment it began. It mirrors
+ * `event_comment`: the author is copied, not joined; its comments are the trip's notes, and a
+ * change to its purpose is a line here too.
+ */
+export const tripComment = pgTable(
+  'trip_comment',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    vehicleId: text('vehicle_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    begin: stamp('begin').notNull(),
+    authorId: text('author_id').notNull(),
+    authorName: text('author_name').notNull().default(''),
+    /// A note, or a change to the trip's purpose.
+    kind: text('kind', { enum: TRIP_COMMENT_KINDS }).notNull().default('comment'),
+    body: text('body').notNull(),
+    at: stamp('at').notNull().defaultNow(),
+  },
+  (t) => [index('trip_comment_trip').on(t.vehicleId, t.begin, t.at), byOrg('trip_comment', t)],
+);
+
+/**
+ * The intervals calculators emit: a vehicle in one condition over one span of time, with the
+ * metrics behind the call, and the version of the calculator that made it.
+ */
+export const interval = pgTable(
+  'interval',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    vehicleId: text('vehicle_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    type: text('type').notNull(),
+    severity: text('severity', { enum: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] })
+      .notNull()
+      .default('LOW'),
+    begin: stamp('begin').notNull(),
+    end: stamp('end').notNull(),
+    /// NOT NULL DEFAULT '' because Postgres treats NULLs as distinct: a unique index over a
+    /// nullable column would let the same interval in twice.
+    partitionKey: text('partition_key').notNull().default(''),
+    calculatorVersion: integer('calculator_version'),
+    metrics: jsonb('metrics').notNull(),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    /// The engine writes state before intervals, so a crash between the two leaves the row
+    /// missing and the next run writes it again. Whoever writes here upserts on this index.
+    uniqueIndex('interval_once').on(t.vehicleId, t.type, t.partitionKey, t.begin),
+    index('interval_vehicle_begin').on(t.vehicleId, t.begin),
+    /// Covers the unit list's engine hours, a sum over every trip and idle a unit has.
+    index('interval_vehicle_span').on(t.vehicleId, t.type, t.begin, t.end),
+    byOrg('interval', t),
+  ],
+);
+
+/**
+ * Street addresses looked up for a spot, so each spot is asked of the geocoder once. The key is
+ * the position rounded to four decimals (about 11 m); an empty address means "asked, none found".
+ */
+export const place = pgTable(
+  'place',
+  {
+    orgId: orgId(),
+    key: text('key').notNull(),
+    address: text('address').notNull(),
+    at: stamp('at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.key] })],
+);
+
+/// A named set of units, kept in Settings. A unit may be in many, and the name is what a report
+/// grouped by `unitGroup` prints, so the domain keeps names unique.
+export const unitGroup = pgTable(
+  'unit_group',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [byOrg('unit_group', t)],
+);
+
+/// Who is in a group. A unit that goes leaves every group; a group that goes takes its rows along.
+export const unitGroupMember = pgTable(
+  'unit_group_member',
+  {
+    orgId: orgId(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => unitGroup.id, { onDelete: 'cascade' }),
+    unitId: text('unit_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.groupId, t.unitId] }),
+    index('unit_group_member_unit').on(t.unitId),
+    byOrg('unit_group_member', t),
+  ],
+);
+
+export type Vehicle = Row<typeof vehicle>;
+
+export type Place = Row<typeof place>;

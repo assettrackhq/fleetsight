@@ -1,0 +1,16 @@
+// The review queue's own stack. Its root carries a large title, which the fleet's cannot: a
+// collapsing title needs the screen's own scroll under it, and the fleet screen's top half is a
+// map that does not scroll.
+import { Stack } from 'expo-router';
+import { useTheme } from '@/theme';
+import { stackLook } from '@/ui/stack';
+
+export default function QueueStack() {
+  const { c } = useTheme();
+  return (
+    <Stack screenOptions={stackLook(c)}>
+      <Stack.Screen name="events" options={{ title: 'Events', headerLargeTitle: true }} />
+      <Stack.Screen name="event/[id]" options={{ title: 'Event' }} />
+    </Stack>
+  );
+}

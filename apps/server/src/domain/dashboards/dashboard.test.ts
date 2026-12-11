@@ -1,0 +1,277 @@
+import { expect, it } from 'vitest';
+
+const { db } = await import('../../db/client.js');
+const { dashboard, vehicle } = await import('../../db/schema.js');
+const { deleteSavedReport, saveReport, updateReport } = await import('./report.js');
+const { eq } = await import('drizzle-orm');
+const {
+  getDashboard,
+  listDashboards,
+  removeDashboard,
+  runDashboard,
+  runLinkedDashboard,
+  saveDashboard,
+  updateDashboard,
+} = await import('./dashboard.js');
+
+const ME = { id: 'u1', name: 'Owner' };
+const WINDOW = { from: '2026-03-01', to: '2026-03-07' };
+const COUNT = {
+  source: 'events',
+  window: WINDOW,
+  groupBy: [{ field: 'at', granularity: 'day' }],
+  metrics: [{ field: 'events', agg: 'sum', as: 'events' }],
+};
+const screen = (widgets: unknown[]) => ({ parameters: WINDOW, widgets });
+const tile = (query: unknown, kind = 'line') => ({
+  title: 'Alarms a day',
+  layout: { x: 0, y: 0, w: 6, h: 4 },
+  query,
+  view: { kind, field: 'events' },
+});
+
+it('keeps a screen whose widgets ask questions, and gives each one an id', async () => {
+  const saved = await saveDashboard(
+    'Week',
+    screen([
+      tile(COUNT),
+      { layout: { x: 6, y: 0, w: 6, h: 4 }, view: { kind: 'text', text: 'Read me' } },
+    ]),
+    ME,
+  );
+  if ('error' in saved) throw new Error(saved.error);
+
+  expect(saved.name).toBe('Week');
+  expect(saved.visibility).toBe('install');
+  /// Widgets are shorthand: each one is kept as a card, a report card or a note.
+  expect(saved.definition.cards).toHaveLength(2);
+  for (const one of saved.definition.cards) expect(one.key).toMatch(/\S/);
+  expect(saved.definition.cards[0]?.config).toMatchObject({ data: 'report', show: 'line' });
+  expect(saved.definition.cards[1]?.config).toMatchObject({
+    data: 'note',
+    show: 'text',
+    text: 'Read me',
+  });
+  expect(saved.definition.cards[1]?.config.widget).toBeUndefined();
+  expect((await listDashboards(null)).map((one) => one.id)).toContain(saved.id);
+});
+
+it('refuses a widget the compiler cannot answer, and a layout the grid has no room for', async () => {
+  const bad = await saveDashboard(
+    'Bad',
+    screen([tile({ ...COUNT, metrics: [{ field: 'nope', agg: 'sum' }] })]),
+    ME,
+  );
+  expect(bad).toEqual({ error: 'cards.0.config.widget.query: no such field: nope' });
+
+  const wide = await saveDashboard(
+    'Wide',
+    screen([{ ...tile(COUNT), layout: { x: 0, y: 0, w: 13, h: 4 } }]),
+    ME,
+  );
+  expect('error' in wide && wide.error.startsWith('widgets.0.layout.w:')).toBe(true);
+
+  expect(await saveDashboard('  ', screen([]), ME)).toEqual({ error: 'a name' });
+});
+
+it('patches the parts that arrived and leaves the rest', async () => {
+  const saved = await saveDashboard('Before', screen([tile(COUNT)]), ME);
+  if ('error' in saved) throw new Error(saved.error);
+
+  const renamed = await updateDashboard(saved.id, ME.id, { name: 'After', visibility: 'private' });
+  if ('error' in renamed) throw new Error(renamed.error);
+  expect(renamed.name).toBe('After');
+  expect(renamed.visibility).toBe('private');
+  expect(renamed.definition.cards).toHaveLength(1);
+
+  expect(await updateDashboard(saved.id, ME.id, { visibility: 'world' })).toEqual({
+    error: 'visibility: install, private',
+  });
+  expect(await updateDashboard('nope', null, { name: 'x' })).toEqual({
+    error: 'no such dashboard',
+  });
+
+  expect(await removeDashboard(saved.id, 'somebody-else')).toBe(false);
+  expect(await updateDashboard(saved.id, null, { name: 'x' })).toEqual({
+    error: 'no such dashboard',
+  });
+  expect(await runDashboard(saved.id, null)).toEqual({ error: 'no such dashboard' });
+  expect(await runLinkedDashboard(saved.id)).toHaveProperty('name', 'After');
+  expect(await removeDashboard(saved.id, ME.id)).toBe(true);
+  expect(await getDashboard(saved.id)).toBeUndefined();
+  expect(await removeDashboard(saved.id, null)).toBe(false);
+});
+
+it('runs a card showing a template over the screen’s units and period, as the template now is', async () => {
+  await db.insert(vehicle).values([
+    { id: 'va', ident: 'cam-va', name: 'Van A' },
+    { id: 'vb', ident: 'cam-vb', name: 'Van B' },
+  ]);
+  const kept = await saveReport(
+    'Units',
+    { source: 'units', columns: ['unit', 'plate'], sort: [{ by: 'unit' }] },
+    ME,
+  );
+  if ('error' in kept) throw new Error(kept.error);
+  const saved = await saveDashboard(
+    'Live report',
+    {
+      parameters: { ...WINDOW, unitIds: ['va'] },
+      cards: [card('rep', { data: 'report', show: 'table', reportId: kept.id })],
+    },
+    ME,
+  );
+  if ('error' in saved) throw new Error(saved.error);
+
+  const ran = await runDashboard(saved.id, null);
+  if ('error' in ran) throw new Error(ran.error);
+  expect(ran.widgets[0]?.view).toEqual({ kind: 'table' });
+  expect(ran.widgets[0]?.answer?.rows.map((row) => row.unit)).toEqual(['Van A']);
+  expect(ran.widgets[0]?.answer?.columns.map((c) => c.key)).toEqual(['unit', 'plate']);
+
+  /// The caller's scope replaces the screen's, as for any card.
+  const both = await runDashboard(saved.id, null, { unitIds: ['va', 'vb'] });
+  if ('error' in both) throw new Error(both.error);
+  expect(both.widgets[0]?.answer?.rows.map((row) => row.unit)).toEqual(['Van A', 'Van B']);
+
+  /// Editing the template is editing every card that shows it.
+  await updateReport(kept.id, { spec: { source: 'units', columns: ['unit'] } });
+  const edited = await runDashboard(saved.id, null);
+  if ('error' in edited) throw new Error(edited.error);
+  expect(edited.widgets[0]?.answer?.columns.map((c) => c.key)).toEqual(['unit']);
+
+  await deleteSavedReport(kept.id);
+  const gone = await runDashboard(saved.id, null);
+  if ('error' in gone) throw new Error(gone.error);
+  expect(gone.widgets[0]).toMatchObject({ id: 'rep', error: 'This report is gone.' });
+});
+
+it('reads a screen stored before cards as cards, and keeps the stored row as it was', async () => {
+  await db.insert(dashboard).values({
+    id: 'old-1',
+    name: 'Kept as widgets',
+    definition: {
+      parameters: WINDOW,
+      widgets: [
+        { id: 'a', ...tile(COUNT), layout: { x: 6, y: 2, w: 6, h: 4 } },
+        { layout: { x: 0, y: 0, w: 4, h: 2 }, view: { kind: 'text', text: 'Hello' } },
+      ],
+    } as never,
+  });
+
+  const read = await getDashboard('old-1');
+  expect(read?.definition.parameters).toEqual(WINDOW);
+  expect(read?.definition.cards.map(({ key, x, y, w, h }) => ({ key, x, y, w, h }))).toEqual([
+    { key: 'a', x: 6, y: 2, w: 6, h: 4 },
+    { key: 'w1', x: 0, y: 0, w: 4, h: 2 },
+  ]);
+  expect(read?.definition.cards[0]?.config).toMatchObject({
+    data: 'report',
+    show: 'line',
+    title: 'Alarms a day',
+    widget: { query: COUNT, view: { kind: 'line', field: 'events' } },
+  });
+  expect(read?.definition.cards[1]?.config).toEqual({
+    data: 'note',
+    show: 'text',
+    fields: [],
+    only: {},
+    text: 'Hello',
+  });
+  /// Read twice, it names its cards the same, so a run of one card finds it again.
+  expect((await getDashboard('old-1'))?.definition.cards[1]?.key).toBe('w1');
+  expect(
+    (await listDashboards(null)).find((one) => one.id === 'old-1')?.definition.cards,
+  ).toHaveLength(2);
+
+  const ran = await runDashboard('old-1', null, {}, 'a');
+  if ('error' in ran) throw new Error(ran.error);
+  expect(ran.widgets[0]).toMatchObject({ id: 'a', view: { kind: 'line', field: 'events' } });
+  expect(ran.widgets[0]?.layout).toEqual({ x: 6, y: 2, w: 6, h: 4 });
+
+  const stored = (await db.select().from(dashboard).where(eq(dashboard.id, 'old-1')))[0];
+  expect(stored?.definition).toHaveProperty('widgets');
+});
+
+const card = (key: string, config: Record<string, unknown>) => ({
+  key,
+  x: 0,
+  y: 0,
+  w: 3,
+  h: 2,
+  config: { fields: [], only: {}, ...config },
+});
+const DISTANCE = {
+  title: 'Distance',
+  layout: { x: 0, y: 0, w: 3, h: 2 },
+  query: {
+    source: 'trips',
+    window: { from: '', to: '' },
+    metrics: [{ field: 'distanceKm', agg: 'sum', as: 'distanceKm', label: 'km' }],
+  },
+  view: { kind: 'number', field: 'distanceKm' },
+};
+
+it('keeps cards of every kind, runs the ones a report answers, and leaves the rest to the console', async () => {
+  const saved = await saveDashboard(
+    'Cards',
+    {
+      parameters: { ...WINDOW, unitIds: [], groupBy: 'week', compare: 'previous' },
+      cards: [
+        card('map', { data: 'info', show: 'map' }),
+        /// A card made on a unit's page has no window of its own: the run stamps the screen's on.
+        card('km', { data: 'events', show: 'line', widget: DISTANCE }),
+        card('sensor', {
+          data: 'sensors',
+          show: 'line',
+          widget: { ...DISTANCE, query: { ...DISTANCE.query, source: 'sensors' } },
+        }),
+        card('note', { data: 'note', show: 'text', text: 'Week one' }),
+      ],
+    },
+    ME,
+  );
+  if ('error' in saved) throw new Error(saved.error);
+  expect(saved.definition.parameters).toMatchObject({ groupBy: 'week', compare: 'previous' });
+
+  const ran = await runDashboard(saved.id, null);
+  if ('error' in ran) throw new Error(ran.error);
+  expect(ran.widgets.map((one) => one.id)).toEqual(['km', 'note']);
+  expect(ran.widgets[0]?.error).toBeUndefined();
+  expect(ran.widgets[0]?.view).toEqual({ kind: 'line', field: 'distanceKm' });
+  /// The page's grouping: one point a week, not the whole window in one.
+  expect(ran.widgets[0]?.answer?.columns.map((c) => c.key)).toContain('day');
+  expect(ran.widgets[1]).toMatchObject({ view: { kind: 'text', text: 'Week one' } });
+  expect(await runDashboard(saved.id, null, {}, 'map')).toHaveProperty('error');
+
+  expect(
+    await saveDashboard(
+      'Twice',
+      {
+        cards: [
+          card('a', { data: 'info', show: 'list' }),
+          card('a', { data: 'info', show: 'list' }),
+        ],
+      },
+      ME,
+    ),
+  ).toEqual({ error: 'cards: two cards share a key' });
+  expect(await saveDashboard('None', {}, ME)).toHaveProperty('error');
+});
+
+it('refuses a widget with a field it does not know, or a chart with no question', async () => {
+  /// `spec` for `query` is the likely slip; dropped quietly, it would keep a card that asks nothing.
+  const misnamed = await saveDashboard(
+    'Slip',
+    screen([{ layout: { x: 0, y: 0, w: 6, h: 4 }, spec: COUNT, view: { kind: 'line' } }]),
+    ME,
+  );
+  expect(misnamed).toMatchObject({ error: expect.stringContaining('spec') });
+
+  const blank = await saveDashboard(
+    'Blank',
+    screen([{ layout: { x: 0, y: 0, w: 6, h: 4 }, view: { kind: 'line' } }]),
+    ME,
+  );
+  expect(blank).toMatchObject({ error: expect.stringContaining('query') });
+});

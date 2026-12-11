@@ -1,0 +1,6304 @@
+{
+  "template trips by unit": {
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "began",
+        "label": "Began",
+        "shape": "stamp"
+      },
+      {
+        "key": "ended",
+        "label": "Ended",
+        "shape": "stamp"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "durationMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "maxSpeedKmh",
+        "label": "Top speed",
+        "align": "right",
+        "shape": "kmh"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-01 09:00",
+        "ended": "2026-03-01 10:00",
+        "distanceKm": 12.4,
+        "durationMin": 60,
+        "idleMin": 5,
+        "maxSpeedKmh": 89,
+        "events": 1
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 07:30",
+        "ended": "2026-03-02 08:15",
+        "distanceKm": 30.2,
+        "durationMin": 45,
+        "idleMin": 0,
+        "maxSpeedKmh": 104,
+        "events": 1
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 13:00",
+        "ended": "2026-03-02 13:40",
+        "distanceKm": 8.1,
+        "durationMin": 40,
+        "idleMin": 0,
+        "maxSpeedKmh": 61,
+        "events": 0
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-03 22:50",
+        "ended": "2026-03-03 23:59",
+        "distanceKm": 51.3,
+        "durationMin": 69,
+        "idleMin": 0,
+        "maxSpeedKmh": 120,
+        "events": 1
+      }
+    ],
+    "totals": {
+      "unit": "Total",
+      "distanceKm": 102,
+      "durationMin": 214,
+      "idleMin": 5,
+      "events": 3
+    }
+  },
+  "template trips by unit for b": {
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "began",
+        "label": "Began",
+        "shape": "stamp"
+      },
+      {
+        "key": "ended",
+        "label": "Ended",
+        "shape": "stamp"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "durationMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "maxSpeedKmh",
+        "label": "Top speed",
+        "align": "right",
+        "shape": "kmh"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 13:00",
+        "ended": "2026-03-02 13:40",
+        "distanceKm": 8.1,
+        "durationMin": 40,
+        "idleMin": 0,
+        "maxSpeedKmh": 61,
+        "events": 0
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-03 22:50",
+        "ended": "2026-03-03 23:59",
+        "distanceKm": 51.3,
+        "durationMin": 69,
+        "idleMin": 0,
+        "maxSpeedKmh": 120,
+        "events": 1
+      }
+    ],
+    "totals": {
+      "unit": "Total",
+      "distanceKm": 59.4,
+      "durationMin": 109,
+      "idleMin": 0,
+      "events": 1
+    }
+  },
+  "template trips by day": {
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "began",
+        "label": "Began",
+        "shape": "stamp"
+      },
+      {
+        "key": "ended",
+        "label": "Ended",
+        "shape": "stamp"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "durationMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "maxSpeedKmh",
+        "label": "Top speed",
+        "align": "right",
+        "shape": "kmh"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-01 09:00",
+        "ended": "2026-03-01 10:00",
+        "distanceKm": 12.4,
+        "durationMin": 60,
+        "idleMin": 5,
+        "maxSpeedKmh": 89,
+        "events": 1
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 07:30",
+        "ended": "2026-03-02 08:15",
+        "distanceKm": 30.2,
+        "durationMin": 45,
+        "idleMin": 0,
+        "maxSpeedKmh": 104,
+        "events": 1
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 13:00",
+        "ended": "2026-03-02 13:40",
+        "distanceKm": 8.1,
+        "durationMin": 40,
+        "idleMin": 0,
+        "maxSpeedKmh": 61,
+        "events": 0
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-03 22:50",
+        "ended": "2026-03-03 23:59",
+        "distanceKm": 51.3,
+        "durationMin": 69,
+        "idleMin": 0,
+        "maxSpeedKmh": 120,
+        "events": 1
+      }
+    ],
+    "totals": {
+      "unit": "Total",
+      "distanceKm": 102,
+      "durationMin": 214,
+      "idleMin": 5,
+      "events": 3
+    }
+  },
+  "template trips by day for b": {
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "began",
+        "label": "Began",
+        "shape": "stamp"
+      },
+      {
+        "key": "ended",
+        "label": "Ended",
+        "shape": "stamp"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "durationMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "maxSpeedKmh",
+        "label": "Top speed",
+        "align": "right",
+        "shape": "kmh"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 13:00",
+        "ended": "2026-03-02 13:40",
+        "distanceKm": 8.1,
+        "durationMin": 40,
+        "idleMin": 0,
+        "maxSpeedKmh": 61,
+        "events": 0
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-03 22:50",
+        "ended": "2026-03-03 23:59",
+        "distanceKm": 51.3,
+        "durationMin": 69,
+        "idleMin": 0,
+        "maxSpeedKmh": 120,
+        "events": 1
+      }
+    ],
+    "totals": {
+      "unit": "Total",
+      "distanceKm": 59.4,
+      "durationMin": 109,
+      "idleMin": 0,
+      "events": 1
+    }
+  },
+  "template utilization by unit": {
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "days",
+        "label": "Days used",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "trips",
+        "label": "Trips",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "drivingMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "firstMove",
+        "label": "First move",
+        "shape": "stamp"
+      },
+      {
+        "key": "lastMove",
+        "label": "Last move",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Truck C",
+        "days": 0,
+        "trips": 0,
+        "distanceKm": 0,
+        "drivingMin": 0,
+        "idleMin": 0,
+        "idleShare": "0%"
+      },
+      {
+        "unit": "Van A",
+        "days": 2,
+        "trips": 2,
+        "distanceKm": 42.6,
+        "drivingMin": 105,
+        "idleMin": 15,
+        "firstMove": "2026-03-01 09:00",
+        "lastMove": "2026-03-02 08:15",
+        "idleShare": "13%"
+      },
+      {
+        "unit": "Van B",
+        "days": 2,
+        "trips": 2,
+        "distanceKm": 59.4,
+        "drivingMin": 109,
+        "idleMin": 45,
+        "firstMove": "2026-03-02 13:00",
+        "lastMove": "2026-03-03 23:59",
+        "idleShare": "29%"
+      }
+    ],
+    "totals": {
+      "unit": "Total",
+      "days": 4,
+      "trips": 4,
+      "distanceKm": 102,
+      "drivingMin": 214,
+      "idleMin": 60,
+      "idleShare": "22%"
+    }
+  },
+  "template utilization by unit for b": {
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "days",
+        "label": "Days used",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "trips",
+        "label": "Trips",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "drivingMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "firstMove",
+        "label": "First move",
+        "shape": "stamp"
+      },
+      {
+        "key": "lastMove",
+        "label": "Last move",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van B",
+        "days": 2,
+        "trips": 2,
+        "distanceKm": 59.4,
+        "drivingMin": 109,
+        "idleMin": 45,
+        "firstMove": "2026-03-02 13:00",
+        "lastMove": "2026-03-03 23:59",
+        "idleShare": "29%"
+      }
+    ],
+    "totals": {
+      "unit": "Total",
+      "days": 2,
+      "trips": 2,
+      "distanceKm": 59.4,
+      "drivingMin": 109,
+      "idleMin": 45,
+      "idleShare": "29%"
+    }
+  },
+  "template utilization by day": {
+    "columns": [
+      {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "days",
+        "label": "Days used",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "trips",
+        "label": "Trips",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "drivingMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "firstMove",
+        "label": "First move",
+        "shape": "stamp"
+      },
+      {
+        "key": "lastMove",
+        "label": "Last move",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "day": "2026-03-01",
+        "unit": "Truck C",
+        "days": 0,
+        "trips": 0,
+        "distanceKm": 0,
+        "drivingMin": 0,
+        "idleMin": 0,
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-01",
+        "unit": "Van A",
+        "days": 1,
+        "trips": 1,
+        "distanceKm": 12.4,
+        "drivingMin": 60,
+        "idleMin": 15,
+        "firstMove": "2026-03-01 09:00",
+        "lastMove": "2026-03-01 10:00",
+        "idleShare": "20%"
+      },
+      {
+        "day": "2026-03-01",
+        "unit": "Van B",
+        "days": 0,
+        "trips": 0,
+        "distanceKm": 0,
+        "drivingMin": 0,
+        "idleMin": 0,
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Truck C",
+        "days": 0,
+        "trips": 0,
+        "distanceKm": 0,
+        "drivingMin": 0,
+        "idleMin": 0,
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van A",
+        "days": 1,
+        "trips": 1,
+        "distanceKm": 30.2,
+        "drivingMin": 45,
+        "idleMin": 0,
+        "firstMove": "2026-03-02 07:30",
+        "lastMove": "2026-03-02 08:15",
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van B",
+        "days": 1,
+        "trips": 1,
+        "distanceKm": 8.1,
+        "drivingMin": 40,
+        "idleMin": 0,
+        "firstMove": "2026-03-02 13:00",
+        "lastMove": "2026-03-02 13:40",
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Truck C",
+        "days": 0,
+        "trips": 0,
+        "distanceKm": 0,
+        "drivingMin": 0,
+        "idleMin": 0,
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van A",
+        "days": 0,
+        "trips": 0,
+        "distanceKm": 0,
+        "drivingMin": 0,
+        "idleMin": 0,
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van B",
+        "days": 1,
+        "trips": 1,
+        "distanceKm": 51.3,
+        "drivingMin": 69,
+        "idleMin": 45,
+        "firstMove": "2026-03-03 22:50",
+        "lastMove": "2026-03-03 23:59",
+        "idleShare": "39%"
+      }
+    ],
+    "totals": {
+      "day": "Total",
+      "days": 4,
+      "trips": 4,
+      "distanceKm": 102,
+      "drivingMin": 214,
+      "idleMin": 60,
+      "idleShare": "22%"
+    }
+  },
+  "template utilization by day for b": {
+    "columns": [
+      {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "days",
+        "label": "Days used",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "trips",
+        "label": "Trips",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "drivingMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "firstMove",
+        "label": "First move",
+        "shape": "stamp"
+      },
+      {
+        "key": "lastMove",
+        "label": "Last move",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "day": "2026-03-01",
+        "unit": "Van B",
+        "days": 0,
+        "trips": 0,
+        "distanceKm": 0,
+        "drivingMin": 0,
+        "idleMin": 0,
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van B",
+        "days": 1,
+        "trips": 1,
+        "distanceKm": 8.1,
+        "drivingMin": 40,
+        "idleMin": 0,
+        "firstMove": "2026-03-02 13:00",
+        "lastMove": "2026-03-02 13:40",
+        "idleShare": "0%"
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van B",
+        "days": 1,
+        "trips": 1,
+        "distanceKm": 51.3,
+        "drivingMin": 69,
+        "idleMin": 45,
+        "firstMove": "2026-03-03 22:50",
+        "lastMove": "2026-03-03 23:59",
+        "idleShare": "39%"
+      }
+    ],
+    "totals": {
+      "day": "Total",
+      "days": 2,
+      "trips": 2,
+      "distanceKm": 59.4,
+      "drivingMin": 109,
+      "idleMin": 45,
+      "idleShare": "29%"
+    }
+  },
+  "template camera_health by unit": {
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      },
+      {
+        "key": "clips",
+        "label": "Clips",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "dataBytes",
+        "label": "Data",
+        "align": "right",
+        "shape": "bytes"
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Truck C",
+        "sd": "unknown",
+        "obstructed": "no",
+        "onlineHours": 0,
+        "windowHours": 72,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "onlineShare": "0%",
+        "quietHours": 72
+      },
+      {
+        "unit": "Van A",
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineHours": 3,
+        "windowHours": 72,
+        "clips": 2,
+        "events": 3,
+        "dataBytes": 3500,
+        "onlineShare": "4%",
+        "quietHours": 69
+      },
+      {
+        "unit": "Van B",
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineHours": 1,
+        "windowHours": 72,
+        "clips": 2,
+        "events": 2,
+        "dataBytes": 4300,
+        "onlineShare": "1%",
+        "quietHours": 71
+      }
+    ],
+    "totals": {
+      "unit": "Total",
+      "clips": 4,
+      "events": 5,
+      "dataBytes": 7800,
+      "quietHours": 212
+    }
+  },
+  "template camera_health by unit for b": {
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      },
+      {
+        "key": "clips",
+        "label": "Clips",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "dataBytes",
+        "label": "Data",
+        "align": "right",
+        "shape": "bytes"
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van B",
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineHours": 1,
+        "windowHours": 72,
+        "clips": 2,
+        "events": 2,
+        "dataBytes": 4300,
+        "onlineShare": "1%",
+        "quietHours": 71
+      }
+    ],
+    "totals": {
+      "unit": "Total",
+      "clips": 2,
+      "events": 2,
+      "dataBytes": 4300,
+      "quietHours": 71
+    }
+  },
+  "template camera_health by day": {
+    "columns": [
+      {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      },
+      {
+        "key": "clips",
+        "label": "Clips",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "dataBytes",
+        "label": "Data",
+        "align": "right",
+        "shape": "bytes"
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "day": "2026-03-01",
+        "unit": "Truck C",
+        "sd": "unknown",
+        "obstructed": "no",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "day": "2026-03-01",
+        "unit": "Van A",
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineHours": 2,
+        "windowHours": 24,
+        "clips": 1,
+        "events": 2,
+        "dataBytes": 1000,
+        "onlineShare": "8%",
+        "quietHours": 22
+      },
+      {
+        "day": "2026-03-01",
+        "unit": "Van B",
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 1,
+        "dataBytes": 0,
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Truck C",
+        "sd": "unknown",
+        "obstructed": "no",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van A",
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineHours": 1,
+        "windowHours": 24,
+        "clips": 1,
+        "events": 1,
+        "dataBytes": 2500,
+        "onlineShare": "4%",
+        "quietHours": 23
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van B",
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineHours": 1,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "onlineShare": "4%",
+        "quietHours": 23
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Truck C",
+        "sd": "unknown",
+        "obstructed": "no",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van A",
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van B",
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 2,
+        "events": 1,
+        "dataBytes": 4300,
+        "onlineShare": "0%",
+        "quietHours": 24
+      }
+    ],
+    "totals": {
+      "day": "Total",
+      "clips": 4,
+      "events": 5,
+      "dataBytes": 7800,
+      "quietHours": 212
+    }
+  },
+  "template camera_health by day for b": {
+    "columns": [
+      {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      },
+      {
+        "key": "clips",
+        "label": "Clips",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "dataBytes",
+        "label": "Data",
+        "align": "right",
+        "shape": "bytes"
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "day": "2026-03-01",
+        "unit": "Van B",
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 1,
+        "dataBytes": 0,
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van B",
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineHours": 1,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "onlineShare": "4%",
+        "quietHours": 23
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van B",
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 2,
+        "events": 1,
+        "dataBytes": 4300,
+        "onlineShare": "0%",
+        "quietHours": 24
+      }
+    ],
+    "totals": {
+      "day": "Total",
+      "clips": 2,
+      "events": 2,
+      "dataBytes": 4300,
+      "quietHours": 71
+    }
+  },
+  "spec trips rows": {
+    "spec": {
+      "source": "trips",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "columns": [
+        "unit"
+      ]
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-01 09:00",
+        "ended": "2026-03-01 10:00",
+        "distanceKm": 12.4,
+        "durationMin": 60,
+        "idleMin": 5,
+        "maxSpeedKmh": 89,
+        "events": 1
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "kind": "idle",
+        "severity": "LOW",
+        "began": "2026-03-01 09:20",
+        "ended": "2026-03-01 09:25",
+        "distanceKm": 0,
+        "durationMin": 5,
+        "maxSpeedKmh": 0
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "kind": "idle",
+        "severity": "LOW",
+        "began": "2026-03-01 10:10",
+        "ended": "2026-03-01 10:20",
+        "distanceKm": 0,
+        "durationMin": 10,
+        "maxSpeedKmh": 0
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 07:30",
+        "ended": "2026-03-02 08:15",
+        "distanceKm": 30.2,
+        "durationMin": 45,
+        "idleMin": 0,
+        "maxSpeedKmh": 104,
+        "events": 1
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 13:00",
+        "ended": "2026-03-02 13:40",
+        "distanceKm": 8.1,
+        "durationMin": 40,
+        "idleMin": 0,
+        "maxSpeedKmh": 61,
+        "events": 0
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "kind": "idle",
+        "severity": "LOW",
+        "began": "2026-03-03 06:00",
+        "ended": "2026-03-03 06:45",
+        "distanceKm": 0,
+        "durationMin": 45,
+        "maxSpeedKmh": 0
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-03 22:50",
+        "ended": "2026-03-03 23:59",
+        "distanceKm": 51.3,
+        "durationMin": 69,
+        "idleMin": 0,
+        "maxSpeedKmh": 120,
+        "events": 1
+      }
+    ],
+    "totals": null
+  },
+  "spec events rows": {
+    "spec": {
+      "source": "events",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "columns": [
+        "unit"
+      ]
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "type": "harsh_brake",
+        "status": "new",
+        "onBoard": "yes",
+        "at": "2026-03-01 09:30",
+        "severity": 2,
+        "speedKmh": 54,
+        "events": 1
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "type": "harsh_brake",
+        "status": "new",
+        "onBoard": "yes",
+        "at": "2026-03-01 11:00",
+        "severity": 1,
+        "speedKmh": 12,
+        "events": 1
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-01",
+        "type": "overspeed",
+        "status": "new",
+        "onBoard": "yes",
+        "at": "2026-03-01 12:00",
+        "severity": 2,
+        "speedKmh": 98,
+        "events": 1
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-02",
+        "type": "overspeed",
+        "status": "new",
+        "onBoard": "yes",
+        "at": "2026-03-02 07:45",
+        "severity": 3,
+        "speedKmh": 104,
+        "events": 1
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "type": "distraction",
+        "status": "new",
+        "onBoard": "yes",
+        "at": "2026-03-03 23:10",
+        "severity": 1,
+        "events": 1
+      }
+    ],
+    "totals": null
+  },
+  "spec media rows": {
+    "spec": {
+      "source": "media",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "columns": [
+        "unit"
+      ]
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "type": "clip",
+        "source": "event",
+        "status": "ready",
+        "at": "2026-03-01 09:05",
+        "clips": 1,
+        "durationSec": 15,
+        "dataBytes": 1000
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-02",
+        "type": "clip",
+        "source": "event",
+        "status": "ready",
+        "at": "2026-03-02 07:45",
+        "clips": 1,
+        "durationSec": 15,
+        "dataBytes": 2500
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "type": "clip",
+        "source": "event",
+        "status": "ready",
+        "at": "2026-03-03 23:10",
+        "clips": 1,
+        "durationSec": 15,
+        "dataBytes": 4000
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "type": "photo",
+        "source": "event",
+        "status": "ready",
+        "at": "2026-03-03 23:11",
+        "clips": 1,
+        "durationSec": 0,
+        "dataBytes": 300
+      }
+    ],
+    "totals": null
+  },
+  "spec units rows": {
+    "spec": {
+      "source": "units",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "columns": [
+        "unit",
+        "sd",
+        "obstructed",
+        "online",
+        "lastSeen"
+      ]
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "online",
+        "label": "Camera online",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Truck C",
+        "unitId": "c",
+        "plate": "",
+        "type": "Actros",
+        "sd": "unknown",
+        "obstructed": "no",
+        "online": "no",
+        "speedKmh": 0,
+        "odometerKm": 0
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "plate": "AB 1",
+        "type": "Sprinter",
+        "sd": "failing",
+        "obstructed": "yes",
+        "online": "yes",
+        "speedKmh": 42,
+        "odometerKm": 12345.7,
+        "lastSeen": "2026-03-03 08:00"
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "plate": "AB 2",
+        "type": "Transit",
+        "sd": "ok",
+        "obstructed": "no",
+        "online": "no",
+        "speedKmh": 0,
+        "odometerKm": 0
+      }
+    ],
+    "totals": null
+  },
+  "spec health rows": {
+    "spec": {
+      "source": "health",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "columns": [
+        "unit",
+        "sd",
+        "obstructed",
+        "lastSeen"
+      ]
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Truck C",
+        "unitId": "c",
+        "day": "2026-03-01",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "sd": "unknown",
+        "obstructed": "no",
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-01",
+        "onlineHours": 2,
+        "windowHours": 24,
+        "clips": 1,
+        "events": 2,
+        "dataBytes": 1000,
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineShare": "8%",
+        "quietHours": 22
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-01",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 1,
+        "dataBytes": 0,
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "unit": "Truck C",
+        "unitId": "c",
+        "day": "2026-03-02",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "sd": "unknown",
+        "obstructed": "no",
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-02",
+        "onlineHours": 1,
+        "windowHours": 24,
+        "clips": 1,
+        "events": 1,
+        "dataBytes": 2500,
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineShare": "4%",
+        "quietHours": 23
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-02",
+        "onlineHours": 1,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineShare": "4%",
+        "quietHours": 23
+      },
+      {
+        "unit": "Truck C",
+        "unitId": "c",
+        "day": "2026-03-03",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "sd": "unknown",
+        "obstructed": "no",
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-03",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 0,
+        "events": 0,
+        "dataBytes": 0,
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineShare": "0%",
+        "quietHours": 24
+      },
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "clips": 2,
+        "events": 1,
+        "dataBytes": 4300,
+        "sd": "ok",
+        "obstructed": "no",
+        "onlineShare": "0%",
+        "quietHours": 24
+      }
+    ],
+    "totals": null
+  },
+  "spec events by type": {
+    "spec": {
+      "source": "events",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "groupBy": [
+        "type"
+      ],
+      "metrics": [
+        {
+          "field": "events",
+          "agg": "sum"
+        },
+        {
+          "field": "severity",
+          "agg": "avg",
+          "as": "avgSeverity"
+        },
+        {
+          "field": "speedKmh",
+          "agg": "p95",
+          "as": "p95Speed"
+        },
+        {
+          "field": "speedKmh",
+          "agg": "max",
+          "as": "topSpeed"
+        }
+      ],
+      "columns": [
+        "type",
+        "events",
+        "avgSeverity",
+        "p95Speed",
+        "topSpeed"
+      ],
+      "sort": [
+        {
+          "by": "events",
+          "dir": "desc"
+        }
+      ]
+    },
+    "columns": [
+      {
+        "key": "type",
+        "label": "Type",
+        "shape": "text"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "avgSeverity",
+        "label": "Severity",
+        "align": "right",
+        "shape": "int"
+      },
+      {
+        "key": "p95Speed",
+        "label": "Speed",
+        "align": "right",
+        "shape": "kmh"
+      },
+      {
+        "key": "topSpeed",
+        "label": "Speed",
+        "align": "right",
+        "shape": "kmh"
+      }
+    ],
+    "rows": [
+      {
+        "type": "harsh_brake",
+        "events": 2,
+        "avgSeverity": 2,
+        "p95Speed": 54,
+        "topSpeed": 54
+      },
+      {
+        "type": "overspeed",
+        "events": 2,
+        "avgSeverity": 3,
+        "p95Speed": 104,
+        "topSpeed": 104
+      },
+      {
+        "type": "distraction",
+        "events": 1,
+        "avgSeverity": 1
+      }
+    ],
+    "totals": null
+  },
+  "spec events dense by unit and day": {
+    "spec": {
+      "source": "events",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "groupBy": [
+        "day",
+        "unit"
+      ],
+      "metrics": [
+        {
+          "field": "events",
+          "agg": "count",
+          "as": "n"
+        }
+      ],
+      "columns": [
+        "day",
+        "unit",
+        "n"
+      ],
+      "dense": true,
+      "totals": {
+        "on": "day",
+        "label": "All",
+        "of": [
+          "n"
+        ]
+      }
+    },
+    "columns": [
+      {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "n",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      }
+    ],
+    "rows": [
+      {
+        "day": "2026-03-01",
+        "unit": "Truck C",
+        "n": 0
+      },
+      {
+        "day": "2026-03-01",
+        "unit": "Van A",
+        "n": 2
+      },
+      {
+        "day": "2026-03-01",
+        "unit": "Van B",
+        "n": 1
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Truck C",
+        "n": 0
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van A",
+        "n": 1
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van B",
+        "n": 0
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Truck C",
+        "n": 0
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van A",
+        "n": 0
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van B",
+        "n": 1
+      }
+    ],
+    "totals": {
+      "day": "All",
+      "n": 5
+    }
+  },
+  "spec events by hour, week, month and weekday": {
+    "spec": {
+      "source": "events",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "groupBy": [
+        {
+          "field": "at",
+          "granularity": "hour"
+        }
+      ],
+      "metrics": [
+        {
+          "field": "type",
+          "agg": "first"
+        },
+        {
+          "field": "type",
+          "agg": "last",
+          "as": "lastType"
+        }
+      ],
+      "columns": [
+        "at",
+        "type",
+        "lastType"
+      ]
+    },
+    "columns": [
+      {
+        "key": "at",
+        "label": "Occurred",
+        "shape": "stamp"
+      },
+      {
+        "key": "type",
+        "label": "Type",
+        "shape": "text"
+      },
+      {
+        "key": "lastType",
+        "label": "Type",
+        "shape": "text"
+      }
+    ],
+    "rows": [
+      {
+        "at": "2026-03-01 09",
+        "type": "harsh_brake",
+        "lastType": "harsh_brake"
+      },
+      {
+        "at": "2026-03-01 11",
+        "type": "harsh_brake",
+        "lastType": "harsh_brake"
+      },
+      {
+        "at": "2026-03-01 12",
+        "type": "overspeed",
+        "lastType": "overspeed"
+      },
+      {
+        "at": "2026-03-02 07",
+        "type": "overspeed",
+        "lastType": "overspeed"
+      },
+      {
+        "at": "2026-03-03 23",
+        "type": "distraction",
+        "lastType": "distraction"
+      }
+    ],
+    "totals": null
+  },
+  "spec events by week": {
+    "spec": {
+      "source": "events",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "groupBy": [
+        {
+          "field": "at",
+          "granularity": "week"
+        },
+        {
+          "field": "unitId"
+        }
+      ],
+      "metrics": [
+        {
+          "field": "unitId",
+          "agg": "countDistinct",
+          "as": "units"
+        }
+      ],
+      "columns": [
+        "at",
+        "unit",
+        "units"
+      ],
+      "dense": true
+    },
+    "columns": [
+      {
+        "key": "at",
+        "label": "Occurred",
+        "shape": "stamp"
+      },
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "units",
+        "label": "Unit id",
+        "align": "right",
+        "shape": "int"
+      }
+    ],
+    "rows": [
+      {
+        "at": "2026-W09",
+        "unit": "Truck C",
+        "units": 0
+      },
+      {
+        "at": "2026-W09",
+        "unit": "Van A",
+        "units": 1
+      },
+      {
+        "at": "2026-W09",
+        "unit": "Van B",
+        "units": 1
+      },
+      {
+        "at": "2026-W10",
+        "unit": "Truck C",
+        "units": 0
+      },
+      {
+        "at": "2026-W10",
+        "unit": "Van A",
+        "units": 1
+      },
+      {
+        "at": "2026-W10",
+        "unit": "Van B",
+        "units": 1
+      }
+    ],
+    "totals": null
+  },
+  "spec events by weekday dense": {
+    "spec": {
+      "source": "events",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "groupBy": [
+        {
+          "field": "at",
+          "granularity": "weekday"
+        }
+      ],
+      "metrics": [
+        {
+          "field": "events",
+          "agg": "sum"
+        }
+      ],
+      "columns": [
+        "at",
+        "events"
+      ],
+      "dense": true
+    },
+    "columns": [
+      {
+        "key": "at",
+        "label": "Occurred",
+        "shape": "stamp"
+      },
+      {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      }
+    ],
+    "rows": [
+      {
+        "at": "Sun",
+        "events": 3
+      },
+      {
+        "at": "Mon",
+        "events": 1
+      },
+      {
+        "at": "Tue",
+        "events": 1
+      }
+    ],
+    "totals": null
+  },
+  "spec media by month": {
+    "spec": {
+      "source": "media",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "groupBy": [
+        {
+          "field": "at",
+          "granularity": "month"
+        },
+        "type"
+      ],
+      "metrics": [
+        {
+          "field": "dataBytes",
+          "agg": "sum"
+        },
+        {
+          "field": "durationSec",
+          "agg": "min",
+          "as": "shortest"
+        }
+      ],
+      "columns": [
+        "at",
+        "type",
+        "dataBytes",
+        "shortest"
+      ]
+    },
+    "columns": [
+      {
+        "key": "at",
+        "label": "Started",
+        "shape": "stamp"
+      },
+      {
+        "key": "type",
+        "label": "Kind",
+        "shape": "text"
+      },
+      {
+        "key": "dataBytes",
+        "label": "Data",
+        "align": "right",
+        "shape": "bytes"
+      },
+      {
+        "key": "shortest",
+        "label": "Length",
+        "align": "right",
+        "shape": "sec"
+      }
+    ],
+    "rows": [
+      {
+        "at": "2026-03",
+        "type": "clip",
+        "dataBytes": 7500,
+        "shortest": 15
+      },
+      {
+        "at": "2026-03",
+        "type": "photo",
+        "dataBytes": 300,
+        "shortest": 0
+      }
+    ],
+    "totals": null
+  },
+  "spec trips filtered by a tree": {
+    "spec": {
+      "source": "trips",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "filter": [
+        {
+          "field": "kind",
+          "op": "=",
+          "value": "trip"
+        },
+        {
+          "any": [
+            {
+              "field": "distanceKm",
+              "op": ">",
+              "value": 20
+            },
+            {
+              "all": [
+                {
+                  "field": "unit",
+                  "op": "contains",
+                  "value": "b"
+                },
+                {
+                  "field": "events",
+                  "op": ">=",
+                  "value": 0
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "columns": [
+        "unit"
+      ],
+      "sort": [
+        {
+          "by": "distanceKm",
+          "dir": "desc"
+        }
+      ],
+      "limit": 2
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Van B",
+        "unitId": "b",
+        "day": "2026-03-03",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-03 22:50",
+        "ended": "2026-03-03 23:59",
+        "distanceKm": 51.3,
+        "durationMin": 69,
+        "idleMin": 0,
+        "maxSpeedKmh": 120,
+        "events": 1
+      },
+      {
+        "unit": "Van A",
+        "unitId": "a",
+        "day": "2026-03-02",
+        "kind": "trip",
+        "severity": "LOW",
+        "began": "2026-03-02 07:30",
+        "ended": "2026-03-02 08:15",
+        "distanceKm": 30.2,
+        "durationMin": 45,
+        "idleMin": 0,
+        "maxSpeedKmh": 104,
+        "events": 1
+      }
+    ],
+    "totals": null
+  },
+  "spec trips dense by unit with an attribute filter": {
+    "spec": {
+      "source": "trips",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "filter": [
+        {
+          "field": "unitId",
+          "op": "in",
+          "value": [
+            "a",
+            "c"
+          ]
+        }
+      ],
+      "groupBy": [
+        "unit"
+      ],
+      "metrics": [
+        {
+          "field": "distanceKm",
+          "agg": "sum",
+          "where": [
+            {
+              "field": "kind",
+              "op": "=",
+              "value": "trip"
+            }
+          ]
+        },
+        {
+          "field": "durationMin",
+          "agg": "sum",
+          "as": "drivingMin",
+          "where": [
+            {
+              "field": "kind",
+              "op": "=",
+              "value": "trip"
+            }
+          ]
+        },
+        {
+          "field": "durationMin",
+          "agg": "sum",
+          "as": "idleMin",
+          "where": [
+            {
+              "field": "kind",
+              "op": "!=",
+              "value": "trip"
+            }
+          ]
+        }
+      ],
+      "columns": [
+        "unit",
+        "distanceKm",
+        "drivingMin",
+        "idleMin",
+        "idleShare"
+      ],
+      "dense": true,
+      "totals": {
+        "on": "unit",
+        "label": "Both",
+        "of": [
+          "distanceKm",
+          "drivingMin",
+          "idleMin",
+          "idleShare"
+        ]
+      }
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "drivingMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      }
+    ],
+    "rows": [
+      {
+        "unit": "Truck C",
+        "distanceKm": 0,
+        "drivingMin": 0,
+        "idleMin": 0,
+        "idleShare": "0%"
+      },
+      {
+        "unit": "Van A",
+        "distanceKm": 42.6,
+        "drivingMin": 105,
+        "idleMin": 15,
+        "idleShare": "13%"
+      }
+    ],
+    "totals": {
+      "unit": "Both",
+      "distanceKm": 42.6,
+      "drivingMin": 105,
+      "idleMin": 15,
+      "idleShare": "13%"
+    }
+  },
+  "spec health dense by unit, failing cards only": {
+    "spec": {
+      "source": "health",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "filter": [
+        {
+          "field": "sd",
+          "op": "=",
+          "value": "failing"
+        }
+      ],
+      "groupBy": [
+        "unit",
+        "day"
+      ],
+      "metrics": [
+        {
+          "field": "onlineHours",
+          "agg": "sum"
+        },
+        {
+          "field": "windowHours",
+          "agg": "sum"
+        }
+      ],
+      "columns": [
+        "day",
+        "unit",
+        "sd",
+        "obstructed",
+        "lastSeen",
+        "onlineHours",
+        "windowHours"
+      ],
+      "dense": true
+    },
+    "columns": [
+      {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      },
+      {
+        "key": "onlineHours",
+        "label": "Online hours",
+        "align": "right",
+        "shape": "hours"
+      },
+      {
+        "key": "windowHours",
+        "label": "Hours in window",
+        "align": "right",
+        "shape": "hours"
+      }
+    ],
+    "rows": [
+      {
+        "day": "2026-03-01",
+        "unit": "Van A",
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineHours": 2,
+        "windowHours": 24,
+        "onlineShare": "8%",
+        "quietHours": 22
+      },
+      {
+        "day": "2026-03-02",
+        "unit": "Van A",
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineHours": 1,
+        "windowHours": 24,
+        "onlineShare": "4%",
+        "quietHours": 23
+      },
+      {
+        "day": "2026-03-03",
+        "unit": "Van A",
+        "sd": "failing",
+        "obstructed": "yes",
+        "lastSeen": "2026-03-03 08:00",
+        "onlineHours": 0,
+        "windowHours": 24,
+        "onlineShare": "0%",
+        "quietHours": 24
+      }
+    ],
+    "totals": null
+  },
+  "spec units by model": {
+    "spec": {
+      "source": "units",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "groupBy": [
+        "type"
+      ],
+      "metrics": [
+        {
+          "field": "odometerKm",
+          "agg": "sum"
+        },
+        {
+          "field": "unit",
+          "agg": "count",
+          "as": "units"
+        }
+      ],
+      "columns": [
+        "type",
+        "odometerKm",
+        "units"
+      ]
+    },
+    "columns": [
+      {
+        "key": "type",
+        "label": "Model",
+        "shape": "text"
+      },
+      {
+        "key": "odometerKm",
+        "label": "Odometer",
+        "align": "right",
+        "shape": "km"
+      },
+      {
+        "key": "units",
+        "label": "Unit",
+        "align": "right",
+        "shape": "int"
+      }
+    ],
+    "rows": [
+      {
+        "type": "Actros",
+        "odometerKm": 0,
+        "units": 1
+      },
+      {
+        "type": "Sprinter",
+        "odometerKm": 12345.7,
+        "units": 1
+      },
+      {
+        "type": "Transit",
+        "odometerKm": 0,
+        "units": 1
+      }
+    ],
+    "totals": null
+  },
+  "spec units, nobody": {
+    "spec": {
+      "source": "units",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "filter": [
+        {
+          "field": "unitId",
+          "op": "=",
+          "value": "nobody"
+        }
+      ],
+      "columns": [
+        "unit",
+        "sd",
+        "obstructed",
+        "online",
+        "lastSeen"
+      ]
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "online",
+        "label": "Camera online",
+        "align": "right",
+        "shape": "text"
+      },
+      {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      }
+    ],
+    "rows": [],
+    "totals": null
+  },
+  "refused": [
+    {
+      "error": "a source: trips, events, media, units, health"
+    },
+    {
+      "error": "window.to is before window.from"
+    },
+    {
+      "error": "window.tz: no such time zone: Mars/Base"
+    },
+    {
+      "error": "groupBy: trips groups by unit, day"
+    },
+    {
+      "error": "groupBy: at most 2 levels"
+    },
+    {
+      "error": "groupBy: distanceKm is a measure"
+    },
+    {
+      "error": "sum needs a number; unit is text"
+    },
+    {
+      "error": "distanceKm >: a number"
+    },
+    {
+      "error": "any needs at least one condition"
+    },
+    {
+      "error": "no such column: nothing"
+    },
+    {
+      "error": "totals.on must be a column: nothing"
+    }
+  ],
+  "dashboard fleet-day": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Units out",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "units"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "units",
+              "label": "Units",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "units": 1
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Driving",
+        "layout": {
+          "x": 3,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "durationMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "durationMin",
+              "label": "Driving",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "durationMin": 69
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Idling",
+        "layout": {
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "idleMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "idleMin",
+              "label": "Idling",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "idleMin": 45
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w4",
+        "title": "Events",
+        "layout": {
+          "x": 9,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "events": 1
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w5",
+        "title": "The day, unit by unit",
+        "layout": {
+          "x": 0,
+          "y": 2,
+          "w": 12,
+          "h": 10
+        },
+        "view": {
+          "kind": "lanes"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "kind",
+              "label": "Kind",
+              "shape": "text"
+            },
+            {
+              "key": "began",
+              "label": "Began",
+              "shape": "stamp"
+            },
+            {
+              "key": "ended",
+              "label": "Ended",
+              "shape": "stamp"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van B",
+              "unitId": "b",
+              "day": "2026-03-03",
+              "kind": "idle",
+              "severity": "LOW",
+              "began": "2026-03-03 06:00",
+              "ended": "2026-03-03 06:45",
+              "distanceKm": 0,
+              "durationMin": 45,
+              "maxSpeedKmh": 0
+            },
+            {
+              "unit": "Van B",
+              "unitId": "b",
+              "day": "2026-03-03",
+              "kind": "trip",
+              "severity": "LOW",
+              "began": "2026-03-03 22:50",
+              "ended": "2026-03-03 23:59",
+              "distanceKm": 51.3,
+              "durationMin": 69,
+              "idleMin": 0,
+              "maxSpeedKmh": 120,
+              "events": 1
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard driving-week": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Distance",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "distanceKm"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "distanceKm",
+              "label": "Distance",
+              "align": "right",
+              "shape": "km"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "distanceKm": 12.4
+            },
+            {
+              "day": "2026-03-02",
+              "distanceKm": 38.2
+            },
+            {
+              "day": "2026-03-03",
+              "distanceKm": 51.3
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "distanceKm": 101.9
+          }
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Trips",
+        "layout": {
+          "x": 3,
+          "y": 0,
+          "w": 3,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "trips"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "trips",
+              "label": "Trips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "trips": 1
+            },
+            {
+              "day": "2026-03-02",
+              "trips": 2
+            },
+            {
+              "day": "2026-03-03",
+              "trips": 1
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "trips": 4
+          }
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Driving",
+        "layout": {
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "durationMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "durationMin",
+              "label": "Driving",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "durationMin": 60
+            },
+            {
+              "day": "2026-03-02",
+              "durationMin": 85
+            },
+            {
+              "day": "2026-03-03",
+              "durationMin": 69
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "durationMin": 214
+          }
+        }
+      },
+      {
+        "id": "w4",
+        "title": "Idling",
+        "layout": {
+          "x": 9,
+          "y": 0,
+          "w": 3,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "idleMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "idleMin",
+              "label": "Idling",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "idleMin": 15
+            },
+            {
+              "day": "2026-03-02",
+              "idleMin": 0
+            },
+            {
+              "day": "2026-03-03",
+              "idleMin": 45
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "idleMin": 60
+          }
+        }
+      },
+      {
+        "id": "w5",
+        "title": "Distance per day",
+        "layout": {
+          "x": 0,
+          "y": 3,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "column",
+          "field": "distanceKm"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "distanceKm",
+              "label": "Distance",
+              "align": "right",
+              "shape": "km"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "distanceKm": 12.4
+            },
+            {
+              "day": "2026-03-02",
+              "distanceKm": 38.2
+            },
+            {
+              "day": "2026-03-03",
+              "distanceKm": 51.3
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w6",
+        "title": "Distance by unit",
+        "layout": {
+          "x": 6,
+          "y": 3,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "bar",
+          "field": "distanceKm"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "distanceKm",
+              "label": "Distance",
+              "align": "right",
+              "shape": "km"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van B",
+              "distanceKm": 59.4
+            },
+            {
+              "unit": "Van A",
+              "distanceKm": 42.6
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w7",
+        "title": "Every unit",
+        "layout": {
+          "x": 0,
+          "y": 7,
+          "w": 12,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "distanceKm",
+              "label": "Distance",
+              "align": "right",
+              "shape": "km"
+            },
+            {
+              "key": "durationMin",
+              "label": "Driving",
+              "align": "right",
+              "shape": "min"
+            },
+            {
+              "key": "idleMin",
+              "label": "Idling",
+              "align": "right",
+              "shape": "min"
+            },
+            {
+              "key": "maxSpeedKmh",
+              "label": "Top speed",
+              "align": "right",
+              "shape": "kmh"
+            },
+            {
+              "key": "trips",
+              "label": "Trips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van A",
+              "distanceKm": 42.6,
+              "durationMin": 105,
+              "idleMin": 15,
+              "maxSpeedKmh": 104,
+              "trips": 2
+            },
+            {
+              "unit": "Van B",
+              "distanceKm": 59.4,
+              "durationMin": 109,
+              "idleMin": 45,
+              "maxSpeedKmh": 120,
+              "trips": 2
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard idle-time": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Idling",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "idleMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "idleMin",
+              "label": "Idling",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "idleMin": 15
+            },
+            {
+              "day": "2026-03-02",
+              "idleMin": 0
+            },
+            {
+              "day": "2026-03-03",
+              "idleMin": 45
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "idleMin": 60
+          }
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Driving",
+        "layout": {
+          "x": 4,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "durationMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "durationMin",
+              "label": "Driving",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "durationMin": 60
+            },
+            {
+              "day": "2026-03-02",
+              "durationMin": 85
+            },
+            {
+              "day": "2026-03-03",
+              "durationMin": 69
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "durationMin": 214
+          }
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Trips",
+        "layout": {
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "trips"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "trips",
+              "label": "Trips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "trips": 1
+            },
+            {
+              "day": "2026-03-02",
+              "trips": 2
+            },
+            {
+              "day": "2026-03-03",
+              "trips": 1
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "trips": 4
+          }
+        }
+      },
+      {
+        "id": "w4",
+        "title": "Driving and idling per day",
+        "layout": {
+          "x": 0,
+          "y": 3,
+          "w": 8,
+          "h": 4
+        },
+        "view": {
+          "kind": "area",
+          "field": "durationMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "kind",
+              "label": "Kind",
+              "shape": "text"
+            },
+            {
+              "key": "durationMin",
+              "label": "Minutes",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "kind": "trip",
+              "durationMin": 60
+            },
+            {
+              "day": "2026-03-01",
+              "kind": "idle",
+              "durationMin": 15
+            },
+            {
+              "day": "2026-03-02",
+              "kind": "trip",
+              "durationMin": 85
+            },
+            {
+              "day": "2026-03-03",
+              "kind": "idle",
+              "durationMin": 45
+            },
+            {
+              "day": "2026-03-03",
+              "kind": "trip",
+              "durationMin": 69
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w5",
+        "title": "Idling, day by day",
+        "layout": {
+          "x": 8,
+          "y": 3,
+          "w": 4,
+          "h": 4
+        },
+        "view": {
+          "kind": "calendar",
+          "field": "idleMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "idleMin",
+              "label": "Idling",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "idleMin": 15
+            },
+            {
+              "day": "2026-03-02",
+              "idleMin": 0
+            },
+            {
+              "day": "2026-03-03",
+              "idleMin": 45
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w6",
+        "title": "Idling by unit",
+        "layout": {
+          "x": 0,
+          "y": 7,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "bar",
+          "field": "idleMin"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "idleMin",
+              "label": "Idling",
+              "align": "right",
+              "shape": "min"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van B",
+              "idleMin": 45
+            },
+            {
+              "unit": "Van A",
+              "idleMin": 15
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w7",
+        "title": "Driving against idling",
+        "layout": {
+          "x": 6,
+          "y": 7,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "durationMin",
+              "label": "Driving",
+              "align": "right",
+              "shape": "min"
+            },
+            {
+              "key": "idleMin",
+              "label": "Idling",
+              "align": "right",
+              "shape": "min"
+            },
+            {
+              "key": "distanceKm",
+              "label": "Distance",
+              "align": "right",
+              "shape": "km"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Truck C",
+              "durationMin": 0,
+              "idleMin": 0,
+              "distanceKm": 0
+            },
+            {
+              "unit": "Van A",
+              "durationMin": 0,
+              "idleMin": 0,
+              "distanceKm": 0
+            },
+            {
+              "unit": "Van B",
+              "durationMin": 0,
+              "idleMin": 0,
+              "distanceKm": 0
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard safety-week": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Events",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "events": 3
+            },
+            {
+              "day": "2026-03-02",
+              "events": 1
+            },
+            {
+              "day": "2026-03-03",
+              "events": 1
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "events": 5
+          }
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Worst severity",
+        "layout": {
+          "x": 4,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "number",
+          "field": "severity"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "severity",
+              "label": "Severity",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "severity": 3
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Units involved",
+        "layout": {
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "number",
+          "field": "units"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "units",
+              "label": "Units",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "units": 2
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w4",
+        "title": "What happened, day by day",
+        "layout": {
+          "x": 0,
+          "y": 3,
+          "w": 8,
+          "h": 4
+        },
+        "view": {
+          "kind": "area",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "type",
+              "label": "Type",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "type": "harsh_brake",
+              "events": 2
+            },
+            {
+              "day": "2026-03-01",
+              "type": "overspeed",
+              "events": 1
+            },
+            {
+              "day": "2026-03-02",
+              "type": "overspeed",
+              "events": 1
+            },
+            {
+              "day": "2026-03-03",
+              "type": "distraction",
+              "events": 1
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w5",
+        "title": "What happened",
+        "layout": {
+          "x": 8,
+          "y": 3,
+          "w": 4,
+          "h": 4
+        },
+        "view": {
+          "kind": "pie",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "type",
+              "label": "Type",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "type": "harsh_brake",
+              "events": 2
+            },
+            {
+              "type": "overspeed",
+              "events": 2
+            },
+            {
+              "type": "distraction",
+              "events": 1
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w6",
+        "title": "Events by unit",
+        "layout": {
+          "x": 0,
+          "y": 7,
+          "w": 12,
+          "h": 3
+        },
+        "view": {
+          "kind": "bar",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van A",
+              "events": 3
+            },
+            {
+              "unit": "Van B",
+              "events": 2
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard harsh-driving": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Harsh events by unit",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "bar",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van A",
+              "events": 2
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Which kind",
+        "layout": {
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "pie",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "type",
+              "label": "Type",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "type": "harsh_brake",
+              "events": 2
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Harsh days",
+        "layout": {
+          "x": 0,
+          "y": 4,
+          "w": 4,
+          "h": 4
+        },
+        "view": {
+          "kind": "calendar",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "events": 2
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w4",
+        "title": "Unit by kind",
+        "layout": {
+          "x": 4,
+          "y": 4,
+          "w": 8,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "type",
+              "label": "Type",
+              "shape": "text"
+            },
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            },
+            {
+              "key": "severity",
+              "label": "Severity",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "type": "harsh_brake",
+              "unit": "Van A",
+              "events": 2,
+              "severity": 2
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard camera-health": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Cameras",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "cameras"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "cameras",
+              "label": "Cameras",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "cameras": 3
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Online hours",
+        "layout": {
+          "x": 3,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "onlineHours"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "onlineHours",
+              "label": "Online hours",
+              "align": "right",
+              "shape": "hours"
+            }
+          ],
+          "rows": [
+            {
+              "onlineHours": 4
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Clips",
+        "layout": {
+          "x": 6,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "clips"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "clips",
+              "label": "Clips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "clips": 4
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w4",
+        "title": "Events",
+        "layout": {
+          "x": 9,
+          "y": 0,
+          "w": 3,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "events": 5
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w5",
+        "title": "Every camera, day by day",
+        "layout": {
+          "x": 0,
+          "y": 2,
+          "w": 12,
+          "h": 9
+        },
+        "view": {
+          "kind": "uptime",
+          "field": "onlineHours"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "sd",
+              "label": "SD card",
+              "shape": "text"
+            },
+            {
+              "key": "obstructed",
+              "label": "Lens blocked",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "lastSeen",
+              "label": "Last seen",
+              "shape": "stamp"
+            },
+            {
+              "key": "onlineHours",
+              "label": "Online hours",
+              "align": "right",
+              "shape": "hours"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-02-25",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-25",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-25",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-26",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-26",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-26",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-27",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-27",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-27",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-28",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-28",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-28",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-01",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-01",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-01",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-02",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-02",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-02",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-03",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-03",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-03",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard quiet-cameras": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Least online first",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 12,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "sd",
+              "label": "SD card",
+              "shape": "text"
+            },
+            {
+              "key": "obstructed",
+              "label": "Lens blocked",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "lastSeen",
+              "label": "Last seen",
+              "shape": "stamp"
+            },
+            {
+              "key": "onlineHours",
+              "label": "Online hours",
+              "align": "right",
+              "shape": "hours"
+            },
+            {
+              "key": "windowHours",
+              "label": "Hours in window",
+              "align": "right",
+              "shape": "hours"
+            },
+            {
+              "key": "clips",
+              "label": "Clips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0,
+              "windowHours": 0,
+              "clips": 0,
+              "onlineShare": "0%",
+              "quietHours": 0
+            },
+            {
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0,
+              "windowHours": 0,
+              "clips": 0,
+              "onlineShare": "0%",
+              "quietHours": 0
+            },
+            {
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0,
+              "windowHours": 0,
+              "clips": 0,
+              "onlineShare": "0%",
+              "quietHours": 0
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w2",
+        "title": "When each one went quiet",
+        "layout": {
+          "x": 0,
+          "y": 4,
+          "w": 12,
+          "h": 5
+        },
+        "view": {
+          "kind": "grid",
+          "field": "onlineHours"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "sd",
+              "label": "SD card",
+              "shape": "text"
+            },
+            {
+              "key": "obstructed",
+              "label": "Lens blocked",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "lastSeen",
+              "label": "Last seen",
+              "shape": "stamp"
+            },
+            {
+              "key": "onlineHours",
+              "label": "Online hours",
+              "align": "right",
+              "shape": "hours"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-02-18",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-18",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-18",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-19",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-19",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-19",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-20",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-20",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-20",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-21",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-21",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-21",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-22",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-22",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-22",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-23",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-23",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-23",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-24",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-24",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-24",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-25",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-25",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-25",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-26",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-26",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-26",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-27",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-27",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-27",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-28",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-28",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-02-28",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-01",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-01",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-01",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-02",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-02",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-02",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-03",
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-03",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "onlineHours": 0
+            },
+            {
+              "day": "2026-03-03",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "onlineHours": 0
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard footage-week": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Clips",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "clips"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "clips",
+              "label": "Clips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "clips": 1
+            },
+            {
+              "day": "2026-03-02",
+              "clips": 1
+            },
+            {
+              "day": "2026-03-03",
+              "clips": 2
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "clips": 4
+          }
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Length",
+        "layout": {
+          "x": 4,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "durationSec"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "durationSec",
+              "label": "Length",
+              "align": "right",
+              "shape": "sec"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "durationSec": 15
+            },
+            {
+              "day": "2026-03-02",
+              "durationSec": 15
+            },
+            {
+              "day": "2026-03-03",
+              "durationSec": 15
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "durationSec": 45
+          }
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Data",
+        "layout": {
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "dataBytes"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "dataBytes",
+              "label": "Data",
+              "align": "right",
+              "shape": "bytes"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "dataBytes": 1000
+            },
+            {
+              "day": "2026-03-02",
+              "dataBytes": 2500
+            },
+            {
+              "day": "2026-03-03",
+              "dataBytes": 4300
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "dataBytes": 7800
+          }
+        }
+      },
+      {
+        "id": "w4",
+        "title": "Clips per day, by source",
+        "layout": {
+          "x": 0,
+          "y": 3,
+          "w": 8,
+          "h": 4
+        },
+        "view": {
+          "kind": "stack",
+          "field": "clips"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "source",
+              "label": "Source",
+              "shape": "text"
+            },
+            {
+              "key": "clips",
+              "label": "Clips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "source": "event",
+              "clips": 1
+            },
+            {
+              "day": "2026-03-02",
+              "source": "event",
+              "clips": 1
+            },
+            {
+              "day": "2026-03-03",
+              "source": "event",
+              "clips": 2
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w5",
+        "title": "Where it came from",
+        "layout": {
+          "x": 8,
+          "y": 3,
+          "w": 4,
+          "h": 4
+        },
+        "view": {
+          "kind": "pie",
+          "field": "clips"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "source",
+              "label": "Source",
+              "shape": "text"
+            },
+            {
+              "key": "clips",
+              "label": "Clips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "source": "event",
+              "clips": 4
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w6",
+        "title": "By unit",
+        "layout": {
+          "x": 0,
+          "y": 7,
+          "w": 12,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "clips",
+              "label": "Clips",
+              "align": "right",
+              "shape": "int"
+            },
+            {
+              "key": "durationSec",
+              "label": "Length",
+              "align": "right",
+              "shape": "sec"
+            },
+            {
+              "key": "dataBytes",
+              "label": "Data",
+              "align": "right",
+              "shape": "bytes"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van A",
+              "clips": 2,
+              "durationSec": 30,
+              "dataBytes": 3500
+            },
+            {
+              "unit": "Van B",
+              "clips": 2,
+              "durationSec": 15,
+              "dataBytes": 4300
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard storage-month": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "By kind",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "pie",
+          "field": "clips"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "type",
+              "label": "Kind",
+              "shape": "text"
+            },
+            {
+              "key": "clips",
+              "label": "Clips",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "type": "clip",
+              "clips": 3
+            },
+            {
+              "type": "photo",
+              "clips": 1
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Data by unit",
+        "layout": {
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "bar",
+          "field": "dataBytes"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "dataBytes",
+              "label": "Data",
+              "align": "right",
+              "shape": "bytes"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van B",
+              "dataBytes": 4300
+            },
+            {
+              "unit": "Van A",
+              "dataBytes": 3500
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Data, day by day",
+        "layout": {
+          "x": 0,
+          "y": 4,
+          "w": 4,
+          "h": 4
+        },
+        "view": {
+          "kind": "calendar",
+          "field": "dataBytes"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "dataBytes",
+              "label": "Data",
+              "align": "right",
+              "shape": "bytes"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "dataBytes": 1000
+            },
+            {
+              "day": "2026-03-02",
+              "dataBytes": 2500
+            },
+            {
+              "day": "2026-03-03",
+              "dataBytes": 4300
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w4",
+        "title": "Kind by state",
+        "layout": {
+          "x": 4,
+          "y": 4,
+          "w": 8,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "type",
+              "label": "Kind",
+              "shape": "text"
+            },
+            {
+              "key": "status",
+              "label": "Status",
+              "shape": "text"
+            },
+            {
+              "key": "clips",
+              "label": "Clips",
+              "align": "right",
+              "shape": "int"
+            },
+            {
+              "key": "dataBytes",
+              "label": "Data",
+              "align": "right",
+              "shape": "bytes"
+            }
+          ],
+          "rows": [
+            {
+              "type": "clip",
+              "status": "ready",
+              "clips": 3,
+              "dataBytes": 7500
+            },
+            {
+              "type": "photo",
+              "status": "ready",
+              "clips": 1,
+              "dataBytes": 300
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard review-backlog": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Still open",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "events": 3
+            },
+            {
+              "day": "2026-03-02",
+              "events": 1
+            },
+            {
+              "day": "2026-03-03",
+              "events": 1
+            }
+          ],
+          "totals": {
+            "day": "Total",
+            "events": 5
+          }
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Waiting on somebody",
+        "layout": {
+          "x": 4,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [],
+          "totals": null
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Closed",
+        "layout": {
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [],
+          "totals": null
+        }
+      },
+      {
+        "id": "w4",
+        "title": "Where they stand, day by day",
+        "layout": {
+          "x": 0,
+          "y": 3,
+          "w": 8,
+          "h": 4
+        },
+        "view": {
+          "kind": "stack",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "status",
+              "label": "Review",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "day": "2026-03-01",
+              "status": "new",
+              "events": 3
+            },
+            {
+              "day": "2026-03-02",
+              "status": "new",
+              "events": 1
+            },
+            {
+              "day": "2026-03-03",
+              "status": "new",
+              "events": 1
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w5",
+        "title": "Where they stand",
+        "layout": {
+          "x": 8,
+          "y": 3,
+          "w": 4,
+          "h": 4
+        },
+        "view": {
+          "kind": "pie",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "status",
+              "label": "Review",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "status": "new",
+              "events": 5
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w6",
+        "title": "Open by unit",
+        "layout": {
+          "x": 0,
+          "y": 7,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "bar",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Van A",
+              "events": 3
+            },
+            {
+              "unit": "Van B",
+              "events": 2
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w7",
+        "title": "State by kind",
+        "layout": {
+          "x": 6,
+          "y": 7,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "status",
+              "label": "Review",
+              "shape": "text"
+            },
+            {
+              "key": "type",
+              "label": "Type",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "status": "new",
+              "type": "harsh_brake",
+              "events": 2
+            },
+            {
+              "status": "new",
+              "type": "overspeed",
+              "events": 2
+            },
+            {
+              "status": "new",
+              "type": "distraction",
+              "events": 1
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard needs-action": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Waiting",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "spark",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "day",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [],
+          "totals": null
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Average severity",
+        "layout": {
+          "x": 4,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "number",
+          "field": "severity"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "severity",
+              "label": "Severity",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {}
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Units waiting",
+        "layout": {
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 3
+        },
+        "view": {
+          "kind": "number",
+          "field": "units"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "units",
+              "label": "Units",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "units": 0
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w4",
+        "title": "By unit",
+        "layout": {
+          "x": 0,
+          "y": 3,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "bar",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [],
+          "totals": null
+        }
+      },
+      {
+        "id": "w5",
+        "title": "By kind",
+        "layout": {
+          "x": 6,
+          "y": 3,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "pie",
+          "field": "events"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "type",
+              "label": "Type",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [],
+          "totals": null
+        }
+      },
+      {
+        "id": "w6",
+        "title": "Unit by kind",
+        "layout": {
+          "x": 0,
+          "y": 7,
+          "w": 12,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "type",
+              "label": "Type",
+              "shape": "text"
+            },
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "events",
+              "label": "Events",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard fleet-now": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Units",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "units"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "units",
+              "label": "Units",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "units": 3
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Odometer",
+        "layout": {
+          "x": 4,
+          "y": 0,
+          "w": 4,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "odometerKm"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "odometerKm",
+              "label": "Odometer",
+              "align": "right",
+              "shape": "km"
+            }
+          ],
+          "rows": [
+            {
+              "odometerKm": 12345.7
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w3",
+        "title": "Top speed",
+        "layout": {
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 2
+        },
+        "view": {
+          "kind": "number",
+          "field": "speedKmh"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "speedKmh",
+              "label": "Speed",
+              "align": "right",
+              "shape": "kmh"
+            }
+          ],
+          "rows": [
+            {
+              "speedKmh": 42
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w4",
+        "title": "By model",
+        "layout": {
+          "x": 0,
+          "y": 2,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "pie",
+          "field": "units"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "type",
+              "label": "Model",
+              "shape": "text"
+            },
+            {
+              "key": "units",
+              "label": "Units",
+              "align": "right",
+              "shape": "int"
+            }
+          ],
+          "rows": [
+            {
+              "type": "Actros",
+              "units": 1
+            },
+            {
+              "type": "Sprinter",
+              "units": 1
+            },
+            {
+              "type": "Transit",
+              "units": 1
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w5",
+        "title": "Odometer by unit",
+        "layout": {
+          "x": 6,
+          "y": 2,
+          "w": 6,
+          "h": 4
+        },
+        "view": {
+          "kind": "bar",
+          "field": "odometerKm"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "sd",
+              "label": "SD card",
+              "shape": "text"
+            },
+            {
+              "key": "obstructed",
+              "label": "Lens blocked",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "online",
+              "label": "Camera online",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "lastSeen",
+              "label": "Last seen",
+              "shape": "stamp"
+            },
+            {
+              "key": "odometerKm",
+              "label": "Odometer",
+              "align": "right",
+              "shape": "km"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "online": "no",
+              "odometerKm": 0
+            },
+            {
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "online": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "odometerKm": 12345.7
+            },
+            {
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "online": "no",
+              "odometerKm": 0
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w6",
+        "title": "Every unit",
+        "layout": {
+          "x": 0,
+          "y": 6,
+          "w": 12,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "sd",
+              "label": "SD card",
+              "shape": "text"
+            },
+            {
+              "key": "obstructed",
+              "label": "Lens blocked",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "online",
+              "label": "Camera online",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "lastSeen",
+              "label": "Last seen",
+              "shape": "stamp"
+            },
+            {
+              "key": "odometerKm",
+              "label": "Odometer",
+              "align": "right",
+              "shape": "km"
+            },
+            {
+              "key": "speedKmh",
+              "label": "Speed",
+              "align": "right",
+              "shape": "kmh"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "online": "no"
+            },
+            {
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "online": "yes",
+              "lastSeen": "2026-03-03 08:00"
+            },
+            {
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "online": "no"
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  },
+  "dashboard odometers": {
+    "widgets": [
+      {
+        "id": "w1",
+        "title": "Plate by odometer",
+        "layout": {
+          "x": 0,
+          "y": 0,
+          "w": 12,
+          "h": 4
+        },
+        "view": {
+          "kind": "table"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "plate",
+              "label": "Plate",
+              "shape": "text"
+            },
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "sd",
+              "label": "SD card",
+              "shape": "text"
+            },
+            {
+              "key": "obstructed",
+              "label": "Lens blocked",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "online",
+              "label": "Camera online",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "lastSeen",
+              "label": "Last seen",
+              "shape": "stamp"
+            },
+            {
+              "key": "odometerKm",
+              "label": "Odometer",
+              "align": "right",
+              "shape": "km"
+            }
+          ],
+          "rows": [
+            {
+              "plate": "AB 1",
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "online": "yes",
+              "lastSeen": "2026-03-03 08:00",
+              "odometerKm": 12345.7
+            },
+            {
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "online": "no",
+              "odometerKm": 0
+            },
+            {
+              "plate": "AB 2",
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "online": "no",
+              "odometerKm": 0
+            }
+          ],
+          "totals": null
+        }
+      },
+      {
+        "id": "w2",
+        "title": "Odometer by unit",
+        "layout": {
+          "x": 0,
+          "y": 4,
+          "w": 12,
+          "h": 3
+        },
+        "view": {
+          "kind": "bar",
+          "field": "odometerKm"
+        },
+        "answer": {
+          "columns": [
+            {
+              "key": "unit",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "sd",
+              "label": "SD card",
+              "shape": "text"
+            },
+            {
+              "key": "obstructed",
+              "label": "Lens blocked",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "online",
+              "label": "Camera online",
+              "align": "right",
+              "shape": "text"
+            },
+            {
+              "key": "lastSeen",
+              "label": "Last seen",
+              "shape": "stamp"
+            },
+            {
+              "key": "odometerKm",
+              "label": "Odometer",
+              "align": "right",
+              "shape": "km"
+            }
+          ],
+          "rows": [
+            {
+              "unit": "Truck C",
+              "sd": "unknown",
+              "obstructed": "no",
+              "online": "no"
+            },
+            {
+              "unit": "Van A",
+              "sd": "failing",
+              "obstructed": "yes",
+              "online": "yes",
+              "lastSeen": "2026-03-03 08:00"
+            },
+            {
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "online": "no"
+            }
+          ],
+          "totals": null
+        }
+      }
+    ]
+  }
+}

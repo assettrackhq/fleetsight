@@ -1,0 +1,171 @@
+// Every JSON read the API serves, over one seeded demo fleet at one fixed moment, kept as a file.
+// It holds what the install answers rather than how: the storage under the domain and the domain's
+// own layout may change freely, and the file must not. Ids and the clock are pinned so a second
+// run writes the same bytes.
+
+import { ROUTES, type Route } from '@fleetsight-core/contract';
+import { expect, it, vi } from 'vitest';
+import type { User } from '../db/schema.js';
+
+let next = 0;
+vi.mock('../infra/id.js', () => ({
+  newId: () => {
+    next += 1;
+    return `id${String(next).padStart(6, '0')}`;
+  },
+}));
+const NOW = new Date('2026-06-15T15:30:00Z');
+vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+
+const { db } = await import('../db/client.js');
+const { user } = await import('../db/schema.js');
+const { hashPassword } = await import('../auth/password.js');
+const { fillDemo } = await import('../demo/index.js');
+const { deps } = await import('../ports/index.js');
+const { buildApp } = await import('../app.js');
+
+const PASSWORD = 'a password long enough';
+const owner: User = {
+  id: 'u-owner',
+  email: 'owner@example.com',
+  name: 'Olga Owner',
+  role: 'owner',
+  passwordHash: await hashPassword(PASSWORD),
+  totpSecret: null,
+  totpBackupHashes: null,
+  appearance: null,
+  notifying: null,
+  alertedUpTo: null,
+  criticalUpTo: null,
+  createdAt: new Date(0),
+  lastSeenAt: null,
+};
+
+/// A second person, so the order /v1/users answers in is held too.
+const viewer: User = {
+  ...owner,
+  id: 'u-viewer',
+  email: 'viewer@example.com',
+  name: 'Vera Viewer',
+  role: 'viewer',
+};
+
+await db.insert(user).values([owner, viewer]);
+await fillDemo({ units: 3, days: 2, seed: 7 });
+const app = buildApp(deps());
+
+/// JSON reads only: an `opaque` route is answered by something else and a `file` route by bytes.
+const READS = ROUTES.filter(
+  (r: Route) => r.method === 'get' && r.kind !== 'opaque' && r.kind !== 'file',
+);
+
+async function read(path: string, cookie: string) {
+  const res = await app.request(path, { headers: { cookie } });
+  const text = await res.text();
+  let body: unknown = text;
+  try {
+    body = JSON.parse(text);
+  } catch {}
+  return { status: res.status, body };
+}
+
+/// The first id a list answer carries, so a route with a path parameter is read for a row that
+/// exists. A row may wrap its record one level down, as `/v1/events` does with `{ event }`.
+function firstId(answer: unknown): string | undefined {
+  const rows = Object.values((answer ?? {}) as object).find(Array.isArray);
+  const row = rows?.[0] as Record<string, unknown> | undefined;
+  const inner = row && Object.values(row).find((v) => typeof v === 'object' && v && 'id' in v);
+  const id = row?.id ?? (inner as { id?: unknown } | undefined)?.id;
+  return typeof id === 'string' ? id : undefined;
+}
+
+const DAY = NOW.toISOString().slice(0, 10);
+const FROM = `${DAY}T00:00:00.000Z`;
+const TO = NOW.toISOString();
+
+/// The query each parameterised read needs; the trip thread is filled in once a trip is known.
+const QUERY: Record<string, string> = {
+  '/v1/vehicles/{id}/trips': `day=${DAY}`,
+  '/v1/vehicles/{id}/track': `from=${FROM}&to=${TO}`,
+  '/v1/vehicles/{id}/messages': `from=${FROM}&to=${TO}`,
+  '/v1/vehicles/{id}/sensors/series': `from=${FROM}&to=${TO}`,
+  '/v1/vehicles/{id}/days': `from=${DAY}&to=${DAY}`,
+};
+
+/// A `createdAt` or `updatedAt` the database's own default filled reads the real clock, which the
+/// fake timers do not reach, so such a moment is replaced by a placeholder. Every other moment the
+/// code computed from the pinned clock, and is held as it is.
+function settled(json: string) {
+  return json.replace(
+    /"(createdAt|updatedAt)": "(\d{4}-\d\d-\d\dT[\d:.]+Z)"/g,
+    (all, key: string, at: string) => (new Date(at) > NOW ? `"${key}": "<database clock>"` : all),
+  );
+}
+
+function bodyOf(answer: unknown): unknown {
+  return (answer as { body?: unknown } | undefined)?.body;
+}
+
+/// Object keys in sorted order: a JSON object has none of its own, and jsonb keeps its keys in an
+/// order of its own choosing, so the file holds the answer and not the order storage handed it back.
+const sortedKeys = (_key: string, value: unknown) =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+    : value;
+
+it('answers every JSON read over the demo fleet as it always has', async () => {
+  const signIn = await app.request('/v1/auth/sign-in', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: owner.email, password: PASSWORD }),
+  });
+  const cookie = signIn.headers.get('set-cookie');
+  if (!cookie) throw new Error('sign-in set no cookie');
+  // The demo keeps no dashboard, so one is made from a template for its reads to have a row.
+  const made = await app.request('/v1/dashboards/templates/driving-week', {
+    method: 'POST',
+    headers: { cookie },
+  });
+  if (made.status !== 201) throw new Error(`no dashboard made: ${made.status}`);
+
+  const answers: Record<string, unknown> = {};
+  for (const route of READS.filter((r) => !r.path.includes('{'))) {
+    answers[route.path] = await read(route.path, cookie);
+  }
+  // The push key is a keypair the install makes on first start, so only its presence is held.
+  const push = answers['/v1/push/key'] as { body: { key?: string } };
+  if (!push.body.key) throw new Error('the install served no push key');
+  push.body.key = '<generated on first start>';
+
+  const ids: Record<string, string | undefined> = {
+    vehicles: firstId(bodyOf(answers['/v1/vehicles'])),
+    events: firstId(bodyOf(answers['/v1/events'])),
+    media: firstId(bodyOf(answers['/v1/media'])),
+    dashboards: firstId(bodyOf(answers['/v1/dashboards'])),
+  };
+  // The unit read is the first one that drove on the pinned day, so its trip reads have a trip.
+  let begin: string | undefined;
+  for (const unit of (bodyOf(answers['/v1/vehicles']) as { vehicles: { id: string }[] }).vehicles) {
+    const trips = await read(`/v1/vehicles/${unit.id}/trips?day=${DAY}`, cookie);
+    begin = (trips.body as { trips?: { begin?: string }[] }).trips?.[0]?.begin;
+    if (begin) {
+      ids.vehicles = unit.id;
+      break;
+    }
+  }
+  if (!begin) throw new Error('the demo drove no trip on the pinned day');
+  for (const route of READS.filter((r) => r.path.includes('{'))) {
+    const area = route.path.split('/')[2] ?? '';
+    const id = ids[area];
+    if (!id) throw new Error(`no ${area} row to read ${route.path} for`);
+    const path = route.path.replace(/\{\w+\}/, id);
+    if (path.includes('{')) throw new Error(`${route.path} takes more than one parameter`);
+    const query =
+      QUERY[route.path] ?? (route.path.endsWith('/trips/thread') ? `begin=${begin}` : '');
+    answers[route.path] = await read(`${path}?${query}`, cookie);
+  }
+
+  await expect(settled(JSON.stringify(answers, sortedKeys, 2))).toMatchFileSnapshot(
+    './__golden__/reads.json',
+  );
+});

@@ -1,0 +1,869 @@
+{
+  "sources": [
+    {
+      "source": "trips",
+      "fields": [
+        {
+          "key": "unit",
+          "label": "Unit",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "unitId",
+          "label": "Unit id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "unitGroup",
+          "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "day",
+          "label": "Day",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "kind",
+          "label": "Kind",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "severity",
+          "label": "Severity",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "began",
+          "label": "Began",
+          "kind": "measure",
+          "shape": "stamp"
+        },
+        {
+          "key": "ended",
+          "label": "Ended",
+          "kind": "measure",
+          "shape": "stamp"
+        },
+        {
+          "key": "distanceKm",
+          "label": "Distance",
+          "kind": "measure",
+          "shape": "num1",
+          "align": "right"
+        },
+        {
+          "key": "durationMin",
+          "label": "Driving",
+          "kind": "measure",
+          "shape": "min",
+          "align": "right"
+        },
+        {
+          "key": "idleMin",
+          "label": "Idling",
+          "kind": "measure",
+          "shape": "min",
+          "align": "right"
+        },
+        {
+          "key": "maxSpeedKmh",
+          "label": "Top speed",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right",
+          "additive": false
+        },
+        {
+          "key": "events",
+          "label": "Events",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        }
+      ]
+    },
+    {
+      "source": "events",
+      "fields": [
+        {
+          "key": "unit",
+          "label": "Unit",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "unitId",
+          "label": "Unit id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "unitGroup",
+          "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "day",
+          "label": "Day",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "type",
+          "label": "Type",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "status",
+          "label": "Review",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "onBoard",
+          "label": "On board",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "at",
+          "label": "Occurred",
+          "kind": "measure",
+          "shape": "stamp"
+        },
+        {
+          "key": "severity",
+          "label": "Severity",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right",
+          "additive": false
+        },
+        {
+          "key": "speedKmh",
+          "label": "Speed",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right",
+          "additive": false
+        },
+        {
+          "key": "events",
+          "label": "Events",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        }
+      ]
+    },
+    {
+      "source": "media",
+      "fields": [
+        {
+          "key": "unit",
+          "label": "Unit",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "unitId",
+          "label": "Unit id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "unitGroup",
+          "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "day",
+          "label": "Day",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "type",
+          "label": "Kind",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "source",
+          "label": "Source",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "status",
+          "label": "Status",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "at",
+          "label": "Started",
+          "kind": "measure",
+          "shape": "stamp"
+        },
+        {
+          "key": "clips",
+          "label": "Clips",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        },
+        {
+          "key": "durationSec",
+          "label": "Length",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        },
+        {
+          "key": "dataBytes",
+          "label": "Data",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        }
+      ]
+    },
+    {
+      "source": "units",
+      "fields": [
+        {
+          "key": "unit",
+          "label": "Unit",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "unitId",
+          "label": "Unit id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "unitGroup",
+          "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "plate",
+          "label": "Plate",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "type",
+          "label": "Model",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "sd",
+          "label": "SD card",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "obstructed",
+          "label": "Lens blocked",
+          "kind": "attr",
+          "shape": "text",
+          "align": "right"
+        },
+        {
+          "key": "online",
+          "label": "Camera online",
+          "kind": "attr",
+          "shape": "text",
+          "align": "right"
+        },
+        {
+          "key": "speedKmh",
+          "label": "Speed",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right",
+          "additive": false
+        },
+        {
+          "key": "odometerKm",
+          "label": "Odometer",
+          "kind": "measure",
+          "shape": "num1",
+          "align": "right",
+          "additive": false
+        },
+        {
+          "key": "lastSeen",
+          "label": "Last seen",
+          "kind": "attr",
+          "shape": "stamp"
+        }
+      ]
+    },
+    {
+      "source": "health",
+      "fields": [
+        {
+          "key": "unit",
+          "label": "Unit",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "unitId",
+          "label": "Unit id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "unitGroup",
+          "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "day",
+          "label": "Day",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "onlineHours",
+          "label": "Online hours",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        },
+        {
+          "key": "windowHours",
+          "label": "Hours in window",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        },
+        {
+          "key": "clips",
+          "label": "Clips",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        },
+        {
+          "key": "events",
+          "label": "Events",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        },
+        {
+          "key": "dataBytes",
+          "label": "Data",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        },
+        {
+          "key": "sd",
+          "label": "SD card",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "obstructed",
+          "label": "Lens blocked",
+          "kind": "attr",
+          "shape": "text",
+          "align": "right"
+        },
+        {
+          "key": "lastSeen",
+          "label": "Last seen",
+          "kind": "attr",
+          "shape": "stamp"
+        }
+      ]
+    }
+  ],
+  "aggs": [
+    "sum",
+    "avg",
+    "min",
+    "max",
+    "count",
+    "countDistinct",
+    "p95",
+    "first",
+    "last"
+  ],
+  "ops": [
+    "=",
+    "!=",
+    ">",
+    ">=",
+    "<",
+    "<=",
+    "in",
+    "contains"
+  ],
+  "granularities": [
+    "hour",
+    "day",
+    "week",
+    "month",
+    "weekday"
+  ],
+  "views": [
+    "number",
+    "table",
+    "bar",
+    "line",
+    "pie",
+    "stack",
+    "meter",
+    "rank",
+    "spread",
+    "grid",
+    "delta",
+    "text",
+    "column",
+    "area",
+    "spark",
+    "calendar",
+    "lanes",
+    "uptime"
+  ],
+  "limits": {
+    "widgets": 24,
+    "groupLevels": 2,
+    "widgetRows": 500
+  },
+  "columns": {
+    "trips": {
+      "unit": {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      "unitId": {
+        "key": "unitId",
+        "label": "Unit id",
+        "shape": "text"
+      },
+      "unitGroup": {
+        "key": "unitGroup",
+        "label": "Unit group",
+        "shape": "text"
+      },
+      "day": {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      "kind": {
+        "key": "kind",
+        "label": "Kind",
+        "shape": "text"
+      },
+      "severity": {
+        "key": "severity",
+        "label": "Severity",
+        "shape": "text"
+      },
+      "began": {
+        "key": "began",
+        "label": "Began",
+        "shape": "stamp"
+      },
+      "ended": {
+        "key": "ended",
+        "label": "Ended",
+        "shape": "stamp"
+      },
+      "distanceKm": {
+        "key": "distanceKm",
+        "label": "Distance",
+        "align": "right",
+        "shape": "km"
+      },
+      "durationMin": {
+        "key": "durationMin",
+        "label": "Driving",
+        "align": "right",
+        "shape": "min"
+      },
+      "idleMin": {
+        "key": "idleMin",
+        "label": "Idling",
+        "align": "right",
+        "shape": "min"
+      },
+      "maxSpeedKmh": {
+        "key": "maxSpeedKmh",
+        "label": "Top speed",
+        "align": "right",
+        "shape": "kmh"
+      },
+      "events": {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      },
+      "idleShare": {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      "onlineShare": {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      "quietHours": {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      }
+    },
+    "events": {
+      "unit": {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      "unitId": {
+        "key": "unitId",
+        "label": "Unit id",
+        "shape": "text"
+      },
+      "unitGroup": {
+        "key": "unitGroup",
+        "label": "Unit group",
+        "shape": "text"
+      },
+      "day": {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      "type": {
+        "key": "type",
+        "label": "Type",
+        "shape": "text"
+      },
+      "status": {
+        "key": "status",
+        "label": "Review",
+        "shape": "text"
+      },
+      "onBoard": {
+        "key": "onBoard",
+        "label": "On board",
+        "shape": "text"
+      },
+      "at": {
+        "key": "at",
+        "label": "Occurred",
+        "shape": "stamp"
+      },
+      "severity": {
+        "key": "severity",
+        "label": "Severity",
+        "align": "right",
+        "shape": "int"
+      },
+      "speedKmh": {
+        "key": "speedKmh",
+        "label": "Speed",
+        "align": "right",
+        "shape": "kmh"
+      },
+      "events": {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      },
+      "idleShare": {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      "onlineShare": {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      "quietHours": {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      }
+    },
+    "media": {
+      "unit": {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      "unitId": {
+        "key": "unitId",
+        "label": "Unit id",
+        "shape": "text"
+      },
+      "unitGroup": {
+        "key": "unitGroup",
+        "label": "Unit group",
+        "shape": "text"
+      },
+      "day": {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      "type": {
+        "key": "type",
+        "label": "Kind",
+        "shape": "text"
+      },
+      "source": {
+        "key": "source",
+        "label": "Source",
+        "shape": "text"
+      },
+      "status": {
+        "key": "status",
+        "label": "Status",
+        "shape": "text"
+      },
+      "at": {
+        "key": "at",
+        "label": "Started",
+        "shape": "stamp"
+      },
+      "clips": {
+        "key": "clips",
+        "label": "Clips",
+        "align": "right",
+        "shape": "int"
+      },
+      "durationSec": {
+        "key": "durationSec",
+        "label": "Length",
+        "align": "right",
+        "shape": "sec"
+      },
+      "dataBytes": {
+        "key": "dataBytes",
+        "label": "Data",
+        "align": "right",
+        "shape": "bytes"
+      },
+      "idleShare": {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      "onlineShare": {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      "quietHours": {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      }
+    },
+    "units": {
+      "unit": {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      "unitId": {
+        "key": "unitId",
+        "label": "Unit id",
+        "shape": "text"
+      },
+      "unitGroup": {
+        "key": "unitGroup",
+        "label": "Unit group",
+        "shape": "text"
+      },
+      "plate": {
+        "key": "plate",
+        "label": "Plate",
+        "shape": "text"
+      },
+      "type": {
+        "key": "type",
+        "label": "Model",
+        "shape": "text"
+      },
+      "sd": {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      "obstructed": {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      "online": {
+        "key": "online",
+        "label": "Camera online",
+        "align": "right",
+        "shape": "text"
+      },
+      "speedKmh": {
+        "key": "speedKmh",
+        "label": "Speed",
+        "align": "right",
+        "shape": "kmh"
+      },
+      "odometerKm": {
+        "key": "odometerKm",
+        "label": "Odometer",
+        "align": "right",
+        "shape": "km"
+      },
+      "lastSeen": {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      },
+      "idleShare": {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      "onlineShare": {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      "quietHours": {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      }
+    },
+    "health": {
+      "unit": {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      "unitId": {
+        "key": "unitId",
+        "label": "Unit id",
+        "shape": "text"
+      },
+      "unitGroup": {
+        "key": "unitGroup",
+        "label": "Unit group",
+        "shape": "text"
+      },
+      "day": {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      "onlineHours": {
+        "key": "onlineHours",
+        "label": "Online hours",
+        "align": "right",
+        "shape": "hours"
+      },
+      "windowHours": {
+        "key": "windowHours",
+        "label": "Hours in window",
+        "align": "right",
+        "shape": "hours"
+      },
+      "clips": {
+        "key": "clips",
+        "label": "Clips",
+        "align": "right",
+        "shape": "int"
+      },
+      "events": {
+        "key": "events",
+        "label": "Events",
+        "align": "right",
+        "shape": "int"
+      },
+      "dataBytes": {
+        "key": "dataBytes",
+        "label": "Data",
+        "align": "right",
+        "shape": "bytes"
+      },
+      "sd": {
+        "key": "sd",
+        "label": "SD card",
+        "shape": "text"
+      },
+      "obstructed": {
+        "key": "obstructed",
+        "label": "Lens blocked",
+        "align": "right",
+        "shape": "text"
+      },
+      "lastSeen": {
+        "key": "lastSeen",
+        "label": "Last seen",
+        "shape": "stamp"
+      },
+      "idleShare": {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      "onlineShare": {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      "quietHours": {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      }
+    }
+  }
+}

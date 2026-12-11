@@ -1,0 +1,44 @@
+# dependencies
+node_modules
+.pnpm-store/
+
+# build output
+dist/
+*.tsbuildinfo
+
+# environment
+.env
+.env.*
+!.env.example
+# the demo flag is not a secret: without it a clone cannot run the console offline
+!apps/web/.env.demo
+
+# the database and what the cameras sent: one is the install, the other is evidence
+var/
+/media/
+apps/server/media/
+
+# logs and caches
+*.log
+.vite/
+coverage/
+
+# editor and OS
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# local agent state
+.claude/
+
+# analysis summaries from the codehealth skill
+.codehealth/
+
+# Storybook output
+storybook-static/
+
+# Playwright smoke runs
+apps/web/test-results/
+apps/web/playwright-report/
