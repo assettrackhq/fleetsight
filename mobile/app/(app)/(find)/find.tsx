@@ -3,7 +3,7 @@
 import type { LngLat } from '@maplibre/maplibre-react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView } from 'react-native';
 import { useLoad } from '@/api/hooks';
 import type { Pass, Unit } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
@@ -13,13 +13,15 @@ import { placed } from '@/domain/meta';
 import { dayLabel, dayStamp, kmh, time } from '@/lib/format';
 import { PlaceMap } from '@/map';
 import { usePullClip } from '@/media';
-import { GUTTER, RADIUS, SPACE } from '@/theme';
+import { GUTTER, SPACE } from '@/theme';
 import {
   Busy,
   Button,
   Chips,
   Empty,
+  Frame,
   Group,
+  Inset,
   ListRow,
   Refusal,
   Segments,
@@ -127,26 +129,18 @@ export default function Find() {
       contentContainerStyle={{ paddingBottom: SPACE.xxl, gap: SPACE.lg }}
       contentInsetAdjustmentBehavior="automatic"
     >
-      <View
-        style={{
-          height: 260,
-          marginHorizontal: GUTTER,
-          borderRadius: RADIUS.lg,
-          borderCurve: 'continuous',
-          overflow: 'hidden',
-        }}
-      >
+      <Frame height={260}>
         <PlaceMap place={place} radiusM={Number(radius)} onPlace={setPlace} seats={seats} />
-      </View>
+      </Frame>
       <Txt face="footnote" tone="muted" align="center" style={{ paddingHorizontal: GUTTER }}>
         {place ? 'Tap elsewhere to move the place.' : 'Tap the map where it happened.'}
       </Txt>
-      <View style={{ paddingHorizontal: GUTTER }}>
+      <Inset>
         <Segments choices={RADII} chosen={radius} onChoose={setRadius} label="Radius" />
-      </View>
+      </Inset>
       <Chips choices={DAYS} chosen={day} onChoose={setDay} label="Day" />
       <Chips choices={HOURS} chosen={hour} onChoose={setHour} label="Around" />
-      <View style={{ paddingHorizontal: GUTTER, gap: SPACE.md }}>
+      <Inset gap={SPACE.md}>
         <Segments choices={SPREADS} chosen={spread} onChoose={setSpread} label="Give or take" />
         <Button
           label="Find who passed"
@@ -155,8 +149,8 @@ export default function Find() {
           busy={search.loading}
           onPress={ask}
         />
-        {fleet.error || search.error ? <Refusal>{fleet.error ?? search.error}</Refusal> : null}
-      </View>
+        <Refusal>{fleet.error ?? search.error}</Refusal>
+      </Inset>
       {question ? (
         <Group title="Who passed">
           {search.loading ? null : passed.length === 0 ? (

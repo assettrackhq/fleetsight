@@ -1,7 +1,7 @@
 // The things a finger lands on: a button, a field, and a strip of choices.
 import type { ReactNode } from 'react';
 import { ActivityIndicator, Pressable, type StyleProp, type ViewStyle } from 'react-native';
-import { GUTTER, RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
+import { GUTTER, RADIUS, SPACE, TOUCH, tint, useTheme } from '@/theme';
 import { Txt } from './base';
 import { Icon, type SFSymbol } from './icon';
 
@@ -31,7 +31,7 @@ export function Button({
   const { c } = useTheme();
   const off = disabled || busy;
   const filled = kind === 'primary';
-  const fill = filled ? c.accent : kind === 'tinted' ? `${c.accent}1f` : 'transparent';
+  const fill = filled ? c.accent : kind === 'tinted' ? tint(c.accent) : 'transparent';
   const ink = filled ? c.accentForeground : kind === 'danger' ? c.danger : c.accent;
   return (
     <Pressable

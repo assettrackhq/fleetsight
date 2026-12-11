@@ -1,7 +1,7 @@
 // A place picked with a finger, and the ring around it that Find a moment searches inside.
 import { GeoJSONSource, Layer, type LngLat } from '@maplibre/maplibre-react-native';
 import { useMemo } from 'react';
-import { useTheme } from '@/theme';
+import { FIXED, useTheme } from '@/theme';
 import { Frame } from './frame';
 
 const RING_STEPS = 64;
@@ -70,7 +70,7 @@ export function PlaceMap({ place, radiusM, onPlace, seats = [] }: PlaceMapProps)
             'circle-radius': 7,
             'circle-color': c.accent,
             'circle-stroke-width': 2.5,
-            'circle-stroke-color': '#ffffff',
+            'circle-stroke-color': FIXED.ink,
           }}
         />
       </GeoJSONSource>

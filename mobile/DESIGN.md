@@ -17,8 +17,8 @@ two installs still share is the meaning of a colour, not its hex:
 | What each tone means (danger, success, …)   | The oklch values themselves        | A tone table shared, an appearance each: the phone's greens are the phone's.                                        |
 | One radius for everything square-ish (12)   | The console's `0.75rem` arithmetic | A phone has no root font size to scale from.                                                                        |
 | Tabular figures for every time and distance | —                                  | A column of numbers that does not line up cannot be read down.                                                      |
-| Signal tints at a twelfth (`1f`)            | —                                  | The same pill in both places.                                                                                       |
-| Reduced motion honoured                     | the CSS media query                | `AccessibilityInfo`, which is the same setting.                                                                     |
+| Signal tints at a twelfth (`tint()`, `1f`)  | —                                  | The same pill in both places.                                                                                       |
+| Reduced motion honoured                     | the CSS media query                | Nothing here animates on its own; the system transitions read the setting themselves.                               |
 | —                                           | The card border                    | iOS has a content inset: the edge of the card _is_ the border. A bordered card inside an inset reads as two frames. |
 | —                                           | The console's type ramp            | iOS has its own, below, and Dynamic Type is not a web concern.                                                      |
 | —                                           | Hover states                       | There is no pointer. A press fills; it does not fade.                                                               |
@@ -76,14 +76,17 @@ the tab and the number of rows under it cannot disagree.
 
 Every glyph in the app is an SF Symbol through `expo-symbols`, and nothing is drawn by hand: the
 symbols carry the system's weight, its optical sizes and whatever Apple changes about them next
-release. `src/ui/icon.tsx` holds the four shapes they are used in — `Icon`, the `Chevron` a row
-discloses with, the `Badge` square a Settings row leads with, and the `Marker` circle that marks a
-state. Which symbol stands for which status or event lives with the status table in
+release. `src/ui/icon.tsx` holds the three shapes they are used in — `Icon`, the `Chevron` a row
+discloses with and the `Badge` square a Settings row leads with. Which symbol stands for which status or event lives with the status table in
 `src/domain/meta.ts`, not in a screen.
 
 A control floating over a map is `Glass` (`src/ui/glass.tsx`): Liquid Glass where the phone has it,
 the blur it replaced where it does not. Every square-ish surface sets `borderCurve: 'continuous'`,
 because a circular corner is the one detail that gives a hand-built screen away.
+
+Over video and on a map's dots the colour does not follow the phone's appearance: a white label on
+footage stays white in light mode. `FIXED` in `src/theme/tokens.ts` holds that ink, its dimmed
+form, the black behind a stream and the grey of a still frame, so no screen writes a hex for them.
 
 ### Why only Events has a large title
 
@@ -99,14 +102,10 @@ trailing edge and the back gesture is the edge swipe. The edge swipe is kept rat
 `fullScreenGestureEnabled` because the unit and event screens hold maps that pan horizontally, and
 a full-screen back gesture would take every pan away from them.
 
-The app animates exactly one thing: the height of the Fleet map, folded by the **Hide map** /
-**Show map** symbol in the header. 260 ms, `Easing.out(Easing.cubic)`, `useNativeDriver: false`
-because height cannot be handed to the native driver. Under **Reduce Motion** the value is set to
-its end state and nothing animates. Nothing else in the app moves on its own: a poll lands every
-fifteen seconds, and a list that re-animated on each would be a list that never sits still.
-
-`MOTION` holds the two durations anything is allowed to take — `quick` 160, `settle` 260. Longer
-than `settle` and a tap reads as unanswered.
+Beyond that the app animates nothing of its own. A poll lands every fifteen seconds, and a list
+that re-animated on each would be a list that never sits still; a map moves only when a person pans
+it or asks it to fit. Reduce Motion therefore needs no code here: the transitions that move are the
+system's, and they read the setting themselves.
 
 ## 6. Feedback
 
@@ -146,8 +145,8 @@ word in a header, where a single mis-tap signs a reviewer out of their install.
 - Fields name themselves and ask the Keychain for the right thing: `URL`, `username`, `password`,
   `oneTimeCode`. A reviewer signs in with Face ID and types nothing.
 - The chevron is hidden from the accessibility tree: it says nothing a row's own role does not.
-- Dynamic Type is honoured to each role's own ceiling (§2), and **Reduce Motion** removes the one
-  animation the app has (§5).
+- Dynamic Type is honoured to each role's own ceiling (§2). **Reduce Motion** has nothing of the
+  app's to stop (§5).
 
 ## 9. The rules a screen may not break
 
@@ -156,3 +155,5 @@ word in a header, where a single mis-tap signs a reviewer out of their install.
 3. A row that opens something shows a chevron. A row that only reports does not.
 4. A list of figures is a `Group` of `ListRow`s, never a hand-rolled label-and-value line.
 5. A number an install might want different belongs in `src/config/limits.ts`.
+6. A detail screen is a `Page`. A section that is not a `Group` sits in an `Inset`, a map or a
+   picture among the sections is a `Frame`, and a refusal between sections is `Refusal inset`.

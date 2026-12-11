@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { View } from 'react-native';
 import { endpoint } from '@/api/client';
 import { useSession } from '@/api/session';
-import { RADIUS, useTheme } from '@/theme';
+import { RADIUS, SPACE, useTheme } from '@/theme';
 import { Txt } from '@/ui';
 
 export interface ClipProps {
@@ -27,7 +27,7 @@ export function Clip({ mediaId, label, height = 220 }: ClipProps) {
   });
 
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: SPACE.xs }}>
       <VideoView
         player={player}
         style={{ height, borderRadius: RADIUS.md, backgroundColor: c.muted }}

@@ -1,13 +1,13 @@
 // What a unit is called and which of its camera channels are watched: the fields an admin changes
 // from a phone. Everything else about a unit is set up from the console.
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ScrollView, Switch, View } from 'react-native';
+import { useState } from 'react';
+import { Switch } from 'react-native';
 import { useLoad, useSend } from '@/api/hooks';
 import type { Channel, Unit } from '@/api/schema';
 import { feel } from '@/lib/feel';
-import { GUTTER, SPACE, useTheme } from '@/theme';
-import { Busy, Button, Group, Refusal, RowField } from '@/ui';
+import { useTheme } from '@/theme';
+import { Busy, Button, Group, Missing, Page, Refusal, RowField } from '@/ui';
 
 function Form({ unit }: { unit: Unit }) {
   const { c } = useTheme();
@@ -31,11 +31,7 @@ function Form({ unit }: { unit: Unit }) {
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={{ paddingVertical: GUTTER, gap: SPACE.xl }}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardDismissMode="interactive"
-    >
+    <Page>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -78,24 +74,16 @@ function Form({ unit }: { unit: Unit }) {
           />
         ))}
       </Group>
-      {save.error ? (
-        <View style={{ paddingHorizontal: GUTTER }}>
-          <Refusal>{save.error}</Refusal>
-        </View>
-      ) : null}
-    </ScrollView>
+      <Refusal inset>{save.error}</Refusal>
+    </Page>
   );
 }
 
 export default function Settings() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  // Read once, not polled: the form's fields are seeded from this answer when it mounts.
   const { data: unit, error, loading } = useLoad('/v1/vehicles/{id}', { params: { id } });
-  // The form is seeded once from the answer; a poll would overwrite what is being typed.
-  const [held, setHeld] = useState<Unit | null>(null);
-  useEffect(() => {
-    if (unit && !held) setHeld(unit);
-  }, [unit, held]);
-  if (loading || (unit && !held)) return <Busy label="Asking the install for this unit…" />;
-  if (!held) return <Refusal>{error ?? 'This unit is not on the install.'}</Refusal>;
-  return <Form unit={held} />;
+  if (loading) return <Busy label="Asking the install for this unit…" />;
+  if (!unit) return <Missing>{error ?? 'This unit is not on the install.'}</Missing>;
+  return <Form unit={unit} />;
 }

@@ -88,7 +88,7 @@ export function Thread({
           autoCapitalize="sentences"
           multiline
         />
-        {error ? <Refusal>{error}</Refusal> : null}
+        <Refusal>{error}</Refusal>
         <Button label="Post" kind="tinted" onPress={onPost} busy={busy} disabled={!draft.trim()} />
       </View>
     </View>

@@ -9,10 +9,8 @@ import type { Unit } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { usableChannels } from '@/domain/channels';
 import { LiveView, usePullClip, useRecord } from '@/media';
-import { GUTTER, RADIUS, SPACE } from '@/theme';
+import { FIXED, GUTTER, RADIUS, SPACE } from '@/theme';
 import { Busy, Button, Glass, Icon, Refusal, Row, Segments, Tap, Txt } from '@/ui';
-
-const INK = '#ffffff';
 
 function Watching({ unit }: { unit: Unit }) {
   const inset = useSafeAreaInsets();
@@ -53,9 +51,9 @@ function Watching({ unit }: { unit: Unit }) {
           gap: SPACE.md,
         }}
       >
-        {record.error || keep.error ? <Refusal>{record.error ?? keep.error}</Refusal> : null}
+        <Refusal>{record.error ?? keep.error}</Refusal>
         {kept ? (
-          <Txt face="footnote" align="center" style={{ color: INK }}>
+          <Txt face="footnote" align="center" style={{ color: FIXED.ink }}>
             Asked the SD card for the last {LIMITS.clipPadS} s. It lands under Videos › Pulled.
           </Txt>
         ) : null}
@@ -102,7 +100,7 @@ export default function Live() {
   const inset = useSafeAreaInsets();
   const { data: unit, error, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
   return (
-    <View style={{ flex: 1, backgroundColor: '#000' }}>
+    <View style={{ flex: 1, backgroundColor: FIXED.ground }}>
       {unit ? (
         <Watching unit={unit} />
       ) : loading ? (
@@ -121,13 +119,13 @@ export default function Live() {
             radius={RADIUS.pill}
             style={{ paddingHorizontal: SPACE.md, paddingVertical: SPACE.sm }}
           >
-            <Txt face="subhead" weight="600" style={{ color: INK }} numberOfLines={1}>
+            <Txt face="subhead" weight="600" style={{ color: FIXED.ink }} numberOfLines={1}>
               {unit?.name ?? 'Live'}
             </Txt>
           </Glass>
           <Glass radius={RADIUS.pill}>
             <Tap onPress={() => router.back()} label="Close">
-              <Icon name="xmark" size={18} colour={INK} />
+              <Icon name="xmark" size={18} colour={FIXED.ink} />
             </Tap>
           </Glass>
         </Row>

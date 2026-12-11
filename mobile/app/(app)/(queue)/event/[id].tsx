@@ -2,7 +2,7 @@
 // side of the moment, where it happened, the ways out of the install, and the thread.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { View } from 'react-native';
 import { useLoad, useSend } from '@/api/hooks';
 import type { EventDetails, MediaRow } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
@@ -14,15 +14,19 @@ import { feel } from '@/lib/feel';
 import { dateTime, kmh, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { Clip, usePullClip, useShareLink } from '@/media';
-import { GUTTER, RADIUS, SPACE } from '@/theme';
+import { SPACE } from '@/theme';
 import {
   Bars,
   Busy,
   Button,
   Card,
   Empty,
+  Frame,
   Group,
+  Inset,
   ListRow,
+  Missing,
+  Page,
   Refusal,
   Segments,
   Thread,
@@ -55,7 +59,7 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
   if (!vehicleId || (values.length === 0 && !error)) return null;
   const span = around(at, LIMITS.chartPadS);
   return (
-    <View style={{ paddingHorizontal: GUTTER, gap: SPACE.sm }}>
+    <Inset gap={SPACE.sm}>
       <Txt face="section" tone="muted" heading>
         Speed
       </Txt>
@@ -71,7 +75,7 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
           />
         )}
       </Card>
-    </View>
+    </Inset>
   );
 }
 
@@ -109,11 +113,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
   };
 
   return (
-    <ScrollView
-      contentContainerStyle={{ paddingVertical: GUTTER, gap: SPACE.xl }}
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardDismissMode="interactive"
-    >
+    <Page>
       <Stack.Screen
         options={{
           title: eventLabel(event.type),
@@ -128,9 +128,9 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
           ),
         }}
       />
-      <View style={{ paddingHorizontal: GUTTER }}>
+      <Inset>
         <Footage clips={clips} />
-      </View>
+      </Inset>
       <Group>
         <ListRow
           title={card.vehicleName ?? 'Unclaimed camera'}
@@ -147,17 +147,9 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
       </Group>
       <Speed vehicleId={event.vehicleId} at={event.occurredAt} />
       {seat ? (
-        <View
-          style={{
-            height: 180,
-            marginHorizontal: GUTTER,
-            borderRadius: RADIUS.lg,
-            borderCurve: 'continuous',
-            overflow: 'hidden',
-          }}
-        >
+        <Frame height={180}>
           <TrackMap points={[]} pin={seat} fitLabel="Centre the place" />
-        </View>
+        </Frame>
       ) : null}
       <Group
         title="Export"
@@ -185,11 +177,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
           />
         ) : null}
       </Group>
-      {moved.error || link.error || pull.error ? (
-        <View style={{ paddingHorizontal: GUTTER }}>
-          <Refusal>{moved.error ?? link.error ?? pull.error}</Refusal>
-        </View>
-      ) : null}
+      <Refusal inset>{moved.error ?? link.error ?? pull.error}</Refusal>
       <Thread
         entries={card.thread}
         draft={draft}
@@ -198,7 +186,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
         busy={say.busy}
         error={say.error}
       />
-    </ScrollView>
+    </Page>
   );
 }
 
@@ -206,6 +194,6 @@ export default function EventScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const card = useLoad('/v1/events/{id}', { params: { id } });
   if (card.loading) return <Busy label="Asking the install for the card…" />;
-  if (!card.data) return <Refusal>{card.error ?? 'This card is not on the install.'}</Refusal>;
+  if (!card.data) return <Missing>{card.error ?? 'This card is not on the install.'}</Missing>;
   return <Opened id={id} card={card.data} reload={card.reload} />;
 }

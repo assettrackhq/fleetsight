@@ -3,7 +3,7 @@ import { GeoJSONSource, Layer, type LngLat, type MapRef } from '@maplibre/maplib
 import { useMemo, useRef } from 'react';
 import type { Unit } from '@/api/schema';
 import { UNIT_STATUS } from '@/domain/meta';
-import { toneColor, useTheme } from '@/theme';
+import { FIXED, toneColor, useTheme } from '@/theme';
 import { Frame } from './frame';
 
 const DOTS = 'fleet-dots';
@@ -12,7 +12,7 @@ const HALO = 'fleet-halo';
 /** A fingertip is wider than a dot, so a tap is answered from a box around the point. */
 const REACH = 14;
 
-export const placedUnits = (units: Unit[]): Unit[] =>
+const placedUnits = (units: Unit[]): Unit[] =>
   units.filter((u) => Number.isFinite(u.lat) && Number.isFinite(u.lon));
 
 export interface FleetMapProps {
@@ -88,7 +88,7 @@ export function FleetMap({
             'circle-radius': ['get', 'size'],
             'circle-color': ['get', 'colour'],
             'circle-stroke-width': 2.5,
-            'circle-stroke-color': '#ffffff',
+            'circle-stroke-color': FIXED.ink,
           }}
         />
       </GeoJSONSource>

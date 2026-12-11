@@ -106,7 +106,7 @@ export default function SignIn() {
             onSubmitEditing={() => void submit()}
           />
         ) : null}
-        {refusal ? <Refusal>{refusal}</Refusal> : null}
+        <Refusal>{refusal}</Refusal>
         <Button
           label={wantsCode ? 'Confirm' : 'Sign in'}
           onPress={() => void submit()}

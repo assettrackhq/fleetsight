@@ -70,7 +70,7 @@ export const mediaTitle = (item: MediaItem): string =>
     .filter(Boolean)
     .join(' · ');
 
-export const severityTone = (severity: number): Tone =>
+const severityTone = (severity: number): Tone =>
   severity >= 5 ? 'danger' : severity === 4 ? 'warning' : severity === 3 ? 'info' : 'quiet';
 
 /**

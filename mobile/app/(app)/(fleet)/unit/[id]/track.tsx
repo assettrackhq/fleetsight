@@ -106,16 +106,7 @@ export default function Track() {
         contentContainerStyle={{ paddingBottom: GUTTER, gap: SPACE.md }}
         contentInsetAdjustmentBehavior="automatic"
       >
-        {trips.error ? (
-          <View style={{ paddingHorizontal: GUTTER }}>
-            <Refusal>{trips.error}</Refusal>
-          </View>
-        ) : null}
-        {track.error ? (
-          <View style={{ paddingHorizontal: GUTTER }}>
-            <Refusal>{track.error}</Refusal>
-          </View>
-        ) : null}
+        <Refusal inset>{trips.error ?? track.error}</Refusal>
         {trips.loading ? (
           <Busy label="Asking the install for the day…" />
         ) : list.length === 0 ? (

@@ -1,14 +1,13 @@
 // Who is signed in, where their alarms reach them, and the way out. The install keeps the rest of
 // the preferences; the body sent back is the whole set with the two fields a phone changes.
 import { useState } from 'react';
-import { ScrollView } from 'react-native';
 import { useSend } from '@/api/hooks';
 import type { Notifying } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { ROLE_LABEL } from '@/domain/meta';
 import { feel } from '@/lib/feel';
-import { GUTTER, SPACE } from '@/theme';
-import { ask, Group, ListRow, Refusal, Segments } from '@/ui';
+import { SPACE } from '@/theme';
+import { ask, Group, ListRow, Page, Refusal, Segments } from '@/ui';
 
 const UNSET: Notifying = {
   desktop: true,
@@ -57,10 +56,7 @@ export default function Account() {
     });
 
   return (
-    <ScrollView
-      contentContainerStyle={{ paddingVertical: GUTTER, gap: SPACE.xl }}
-      contentInsetAdjustmentBehavior="automatic"
-    >
+    <Page>
       <Group>
         <ListRow
           title={me?.name ?? 'Signed in'}
@@ -100,10 +96,10 @@ export default function Account() {
           style={{ margin: SPACE.md }}
         />
       </Group>
-      {put.error ? <Refusal>{put.error}</Refusal> : null}
+      <Refusal inset>{put.error}</Refusal>
       <Group>
         <ListRow title="Sign out" tone="danger" onPress={leave} chevron={false} />
       </Group>
-    </ScrollView>
+    </Page>
   );
 }

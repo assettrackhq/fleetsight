@@ -1,5 +1,5 @@
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react';
-import { AccessibilityInfo, useColorScheme } from 'react-native';
+import { createContext, type ReactNode, useContext, useMemo } from 'react';
+import { useColorScheme } from 'react-native';
 import { type Mode, PALETTE, type Palette } from './tokens';
 
 export * from './tokens';
@@ -8,12 +8,6 @@ export * from './type';
 export interface Theme {
   mode: Mode;
   c: Palette;
-  /**
-   * What Settings › Accessibility › Reduce Motion asks for. Movement in this app is decoration —
-   * a map easing to its new frame, a panel folding away — so every animation reads this first and
-   * jumps to the end state instead when it is on.
-   */
-  reduceMotion: boolean;
 }
 
 // Every text, pill and card asks for the palette. Subscribing to the phone's appearance once here,
@@ -22,24 +16,7 @@ const Held = createContext<Theme | null>(null);
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const mode: Mode = useColorScheme() === 'dark' ? 'dark' : 'light';
-  const [reduceMotion, setReduceMotion] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then((on) => {
-      if (alive) setReduceMotion(on);
-    });
-    const held = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
-    return () => {
-      alive = false;
-      held.remove();
-    };
-  }, []);
-
-  const value = useMemo<Theme>(
-    () => ({ mode, c: PALETTE[mode], reduceMotion }),
-    [mode, reduceMotion],
-  );
+  const value = useMemo<Theme>(() => ({ mode, c: PALETTE[mode] }), [mode]);
   return <Held.Provider value={value}>{children}</Held.Provider>;
 }
 
