@@ -1,7 +1,16 @@
 // Picking one of a set: segments when the set is short and fixed, capsules when it is neither.
-import { Pressable, ScrollView, type StyleProp, View, type ViewStyle } from 'react-native';
+import { useRef } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  type ScrollViewInstance,
+  type StyleProp,
+  useWindowDimensions,
+  View,
+  type ViewStyle,
+} from 'react-native';
 import { feel } from '@/lib/feel';
-import { GUTTER, LIFT, RADIUS, SPACE, useTheme } from '@/theme';
+import { ACCESSIBLE_SCALE, GUTTER, LIFT, RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
 import { Txt } from './base';
 
 export interface Choice<T extends string> {
@@ -11,7 +20,8 @@ export interface Choice<T extends string> {
 
 /**
  * UISegmentedControl: one choice always stands, and the chosen one is a raised card on a filled
- * track. This is the shape for a short fixed set — a filter with four states, a unit's tabs.
+ * track. This is the shape for a short fixed set — a filter with four states, a unit's tabs. At
+ * accessibility text sizes a row of four cannot hold its words, so the segments stack instead.
  */
 export function Segments<T extends string>({
   choices,
@@ -27,12 +37,13 @@ export function Segments<T extends string>({
   style?: StyleProp<ViewStyle>;
 }) {
   const { c } = useTheme();
+  const stacked = useWindowDimensions().fontScale >= ACCESSIBLE_SCALE;
   return (
     <View
       accessibilityLabel={label}
       style={[
         {
-          flexDirection: 'row',
+          flexDirection: stacked ? 'column' : 'row',
           backgroundColor: c.subtle,
           borderRadius: RADIUS.sm + 1,
           borderCurve: 'continuous',
@@ -54,19 +65,19 @@ export function Segments<T extends string>({
             }}
             style={({ pressed }) => [
               {
-                flex: 1,
-                height: 30,
+                flex: stacked ? undefined : 1,
+                ...(stacked ? { minHeight: TOUCH, paddingVertical: SPACE.xs } : { height: 30 }),
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderRadius: RADIUS.sm - 1,
                 borderCurve: 'continuous',
-                backgroundColor: on ? c.card : 'transparent',
+                backgroundColor: on ? c.thumb : 'transparent',
                 opacity: pressed ? 0.6 : 1,
               },
               on ? { ...LIFT, shadowOpacity: 0.12, shadowRadius: 3 } : null,
             ]}
           >
-            <Txt face="footnote" weight={on ? '600' : '500'} numberOfLines={1}>
+            <Txt face="footnote" weight={on ? '600' : '500'} numberOfLines={stacked ? 0 : 1}>
               {choice.label}
             </Txt>
           </Pressable>
@@ -94,8 +105,11 @@ export function Chips<T extends string>({
   label?: string;
 }) {
   const { c } = useTheme();
+  const row = useRef<ScrollViewInstance>(null);
+  const shown = useRef(false);
   return (
     <ScrollView
+      ref={row}
       horizontal
       showsHorizontalScrollIndicator={false}
       accessibilityLabel={label}
@@ -109,6 +123,13 @@ export function Chips<T extends string>({
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
             hitSlop={{ top: SPACE.sm, bottom: SPACE.sm }}
+            onLayout={(event) => {
+              // A preset choice far along the row starts on screen, once; later taps leave it be.
+              if (!on || shown.current) return;
+              shown.current = true;
+              const x = Math.max(0, event.nativeEvent.layout.x - GUTTER);
+              row.current?.scrollTo({ x, animated: false });
+            }}
             onPress={() => {
               feel.select();
               onChoose(on ? null : choice.value);

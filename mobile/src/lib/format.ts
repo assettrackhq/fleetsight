@@ -25,12 +25,13 @@ export const dayLabel = (day: string, today = dayStamp(0)): string => {
 };
 
 /** `YYYY-MM-DD` in the phone's own zone, which is what the day routes take. */
-export const dayStamp = (back: number): string => {
-  const when = new Date(Date.now() - back * DAY_MS);
+export const dayOf = (when: Date): string => {
   const month = `${when.getMonth() + 1}`.padStart(2, '0');
   const day = `${when.getDate()}`.padStart(2, '0');
   return `${when.getFullYear()}-${month}-${day}`;
 };
+
+export const dayStamp = (back: number): string => dayOf(new Date(Date.now() - back * DAY_MS));
 
 /** How long ago, in the one unit that is worth saying out loud. */
 export const since = (iso: string | null): string => {

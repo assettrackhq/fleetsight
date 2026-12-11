@@ -1,10 +1,11 @@
 // A grouped list, the shape iOS puts almost everything in: a quiet heading, a card of rows, and
-// one line between rows that starts where the text does.
+// one line between rows that starts where the text does. The card is inset from the screen edge
+// and its heading and note are inset again, so they line up with the text in the rows.
 import { Children, type ReactNode } from 'react';
 import { Pressable, type StyleProp, View, type ViewStyle } from 'react-native';
 import { GUTTER, SPACE, TOUCH, type Tone, useTheme } from '@/theme';
 import { Card, Divider, Row, Txt } from './base';
-import { Badge, Chevron, type SFSymbol } from './icon';
+import { BADGE, Badge, Chevron, type SFSymbol } from './icon';
 
 export function Group({
   title,
@@ -20,7 +21,7 @@ export function Group({
 }) {
   const rows = Children.toArray(children).filter(Boolean);
   return (
-    <View style={[{ gap: SPACE.sm }, style]}>
+    <View style={[{ gap: SPACE.sm, marginHorizontal: GUTTER }, style]}>
       {title ? (
         <Txt face="section" tone="muted" heading style={{ paddingHorizontal: GUTTER }}>
           {title}
@@ -125,5 +126,18 @@ export function ListRow({
     <Pressable accessibilityRole="button" onPress={onPress}>
       {({ pressed }) => body(pressed)}
     </Pressable>
+  );
+}
+
+/**
+ * The line between two rows of a list whose rows carry a badge: iOS starts it where the text starts,
+ * and the inset beside it is the row's colour, not the page's.
+ */
+export function RowDivider() {
+  const { c } = useTheme();
+  return (
+    <View style={{ backgroundColor: c.card }}>
+      <Divider inset={GUTTER + BADGE + SPACE.md} />
+    </View>
   );
 }

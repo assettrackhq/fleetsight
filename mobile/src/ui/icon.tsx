@@ -64,13 +64,15 @@ export function Chevron() {
  * The rounded square a settings row puts its symbol in. iOS fills it with the row's own colour and
  * sets the glyph in white, which is how a list of unlike rows still reads as one list.
  */
+export const BADGE = 29;
+
 export function Badge({ name, tone }: { name: SFSymbol; tone: Tone }) {
   const { c } = useTheme();
   return (
     <View
       style={{
-        width: 29,
-        height: 29,
+        width: BADGE,
+        height: BADGE,
         borderRadius: RADIUS.sm - 1,
         borderCurve: 'continuous',
         backgroundColor: toneColor(c, tone),

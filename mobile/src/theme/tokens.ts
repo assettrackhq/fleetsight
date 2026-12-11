@@ -24,6 +24,8 @@ export interface Palette {
   faint: string;
   /** systemFill: a pressed row, a segmented track, an unfilled control. */
   subtle: string;
+  /** The chosen segment of a segmented control, which is raised in light and lighter in dark. */
+  thumb: string;
   primary: string;
   primaryForeground: string;
   accent: string;
@@ -50,6 +52,7 @@ export const PALETTE: Record<Mode, Palette> = {
     mutedForeground: 'rgba(60, 60, 67, 0.6)',
     faint: 'rgba(60, 60, 67, 0.3)',
     subtle: 'rgba(120, 120, 128, 0.12)',
+    thumb: '#ffffff',
     primary: '#000000',
     primaryForeground: '#ffffff',
     accent: '#007aff',
@@ -71,6 +74,7 @@ export const PALETTE: Record<Mode, Palette> = {
     mutedForeground: 'rgba(235, 235, 245, 0.6)',
     faint: 'rgba(235, 235, 245, 0.3)',
     subtle: 'rgba(120, 120, 128, 0.24)',
+    thumb: '#636366',
     primary: '#ffffff',
     primaryForeground: '#000000',
     accent: '#0a84ff',
@@ -107,6 +111,9 @@ export const GUTTER = SPACE.lg;
 export const TOUCH = 44;
 
 /** One pixel on this screen, which is what a list separator is. */
+/** The text scale of the first accessibility size (28 pt body over 17): rows stack from here on. */
+export const ACCESSIBLE_SCALE = 1.6;
+
 export const HAIRLINE = StyleSheet.hairlineWidth;
 
 // A squircle, not a rounded rectangle: every surface sets borderCurve 'continuous', and these are

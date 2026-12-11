@@ -1,8 +1,10 @@
 // Where words are typed: a labelled field, and the search bar a list wears under its title.
+
+import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { TextInput, type TextInputProps, View } from 'react-native';
-import { RADIUS, SPACE, TOUCH, TYPE, useTheme } from '@/theme';
-import { Txt } from './base';
+import { GUTTER, RADIUS, SPACE, TOUCH, TYPE, useTheme } from '@/theme';
+import { Row, Txt } from './base';
 import { Icon } from './icon';
 
 export interface FieldProps {
@@ -78,6 +80,58 @@ export function Field({
         onSubmitEditing={onSubmitEditing}
       />
     </View>
+  );
+}
+
+/**
+ * A field as one row of a group, the way Settings edits a name: the label where a row's title
+ * goes and the value typed in on the right. Without a label the value takes the row.
+ */
+export function RowField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  autoCapitalize = 'none',
+  trailing,
+  accessibilityLabel,
+}: {
+  label?: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder?: string;
+  autoCapitalize?: TextInputProps['autoCapitalize'];
+  trailing?: ReactNode;
+  accessibilityLabel?: string;
+}) {
+  const { c } = useTheme();
+  return (
+    <Row
+      gap={SPACE.md}
+      style={{ minHeight: TOUCH, paddingHorizontal: GUTTER, paddingVertical: SPACE.sm }}
+    >
+      {label ? <Txt face="body">{label}</Txt> : null}
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder ?? label}
+        placeholderTextColor={c.faint}
+        autoCapitalize={autoCapitalize}
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+        accessibilityLabel={accessibilityLabel ?? label}
+        style={{
+          flex: 1,
+          alignSelf: 'stretch',
+          textAlign: label ? 'right' : 'left',
+          color: label ? c.mutedForeground : c.foreground,
+          fontSize: TYPE.body.fontSize,
+          letterSpacing: TYPE.body.letterSpacing,
+          padding: 0,
+        }}
+      />
+      {trailing}
+    </Row>
   );
 }
 

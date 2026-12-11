@@ -52,7 +52,7 @@ export function FleetMap({
 
   const seats = useMemo<LngLat[]>(() => placed.map((u) => [u.lon, u.lat]), [placed]);
 
-  const pick = async (point: [number, number]) => {
+  const pick = async ({ point }: { point: [number, number] }) => {
     if (!onSelect) return;
     const [x, y] = point;
     const found = await map.current?.queryRenderedFeatures(

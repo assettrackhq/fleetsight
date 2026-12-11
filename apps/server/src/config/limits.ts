@@ -173,6 +173,12 @@ export const limits = {
     relatedEitherSide: num('FS_RELATED_EVENTS_SECONDS', 60) * SECOND_MS,
   },
 
+  /// Who passed a place: the widest circle and the longest window one search may ask about.
+  passes: {
+    widestM: num('FS_PASSES_RADIUS_M', 2000),
+    longestWindow: num('FS_PASSES_WINDOW_HOURS', 24) * HOUR_MS,
+  },
+
   /// Reading one unit's raw messages: how far back one ask reaches and how much it carries.
   sensors: {
     longestWindow: num('FS_SENSOR_WINDOW_DAYS', 31) * DAY_MS,

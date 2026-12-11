@@ -1,86 +1,111 @@
-// One card: the clip first, because that is what the reviewer came for, then what the gateway
-// said about it, then the move and the thread.
+// One card: the clip first, because that is what the reviewer came for, then the speed either
+// side of the moment, where it happened, the ways out of the install, and the thread.
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLoad, useSend } from '@/api/hooks';
-import type { CardStatus, MediaRow } from '@/api/schema';
-import { CARD_ORDER, CARD_STATUS, eventIcon, eventLabel, eventTone } from '@/domain/meta';
+import type { EventDetails, MediaRow } from '@/api/schema';
+import { LIMITS } from '@/config/limits';
+import { around } from '@/domain/find';
+import { CARD_STATUS, eventLabel } from '@/domain/meta';
+import { useReview } from '@/flows/review';
+import { useSpeedAround } from '@/flows/speed';
 import { feel } from '@/lib/feel';
-import { dateTime, duration, kmh, time } from '@/lib/format';
+import { dateTime, kmh, time } from '@/lib/format';
 import { TrackMap } from '@/map';
-import { Clip } from '@/media';
+import { Clip, usePullClip, useShareLink } from '@/media';
 import { GUTTER, RADIUS, SPACE } from '@/theme';
 import {
-  ask,
+  Bars,
   Busy,
   Button,
   Card,
   Empty,
-  Field,
   Group,
   ListRow,
-  Pill,
   Refusal,
-  Row,
+  Segments,
+  Thread,
   Txt,
 } from '@/ui';
 
-const clipLabel = (clip: MediaRow): string =>
-  [clip.channel === null ? null : `Channel ${clip.channel}`, duration(clip.durationMs)]
-    .filter(Boolean)
-    .join(' · ');
+const channelOf = (clip: MediaRow) => (clip.channel === null ? 'Clip' : `Channel ${clip.channel}`);
 
-export default function EventScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const card = useLoad('/v1/events/{id}', { params: { id } });
-  const review = useSend('post', '/v1/events/{id}/review');
+function Footage({ clips }: { clips: MediaRow[] }) {
+  const [shown, setShown] = useState(clips[0]?.id ?? '');
+  const clip = clips.find((row) => row.id === shown) ?? clips[0];
+  if (!clip) return <Empty icon="video.slash">No clip arrived with this card.</Empty>;
+  return (
+    <View style={{ gap: SPACE.md }}>
+      <Clip key={clip.id} mediaId={clip.id} label={channelOf(clip)} />
+      {clips.length > 1 ? (
+        <Segments
+          choices={clips.map((row) => ({ value: row.id, label: channelOf(row) }))}
+          chosen={clip.id}
+          onChoose={setShown}
+          label="Channel"
+        />
+      ) : null}
+    </View>
+  );
+}
+
+function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
+  const { values, mark, error } = useSpeedAround(vehicleId, at);
+  if (!vehicleId || (values.length === 0 && !error)) return null;
+  const span = around(at, LIMITS.chartPadS);
+  return (
+    <View style={{ paddingHorizontal: GUTTER, gap: SPACE.sm }}>
+      <Txt face="section" tone="muted" heading>
+        Speed
+      </Txt>
+      <Card>
+        {error ? (
+          <Refusal>{error}</Refusal>
+        ) : (
+          <Bars
+            values={values}
+            mark={mark}
+            label={`Speed from ${time(span.from)} to ${time(span.to)}`}
+            ends={[time(span.from), time(span.to)]}
+          />
+        )}
+      </Card>
+    </View>
+  );
+}
+
+function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: () => void }) {
+  const { event } = card;
+  const clips = card.media.filter((row) => row.kind === 'clip' && row.status === 'ready');
+  const seat = event.lat !== null && event.lon !== null ? { lat: event.lat, lon: event.lon } : null;
+  const state = CARD_STATUS[event.reviewStatus];
+  const moved = useReview(reload);
+  const link = useShareLink();
+  const pull = usePullClip();
+  const [asked, setAsked] = useState(false);
   const say = useSend('post', '/v1/events/{id}/comments');
   const [draft, setDraft] = useState('');
 
-  if (card.loading) return <Busy label="Asking the install for the card…" />;
-  if (!card.data) return <Refusal>{card.error ?? 'This card is not on the install.'}</Refusal>;
+  const title = `${eventLabel(event.type)}, ${card.vehicleName ?? 'unclaimed camera'}`;
 
-  const { event, media, thread } = card.data;
-  const clips = media.filter((row) => row.kind === 'clip' && row.status === 'ready');
-  const seat = event.lat !== null && event.lon !== null ? { lat: event.lat, lon: event.lon } : null;
-  const state = CARD_STATUS[event.reviewStatus];
-
-  const move = async (status: CardStatus) => {
-    const went = await review.send({ params: { id }, body: { status } });
-    if (went === null) {
-      feel.refused();
-      return;
-    }
-    feel.done();
-    card.reload();
-  };
-
-  // Four states is one state too many for a row of chips on a phone: the sheet names them where
-  // the thumb already is, and says which one the card is in now.
-  const moveSheet = () => {
-    const picks = CARD_ORDER.filter((status) => status !== event.reviewStatus);
-    ask(
-      'Where it stands',
-      picks.map((status) => ({ label: CARD_STATUS[status].label })),
-      (at) => {
-        const picked = at === null ? undefined : picks[at];
-        if (picked) void move(picked);
-      },
-      `Now: ${state.label}`,
-    );
+  const fetchFromCard = async () => {
+    if (!event.vehicleId) return;
+    const request = await pull.pull({
+      vehicleId: event.vehicleId,
+      // An alarm the camera raised without naming a lens is the road-facing one, channel 1.
+      channels: [event.channel ?? 1],
+      ...around(event.occurredAt, LIMITS.clipPadS),
+    });
+    setAsked(request !== null);
   };
 
   const comment = async () => {
     const body = draft.trim();
     if (!body) return;
-    const went = await say.send({ params: { id }, body: { body } });
-    if (went === null) {
-      feel.refused();
-      return;
-    }
+    if ((await say.send({ params: { id }, body: { body } })) === null) return feel.refused();
     setDraft('');
-    card.reload();
+    reload();
   };
 
   return (
@@ -89,47 +114,42 @@ export default function EventScreen() {
       contentInsetAdjustmentBehavior="automatic"
       keyboardDismissMode="interactive"
     >
-      <Stack.Screen options={{ title: eventLabel(event.type) }} />
-      {card.error ? (
-        <View style={{ paddingHorizontal: GUTTER }}>
-          <Refusal>{card.error}</Refusal>
-        </View>
-      ) : null}
+      <Stack.Screen
+        options={{
+          title: eventLabel(event.type),
+          headerRight: () => (
+            <Button
+              label={state.label}
+              icon={state.icon}
+              kind="plain"
+              busy={moved.busy}
+              onPress={() => moved.choose(id, event.reviewStatus)}
+            />
+          ),
+        }}
+      />
       <View style={{ paddingHorizontal: GUTTER }}>
-        {clips.length === 0 ? (
-          <Empty icon="video.slash">No clip arrived with this card.</Empty>
-        ) : (
-          <View style={{ gap: SPACE.md }}>
-            {clips.map((clip) => (
-              <Clip key={clip.id} mediaId={clip.id} label={clipLabel(clip)} />
-            ))}
-          </View>
-        )}
+        <Footage clips={clips} />
       </View>
-      <Group title="The card">
+      <Group>
         <ListRow
-          title={`Severity ${event.severity}`}
-          icon={eventIcon(event.type)}
-          iconTone={eventTone(event)}
-          trailing={<Pill label={state.label} tone={state.tone} icon={state.icon} />}
+          title={card.vehicleName ?? 'Unclaimed camera'}
+          subtitle={card.vehiclePlate ?? undefined}
+          value={dateTime(event.occurredAt)}
           chevron={false}
         />
-        <ListRow
-          title={card.data.vehicleName ?? 'Unclaimed camera'}
-          subtitle={card.data.vehiclePlate ?? undefined}
-          chevron={false}
-        />
-        <ListRow title="When" value={dateTime(event.occurredAt)} lines={1} chevron={false} />
         {event.speedKmh === null ? null : (
           <ListRow title="Speed" value={kmh(event.speedKmh)} chevron={false} />
         )}
-        <ListRow title={event.address ?? 'No address for this card.'} lines={2} chevron={false} />
+        <ListRow title="Severity" value={String(event.severity)} chevron={false} />
+        {event.address ? <ListRow title={event.address} lines={2} chevron={false} /> : null}
         {event.outcome ? <ListRow title="Outcome" value={event.outcome} chevron={false} /> : null}
       </Group>
+      <Speed vehicleId={event.vehicleId} at={event.occurredAt} />
       {seat ? (
         <View
           style={{
-            height: 200,
+            height: 180,
             marginHorizontal: GUTTER,
             borderRadius: RADIUS.lg,
             borderCurve: 'continuous',
@@ -139,58 +159,53 @@ export default function EventScreen() {
           <TrackMap points={[]} pin={seat} fitLabel="Centre the place" />
         </View>
       ) : null}
-      <Group note="Moving a card is written to the install's audit log under your name.">
-        <ListRow title="Where it stands" value={state.label} onPress={moveSheet} />
+      <Group
+        title="Export"
+        note={asked ? 'Asked the SD card. The clip lands under Videos › Pulled.' : undefined}
+      >
+        {clips.length > 0 ? (
+          <ListRow
+            title="Share a link"
+            icon="link"
+            iconTone="info"
+            onPress={() =>
+              link.share(
+                clips.map((clip) => clip.id),
+                title,
+              )
+            }
+          />
+        ) : null}
+        {event.vehicleId ? (
+          <ListRow
+            title={`Pull ${LIMITS.clipPadS * 2} s from the SD card`}
+            icon="sdcard"
+            iconTone="info"
+            onPress={() => void fetchFromCard()}
+          />
+        ) : null}
       </Group>
-      {review.error ? (
+      {moved.error || link.error || pull.error ? (
         <View style={{ paddingHorizontal: GUTTER }}>
-          <Refusal>{review.error}</Refusal>
+          <Refusal>{moved.error ?? link.error ?? pull.error}</Refusal>
         </View>
       ) : null}
-      <View style={{ gap: SPACE.sm, paddingHorizontal: GUTTER }}>
-        <Txt face="section" tone="muted" heading>
-          Thread
-        </Txt>
-        {thread.length === 0 ? (
-          <Card>
-            <Empty icon="bubble.left">Nobody has said anything yet.</Empty>
-          </Card>
-        ) : (
-          <View style={{ gap: SPACE.sm }}>
-            {thread.map((entry) => (
-              <Card key={entry.id} style={{ gap: SPACE.xs }}>
-                <Row between>
-                  <Txt face="footnote" weight="600">
-                    {entry.authorName}
-                  </Txt>
-                  <Txt face="footnote" tone="muted" tabular>
-                    {time(entry.at)}
-                  </Txt>
-                </Row>
-                <Txt face="subhead">{entry.body}</Txt>
-              </Card>
-            ))}
-          </View>
-        )}
-        <View style={{ gap: SPACE.md, marginTop: SPACE.sm }}>
-          <Field
-            label="Say something"
-            value={draft}
-            onChangeText={setDraft}
-            placeholder="What you saw in the clip"
-            autoCapitalize="sentences"
-            multiline
-          />
-          {say.error ? <Refusal>{say.error}</Refusal> : null}
-          <Button
-            label="Post"
-            kind="tinted"
-            onPress={() => void comment()}
-            busy={say.busy}
-            disabled={!draft.trim()}
-          />
-        </View>
-      </View>
+      <Thread
+        entries={card.thread}
+        draft={draft}
+        onDraft={setDraft}
+        onPost={() => void comment()}
+        busy={say.busy}
+        error={say.error}
+      />
     </ScrollView>
   );
+}
+
+export default function EventScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const card = useLoad('/v1/events/{id}', { params: { id } });
+  if (card.loading) return <Busy label="Asking the install for the card…" />;
+  if (!card.data) return <Refusal>{card.error ?? 'This card is not on the install.'}</Refusal>;
+  return <Opened id={id} card={card.data} reload={card.reload} />;
 }

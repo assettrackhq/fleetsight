@@ -5,6 +5,7 @@ import {
   heldAnswer,
   heldTotals,
   holdBody,
+  mediaItem,
   mediaPage,
   mediaQuery,
   nameBody,
@@ -66,6 +67,13 @@ export const MEDIA_ROUTES: Route[] = [
       410: apiError,
       416: bytes,
     },
+  },
+  {
+    method: 'get',
+    path: '/v1/media/{id}',
+    summary: 'One item of the library: the story the file belongs to, as the list shows it.',
+    action: null,
+    answers: { 200: mediaItem, 401: apiError, 404: apiError },
   },
   {
     method: 'delete',

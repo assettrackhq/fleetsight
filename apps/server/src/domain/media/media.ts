@@ -104,6 +104,9 @@ export async function searchMedia(input: MediaSearch) {
     from ? gte(media.startedAt, from) : undefined,
     to ? lte(media.startedAt, to) : undefined,
     input.q?.trim() ? sql`${media.title} ilike ${`%${input.q.trim()}%`}` : undefined,
+    input.of
+      ? sql`${storyKey('media')} = (select ${storyKey('m3')} from media m3 where m3.id = ${input.of})`
+      : undefined,
     // A story is one item: its first file stands for it and carries every file as parts.
     sql`${media.id} = (select m2.id from media m2 where ${storyKey('m2')} = ${storyKey('media')}
       order by m2.started_at, m2.id limit 1)`,
@@ -155,6 +158,11 @@ export async function searchMedia(input: MediaSearch) {
     page,
     pageSize,
   };
+}
+
+/** The library item a file belongs to: its story, the way the list shows it. */
+export async function mediaItemOf(id: string) {
+  return (await searchMedia({ of: id, pageSize: '1' })).media[0] ?? null;
 }
 
 export interface HoldInput {

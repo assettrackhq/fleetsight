@@ -6,32 +6,32 @@ what it is; `ARCHITECTURE.md` says where code goes; `AGENTS.md` says how to beha
 ## 1. The product
 
 A phone client for one FleetSight Core install: where the fleet is now, what one vehicle has been
-doing, and what the cameras filed. The console is a desk tool with twelve screens; this is six, and
-each one answers a question somebody asks while walking.
+doing, what the cameras filed, and the clip of a moment somebody is asking about. Four tabs, each
+answering a question somebody asks while walking.
 
-| Screen  | The question it answers                                     |
-| ------- | ----------------------------------------------------------- |
-| Sign in | Which install, and who am I.                                |
-| Fleet   | Where is everything, and what is moving.                    |
-| Unit    | What is this vehicle doing, and what does it report.        |
-| Track   | Where has it been today, trip by trip.                      |
-| Events  | What did the cameras flag, and what still needs a decision. |
-| Event   | What happened — the footage, the place, the review.         |
+| Screen  | The question it answers                                                     |
+| ------- | --------------------------------------------------------------------------- |
+| Sign in | Which install, and who am I.                                                |
+| Fleet   | Where is everything, and what is moving: a grid of cameras, live, or a map. |
+| Unit    | What is this vehicle doing; its live view, its route, its settings.         |
+| Track   | Where has it been today, trip by trip.                                      |
+| Events  | What did the cameras flag, by day, and what still needs a decision.         |
+| Event   | What happened: the footage per camera, the speed, the review, the export.   |
+| Find    | Who passed this place around this time, and the clip of it.                 |
+| Videos  | What was saved, what is still coming off an SD card, what is shared.        |
+| Account | Who is signed in, which mail they get, signing out.                         |
 
-Settings is not a seventh screen: **Account** in the fleet's header opens an action sheet that names
-who is signed in and offers signing out, marked destructive. A red word in a header is one mis-tap
-away from signing a reviewer out of their install, which is why the sheet is between them.
+A long press on a vehicle or an event opens its menu (live, route, find; or a review state), the
+way a long press does everywhere on iOS.
 
 ## 2. Not in this app
 
 Deliberately absent, and not a first milestone:
 
 - Reports and dashboards. They are a page of numbers on a desk; a phone is the wrong size for them.
-- Live view, SD-card pulls and the multi-camera grid. They need a gateway session and a bill of
-  bandwidth nobody wants on a mobile connection.
-- Writing anything beyond an event's review and a trip's note. No unit edits, no user admin,
-  no key management.
-- Push notifications, offline writes, background location, analytics, crash reporting.
+- User admin, key management, rules and geofences: the console's work.
+- Push notifications, widgets, Live Activities, offline writes, background location, analytics,
+  crash reporting.
 - A UI kit, a data-fetching library, a state manager, an i18n framework.
 
 ## 3. The stack
