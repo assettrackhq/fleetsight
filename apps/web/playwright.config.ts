@@ -1,21 +1,35 @@
-// The smoke test: a real server on a demo fleet, driven through a real browser. Run on demand with
-// `pnpm --filter @fleetsight-core/web e2e`; CI does not run it yet.
+// The console end to end: a real server on a demo fleet, driven through a real browser. Run with
+// `pnpm --filter @fleetsight-core/web e2e`; CI runs it in the `e2e` job.
 import { defineConfig, devices } from '@playwright/test';
-import { OWNER } from './e2e/owner.ts';
+import { OWNER, SIGNED_IN } from './e2e/owner.ts';
 
 const port = Number(process.env.E2E_PORT ?? 5199);
+const ci = Boolean(process.env.CI);
 process.env.E2E_EMAIL = OWNER.email;
 process.env.E2E_PASSWORD = OWNER.password;
 
 export default defineConfig({
   testDir: 'e2e',
-  // Not *.test.ts or *.spec.ts, which vitest would collect as its own.
-  testMatch: '*.e2e.ts',
-  fullyParallel: false,
+  // Every test leaves the others' rows alone, so they share one stand and run side by side.
+  fullyParallel: true,
+  forbidOnly: ci,
   retries: 0,
-  reporter: 'list',
-  use: { baseURL: `http://localhost:${port}`, trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  reporter: ci ? [['github'], ['list']] : 'list',
+  use: {
+    ...devices['Desktop Chrome'],
+    baseURL: `http://localhost:${port}`,
+    trace: 'retain-on-failure',
+  },
+  projects: [
+    // Not *.test.ts or *.spec.ts, which vitest would collect as its own.
+    { name: 'setup', testMatch: 'auth.setup.ts' },
+    {
+      name: 'console',
+      testMatch: '*.e2e.ts',
+      dependencies: ['setup'],
+      use: { storageState: SIGNED_IN },
+    },
+  ],
   webServer: {
     command: 'sh e2e/stand.sh',
     url: `http://localhost:${port}/health`,

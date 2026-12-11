@@ -1,5 +1,5 @@
 #!/bin/sh
-# A throwaway install for the smoke test: the built console, an owner and a demo fleet in a fresh
+# A throwaway install for the end-to-end tests: the built console, an owner and a demo fleet in a fresh
 # temporary directory, on a port of its own so a running dev server is left alone.
 set -eu
 web=$(cd "$(dirname "$0")/.." && pwd)
