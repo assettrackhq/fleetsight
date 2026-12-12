@@ -5,6 +5,7 @@ import type { IngestPosition } from '@fleetsight-core/contract';
 import { sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { telemetry, vehicle } from '../../db/schema.js';
+import { namedOf } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
 import { ms, type Part } from './ingestRows.js';
 import { paramWriter } from './params.js';
@@ -64,9 +65,11 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
   );
 
   const newest = Date.now() + limits.units.fixAhead;
+  /// The device's word on its fix is where the server's starts: its own garbage checks come after.
   const rows = positions.map((p) => ({
     p,
-    valid: p.valid && !outOfRange(p) && !atNullIsland(p) && ms(p.timestamp).getTime() <= newest,
+    valid:
+      namedOf(p).valid && !outOfRange(p) && !atNullIsland(p) && ms(p.timestamp).getTime() <= newest,
   }));
   /// A bad fix is stored too, marked: the reads that draw a position filter it out, and a report
   /// over messages is where a device's bad fixes are counted.
@@ -119,23 +122,26 @@ async function storeFixes(
     const inserted = await tx
       .insert(telemetry)
       .values(
-        rows.slice(from, from + limits.ingest.rowsPerInsert).map(({ p, valid }) => ({
-          ident: p.ident,
-          at: ms(p.timestamp),
-          lat: p['position.latitude'],
-          lon: p['position.longitude'],
-          speedKmh: p['position.speed'],
-          headingDeg: p['position.direction'],
-          altitudeM: p['position.altitude'],
-          odometerKm: p.odometerKm ?? 0,
-          acc: p.acc,
-          satellites: p['position.satellites'] ?? 0,
-          rssi: p.rssi ?? 0,
-          valid,
-          alarms: p.alarms ?? [],
-          receivedAt: ms(p.receivedAt),
-          kind: p.kind ?? null,
-        })),
+        rows.slice(from, from + limits.ingest.rowsPerInsert).map(({ p, valid }) => {
+          const named = namedOf(p);
+          return {
+            ident: p.ident,
+            at: ms(p.timestamp),
+            lat: p['position.latitude'],
+            lon: p['position.longitude'],
+            speedKmh: p['position.speed'],
+            headingDeg: p['position.direction'],
+            altitudeM: p['position.altitude'],
+            odometerKm: named.odometerKm ?? 0,
+            acc: named.acc ?? false,
+            satellites: p['position.satellites'] ?? 0,
+            rssi: named.rssi ?? 0,
+            valid,
+            alarms: p.alarms ?? [],
+            receivedAt: ms(p.receivedAt),
+            kind: p.kind ?? null,
+          };
+        }),
       )
       .onConflictDoNothing()
       .returning({ ident: telemetry.ident, at: telemetry.at });
@@ -163,10 +169,11 @@ async function moveUnits(
     /// A batch the gateway held back must not move the unit to where it was an hour ago.
     const last = prior.get(ident);
     const moves = p && !(last && ms(p.timestamp) <= last.at) ? p : undefined;
+    const named = moves && namedOf(moves);
     return sql`(${ident}::text, ${seenAt.toISOString()}::timestamptz,
       ${moves?.['position.latitude'] ?? null}::double precision, ${moves?.['position.longitude'] ?? null}::double precision,
       ${moves?.['position.speed'] ?? null}::double precision, ${moves?.['position.direction'] ?? null}::integer,
-      ${moves?.odometerKm ?? null}::double precision, ${moves?.acc ?? null}::boolean)`;
+      ${named?.odometerKm ?? null}::double precision, ${named?.acc ?? null}::boolean)`;
   });
   for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
     await tx.execute(sql`

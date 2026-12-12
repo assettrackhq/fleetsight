@@ -7,29 +7,30 @@ import { toMessage, toVehicleMessages } from './message.js';
 
 const BASE: Omit<IngestPosition, 'ident' | 'timestamp'> = {
   receivedAt: '2026-05-04T10:00:05.000Z',
-  valid: true,
   'position.latitude': 40,
   'position.longitude': -74,
   'position.speed': 0,
   'position.direction': 0,
   'position.altitude': 0,
-  acc: false,
+  params: { 'position.valid': true, 'engine.ignition.status': false },
 };
 
 const FULL: IngestPosition = {
   ident: 'device-1',
   timestamp: '2026-05-04T10:00:00.000Z',
   receivedAt: '2026-05-04T10:00:07.000Z',
-  valid: true,
   'position.latitude': 40.123,
   'position.longitude': -74.456,
   'position.speed': 42.5,
   'position.direction': 180,
   'position.altitude': 12.5,
-  odometerKm: 1234.5,
   'position.satellites': 9,
-  rssi: -71,
-  acc: true,
+  params: {
+    'position.valid': true,
+    'engine.ignition.status': true,
+    'vehicle.mileage': 1234.5,
+    'gsm.signal.level': -71,
+  },
   alarms: ['speeding'],
 };
 
@@ -102,7 +103,11 @@ describe('toMessage', () => {
   /// `?? null` and `|| null` read the same until a channel reports a true zero: no satellites in
   /// view, a dead odometer, a radio at the floor. This pins the operator, not the field list.
   it('keeps a zero reading as zero, because a quiet channel is not a missing one', () => {
-    const quiet: IngestPosition = { ...SPARSE, 'position.satellites': 0, rssi: 0, odometerKm: 0 };
+    const quiet: IngestPosition = {
+      ...SPARSE,
+      'position.satellites': 0,
+      params: { ...SPARSE.params, 'gsm.signal.level': 0, 'vehicle.mileage': 0 },
+    };
     const message = toMessage(quiet, 'veh-2');
 
     expect(message.satellites).toBe(0);

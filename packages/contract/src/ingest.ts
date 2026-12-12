@@ -12,8 +12,9 @@ export const ingestPosition = z
     ident: z.string().describe('The terminal id the device authenticates with.'),
     timestamp: wireTime.describe('When the fix was taken, by the device clock.'),
     receivedAt: wireTime,
-    valid: z.boolean().describe('The GNSS fix bit. An invalid row still carries alarms and clock.'),
-    'position.latitude': z.number().describe('Degrees.'),
+    'position.latitude': z
+      .number()
+      .describe('Degrees, as the device reported them: `position.valid` in `params` says a fix.'),
     'position.longitude': z.number().describe('Degrees.'),
     'position.altitude': z.number().int().describe('Metres.'),
     'position.speed': z.number().describe('km/h, from GNSS.'),
@@ -23,17 +24,6 @@ export const ingestPosition = z
       .int()
       .optional()
       .describe('Absent when the device did not say: JT/T 808 sends it in an optional addition.'),
-    odometerKm: z.number().optional(),
-    rssi: z.number().int().optional(),
-    batteryV: z
-      .number()
-      .optional()
-      .describe("The terminal's own cell, in volts. Sent by the gateway, not stored yet."),
-    powerV: z
-      .number()
-      .optional()
-      .describe('The supply the vehicle feeds it, in volts. Sent by the gateway, not stored yet.'),
-    acc: z.boolean(),
     alarms: z.array(z.string()).optional().describe('The raw alarm bits that are set, by name.'),
     kind: z
       .string()
@@ -42,7 +32,9 @@ export const ingestPosition = z
     params: z
       .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
       .optional()
-      .describe('Every value the report carried, by name; unnamed ids are hex under add_0xNN.'),
+      .describe(
+        'Everything else the report carried, under the names docs/devices.md lists (`position.valid`, `engine.ignition.status`, `vehicle.mileage`); an id nobody has mapped is hex under its protocol id (`jt808.0xe1`).',
+      ),
   })
   .meta({ id: 'IngestPosition' });
 export type IngestPosition = z.infer<typeof ingestPosition>;

@@ -118,21 +118,24 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
       metres += (speedKmh / 3.6) * (EVERY_MS / 1000);
       here = road.at(metres);
       const when = new Date(start + ms).toISOString();
+      const valid = random() > 0.01;
       positions.push({
         ident: unit.ident,
         timestamp: when,
         receivedAt: when,
-        valid: random() > 0.01,
         'position.latitude': here.lat,
         'position.longitude': here.lon,
         'position.speed': speedKmh,
         'position.direction': here.headingDeg,
         'position.altitude': between(random, 60, 240),
-        odometerKm: Math.round(odometerKm * 10) / 10,
         'position.satellites': between(random, 7, 14),
-        rssi: between(random, 14, 31),
-        acc: true,
         kind: 'live',
+        params: {
+          'position.valid': valid,
+          'engine.ignition.status': true,
+          'vehicle.mileage': Math.round(odometerKm * 10) / 10,
+          'gsm.signal.level': between(random, 14, 31),
+        },
       });
 
       /// About one alarm every twenty minutes of driving, which is a fleet with a driver problem
@@ -171,17 +174,19 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
         ident: unit.ident,
         timestamp: when,
         receivedAt: when,
-        valid: true,
         'position.latitude': here.lat,
         'position.longitude': here.lon,
         'position.speed': 0,
         'position.direction': here.headingDeg,
         'position.altitude': between(random, 60, 240),
-        odometerKm: Math.round(odometerKm * 10) / 10,
         'position.satellites': between(random, 7, 14),
-        rssi: between(random, 14, 31),
-        acc: false,
         kind: 'live',
+        params: {
+          'position.valid': true,
+          'engine.ignition.status': false,
+          'vehicle.mileage': Math.round(odometerKm * 10) / 10,
+          'gsm.signal.level': between(random, 14, 31),
+        },
       });
     }
     clock = parkedAt + between(random, 40, 200) * MINUTE;

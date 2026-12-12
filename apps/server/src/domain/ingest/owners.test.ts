@@ -40,13 +40,12 @@ const fix = (ident: string): IngestPosition => ({
   ident,
   timestamp: '2026-12-04T08:00:00.000Z',
   receivedAt: '2026-12-04T08:00:00.000Z',
-  valid: true,
   'position.latitude': 57.7,
   'position.longitude': 11.9,
   'position.speed': 30,
   'position.direction': 90,
   'position.altitude': 20,
-  acc: true,
+  params: { 'position.valid': true, 'engine.ignition.status': true },
 });
 const batch: IngestBatch = {
   gateway: 'gw',

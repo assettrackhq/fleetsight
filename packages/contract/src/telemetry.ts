@@ -114,7 +114,7 @@ export const sensorSeries = answer({
       values: z.record(z.string(), z.number()),
       params: z
         .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
-        .describe("The device's own parameters, by the gateway's names."),
+        .describe("The device's own parameters by name, as docs/devices.md lists them."),
       alarms: z.array(z.string()),
     }).meta({ id: 'SeriesPoint' }),
   ),
@@ -126,18 +126,18 @@ export const sensorSeries = answer({
 export type SensorSeries = z.infer<typeof sensorSeries>;
 
 /// One message off the wire, with everything it carried. A message without a fix is kept too,
-/// which is what `valid` says.
+/// which is what `position.valid` among its parameters says.
 export const message = answer({
   timestamp: isoDate.describe('When the fix was taken, by the device clock.'),
   receivedAt: isoDate.nullable().describe('When the server took it; null on older messages.'),
   kind: z.string().nullable().describe("'live', 'stored' or 'batch'; null on older messages."),
-  valid: z.boolean(),
   position: position.meta({ id: 'MessagePosition' }),
-  odometerKm: z.number(),
-  acc: z.boolean(),
-  rssi: z.number().int(),
   alarms: z.array(z.string()),
-  params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),
+  params: z
+    .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
+    .describe(
+      "The device's own parameters by name. `position.valid`, `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level` are always among them.",
+    ),
   address: z.string().nullable().optional().describe('Only on a message asked for by its time.'),
 }).meta({ id: 'Message' });
 export type Message = z.infer<typeof message>;

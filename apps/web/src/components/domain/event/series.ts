@@ -37,7 +37,7 @@ export function trackOf(
 ): Fix[] {
   if (!series)
     return (rows ?? [])
-      .filter((row) => row.valid)
+      .filter((row) => row.params['position.valid'] === true)
       .map((row) => ({ at: row.timestamp, position: row.position }));
   return series.points
     .filter((p) => {

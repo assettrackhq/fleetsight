@@ -130,10 +130,12 @@ export function seriesFor(u: Unit, from: string, to: string, every = false) {
       },
       // What a JT/T 808 camera adds to a position: extra items and its ADAS/DSM flags.
       params: {
-        ext_voltage_v: Math.round((trip ? 27.8 : 24.6) * 10 + Math.sin(k / 9)) / 10,
-        fuel_l: Math.round(180 - (odometer % 400) / 3),
-        io_door_open: !trip && Math.sin(k / 13 + seed) > 0.8,
-        gsm_operator: '24001',
+        'external.powersource.voltage':
+          Math.round((trip ? 27.8 : 24.6) * 10 + Math.sin(k / 9)) / 10,
+        'fuel.volume': Math.round(180 - (odometer % 400) / 3),
+        'engine.ignition.status': Boolean(trip || short),
+        'door.lock.status': Boolean(trip) || Math.sin(k / 13 + seed) <= 0.8,
+        'gnss.constellation.enum': 'BeiDou+GPS',
       },
       alarms: trip && Math.sin(k / 17 + seed) > 0.97 ? ['adas_lane_departure'] : [],
     });
@@ -170,7 +172,6 @@ export function messagesFor(u: Unit, from: string, to: string) {
           Date.parse(p.at) + (stored ? 47 * MIN : 800 + (i % 7) * 150),
         ).toISOString(),
         kind: stored ? 'stored' : 'live',
-        valid: !noFix,
         position: {
           latitude: noFix ? 0 : (near(Date.parse(p.at)) ?? p).position.latitude,
           longitude: noFix ? 0 : (near(Date.parse(p.at)) ?? p).position.longitude,
@@ -179,26 +180,24 @@ export function messagesFor(u: Unit, from: string, to: string) {
           direction: p.values.heading ?? 0,
           satellites: noFix ? 0 : (p.values.satellites ?? 0),
         },
-        odometerKm: p.values.odometer ?? 0,
-        acc: Boolean(p.values.ignition),
-        rssi: p.values.signal ?? 0,
         alarms: p.alarms,
         params: {
-          alarm_word: p.alarms.length ? 0x4000 : 0,
-          status_word: (p.values.ignition ? 1 : 0) | (noFix ? 0 : 2),
-          mileage_km: p.values.odometer ?? 0,
-          satellites: noFix ? 0 : (p.values.satellites ?? 0),
-          rssi: p.values.signal ?? 0,
-          ...(noFix
-            ? {}
-            : { fuel_l: p.params.fuel_l ?? 0, io_status: p.params.io_door_open ? 1 : 0 }),
-          ...(i % 5 === 0 ? { add_0xe1: '0000', add_0xeb: '000c00b2896d' } : {}),
+          'alarm.bitmask': p.alarms.length ? 0x4000 : 0,
+          'status.bitmask': (p.values.ignition ? 1 : 0) | (noFix ? 0 : 2),
+          'position.valid': !noFix,
+          'engine.ignition.status': Boolean(p.values.ignition),
+          'vehicle.mileage': p.values.odometer ?? 0,
+          'gsm.signal.level': p.values.signal ?? 0,
+          ...(noFix ? {} : { 'fuel.volume': p.params['fuel.volume'] ?? 0 }),
+          ...(i % 5 === 0 ? { 'jt808.0xe1': '0000', 'jt808.0xeb_0x00b2': '896d' } : {}),
         },
       };
     })
     .reverse()
     .filter((m) => !one || m.timestamp === one)
-    .map((m, i) => (one ? { ...m, address: m.valid ? pick(STREETS, i + seedOf(u)) : null } : m));
+    .map((m, i) =>
+      one ? { ...m, address: m.params['position.valid'] ? pick(STREETS, i + seedOf(u)) : null } : m,
+    );
   return { messages, more: false };
 }
 

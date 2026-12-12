@@ -3,6 +3,7 @@
 
 import type { IngestPosition } from '@fleetsight-core/contract';
 import type { IntervalEngine, NormalizedMessage } from 'fleet-telematics-engine';
+import { namedOf } from '../../domain/core/index.js';
 
 /**
  * The batch shape the engine's runner takes.
@@ -16,6 +17,7 @@ export type VehicleMessages = Parameters<IntervalEngine['process']>[0][number];
  * One gateway position as the engine reads it. `vehicleId` is what the engine calls a device.
  */
 export function toMessage(position: IngestPosition, vehicleId: string): NormalizedMessage {
+  const named = namedOf(position);
   return {
     deviceId: vehicleId,
     ident: position.ident,
@@ -28,14 +30,14 @@ export function toMessage(position: IngestPosition, vehicleId: string): Normaliz
     course: position['position.direction'],
     satellites: position['position.satellites'] ?? null,
     hdop: null,
-    positionValid: position.valid,
-    ignition: position.acc,
+    positionValid: named.valid,
+    ignition: named.acc ?? null,
     movement: null,
-    gsmSignal: position.rssi ?? null,
+    gsmSignal: named.rssi ?? null,
     batteryVoltage: null,
     externalVoltage: null,
     fuelLevel: null,
-    mileage: position.odometerKm ?? null,
+    mileage: named.odometerKm ?? null,
     rawData: { alarms: position.alarms ?? [] },
   };
 }

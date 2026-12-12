@@ -29,6 +29,7 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   if (!msg) return <EmptyState title={m.parts_empty_message_gone()} />;
   const raw = Object.entries(msg.params).sort(([x], [y]) => x.localeCompare(y));
   const late = delay(msg);
+  const valid = msg.params['position.valid'] === true;
 
   return (
     <>
@@ -41,31 +42,37 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
         <Fact
           label={m.common_term_coordinates()}
           value={
-            msg.valid
-              ? coords(msg.position.latitude, msg.position.longitude)
-              : m.parts_text_no_fix()
+            valid ? coords(msg.position.latitude, msg.position.longitude) : m.parts_text_no_fix()
           }
         />
         <Fact label={m.common_term_address()} value={msg.address ?? '—'} />
       </dl>
       <PaneSection title={m.common_term_sensors()}>
         <dl className="tabular-nums divide-y divide-border text-body">
-          <Fact label={m.common_term_speed()} value={msg.valid ? speed(msg.position.speed) : '—'} />
+          <Fact label={m.common_term_speed()} value={valid ? speed(msg.position.speed) : '—'} />
           <Fact
             label={m.common_term_heading()}
-            value={msg.valid ? `${msg.position.direction}°` : '—'}
+            value={valid ? `${msg.position.direction}°` : '—'}
           />
           <Fact
             label={m.common_term_altitude()}
-            value={msg.valid ? `${msg.position.altitude} m` : '—'}
+            value={valid ? `${msg.position.altitude} m` : '—'}
           />
           <Fact
             label={m.common_term_ignition()}
-            value={msg.acc ? m.common_badge_on() : m.common_badge_off()}
+            value={
+              msg.params['engine.ignition.status'] ? m.common_badge_on() : m.common_badge_off()
+            }
           />
           <Fact label={m.common_term_satellites()} value={String(msg.position.satellites)} />
-          <Fact label={m.common_term_signal()} value={String(msg.rssi)} />
-          <Fact label={m.common_term_odometer()} value={dist(msg.odometerKm)} />
+          <Fact
+            label={m.common_term_signal()}
+            value={String(msg.params['gsm.signal.level'] ?? '—')}
+          />
+          <Fact
+            label={m.common_term_odometer()}
+            value={dist(Number(msg.params['vehicle.mileage'] ?? 0))}
+          />
         </dl>
       </PaneSection>
       <PaneSection
@@ -105,7 +112,7 @@ function Params({ list }: { list: (readonly [string, number | string | boolean])
 /** A word is a set of flags, so it reads as hex; an empty value is said, not left blank. */
 function show(name: string, value: number | string | boolean): string {
   if (value === '') return m.parts_text_empty();
-  if (typeof value === 'number' && name.endsWith('_word'))
+  if (typeof value === 'number' && name.endsWith('.bitmask'))
     return `0x${value.toString(16).padStart(8, '0')}`;
   return String(value);
 }

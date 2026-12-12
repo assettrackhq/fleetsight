@@ -18,8 +18,9 @@ func samplePositions(n int) []contract.Position {
 	for i := range out {
 		out[i] = contract.Position{
 			Ident: "869951030000001", OccurredAt: at, ReceivedAt: at,
-			Valid: true, Lat: 59.3293, Lon: 18.0686, SpeedKmh: 62.4,
-			HeadingDeg: 90, AltitudeM: 120, Acc: true,
+			Lat: 59.3293, Lon: 18.0686, SpeedKmh: 62.4,
+			HeadingDeg: 90, AltitudeM: 120,
+			Params: map[string]any{"position.valid": true, "engine.ignition.status": true},
 		}
 	}
 	return out

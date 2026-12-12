@@ -25,14 +25,13 @@ function position(minute: number, patch: Partial<IngestPosition> = {}): IngestPo
     ident: IDENT,
     timestamp: at,
     receivedAt: at,
-    valid: true,
     'position.latitude': 59.33 + minute / 1000,
     'position.longitude': 18.06 + minute / 1000,
     'position.speed': 50,
     'position.direction': 90,
     'position.altitude': 20,
-    acc: true,
     ...patch,
+    params: { 'position.valid': true, 'engine.ignition.status': true, ...patch.params },
   };
 }
 
@@ -53,7 +52,7 @@ it('runs the engine on the positions it stored', async () => {
 
   await post({
     positions: [
-      position(0, { acc: false, 'position.speed': 0 }),
+      position(0, { params: { 'engine.ignition.status': false }, 'position.speed': 0 }),
       position(1),
       position(2),
       position(3),
@@ -77,7 +76,7 @@ it('stores an invalid fix, marked, keeps it off the engine and the pin, and coun
       {
         ...position(0),
         ident: 'cam-noise',
-        valid: false,
+        params: { 'position.valid': false, 'engine.ignition.status': true },
         'position.latitude': 0,
         'position.longitude': 0,
       },
@@ -104,11 +103,11 @@ it("keeps a message's alarms and parameters as the gateway sent them", async () 
         ...position(0),
         ident: 'cam-params',
         alarms: ['harsh_braking'],
-        params: { fuelPct: 61.5, door: 'open', pto: true },
+        params: { ...position(0).params, fuelPct: 61.5, door: 'open', pto: true },
         kind: 'stored',
         receivedAt: new Date(START + 90 * MINUTE).toISOString(),
       },
-      /// A gateway older than these fields sends neither params nor kind.
+      /// How a report arrived is not always said.
       { ...position(1), ident: 'cam-params' },
     ],
   });
@@ -122,6 +121,7 @@ it("keeps a message's alarms and parameters as the gateway sent them", async () 
     .sort((one, two) => one.at.getTime() - two.at.getTime() || one.key.localeCompare(two.key));
   expect(kept.map((row) => [row.at.getTime(), row.key, row.value])).toEqual([
     [START, 'door', 'open'],
+    [START, 'engine.ignition.status', true],
     [START, 'fuelPct', 61.5],
     [START, 'pto', true],
   ]);
@@ -133,16 +133,25 @@ it('keeps a parameter only when it changes, and a late message changes only its 
   const fuel = (minute: number, fuelPct: number) =>
     position(minute, {
       ident: 'cam-fuel',
-      params: { fuelPct, rssi: 20, ignition: true, eb_0x00b2: '8948', eb_0x00d5: '8612' },
+      params: {
+        fuelPct,
+        'gsm.signal.level': 20,
+        'vehicle.mileage': 100 + minute,
+        'jt808.0xeb_0x00b2': '8948',
+        'jt808.0xeb_0x00d5': '8612',
+      },
     });
   await post({ positions: [fuel(0, 50), fuel(10, 50), fuel(20, 40)] });
   await post({ positions: [fuel(5, 30)] });
 
   const kept = (await db.select().from(sensorChange))
     .filter((row) => row.ident === 'cam-fuel')
-    .sort((one, two) => one.at.getTime() - two.at.getTime())
+    .sort((one, two) => one.at.getTime() - two.at.getTime() || one.key.localeCompare(two.key))
     .map((row) => [(row.at.getTime() - START) / MINUTE, row.key, row.value]);
+  /// Ignition is kept once and never changes here; the fix's validity, the odometer, the signal
+  /// and the two hardware ids are not kept at all.
   expect(kept).toEqual([
+    [0, 'engine.ignition.status', true],
     [0, 'fuelPct', 50],
     [5, 'fuelPct', 30],
     [10, 'fuelPct', 50],

@@ -19,13 +19,12 @@ const fix = (minute: number, ident = IDENT): IngestPosition => ({
   ident,
   timestamp: new Date(Date.UTC(2026, 4, 4, 8, minute)).toISOString(),
   receivedAt: new Date(Date.UTC(2026, 4, 4, 8, minute)).toISOString(),
-  valid: true,
   'position.latitude': 57.7,
   'position.longitude': 11.9,
   'position.speed': 30,
   'position.direction': 90,
   'position.altitude': 20,
-  acc: true,
+  params: { 'position.valid': true, 'engine.ignition.status': true },
 });
 const batch = (minute: number, ident = IDENT): IngestBatch => ({
   gateway: 'test',
