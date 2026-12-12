@@ -1,16 +1,14 @@
 -- The device's parameters take the names docs/devices.md lists; what is not mapped keeps its
--- protocol id under jt808. Each old key has one new key and no new key was an old one, so no two
--- rows of an ident meet. Values keep their units: the old names said km, l and km/h already.
+-- protocol id under jt808. Mileage, signal, satellites, ignition and the fix were never stored
+-- here, so they have no row to rename. Each old key has one new key and no new key was an old
+-- one, so no two rows of an ident meet. Values keep their units: the old names said l and km/h.
 -- The role is reset at the end: the migrator runs every pending file in one transaction.
 SET LOCAL ROLE fs_system;--> statement-breakpoint
 UPDATE "sensor_change" SET "key" = CASE "key"
     WHEN 'alarm_word' THEN 'alarm.bitmask'
     WHEN 'status_word' THEN 'status.bitmask'
-    WHEN 'ignition' THEN 'engine.ignition.status'
-    WHEN 'gps_fix' THEN 'position.valid'
     WHEN 'door_locked' THEN 'door.lock.status'
     WHEN 'gnss' THEN 'gnss.constellation.enum'
-    WHEN 'mileage_km' THEN 'vehicle.mileage'
     WHEN 'fuel_l' THEN 'fuel.volume'
     WHEN 'tacho_speed_kmh' THEN 'tachograph.speed'
     WHEN 'alarm_event_id' THEN 'alarm.event.id'
@@ -22,12 +20,10 @@ UPDATE "sensor_change" SET "key" = CASE "key"
     WHEN 'io_status' THEN 'io.bitmask'
     WHEN 'analog_0' THEN 'ain.0'
     WHEN 'analog_1' THEN 'ain.1'
-    WHEN 'rssi' THEN 'gsm.signal.level'
-    WHEN 'satellites' THEN 'position.satellites'
   END
-  WHERE "key" IN ('alarm_word', 'status_word', 'ignition', 'gps_fix', 'door_locked', 'gnss', 'mileage_km',
-    'fuel_l', 'tacho_speed_kmh', 'alarm_event_id', 'video_faults', 'video_signal_lost', 'video_obstructed',
-    'storage_faults', 'ext_status', 'io_status', 'analog_0', 'analog_1', 'rssi', 'satellites');--> statement-breakpoint
+  WHERE "key" IN ('alarm_word', 'status_word', 'door_locked', 'gnss', 'fuel_l', 'tacho_speed_kmh', 'alarm_event_id',
+    'video_faults', 'video_signal_lost', 'video_obstructed', 'storage_faults', 'ext_status', 'io_status',
+    'analog_0', 'analog_1');--> statement-breakpoint
 UPDATE "sensor_change" SET "key" = 'jt808.0x' || substr("key", 7) WHERE starts_with("key", 'add_0x');--> statement-breakpoint
 UPDATE "sensor_change" SET "key" = 'jt808.0xeb_0x' || substr("key", 6) WHERE starts_with("key", 'eb_0x');--> statement-breakpoint
 UPDATE "sensor_change" SET "key" = split_part("key", '_', 1) || '.alarm.' || CASE substr("key", strpos("key", '_') + 1)
