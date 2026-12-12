@@ -64,7 +64,7 @@ func (c Collector) Put(u Upload, r io.Reader) (int64, error) {
 	id := RequestID(u.Dir)
 	p, ok := c.pull(id)
 	if !ok {
-		slog.Warn("ftp upload matches no pull request, its bytes are not counted against a camera",
+		slog.Debug("ftp upload matches no pull request, its bytes are not counted against a camera",
 			slog.String("requestId", id), slog.String("file", u.Name))
 	}
 	c.Meter.Add(p.Ident, n)

@@ -125,7 +125,8 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
         setPhase({ state: 'playing', uri });
       },
       (reason: unknown) => {
-        if (gone.signal.aborted) return;
+        // An abort mid-flight may still have reached the server and started the stream.
+        if (gone.signal.aborted) return stray();
         if (reason instanceof ApiError && reason.status === 401) return lost();
         setPhase({
           state: 'refused',
