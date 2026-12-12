@@ -2,7 +2,7 @@
 // weekdays, cards on the board with clips behind the worst of them, and the same stand twice from
 // the same seed.
 
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
@@ -12,6 +12,10 @@ const { dataUsage, event, interval, media, telemetry, unitGroupMember, vehicle }
 const { fillDemo } = await import('./index.js');
 const { rng } = await import('./fleet.js');
 
+/// A Wednesday morning, so today is a working day cut short rather than a weekend that happens to
+/// have stopped already.
+const NOW = Date.parse('2026-12-09T10:30:00Z');
+vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
 const filled = await fillDemo({ units: 4, days: 10, seed: 7 });
 
 it('puts a fleet on the stand, each unit in a group and carrying a camera', async () => {
@@ -72,4 +76,11 @@ it('adds no rows the second time over a stand that is already there', {
     reports: (await db.select().from(telemetry)).length,
     cards: (await db.select().from(event)).length,
   }).toEqual(before);
+});
+
+it('stops today at the moment it is filled, so nothing on the stand lies in the future', async () => {
+  const latest = (rows: { at: Date }[]) => Math.max(...rows.map((r) => r.at.getTime()));
+  expect(latest(await db.select({ at: telemetry.at }).from(telemetry))).toBeLessThanOrEqual(NOW);
+  expect(latest(await db.select({ at: event.occurredAt }).from(event))).toBeLessThanOrEqual(NOW);
+  expect(latest(await db.select({ at: media.startedAt }).from(media))).toBeLessThanOrEqual(NOW);
 });

@@ -55,7 +55,11 @@ export async function fillDemo(
 
   /// Midnight UTC of the first day. The last day is today, so the console opens on a fleet that was
   /// driving this morning rather than one that stopped a fortnight ago.
-  const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+  /// Today is cut at this moment: a stand filled at noon has no drive, alarm or clip from the
+  /// afternoon, which the console would show as having already happened.
+  const now = Date.now();
+  const today = Math.floor(now / DAY_MS) * DAY_MS;
+  const past = (iso: string): boolean => Date.parse(iso) <= now;
   for (let back = days - 1; back >= 0; back -= 1) {
     const midnight = today - back * DAY_MS;
     for (const unit of fleet) {
@@ -64,11 +68,11 @@ export async function fillDemo(
       if (day.positions.length === 0 && day.health.length === 0) continue;
       const applied = await ingestBatch({
         gateway: 'demo',
-        sentAt: new Date(midnight + DAY_MS - 1).toISOString(),
-        positions: day.positions,
-        events: day.events,
-        media: day.media,
-        health: day.health,
+        sentAt: new Date(Math.min(now, midnight + DAY_MS - 1)).toISOString(),
+        positions: day.positions.filter((p) => past(p.timestamp)),
+        events: day.events.filter((e) => past(e.occurredAt)),
+        media: day.media.filter((m) => past(m.startedAt)),
+        health: day.health.filter((h) => past(h.at)),
         usage: day.usage,
       });
       filled.positions += applied.positions;

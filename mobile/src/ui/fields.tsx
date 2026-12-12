@@ -161,13 +161,14 @@ export function Search({
         alignItems: 'center',
         gap: SPACE.xs + 2,
         backgroundColor: c.subtle,
-        borderRadius: RADIUS.md,
+        // The pill and height of the system search bar in a navigation header, which Fleet wears.
+        borderRadius: RADIUS.pill,
         borderCurve: 'continuous',
-        height: 36,
-        paddingHorizontal: SPACE.sm,
+        height: TOUCH,
+        paddingHorizontal: SPACE.md,
       }}
     >
-      <Icon name="magnifyingglass" size={16} tone="muted" weight="medium" />
+      <Icon name="magnifyingglass" size={17} tone="muted" weight="medium" />
       <TextInput
         value={value}
         onChangeText={onChangeText}

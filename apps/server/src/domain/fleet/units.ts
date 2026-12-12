@@ -272,7 +272,9 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
       ...row,
       channels: channelsOf(row),
       status,
-      stateMs,
+      // A receiver may stamp a fix up to `fixAhead` past this clock, which would read as a state
+      // entered in the future.
+      stateMs: Math.max(0, stateMs),
       address: addresses[i] ?? null,
       distanceTodayKm: distanceToday.get(row.id) ?? 0,
       engineHours: engineHours.get(row.id) ?? 0,

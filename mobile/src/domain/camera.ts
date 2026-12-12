@@ -16,8 +16,10 @@ export const needsLooking = (unit: Unit): boolean =>
 
 const reasonText = (unit: Unit, reason: CameraHealthReason): string => {
   switch (reason.code) {
+    // A unit's row ends on how long ago it was heard from and its page lists Last seen, so the
+    // reason does not say it a third time.
     case 'offline':
-      return `Offline since ${since(reason.since)}`;
+      return reason.since ? 'Offline · not reporting' : 'Offline · never connected';
     case 'storage':
       return 'Card missing or failing';
     case 'lens_covered':
@@ -36,7 +38,7 @@ export const cameraLine = (unit: Unit): string | null => {
   const text = rest.length
     ? `${reasonText(unit, first)} +${rest.length} more`
     : reasonText(unit, first);
-  // An offline reason already says since when.
+  // An offline row already ends on since when.
   return first.since && first.code !== 'offline' ? `${text} · ${since(first.since)}` : text;
 };
 

@@ -50,3 +50,21 @@ it('refuses a rename onto a taken name, whatever its case', async () => {
     error: 'there is already a group called EAST',
   });
 });
+
+it('never answers a state entered in the future, which a receiver clock running ahead can stamp', async () => {
+  const { listUnits } = await import('./index.js');
+  const { telemetry } = await import('../../db/schema.js');
+  const ahead = new Date(Date.now() + 2 * 60_000);
+  await db.insert(vehicle).values({
+    id: 'v-ahead',
+    ident: 'cam-ahead',
+    name: 'Ahead',
+    connected: true,
+    lastSeenAt: ahead,
+  });
+  await db
+    .insert(telemetry)
+    .values({ ident: 'cam-ahead', at: ahead, acc: true, speedKmh: 40, valid: true });
+  const [unit] = await listUnits(['v-ahead']);
+  expect(unit).toMatchObject({ status: 'idle', stateMs: 0 });
+});
