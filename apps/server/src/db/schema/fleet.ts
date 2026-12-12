@@ -59,6 +59,15 @@ export const vehicle = pgTable(
     cameraLastClipAt: stamp('camera_last_clip_at'),
     /// The time the newest health notice was taken; an older one delivered later changes nothing.
     cameraHealthAt: stamp('camera_health_at'),
+    /// When camera_sd and camera_obstructed took their current values; a notice repeating a value
+    /// keeps the time, so a fault shows how long it has lasted, not when it was last mentioned.
+    cameraSdSince: stamp('camera_sd_since'),
+    cameraObstructedSince: stamp('camera_obstructed_since'),
+    /// Per lost channel, keyed by its 1-based number: when it was first reported lost.
+    cameraLostSince: jsonb('camera_lost_since')
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
 
     /// Per channel, in order: the name people call it and whether it may be used at all. Shorter
     /// than camera_channels is fine; domain/channels fills the rest with defaults.

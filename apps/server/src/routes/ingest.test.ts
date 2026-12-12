@@ -235,6 +235,28 @@ it("keeps the camera's card, lens and channels until the camera itself says othe
   });
 });
 
+it('dates a fault from the notice that first reported it, not the latest one', async () => {
+  const hour = (n: number) => new Date(START + (30 + n) * 3600_000).toISOString();
+  const camera = async () =>
+    (await db.select().from(vehicle)).find(
+      (row) => row.ident === IDENT,
+    ) as typeof vehicle.$inferSelect;
+  const fault = { ident: IDENT, sd: 'missing', obstructed: true };
+
+  await post({ health: [{ ...fault, at: hour(0), lostChannels: [2] }] });
+  await post({ health: [{ ...fault, at: hour(1), lostChannels: [2, 3] }] });
+  let row = await camera();
+  expect(row.cameraSdSince).toEqual(new Date(hour(0)));
+  expect(row.cameraObstructedSince).toEqual(new Date(hour(0)));
+  expect(row.cameraLostSince).toEqual({ 2: hour(0), 3: hour(1) });
+
+  await post({ health: [{ ...fault, at: hour(2), obstructed: false, lostChannels: [3] }] });
+  row = await camera();
+  expect(row.cameraSdSince).toEqual(new Date(hour(0)));
+  expect(row.cameraObstructedSince).toEqual(new Date(hour(2)));
+  expect(row.cameraLostSince).toEqual({ 3: hour(1) });
+});
+
 it('stores a day of usage per ident, and a redelivered batch changes nothing', async () => {
   const batch = {
     usage: [

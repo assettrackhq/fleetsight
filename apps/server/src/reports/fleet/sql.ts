@@ -270,7 +270,8 @@ export function fleetUnits(
         query(
           `select id, name, plate, model, camera_sd, camera_obstructed, camera_online, speed_kmh,
               odometer_km, ${ms('last_seen_at')} as last_seen_at, camera_lost_channels,
-              ${ms('camera_last_active_at')} as last_active_at, ${ms('camera_health_at')} as health_at
+              ${ms('camera_last_active_at')} as last_active_at, ${ms('camera_sd_since')} as sd_since,
+              ${ms('camera_obstructed_since')} as obstructed_since, camera_lost_since
             from vehicle ${only}
             order by name`,
           ids,
@@ -297,7 +298,9 @@ export function fleetUnits(
           cameraSd: String(row.camera_sd),
           cameraObstructed: row.camera_obstructed === true,
           cameraLostChannels: (row.camera_lost_channels as number[] | null) ?? [],
-          cameraHealthAt: stamp(row.health_at),
+          cameraSdSince: stamp(row.sd_since),
+          cameraObstructedSince: stamp(row.obstructed_since),
+          cameraLostSince: (row.camera_lost_since as Record<string, string> | null) ?? {},
         });
         return {
           id: String(row.id),

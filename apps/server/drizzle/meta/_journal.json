@@ -78,6 +78,13 @@
       "when": 1797040636749,
       "tag": "0010_camera_health_report",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797068816246,
+      "tag": "0011_camera_fault_onset",
+      "breakpoints": true
     }
   ]
 }
