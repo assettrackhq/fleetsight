@@ -56,21 +56,21 @@ Ignition, mileage, storage and lens covered are not universal device facts, so f
 
 A **sensor** belongs to one unit, ordered within it:
 
-| Field | Notes |
-|---|---|
-| name | unique on the unit; formulas call it `$[Fuel level]` |
-| type | see Types; fixed after creation is not required, changing it is allowed |
-| formula | over parameter names and other sensors (see Formula) |
-| unit | free text (`l`, `°C`, `V`); empty for digital and text |
-| calibration | optional x→y points, piecewise linear between points, CSV paste in the editor |
-| bounds | optional min/max; outside is empty |
-| validator | optional other sensor and a mode (the list in #33) |
-| icon | a name from a curated set; each type has a default |
-| digital | for digital types: `on` and `off`, each a word and a tone |
-| intervals | for number types: ordered ranges `from`..`to` (open ends allowed), each a word and a tone |
-| shown | false makes it a building block only (used by other sensors, not listed) |
-| when not available | Skip (default) or Use value with a number; see Availability |
-| template link | set when it comes from a template (third PR) |
+| Field              | Notes                                                                                     |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| name               | unique on the unit; formulas call it `$[Fuel level]`                                      |
+| type               | see Types; fixed after creation is not required, changing it is allowed                   |
+| formula            | over parameter names and other sensors (see Formula)                                      |
+| unit               | free text (`l`, `°C`, `V`); empty for digital and text                                    |
+| calibration        | optional x→y points, piecewise linear between points, CSV paste in the editor             |
+| bounds             | optional min/max; outside is empty                                                        |
+| validator          | optional other sensor and a mode (the list in #33)                                        |
+| icon               | a name from a curated set; each type has a default                                        |
+| digital            | for digital types: `on` and `off`, each a word and a tone                                 |
+| intervals          | for number types: ordered ranges `from`..`to` (open ends allowed), each a word and a tone |
+| shown              | false makes it a building block only (used by other sensors, not listed)                  |
+| when not available | Skip (default) or Use value with a number; see Availability                               |
+| template link      | set when it comes from a template (third PR)                                              |
 
 **Evaluation order is fixed:** formula → calibration → bounds → validation → state (digital words or
 the interval the value falls in). A value no interval covers reads plain, with no tone.
@@ -207,16 +207,16 @@ Four pull requests, in order. The engine change is released first as a new
 Trip detection settings move from install-wide limits to **each unit's settings, General section**,
 with today's limits as the defaults a new unit starts with:
 
-| Setting | Unit | Today's install limit |
-|---|---|---|
-| Movement detection | Ignition and speed, or Speed only | ignition and speed |
-| Minimum moving speed | km/h | `FS_MOVING_KMH` 3 |
-| Minimum parking time (still and still on the trip until then) | s | `FS_TRIP_STILL_SECONDS` 120 |
-| Minimum moving time before a trip opens | s | `FS_TRIP_MIN_MOVING_SECONDS` 60 |
-| Minimum trip time | s | `FS_TRIP_SHORTEST_SECONDS` 120 |
-| Minimum trip distance | km | `FS_TRIP_LEAST_KM` 0.3 |
-| Minimum idling time | s | new, `FS_IDLE_SHORTEST_SECONDS` |
-| Longest gap between messages inside a trip | min | `FS_SILENCE_ENDS_TRIP_MINUTES` 15 |
+| Setting                                                       | Unit                              | Today's install limit             |
+| ------------------------------------------------------------- | --------------------------------- | --------------------------------- |
+| Movement detection                                            | Ignition and speed, or Speed only | ignition and speed                |
+| Minimum moving speed                                          | km/h                              | `FS_MOVING_KMH` 3                 |
+| Minimum parking time (still and still on the trip until then) | s                                 | `FS_TRIP_STILL_SECONDS` 120       |
+| Minimum moving time before a trip opens                       | s                                 | `FS_TRIP_MIN_MOVING_SECONDS` 60   |
+| Minimum trip time                                             | s                                 | `FS_TRIP_SHORTEST_SECONDS` 120    |
+| Minimum trip distance                                         | km                                | `FS_TRIP_LEAST_KM` 0.3            |
+| Minimum idling time                                           | s                                 | new, `FS_IDLE_SHORTEST_SECONDS`   |
+| Longest gap between messages inside a trip                    | min                               | `FS_SILENCE_ENDS_TRIP_MINUTES` 15 |
 
 - **Movement detection** reads the unit's Ignition sensor; a unit without one detects by speed only.
 - **The gap rule** is about message timestamps, not the connection: two consecutive messages further
