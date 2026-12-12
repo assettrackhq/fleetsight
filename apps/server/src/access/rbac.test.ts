@@ -7,6 +7,7 @@ import { ACTIONS, type Action, allowedOf, can } from './rbac.js';
 const OWNER_ONLY: Action[] = [
   'media.delete',
   'settings.write',
+  'sensors.write',
   'users.write',
   'keys.write',
   'audit.read',

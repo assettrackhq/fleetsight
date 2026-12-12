@@ -4363,6 +4363,7 @@
         "report.run",
         "report.save",
         "settings.write",
+        "sensors.write",
         "users.write",
         "keys.write",
         "audit.read"
@@ -4380,6 +4381,7 @@
         "report.run",
         "report.save",
         "settings.write",
+        "sensors.write",
         "users.write",
         "keys.write",
         "audit.read"

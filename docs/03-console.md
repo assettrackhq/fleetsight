@@ -36,7 +36,7 @@ at a time.
 
 ## People and agents
 
-Three roles (owner, operator, viewer) are answered from one table of fifteen actions in
+Three roles (owner, operator, viewer) are answered from one table of sixteen actions in
 [`packages/contract/src/plain/access.ts`](../packages/contract/src/plain/access.ts), which the
 console greys its buttons out from and the server refuses by. Video is the sensitive thing in this
 product, so a viewer watches and reads and takes no copy, an operator works the fleet, and only an

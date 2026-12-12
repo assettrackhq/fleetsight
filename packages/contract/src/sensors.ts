@@ -1,0 +1,177 @@
+// A unit's sensors: definitions a person writes on the unit, each a formula over what the device
+// sends, turned into a value and a word. `system` sensors are seeded and never created by a person.
+import { z } from 'zod';
+import { SENSOR_ICONS, SENSOR_TONES, type SensorIcon } from './plain/sensors.js';
+import { answer, isoDate } from './primitives.js';
+
+export const SENSOR_TYPES = [
+  'ignition',
+  'mileage',
+  'engineHours',
+  'fuelLevel',
+  'fuelRate',
+  'fuelUsed',
+  'driver',
+  'privateUse',
+  'storage',
+  'lensCovered',
+  'counter',
+  'custom',
+  'customDigital',
+] as const;
+export type SensorType = (typeof SENSOR_TYPES)[number];
+
+export const SENSOR_KINDS = [...SENSOR_TYPES, 'system'] as const;
+export type SensorKind = (typeof SENSOR_KINDS)[number];
+
+/// Types whose value is on or off, and so read through `digital` words.
+export const DIGITAL_TYPES: readonly SensorType[] = [
+  'ignition',
+  'privateUse',
+  'storage',
+  'lensCovered',
+  'customDigital',
+];
+
+/// Types a unit holds at most one of.
+export const SINGLE_TYPES: readonly SensorType[] = [
+  'ignition',
+  'mileage',
+  'engineHours',
+  'storage',
+];
+
+/// The icon a new sensor of each type takes.
+export const TYPE_ICON: Record<SensorType, SensorIcon> = {
+  ignition: 'key',
+  mileage: 'milestone',
+  engineHours: 'timer',
+  fuelLevel: 'fuel',
+  fuelRate: 'fuel',
+  fuelUsed: 'fuel',
+  driver: 'card',
+  privateUse: 'lock',
+  storage: 'hardDrive',
+  lensCovered: 'cameraOff',
+  counter: 'gauge',
+  custom: 'dot',
+  customDigital: 'power',
+};
+
+/// How another sensor's value gates or combines with this one's.
+export const SENSOR_VALIDATIONS = [
+  'and',
+  'or',
+  'gate',
+  'bitAnd',
+  'bitOr',
+  'add',
+  'sub',
+  'subFrom',
+  'mul',
+  'div',
+  'divInto',
+  'fallback',
+] as const;
+export type SensorValidationMode = (typeof SENSOR_VALIDATIONS)[number];
+
+const word = z.string().min(1).max(32);
+
+export const sensorWord = answer({ word, tone: z.enum(SENSOR_TONES) }).meta({ id: 'SensorWord' });
+export type SensorWord = z.infer<typeof sensorWord>;
+
+export const calibrationPoint = answer({ x: z.number(), y: z.number() }).meta({
+  id: 'CalibrationPoint',
+});
+export type CalibrationPoint = z.infer<typeof calibrationPoint>;
+
+export const sensorInterval = answer({
+  from: z.number().nullable().describe('Inclusive; null is unbounded.'),
+  to: z.number().nullable().describe('Exclusive; null is unbounded.'),
+  word,
+  tone: z.enum(SENSOR_TONES),
+})
+  .describe('A range of values and the word it reads as; the first interval that matches wins.')
+  .meta({ id: 'SensorInterval' });
+export type SensorInterval = z.infer<typeof sensorInterval>;
+
+export const sensorValidation = answer({
+  sensorId: z.string(),
+  mode: z.enum(SENSOR_VALIDATIONS),
+}).meta({ id: 'SensorValidation' });
+export type SensorValidation = z.infer<typeof sensorValidation>;
+
+const fields = {
+  name: z.string(),
+  formula: z.string().min(1).max(1000),
+  unit: z.string().max(16),
+  calibration: z.array(calibrationPoint),
+  min: z.number().nullable(),
+  max: z.number().nullable(),
+  validator: sensorValidation.nullable(),
+  icon: z.enum(SENSOR_ICONS),
+  digital: answer({ on: sensorWord, off: sensorWord }).nullable(),
+  intervals: z.array(sensorInterval),
+  shown: z.boolean(),
+  unavailable: z.number().nullable().describe('The value logic uses when the sensor has none.'),
+  channel: z
+    .number()
+    .int()
+    .min(1)
+    .max(255)
+    .nullable()
+    .describe('The camera channel a lens covered sensor watches; null for every other type.'),
+};
+
+export const sensorDef = answer({ id: z.string(), type: z.enum(SENSOR_KINDS), ...fields }).meta({
+  id: 'SensorDef',
+});
+export type SensorDef = z.infer<typeof sensorDef>;
+
+export const sensorDefs = answer({ sensors: z.array(sensorDef) }).meta({ id: 'SensorDefs' });
+export type SensorDefs = z.infer<typeof sensorDefs>;
+
+/// What a person sends to create one. The domain fills every field left out.
+export const sensorBody = z
+  .object({
+    name: fields.name,
+    type: z.enum(SENSOR_TYPES),
+    formula: fields.formula,
+    unit: fields.unit.optional(),
+    calibration: fields.calibration.optional(),
+    min: fields.min.optional(),
+    max: fields.max.optional(),
+    validator: fields.validator.optional(),
+    icon: fields.icon.optional(),
+    digital: fields.digital.optional(),
+    intervals: fields.intervals.optional(),
+    shown: fields.shown.optional(),
+    unavailable: fields.unavailable.optional(),
+    channel: fields.channel.optional(),
+  })
+  .meta({ id: 'SensorBody' });
+export type SensorBody = z.infer<typeof sensorBody>;
+
+export const sensorPatch = sensorBody.partial().meta({ id: 'SensorPatch' });
+export type SensorPatch = z.infer<typeof sensorPatch>;
+
+export const sensorOrder = z.object({ ids: z.array(z.string()) }).meta({ id: 'SensorOrder' });
+export type SensorOrder = z.infer<typeof sensorOrder>;
+
+/// A definition not yet saved, run over the unit's latest messages; `id` names the one it replaces.
+export const sensorPreviewBody = sensorBody
+  .extend({ id: z.string().optional() })
+  .meta({ id: 'SensorPreviewBody' });
+export type SensorPreviewBody = z.infer<typeof sensorPreviewBody>;
+
+export const sensorPreview = answer({
+  points: z.array(
+    answer({
+      at: isoDate,
+      value: z.union([z.number(), z.string()]).nullable(),
+      text: z.string(),
+      state: z.string().nullable(),
+    }),
+  ),
+}).meta({ id: 'SensorPreview' });
+export type SensorPreview = z.infer<typeof sensorPreview>;

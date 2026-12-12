@@ -6,7 +6,7 @@ export const ROLES = ['owner', 'operator', 'viewer'] as const;
 export type Role = (typeof ROLES)[number];
 
 /**
- * Every action by name, which is what a client may be told about. Fifteen of them cover the
+ * Every action by name, which is what a client may be told about. Sixteen of them cover the
  * product, which is few enough that a role stays something a person can hold in their head, and the
  * rule that shapes the list is that video is the sensitive thing here: a viewer may watch and read
  * and take no copy, an operator works the fleet, and only an owner hands out access or changes what
@@ -25,6 +25,7 @@ export const ACTIONS = [
   'report.run',
   'report.save',
   'settings.write',
+  'sensors.write',
   'users.write',
   'keys.write',
   'audit.read',
@@ -49,6 +50,7 @@ export const ALLOW: Record<Action, Role[]> = {
   'report.run': ['owner', 'operator', 'viewer'],
   'report.save': ['owner', 'operator'],
   'settings.write': ['owner'],
+  'sensors.write': ['owner'],
   'users.write': ['owner'],
   'keys.write': ['owner'],
   'audit.read': ['owner'],
