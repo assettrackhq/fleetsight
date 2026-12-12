@@ -37,7 +37,10 @@ func (d *Dir) Put(key string, data []byte) error {
 // PutStream writes through a temporary name and renames on success, so a reader never
 // finds half a file under a key the platform has already been told about.
 func (d *Dir) PutStream(key string, r io.Reader) (int64, error) {
-	p := d.Path(key)
+	p, err := d.path(key)
+	if err != nil {
+		return 0, err
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return 0, err
 	}
@@ -65,7 +68,15 @@ func (d *Dir) PutStream(key string, r io.Reader) (int64, error) {
 	return n, nil
 }
 
-func (d *Dir) Path(key string) string { return filepath.Join(d.Root, filepath.FromSlash(key)) }
+// path refuses a key that would land outside Root. Key already makes every segment safe;
+// this holds for a caller that builds its key some other way.
+func (d *Dir) path(key string) (string, error) {
+	rel := filepath.FromSlash(key)
+	if !filepath.IsLocal(rel) {
+		return "", fmt.Errorf("media key %q leaves the store", key)
+	}
+	return filepath.Join(d.Root, rel), nil
+}
 
 // Key groups files by device and day so a lifecycle policy can delete a day at a time. The
 // ident and the name come off the wire, so no segment of the key may climb out of its
