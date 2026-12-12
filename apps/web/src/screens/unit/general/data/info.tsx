@@ -97,11 +97,11 @@ function MapBody({ scope, config, period, go }: BodyProps) {
   const marks = useMemo<Mark[]>(() => {
     const tasks: Mark[] = picks('tasks')
       ? (events?.events ?? []).flatMap(({ event: e }) =>
-          e.lat !== null && e.lon !== null
+          e.position.latitude !== null && e.position.longitude !== null
             ? [
                 {
-                  lat: e.lat,
-                  lon: e.lon,
+                  lat: e.position.latitude,
+                  lon: e.position.longitude,
                   tone: 'warning' as const,
                   kind: 'event' as const,
                   title: label(e.type),
@@ -112,11 +112,19 @@ function MapBody({ scope, config, period, go }: BodyProps) {
         )
       : [];
     const position: Mark[] = here
-      ? [{ lat: unit.lat, lon: unit.lon, tone: 'accent', title: unit.name, onClick: toMap }]
+      ? [
+          {
+            lat: unit.position.latitude,
+            lon: unit.position.longitude,
+            tone: 'accent',
+            title: unit.name,
+            onClick: toMap,
+          },
+        ]
       : [];
     const all = [...tasks, ...position];
     return all.length ? all : NO_MARKS;
-  }, [unit.lat, unit.lon, events, config.fields]);
+  }, [unit.position.latitude, unit.position.longitude, events, config.fields]);
   return (
     <div className="relative h-full">
       <TrackMap points={picks('track') ? (track?.points ?? NO_POINTS) : NO_POINTS} marks={marks} />
@@ -152,8 +160,8 @@ function valuesOf(
         {meta.label}
       </span>
     ),
-    speed: speed(unit.speedKmh),
-    heading: `${COMPASS[Math.round(unit.headingDeg / 45) % 8]} · ${Math.round(unit.headingDeg)}°`,
+    speed: speed(unit.position.speed),
+    heading: `${COMPASS[Math.round(unit.position.direction / 45) % 8]} · ${Math.round(unit.position.direction)}°`,
     ignition: unit.acc ? m.common_badge_on() : m.common_badge_off(),
     since: span(unit.stateMs),
     seen: ago(unit.lastSeenAt),
@@ -204,7 +212,7 @@ function useValues({ scope, config }: BodyProps): Item[] {
 /** Sortable text of a unit's field, where the field has one. */
 const SORTS: Partial<Record<string, (u: Unit) => string | number>> = {
   status: (u) => u.status,
-  speed: (u) => u.speedKmh,
+  speed: (u) => u.position.speed,
   seen: (u) => u.lastSeenAt ?? '',
   address: (u) => u.address ?? '',
   odometer: (u) => u.odometerKm,

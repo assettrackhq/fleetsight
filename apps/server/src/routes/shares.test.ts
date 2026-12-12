@@ -381,12 +381,15 @@ it('shares the picked cameras of a story with the map and the sensors, and nothi
     files: { media: { id: string }; fileUrl: string }[];
     map: boolean;
     sensors: boolean;
-    series: { sensors: unknown[]; points: { lat: number; values: object }[] } | null;
+    series: {
+      sensors: unknown[];
+      points: { position: { latitude: number }; values: object }[];
+    } | null;
   };
   expect(opened.files.map((f) => f.media.id)).toEqual(['s-road', 's-cabin']);
   expect(opened).toMatchObject({ map: true, sensors: false });
   expect(opened.series?.sensors).toEqual([]);
-  expect(opened.series?.points[0]).toMatchObject({ lat: 57.7, values: {} });
+  expect(opened.series?.points[0]).toMatchObject({ position: { latitude: 57.7 }, values: {} });
 
   const cabin = opened.files[1]?.fileUrl ?? '';
   expect((await stranger.request(cabin.replace('/v1', ''))).status).toBe(200);

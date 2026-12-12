@@ -8684,14 +8684,8 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "When the gateway handed it over, which may be much later."
           },
-          "lat": {
-            "type": ["number", "null"]
-          },
-          "lon": {
-            "type": ["number", "null"]
-          },
-          "speedKmh": {
-            "type": ["number", "null"]
+          "position": {
+            "$ref": "#/components/schemas/EventPosition"
           },
           "channel": {
             "anyOf": [
@@ -8757,9 +8751,7 @@
           "confidence",
           "occurredAt",
           "receivedAt",
-          "lat",
-          "lon",
-          "speedKmh",
+          "position",
           "channel",
           "alarmNo",
           "source",
@@ -8891,6 +8883,23 @@
           }
         },
         "required": ["events", "total", "page", "pageSize"],
+        "additionalProperties": false
+      },
+      "EventPosition": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": ["number", "null"]
+          },
+          "longitude": {
+            "type": ["number", "null"]
+          },
+          "speed": {
+            "description": "km/h.",
+            "type": ["number", "null"]
+          }
+        },
+        "required": ["latitude", "longitude", "speed"],
         "additionalProperties": false
       },
       "EventReview": {
@@ -9341,10 +9350,11 @@
             "type": "string",
             "description": "The terminal id the device authenticates with."
           },
-          "occurredAt": {
+          "timestamp": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+            "description": "When the fix was taken, by the device clock."
           },
           "receivedAt": {
             "type": "string",
@@ -9355,32 +9365,38 @@
             "type": "boolean",
             "description": "The GNSS fix bit. An invalid row still carries alarms and clock."
           },
-          "lat": {
-            "type": "number"
+          "position.latitude": {
+            "type": "number",
+            "description": "Degrees."
           },
-          "lon": {
-            "type": "number"
+          "position.longitude": {
+            "type": "number",
+            "description": "Degrees."
           },
-          "speedKmh": {
-            "type": "number"
-          },
-          "headingDeg": {
+          "position.altitude": {
             "type": "integer",
             "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "maximum": 9007199254740991,
+            "description": "Metres."
           },
-          "altitudeM": {
+          "position.speed": {
+            "type": "number",
+            "description": "km/h, from GNSS."
+          },
+          "position.direction": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Degrees."
+          },
+          "position.satellites": {
+            "description": "Absent when the device did not say: JT/T 808 sends it in an optional addition.",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
           "odometerKm": {
             "type": "number"
-          },
-          "satellites": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
           },
           "rssi": {
             "type": "integer",
@@ -9422,14 +9438,14 @@
         },
         "required": [
           "ident",
-          "occurredAt",
+          "timestamp",
           "receivedAt",
           "valid",
-          "lat",
-          "lon",
-          "speedKmh",
-          "headingDeg",
-          "altitudeM",
+          "position.latitude",
+          "position.longitude",
+          "position.altitude",
+          "position.speed",
+          "position.direction",
           "acc"
         ],
         "additionalProperties": false
@@ -10430,10 +10446,11 @@
       "Message": {
         "type": "object",
         "properties": {
-          "at": {
+          "timestamp": {
             "type": "string",
             "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When the fix was taken, by the device clock."
           },
           "receivedAt": {
             "anyOf": [
@@ -10455,33 +10472,14 @@
           "valid": {
             "type": "boolean"
           },
-          "lat": {
-            "type": "number"
-          },
-          "lon": {
-            "type": "number"
-          },
-          "speedKmh": {
-            "type": "number"
-          },
-          "headingDeg": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "altitudeM": {
-            "type": "number"
+          "position": {
+            "$ref": "#/components/schemas/MessagePosition"
           },
           "odometerKm": {
             "type": "number"
           },
           "acc": {
             "type": "boolean"
-          },
-          "satellites": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
           },
           "rssi": {
             "type": "integer",
@@ -10509,22 +10507,59 @@
           }
         },
         "required": [
-          "at",
+          "timestamp",
           "receivedAt",
           "kind",
           "valid",
-          "lat",
-          "lon",
-          "speedKmh",
-          "headingDeg",
-          "altitudeM",
+          "position",
           "odometerKm",
           "acc",
-          "satellites",
           "rssi",
           "alarms",
           "params"
         ],
+        "additionalProperties": false
+      },
+      "MessagePosition": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "altitude": {
+            "type": "number",
+            "description": "Metres."
+          },
+          "speed": {
+            "type": "number",
+            "description": "km/h, from GNSS."
+          },
+          "direction": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Degrees."
+          },
+          "satellites": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Satellites in view; null when the device did not say."
+          }
+        },
+        "required": ["latitude", "longitude", "altitude", "speed", "direction", "satellites"],
         "additionalProperties": false
       },
       "Messages": {
@@ -10995,11 +11030,22 @@
             "type": "number",
             "description": "Rounded to the metre."
           },
-          "speedKmh": {
-            "type": "number"
+          "position": {
+            "$ref": "#/components/schemas/PassPosition"
           }
         },
-        "required": ["vehicleId", "at", "metres", "speedKmh"],
+        "required": ["vehicleId", "at", "metres", "position"],
+        "additionalProperties": false
+      },
+      "PassPosition": {
+        "type": "object",
+        "properties": {
+          "speed": {
+            "type": "number",
+            "description": "km/h, from GNSS."
+          }
+        },
+        "required": ["speed"],
         "additionalProperties": false
       },
       "Passes": {
@@ -12181,11 +12227,8 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
-          "lat": {
-            "type": "number"
-          },
-          "lon": {
-            "type": "number"
+          "position": {
+            "$ref": "#/components/schemas/SeriesPosition"
           },
           "values": {
             "type": "object",
@@ -12213,7 +12256,22 @@
             }
           }
         },
-        "required": ["at", "lat", "lon", "values", "params", "alarms"],
+        "required": ["at", "position", "values", "params", "alarms"],
+        "additionalProperties": false
+      },
+      "SeriesPosition": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Degrees."
+          }
+        },
+        "required": ["latitude", "longitude"],
         "additionalProperties": false
       },
       "SeriesSensor": {
@@ -12900,14 +12958,8 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "When the gateway handed it over, which may be much later."
           },
-          "lat": {
-            "type": ["number", "null"]
-          },
-          "lon": {
-            "type": ["number", "null"]
-          },
-          "speedKmh": {
-            "type": ["number", "null"]
+          "position": {
+            "$ref": "#/components/schemas/EventPosition"
           },
           "channel": {
             "anyOf": [
@@ -12963,9 +13015,7 @@
           "confidence",
           "occurredAt",
           "receivedAt",
-          "lat",
-          "lon",
-          "speedKmh",
+          "position",
           "channel",
           "alarmNo",
           "source",
@@ -13235,17 +13285,30 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
-          "lat": {
-            "type": "number"
-          },
-          "lon": {
-            "type": "number"
-          },
-          "speedKmh": {
-            "type": "number"
+          "position": {
+            "$ref": "#/components/schemas/TrackPosition"
           }
         },
-        "required": ["at", "lat", "lon", "speedKmh"],
+        "required": ["at", "position"],
+        "additionalProperties": false
+      },
+      "TrackPosition": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "speed": {
+            "type": "number",
+            "description": "km/h, from GNSS."
+          }
+        },
+        "required": ["latitude", "longitude", "speed"],
         "additionalProperties": false
       },
       "Trip": {
@@ -13560,19 +13623,8 @@
               "brown"
             ]
           },
-          "lat": {
-            "type": "number"
-          },
-          "lon": {
-            "type": "number"
-          },
-          "speedKmh": {
-            "type": "number"
-          },
-          "headingDeg": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+          "position": {
+            "$ref": "#/components/schemas/UnitPosition"
           },
           "odometerKm": {
             "type": "number"
@@ -13748,12 +13800,6 @@
             "type": "boolean",
             "description": "The last message carried a satellite fix; false before any message."
           },
-          "satellites": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "description": "Satellites in view on the last message."
-          },
           "cameraHealth": {
             "$ref": "#/components/schemas/CameraHealth"
           }
@@ -13767,10 +13813,7 @@
           "model",
           "icon",
           "color",
-          "lat",
-          "lon",
-          "speedKmh",
-          "headingDeg",
+          "position",
           "odometerKm",
           "acc",
           "lastSeenAt",
@@ -13796,7 +13839,6 @@
           "dataTotalBytes",
           "openEvents",
           "fix",
-          "satellites",
           "cameraHealth"
         ],
         "additionalProperties": false
@@ -14058,6 +14100,44 @@
         },
         "additionalProperties": false
       },
+      "UnitPosition": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "speed": {
+            "type": "number",
+            "description": "km/h, from GNSS."
+          },
+          "direction": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Degrees."
+          },
+          "satellites": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Satellites in view; null when the device did not say."
+          }
+        },
+        "required": ["latitude", "longitude", "speed", "direction", "satellites"],
+        "additionalProperties": false
+      },
       "UnitReadings": {
         "type": "object",
         "properties": {
@@ -14183,6 +14263,31 @@
         },
         "additionalProperties": false
       },
+      "VehiclePosition": {
+        "type": "object",
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "longitude": {
+            "type": "number",
+            "description": "Degrees."
+          },
+          "speed": {
+            "type": "number",
+            "description": "km/h, from GNSS."
+          },
+          "direction": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Degrees."
+          }
+        },
+        "required": ["latitude", "longitude", "speed", "direction"],
+        "additionalProperties": false
+      },
       "VehicleRow": {
         "type": "object",
         "properties": {
@@ -14248,19 +14353,8 @@
               "brown"
             ]
           },
-          "lat": {
-            "type": "number"
-          },
-          "lon": {
-            "type": "number"
-          },
-          "speedKmh": {
-            "type": "number"
-          },
-          "headingDeg": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+          "position": {
+            "$ref": "#/components/schemas/VehiclePosition"
           },
           "odometerKm": {
             "type": "number"
@@ -14405,10 +14499,7 @@
           "model",
           "icon",
           "color",
-          "lat",
-          "lon",
-          "speedKmh",
-          "headingDeg",
+          "position",
           "odometerKm",
           "acc",
           "lastSeenAt",

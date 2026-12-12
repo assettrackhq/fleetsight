@@ -3,8 +3,7 @@ import { PARAM, withParams } from './params';
 
 const point = (params: Record<string, number | string | boolean>) => ({
   at: '2026-12-09T00:00:00.000Z',
-  lat: 0,
-  lon: 0,
+  position: { latitude: 0, longitude: 0 },
   values: { satellites: 9 },
   params,
   alarms: [],

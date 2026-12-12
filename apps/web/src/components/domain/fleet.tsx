@@ -28,11 +28,15 @@ import {
 } from './vehicle';
 import { statusCue } from './vehicle-cue';
 
+/** A fix as the map takes one: longitude first. */
+const seat = (p: { position: { longitude: number; latitude: number } }): [number, number] => [
+  p.position.longitude,
+  p.position.latitude,
+];
+
 /** Where the fleet is, dropping the units telematics has no position for yet. */
-const seats = (units: Unit[]): [number, number][] => {
-  const put = units.filter((u) => Number.isFinite(u.lat) && Number.isFinite(u.lon));
-  return put.map((u) => [u.lon, u.lat]);
-};
+const seats = (units: Unit[]): [number, number][] =>
+  units.map(seat).filter(([lon, lat]) => Number.isFinite(lat) && Number.isFinite(lon));
 
 /** A unit on the map: its van, and its name under it. */
 function unitMarker(canvas: HTMLCanvasElement) {
@@ -74,7 +78,7 @@ function groupMarker(map: maplibregl.Map, crowd: Unit[]) {
   el.append(count);
   el.onclick = () => frame(map, seats(crowd), { padding: 96, maxZoom: 18, duration: 400 });
   const [first] = crowd as [Unit];
-  return new maplibregl.Marker({ element: el }).setLngLat([first.lon, first.lat]).addTo(map);
+  return new maplibregl.Marker({ element: el }).setLngLat(seat(first)).addTo(map);
 }
 
 /** What a status cue draws: only the road under a trip turns and lies flat with the map's heading. */
@@ -174,18 +178,19 @@ export function FleetMap({
     const live = new Set<string>();
 
     for (const unit of units) {
-      if (!Number.isFinite(unit.lat) || !Number.isFinite(unit.lon)) continue;
+      if (!Number.isFinite(unit.position.latitude) || !Number.isFinite(unit.position.longitude))
+        continue;
       live.add(unit.id);
       const found = markers.current.get(unit.id);
       if (found) {
-        glide(found, [unit.lon, unit.lat]);
+        glide(found, seat(unit));
         found.getElement().title = `${unit.name} · ${UNIT_META[unit.status].label}`;
       } else {
         const el = unitMarker(vehicle(look(map, unit)));
         el.title = `${unit.name} · ${UNIT_META[unit.status].label}`;
         el.onclick = () => onSelect?.(unit.id);
         const marker = new maplibregl.Marker({ element: el });
-        markers.current.set(unit.id, marker.setLngLat([unit.lon, unit.lat]).addTo(map));
+        markers.current.set(unit.id, marker.setLngLat(seat(unit)).addTo(map));
       }
     }
     // Turning or tilting the map turns every van with it, so each still faces its heading;
@@ -196,7 +201,7 @@ export function FleetMap({
       const reach = vehicleFrame().reach * 2 * vehicleScale(map.getZoom());
       const placed = units.filter((u) => markers.current.has(u.id));
       const free = placed.filter((u) => u.id !== selectedId);
-      const points = free.map((u) => ({ item: u, ...map.project([u.lon, u.lat]) }));
+      const points = free.map((u) => ({ item: u, ...map.project(seat(u)) }));
       const crowds = groupNear(points, reach).filter((g) => g.length > 1);
       const hidden = new Set(crowds.flat().map((u) => u.id));
       for (const unit of placed) {
@@ -225,9 +230,9 @@ export function FleetMap({
         const [first] = crowd as [Unit];
         const el = group.getElement();
         const seen = look(map, first);
-        if (shown.current.group(el, `${first.lon}|${first.lat}|${pictureKey(seen)}`)) {
+        if (shown.current.group(el, `${seat(first).join('|')}|${pictureKey(seen)}`)) {
           el.title = m.parts_text_units({ count: crowd.length });
-          group.setLngLat([first.lon, first.lat]);
+          group.setLngLat(seat(first));
           const canvas = el.querySelector('canvas');
           if (canvas) group.setOffset(paintVehicle(canvas, seen));
         }
@@ -284,7 +289,7 @@ export function FleetMap({
     restored.current = false;
     if (skip || !selectedId) return;
     const unit = units.find((u) => u.id === selectedId);
-    if (unit) map.easeTo({ center: [unit.lon, unit.lat], duration: 400 });
+    if (unit) map.easeTo({ center: seat(unit), duration: 400 });
   }, [map, selectedId]);
 
   useTrackLine(map, theme, track);
@@ -306,11 +311,7 @@ export function FleetMap({
   // the frame. Zooming to one dot and then to its day's line would be two camera moves.
   useEffect(() => {
     if (!map || track.length === 0) return;
-    frame(
-      map,
-      track.map((p) => [p.lon, p.lat]),
-      { padding: 72, duration: 400, covered: cover.current },
-    );
+    frame(map, track.map(seat), { padding: 72, duration: 400, covered: cover.current });
   }, [map, track]);
 
   // Asking for the fleet again is the one camera move a person makes by hand on this map; the

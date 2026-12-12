@@ -80,12 +80,12 @@ const SERIES_SENSORS = [
 export function sensorsFor(u: Unit): Sensor[] {
   const at = u.lastSeenAt;
   return [
-    { key: 'speed', label: 'Speed', value: `${u.speedKmh} km/h`, at },
+    { key: 'speed', label: 'Speed', value: `${u.position.speed} km/h`, at },
     { key: 'ignition', label: 'Ignition', value: u.acc ? 'On' : 'Off', at },
     { key: 'satellites', label: 'Satellites', value: u.connected ? '11' : '0', at },
     { key: 'signal', label: 'Signal', value: u.connected ? '24' : '0', at },
     { key: 'altitude', label: 'Altitude', value: '38 m', at },
-    { key: 'heading', label: 'Heading', value: `${u.headingDeg}°`, at },
+    { key: 'heading', label: 'Heading', value: `${u.position.direction}°`, at },
     { key: 'odometer', label: 'Odometer', value: `${Math.round(u.odometerKm)} km`, at },
   ];
 }
@@ -115,8 +115,10 @@ export function seriesFor(u: Unit, from: string, to: string, every = false) {
     odometer += (speed * step) / HOUR;
     points.push({
       at: new Date(t).toISOString(),
-      lat: u.lat + 0.012 * Math.sin(k / 70 + seed),
-      lon: u.lon + 0.021 * Math.cos(k / 90 + seed),
+      position: {
+        latitude: u.position.latitude + 0.012 * Math.sin(k / 70 + seed),
+        longitude: u.position.longitude + 0.021 * Math.cos(k / 90 + seed),
+      },
       values: {
         speed,
         ignition: trip || short ? 1 : 0,
@@ -163,20 +165,22 @@ export function messagesFor(u: Unit, from: string, to: string) {
       const noFix = i % 37 === 5;
       const stored = i % 53 === 11;
       return {
-        at: p.at,
+        timestamp: p.at,
         receivedAt: new Date(
           Date.parse(p.at) + (stored ? 47 * MIN : 800 + (i % 7) * 150),
         ).toISOString(),
         kind: stored ? 'stored' : 'live',
         valid: !noFix,
-        lat: noFix ? 0 : (near(Date.parse(p.at))?.lat ?? p.lat),
-        lon: noFix ? 0 : (near(Date.parse(p.at))?.lon ?? p.lon),
-        speedKmh: noFix ? 0 : (p.values.speed ?? 0),
-        headingDeg: p.values.heading ?? 0,
-        altitudeM: p.values.altitude ?? 0,
+        position: {
+          latitude: noFix ? 0 : (near(Date.parse(p.at)) ?? p).position.latitude,
+          longitude: noFix ? 0 : (near(Date.parse(p.at)) ?? p).position.longitude,
+          altitude: p.values.altitude ?? 0,
+          speed: noFix ? 0 : (p.values.speed ?? 0),
+          direction: p.values.heading ?? 0,
+          satellites: noFix ? 0 : (p.values.satellites ?? 0),
+        },
         odometerKm: p.values.odometer ?? 0,
         acc: Boolean(p.values.ignition),
-        satellites: noFix ? 0 : (p.values.satellites ?? 0),
         rssi: p.values.signal ?? 0,
         alarms: p.alarms,
         params: {
@@ -193,7 +197,7 @@ export function messagesFor(u: Unit, from: string, to: string) {
       };
     })
     .reverse()
-    .filter((m) => !one || m.at === one)
+    .filter((m) => !one || m.timestamp === one)
     .map((m, i) => (one ? { ...m, address: m.valid ? pick(STREETS, i + seedOf(u)) : null } : m));
   return { messages, more: false };
 }
@@ -328,9 +332,7 @@ export function trackFor(u: Unit, from: string, to: string): TrackPoint[] {
       const [lat, lon] = pointOn(leg, metres);
       out.push({
         at: new Date(t).toISOString(),
-        lat,
-        lon,
-        speedKmh: Math.round((step / 1000) * 60),
+        position: { latitude: lat, longitude: lon, speed: Math.round((step / 1000) * 60) },
       });
     }
   }

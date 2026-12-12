@@ -76,8 +76,10 @@ export default function Track() {
   const unit = useLoad('/v1/vehicles/{id}', { params: { id } });
   // A day with no driving still has a place: where the unit stands, not the map's opening view.
   const here =
-    unit.data && Number.isFinite(unit.data.lat) && Number.isFinite(unit.data.lon)
-      ? { lat: unit.data.lat, lon: unit.data.lon }
+    unit.data &&
+    Number.isFinite(unit.data.position.latitude) &&
+    Number.isFinite(unit.data.position.longitude)
+      ? { lat: unit.data.position.latitude, lon: unit.data.position.longitude }
       : null;
 
   const list = trips.data?.trips ?? [];

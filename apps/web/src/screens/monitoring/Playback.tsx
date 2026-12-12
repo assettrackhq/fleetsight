@@ -69,8 +69,8 @@ export function Playback({
         const covered = times.length > 0 && at >= (times[0] ?? 0) && at <= (times.at(-1) ?? 0);
         const spot = covered
           ? spotAt(track, times, at)
-          : e.lat !== null && e.lon !== null
-            ? { lat: e.lat, lon: e.lon }
+          : e.position.latitude !== null && e.position.longitude !== null
+            ? { lat: e.position.latitude, lon: e.position.longitude }
             : null;
         if (!spot) return [];
         return [
@@ -92,7 +92,7 @@ export function Playback({
   }, [marks, onMarks]);
 
   const profile = useMemo(
-    () => track.map((p, i) => ({ at: times[i] ?? Date.parse(p.at), v: p.speedKmh })),
+    () => track.map((p, i) => ({ at: times[i] ?? Date.parse(p.at), v: p.position.speed })),
     [track, times],
   );
 

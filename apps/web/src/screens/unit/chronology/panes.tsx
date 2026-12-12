@@ -114,7 +114,10 @@ export function StopPane({
     [points, leg.at],
   );
   const marks = useMemo(
-    () => (place ? [{ lat: place.lat, lon: place.lon, tone: 'accent' as const }] : []),
+    () =>
+      place
+        ? [{ lat: place.position.latitude, lon: place.position.longitude, tone: 'accent' as const }]
+        : [],
     [place],
   );
   const lasted = leg.until ? Date.parse(leg.until) - Date.parse(leg.at) : null;

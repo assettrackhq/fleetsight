@@ -29,13 +29,16 @@ export function trackOf(
   rows: Message[] | null,
   span: Span,
 ): Fix[] {
-  if (!series) return (rows ?? []).filter((row) => row.valid);
+  if (!series)
+    return (rows ?? [])
+      .filter((row) => row.valid)
+      .map((row) => ({ at: row.timestamp, position: row.position }));
   return series.points
     .filter((p) => {
       const t = Date.parse(p.at);
       return t >= span.from && t <= span.to;
     })
-    .map((p) => ({ at: p.at, lat: p.lat, lon: p.lon, speedKmh: p.values.speed ?? 0 }));
+    .map((p) => ({ at: p.at, position: { ...p.position, speed: p.values.speed ?? 0 } }));
 }
 
 /** A camera recorded twice is still one camera: one chip, one tile, its clips in turn. */

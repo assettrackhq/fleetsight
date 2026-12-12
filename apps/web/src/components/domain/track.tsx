@@ -32,10 +32,10 @@ const spots = (
   lines: Line[] = NO_LINES,
 ): [number, number][] =>
   focus.length > 0
-    ? focus.map((p) => [p.lon, p.lat])
+    ? focus.map((p) => [p.position.longitude, p.position.latitude])
     : [
         ...[points, ...lines.map((l) => l.points)].flatMap((list) =>
-          list.map((p) => [p.lon, p.lat] as [number, number]),
+          list.map((p) => [p.position.longitude, p.position.latitude] as [number, number]),
         ),
         ...marks.map((m) => [m.lon, m.lat] as [number, number]),
       ];
@@ -62,7 +62,9 @@ export function useTrackLine(
       properties: {},
       geometry: {
         type: 'LineString' as const,
-        coordinates: points.map((p) => [p.lon, p.lat] as [number, number]),
+        coordinates: points.map(
+          (p) => [p.position.longitude, p.position.latitude] as [number, number],
+        ),
       },
     };
     const source = map.getSource(id) as maplibregl.GeoJSONSource | undefined;

@@ -179,8 +179,7 @@ export async function sensorSeries(id: string, from: number, to: number, every =
     sensors: SENSORS.map((s) => ({ key: s.key, label: s.label, unit: s.unit })),
     points: kept.map((row, i) => ({
       at: row.at.toISOString(),
-      lat: row.lat,
-      lon: row.lon,
+      position: { latitude: row.lat, longitude: row.lon },
       values: Object.fromEntries(SENSORS.map((s) => [s.key, s.read(row)])),
       // Everything else the device reports, as in force at this point: what custom sensors read.
       params: params[i] ?? {},
@@ -218,18 +217,20 @@ export async function messagesBetween(id: string, from: number, to: number) {
     more: rows.length > limits.sensors.messages,
     messages: await Promise.all(
       shown.map(async (r, i) => ({
-        at: r.at.toISOString(),
+        timestamp: r.at.toISOString(),
         receivedAt: r.receivedAt?.toISOString() ?? null,
         kind: r.kind,
         valid: r.valid,
-        lat: r.lat,
-        lon: r.lon,
-        speedKmh: r.speedKmh,
-        headingDeg: r.headingDeg,
-        altitudeM: r.altitudeM,
+        position: {
+          latitude: r.lat,
+          longitude: r.lon,
+          altitude: r.altitudeM,
+          speed: r.speedKmh,
+          direction: r.headingDeg,
+          satellites: r.satellites,
+        },
         odometerKm: r.odometerKm,
         acc: r.acc,
-        satellites: r.satellites,
         rssi: r.rssi,
         alarms: r.alarms,
         params: params[i] ?? {},

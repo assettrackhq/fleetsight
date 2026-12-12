@@ -12,8 +12,7 @@ const items = [
 ];
 const point = (at: string, over: Partial<Point> = {}): Point => ({
   at,
-  lat: 52.123456,
-  lon: 4.5,
+  position: { latitude: 52.123456, longitude: 4.5 },
   values: { speed: 1234.5, ignition: 1, [`${PARAM}din1`]: 0 },
   params: { din1: false, driver: '=cmd|x, "boss"' },
   alarms: [],

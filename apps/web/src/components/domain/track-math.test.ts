@@ -5,9 +5,7 @@ import { headingAt, nearestFix, stopsOf } from './track-math';
 const at = (hm: string) => `2026-12-05T${hm}:00.000Z`;
 const fix = (hm: string, lat: number, lon: number, speedKmh = 40): TrackPoint => ({
   at: at(hm),
-  lat,
-  lon,
-  speedKmh,
+  position: { latitude: lat, longitude: lon, speed: speedKmh },
 });
 const timesOf = (points: TrackPoint[]) => points.map((p) => Date.parse(p.at));
 

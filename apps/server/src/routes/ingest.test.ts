@@ -23,14 +23,14 @@ function position(minute: number, patch: Partial<IngestPosition> = {}): IngestPo
   const at = new Date(START + minute * MINUTE).toISOString();
   return {
     ident: IDENT,
-    occurredAt: at,
+    timestamp: at,
     receivedAt: at,
     valid: true,
-    lat: 59.33 + minute / 1000,
-    lon: 18.06 + minute / 1000,
-    speedKmh: 50,
-    headingDeg: 90,
-    altitudeM: 20,
+    'position.latitude': 59.33 + minute / 1000,
+    'position.longitude': 18.06 + minute / 1000,
+    'position.speed': 50,
+    'position.direction': 90,
+    'position.altitude': 20,
     acc: true,
     ...patch,
   };
@@ -52,7 +52,12 @@ it('runs the engine on the positions it stored', async () => {
   await db.insert(vehicle).values({ id: 'veh-ingest', ident: IDENT, name: 'Ingest' });
 
   await post({
-    positions: [position(0, { acc: false, speedKmh: 0 }), position(1), position(2), position(3)],
+    positions: [
+      position(0, { acc: false, 'position.speed': 0 }),
+      position(1),
+      position(2),
+      position(3),
+    ],
   });
 
   /// The engine stores a calculator's state before it writes any interval, so a state row for this
@@ -68,7 +73,15 @@ it('stores an invalid fix, marked, keeps it off the engine and the pin, and coun
     .values({ id: 'veh-noise', ident: 'cam-noise', name: 'Noise', lat: 59.3 });
 
   await post({
-    positions: [{ ...position(0), ident: 'cam-noise', valid: false, lat: 0, lon: 0 }],
+    positions: [
+      {
+        ...position(0),
+        ident: 'cam-noise',
+        valid: false,
+        'position.latitude': 0,
+        'position.longitude': 0,
+      },
+    ],
   });
 
   const stored = (await db.select().from(telemetry)).filter((row) => row.ident === 'cam-noise');

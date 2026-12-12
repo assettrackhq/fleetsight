@@ -227,7 +227,9 @@ function Chips({
   const ended = ((event.detail ?? {}) as { endedAt?: string }).endedAt;
   const place =
     event.address ??
-    (event.lat !== null && event.lon !== null ? coords(event.lat, event.lon) : null);
+    (event.position.latitude !== null && event.position.longitude !== null
+      ? coords(event.position.latitude, event.position.longitude)
+      : null);
   const done = event.reviewStatus === 'done';
   async function move(status: CardStatus, back?: CardStatus) {
     await send(
@@ -296,9 +298,9 @@ function Chips({
         ) : trip ? (
           <InfoChip title={m.common_term_trip()}>{tripChip}</InfoChip>
         ) : null}
-        {event.speedKmh !== null ? (
+        {event.position.speed !== null ? (
           <InfoChip title={m.common_term_speed()}>
-            <Gauge /> {speed(event.speedKmh)}
+            <Gauge /> {speed(event.position.speed)}
           </InfoChip>
         ) : null}
         {place ? (

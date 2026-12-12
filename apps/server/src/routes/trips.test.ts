@@ -44,7 +44,7 @@ type TripBody = {
   }>;
 };
 type TrackBody = {
-  points: Array<{ at: string; lat: number; lon: number; speedKmh: number }>;
+  points: Array<{ at: string; position: { latitude: number; longitude: number; speed: number } }>;
 };
 
 const DAY = '2026-05-04';
@@ -226,10 +226,11 @@ it('returns only the vehicle own points in ascending time, four keys each', asyn
     '2026-05-04T08:05:00.000Z',
     '2026-05-04T08:10:00.000Z',
   ]);
-  expect(body.points.map((point) => point.lat)).toEqual([52.1, 52.2, 52.3]);
+  expect(body.points.map((point) => point.position.latitude)).toEqual([52.1, 52.2, 52.3]);
 
   for (const point of body.points) {
-    expect(Object.keys(point).sort()).toEqual(['at', 'lat', 'lon', 'speedKmh']);
+    expect(Object.keys(point).sort()).toEqual(['at', 'position']);
+    expect(Object.keys(point.position).sort()).toEqual(['latitude', 'longitude', 'speed']);
   }
 });
 

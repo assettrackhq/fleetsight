@@ -17,14 +17,14 @@ await db.insert(sdRequest).values({
 
 const report = (occurredAt: string, receivedAt: string, kind = 'live'): IngestPosition => ({
   ident: 'cam-1',
-  occurredAt,
+  timestamp: occurredAt,
   receivedAt,
   valid: true,
-  lat: 52.2,
-  lon: 21,
-  speedKmh: 0,
-  headingDeg: 0,
-  altitudeM: 0,
+  'position.latitude': 52.2,
+  'position.longitude': 21,
+  'position.speed': 0,
+  'position.direction': 0,
+  'position.altitude': 0,
   acc: false,
   kind,
 });
@@ -81,7 +81,7 @@ it('stores the reports of a camera on a local clock in UTC, and only its own cli
     ],
   });
 
-  expect(out.positions?.map((p) => p.occurredAt)).toEqual([
+  expect(out.positions?.map((p) => p.timestamp)).toEqual([
     '2026-12-06T11:39:34.000Z',
     '2026-12-06T10:10:00.000Z',
   ]);

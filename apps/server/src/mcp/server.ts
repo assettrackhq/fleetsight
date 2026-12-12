@@ -4,7 +4,7 @@ import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mc
 import { z } from 'zod';
 import { atomically } from '../domain/core/index.js';
 import { findCard, card as toCard } from '../domain/events/index.js';
-import { listUnits } from '../domain/fleet/index.js';
+import { listUnits, unitAnswer } from '../domain/fleet/index.js';
 import { failed } from '../infra/log.js';
 import { audited, type Caller, clientName, guard } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
@@ -162,7 +162,7 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
         return contents(uri.href, refusal);
       }
       if (caller.key) await askedOf(caller, 'resource.unit', { id }, undefined);
-      return contents(uri.href, scrub(found));
+      return contents(uri.href, scrub(unitAnswer(found)));
     },
   );
 

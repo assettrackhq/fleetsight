@@ -242,7 +242,10 @@ const board = (rows: Awaited<ReturnType<typeof listUnits>>) =>
   }));
 
 const track = (points: Awaited<ReturnType<typeof trackBetween>>) =>
-  points?.map((p) => `${p.at.slice(11, 16)} ${p.lat} ${p.lon} ${p.speedKmh}`);
+  points?.map(
+    (p) =>
+      `${p.at.slice(11, 16)} ${p.position.latitude} ${p.position.longitude} ${p.position.speed}`,
+  );
 const readings = (rows: Awaited<ReturnType<typeof fleetReadings>>) =>
   rows.map(
     (r) =>
@@ -393,70 +396,84 @@ describe('the nearest units', () => {
           "distanceKm": 1.2,
           "id": "u-a",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.34,
-          "lon": 18.02,
           "name": "a-mover",
           "plate": "",
+          "position": {
+            "latitude": 59.34,
+            "longitude": 18.02,
+          },
           "status": "moving",
         },
         {
           "distanceKm": 2.5,
           "id": "u-g",
           "lastSeenAt": 2026-05-06T11:00:00.000Z,
-          "lat": 59.35,
-          "lon": 18.05,
           "name": "g-overlap",
           "plate": "",
+          "position": {
+            "latitude": 59.35,
+            "longitude": 18.05,
+          },
           "status": "offline",
         },
         {
           "distanceKm": 2.8,
           "id": "u-b",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.31,
-          "lon": 18,
           "name": "b-idle",
           "plate": "",
+          "position": {
+            "latitude": 59.31,
+            "longitude": 18,
+          },
           "status": "idle",
         },
         {
           "distanceKm": 3.7,
           "id": "u-h",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.36,
-          "lon": 18.06,
           "name": "h-never",
           "plate": "",
+          "position": {
+            "latitude": 59.36,
+            "longitude": 18.06,
+          },
           "status": "stopped",
         },
         {
           "distanceKm": 4.1,
           "id": "u-c",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.32,
-          "lon": 18.1,
           "name": "c-parked",
           "plate": "",
+          "position": {
+            "latitude": 59.32,
+            "longitude": 18.1,
+          },
           "status": "stopped",
         },
         {
           "distanceKm": 5,
           "id": "u-i",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.37,
-          "lon": 18.07,
           "name": "i-always",
           "plate": "",
+          "position": {
+            "latitude": 59.37,
+            "longitude": 18.07,
+          },
           "status": "moving",
         },
         {
           "distanceKm": 395.7,
           "id": "u-d",
           "lastSeenAt": 2026-05-04T12:00:00.000Z,
-          "lat": 57.7,
-          "lon": 11.97,
           "name": "d-ghost",
           "plate": "",
+          "position": {
+            "latitude": 57.7,
+            "longitude": 11.97,
+          },
           "status": "offline",
         },
       ]
@@ -467,60 +484,72 @@ describe('the nearest units', () => {
           "distanceKm": 1.2,
           "id": "u-a",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.34,
-          "lon": 18.02,
           "name": "a-mover",
           "plate": "",
+          "position": {
+            "latitude": 59.34,
+            "longitude": 18.02,
+          },
           "status": "moving",
         },
         {
           "distanceKm": 2.5,
           "id": "u-g",
           "lastSeenAt": 2026-05-06T11:00:00.000Z,
-          "lat": 59.35,
-          "lon": 18.05,
           "name": "g-overlap",
           "plate": "",
+          "position": {
+            "latitude": 59.35,
+            "longitude": 18.05,
+          },
           "status": "offline",
         },
         {
           "distanceKm": 2.8,
           "id": "u-b",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.31,
-          "lon": 18,
           "name": "b-idle",
           "plate": "",
+          "position": {
+            "latitude": 59.31,
+            "longitude": 18,
+          },
           "status": "idle",
         },
         {
           "distanceKm": 3.7,
           "id": "u-h",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.36,
-          "lon": 18.06,
           "name": "h-never",
           "plate": "",
+          "position": {
+            "latitude": 59.36,
+            "longitude": 18.06,
+          },
           "status": "stopped",
         },
         {
           "distanceKm": 4.1,
           "id": "u-c",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.32,
-          "lon": 18.1,
           "name": "c-parked",
           "plate": "",
+          "position": {
+            "latitude": 59.32,
+            "longitude": 18.1,
+          },
           "status": "stopped",
         },
         {
           "distanceKm": 5,
           "id": "u-i",
           "lastSeenAt": 2026-05-06T11:59:54.000Z,
-          "lat": 59.37,
-          "lon": 18.07,
           "name": "i-always",
           "plate": "",
+          "position": {
+            "latitude": 59.37,
+            "longitude": 18.07,
+          },
           "status": "moving",
         },
       ]

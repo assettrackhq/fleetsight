@@ -54,7 +54,9 @@ export function Commissioning({
       header: m.settings_table_gps(),
       cell: (u) =>
         u.fix ? (
-          <Badge tone="success">{m.settings_badge_fix({ count: u.satellites })}</Badge>
+          <Badge tone="success">
+            {m.settings_badge_fix({ count: u.position.satellites ?? 0 })}
+          </Badge>
         ) : (
           <Badge tone={u.lastSeenAt ? 'warning' : 'neutral'}>{m.settings_badge_no_fix()}</Badge>
         ),

@@ -27,7 +27,7 @@ export function LastMessage({ unit }: { unit: Unit }) {
 }
 
 /** Where the unit is, as a person pastes it: "lat, lon" to five places. */
-export const coordsOf = (unit: Unit) => coords(unit.lat, unit.lon);
+export const coordsOf = (unit: Unit) => coords(unit.position.latitude, unit.position.longitude);
 
 /** The address, which copies as it reads; the coordinates where there is no address. */
 export function Location({ unit }: { unit: Unit }) {

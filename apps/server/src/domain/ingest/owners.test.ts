@@ -38,14 +38,14 @@ await withOrg('beta', () =>
 
 const fix = (ident: string): IngestPosition => ({
   ident,
-  occurredAt: '2026-12-04T08:00:00.000Z',
+  timestamp: '2026-12-04T08:00:00.000Z',
   receivedAt: '2026-12-04T08:00:00.000Z',
   valid: true,
-  lat: 57.7,
-  lon: 11.9,
-  speedKmh: 30,
-  headingDeg: 90,
-  altitudeM: 20,
+  'position.latitude': 57.7,
+  'position.longitude': 11.9,
+  'position.speed': 30,
+  'position.direction': 90,
+  'position.altitude': 20,
   acc: true,
 });
 const batch: IngestBatch = {

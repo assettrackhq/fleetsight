@@ -34,14 +34,14 @@ function fix(unit: number, step: number): IngestPosition {
   const at = new Date(START + step * MINUTE).toISOString();
   return {
     ident: `perf-${unit}`,
-    occurredAt: at,
+    timestamp: at,
     receivedAt: at,
     valid: true,
-    lat: 59 + unit / 100 + step / 10_000,
-    lon: 18 + unit / 100,
-    speedKmh: 40,
-    headingDeg: 90,
-    altitudeM: 10,
+    'position.latitude': 59 + unit / 100 + step / 10_000,
+    'position.longitude': 18 + unit / 100,
+    'position.speed': 40,
+    'position.direction': 90,
+    'position.altitude': 10,
     acc: true,
     odometerKm: step,
     params: {
@@ -99,9 +99,9 @@ it('reads every unit last fix from a few thousand rows', async () => {
       const p = fix(unit, 100 + step);
       rows.push({
         ident: p.ident,
-        at: new Date(p.occurredAt),
-        lat: p.lat,
-        lon: p.lon,
+        at: new Date(p.timestamp),
+        lat: p['position.latitude'],
+        lon: p['position.longitude'],
         valid: step % 17 !== 0,
       });
     }

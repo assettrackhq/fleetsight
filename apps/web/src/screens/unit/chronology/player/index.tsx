@@ -74,11 +74,11 @@ export function ChronologyMap({
   const marks = useMemo<Mark[]>(
     () =>
       tasks.flatMap((e) =>
-        e.lat !== null && e.lon !== null
+        e.position.latitude !== null && e.position.longitude !== null
           ? [
               {
-                lat: e.lat,
-                lon: e.lon,
+                lat: e.position.latitude,
+                lon: e.position.longitude,
                 tone: e.id === open ? 'danger' : 'warning',
                 kind: 'event',
                 title: m.common_tip_event_at({

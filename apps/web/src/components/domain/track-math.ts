@@ -12,7 +12,7 @@ export function nearestFix(points: TrackPoint[], lon: number, lat: number): numb
   let best = -1;
   let min = Number.POSITIVE_INFINITY;
   points.forEach((p, i) => {
-    const d = ((p.lon - lon) * k) ** 2 + (p.lat - lat) ** 2;
+    const d = ((p.position.longitude - lon) * k) ** 2 + (p.position.latitude - lat) ** 2;
     if (d < min) {
       min = d;
       best = i;
@@ -35,14 +35,14 @@ export function stopsOf(points: TrackPoint[], times: number[]): Stop[] {
     const from = times[a] as number;
     const to = times[b] as number;
     if (p && a > 0 && b < last && to - from >= PARKED_MS)
-      stops.push({ lat: p.lat, lon: p.lon, from, to });
+      stops.push({ lat: p.position.latitude, lon: p.position.longitude, from, to });
   };
   let start = -1;
   for (let i = 0; i < last; i++) {
     const a = points[i] as TrackPoint;
     const b = points[i + 1] as TrackPoint;
     const silent = (times[i + 1] as number) - (times[i] as number) > PARKED_MS;
-    const standing = silent || (a.speedKmh < 1 && b.speedKmh < 1);
+    const standing = silent || (a.position.speed < 1 && b.position.speed < 1);
     if (standing && start < 0) start = i;
     if (!standing && start >= 0) {
       close(start, i);
@@ -62,7 +62,11 @@ export function headingAt(points: TrackPoint[], times: number[], t: number): num
   const moved = (k: number) => {
     const a = points[k];
     const b = points[k + 1];
-    return a && b && (a.lat !== b.lat || a.lon !== b.lon) ? ([a, b] as const) : null;
+    return a &&
+      b &&
+      (a.position.latitude !== b.position.latitude || a.position.longitude !== b.position.longitude)
+      ? ([a, b] as const)
+      : null;
   };
   let i = 0;
   while (i < times.length - 1 && (times[i + 1] as number) <= t) i++;
@@ -75,6 +79,9 @@ export function headingAt(points: TrackPoint[], times: number[], t: number): num
   const leg = moved(k);
   if (!leg) return 0;
   const [a, b] = leg;
-  const east = (b.lon - a.lon) * Math.cos((a.lat * Math.PI) / 180);
-  return ((Math.atan2(east, b.lat - a.lat) * 180) / Math.PI + 360) % 360;
+  const east =
+    (b.position.longitude - a.position.longitude) * Math.cos((a.position.latitude * Math.PI) / 180);
+  return (
+    ((Math.atan2(east, b.position.latitude - a.position.latitude) * 180) / Math.PI + 360) % 360
+  );
 }

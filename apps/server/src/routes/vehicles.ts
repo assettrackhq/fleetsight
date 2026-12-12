@@ -16,20 +16,22 @@ import {
   newUnitOf,
   readDeviceLog,
   removeUnit,
+  unitAnswer,
   unitPatchOf,
   usageByDay,
+  vehicleAnswer,
 } from '../domain/fleet/index.js';
 import { isRefusal, reachCamera } from '../domain/media/index.js';
 import { audited, bodyOf, may, refused, signedIn, type Vars } from './kit.js';
 
 export const vehicles = new Hono<Vars>();
 
-vehicles.get('/', signedIn, async (c) => c.json({ vehicles: await listUnits() }));
+vehicles.get('/', signedIn, async (c) => c.json({ vehicles: (await listUnits()).map(unitAnswer) }));
 
 /** One unit, in the same shape as a row of the list: the unit page and the list never disagree. */
 vehicles.get('/:id', signedIn, async (c) => {
   const unit = (await listUnits([c.req.param('id')]))[0];
-  return unit ? c.json(unit) : c.json({ error: 'no such vehicle' }, 404);
+  return unit ? c.json(unitAnswer(unit)) : c.json({ error: 'no such vehicle' }, 404);
 });
 
 /** What the unit's VIN says about the vehicle; null when there is none or it cannot be read. */
@@ -90,7 +92,7 @@ vehicles.post('/', may('settings.write'), async (c) => {
     name: input.name,
     ident: input.ident,
   });
-  return c.json(made, 201);
+  return c.json(vehicleAnswer(made), 201);
 });
 
 /** Units from a list by ident: what each row would do on a dry run, and the same done otherwise. */
@@ -128,7 +130,7 @@ vehicles.patch('/:id', may('settings.write'), async (c) => {
   const updated = await changeUnit(c.req.param('id'), patch);
   if (!updated) return c.json({ error: 'no such vehicle' }, 404);
   await audited(c, 'settings.write', updated.id, { unit: 'changed', fields: Object.keys(patch) });
-  return c.json({ ...updated, channels: channelsOf(updated) });
+  return c.json({ ...vehicleAnswer(updated), channels: channelsOf(updated) });
 });
 
 export const cameras = new Hono<Vars>();

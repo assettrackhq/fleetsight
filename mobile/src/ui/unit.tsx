@@ -29,7 +29,7 @@ export const unitTitle = (unit: Unit): string =>
 export const unitNow = (unit: Unit, brief = false): string =>
   [
     UNIT_STATUS[unit.status].label,
-    unit.status === 'moving' ? kmh(unit.speedKmh) : since(unit.lastSeenAt),
+    unit.status === 'moving' ? kmh(unit.position.speed) : since(unit.lastSeenAt),
     brief ? null : `${km(unit.distanceTodayKm)} today`,
   ]
     .filter(Boolean)
@@ -37,7 +37,7 @@ export const unitNow = (unit: Unit, brief = false): string =>
 
 /** The figure a row ends on: the speed while moving, how long otherwise. */
 const unitFigure = (unit: Unit): { text: string; tone: Tone } => {
-  if (unit.status === 'moving') return { text: kmh(unit.speedKmh), tone: 'success' };
+  if (unit.status === 'moving') return { text: kmh(unit.position.speed), tone: 'success' };
   if (unit.status === 'idle') return { text: duration(unit.stateMs), tone: 'warning' };
   if (unit.status === 'offline') return { text: since(unit.lastSeenAt), tone: 'quiet' };
   return { text: UNIT_STATUS.stopped.label, tone: 'info' };

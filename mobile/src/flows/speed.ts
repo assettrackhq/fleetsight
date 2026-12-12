@@ -23,6 +23,6 @@ export function useSpeedAround(vehicleId: string | null, at: string) {
         mark = index;
       }
     });
-    return { values: points.map((point) => point.speedKmh), mark, error: track.error };
+    return { values: points.map((point) => point.position.speed), mark, error: track.error };
   }, [track.data, track.error, at]);
 }

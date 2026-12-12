@@ -14,13 +14,11 @@ import {
 } from './chips';
 
 const unit = {
-  speedKmh: 42.4,
+  position: { latitude: 54.123456, longitude: 25.654321, speed: 42.4 },
   odometerKm: 1234.56,
   engineHours: 321.6,
   plate: '',
   openEvents: 2,
-  lat: 54.123456,
-  lon: 25.654321,
 } as Unit;
 const sensors = [
   { key: 'satellites', label: 'Satellites', value: '11', at: null },

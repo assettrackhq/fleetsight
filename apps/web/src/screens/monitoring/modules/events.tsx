@@ -147,7 +147,7 @@ const EVENT_COLUMNS: Column<EventLine>[] = [
     header: m.common_term_speed(),
     label: m.common_term_speed(),
     align: 'right',
-    cell: (r) => (r.event.speedKmh === null ? '—' : Math.round(r.event.speedKmh)),
+    cell: (r) => (r.event.position.speed === null ? '—' : Math.round(r.event.position.speed)),
   },
   {
     key: 'footage',

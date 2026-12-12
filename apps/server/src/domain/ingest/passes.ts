@@ -15,7 +15,7 @@ const metresBetween = (aLat: number, aLon: number, bLat: number, bLon: number) =
   return 2 * EARTH_M * Math.asin(Math.sqrt(h));
 };
 
-export type Pass = { vehicleId: string; at: Date; metres: number; speedKmh: number };
+export type Pass = { vehicleId: string; at: Date; metres: number; position: { speed: number } };
 
 /**
  * Each unit's closest valid fix inside the circle, earliest pass first. The box around the circle
@@ -60,7 +60,7 @@ export async function passesNear(
         vehicleId: row.vehicleId,
         at: row.at,
         metres: Math.round(metres),
-        speedKmh: row.speedKmh,
+        position: { speed: row.speedKmh },
       });
   }
   return [...best.values()].sort((a, b) => a.at.getTime() - b.at.getTime());

@@ -236,10 +236,11 @@ and streams H.264 on `0x9101`. A batch the platform receives:
   "gateway": "fleetsight-gateway/0.1",
   "sentAt": "2026-09-19T18:31:01.151186+02:00",
   "positions": [
-    { "ident": "869951030000001", "occurredAt": "2026-09-19T16:31:00Z",
+    { "ident": "869951030000001", "timestamp": "2026-09-19T16:31:00Z",
       "receivedAt": "2026-09-19T18:31:00.556388+02:00", "valid": true,
-      "lat": 59.3343, "lon": 18.08592, "speedKmh": 61.4, "headingDeg": 290,
-      "altitudeM": 120, "odometerKm": 100039.7, "satellites": 11, "rssi": 23, "acc": true }
+      "position.latitude": 59.3343, "position.longitude": 18.08592, "position.altitude": 120,
+      "position.speed": 61.4, "position.direction": 290, "position.satellites": 11,
+      "odometerKm": 100039.7, "rssi": 23, "acc": true }
   ],
   "events": [
     { "key": "869951030000001:0000001-20260920003100-01", "ident": "869951030000001",

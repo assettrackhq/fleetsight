@@ -114,4 +114,6 @@ export const eventIcon = (type: string): SFSymbol => {
 
 /** A unit telematics has no fix for yet is not drawn on the map. */
 export const placed = (unit: Unit): boolean =>
-  Number.isFinite(unit.lat) && Number.isFinite(unit.lon) && (unit.lat !== 0 || unit.lon !== 0);
+  Number.isFinite(unit.position.latitude) &&
+  Number.isFinite(unit.position.longitude) &&
+  (unit.position.latitude !== 0 || unit.position.longitude !== 0);

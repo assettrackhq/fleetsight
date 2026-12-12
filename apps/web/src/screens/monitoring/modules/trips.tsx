@@ -126,7 +126,11 @@ export function TripsModule({
           onTrip={onTrip}
           event={event}
           onEvent={(e) => {
-            onCursor(e.lat !== null && e.lon !== null ? { lat: e.lat, lon: e.lon } : null);
+            onCursor(
+              e.position.latitude !== null && e.position.longitude !== null
+                ? { lat: e.position.latitude, lon: e.position.longitude }
+                : null,
+            );
             onEvent(e.id);
           }}
           register={register}

@@ -64,9 +64,7 @@ export function SensorPane({
     () =>
       (data?.points ?? []).map((p) => ({
         at: p.at,
-        lat: p.lat,
-        lon: p.lon,
-        speedKmh: p.values.speed ?? 0,
+        position: { ...p.position, speed: p.values.speed ?? 0 },
       })),
     [data],
   );

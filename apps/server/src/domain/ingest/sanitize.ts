@@ -51,11 +51,11 @@ export function sanitize(batch: IngestBatch): IngestBatch {
       'positions',
       batch.positions,
       ingestPosition,
-      ['occurredAt', 'receivedAt'],
+      ['timestamp', 'receivedAt'],
       (p) =>
-        fitsInt4(p.headingDeg) &&
-        fitsInt4(p.altitudeM) &&
-        fitsInt4(p.satellites) &&
+        fitsInt4(p['position.direction']) &&
+        fitsInt4(p['position.altitude']) &&
+        fitsInt4(p['position.satellites']) &&
         fitsInt4(p.rssi),
     ),
     events: keep(

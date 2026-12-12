@@ -1,7 +1,7 @@
 // What the messages behind a unit add up to: trips, the track under them, the day strip, the
 // sensors, and the raw messages themselves.
 import { z } from 'zod';
-import { answer, apiError, groupsParam, isoDate } from './primitives.js';
+import { answer, apiError, groupsParam, isoDate, position } from './primitives.js';
 import type { Route } from './route.js';
 
 export const PURPOSES = ['business', 'private'] as const;
@@ -33,9 +33,9 @@ export type Trips = z.infer<typeof trips>;
 
 export const trackPoint = answer({
   at: isoDate,
-  lat: z.number(),
-  lon: z.number(),
-  speedKmh: z.number(),
+  position: position
+    .pick({ latitude: true, longitude: true, speed: true })
+    .meta({ id: 'TrackPosition' }),
 }).meta({ id: 'TrackPoint' });
 export type TrackPoint = z.infer<typeof trackPoint>;
 
@@ -47,7 +47,7 @@ export const pass = answer({
   vehicleId: z.string(),
   at: isoDate,
   metres: z.number().describe('Rounded to the metre.'),
-  speedKmh: z.number(),
+  position: position.pick({ speed: true }).meta({ id: 'PassPosition' }),
 }).meta({ id: 'Pass' });
 export type Pass = z.infer<typeof pass>;
 
@@ -110,8 +110,7 @@ export const sensorSeries = answer({
   points: z.array(
     answer({
       at: isoDate,
-      lat: z.number(),
-      lon: z.number(),
+      position: position.pick({ latitude: true, longitude: true }).meta({ id: 'SeriesPosition' }),
       values: z.record(z.string(), z.number()),
       params: z
         .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
@@ -129,18 +128,13 @@ export type SensorSeries = z.infer<typeof sensorSeries>;
 /// One message off the wire, with everything it carried. A message without a fix is kept too,
 /// which is what `valid` says.
 export const message = answer({
-  at: isoDate,
+  timestamp: isoDate.describe('When the fix was taken, by the device clock.'),
   receivedAt: isoDate.nullable().describe('When the server took it; null on older messages.'),
   kind: z.string().nullable().describe("'live', 'stored' or 'batch'; null on older messages."),
   valid: z.boolean(),
-  lat: z.number(),
-  lon: z.number(),
-  speedKmh: z.number(),
-  headingDeg: z.number().int(),
-  altitudeM: z.number(),
+  position: position.meta({ id: 'MessagePosition' }),
   odometerKm: z.number(),
   acc: z.boolean(),
-  satellites: z.number().int(),
   rssi: z.number().int(),
   alarms: z.array(z.string()),
   params: z.record(z.string(), z.union([z.number(), z.string(), z.boolean()])),

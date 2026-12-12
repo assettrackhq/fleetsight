@@ -11,7 +11,7 @@ import { m } from '@/paraglide/messages.js';
 /** How long after the device wrote it the server had it, when that is worth saying. */
 export function delay(msg: Message): string | null {
   if (!msg.receivedAt) return null;
-  const s = Math.round((Date.parse(msg.receivedAt) - Date.parse(msg.at)) / 1000);
+  const s = Math.round((Date.parse(msg.receivedAt) - Date.parse(msg.timestamp)) / 1000);
   if (s < 60) return null;
   return s < 3600 ? `+${Math.round(s / 60)} min` : `+${Math.round(s / 360) / 10} h`;
 }
@@ -33,27 +33,37 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   return (
     <>
       <dl className="tabular-nums divide-y divide-border border-b border-border text-body">
-        <Fact label={m.common_term_time()} value={atExact(msg.at)} />
+        <Fact label={m.common_term_time()} value={atExact(msg.timestamp)} />
         <Fact
           label={m.common_term_received()}
           value={msg.receivedAt ? `${atExact(msg.receivedAt)}${late ? ` (${late})` : ''}` : '—'}
         />
         <Fact
           label={m.common_term_coordinates()}
-          value={msg.valid ? coords(msg.lat, msg.lon) : m.parts_text_no_fix()}
+          value={
+            msg.valid
+              ? coords(msg.position.latitude, msg.position.longitude)
+              : m.parts_text_no_fix()
+          }
         />
         <Fact label={m.common_term_address()} value={msg.address ?? '—'} />
       </dl>
       <PaneSection title={m.common_term_sensors()}>
         <dl className="tabular-nums divide-y divide-border text-body">
-          <Fact label={m.common_term_speed()} value={msg.valid ? speed(msg.speedKmh) : '—'} />
-          <Fact label={m.common_term_heading()} value={msg.valid ? `${msg.headingDeg}°` : '—'} />
-          <Fact label={m.common_term_altitude()} value={msg.valid ? `${msg.altitudeM} m` : '—'} />
+          <Fact label={m.common_term_speed()} value={msg.valid ? speed(msg.position.speed) : '—'} />
+          <Fact
+            label={m.common_term_heading()}
+            value={msg.valid ? `${msg.position.direction}°` : '—'}
+          />
+          <Fact
+            label={m.common_term_altitude()}
+            value={msg.valid ? `${msg.position.altitude} m` : '—'}
+          />
           <Fact
             label={m.common_term_ignition()}
             value={msg.acc ? m.common_badge_on() : m.common_badge_off()}
           />
-          <Fact label={m.common_term_satellites()} value={String(msg.satellites)} />
+          <Fact label={m.common_term_satellites()} value={String(msg.position.satellites)} />
           <Fact label={m.common_term_signal()} value={String(msg.rssi)} />
           <Fact label={m.common_term_odometer()} value={dist(msg.odometerKm)} />
         </dl>

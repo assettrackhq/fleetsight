@@ -255,7 +255,7 @@ export function UnitSummary({
             {health
               ? healthLine(unit)
               : [
-                  unit.status === 'moving' ? speed(unit.speedKmh) : null,
+                  unit.status === 'moving' ? speed(unit.position.speed) : null,
                   unit.address ?? UNIT_META[unit.status].label,
                 ]
                   .filter(Boolean)

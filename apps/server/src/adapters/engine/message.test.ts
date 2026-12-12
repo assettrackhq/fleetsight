@@ -5,29 +5,29 @@ import type { IngestPosition } from '@fleetsight-core/contract';
 import { describe, expect, it } from 'vitest';
 import { toMessage, toVehicleMessages } from './message.js';
 
-const BASE: Omit<IngestPosition, 'ident' | 'occurredAt'> = {
+const BASE: Omit<IngestPosition, 'ident' | 'timestamp'> = {
   receivedAt: '2026-05-04T10:00:05.000Z',
   valid: true,
-  lat: 40,
-  lon: -74,
-  speedKmh: 0,
-  headingDeg: 0,
-  altitudeM: 0,
+  'position.latitude': 40,
+  'position.longitude': -74,
+  'position.speed': 0,
+  'position.direction': 0,
+  'position.altitude': 0,
   acc: false,
 };
 
 const FULL: IngestPosition = {
   ident: 'device-1',
-  occurredAt: '2026-05-04T10:00:00.000Z',
+  timestamp: '2026-05-04T10:00:00.000Z',
   receivedAt: '2026-05-04T10:00:07.000Z',
   valid: true,
-  lat: 40.123,
-  lon: -74.456,
-  speedKmh: 42.5,
-  headingDeg: 180,
-  altitudeM: 12.5,
+  'position.latitude': 40.123,
+  'position.longitude': -74.456,
+  'position.speed': 42.5,
+  'position.direction': 180,
+  'position.altitude': 12.5,
   odometerKm: 1234.5,
-  satellites: 9,
+  'position.satellites': 9,
   rssi: -71,
   acc: true,
   alarms: ['speeding'],
@@ -36,25 +36,25 @@ const FULL: IngestPosition = {
 const SPARSE: IngestPosition = {
   ...BASE,
   ident: 'device-2',
-  occurredAt: '2026-05-04T10:00:01.000Z',
+  timestamp: '2026-05-04T10:00:01.000Z',
 };
 
 const EARLIER: IngestPosition = {
   ...BASE,
   ident: 'device-1',
-  occurredAt: '2026-05-04T09:59:58.000Z',
+  timestamp: '2026-05-04T09:59:58.000Z',
 };
 
 const UNKNOWN: IngestPosition = {
   ...BASE,
   ident: 'device-3',
-  occurredAt: '2026-05-04T10:00:02.000Z',
+  timestamp: '2026-05-04T10:00:02.000Z',
 };
 
 const LATER: IngestPosition = {
   ...BASE,
   ident: 'device-2',
-  occurredAt: '2026-05-04T10:00:03.000Z',
+  timestamp: '2026-05-04T10:00:03.000Z',
 };
 
 const FIXTURE: IngestPosition[] = [FULL, SPARSE, EARLIER, UNKNOWN, LATER];
@@ -102,7 +102,7 @@ describe('toMessage', () => {
   /// `?? null` and `|| null` read the same until a channel reports a true zero: no satellites in
   /// view, a dead odometer, a radio at the floor. This pins the operator, not the field list.
   it('keeps a zero reading as zero, because a quiet channel is not a missing one', () => {
-    const quiet: IngestPosition = { ...SPARSE, satellites: 0, rssi: 0, odometerKm: 0 };
+    const quiet: IngestPosition = { ...SPARSE, 'position.satellites': 0, rssi: 0, odometerKm: 0 };
     const message = toMessage(quiet, 'veh-2');
 
     expect(message.satellites).toBe(0);

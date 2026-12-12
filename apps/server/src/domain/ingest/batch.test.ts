@@ -20,14 +20,14 @@ function fix(ident: string, minute: number, patch: Partial<IngestPosition> = {})
   const at = new Date(START + minute * MINUTE).toISOString();
   return {
     ident,
-    occurredAt: at,
+    timestamp: at,
     receivedAt: at,
     valid: true,
-    lat: 59 + minute / 1000,
-    lon: 18,
-    speedKmh: 30 + minute,
-    headingDeg: 90,
-    altitudeM: 5,
+    'position.latitude': 59 + minute / 1000,
+    'position.longitude': 18,
+    'position.speed': 30 + minute,
+    'position.direction': 90,
+    'position.altitude': 5,
     acc: true,
     ...patch,
   };
@@ -69,7 +69,7 @@ it('keeps the pin on a bad fix but counts the unit as heard, in one batch with a
   await send({
     positions: [
       fix('b-bad', 1, { valid: false }),
-      fix('b-bad', 2, { lat: 0, lon: 0 }),
+      fix('b-bad', 2, { 'position.latitude': 0, 'position.longitude': 0 }),
       fix('b-good', 1),
     ],
   });
@@ -80,11 +80,15 @@ it('keeps the pin on a bad fix but counts the unit as heard, in one batch with a
 
 it('stores the first of two fixes with one ident and time and counts the second as a repeat', async () => {
   const done = await send({
-    positions: [fix('b-dup', 4, { lat: 50 }), fix('b-dup', 4, { lat: 51 }), fix('b-dup', 6)],
+    positions: [
+      fix('b-dup', 4, { 'position.latitude': 50 }),
+      fix('b-dup', 4, { 'position.latitude': 51 }),
+      fix('b-dup', 6),
+    ],
   });
   const rows = (await db.select().from(telemetry)).filter((row) => row.ident === 'b-dup');
   expect(rows.map((row) => row.lat).sort()).toEqual([50, 59.006]);
-  expect(done.written.fresh.map((p) => p.lat)).toEqual([50, 59.006]);
+  expect(done.written.fresh.map((p) => p['position.latitude'])).toEqual([50, 59.006]);
   expect(done.positions).toBe(3);
 
   const again = await send({ positions: [fix('b-dup', 4), fix('b-dup', 6)] });

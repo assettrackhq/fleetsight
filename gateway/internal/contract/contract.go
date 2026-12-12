@@ -23,17 +23,17 @@ type Batch struct {
 // the same key VideoEvent.ident carries, so a clip attaches to the track without a join.
 type Position struct {
 	Ident      string    `json:"ident"`
-	OccurredAt time.Time `json:"occurredAt"`
+	OccurredAt time.Time `json:"timestamp"`
 	ReceivedAt time.Time `json:"receivedAt"`
 	// Valid is the GNSS fix bit. An invalid row still carries the alarms and the clock.
 	Valid      bool     `json:"valid"`
-	Lat        float64  `json:"lat"`
-	Lon        float64  `json:"lon"`
-	SpeedKmh   float64  `json:"speedKmh"`
-	HeadingDeg int      `json:"headingDeg"`
-	AltitudeM  int      `json:"altitudeM"`
+	Lat        float64  `json:"position.latitude"`
+	Lon        float64  `json:"position.longitude"`
+	SpeedKmh   float64  `json:"position.speed"`
+	HeadingDeg int      `json:"position.direction"`
+	AltitudeM  int      `json:"position.altitude"`
 	OdometerKm *float64 `json:"odometerKm,omitempty"`
-	Satellites *int     `json:"satellites,omitempty"`
+	Satellites *int     `json:"position.satellites,omitempty"`
 	Rssi       *int     `json:"rssi,omitempty"`
 	// BatteryV is the terminal's own cell and PowerV the supply the vehicle feeds it,
 	// both in volts. Only a dialect that reports them sets them, so absent is not zero.

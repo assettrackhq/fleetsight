@@ -67,13 +67,19 @@ export const Track: StoryObj<TrackArgs> = {
             .slice(0, 2)
             .map((z) => ({ lat: z.lat, lon: z.lon, tone: 'info' as const, title: z.name })),
           ...(points[0]
-            ? [{ lat: points[0].lat, lon: points[0].lon, tone: 'success' as const }]
+            ? [
+                {
+                  lat: points[0].position.latitude,
+                  lon: points[0].position.longitude,
+                  tone: 'success' as const,
+                },
+              ]
             : []),
           ...(points.at(-1)
             ? [
                 {
-                  lat: points.at(-1)?.lat ?? 0,
-                  lon: points.at(-1)?.lon ?? 0,
+                  lat: points.at(-1)?.position.latitude ?? 0,
+                  lon: points.at(-1)?.position.longitude ?? 0,
                   tone: 'danger' as const,
                 },
               ]
@@ -86,7 +92,11 @@ export const Track: StoryObj<TrackArgs> = {
           key={unitId}
           points={points}
           marks={shown}
-          cursor={cursor && middle ? { lat: middle.lat, lon: middle.lon } : null}
+          cursor={
+            cursor && middle
+              ? { lat: middle.position.latitude, lon: middle.position.longitude }
+              : null
+          }
           className="absolute inset-0"
         />
       </div>
