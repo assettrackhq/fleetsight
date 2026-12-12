@@ -8,7 +8,7 @@ import { telemetry, vehicle } from '../../db/schema.js';
 import { namedOf } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
 import { ms, type Part } from './ingestRows.js';
-import { digestOf, keySetIds, keysOf } from './keySets.js';
+import { keySetIdOf, keySetIds, keysOf } from './keySets.js';
 import { paramWriter } from './params.js';
 
 /// The last valid fix a unit had before a batch: where the engine resumes from, and the line between
@@ -146,7 +146,7 @@ async function storeFixes(
             alarms: p.alarms ?? [],
             receivedAt: ms(p.receivedAt),
             kind: p.kind ?? null,
-            keysId: sets.get(`${p.ident}\u0000${digestOf(keysOf(p))}`),
+            keysId: keySetIdOf(sets, p),
           };
         }),
       )
