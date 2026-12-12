@@ -1,6 +1,8 @@
 package media
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -31,5 +33,24 @@ func TestKeyKeepsEverySegmentInsideItsDirectory(t *testing.T) {
 				t.Errorf("Key(%q, %q) = %q has the segment %q", c.ident, c.name, got, seg)
 			}
 		}
+	}
+}
+
+func TestDirRefusesAKeyThatLeavesTheRoot(t *testing.T) {
+	parent := t.TempDir()
+	d, err := NewDir(filepath.Join(parent, "store"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"../outside.mp4", "a/../../outside.mp4", "/etc/outside.mp4", ""} {
+		if err := d.Put(key, []byte("x")); err == nil {
+			t.Errorf("Put(%q) was accepted", key)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(parent, "outside.mp4")); !os.IsNotExist(err) {
+		t.Errorf("a file landed beside the store: %v", err)
+	}
+	if err := d.Put("cam/2026-12-09/a.mp4", []byte("x")); err != nil {
+		t.Errorf("Put of a key from Key failed: %v", err)
 	}
 }
