@@ -6,33 +6,34 @@
       "ident": "013912345678",
       "timestamp": "2026-12-11T10:00:00Z",
       "receivedAt": "2026-12-11T10:00:01.5Z",
-      "valid": true,
       "position.latitude": 52.2297,
       "position.longitude": 21.0122,
       "position.altitude": 105,
       "position.speed": 48.5,
       "position.direction": 270,
       "position.satellites": 11,
-      "odometerKm": 12345.6,
-      "rssi": 24,
-      "batteryV": 4.1,
-      "powerV": 12.6,
-      "acc": true,
       "alarms": ["overspeed"],
       "kind": "stored",
-      "params": { "fuel_pct": 63, "ign": true, "door": "closed" }
+      "params": {
+        "position.valid": true,
+        "engine.ignition.status": true,
+        "vehicle.mileage": 12345.6,
+        "gsm.signal.level": 24,
+        "battery.voltage": 4.1,
+        "gnss.constellation.enum": "GPS",
+        "jt808.0xe1": "abcd"
+      }
     },
     {
       "ident": "013912345678",
       "timestamp": "2026-12-11T10:00:10Z",
       "receivedAt": "2026-12-11T10:00:11Z",
-      "valid": false,
       "position.latitude": 0,
       "position.longitude": 0,
       "position.altitude": 0,
       "position.speed": 0,
       "position.direction": 0,
-      "acc": false
+      "params": { "position.valid": false, "engine.ignition.status": false }
     }
   ],
   "events": [

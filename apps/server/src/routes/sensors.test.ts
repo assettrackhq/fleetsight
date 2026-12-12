@@ -119,23 +119,96 @@ it('lists every message newest first, a no-fix one and its params included', asy
     },
   ]);
   await db.insert(sensorChange).values([
-    { ident: 'ident-2', key: 'fuel_l', at: new Date(at + 60_000), value: 50 },
-    { ident: 'ident-2', key: 'add_0xe1', at: new Date(at + 60_000), value: 'abcd' },
+    { ident: 'ident-2', key: 'fuel.volume', at: new Date(at + 60_000), value: 50 },
+    { ident: 'ident-2', key: 'jt808.0xe1', at: new Date(at + 60_000), value: 'abcd' },
   ]);
   const q = `from=${new Date(at).toISOString()}&to=${new Date(at + 120_000).toISOString()}`;
   const body = (await (await app.request(`/veh-2/messages?${q}`)).json()) as {
     more: boolean;
-    messages: { at: string; receivedAt: string; kind: string; valid: boolean; params: object }[];
+    messages: {
+      at: string;
+      receivedAt: string;
+      kind: string;
+      params: Record<string, unknown>;
+    }[];
   };
   expect(body.more).toBe(false);
-  expect(body.messages.map((m) => [m.kind, m.valid])).toEqual([
+  expect(body.messages.map((m) => [m.kind, m.params['position.valid']])).toEqual([
     ['stored', false],
     ['live', true],
   ]);
   expect(body.messages[0]?.receivedAt).toBe(new Date(at + 3_600_000).toISOString());
-  expect(body.messages[0]?.params).toEqual({ fuel_l: 50, add_0xe1: 'abcd' });
-  expect(body.messages[1]?.params).toEqual({});
+  /// What the columns hold stands in for the parameters the message's stored ones lack.
+  const columns = { 'engine.ignition.status': false, 'vehicle.mileage': 0, 'gsm.signal.level': 0 };
+  expect(body.messages[0]?.params).toEqual({
+    'position.valid': false,
+    ...columns,
+    'fuel.volume': 50,
+    'jt808.0xe1': 'abcd',
+  });
+  expect(body.messages[1]?.params).toEqual({ 'position.valid': true, ...columns });
   expect((await app.request(`/veh-2/messages?from=x&to=y`)).status).toBe(400);
+});
+
+it('renames the parameters stored under the old names, each to one new name', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { sql, eq } = await import('drizzle-orm');
+  const at = new Date('2026-06-02T10:00:00.000Z');
+  const renamed = {
+    alarm_word: 'alarm.bitmask',
+    status_word: 'status.bitmask',
+    ignition: 'engine.ignition.status',
+    gps_fix: 'position.valid',
+    door_locked: 'door.lock.status',
+    gnss: 'gnss.constellation.enum',
+    mileage_km: 'vehicle.mileage',
+    fuel_l: 'fuel.volume',
+    tacho_speed_kmh: 'tachograph.speed',
+    alarm_event_id: 'alarm.event.id',
+    video_faults: 'video.alarm.bitmask',
+    video_signal_lost: 'video.signal.lost.bitmask',
+    video_obstructed: 'video.obstructed.bitmask',
+    storage_faults: 'storage.fault.bitmask',
+    ext_status: 'vehicle.signal.bitmask',
+    io_status: 'io.bitmask',
+    analog_0: 'ain.0',
+    analog_1: 'ain.1',
+    rssi: 'gsm.signal.level',
+    satellites: 'position.satellites',
+    add_0xe1: 'jt808.0xe1',
+    add_0xeb: 'jt808.0xeb',
+    eb_0x00b2: 'jt808.0xeb_0x00b2',
+    adas_alarm: 'adas.alarm.type',
+    adas_alarm_id: 'adas.alarm.id',
+    dms_state: 'dms.alarm.state',
+    dms_level: 'dms.alarm.level',
+    dms_fatigue: 'dms.alarm.fatigue.level',
+    adas_front_speed_kmh: 'adas.alarm.front_speed',
+    adas_headway_s: 'adas.alarm.headway.duration',
+    harsh_seconds: 'harsh.alarm.duration',
+    harsh_threshold: 'harsh.alarm.threshold',
+    bsd_speed_kmh: 'bsd.alarm.speed',
+    bsd_altitude_m: 'bsd.alarm.altitude',
+    dms_alarm_no: 'dms.alarm.number',
+    dms_files: 'dms.alarm.file.count',
+    /// Not the gateway's: a key nobody listed is left as it is.
+    fuelPct: 'fuelPct',
+    address: 'address',
+  };
+  await db
+    .insert(sensorChange)
+    .values(Object.keys(renamed).map((key, value) => ({ ident: 'ident-old', key, at, value })));
+
+  const file = new URL('../../drizzle/0012_parameter_names.sql', import.meta.url);
+  await db.transaction(async (tx) => {
+    for (const statement of readFileSync(file, 'utf8').split('--> statement-breakpoint'))
+      await tx.execute(sql.raw(statement));
+  });
+
+  const rows = await db.select().from(sensorChange).where(eq(sensorChange.ident, 'ident-old'));
+  expect(rows.sort((a, b) => Number(a.value) - Number(b.value)).map((row) => row.key)).toEqual(
+    Object.values(renamed),
+  );
 });
 
 const { fleetSensors } = await import('./sensors.js');

@@ -5,7 +5,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import type { Row as TableRow } from '../../db/schema/shared.js';
 import { telemetry, vehicle } from '../../db/schema.js';
-import { addressAt } from '../core/index.js';
+import { addressAt, NAMED } from '../core/index.js';
 import { paramsAlong } from './params.js';
 
 type Row = TableRow<typeof telemetry>;
@@ -220,7 +220,6 @@ export async function messagesBetween(id: string, from: number, to: number) {
         timestamp: r.at.toISOString(),
         receivedAt: r.receivedAt?.toISOString() ?? null,
         kind: r.kind,
-        valid: r.valid,
         position: {
           latitude: r.lat,
           longitude: r.lon,
@@ -229,11 +228,16 @@ export async function messagesBetween(id: string, from: number, to: number) {
           direction: r.headingDeg,
           satellites: r.satellites,
         },
-        odometerKm: r.odometerKm,
-        acc: r.acc,
-        rssi: r.rssi,
         alarms: r.alarms,
-        params: params[i] ?? {},
+        /// The four the server keeps columns for are read from them: what each message said,
+        /// with the server's own word on whether its fix counts.
+        params: {
+          ...params[i],
+          [NAMED.valid]: r.valid,
+          [NAMED.ignition]: r.acc,
+          [NAMED.mileage]: r.odometerKm,
+          [NAMED.signal]: r.rssi,
+        },
         ...(one ? { address: r.valid ? await addressAt(r.lat, r.lon) : null } : {}),
       })),
     ),

@@ -22,14 +22,13 @@ function fix(ident: string, minute: number, patch: Partial<IngestPosition> = {})
     ident,
     timestamp: at,
     receivedAt: at,
-    valid: true,
     'position.latitude': 59 + minute / 1000,
     'position.longitude': 18,
     'position.speed': 30 + minute,
     'position.direction': 90,
     'position.altitude': 5,
-    acc: true,
     ...patch,
+    params: { 'position.valid': true, 'engine.ignition.status': true, ...patch.params },
   };
 }
 
@@ -40,10 +39,14 @@ const unit = async (ident: string) =>
   (await db.select().from(vehicle)).find((v) => v.ident === ident) as typeof vehicle.$inferSelect;
 
 async function changesOf(ident: string) {
-  return (await db.select().from(sensorChange))
-    .filter((row) => row.ident === ident)
-    .sort((a, b) => a.at.getTime() - b.at.getTime() || a.key.localeCompare(b.key))
-    .map((row) => [(row.at.getTime() - START) / MINUTE, row.key, row.value]);
+  return (
+    (await db.select().from(sensorChange))
+      /// Every fix here says the ignition is on: kept once per unit, and not what these cases
+      /// are about.
+      .filter((row) => row.ident === ident && !row.key.includes('.'))
+      .sort((a, b) => a.at.getTime() - b.at.getTime() || a.key.localeCompare(b.key))
+      .map((row) => [(row.at.getTime() - START) / MINUTE, row.key, row.value])
+  );
 }
 
 it('moves a unit to its newest fix whatever the order of the batch, and keeps what a fix lacks', async () => {
@@ -51,7 +54,11 @@ it('moves a unit to its newest fix whatever the order of the batch, and keeps wh
     .insert(vehicle)
     .values({ id: 'b-order', ident: 'b-order', name: 'Order', odometerKm: 77 });
   await send({
-    positions: [fix('b-order', 5), fix('b-order', 9), fix('b-order', 2, { odometerKm: 1_000 })],
+    positions: [
+      fix('b-order', 5),
+      fix('b-order', 9),
+      fix('b-order', 2, { params: { 'vehicle.mileage': 1_000 } }),
+    ],
   });
   /// The newest fix, 9, has no odometer; the older fix that has one does not stand in for it.
   expect(await unit('b-order')).toMatchObject({ lat: 59.009, speedKmh: 39, odometerKm: 77 });
@@ -68,7 +75,7 @@ it('keeps the pin on a bad fix but counts the unit as heard, in one batch with a
   ]);
   await send({
     positions: [
-      fix('b-bad', 1, { valid: false }),
+      fix('b-bad', 1, { params: { 'position.valid': false } }),
       fix('b-bad', 2, { 'position.latitude': 0, 'position.longitude': 0 }),
       fix('b-good', 1),
     ],
@@ -131,7 +138,11 @@ it('keeps a parameter change to the messages stored ahead of it, inside one batc
 
 it('reads the last valid fix of each unit, past a bad one', async () => {
   await send({
-    positions: [fix('b-last', 1), fix('b-last', 2), fix('b-last', 3, { valid: false })],
+    positions: [
+      fix('b-last', 1),
+      fix('b-last', 2),
+      fix('b-last', 3, { params: { 'position.valid': false } }),
+    ],
   });
   const latest = await jobContext.telemetry.latestPositions(['b-last', 'b-nobody']);
   expect([...latest.keys()]).toEqual(['b-last']);

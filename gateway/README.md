@@ -180,8 +180,8 @@ say what it holds:
 | First two bytes | Content | Destination |
 | --- | --- | --- |
 | `0x2002` | send mode, stored-report flag | not used |
-| `0x2003` | battery, signal level, vehicle voltage | position: `batteryV`, `powerV`, `rssi` |
-| `0x2005` | optional device status fields | position, only the fields present |
+| `0x2003` | battery, signal level, vehicle voltage | parameters: `battery.voltage`, `external.powersource.voltage`, `gsm.signal.level` |
+| `0x2005` | optional device status fields | parameters, only the fields present |
 | anything else | an alarm code without payload | a product event, or the raw log |
 
 Codes with the same meaning (`0x0401`/`0x0413`, harsh braking) map to one event. Codes the product
@@ -237,10 +237,13 @@ and streams H.264 on `0x9101`. A batch the platform receives:
   "sentAt": "2026-09-19T18:31:01.151186+02:00",
   "positions": [
     { "ident": "869951030000001", "timestamp": "2026-09-19T16:31:00Z",
-      "receivedAt": "2026-09-19T18:31:00.556388+02:00", "valid": true,
+      "receivedAt": "2026-09-19T18:31:00.556388+02:00",
       "position.latitude": 59.3343, "position.longitude": 18.08592, "position.altitude": 120,
       "position.speed": 61.4, "position.direction": 290, "position.satellites": 11,
-      "odometerKm": 100039.7, "rssi": 23, "acc": true }
+      "kind": "live",
+      "params": { "position.valid": true, "engine.ignition.status": true,
+        "vehicle.mileage": 100039.7, "gsm.signal.level": 23,
+        "alarm.bitmask": 0, "status.bitmask": 3, "door.lock.status": false } }
   ],
   "events": [
     { "key": "869951030000001:0000001-20260920003100-01", "ident": "869951030000001",

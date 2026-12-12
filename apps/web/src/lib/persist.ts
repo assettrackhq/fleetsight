@@ -1,9 +1,11 @@
 // localStorage that never throws — private mode and blocked storage must not break the app.
 import { useState } from 'react';
+import { renamedParams } from './oldParams';
 
 export function readLocal<T extends string>(key: string, fallback: T): T {
   try {
-    return (localStorage.getItem(key) as T | null) ?? fallback;
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : (renamedParams(raw) as T);
   } catch {
     return fallback;
   }

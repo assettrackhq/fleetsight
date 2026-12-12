@@ -15,9 +15,9 @@ func TestAlarmParamsNameTheCabCameraCovered(t *testing.T) {
 		t.Fatal("not read as an alarm")
 	}
 	want := map[string]any{
-		"dms_alarm": "lens blocked", "dms_alarm_id": uint32(0x2b), "dms_state": "none",
-		"dms_level": "severe", "dms_altitude_m": uint16(107), "dms_files": uint8(4),
-		"dms_alarm_no": "1107352-20261202180154-00",
+		"dms.alarm.type": "lens blocked", "dms.alarm.id": uint32(0x2b), "dms.alarm.state": "none",
+		"dms.alarm.level": "severe", "dms.alarm.altitude": uint16(107), "dms.alarm.file.count": uint8(4),
+		"dms.alarm.number": "1107352-20261202180154-00",
 	}
 	for k, v := range want {
 		if out[k] != v {
@@ -28,7 +28,7 @@ func TestAlarmParamsNameTheCabCameraCovered(t *testing.T) {
 
 func TestVendorItemsSplitByIdAndRefuseAPartialOne(t *testing.T) {
 	out := map[string]any{}
-	if !vendorItems([]byte{0x00, 0x06, 0x00, 0x89, 0xff, 0xff, 0xff, 0xff}, out) || out["eb_0x0089"] != "ffffffff" {
+	if !vendorItems([]byte{0x00, 0x06, 0x00, 0x89, 0xff, 0xff, 0xff, 0xff}, out) || out["jt808.0xeb_0x0089"] != "ffffffff" {
 		t.Fatalf("got %v", out)
 	}
 	if vendorItems([]byte{0x00, 0x09, 0x00, 0x89, 0xff}, map[string]any{}) {
@@ -39,7 +39,7 @@ func TestVendorItemsSplitByIdAndRefuseAPartialOne(t *testing.T) {
 func TestStatusParamsReadTheWord(t *testing.T) {
 	out := map[string]any{}
 	statusParams(0x003c1003, out)
-	if out["ignition"] != true || out["gps_fix"] != true || out["door_locked"] != true || out["gnss"] != "BeiDou+GLONASS+GPS+Galileo" {
+	if out["engine.ignition.status"] != true || out["position.valid"] != true || out["door.lock.status"] != true || out["gnss.constellation.enum"] != "BeiDou+GLONASS+GPS+Galileo" {
 		t.Fatalf("got %v", out)
 	}
 }

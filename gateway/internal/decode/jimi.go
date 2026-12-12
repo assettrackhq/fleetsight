@@ -1,5 +1,5 @@
 // Jimi IoT's 0xE8: three telemetry sub-types, or an alarm code standing where a sub-type would be.
-// The battery and the supply land on the position; a code with no product meaning goes to the journal with its bytes.
+// The battery and the supply become parameters of the position; a code with no product meaning goes to the journal with its bytes.
 package decode
 
 import (
@@ -35,9 +35,9 @@ func (jimiProfile) Read(d *Decoder, l *jt808.Location, res *Result, f Frame) {
 			d.note(jimi.AddExtended, raw, f)
 			return
 		}
-		res.Position.Rssi = ptr(int(s.RSSI))
-		res.Position.BatteryV = ptr(s.Battery)
-		res.Position.PowerV = ptr(s.External)
+		res.Position.Params["gsm.signal.level"] = s.RSSI
+		res.Position.Params["battery.voltage"] = s.Battery
+		res.Position.Params["external.powersource.voltage"] = s.External
 	case jimi.SubStatus:
 		dev, ok := jimi.Status(l)
 		if !ok {
@@ -45,10 +45,10 @@ func (jimiProfile) Read(d *Decoder, l *jt808.Location, res *Result, f Frame) {
 			return
 		}
 		if dev.Got&jimi.GotBattery != 0 {
-			res.Position.BatteryV = ptr(dev.Battery)
+			res.Position.Params["battery.voltage"] = dev.Battery
 		}
 		if dev.Got&jimi.GotExternal != 0 {
-			res.Position.PowerV = ptr(dev.External)
+			res.Position.Params["external.powersource.voltage"] = dev.External
 		}
 	case jimi.SubUpload:
 		// How the report reached the platform, and whether the terminal had been holding

@@ -4,23 +4,24 @@ package decode
 
 import (
 	"encoding/hex"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/streamax"
 )
 
-// busCapture is a 0x0200 body from a bus-dispatch terminal, the fixture the dialect itself
+// busReport is a 0x0200 body from a bus-dispatch terminal, the fixture the dialect itself
 // is verified against: route 300 on addition 0x16, service 0x01 on 0x17, a 44.0 km/h limit
 // on 0xE4, and a T/JSATL12 lane-departure alarm on 0x64, all in one report.
-const busCapture = "000000020004000301661F1306A1424E002E01C2008A2205260822290104000AB72103020000" +
-	"E40201B8110600000000002C2504000000002B040000000030010431010D16040000012C1701011804010C" +
-	"0000642F0A36C44501020100000000002D002E01661F1306A1424E220526082228000138313500494F4E22" +
-	"0526082228000200"
-
 func busReport(t *testing.T) *jt808.Location {
 	t.Helper()
-	raw, err := hex.DecodeString(busCapture)
+	text, err := os.ReadFile("../../testdata/streamax-bus/0200.hex")
+	if err != nil {
+		t.Fatalf("fixture: %v", err)
+	}
+	raw, err := hex.DecodeString(strings.TrimSpace(string(text)))
 	if err != nil {
 		t.Fatalf("fixture: %v", err)
 	}

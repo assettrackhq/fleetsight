@@ -9361,13 +9361,9 @@
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
-          "valid": {
-            "type": "boolean",
-            "description": "The GNSS fix bit. An invalid row still carries alarms and clock."
-          },
           "position.latitude": {
             "type": "number",
-            "description": "Degrees."
+            "description": "Degrees, as the device reported them: `position.valid` in `params` says a fix."
           },
           "position.longitude": {
             "type": "number",
@@ -9395,25 +9391,6 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "odometerKm": {
-            "type": "number"
-          },
-          "rssi": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "batteryV": {
-            "description": "The terminal's own cell, in volts. Sent by the gateway, not stored yet.",
-            "type": "number"
-          },
-          "powerV": {
-            "description": "The supply the vehicle feeds it, in volts. Sent by the gateway, not stored yet.",
-            "type": "number"
-          },
-          "acc": {
-            "type": "boolean"
-          },
           "alarms": {
             "description": "The raw alarm bits that are set, by name.",
             "type": "array",
@@ -9426,7 +9403,7 @@
             "type": "string"
           },
           "params": {
-            "description": "Every value the report carried, by name; unnamed ids are hex under add_0xNN.",
+            "description": "Everything else the report carried, under the names docs/devices.md lists (`position.valid`, `engine.ignition.status`, `vehicle.mileage`); an id nobody has mapped is hex under its protocol id (`jt808.0xe1`).",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -9440,13 +9417,11 @@
           "ident",
           "timestamp",
           "receivedAt",
-          "valid",
           "position.latitude",
           "position.longitude",
           "position.altitude",
           "position.speed",
-          "position.direction",
-          "acc"
+          "position.direction"
         ],
         "additionalProperties": false
       },
@@ -10469,22 +10444,8 @@
             "description": "'live', 'stored' or 'batch'; null on older messages.",
             "type": ["string", "null"]
           },
-          "valid": {
-            "type": "boolean"
-          },
           "position": {
             "$ref": "#/components/schemas/MessagePosition"
-          },
-          "odometerKm": {
-            "type": "number"
-          },
-          "acc": {
-            "type": "boolean"
-          },
-          "rssi": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
           },
           "alarms": {
             "type": "array",
@@ -10499,25 +10460,15 @@
             },
             "additionalProperties": {
               "type": ["number", "string", "boolean"]
-            }
+            },
+            "description": "The device's own parameters by name. `position.valid`, `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level` are always among them."
           },
           "address": {
             "description": "Only on a message asked for by its time.",
             "type": ["string", "null"]
           }
         },
-        "required": [
-          "timestamp",
-          "receivedAt",
-          "kind",
-          "valid",
-          "position",
-          "odometerKm",
-          "acc",
-          "rssi",
-          "alarms",
-          "params"
-        ],
+        "required": ["timestamp", "receivedAt", "kind", "position", "alarms", "params"],
         "additionalProperties": false
       },
       "MessagePosition": {
@@ -12247,7 +12198,7 @@
             "additionalProperties": {
               "type": ["number", "string", "boolean"]
             },
-            "description": "The device's own parameters, by the gateway's names."
+            "description": "The device's own parameters by name, as docs/devices.md lists them."
           },
           "alarms": {
             "type": "array",

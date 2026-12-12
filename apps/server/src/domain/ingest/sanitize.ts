@@ -55,8 +55,7 @@ export function sanitize(batch: IngestBatch): IngestBatch {
       (p) =>
         fitsInt4(p['position.direction']) &&
         fitsInt4(p['position.altitude']) &&
-        fitsInt4(p['position.satellites']) &&
-        fitsInt4(p.rssi),
+        fitsInt4(p['position.satellites']),
     ),
     events: keep(
       'events',

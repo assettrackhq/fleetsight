@@ -53,29 +53,29 @@ func alarmParams(ext uint8, data []byte, out map[string]any) bool {
 	if !named {
 		name = fmt.Sprintf("code 0x%02x", a.Type)
 	}
-	out[p+"_alarm"] = name
-	out[p+"_alarm_id"] = a.ID
-	out[p+"_state"] = alarmFlags[a.Flag]
+	out[p+".alarm.type"] = name
+	out[p+".alarm.id"] = a.ID
+	out[p+".alarm.state"] = alarmFlags[a.Flag]
 	if a.Level != 0 {
-		out[p+"_level"] = map[uint8]string{jsatl.LevelSevere: "severe", jsatl.LevelMinor: "minor"}[a.Level]
+		out[p+".alarm.level"] = map[uint8]string{jsatl.LevelSevere: "severe", jsatl.LevelMinor: "minor"}[a.Level]
 	}
 	if a.Fatigue != 0 {
-		out[p+"_fatigue"] = a.Fatigue
+		out[p+".alarm.fatigue.level"] = a.Fatigue
 	}
 	if a.FrontSpeed != 0 {
-		out[p+"_front_speed_kmh"] = a.FrontSpeed
+		out[p+".alarm.front_speed"] = a.FrontSpeed
 	}
 	if a.Headway != 0 {
-		out[p+"_headway_s"] = float64(a.Headway) / 10
+		out[p+".alarm.headway.duration"] = float64(a.Headway) / 10
 	}
 	if ext == jsatl.ExtHarsh {
-		out[p+"_seconds"] = a.Seconds
-		out[p+"_threshold"] = a.Threshold
+		out[p+".alarm.duration"] = a.Seconds
+		out[p+".alarm.threshold"] = a.Threshold
 	}
-	out[p+"_speed_kmh"] = a.Speed
-	out[p+"_altitude_m"] = a.Altitude
-	out[p+"_alarm_no"] = a.Sign.No()
-	out[p+"_files"] = a.Sign.Count
+	out[p+".alarm.speed"] = a.Speed
+	out[p+".alarm.altitude"] = a.Altitude
+	out[p+".alarm.number"] = a.Sign.No()
+	out[p+".alarm.file.count"] = a.Sign.Count
 	return true
 }
 
@@ -92,7 +92,7 @@ func vendorItems(data []byte, out map[string]any) bool {
 		if n < 2 || len(data) < 2+n {
 			return false
 		}
-		found[fmt.Sprintf("eb_0x%04x", be16(data[2:]))] = hex.EncodeToString(data[4 : 2+n])
+		found[fmt.Sprintf("jt808.0xeb_0x%04x", be16(data[2:]))] = hex.EncodeToString(data[4 : 2+n])
 		data = data[2+n:]
 	}
 	for k, v := range found {
@@ -104,9 +104,9 @@ func vendorItems(data []byte, out map[string]any) bool {
 // statusParams reads the flags of the status word (table 24) that a person asks about.
 func statusParams(status uint32, out map[string]any) {
 	bit := func(n uint) bool { return status&(1<<n) != 0 }
-	out["ignition"] = bit(0)
-	out["gps_fix"] = bit(1)
-	out["door_locked"] = bit(12)
+	out["engine.ignition.status"] = bit(0)
+	out["position.valid"] = bit(1)
+	out["door.lock.status"] = bit(12)
 	var gnss []string
 	for n, name := range map[uint]string{18: "GPS", 19: "BeiDou", 20: "GLONASS", 21: "Galileo"} {
 		if bit(n) {
@@ -115,6 +115,6 @@ func statusParams(status uint32, out map[string]any) {
 	}
 	if len(gnss) > 0 {
 		sort.Strings(gnss)
-		out["gnss"] = strings.Join(gnss, "+")
+		out["gnss.constellation.enum"] = strings.Join(gnss, "+")
 	}
 }

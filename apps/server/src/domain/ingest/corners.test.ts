@@ -29,14 +29,13 @@ const fix = (
   ident,
   timestamp: at(minute),
   receivedAt: at(minute),
-  valid: true,
   'position.latitude': 57.7 + minute / 1000,
   'position.longitude': 11.9,
   'position.speed': 30,
   'position.direction': 90,
   'position.altitude': 20,
-  acc: true,
   ...patch,
+  params: { 'position.valid': true, 'engine.ignition.status': true, ...patch.params },
 });
 const batch = (part: Partial<IngestBatch>): IngestBatch => ({
   gateway: 't',
