@@ -256,11 +256,12 @@ it('writes the same answer out as a spreadsheet', async () => {
 });
 
 it('shows the camera status every unit answers with, not one of its own', async () => {
-  const { healthOf, listUnits } = await import('./fleet/index.js');
+  const { cameraHealthOf } = await import('@fleetsight-core/contract');
+  const { listUnits } = await import('./fleet/index.js');
   const result = await run('camera_health', 'unit');
   if ('error' in result) throw new Error(result.error);
   const units = await listUnits();
-  expect(units.map((one) => healthOf(one).status)).toEqual(['attention', 'no_data']);
+  expect(units.map((one) => cameraHealthOf(one).status)).toEqual(['attention', 'no_data']);
   for (const one of units) {
     expect(result.rows.find((row) => row.unit === one.name)).toMatchObject({
       cameraStatus: one.cameraHealth.status,

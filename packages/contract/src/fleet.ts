@@ -1,7 +1,7 @@
 // The fleet: a unit as the console shows it, the cameras nobody has claimed, and the install's
 // one-screen summary.
 import { z } from 'zod';
-import { DEVICE_LOG_EVENTS, DEVICE_LOG_REASONS } from './ingest.js';
+import { DEVICE_LOG_LINES, DEVICE_LOG_REASONS } from './ingest.js';
 import { CAMERA_REASONS, CAMERA_STATUS } from './plain/camera.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer, apiError, isoDate, okAnswer, position } from './primitives.js';
@@ -69,12 +69,12 @@ export const vehicleRow = answer({
 export type VehicleRow = z.infer<typeof vehicleRow>;
 
 /// The camera's one status, worked out on the server from the row; every client shows this and
-/// computes none of its own. The worst reason decides, and the reasons come worst first.
+/// computes none of its own. The reasons come worst first.
 export const cameraHealth = answer({
   status: z
     .enum(CAMERA_STATUS)
     .describe(
-      "working: connected, nothing wrong. attention: off the air for a while, or a fault. not_working: off the air past the install's limit. no_data: never heard from.",
+      "working: connected, nothing wrong. attention: off the air (since when is the offline reason's), or a fault. no_data: never heard from.",
     ),
   reasons: z.array(
     answer({
@@ -179,7 +179,8 @@ export type Knocking = z.infer<typeof knocking>;
 export const knocks = answer({ cameras: z.array(knocking) }).meta({ id: 'Knocks' });
 export type Knocks = z.infer<typeof knocks>;
 
-/// The install on one screen: every unit, the ones that want looking at, and the board's backlog.
+/// The install on one screen: every unit, the ones that want looking at, and the board's backlog:
+/// the counts cover every event stored, however old.
 export const overview = answer({
   vehicles: z.array(vehicleRow),
   needsAttention: z.array(
@@ -193,14 +194,13 @@ export const overview = answer({
   byType: z.array(answer({ type: z.string(), n: z.number().int() }).meta({ id: 'TypeCount' })),
   unreviewed: z.number().int(),
   total: z.number().int(),
-  since: isoDate.describe('The start of the window the counts cover.'),
 }).meta({ id: 'Overview' });
 export type Overview = z.infer<typeof overview>;
 
 /// One line of a camera's device log: its sessions and the commands sent to it, as the gateway saw them.
 export const deviceLogEntry = answer({
   at: isoDate,
-  event: z.enum(DEVICE_LOG_EVENTS),
+  event: z.enum(DEVICE_LOG_LINES),
   reason: z.enum(DEVICE_LOG_REASONS).nullable(),
   detail: z.string().nullable(),
   command: z.string().nullable().describe("The message id the command was sent as, e.g. '0x8106'."),

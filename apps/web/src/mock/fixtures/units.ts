@@ -165,8 +165,8 @@ export function unit(
     fix: !offline,
     ...over,
   };
-  /// The server's own rule at its default threshold (FS_CAMERA_DEAD_HOURS, 24).
-  return { ...made, cameraHealth: cameraHealthOf(made, DAY) };
+  /// The server's own rule.
+  return { ...made, cameraHealth: cameraHealthOf(made) };
 }
 
 export const zones: Zone[] = [

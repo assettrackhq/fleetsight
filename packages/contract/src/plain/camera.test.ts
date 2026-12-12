@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type CameraFacts, cameraHealthOf, needsLooking, notWorkingFirst } from './camera.js';
+import { type CameraFacts, cameraHealthOf, needsLooking } from './camera.js';
 
 const HOUR = 3_600_000;
 const now = Date.parse('2026-12-12T12:00:00Z');
@@ -15,7 +15,7 @@ const fine: CameraFacts = {
   cameraObstructedSince: null,
   cameraLostSince: {},
 };
-const of = (over: Partial<CameraFacts>) => cameraHealthOf({ ...fine, ...over }, 24 * HOUR, now);
+const of = (over: Partial<CameraFacts>) => cameraHealthOf({ ...fine, ...over });
 
 describe('cameraHealthOf', () => {
   it('working: connected, nothing wrong', () => {
@@ -30,17 +30,17 @@ describe('cameraHealthOf', () => {
     });
   });
 
-  it('attention: off the air under the threshold, since the last traffic', () => {
+  it('attention: off the air, since the last traffic', () => {
     expect(of({ connected: false, lastActiveAt: ago(2 * HOUR) })).toEqual({
       status: 'attention',
       reasons: [{ code: 'offline', since: ago(2 * HOUR).toISOString(), channel: null }],
     });
   });
 
-  it('not_working: off the air past the threshold, falling back to the last position', () => {
-    const health = of({ connected: false, lastActiveAt: null, lastSeenAt: ago(25 * HOUR) });
-    expect(health.status).toBe('not_working');
-    expect(health.reasons[0]?.since).toBe(ago(25 * HOUR).toISOString());
+  it('attention however long ago, falling back to the last position', () => {
+    const health = of({ connected: false, lastActiveAt: null, lastSeenAt: ago(400 * 24 * HOUR) });
+    expect(health.status).toBe('attention');
+    expect(health.reasons[0]?.since).toBe(ago(400 * 24 * HOUR).toISOString());
   });
 
   it('attention: a fault on a connected camera, each reason with its channel', () => {
@@ -69,24 +69,17 @@ describe('cameraHealthOf', () => {
     ]);
   });
 
-  it('puts offline first and lets it decide', () => {
+  it('puts offline first', () => {
     const health = of({ connected: false, lastActiveAt: ago(30 * HOUR), cameraObstructed: true });
-    expect(health.status).toBe('not_working');
+    expect(health.status).toBe('attention');
     expect(health.reasons.map((r) => r.code)).toEqual(['offline', 'lens_covered']);
   });
 
-  it('needs looking at only when attention or not working', () => {
+  it('needs looking at only when attention', () => {
     expect(needsLooking(of({}))).toBe(false);
     expect(needsLooking(of({ cameraObstructed: true }))).toBe(true);
-  });
-
-  it('sorts a camera that is not working ahead of one that needs attention', () => {
-    const attention = of({ cameraObstructed: true });
-    const dead = of({ connected: false, lastActiveAt: ago(30 * HOUR) });
-    expect([attention, dead, attention].sort(notWorkingFirst)).toEqual([
-      dead,
-      attention,
-      attention,
-    ]);
+    expect(needsLooking(of({ connected: false, lastActiveAt: null, lastSeenAt: null }))).toBe(
+      false,
+    );
   });
 });

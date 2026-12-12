@@ -109,4 +109,5 @@ Every list answers `{rows, total, nextCursor}` through `page()` and `window()` i
 - `nextCursor` is passed back unread and is absent past the last page;
 - `fields` asks for only the columns needed, so a model does not read what it will not use.
 
-A list with no date window covers the last seven days in the install's time zone.
+Dates are days in the install's time zone. `list_events` with no `from` reaches back to the first
+card stored; `get_idling` with no window covers the last seven days.
