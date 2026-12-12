@@ -44,6 +44,9 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 		_ = sess.Close()
 		return
 	}
+	if at, due := s.active(st.ident); due {
+		s.opts.Sink.Health(contract.Health{Ident: st.ident, At: at, LastActiveAt: &at})
+	}
 	switch m.Header.ID {
 	case jt808.MsgLocation:
 		if err := st.loc.Decode(m.Body); err != nil {

@@ -89,7 +89,7 @@ export function consoleCard(
       action: m.shell_panel_open_board(),
       to: '/events',
     };
-  const offline = units.filter((u) => !u.cameraOnline).length;
+  const offline = units.filter((u) => !u.connected).length;
   if (offline > 0)
     return {
       title: m.shell_panel_cameras_quiet({ count: offline }),

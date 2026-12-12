@@ -56,7 +56,7 @@ await db.insert(vehicle).values({
   name: 'Van A',
   plate: 'AA-01',
   lastSeenAt: new Date(NOW),
-  cameraOnline: true,
+  connected: true,
   cameraSd: 'ok',
 });
 

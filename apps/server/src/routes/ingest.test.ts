@@ -207,7 +207,7 @@ it("keeps the camera's card, lens and channels until the camera itself says othe
   /// The gateway's offline notice names nothing but the line, and must not wipe the faults.
   await post({ health: [{ ident: IDENT, at, online: false }] });
   expect(await camera()).toMatchObject({
-    cameraOnline: false,
+    connected: false,
     cameraSd: 'failing',
     cameraObstructed: true,
     cameraLostChannels: [2],
@@ -215,7 +215,7 @@ it("keeps the camera's card, lens and channels until the camera itself says othe
 
   await post({ health: [{ ident: IDENT, at, sd: 'ok', obstructed: false, lostChannels: [] }] });
   expect(await camera()).toMatchObject({
-    cameraOnline: true,
+    connected: true,
     cameraSd: 'ok',
     cameraObstructed: false,
     cameraLostChannels: [],

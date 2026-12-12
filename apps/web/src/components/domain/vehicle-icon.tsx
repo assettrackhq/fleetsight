@@ -59,7 +59,7 @@ export function VehicleIcon({
 /** The fleet the frame keeps fresh, so a row that knows only a unit's id can still draw it. */
 export const FleetUnits = createContext<readonly Unit[] | null>(null);
 
-type Drawn = Pick<Unit, 'icon' | 'color' | 'cameraOnline' | 'status'>;
+type Drawn = Pick<Unit, 'icon' | 'color' | 'connected' | 'status'>;
 
 const SIGN: Partial<Record<UnitStatus, Icon>> = { idle: StopSign, stopped: ParkSign };
 
@@ -111,7 +111,7 @@ interface ViewProps {
 const sameView = (a: ViewProps, b: ViewProps) =>
   a.unit.icon === b.unit.icon &&
   a.unit.color === b.unit.color &&
-  a.unit.cameraOnline === b.unit.cameraOnline &&
+  a.unit.connected === b.unit.connected &&
   a.unit.status === b.unit.status &&
   a.size === b.size &&
   a.camera === b.camera &&
@@ -136,7 +136,7 @@ const UnitVehicleView = memo(function UnitVehicleView({
     );
   const label = [
     status && UNIT_META[unit.status].label,
-    (camera || dot) && lineLabel(unit.cameraOnline),
+    (camera || dot) && lineLabel(unit.connected),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -149,7 +149,7 @@ const UnitVehicleView = memo(function UnitVehicleView({
       aria-label={label}
       className={cn(
         'relative isolate inline-flex shrink-0',
-        camera && !dot && !unit.cameraOnline && 'opacity-40 grayscale',
+        camera && !dot && !unit.connected && 'opacity-40 grayscale',
         className,
       )}
     >
@@ -167,7 +167,7 @@ const UnitVehicleView = memo(function UnitVehicleView({
       {Sign ? <Sign className="absolute -top-0.5 -right-0.5 size-2.5" /> : null}
       {dot ? (
         <Dot
-          tone={cameraTone(unit.cameraOnline)}
+          tone={cameraTone(unit.connected)}
           className="absolute -right-0.5 -bottom-0.5 size-2 ring-2 ring-card"
         />
       ) : null}

@@ -21,11 +21,16 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
-// idleTimeout is a century: the gateway never hangs up on a quiet camera. A parked camera goes
-// quiet for half an hour and is still there; the listener's TCP keepalive finds a dead one.
-// jt808 v0.3.0 sets a read deadline from it on every read, so a negative value would hang up
-// at once and zero would take the library's four minutes.
-const idleTimeout = 100 * 365 * 24 * time.Hour
+// defaultSessionIdle closes a session that has sent nothing for that long, so a session that is
+// open means a camera that is there: a peer behind a NAT that dropped the mapping never fails a
+// keepalive probe, and its socket would otherwise stay open for good. A live camera's heartbeats
+// keep its session open. jt808 sets a read deadline from it on every read, so a negative value
+// would hang up at once and zero would take the library's four minutes: both fall back to this.
+const defaultSessionIdle = 10 * time.Minute
+
+// defaultActivityReport is how often, at most, a connected camera's last traffic goes to the
+// platform. The platform reads a camera with no report for longer than the idle timeout as gone.
+const defaultActivityReport = time.Minute
 
 // keepalive has the kernel probe a quiet connection and close it when nobody answers: a dead
 // modem is found in about ninety seconds while a camera that is only quiet stays connected.
@@ -60,6 +65,10 @@ type Options struct {
 	MaxConns       int
 	MaxConnsPerIP  int
 	PreAuthTimeout time.Duration
+	// SessionIdle closes a session with no traffic for that long; ActivityReport is the least
+	// time between two reports of a camera's last traffic. Zero or less takes the defaults above.
+	SessionIdle    time.Duration
+	ActivityReport time.Duration
 	Now            func() time.Time
 }
 
@@ -82,7 +91,9 @@ type Server struct {
 type Device struct {
 	// sess is the session this record belongs to: a session that closes removes the record
 	// only while it is still its own, because the camera may already have reconnected.
-	sess      *server.Session
+	sess *server.Session
+	// reported is when the platform last heard this camera's last traffic.
+	reported  time.Time
 	Ident     string    `json:"ident"`
 	Since     time.Time `json:"since"`
 	LastSeen  time.Time `json:"lastSeen"`
@@ -98,6 +109,12 @@ func New(o Options) *Server {
 	if o.Allow == nil {
 		o.Allow = &Allowlist{}
 	}
+	if o.SessionIdle <= 0 {
+		o.SessionIdle = defaultSessionIdle
+	}
+	if o.ActivityReport <= 0 {
+		o.ActivityReport = defaultActivityReport
+	}
 	s := &Server{
 		opts: o, devices: map[string]*Device{}, conns: o.Meter.Conns(),
 		gate: newGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
@@ -108,7 +125,7 @@ func New(o Options) *Server {
 	}
 	s.jt = server.New(server.Config{
 		Addr:        o.Addr,
-		IdleTimeout: idleTimeout,
+		IdleTimeout: o.SessionIdle,
 		OnOpen:      s.open,
 		OnClose:     s.closed,
 		OnMessage:   s.message,
@@ -172,9 +189,27 @@ func (s *Server) touch(ident string, positions, events int) {
 	if !ok {
 		return
 	}
-	d.LastSeen = s.opts.Now()
 	d.Positions += int64(positions)
 	d.Events += int64(events)
+}
+
+// active records that a connected camera sent something, heartbeats included, and says whether
+// that is to be reported: at most once per ActivityReport, so a camera talking all day is one
+// report a minute. The report goes out from the caller, outside s.mu.
+func (s *Server) active(ident string) (time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	d, ok := s.devices[ident]
+	if !ok {
+		return time.Time{}, false
+	}
+	now := s.opts.Now()
+	d.LastSeen = now
+	if now.Sub(d.reported) < s.opts.ActivityReport {
+		return now, false
+	}
+	d.reported = now
+	return now, true
 }
 
 // Ask sends a command to a camera and waits for the answer it is supposed to give.
@@ -268,13 +303,13 @@ func (s *Server) online(sess *server.Session) {
 		d = &Device{Ident: sess.Ident()}
 		s.devices[sess.Ident()] = d
 	}
-	d.Since, d.LastSeen = now, now
+	d.Since, d.LastSeen, d.reported = now, now, now
 	d.Version = sess.Version().String()
 	d.sess = sess
 	s.mu.Unlock()
 
 	online := true
-	s.opts.Sink.Health(contract.Health{Ident: sess.Ident(), At: now, Online: &online})
+	s.opts.Sink.Health(contract.Health{Ident: sess.Ident(), At: now, Online: &online, LastActiveAt: &now})
 	slog.Info("camera online",
 		slog.String("ident", sess.Ident()), slog.String("addr", sess.RemoteAddr().String()))
 	go s.askChannels(sess)

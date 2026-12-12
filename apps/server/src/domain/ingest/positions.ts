@@ -173,7 +173,8 @@ async function moveUnits(
       update ${vehicle} set
         camera_online = case
           when ${vehicle.lastSeenAt} is null or ${vehicle.lastSeenAt} <= u.seen_at then true
-          else ${vehicle.cameraOnline} end,
+          else ${vehicle.connected} end,
+        camera_last_active_at = greatest(${vehicle.lastActiveAt}, u.seen_at),
         last_seen_at = greatest(${vehicle.lastSeenAt}, u.seen_at),
         lat = coalesce(u.lat, ${vehicle.lat}),
         lon = coalesce(u.lon, ${vehicle.lon}),

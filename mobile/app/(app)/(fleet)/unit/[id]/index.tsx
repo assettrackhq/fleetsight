@@ -38,7 +38,7 @@ export default function UnitScreen() {
   const status = UNIT_STATUS[unit.status];
   const sd = SD_STATUS[unit.cameraSd];
   const [first] = usableChannels(unit);
-  const live = unit.cameraOnline && first !== undefined;
+  const live = unit.connected && first !== undefined;
   const wrong = attentionOf(unit);
   const actions: { label: string; icon: SFSymbol; href: Href; off?: boolean }[] = [
     {
@@ -142,9 +142,10 @@ export default function UnitScreen() {
         </Group>
         <Group title="Camera">
           <ListRow
-            title={unit.cameraOnline ? 'Online' : 'Offline'}
-            icon={unit.cameraOnline ? 'video.fill' : 'video.slash.fill'}
-            iconTone={cameraTone(unit.cameraOnline)}
+            title={unit.connected ? 'Online' : 'Offline'}
+            icon={unit.connected ? 'video.fill' : 'video.slash.fill'}
+            iconTone={cameraTone(unit.connected)}
+            subtitle={unit.lastActiveAt ? `Last active ${since(unit.lastActiveAt)}` : undefined}
             trailing={<Pill label={sd.label} tone={sd.tone} icon={sd.icon} />}
             chevron={false}
           />

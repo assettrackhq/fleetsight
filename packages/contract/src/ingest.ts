@@ -94,6 +94,9 @@ export const ingestHealth = z
     ident: z.string(),
     at: wireTime,
     online: z.boolean().optional(),
+    lastActiveAt: wireTime
+      .optional()
+      .describe('When the gateway last had any traffic from the camera, heartbeats included.'),
     sd: z.string().optional(),
     obstructed: z.boolean().optional(),
     lostChannels: z.array(z.number().int()).optional(),

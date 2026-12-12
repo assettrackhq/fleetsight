@@ -50,6 +50,17 @@ export const limits = {
     usageDays: num('FS_SIM_USAGE_DAYS', 30),
   },
 
+  /// When a camera the gateway said was connected is taken for gone without being told so. The
+  /// gateway reports a connected camera at least once per idle timeout, so past that and a grace
+  /// its session is closed, or the gateway itself is.
+  connection: {
+    sessionIdle: num('FS_SESSION_IDLE_MINUTES', 10) * MINUTE_MS,
+    /// At least a minute: the gateway reports activity at most once a minute, and only on traffic,
+    /// so two reports may sit a minute plus a heartbeat apart.
+    reportGrace: Math.max(1, num('FS_CAMERA_REPORT_GRACE_MINUTES', 2)) * MINUTE_MS,
+    sweepEvery: num('FS_CONNECTION_SWEEP_SECONDS', 60) * SECOND_MS,
+  },
+
   /// The most units one list read narrows to (`units=a,b`); the rest of a longer list is dropped.
   scope: { units: num('FS_SCOPE_UNITS', 500) },
 

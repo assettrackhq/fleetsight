@@ -49,7 +49,7 @@ export const PRESETS: Preset[] = [
   preset(
     'now',
     m.unit_title_right_now(),
-    configOf('info', { fields: ['status', 'speed', 'ignition', 'since'] }),
+    configOf('info', { fields: ['status', 'link', 'speed', 'ignition', 'since'] }),
   ),
   preset(
     'location',

@@ -32,12 +32,19 @@ export async function writeHealth(tx: Tx, health: Part<'health'>): Promise<void>
     /// A notice older than the last thing heard from the unit says nothing about whether it is on
     /// the line now.
     const current = sql`(${vehicle.lastSeenAt} is null or ${vehicle.lastSeenAt} <= ${heard}::timestamptz)`;
+    /// An online notice is traffic itself; a stated time is clamped to ours for the same reason.
+    const active = [
+      online ? heard : undefined,
+      h.lastActiveAt
+        ? new Date(Math.min(ms(h.lastActiveAt).getTime(), now)).toISOString()
+        : undefined,
+    ].filter((t) => t !== undefined);
     const unless = (column: AnyColumn, value: unknown) =>
       sql`case when ${fresh} then ${value} else ${column} end`;
     await tx
       .update(vehicle)
       .set({
-        cameraOnline: sql`case when ${fresh} and ${current} then ${online} else ${vehicle.cameraOnline} end`,
+        connected: sql`case when ${fresh} and ${current} then ${online} else ${vehicle.connected} end`,
         ...(sd ? { cameraSd: unless(vehicle.cameraSd, sd) } : {}),
         ...(typeof h.obstructed === 'boolean'
           ? { cameraObstructed: unless(vehicle.cameraObstructed, h.obstructed) }
@@ -48,6 +55,14 @@ export async function writeHealth(tx: Tx, health: Part<'health'>): Promise<void>
                 vehicle.cameraLostChannels,
                 sql`${JSON.stringify(h.lostChannels)}::jsonb`,
               ),
+            }
+          : {}),
+        ...(active.length
+          ? {
+              lastActiveAt: sql`greatest(${vehicle.lastActiveAt}, ${sql.join(
+                active.map((t) => sql`${t}::timestamptz`),
+                sql`, `,
+              )})`,
             }
           : {}),
         cameraHealthAt: sql`greatest(${vehicle.cameraHealthAt}, ${heard}::timestamptz)`,

@@ -111,7 +111,7 @@ export function UnitFootage({
       const overlap = Math.min(b, selection.to) - Math.max(a, selection.from);
       return overlap > 0 && b > a ? sum + (c.sizeBytes * overlap) / (b - a) : sum;
     }, 0);
-  const online = unit.cameraOnline && !card?.offline;
+  const online = unit.connected && !card?.offline;
   const mayAsk = can(me, 'sd.request');
 
   const [asked, setAsked] = useState(0);

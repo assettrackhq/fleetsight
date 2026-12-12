@@ -82,8 +82,8 @@ export function sensorsFor(u: Unit): Sensor[] {
   return [
     { key: 'speed', label: 'Speed', value: `${u.speedKmh} km/h`, at },
     { key: 'ignition', label: 'Ignition', value: u.acc ? 'On' : 'Off', at },
-    { key: 'satellites', label: 'Satellites', value: u.cameraOnline ? '11' : '0', at },
-    { key: 'signal', label: 'Signal', value: u.cameraOnline ? '24' : '0', at },
+    { key: 'satellites', label: 'Satellites', value: u.connected ? '11' : '0', at },
+    { key: 'signal', label: 'Signal', value: u.connected ? '24' : '0', at },
     { key: 'altitude', label: 'Altitude', value: '38 m', at },
     { key: 'heading', label: 'Heading', value: `${u.headingDeg}°`, at },
     { key: 'odometer', label: 'Odometer', value: `${Math.round(u.odometerKm)} km`, at },

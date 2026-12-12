@@ -67,7 +67,7 @@ const FIELDS = [
 
 const MAP_ONLY = new Set(['position', 'track', 'tasks']);
 const LIST = FIELDS.filter((f) => !MAP_ONLY.has(f.key));
-const LIST_DEFAULT = ['status', 'speed', 'ignition', 'since', 'address'];
+const LIST_DEFAULT = ['status', 'link', 'speed', 'ignition', 'since', 'address'];
 
 /** The list fields a config shows: the picked ones, or the short default. */
 const listed = (config: Config) => {
@@ -162,10 +162,12 @@ function valuesOf(unit: Unit, v?: VinInfo['vehicle']): Record<string, Item['valu
     engineHours: hours(unit.engineHours),
     link: (
       <span className="inline-flex items-center gap-1.5">
-        <Dot tone={cameraTone(unit.cameraOnline)} />
-        {unit.cameraOnline
-          ? m.unit_badge_online()
-          : m.unit_badge_quiet_since({ ago: ago(unit.lastSeenAt) })}
+        <Dot tone={cameraTone(unit.connected)} />
+        {!unit.connected
+          ? m.unit_badge_quiet_since({ ago: ago(unit.lastActiveAt ?? unit.lastSeenAt) })
+          : unit.lastActiveAt
+            ? m.unit_badge_online_active({ ago: ago(unit.lastActiveAt) })
+            : m.unit_badge_online()}
       </span>
     ),
     sd: <MetaBadge map={SD_META} value={unit.cameraSd} />,

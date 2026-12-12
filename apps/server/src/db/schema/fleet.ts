@@ -45,7 +45,10 @@ export const vehicle = pgTable(
     acc: boolean('acc').notNull().default(false),
     lastSeenAt: stamp('last_seen_at'),
 
-    cameraOnline: boolean('camera_online').notNull().default(false),
+    /// The camera's session to the gateway is open; the connection sweep closes one gone quiet.
+    connected: boolean('camera_online').notNull().default(false),
+    /// The last traffic of any kind from the camera, heartbeats included.
+    lastActiveAt: stamp('camera_last_active_at'),
     cameraChannels: integer('camera_channels').notNull().default(2),
     cameraSd: text('camera_sd', { enum: SD_STATES }).notNull().default('unknown'),
     cameraObstructed: boolean('camera_obstructed').notNull().default(false),

@@ -92,7 +92,7 @@ export function UnitCard({
     video:
       unit.status === 'offline'
         ? m.monitoring_text_camera_unknown()
-        : unit.cameraOnline
+        : unit.connected
           ? m.monitoring_text_camera_online()
           : m.monitoring_text_camera_offline(),
   };

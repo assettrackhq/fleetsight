@@ -140,7 +140,7 @@ function Requests({ scope, config }: BodyProps) {
 function LiveGrid({ scope, me }: BodyProps) {
   const units = useScopeUnits(scope);
   if (!units) return <Skeletons n={2} className={ROW_SKELETON} />;
-  const online = units.filter((u) => u.cameraOnline).slice(0, MOST_LIVE);
+  const online = units.filter((u) => u.connected).slice(0, MOST_LIVE);
   if (online.length === 0)
     return <EmptyState icon={<LensLive />} title={m.unit_empty_no_camera_online()} />;
   return (

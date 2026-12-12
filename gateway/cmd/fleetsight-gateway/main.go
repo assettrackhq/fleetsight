@@ -128,6 +128,7 @@ func main() {
 		Decoder: dec, Sink: out, Store: store, Pulls: pulls, Raw: raw,
 		Allow: allow, Meter: traffic,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
+		SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport,
 	})
 	go func() {
 		if err := cameras.Run(); err != nil {

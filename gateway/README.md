@@ -358,6 +358,8 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | `FS_SPOOL_DIR` / `FS_SPOOL_MAX_MB` | `<FS_MEDIA_DIR>/spool` / `512` | spool for undelivered batches; `0` MB turns it off |
 | `FS_MAX_CONNS` / `FS_MAX_CONNS_PER_IP` | `10000` / `100` | sockets open on the camera port, in total and from one address, `0` removes the cap; cameras behind one carrier NAT share an address, so raise the second for a large fleet on one mobile network |
 | `FS_PREAUTH_TIMEOUT_SECONDS` | `30` | a socket that has not sent a message from an allowed camera by then is closed |
+| `FS_SESSION_IDLE_MINUTES` | `10` | a camera session that has sent nothing for this long, heartbeats included, is closed and reported offline |
+| `FS_ACTIVITY_REPORT_SECONDS` | `60` | the least time between two reports of a connected camera's last traffic to the platform |
 | `FS_QUEUE_SIZE`, `FS_BATCH_MAX`, `FS_BATCH_INTERVAL_MS` | `10000`, `200`, `1000` | delivery queue and batching |
 
 ## Layout

@@ -136,4 +136,7 @@ type Health struct {
 	LostChannels []int `json:"lostChannels,omitzero"`
 	// VideoChannels is how many video inputs the camera says it has (0x1003, asked on connect).
 	VideoChannels *int `json:"videoChannels,omitempty"`
+	// LastActiveAt is the camera's last traffic of any kind, heartbeats included. It rides on
+	// Online=true and then goes out at most once a minute while the session has traffic.
+	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
 }

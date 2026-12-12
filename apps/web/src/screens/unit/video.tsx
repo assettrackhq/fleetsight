@@ -23,7 +23,7 @@ export function UnitVideo({ unit, me, when }: { unit: Unit; me: Me; when: When }
   const [params, setParams] = useSearchParams();
   const asked = params.get('video') as VideoPart | null;
   const part: VideoPart =
-    asked && PARTS.includes(asked) ? asked : unit.cameraOnline ? 'live' : 'library';
+    asked && PARTS.includes(asked) ? asked : unit.connected ? 'live' : 'library';
   const [asking, setAsking] = useState(false);
   const mayAsk = can(me, 'sd.request');
 

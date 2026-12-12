@@ -142,7 +142,7 @@ export function PlaybackView({
     setPlaying(!playing);
   }
 
-  const online = Boolean(focused?.cameraOnline) && !(focused && lanes[focused.id]?.offline);
+  const online = Boolean(focused?.connected) && !(focused && lanes[focused.id]?.offline);
 
   const box = useRef<HTMLDivElement>(null);
   const {
@@ -252,7 +252,7 @@ export function PlaybackView({
               unit={pickedUnit}
               at={picking.at}
               selection={picking.selection}
-              online={pickedUnit.cameraOnline && !lanes[pickedUnit.id]?.offline}
+              online={pickedUnit.connected && !lanes[pickedUnit.id]?.offline}
               onCancel={() => setPicking(null)}
               onMade={(eventId) => {
                 setMade(eventId ? { unitId: pickedUnit.id, eventId } : null);

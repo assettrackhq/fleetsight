@@ -73,7 +73,7 @@ it('keeps the pin on a bad fix but counts the unit as heard, in one batch with a
       fix('b-good', 1),
     ],
   });
-  expect(await unit('b-bad')).toMatchObject({ lat: 10, cameraOnline: true });
+  expect(await unit('b-bad')).toMatchObject({ lat: 10, connected: true });
   expect((await unit('b-bad')).lastSeenAt).not.toBe(null);
   expect(await unit('b-good')).toMatchObject({ lat: 59.001 });
 });
