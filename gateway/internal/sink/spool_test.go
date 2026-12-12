@@ -716,3 +716,33 @@ func TestWithoutASpoolAStashedBatchAndAnEncodeFailureAreCountedAsDropped(t *test
 		t.Fatalf("a batch that would not encode was not counted: %+v", st)
 	}
 }
+
+// A log entry is queued, spilled and replayed like the other kinds, or a device's history has holes.
+func TestALogEntryTravelsLikeEveryOtherKind(t *testing.T) {
+	p := newDeadPlatform(t)
+	p.up.Store(true)
+	s := New(Options{URL: p.URL, Queue: 1, BatchMax: 1, Interval: 10 * time.Millisecond,
+		SpoolDir: t.TempDir(), SpoolMaxBytes: 1 << 20})
+	for _, event := range []string{"session.opened", "session.closed"} {
+		s.Log(contract.LogEntry{Ident: "1001", At: time.Now(), Event: event})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { s.Run(ctx); close(done) }()
+	deadline := time.Now().Add(3 * time.Second)
+	var got []string
+	for len(got) < 2 && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		got = got[:0]
+		for _, b := range p.batches() {
+			for _, e := range b.Log {
+				got = append(got, e.Event)
+			}
+		}
+	}
+	cancel()
+	<-done
+	if len(got) != 2 || s.Stats().Spilled != 1 {
+		t.Fatalf("log entries delivered %v, stats %+v; want both, one through the spool", got, s.Stats())
+	}
+}

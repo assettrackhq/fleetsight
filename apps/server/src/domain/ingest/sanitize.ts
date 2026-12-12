@@ -3,6 +3,7 @@ import {
   type IngestBatch,
   ingestEvent,
   ingestHealth,
+  ingestLogEntry,
   ingestMedia,
   ingestPosition,
   ingestUsage,
@@ -73,5 +74,6 @@ export function sanitize(batch: IngestBatch): IngestBatch {
     ),
     health: keep('health', batch.health, ingestHealth, ['at'], () => true),
     usage: keep('usage', batch.usage, ingestUsage, [], () => true),
+    log: keep('log', batch.log, ingestLogEntry, ['at'], (l) => fitsInt4(l.rttMs)),
   };
 }

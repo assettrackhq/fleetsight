@@ -1,5 +1,6 @@
 export * from './channels.js';
 export * from './connection.js';
+export * from './deviceLog.js';
 export * from './layouts.js';
 export * from './nearest.js';
 export * from './unitGroups.js';

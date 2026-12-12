@@ -6,6 +6,7 @@ import { sumOf } from './custom';
 import { charted } from './custom-panel';
 import { EVENTS } from './events';
 import { INFO } from './info';
+import { LOG } from './log';
 import { type Config, type Scope, type Source, showsIn } from './model';
 import { NOTE } from './note';
 import { REPORT } from './report';
@@ -13,7 +14,11 @@ import { SENSORS } from './sensors';
 import { TASKS } from './tasks';
 import { VIDEO } from './video';
 
-export const SOURCES: Source[] = [INFO, EVENTS, TASKS, SENSORS, VIDEO, REPORT, NOTE];
+export const SOURCES: Source[] = [INFO, EVENTS, TASKS, SENSORS, VIDEO, REPORT, NOTE, LOG];
+
+/** The sources a scope may pick: one that reads a single unit only is not offered across many. */
+export const sourcesIn = (scope?: Scope): Source[] =>
+  SOURCES.filter((s) => !scope || scope.unit || s.many.length > 0);
 
 export const sourceOf = (key: string): Source => SOURCES.find((s) => s.key === key) ?? INFO;
 

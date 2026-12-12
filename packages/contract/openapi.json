@@ -2573,6 +2573,138 @@
         }
       }
     },
+    "/v1/vehicles/{id}/log": {
+      "get": {
+        "summary": "The camera's sessions and the commands sent to it, newest first.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "1-based. Anything unreadable means the first page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Capped by the install; 50 by default.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceLogPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/vehicles/{id}/reach": {
+      "post": {
+        "summary": "Asks the camera, through the gateway, whether it answers now. Changes nothing on it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reach"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/cameras/knocking": {
       "get": {
         "summary": "Cameras that dialled in with an ident no unit claims.",
@@ -8302,6 +8434,95 @@
         "required": ["deviceCode", "userCode", "verifyPath", "interval", "expiresIn"],
         "additionalProperties": false
       },
+      "DeviceLogEntry": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "session.opened",
+              "session.closed",
+              "command.sent",
+              "command.answered",
+              "command.failed"
+            ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "by_device",
+                  "idle_timeout",
+                  "gateway_restart",
+                  "replaced",
+                  "error",
+                  "not_connected",
+                  "no_answer",
+                  "refused"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "detail": {
+            "type": ["string", "null"]
+          },
+          "command": {
+            "description": "The message id the command was sent as, e.g. '0x8106'.",
+            "type": ["string", "null"]
+          },
+          "rttMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["at", "event", "reason", "detail", "command", "rttMs"],
+        "additionalProperties": false
+      },
+      "DeviceLogPage": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceLogEntry"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["entries", "total", "page", "pageSize"],
+        "additionalProperties": false
+      },
       "DevicePending": {
         "type": "object",
         "properties": {
@@ -8811,6 +9032,12 @@
             "items": {
               "$ref": "#/components/schemas/IngestUpload"
             }
+          },
+          "log": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IngestLogEntry"
+            }
           }
         },
         "required": ["gateway", "sentAt"],
@@ -8934,6 +9161,57 @@
           }
         },
         "required": ["ident", "at"],
+        "additionalProperties": false
+      },
+      "IngestLogEntry": {
+        "type": "object",
+        "properties": {
+          "ident": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "event": {
+            "type": "string",
+            "enum": [
+              "session.opened",
+              "session.closed",
+              "command.sent",
+              "command.answered",
+              "command.failed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "by_device",
+              "idle_timeout",
+              "gateway_restart",
+              "replaced",
+              "error",
+              "not_connected",
+              "no_answer",
+              "refused"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "command": {
+            "description": "The message id the command was sent as, e.g. '0x8106'.",
+            "type": "string"
+          },
+          "rttMs": {
+            "description": "From sending the command to its answer.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["ident", "at", "event"],
         "additionalProperties": false
       },
       "IngestMedia": {
@@ -10936,6 +11214,42 @@
           }
         },
         "required": ["id", "view"],
+        "additionalProperties": false
+      },
+      "Reach": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": ["answered", "silent", "not_connected", "no_gateway", "unreachable"]
+          },
+          "rttMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "heartbeatSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The heartbeat interval the camera is set to, when it said."
+          }
+        },
+        "required": ["state", "rttMs", "heartbeatSeconds"],
         "additionalProperties": false
       },
       "Reauth": {

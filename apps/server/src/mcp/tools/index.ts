@@ -19,6 +19,7 @@ export const READS: Record<string, ToolShape> = {
   list_trips: UNIT_READS.list_trips!,
   get_trip_thread: UNIT_READS.get_trip_thread!,
   read_sensors: UNIT_READS.read_sensors!,
+  read_device_log: UNIT_READS.read_device_log!,
   list_people: SETTINGS_READS.list_people!,
   get_settings: SETTINGS_READS.get_settings!,
   list_saved_reports: SETTINGS_READS.list_saved_reports!,

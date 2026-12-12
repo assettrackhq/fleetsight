@@ -64,3 +64,22 @@ it('drops old positions across several bites and keeps the last sensor change be
     ['fuel', 4],
   ]);
 });
+
+it("drops a camera's log past FS_DEVICE_LOG_DAYS, in bites, and keeps the rest", async () => {
+  const { deviceLog, vehicle } = await import('../db/schema.js');
+  await db.insert(vehicle).values({ id: 'ret-v', ident: 'ret-cam', name: 'Ret' });
+  const now = new Date();
+  const cut = now.getTime() - limits.retention.deviceLogDays * DAY_MS;
+  const count = limits.retention.batch + 3;
+  await db.insert(deviceLog).values([
+    ...Array.from({ length: count }, (_, i) => ({
+      id: `dl-old-${i}`,
+      vehicleId: 'ret-v',
+      at: new Date(cut - (i + 1) * 1000),
+      event: 'session.opened' as const,
+    })),
+    { id: 'dl-kept', vehicleId: 'ret-v', at: new Date(cut + 60_000), event: 'session.closed' },
+  ]);
+  expect((await sweep(now)).deviceLog).toBe(count);
+  expect((await db.select().from(deviceLog)).map((r) => r.id)).toEqual(['dl-kept']);
+});

@@ -5,6 +5,7 @@ import {
   listUnitGroups,
   listUnits,
   nearestUnits,
+  readDeviceLog,
   usageByDay,
 } from '../../domain/fleet/index.js';
 import {
@@ -257,6 +258,36 @@ export const UNIT_READS: Record<string, ToolShape> = {
       return ok(
         `${series.points.length} point${series.points.length === 1 ? '' : 's'} over ${SENSORS.length} sensors.`,
         series,
+      );
+    },
+  },
+
+  read_device_log: {
+    title: "Read a camera's device log",
+    input: schemas.read_device_log,
+    annotations: READ,
+    run: async (input) => {
+      const id = String(input.unitId ?? '');
+      const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
+      const at = (raw: unknown) => (typeof raw === 'string' ? new Date(raw) : undefined);
+      const from = at(input.from);
+      const to = at(input.to);
+      if ([from, to].some((d) => d && Number.isNaN(d.getTime())))
+        return fail(
+          'bad_request',
+          'from and to are ISO timestamps',
+          'Send `2026-01-02T00:00:00Z`, or leave both out for the whole log.',
+        );
+      const found = await readDeviceLog(id, { from, to, offset, limit });
+      if (!found)
+        return fail(
+          'not_found',
+          `no unit with id ${id}`,
+          'Unit ids come from `list_units`, never from a name or a plate.',
+        );
+      return ok(
+        `${found.total} log line${found.total === 1 ? '' : 's'}, newest first.`,
+        page(found.rows, found.total, offset),
       );
     },
   },

@@ -184,6 +184,7 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   list_trips: { unitId: 'veh-1' },
   get_trip_thread: { unitId: 'veh-1', begin: '2026-01-01T00:00:00.000Z' },
   read_sensors: { unitId: 'veh-1' },
+  read_device_log: { unitId: 'veh-1' },
   comment_on_event: { eventId: 'evt-1', text: 'nope' },
   comment_on_trip: { unitId: 'veh-1', begin: '2026-01-01T00:00:00.000Z', text: 'nope' },
   delete_saved_report: { reportId: 'rep-1' },

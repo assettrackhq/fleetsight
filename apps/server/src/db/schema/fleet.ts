@@ -1,4 +1,6 @@
 import {
+  DEVICE_LOG_EVENTS,
+  DEVICE_LOG_REASONS,
   PURPOSES,
   SD_STATES,
   TRIP_COMMENT_KINDS,
@@ -256,6 +258,33 @@ export const unitGroupMember = pgTable(
     primaryKey({ columns: [t.groupId, t.unitId] }),
     index('unit_group_member_unit').on(t.unitId),
     byOrg('unit_group_member', t),
+  ],
+);
+
+/// What the gateway logged about a unit's camera: sessions opening and closing, commands and their
+/// outcome. Kept FS_DEVICE_LOG_DAYS; a unit that goes takes its log along.
+export const deviceLog = pgTable(
+  'device_log',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    vehicleId: text('vehicle_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    at: stamp('at').notNull(),
+    event: text('event', { enum: DEVICE_LOG_EVENTS }).notNull(),
+    reason: text('reason', { enum: DEVICE_LOG_REASONS }),
+    detail: text('detail'),
+    command: text('command'),
+    rttMs: integer('rtt_ms'),
+    receivedAt: stamp('received_at').notNull().defaultNow(),
+  },
+  (t) => [
+    /// A redelivered batch inserts nothing; it also serves a unit's log read newest first.
+    uniqueIndex('device_log_once').on(t.vehicleId, t.at, t.event, sql`coalesce(${t.command}, '')`),
+    /// Retention deletes by time across every unit.
+    index('device_log_at').on(t.at),
+    byOrg('device_log', t),
   ],
 );
 

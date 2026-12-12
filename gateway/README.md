@@ -8,7 +8,7 @@ through the gateway's control API.
 ```
 camera ──TCP 808/1078/苏标──► gateway ──HTTPS──► platform
    │                            │
-   ├── positions and alarms ────┤ POST /v1/ingest  (positions, events, health)
+   ├── positions and alarms ────┤ POST /v1/ingest  (positions, events, health, log)
    ├── alarm attachments ───────┤ attachment port → storage → POST /v1/ingest (media)
    ├── windows from the card ───┤ FTP receiver → storage → POST /v1/ingest (media)
    └── live video ──────────────► JT/T 1078 port → ffmpeg → HLS
@@ -289,6 +289,7 @@ curl -s -X POST -H "Authorization: Bearer token" -H 'Content-Type: application/j
 | `/photo` | `{"channel":1,"shots":1,"quality":5}` | `0x8801`; the answer's `mediaIds` are the files the camera sends next |
 | `/params` | `{"params":[{"id":1,"word":30},{"id":19,"text":"gw.fleetsight.app"}]}` | `0x8103`; the width comes from the body, as the standard's table defines it per parameter |
 | `/params/query` | `{"ids":[1,19]}` or `{}` | `0x8106` or `0x8104`; the answer's `params` carry `id`, `hex` and a readable `number`/`text` |
+| `/reach` | none | `0x8106` for the heartbeat interval, one try within 5 s; always 200 with `{"state":"answered","rttMs":420,"heartbeatSeconds":60}`, `{"state":"silent"}` or `{"state":"not_connected"}` |
 | `/control` | `{"action":"reboot"}` | `0x8105`; `upgrade`, `connect`, `shutdown`, `reboot`, `factory`, `offline`, `radioOff` |
 | `/message` | `{"text":"Pull over at the next stop","speak":true}` | `0x8300` to the screen and speaker; the text is sent as given |
 | `/ptz` | `{"command":"rotate","direction":"left","speed":128}` | `0x9301`–`0x9306`; `stop/up/down/left/right` for rotation, `in/out` and `on/off` for the rest |
@@ -296,6 +297,12 @@ curl -s -X POST -H "Authorization: Bearer token" -H 'Content-Type: application/j
 A snapshot arrives on the same socket as `0x0801`, is stored as
 `<ident>/<date>/<ident>_<channel>_<id>.jpg`, published as `media` with `kind: "snapshot"` and
 acknowledged with `0x8800` only; a general `0x8001` as well would make the camera resend.
+
+Every command a route sends is written to the camera's device log, the `log` rows of the next
+batch: `command.sent`, then `command.answered` with `rttMs` or `command.failed` with `no_answer`,
+`refused` or `not_connected`. Sessions add `session.opened` with the remote address and
+`session.closed` with `by_device`, `idle_timeout`, `replaced`, `gateway_restart` or `error`.
+Heartbeats and positions are traffic and are not logged.
 
 Read-only routes: `GET /healthz` (device count, delivery counters including the spool's `waiting`,
 profiles), `GET /v1/devices` (connected cameras), `GET /v1/knocking` (cameras dialling in that no

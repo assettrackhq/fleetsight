@@ -27,6 +27,7 @@ so a number you report is the number the owner sees on screen.
 | Where did this unit go on that day? | list_trips |
 | Everything about one trip — what it was for, its thread, the cards during it | get_trip_thread |
 | What do this unit's sensors read, now or over a window? | read_sensors |
+| Why was this camera offline, and did the commands sent to it get through? | read_device_log |
 | Who has an account here, and what may each of them do? | list_people |
 | What is this install set to — zone, units, retention, sharing? | get_settings |
 | What report templates does this install keep? | list_saved_reports |

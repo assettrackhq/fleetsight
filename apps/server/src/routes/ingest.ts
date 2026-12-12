@@ -26,6 +26,7 @@ const batchFrame = z.looseObject({
   media: rows,
   health: rows,
   usage: rows,
+  log: rows,
   uploads: z.array(z.unknown()).optional(),
 });
 

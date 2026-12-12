@@ -7,7 +7,7 @@ installs as a plugin; every other client reads the same server over the same add
 .claude-plugin/plugin.json   the plugin's name and version
 .mcp.json                    the MCP server: POST /v1/mcp, key from $FLEETSIGHT_KEY
 commands/                    /fleet-health, /fleet-triage, /fleet-report
-skills/fleetsight/SKILL.md   how to read the thirty-seven tools and write a report spec
+skills/fleetsight/SKILL.md   how to read the thirty-eight tools and write a report spec
 clients/                     the same server for Codex, Cursor, VS Code and the desktop apps
 ```
 

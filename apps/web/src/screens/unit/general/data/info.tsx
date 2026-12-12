@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import {
   type EventPage,
+  type Reach,
   type Track,
   type TrackPoint,
   type Unit,
@@ -25,6 +26,7 @@ import { m } from '@/paraglide/messages.js';
 import { Items } from './items';
 import { type BodyProps, type Config, type Item, picked, type Source } from './model';
 import { STACK_MIN, useHeight } from './number';
+import { cameraText, useReach } from './reach';
 import { useScopeUnits } from './scope';
 
 const NO_POINTS: TrackPoint[] = [];
@@ -136,7 +138,11 @@ function MapBody({ scope, config, period, go }: BodyProps) {
 }
 
 /** Every list field's value for a unit; the decoded VIN's when it was read. */
-function valuesOf(unit: Unit, v?: VinInfo['vehicle']): Record<string, Item['value']> {
+function valuesOf(
+  unit: Unit,
+  v?: VinInfo['vehicle'],
+  reach: Reach | null = null,
+): Record<string, Item['value']> {
   const meta = UNIT_META[unit.status];
   const value: Record<string, Item['value']> = {
     status: (
@@ -163,11 +169,7 @@ function valuesOf(unit: Unit, v?: VinInfo['vehicle']): Record<string, Item['valu
     link: (
       <span className="inline-flex items-center gap-1.5">
         <Dot tone={cameraTone(unit.connected)} />
-        {!unit.connected
-          ? m.unit_badge_quiet_since({ ago: ago(unit.lastActiveAt ?? unit.lastSeenAt) })
-          : unit.lastActiveAt
-            ? m.unit_badge_online_active({ ago: ago(unit.lastActiveAt) })
-            : m.unit_badge_online()}
+        {cameraText(unit, reach)}
       </span>
     ),
     sd: <MetaBadge map={SD_META} value={unit.cameraSd} />,
@@ -182,7 +184,11 @@ function useValues({ scope, config }: BodyProps): Item[] {
   const v = useLoad<VinInfo>(
     unit.vin && shown.some((f) => FROM_VIN.has(f.key)) ? `/vehicles/${unit.id}/vin` : null,
   ).data?.vehicle;
-  const value = valuesOf(unit, v);
+  const reach = useReach(
+    unit,
+    shown.some((f) => f.key === 'link'),
+  );
+  const value = valuesOf(unit, v, reach);
   return shown.map((f) => ({ ...f, value: value[f.key] }));
 }
 

@@ -78,7 +78,7 @@ const unzip = async (res: Response) => {
 };
 
 it('serves a file whose name is not ASCII or holds a line break instead of failing the response', async () => {
-  await clip('ru', { fileName: 'видео.mp4' });
+  await clip('ru', { fileName: '\u0432\u0438\u0434\u0435\u043e.mp4' });
   await clip('nl', { fileName: 'a\r\nset-cookie: x=1.mp4' });
 
   const ru = await app.request('/media/ru/file');

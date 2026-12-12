@@ -1,6 +1,7 @@
 // The fleet: a unit as the console shows it, the cameras nobody has claimed, and the install's
 // one-screen summary.
 import { z } from 'zod';
+import { DEVICE_LOG_EVENTS, DEVICE_LOG_REASONS } from './ingest.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer, apiError, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
@@ -173,6 +174,52 @@ export const overview = answer({
 }).meta({ id: 'Overview' });
 export type Overview = z.infer<typeof overview>;
 
+/// One line of a camera's device log: its sessions and the commands sent to it, as the gateway saw them.
+export const deviceLogEntry = answer({
+  at: isoDate,
+  event: z.enum(DEVICE_LOG_EVENTS),
+  reason: z.enum(DEVICE_LOG_REASONS).nullable(),
+  detail: z.string().nullable(),
+  command: z.string().nullable().describe("The message id the command was sent as, e.g. '0x8106'."),
+  rttMs: z.number().int().nullable(),
+}).meta({ id: 'DeviceLogEntry' });
+export type DeviceLogEntry = z.infer<typeof deviceLogEntry>;
+
+export const deviceLogPage = answer({
+  entries: z.array(deviceLogEntry),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+}).meta({ id: 'DeviceLogPage' });
+export type DeviceLogPage = z.infer<typeof deviceLogPage>;
+
+export const deviceLogQuery = z.object({
+  page: z.string().optional().describe('1-based. Anything unreadable means the first page.'),
+  pageSize: z.string().optional().describe('Capped by the install; 50 by default.'),
+});
+
+/// `answered` and `silent` are the camera's; `not_connected` means it has no session to the
+/// gateway; `no_gateway` and `unreachable` mean the question never reached it.
+export const REACH_STATES = [
+  'answered',
+  'silent',
+  'not_connected',
+  'no_gateway',
+  'unreachable',
+] as const;
+export type ReachState = (typeof REACH_STATES)[number];
+
+export const reach = answer({
+  state: z.enum(REACH_STATES),
+  rttMs: z.number().int().nullable(),
+  heartbeatSeconds: z
+    .number()
+    .int()
+    .nullable()
+    .describe('The heartbeat interval the camera is set to, when it said.'),
+}).meta({ id: 'Reach' });
+export type Reach = z.infer<typeof reach>;
+
 export const FLEET_ROUTES: Route[] = [
   {
     method: 'get',
@@ -225,6 +272,21 @@ export const FLEET_ROUTES: Route[] = [
       "The SIM's bytes per day for the last FS_SIM_USAGE_DAYS days (30 by default), with the totals.",
     action: null,
     answers: { 200: dataSeries, 401: apiError, 404: apiError },
+  },
+  {
+    method: 'get',
+    path: '/v1/vehicles/{id}/log',
+    summary: "The camera's sessions and the commands sent to it, newest first.",
+    action: null,
+    query: deviceLogQuery,
+    answers: { 200: deviceLogPage, 401: apiError, 404: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/vehicles/{id}/reach',
+    summary: 'Asks the camera, through the gateway, whether it answers now. Changes nothing on it.',
+    action: null,
+    answers: { 200: reach, 401: apiError, 404: apiError, 429: apiError, 502: apiError },
   },
   {
     method: 'get',

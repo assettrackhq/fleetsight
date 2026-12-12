@@ -116,6 +116,7 @@ func Handler(o Options) http.Handler {
 	mux.HandleFunc("POST /v1/devices/{ident}/photo", o.photo)
 	mux.HandleFunc("POST /v1/devices/{ident}/params", o.setParams)
 	mux.HandleFunc("POST /v1/devices/{ident}/params/query", o.queryParams)
+	mux.HandleFunc("POST /v1/devices/{ident}/reach", o.reach)
 	mux.HandleFunc("POST /v1/devices/{ident}/control", o.control)
 	mux.HandleFunc("POST /v1/devices/{ident}/message", o.message)
 	mux.HandleFunc("POST /v1/devices/{ident}/ptz", o.ptz)

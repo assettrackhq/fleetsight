@@ -380,3 +380,38 @@ it('reads the audit log, filtered by action, and shows which key a row came from
   expect(rows[0]?.actorName).toBe('Nightly digest (key)');
   expect(rows[0]?.detail).toMatchObject({ keyId: 'key-1' });
 });
+
+it('reads a camera log newest first, a page at a time, and refuses a unit nobody has', async () => {
+  const { deviceLog } = await import('../db/schema.js');
+  await db.insert(deviceLog).values(
+    [0, 1, 2].map((n) => ({
+      id: `dl-${n}`,
+      vehicleId: 'd',
+      at: new Date(now - (3 - n) * 60_000),
+      event: n === 2 ? ('session.closed' as const) : ('session.opened' as const),
+      reason: n === 2 ? ('idle_timeout' as const) : null,
+    })),
+  );
+  const first = await HANDLERS.read_device_log!.run({ unitId: 'd', limit: 2 }, NOBODY);
+  const data = first.structuredContent as {
+    rows: { event: string; reason: string | null }[];
+    total: number;
+    nextCursor?: string;
+  };
+  expect(data.total).toBe(3);
+  expect(data.rows[0]).toMatchObject({ event: 'session.closed', reason: 'idle_timeout' });
+  const rest = await HANDLERS.read_device_log!.run(
+    { unitId: 'd', cursor: data.nextCursor },
+    NOBODY,
+  );
+  expect((rest.structuredContent as { rows: unknown[] }).rows).toHaveLength(1);
+
+  const windowed = await HANDLERS.read_device_log!.run(
+    { unitId: 'd', from: new Date(now - 90_000).toISOString() },
+    NOBODY,
+  );
+  expect((windowed.structuredContent as { total: number }).total).toBe(1);
+
+  const nobody = await HANDLERS.read_device_log!.run({ unitId: 'zz' }, NOBODY);
+  expect((nobody.structuredContent as { code?: string }).code).toBe('not_found');
+});

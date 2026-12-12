@@ -451,3 +451,60 @@ func TestTheTokenIsComparedWholeAndAnEmptyOneLetsEveryoneIn(t *testing.T) {
 		t.Errorf("an empty token answered %d", got)
 	}
 }
+
+// logged finds the device log entry for ident with that event and reason, waiting for the sink.
+func (r *rig) logged(t *testing.T, event, reason string) contract.LogEntry {
+	t.Helper()
+	var got *contract.LogEntry
+	waitFor(t, func() bool {
+		for _, b := range r.batch() {
+			for _, e := range b.Log {
+				if e.Ident == ident && e.Event == event && e.Reason == reason {
+					got = &e
+					return true
+				}
+			}
+		}
+		return false
+	})
+	return *got
+}
+
+func TestReachAsksForTheHeartbeatAndIsLogged(t *testing.T) {
+	r := setup(t)
+
+	code, out := r.post(t, "/reach", "")
+	if code != http.StatusOK || out["state"] != "answered" || out["heartbeatSeconds"] != float64(60) {
+		t.Fatalf("reach answered %d: %v", code, out)
+	}
+	if _, ok := out["rttMs"].(float64); !ok {
+		t.Fatalf("reach without rttMs: %v", out)
+	}
+	want := jt808.QuerySomeParameters{IDs: []uint32{jt808.ParamHeartbeat}}
+	if got := r.cam.body(jt808.MsgQuerySomeParams); !bytes.Equal(got, want.AppendBody(nil)) {
+		t.Fatalf("the camera was asked % x", got)
+	}
+	r.logged(t, "command.sent", "")
+	if e := r.logged(t, "command.answered", ""); e.Command != "0x8106" || e.RttMs == nil {
+		t.Fatalf("answered entry %+v", e)
+	}
+
+	r.cam.mu.Lock()
+	r.cam.refuse[jt808.MsgQuerySomeParams] = jt808.ResultFailure
+	r.cam.mu.Unlock()
+	if code, out := r.post(t, "/reach", ""); code != http.StatusOK || out["state"] != "answered" || out["heartbeatSeconds"] != nil {
+		t.Fatalf("a refusal is still the camera answering, got %d: %v", code, out)
+	}
+	r.logged(t, "command.failed", "refused")
+
+	resp, err := http.Post(r.api+"/v1/devices/999/reach", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var absent map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&absent)
+	if resp.StatusCode != http.StatusOK || absent["state"] != "not_connected" {
+		t.Fatalf("an absent camera answered %d: %v", resp.StatusCode, absent)
+	}
+}

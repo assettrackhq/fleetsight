@@ -2,6 +2,7 @@
 // registering and removing a unit, and the cameras that dialled in with an unclaimed ident.
 
 import { Hono } from 'hono';
+import { limits } from '../config/limits.js';
 import {
   addUnit,
   changeUnit,
@@ -13,11 +14,13 @@ import {
   knockingIdents,
   listUnits,
   newUnitOf,
+  readDeviceLog,
   removeUnit,
   unitPatchOf,
   usageByDay,
 } from '../domain/fleet/index.js';
-import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
+import { isRefusal, reachCamera } from '../domain/media/index.js';
+import { audited, bodyOf, may, refused, signedIn, type Vars } from './kit.js';
 
 export const vehicles = new Hono<Vars>();
 
@@ -45,6 +48,31 @@ vehicles.get('/:id/data', signedIn, async (c) => {
     monthBytes: unit.dataMonthBytes,
     totalBytes: unit.dataTotalBytes,
   });
+});
+
+const whole = (raw: string | undefined, fallback: number): number => {
+  const n = Number(raw);
+  return raw && Number.isSafeInteger(n) && n > 0 ? n : fallback;
+};
+
+/** The camera's sessions and the commands sent to it, newest first. */
+vehicles.get('/:id/log', signedIn, async (c) => {
+  const { size, most } = limits.pages.deviceLog;
+  const pageSize = Math.min(most, whole(c.req.query('pageSize'), size));
+  const page = Math.min(whole(c.req.query('page'), 1), limits.pages.most);
+  const found = await readDeviceLog(c.req.param('id'), {
+    offset: (page - 1) * pageSize,
+    limit: pageSize,
+  });
+  if (!found) return c.json({ error: 'no such vehicle' }, 404);
+  return c.json({ entries: found.rows, total: found.total, page, pageSize });
+});
+
+/** Whether the camera answers now. A read: it changes nothing on the camera, so it is not audited. */
+vehicles.post('/:id/reach', signedIn, async (c) => {
+  const reached = await reachCamera(c.req.param('id'));
+  if (!reached) return c.json({ error: 'no such vehicle' }, 404);
+  return isRefusal(reached) ? refused(c, reached) : c.json(reached);
 });
 
 /**

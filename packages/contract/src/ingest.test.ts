@@ -36,7 +36,7 @@ describe('the ingest batch', () => {
   it('parses the batch the gateway test decodes', () => {
     const parsed = ingestBatch.safeParse(fixture);
     expect(parsed.error?.issues).toBeUndefined();
-    for (const part of ['positions', 'events', 'media', 'health', 'usage', 'uploads'])
+    for (const part of ['positions', 'events', 'media', 'health', 'usage', 'uploads', 'log'])
       expect(fixture[part], part).toBeInstanceOf(Array);
   });
 
