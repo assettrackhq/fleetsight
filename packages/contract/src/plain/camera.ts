@@ -2,7 +2,7 @@
 // same function; no client decides what is wrong with a camera. No zod in here.
 
 /// Best first: a status is the worst its reasons allow.
-export const CAMERA_STATUS = ['working', 'attention', 'not_working', 'no_data'] as const;
+export const CAMERA_STATUS = ['working', 'attention', 'no_data'] as const;
 export type CameraStatus = (typeof CAMERA_STATUS)[number];
 
 /// Worst first, which is the order a unit's reasons are answered in.
@@ -34,20 +34,13 @@ export type CameraFacts = {
 
 const iso = (at: Stamp) => (at === null ? null : new Date(at).toISOString());
 
-/// `deadAfterMs` is how long a camera may be off the air before it is not working, not just quiet.
-export function cameraHealthOf(
-  unit: CameraFacts,
-  deadAfterMs: number,
-  now = Date.now(),
-): CameraHealth {
+/// A camera off the air is offline since it was last heard, however long ago: how long is for the
+/// reader to weigh, not a threshold to turn it into another status.
+export function cameraHealthOf(unit: CameraFacts): CameraHealth {
   const heard = unit.lastActiveAt ?? unit.lastSeenAt;
   if (heard === null && !unit.connected) return { status: 'no_data', reasons: [] };
   const reasons: CameraHealthReason[] = [];
-  let dead = false;
-  if (!unit.connected) {
-    reasons.push({ code: 'offline', since: iso(heard), channel: null });
-    dead = heard !== null && now - new Date(heard).getTime() >= deadAfterMs;
-  }
+  if (!unit.connected) reasons.push({ code: 'offline', since: iso(heard), channel: null });
   for (const channel of unit.cameraLostChannels)
     reasons.push({
       code: 'channel_lost',
@@ -59,14 +52,8 @@ export function cameraHealthOf(
     reasons.push({ code: 'storage', since: iso(unit.cameraSdSince), channel: null });
   if (unit.cameraObstructed)
     reasons.push({ code: 'lens_covered', since: iso(unit.cameraObstructedSince), channel: null });
-  const status: CameraStatus = dead ? 'not_working' : reasons.length > 0 ? 'attention' : 'working';
-  return { status, reasons };
+  return { status: reasons.length > 0 ? 'attention' : 'working', reasons };
 }
 
-/// What a camera needs looked at for: either status between working and no data.
-export const needsLooking = (health: CameraHealth) =>
-  health.status === 'attention' || health.status === 'not_working';
-
-/// Sorts a list so the cameras that are not working come first; the rest keep their order.
-export const notWorkingFirst = (a: CameraHealth, b: CameraHealth) =>
-  Number(b.status === 'not_working') - Number(a.status === 'not_working');
+/// What a camera needs looked at for: the status between working and no data.
+export const needsLooking = (health: CameraHealth) => health.status === 'attention';

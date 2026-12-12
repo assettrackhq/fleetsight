@@ -39,8 +39,15 @@ export const limits = {
     /// A fix stamped further ahead of this server's clock is a receiver whose clock is wrong. It is
     /// stored as a bad fix: taken as the unit's latest, it would make every true fix after it late.
     fixAhead: num('FS_FIX_AHEAD_MINUTES', 5) * MINUTE_MS,
-    /// How far back a batch that arrives late may make the engine recompute a unit's intervals.
-    replayDays: num('FS_REPLAY_MOST_DAYS', 7),
+    /// Stored messages a recompute holds in memory at once. A recompute walks every message the
+    /// install keeps for the unit, a chunk at a time, so this bounds the heap, never the reach.
+    replayChunk: Math.max(1, num('FS_REPLAY_CHUNK_MESSAGES', 5000)),
+    /// Chunks one sweep recomputes before it closes trips and checks connections; the rest waits
+    /// for the next sweep at its cursor. Bounds how long a backlog holds those up, never the reach.
+    replayChunksPerSweep: Math.max(1, num('FS_REPLAY_CHUNKS_PER_SWEEP', 100)),
+    /// A recompute that fails this many sweeps in a row is failing on the data, not on a passing
+    /// fault: five sweeps is twenty-five minutes, longer than a database restart takes.
+    replayMostFailures: Math.max(1, num('FS_REPLAY_MOST_FAILURES', 5)),
     /// How often the sweeper closes what went quiet and replays late batches. The Monitoring
     /// screen reloads on about this order.
     sweepEvery: num('FS_INTERVAL_SWEEP_MINUTES', 5) * MINUTE_MS,
@@ -59,8 +66,6 @@ export const limits = {
     /// so two reports may sit a minute plus a heartbeat apart.
     reportGrace: Math.max(1, num('FS_CAMERA_REPORT_GRACE_MINUTES', 2)) * MINUTE_MS,
     sweepEvery: num('FS_CONNECTION_SWEEP_SECONDS', 60) * SECOND_MS,
-    /// Off the air this long and a camera is not working rather than wanting attention.
-    deadAfter: num('FS_CAMERA_DEAD_HOURS', 24) * HOUR_MS,
   },
 
   /// The most units one list read narrows to (`units=a,b`); the rest of a longer list is dropped.
@@ -86,8 +91,6 @@ export const limits = {
     longestWait: num('FS_INTAKE_LONGEST_WAIT_SECONDS', 600) * SECOND_MS,
     /// Batches the job looks at past one held back, looking for one of another unit.
     scan: num('FS_INTAKE_SCAN', 200),
-    /// How long a batch set aside is kept for somebody to look at.
-    failedDays: num('FS_INTAKE_FAILED_DAYS', 30),
   },
 
   /// A live recording: every camera of a unit filmed together until somebody stops it.
@@ -128,8 +131,6 @@ export const limits = {
     /// An idempotency receipt answers a caller that lost its reply, which happens within minutes.
     /// Past this it is a row nobody will ever ask for again.
     receiptHours: num('FS_RECEIPT_HOURS', 48),
-    /// A camera's sessions and commands answer why it was offline lately, not last season.
-    deviceLogDays: num('FS_DEVICE_LOG_DAYS', 14),
   },
 
   audit: {
@@ -294,8 +295,6 @@ export const limits = {
   console: {
     /// A live wall is what one screen can decode; past this the browser, not the server, gives.
     mostTiles: num('FS_MOST_TILES', 16),
-    /// The window a screen opens on when the URL names none.
-    defaultWindow: num('FS_DEFAULT_WINDOW_DAYS', 7) * DAY_MS,
   },
 
   /// What one report may be asked to count. The window is open on purpose (All time is a question

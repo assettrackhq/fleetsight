@@ -7,7 +7,7 @@ import { NAV, SETTINGS } from './nav';
 const online = { id: 'u1', cameraHealth: { status: 'working', reasons: [] } } as unknown as Unit;
 const quiet = {
   id: 'u2',
-  cameraHealth: { status: 'not_working', reasons: [] },
+  cameraHealth: { status: 'attention', reasons: [] },
 } as unknown as Unit;
 const counts = (action_needed: number) => ({ action_needed, new: 0 }) as BoardCounts;
 

@@ -2,10 +2,13 @@ import type { IngestPosition } from '@fleetsight-core/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../db/client.js');
-const { interval, telemetry, vehicle } = await import('../db/schema.js');
+const { calcState, deviceLog, interval, telemetry, vehicle } = await import('../db/schema.js');
 const { ingestBatch } = await import('./ingest/ingest.js');
 const { tripsBetween } = await import('./ingest/trips.js');
-const { serially } = await import('../adapters/engine/index.js');
+const { pendingReplays, requestReplay, runReplays, serially, storedFixes } = await import(
+  '../adapters/engine/index.js'
+);
+const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
 const { eq } = await import('drizzle-orm');
 
@@ -248,4 +251,364 @@ it("counts an idle after midnight in the idle time of the night's trip", async (
 
   const [trip] = (await tripsBetween('midnight', day - DAY, day)) ?? [];
   expect(trip?.idleMs).toBe(5 * MIN);
+});
+
+const units = limits.units as {
+  replayChunk: number;
+  replayChunksPerSweep: number;
+  replayMostFailures: number;
+};
+const { replayChunk, replayChunksPerSweep, replayMostFailures } = units;
+const read = storedFixes.chunk;
+afterEach(() => {
+  Object.assign(units, { replayChunk, replayChunksPerSweep, replayMostFailures });
+  vi.restoreAllMocks();
+});
+/// Sweeps until no recompute is left, never more than a hundred times.
+async function finish(now = at(90)) {
+  for (let n = 0; n < 100; n++) {
+    await runReplays(now);
+    if ((await db.select().from(calcState).where(eq(calcState.name, 'replay'))).length === 0)
+      return;
+  }
+  throw new Error('the recompute never ended');
+}
+/// The unit recomputed from minute 0 at this chunk size, and its trips.
+async function recompute(id: string, most: number) {
+  units.replayChunk = most;
+  await requestReplay(id, at(0));
+  await finish();
+  return trips(id);
+}
+
+/// Chunks of three end at minutes 2, 5 and 8: the third on the jump, held back for want of a fix
+/// after it and read again at the head of the fourth.
+it('recomputes a unit in chunks exactly as in one pass, across a jump and a silence', async () => {
+  await unit('chunked');
+  const jump = pos('chunked', 8, { 'position.latitude': 60.33 });
+  await send([
+    ...moving('chunked', 0, 7),
+    jump,
+    ...moving('chunked', 9, 15),
+    ...moving('chunked', 40, 50),
+  ]);
+  await send(parked('chunked', 51, 60));
+  await sweep(90);
+  const whole = await recompute('chunked', 10_000);
+  expect(whole).toHaveLength(2);
+
+  const ends: number[] = [];
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    const rows = await read(...args);
+    if (args[3] > 1) ends.push(Date.parse(rows.at(-1)?.timestamp ?? ''));
+    return rows;
+  });
+  expect(await recompute('chunked', 3)).toEqual(whole);
+  expect(ends.slice(0, 3)).toEqual([at(2), at(5), at(8)].map((d) => d.getTime()));
+  expect(await recompute('chunked', 1)).toEqual(whole);
+});
+
+it('ends a recompute whose newest fix is a held jump, which one pass drops too', async () => {
+  await unit('jumped');
+  await send([...moving('jumped', 0, 15), pos('jumped', 16, { 'position.latitude': 60.33 })]);
+  await sweep(90);
+  /// Nothing parks the unit, so the sweep after each recompute is what closes its trip.
+  const closed = async (most: number) => {
+    await recompute('jumped', most);
+    await sweep(90);
+    return trips('jumped');
+  };
+  const whole = await closed(10_000);
+  expect(whole).toHaveLength(1);
+  expect(await closed(3)).toEqual(whole);
+  expect(await closed(1)).toEqual(whole);
+});
+
+/// Every chunk is its own turn of the engine's queue, so another unit's batch goes between two; a
+/// failure leaves the cursor, a sweep before the resume leaves the unit's open trip alone, and the
+/// resume picks up at the cursor.
+it('resumes a recompute a failure stopped, past a sweep that leaves the unit alone', async () => {
+  await unit('resumed');
+  await send([...moving('resumed', 0, 15), ...moving('resumed', 40, 50)]);
+  await send(parked('resumed', 51, 60));
+  await sweep(90);
+  const whole = await recompute('resumed', 4);
+  expect(whole).toHaveLength(2);
+
+  const order: string[] = [];
+  let chunks = 0;
+  const failing = vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1) {
+      chunks += 1;
+      order.push('chunk');
+      if (chunks === 1) void serially(async () => order.push('other unit'));
+      if (chunks > 1) throw new Error('the database went away');
+    }
+    return read(...args);
+  });
+  await requestReplay('resumed', at(0));
+  expect(await runReplays(at(90))).toBe(0);
+  expect(order).toEqual(['chunk', 'other unit', 'chunk']);
+  const engineSide = () => engineSideOf('resumed');
+  const halfway = await engineSide();
+  expect(halfway.states.length).toBeGreaterThan(0);
+  expect((await sweep(200)).replayed).toBe(0);
+  expect(await engineSide()).toEqual(halfway);
+  failing.mockRestore();
+
+  const starts: Date[] = [];
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1) starts.push(args[1]);
+    return read(...args);
+  });
+  await finish(at(200));
+  expect(starts[0]?.getTime()).toBeGreaterThan(at(0).getTime());
+  expect(await trips('resumed')).toEqual(whole);
+});
+
+/// Minute 2 lands while the recompute is past it, two chunks a sweep: the fix was never fed and the
+/// states are beyond it, so the recompute goes back to it rather than losing it.
+it('takes a late fix behind the cursor into a recompute under way, over several sweeps', async () => {
+  await unit('gap');
+  await send([...moving('gap', 0, 1), ...moving('gap', 3, 15), ...moving('gap', 40, 50)]);
+  await send(parked('gap', 51, 60));
+  await sweep(90);
+  const before = await trips('gap');
+  units.replayChunk = 3;
+  units.replayChunksPerSweep = 2;
+  await requestReplay('gap', at(0));
+  expect(await runReplays(at(90))).toBe(0);
+
+  await send([pos('gap', 2, { 'position.longitude': 18.065 })], at(90).getTime());
+  await finish();
+  const chunked = await trips('gap');
+  expect(chunked[0]?.km).toBeGreaterThan((before[0]?.km ?? 0) + 0.3);
+  units.replayChunksPerSweep = replayChunksPerSweep;
+  expect(await recompute('gap', 10_000)).toEqual(chunked);
+});
+
+it('gives every unit a chunk in turn, the oldest ask first, however long one backlog is', async () => {
+  await unit('long');
+  await unit('short');
+  await send(moving('long', 0, 30));
+  await send(moving('short', 0, 30));
+  units.replayChunk = 3;
+  units.replayChunksPerSweep = 4;
+  await requestReplay('long', at(0));
+  await requestReplay('short', at(0));
+  const asked: string[] = [];
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1) asked.push(args[0]);
+    return read(...args);
+  });
+  expect(await runReplays(at(90))).toBe(0);
+  expect(asked).toEqual(['long', 'short', 'long', 'short']);
+  const pending = await pendingReplays(['long', 'short']);
+  expect(pending.get('long')?.next).toBe(pending.get('short')?.next);
+  await finish();
+  expect(await pendingReplays(['long', 'short'])).toEqual(new Map());
+});
+
+/// A failure that repeats is the data: after the most a recompute may fail in a row it is given up,
+/// said in the unit's log, and its row goes so the sweeper closes the unit's trips again. A run that
+/// finishes before that leaves no line, and a new ask starts the count again.
+it('gives a recompute up after it fails sweep after sweep, and says so in the unit log', async () => {
+  await unit('stuck');
+  await send(moving('stuck', 0, 20));
+  units.replayMostFailures = 3;
+  const lines = async () =>
+    (await db.select().from(deviceLog).where(eq(deviceLog.vehicleId, 'stuck'))).map((row) => [
+      row.event,
+      row.detail,
+    ]);
+  const broken = () =>
+    vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+      if (args[0] === 'stuck' && args[3] > 1) throw new Error('a row the engine cannot read');
+      return read(...args);
+    });
+
+  await requestReplay('stuck', at(0));
+  const twice = broken();
+  await runReplays(at(90));
+  await runReplays(at(90));
+  expect((await pendingReplays(['stuck'])).get('stuck')?.failures).toBe(2);
+  twice.mockRestore();
+  expect(await runReplays(at(90))).toBe(1);
+  expect(await lines()).toEqual([]);
+
+  await requestReplay('stuck', at(0));
+  expect((await pendingReplays(['stuck'])).get('stuck')?.failures).toBeUndefined();
+  broken();
+  for (let n = 0; n < 3; n++) expect(await runReplays(at(90))).toBe(0);
+  expect((await pendingReplays(['stuck'])).has('stuck')).toBe(false);
+  expect(await lines()).toEqual([['recompute.failed', 'a row the engine cannot read']]);
+  expect(await engineSideOf('stuck')).toEqual({ intervals: [], states: [] });
+});
+
+/// What the sweeper and the live feed would take up: a unit's trip intervals and engine states,
+/// beside the connectivity monitor's own, which a sweep writes for any unit.
+async function engineSideOf(id: string) {
+  return {
+    intervals: (await db.select().from(interval).where(eq(interval.vehicleId, id)))
+      .filter((row) => row.type !== 'connectivity')
+      .map((row) => [row.id, row.type, row.begin.getTime(), row.end.getTime()])
+      .sort(),
+    states: (await db.select().from(calcState).where(eq(calcState.deviceKey, id)))
+      .filter((row) => row.name !== 'replay' && row.name !== 'interval:connectivity-monitor')
+      .map((row) => [row.name, row.state]),
+  };
+}
+const pendingOf = async (id: string) => (await pendingReplays([id])).get(id);
+
+it('clears the failure count once a chunk gets further than any before it', async () => {
+  await unit('onward');
+  await send(moving('onward', 0, 20));
+  units.replayChunk = 3;
+  units.replayChunksPerSweep = 2;
+  let reads = 0;
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1 && ++reads === 2) throw new Error('the database went away');
+    return read(...args);
+  });
+  await requestReplay('onward', at(0));
+  await runReplays(at(90));
+  expect(await pendingOf('onward')).toMatchObject({ failures: 1, reached: at(2).toISOString() });
+  await runReplays(at(90));
+  const onward = await pendingOf('onward');
+  expect(onward?.failures).toBeUndefined();
+  expect(onward?.reached).toBe(at(8).toISOString());
+  vi.restoreAllMocks();
+  await finish();
+});
+
+/// A chunk that fails while feeding starts the unit again, and the chunks run again behind the
+/// furthest point clear nothing, so the count goes up at the one spot until the recompute is given
+/// up; what the chunks before it left in the engine goes with it.
+it('counts a failure at one spot across restarts and gives the recompute up clean', async () => {
+  await unit('wedged');
+  await send(moving('wedged', 0, 20));
+  units.replayChunk = 3;
+  units.replayMostFailures = 3;
+  let from = 0;
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1) from = args[1].getTime();
+    return read(...args);
+  });
+  const { engineContext } = await import('../adapters/engine/index.js');
+  const write = engineContext.states.setBatch;
+  vi.spyOn(engineContext.states, 'setBatch').mockImplementation(async (writes) => {
+    if (from >= at(5).getTime()) throw new Error('a state the engine cannot write');
+    return write.call(engineContext.states, writes);
+  });
+  await requestReplay('wedged', at(0));
+  await runReplays(at(90));
+  expect(await pendingOf('wedged')).toMatchObject({ failures: 1, reached: at(5).toISOString() });
+  await runReplays(at(90));
+  expect(await pendingOf('wedged')).toMatchObject({ failures: 2, reached: at(5).toISOString() });
+  expect((await engineSideOf('wedged')).states.length).toBeGreaterThan(0);
+  await runReplays(at(90));
+  expect(await pendingOf('wedged')).toBeUndefined();
+  expect(await engineSideOf('wedged')).toEqual({ intervals: [], states: [] });
+  const logged = await db.select().from(deviceLog).where(eq(deviceLog.vehicleId, 'wedged'));
+  expect(logged.map((row) => row.detail)).toEqual(['a state the engine cannot write']);
+});
+
+it('leaves a failure out of the count of an ask made after the turn began', async () => {
+  await unit('reasked');
+  await send(moving('reasked', 0, 20));
+  units.replayChunk = 3;
+  await requestReplay('reasked', at(5));
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1) {
+      await requestReplay('reasked', at(-10));
+      throw new Error('the database went away');
+    }
+    return read(...args);
+  });
+  await runReplays(at(90));
+  expect(await pendingOf('reasked')).toEqual({
+    from: at(-10).toISOString(),
+    ask: expect.any(String),
+  });
+  vi.restoreAllMocks();
+  await finish();
+});
+
+it('takes first in the next sweep the units the budget did not reach', async () => {
+  for (const id of ['first', 'second', 'third']) {
+    await unit(id);
+    await send(moving(id, 0, 20));
+  }
+  units.replayChunk = 3;
+  units.replayChunksPerSweep = 2;
+  for (const id of ['first', 'second', 'third']) await requestReplay(id, at(0));
+  const turns: string[] = [];
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1) turns.push(args[0]);
+    return read(...args);
+  });
+  /// The clock moves on between the asks and the sweep, as it does on a live install.
+  vi.setSystemTime(at(91));
+  await runReplays(at(90));
+  expect(turns).toEqual(['first', 'second']);
+  await runReplays(at(90));
+  expect(turns).toEqual(['first', 'second', 'third', 'first']);
+  await finish();
+});
+
+/// The trip from minute 0 closes in the chunks before the one that fails while feeding the trip
+/// from minute 40: giving up keeps it, drops what began from that chunk on, and every state.
+it('keeps the trips the chunks before a given-up one wrote, and nothing from it on', async () => {
+  await unit('halfway');
+  await send([
+    ...moving('halfway', 0, 10),
+    ...parked('halfway', 11, 25),
+    ...moving('halfway', 40, 50),
+  ]);
+  await send(parked('halfway', 51, 60));
+  await sweep(90);
+  units.replayChunk = 5;
+  const whole = await recompute('halfway', 5);
+  const before = whole.filter((trip) => trip.begin < at(25).getTime());
+  expect(before).toHaveLength(1);
+  expect(whole.length).toBeGreaterThan(before.length);
+
+  units.replayMostFailures = 1;
+  let from = 0;
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1) from = args[1].getTime();
+    return read(...args);
+  });
+  const { engineContext } = await import('../adapters/engine/index.js');
+  const write = engineContext.states.setBatch;
+  vi.spyOn(engineContext.states, 'setBatch').mockImplementation(async (writes) => {
+    if (from >= at(25).getTime()) throw new Error('a state the engine cannot write');
+    return write.call(engineContext.states, writes);
+  });
+  await requestReplay('halfway', at(0));
+  await runReplays(at(90));
+  expect(await pendingOf('halfway')).toBeUndefined();
+  expect(await trips('halfway')).toEqual(before);
+  expect((await engineSideOf('halfway')).states).toEqual([]);
+});
+
+/// Late fixes keep asking for a recompute from before the spot where it fails; each ask starts it
+/// again, behind the furthest it got, so the count goes on and the recompute is still given up.
+it('keeps counting failures at one spot across new asks until it gives up', async () => {
+  await unit('asking');
+  await send(moving('asking', 0, 20));
+  units.replayChunk = 3;
+  units.replayMostFailures = 3;
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1 && args[1].getTime() >= at(5).getTime()) throw new Error('unreadable');
+    return read(...args);
+  });
+  for (let n = 1; n <= 3; n++) {
+    await requestReplay('asking', at(1));
+    await runReplays(at(90));
+    if (n < 3) expect((await pendingOf('asking'))?.failures).toBe(n);
+  }
+  expect(await pendingOf('asking')).toBeUndefined();
+  const logged = await db.select().from(deviceLog).where(eq(deviceLog.vehicleId, 'asking'));
+  expect(logged.map((row) => row.event)).toEqual(['recompute.failed']);
 });

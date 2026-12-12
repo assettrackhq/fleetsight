@@ -1,6 +1,6 @@
 // The engine's job-side port onto this install's database: which units exist, their stored telemetry,
 // and the interval rows a recompute may remove.
-import { and, asc, eq, gte, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
 import type { JobContext, TelemetryRow } from 'fleet-telematics-engine';
 import { changed, columns, db, rowsOf } from '../../db/client.js';
 import type { Row } from '../../db/schema/shared.js';
@@ -174,5 +174,26 @@ export const jobContext: JobContext = {
           ),
       );
     },
+  },
+};
+
+/// A recompute's read of a unit's stored fixes, a chunk at a time and oldest first: from `from` on,
+/// or after it once a chunk has ended there, at most `most` of them. A unit has one fix per moment.
+export const storedFixes = {
+  async chunk(ident: string, from: Date, after: boolean, most: number): Promise<TelemetryRow[]> {
+    return (
+      await db
+        .select(columns(telemetry))
+        .from(telemetry)
+        .where(
+          and(
+            eq(telemetry.ident, ident),
+            eq(telemetry.valid, true),
+            after ? gt(telemetry.at, from) : gte(telemetry.at, from),
+          ),
+        )
+        .orderBy(asc(telemetry.at))
+        .limit(most)
+    ).map(toRow);
   },
 };

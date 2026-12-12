@@ -21,15 +21,15 @@ const unit = (id: string, over: Partial<Vehicle>) =>
     ...over,
   }) as Vehicle;
 
-it('lists the units whose camera status wants looking at, not working first', () => {
+it('lists the units whose camera status wants looking at, however long one has been off', () => {
   const fleet = [
     unit('fine', {}),
     unit('never', { connected: false, lastActiveAt: null, lastSeenAt: null }),
     unit('covered', { cameraObstructed: true }),
     unit('gone', { connected: false, lastActiveAt: new Date(now - 30 * HOUR) }),
   ];
-  expect(needsAttention(fleet, now).map((one) => [one.id, one.cameraHealth.status])).toEqual([
-    ['gone', 'not_working'],
+  expect(needsAttention(fleet).map((one) => [one.id, one.cameraHealth.status])).toEqual([
     ['covered', 'attention'],
+    ['gone', 'attention'],
   ]);
 });
