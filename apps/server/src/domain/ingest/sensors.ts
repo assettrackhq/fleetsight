@@ -6,7 +6,7 @@ import { columns, db } from '../../db/client.js';
 import type { Row as TableRow } from '../../db/schema/shared.js';
 import { telemetry, vehicle } from '../../db/schema.js';
 import { addressAt, NAMED } from '../core/index.js';
-import { paramsAlong } from './params.js';
+import { paramsAlong } from './paramsRead.js';
 
 type Row = TableRow<typeof telemetry>;
 

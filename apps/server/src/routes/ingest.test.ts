@@ -8,7 +8,7 @@ const { calcState, dataUsage, media, sdRequest, sensorChange, telemetry, vehicle
   '../db/schema.js'
 );
 const { ingest } = await import('./ingest.js');
-const { paramsAlong } = await import('../domain/ingest/params.js');
+const { paramsAlong } = await import('../domain/ingest/paramsRead.js');
 const { Hono } = await import('hono');
 const { jobs } = await import('../ports/index.js');
 
