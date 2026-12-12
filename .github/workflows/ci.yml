@@ -4,17 +4,15 @@ name: ci
 on:
   push:
     branches: [main]
-  # `edited`: a fixed description re-runs the check on the squash commit; nothing else needs it.
   pull_request:
-    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
 
 # A new push to a pull request cancels the run it replaces; runs on main finish, so every commit
-# there keeps its result. An `edited` run has its own group: it must not cancel the code checks.
+# there keeps its result.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}-${{ github.event.action == 'edited' }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -22,7 +20,6 @@ jobs:
   # time. They are split across jobs instead: the server's PGlite files over four shards, the
   # console's tests on their own, and everything that is not a test in this one.
   check:
-    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -47,7 +44,6 @@ jobs:
       - run: pnpm --filter @fleetsight-core/web build
 
   web:
-    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -64,7 +60,6 @@ jobs:
       - run: pnpm --filter @fleetsight-core/web test
 
   server:
-    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -124,7 +119,6 @@ jobs:
   # answers without a checkout; past its 300-file page the answer is "changed" for both, so a large
   # change never skips a job by accident.
   changes:
-    if: github.event.action != 'edited'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
