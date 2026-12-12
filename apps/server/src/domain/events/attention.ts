@@ -1,14 +1,21 @@
+import { needsLooking } from '@fleetsight-core/contract';
 import type { Vehicle } from '../../db/schema.js';
+import { healthOf } from '../fleet/index.js';
 
-/** The units whose camera is offline, whose card is not ok or whose lens is covered. */
-export const needsAttention = (fleet: readonly Vehicle[]) =>
-  fleet
-    .filter((unit) => !unit.connected || unit.cameraSd !== 'ok' || unit.cameraObstructed)
-    .map((unit) => ({
+/** The units whose camera status is attention or not working, worst first. */
+export function needsAttention(fleet: readonly Vehicle[], now = Date.now()) {
+  return fleet
+    .map((unit) => ({ unit, cameraHealth: healthOf(unit, now) }))
+    .filter(({ cameraHealth }) => needsLooking(cameraHealth))
+    .sort(
+      (a, b) =>
+        Number(b.cameraHealth.status === 'not_working') -
+        Number(a.cameraHealth.status === 'not_working'),
+    )
+    .map(({ unit, cameraHealth }) => ({
       id: unit.id,
       name: unit.name,
-      online: unit.connected,
-      sd: unit.cameraSd,
-      obstructed: unit.cameraObstructed,
       lastSeenAt: unit.lastSeenAt,
+      cameraHealth,
     }));
+}

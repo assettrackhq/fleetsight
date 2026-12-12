@@ -11,6 +11,7 @@ import { setPicked, toggled, usePicked } from '@/components/domain/timeline';
 import { Beacon, History, MapIcon, Radio } from '@/components/icons';
 import { PageHeader, Sheet } from '@/components/layout/Page';
 import { Segmented } from '@/components/ui/tabs';
+import { camerasToLook } from '@/domain/camera';
 import { useDay } from '@/domain/period';
 import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
@@ -22,7 +23,7 @@ import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
 import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
 import { useEscapeStack, useMonitoringUrl } from './monitoring/url';
-import { StateMenu, unitsTitle, Worklist } from './monitoring/Worklist';
+import { CAMERAS, StateMenu, unitsTitle, Worklist } from './monitoring/Worklist';
 
 const NO_MARKS: Mark[] = [];
 
@@ -43,10 +44,16 @@ export function Monitoring({ me }: { me: Me }) {
   const { data } = useLoad<Units>('/vehicles', 15_000, 'units');
   const units = data?.vehicles ?? null;
 
-  const shown = (units ?? []).filter((unit) => status === 'all' || unit.status === status);
+  const looking = useMemo(() => camerasToLook(units ?? []), [units]);
+  const shown =
+    status === CAMERAS
+      ? looking
+      : (units ?? []).filter((unit) => status === 'all' || unit.status === status);
+  const title = unitsTitle(status, looking.length);
   const stateMenu = (
     <StateMenu
       status={status}
+      cameras={looking.length}
       onStatus={(value) => set({ status: value === 'all' ? null : value }, true)}
     />
   );
@@ -135,12 +142,7 @@ export function Monitoring({ me }: { me: Me }) {
         {view === 'playback' ? (
           <PlaybackView me={me} units={units} url={url} />
         ) : view === 'live' ? (
-          <LiveView
-            me={me}
-            units={units ? shown : null}
-            title={unitsTitle(status)}
-            menu={stateMenu}
-          />
+          <LiveView me={me} units={units ? shown : null} title={title} menu={stateMenu} />
         ) : (
           <>
             <FleetMap
@@ -162,8 +164,9 @@ export function Monitoring({ me }: { me: Me }) {
             >
               <Worklist
                 className={chosen ? 'hidden' : undefined}
-                title={unitsTitle(status)}
+                title={title}
                 menu={stateMenu}
+                health={status === CAMERAS}
                 units={units ? shown : null}
                 chosen={unitId}
                 onPick={(id) => set({ unit: id, trip: null })}
@@ -171,7 +174,7 @@ export function Monitoring({ me }: { me: Me }) {
               {chosen ? (
                 <UnitPanels
                   unit={chosen}
-                  unitsLabel={unitsTitle(status)}
+                  unitsLabel={title}
                   me={me}
                   url={url}
                   when={when}

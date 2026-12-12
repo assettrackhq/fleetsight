@@ -76,13 +76,6 @@ export const severityLabel = (severity: number): string =>
 const severityTone = (severity: number): Tone =>
   severity >= 5 ? 'danger' : severity === 4 ? 'warning' : severity === 3 ? 'info' : 'quiet';
 
-/**
- * A camera that has not dialled in is the state a unit that has not is in, so it is the same
- * colour: a dot cannot mean offline on one screen and nothing on another.
- */
-export const cameraTone = (online: boolean): Tone =>
-  online ? 'success' : UNIT_STATUS.offline.tone;
-
 /** The gateway names its own event types, so they are turned into prose rather than looked up. */
 export const eventLabel = (type: string): string => {
   const words = type.replace(/[_-]+/g, ' ').trim();

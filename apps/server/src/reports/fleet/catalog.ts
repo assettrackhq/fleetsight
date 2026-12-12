@@ -26,6 +26,9 @@ const CAMERA = {
   sd: { label: 'SD card', kind: 'attr', shape: 'text' },
   obstructed: { label: 'Lens blocked', kind: 'attr', shape: 'text', align: 'right' },
   lastSeen: { label: 'Last seen', kind: 'attr', shape: 'stamp' },
+  /// The status and the worst reason every unit answers with, worked out by the install.
+  cameraStatus: { label: 'Camera', kind: 'attr', shape: 'text' },
+  cameraReason: { label: 'Reason', kind: 'attr', shape: 'text' },
 } as const satisfies Record<string, FieldDef>;
 
 /**
@@ -120,6 +123,8 @@ export const FLEET_CATALOG = defineCatalog({
         type: { label: 'Model', kind: 'dimension', shape: 'text' },
         sd: CAMERA.sd,
         obstructed: CAMERA.obstructed,
+        cameraStatus: CAMERA.cameraStatus,
+        cameraReason: CAMERA.cameraReason,
         online: { label: 'Camera online', kind: 'attr', shape: 'text', align: 'right' },
         speedKmh: SPEED,
         odometerKm: {
@@ -159,6 +164,8 @@ export const FLEET_CATALOG = defineCatalog({
         dataBytes: { label: 'Data', kind: 'measure', shape: 'int', unit: 'bytes', align: 'right' },
         sd: CAMERA.sd,
         obstructed: CAMERA.obstructed,
+        cameraStatus: CAMERA.cameraStatus,
+        cameraReason: CAMERA.cameraReason,
         lastSeen: CAMERA.lastSeen,
       },
     },

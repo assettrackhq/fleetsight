@@ -41,6 +41,8 @@ function cell(template: ReportTemplate, key: string, row: Row, seed: string): st
   if (key === 'unit') return String(row.unitId ?? unit?.name ?? fleet[0]?.name ?? '');
   if (key === 'plate') return unit?.plate ?? '';
   if (key === 'sd') return unit?.cameraSd ?? 'ok';
+  if (key === 'cameraStatus') return unit?.cameraHealth.status ?? 'working';
+  if (key === 'cameraReason') return unit?.cameraHealth.reasons[0]?.code ?? '';
   if (key === 'obstructed' || key === 'online') return roll(seed) > 0.85 ? 'yes' : 'no';
   if (key.endsWith('Share')) return `${Math.round(roll(seed) * 100)}%`;
   const field = fieldOf(template.source, key);

@@ -77,5 +77,15 @@
   "labels_select_view_trend_figure": "Number with trend",
   "labels_select_view_calendar": "Calendar",
   "labels_select_view_lanes": "Day lanes",
-  "labels_select_view_uptime": "Camera uptime"
+  "labels_select_view_uptime": "Camera uptime",
+  "labels_badge_camera_working": "Working",
+  "labels_badge_camera_attention": "Needs attention",
+  "labels_badge_camera_not_working": "Not working",
+  "labels_badge_camera_no_data": "No data",
+  "labels_text_camera_offline": "Offline since {ago}",
+  "labels_text_camera_storage": "Card missing or failing",
+  "labels_text_camera_lens": "Lens covered",
+  "labels_text_camera_channel": "No video on {channel}",
+  "labels_text_camera_reasons": "{first} +{count} more",
+  "labels_term_camera_n": "camera {n}"
 }

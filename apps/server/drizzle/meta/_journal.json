@@ -71,6 +71,13 @@
       "when": 1797039772745,
       "tag": "0009_device_log",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797040636749,
+      "tag": "0010_camera_health_report",
+      "breakpoints": true
     }
   ]
 }

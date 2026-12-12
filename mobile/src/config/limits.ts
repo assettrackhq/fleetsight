@@ -45,9 +45,6 @@ export const LIMITS = {
   /** Tiles that play at once on the fleet grid. Each is a camera sending over its own SIM. */
   gridLive: num(process.env.EXPO_PUBLIC_FS_GRID_LIVE, 4),
 
-  /** An engine left running this long without moving puts the unit among those needing a look. */
-  idleAttentionMs: num(process.env.EXPO_PUBLIC_FS_IDLE_ATTENTION_MS, 15 * 60_000),
-
   /** Seconds either side of a moment that a clip asked of the SD card covers. */
   clipPadS: num(process.env.EXPO_PUBLIC_FS_CLIP_PAD_S, 30),
 

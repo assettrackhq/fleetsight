@@ -3203,20 +3203,19 @@
       ],
       "needsAttention": [
         {
-          "id": "id000006",
-          "lastSeenAt": null,
-          "name": "Gdańsk 03",
-          "obstructed": false,
-          "online": false,
-          "sd": "unknown"
-        },
-        {
+          "cameraHealth": {
+            "reasons": [
+              {
+                "channel": null,
+                "code": "storage",
+                "since": "2026-06-15T08:00:00.000Z"
+              }
+            ],
+            "status": "attention"
+          },
           "id": "id000005",
           "lastSeenAt": "2026-06-15T14:04:00.000Z",
-          "name": "Kraków 02",
-          "obstructed": false,
-          "online": true,
-          "sd": "failing"
+          "name": "Kraków 02"
         }
       ],
       "since": "2026-06-08T15:30:00.000Z",
@@ -3658,6 +3657,18 @@
               "shape": "text"
             },
             {
+              "key": "cameraStatus",
+              "kind": "attr",
+              "label": "Camera",
+              "shape": "text"
+            },
+            {
+              "key": "cameraReason",
+              "kind": "attr",
+              "label": "Reason",
+              "shape": "text"
+            },
+            {
               "align": "right",
               "key": "online",
               "kind": "attr",
@@ -3761,6 +3772,18 @@
               "key": "obstructed",
               "kind": "attr",
               "label": "Lens blocked",
+              "shape": "text"
+            },
+            {
+              "key": "cameraStatus",
+              "kind": "attr",
+              "label": "Camera",
+              "shape": "text"
+            },
+            {
+              "key": "cameraReason",
+              "kind": "attr",
+              "label": "Reason",
               "shape": "text"
             },
             {
@@ -3963,8 +3986,8 @@
               "quietHours",
               "clips",
               "events",
-              "sd",
-              "obstructed",
+              "cameraStatus",
+              "cameraReason",
               "dataBytes",
               "lastSeen"
             ],
@@ -4317,6 +4340,10 @@
           "acc": false,
           "address": null,
           "cameraChannels": 4,
+          "cameraHealth": {
+            "reasons": [],
+            "status": "no_data"
+          },
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": null,
           "cameraLostChannels": [],
@@ -4371,6 +4398,16 @@
           "acc": false,
           "address": null,
           "cameraChannels": 2,
+          "cameraHealth": {
+            "reasons": [
+              {
+                "channel": null,
+                "code": "storage",
+                "since": "2026-06-15T08:00:00.000Z"
+              }
+            ],
+            "status": "attention"
+          },
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": "2026-06-15T13:26:30.000Z",
           "cameraLostChannels": [],
@@ -4417,6 +4454,10 @@
           "acc": false,
           "address": null,
           "cameraChannels": 4,
+          "cameraHealth": {
+            "reasons": [],
+            "status": "working"
+          },
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": "2026-06-15T09:06:30.000Z",
           "cameraLostChannels": [],
@@ -4476,6 +4517,16 @@
       "acc": false,
       "address": null,
       "cameraChannels": 2,
+      "cameraHealth": {
+        "reasons": [
+          {
+            "channel": null,
+            "code": "storage",
+            "since": "2026-06-15T08:00:00.000Z"
+          }
+        ],
+        "status": "attention"
+      },
       "cameraHealthAt": "2026-06-15T08:00:00.000Z",
       "cameraLastClipAt": "2026-06-15T13:26:30.000Z",
       "cameraLostChannels": [],

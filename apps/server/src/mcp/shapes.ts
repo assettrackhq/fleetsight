@@ -32,6 +32,8 @@ export const SHAPES = {
       lastSeenAt: 'When the last batch arrived.',
       fix: 'Whether the last message had a satellite fix.',
       satellites: 'Satellites in view on the last message.',
+      cameraHealth:
+        'The camera: working, attention, not_working or no_data, with its reasons worst first.',
     },
   },
   event: {

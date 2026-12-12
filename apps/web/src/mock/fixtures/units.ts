@@ -1,3 +1,4 @@
+import { cameraHealthOf } from '@fleetsight-core/contract';
 import type { Unit, UnitGroup, Zone } from '@/api';
 import { scopeIds as scopeOf } from '@/domain/unitGroups';
 
@@ -114,7 +115,7 @@ export function unit(
 ): Unit {
   const i = Number(id.slice(1));
   const offline = status === 'offline';
-  return {
+  const made: Omit<Unit, 'cameraHealth'> = {
     id,
     name,
     plate,
@@ -168,6 +169,8 @@ export function unit(
     satellites: offline ? 0 : 8 + (i % 5),
     ...over,
   };
+  /// The server's own rule at its default threshold (FS_CAMERA_DEAD_HOURS, 24).
+  return { ...made, cameraHealth: cameraHealthOf(made, DAY) };
 }
 
 export const zones: Zone[] = [
