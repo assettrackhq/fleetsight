@@ -101,6 +101,7 @@
       "ident": "013912345678",
       "at": "2026-12-11T10:00:00Z",
       "online": true,
+      "lastActiveAt": "2026-12-11T10:00:00Z",
       "sd": "ok",
       "obstructed": false,
       "lostChannels": [2, 3],

@@ -81,7 +81,7 @@ export function UnitLive({
               <span className="mr-1 min-w-0 truncate text-body font-medium">{unit.name}</span>
             </>
           ) : null}
-          {unit.cameraOnline ? null : (
+          {unit.connected ? null : (
             <span className="shrink-0 text-label font-medium text-danger">
               {m.common_badge_offline()}
             </span>
@@ -98,7 +98,7 @@ export function UnitLive({
                 title={c.name}
                 aria-label={c.name}
                 aria-pressed={picked}
-                disabled={!on && (full || !unit.cameraOnline)}
+                disabled={!on && (full || !unit.connected)}
                 onClick={() => (mayRecord && !on && !rec ? pick(c.n) : onCamera(c.n))}
                 className={cn(
                   'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 text-label @max-[24rem]:px-1.5 transition-colors disabled:opacity-50 pointer-coarse:h-10',

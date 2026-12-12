@@ -4,6 +4,7 @@
   "unit_badge_looks_blocked": "Looks blocked",
   "unit_badge_online": "Online",
   "unit_badge_quiet_since": "Quiet since {ago}",
+  "unit_badge_online_active": "Online, last active {ago}",
   "unit_button_add_filter": "Add filter",
   "unit_button_request": "Request",
   "unit_button_request_footage": "Request footage",

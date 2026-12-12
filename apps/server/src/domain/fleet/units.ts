@@ -39,7 +39,7 @@ export type Unit = Vehicle & {
 function statusOf(unit: Vehicle, now: number, moved: number | undefined): UnitStatus {
   const seen = unit.lastSeenAt?.getTime();
   // An open camera line is the unit reachable, however long a parked one goes without a position.
-  if (!unit.cameraOnline && (seen === undefined || now - seen > limits.units.offlineAfter))
+  if (!unit.connected && (seen === undefined || now - seen > limits.units.offlineAfter))
     return 'offline';
   if (unit.acc && unit.speedKmh > limits.units.movingKmh) return 'moving';
   // Standing still is a stop inside the trip until the trip calculator would close it, whether the

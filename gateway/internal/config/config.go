@@ -132,6 +132,11 @@ type Config struct {
 	MaxConnsPerIP  int
 	PreAuthTimeout time.Duration
 
+	// SessionIdle closes a camera session that has sent nothing for that long, heartbeats
+	// included. ActivityReport is the least time between two reports of a camera's last traffic.
+	SessionIdle    time.Duration
+	ActivityReport time.Duration
+
 	QueueSize     int
 	BatchMax      int
 	BatchInterval time.Duration
@@ -199,6 +204,8 @@ func Load() (Config, error) {
 		MaxConns:          ev.int("FS_MAX_CONNS", 10000),
 		MaxConnsPerIP:     ev.int("FS_MAX_CONNS_PER_IP", 100),
 		PreAuthTimeout:    time.Duration(ev.int("FS_PREAUTH_TIMEOUT_SECONDS", 30)) * time.Second,
+		SessionIdle:       time.Duration(ev.int("FS_SESSION_IDLE_MINUTES", 10)) * time.Minute,
+		ActivityReport:    time.Duration(ev.int("FS_ACTIVITY_REPORT_SECONDS", 60)) * time.Second,
 		QueueSize:         ev.int("FS_QUEUE_SIZE", 10000),
 		BatchMax:          ev.int("FS_BATCH_MAX", 200),
 		BatchInterval:     time.Duration(ev.int("FS_BATCH_INTERVAL_MS", 1000)) * time.Millisecond,
@@ -228,6 +235,7 @@ func Load() (Config, error) {
 	for key, d := range map[string]time.Duration{
 		"FS_UPLOAD_READ_TIMEOUT_SECONDS": c.UploadReadTimeout, "FS_API_READ_TIMEOUT_SECONDS": c.APIReadTimeout,
 		"FS_API_WRITE_TIMEOUT_SECONDS": c.APIWriteTimeout, "FS_HTTP_IDLE_TIMEOUT_SECONDS": c.HTTPIdleTimeout,
+		"FS_SESSION_IDLE_MINUTES": c.SessionIdle, "FS_ACTIVITY_REPORT_SECONDS": c.ActivityReport,
 	} {
 		if d <= 0 {
 			ev.add(fmt.Errorf("%s must be above zero", key))

@@ -17,7 +17,7 @@ await db.insert(vehicle).values([
     model: 'Sprinter',
     cameraSd: 'failing',
     cameraObstructed: true,
-    cameraOnline: true,
+    connected: true,
     speedKmh: 42,
     odometerKm: 12_345.67,
     lastSeenAt: new Date('2026-03-03T08:00:00Z'),

@@ -23,7 +23,7 @@ await db.insert(vehicle).values([
     speedKmh: 52,
     acc: true,
     lastSeenAt: new Date(now),
-    cameraOnline: true,
+    connected: true,
     cameraSd: 'ok',
   },
   {
@@ -36,7 +36,7 @@ await db.insert(vehicle).values([
     speedKmh: 0,
     acc: true,
     lastSeenAt: new Date(now),
-    cameraOnline: true,
+    connected: true,
     cameraSd: 'ok',
   },
   {
@@ -49,7 +49,7 @@ await db.insert(vehicle).values([
     speedKmh: 0,
     acc: false,
     lastSeenAt: new Date(now),
-    cameraOnline: true,
+    connected: true,
     cameraSd: 'ok',
   },
   {
@@ -62,7 +62,7 @@ await db.insert(vehicle).values([
     speedKmh: 0,
     acc: false,
     lastSeenAt: new Date(now - 60 * 60 * 1000),
-    cameraOnline: false,
+    connected: false,
     cameraSd: 'failing',
   },
 ]);

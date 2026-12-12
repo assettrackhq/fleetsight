@@ -84,7 +84,7 @@ const units = [
   { id: 'u-b', name: 'b-idle', ident: 'i-b', lat: 59.31, lon: 18.0, speedKmh: 0, acc: true },
   { id: 'u-c', name: 'c-parked', ident: 'i-c', lat: 59.32, lon: 18.1, speedKmh: 0, acc: false },
   { id: 'u-d', name: 'd-ghost', ident: 'i-d', lat: 57.7, lon: 11.97, speedKmh: 0, acc: false },
-  { id: 'u-e', name: 'e-camera', ident: 'i-e', cameraOnline: true },
+  { id: 'u-e', name: 'e-camera', ident: 'i-e', connected: true },
   { id: 'u-f', name: 'f-blank', ident: 'i-f' },
   { id: 'u-g', name: 'g-overlap', ident: 'i-g', lat: 59.35, lon: 18.05, acc: false },
   { id: 'u-h', name: 'h-never', ident: 'i-h', lat: 59.36, lon: 18.06, acc: false },

@@ -10,7 +10,7 @@ import { LiveView } from './live';
 
 export function UnitTile({ unit, live }: { unit: Unit; live: boolean }) {
   const [first] = usableChannels(unit);
-  const playing = live && unit.cameraOnline && first !== undefined;
+  const playing = live && unit.connected && first !== undefined;
   const meta = UNIT_STATUS[unit.status];
   return (
     <View style={{ gap: SPACE.sm }}>
@@ -21,12 +21,12 @@ export function UnitTile({ unit, live }: { unit: Unit; live: boolean }) {
         idle={
           <View style={{ alignItems: 'center', gap: SPACE.xs }}>
             <Icon
-              name={unit.cameraOnline ? meta.icon : 'video.slash.fill'}
+              name={unit.connected ? meta.icon : 'video.slash.fill'}
               size={20}
               colour={FIXED.inkDim}
             />
             <Txt face="caption" style={{ color: FIXED.inkDim }}>
-              {unit.cameraOnline ? meta.label : 'Camera offline'}
+              {unit.connected ? meta.label : 'Camera offline'}
             </Txt>
           </View>
         }

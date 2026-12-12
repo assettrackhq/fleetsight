@@ -57,6 +57,13 @@
       "when": 1797012051050,
       "tag": "0007_corner_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797039069126,
+      "tag": "0008_camera_last_active",
+      "breakpoints": true
     }
   ]
 }

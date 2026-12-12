@@ -8906,6 +8906,12 @@
           "online": {
             "type": "boolean"
           },
+          "lastActiveAt": {
+            "description": "When the gateway last had any traffic from the camera, heartbeats included.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
           "sd": {
             "type": "string"
           },
@@ -13226,8 +13232,22 @@
               }
             ]
           },
-          "cameraOnline": {
-            "type": "boolean"
+          "connected": {
+            "type": "boolean",
+            "description": "The camera's session to the gateway is open now; online means connected."
+          },
+          "lastActiveAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last traffic of any kind from the camera, heartbeats included."
           },
           "cameraChannels": {
             "type": "integer",
@@ -13352,7 +13372,8 @@
           "odometerKm",
           "acc",
           "lastSeenAt",
-          "cameraOnline",
+          "connected",
+          "lastActiveAt",
           "cameraChannels",
           "cameraSd",
           "cameraObstructed",
@@ -13854,8 +13875,22 @@
               }
             ]
           },
-          "cameraOnline": {
-            "type": "boolean"
+          "connected": {
+            "type": "boolean",
+            "description": "The camera's session to the gateway is open now; online means connected."
+          },
+          "lastActiveAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The last traffic of any kind from the camera, heartbeats included."
           },
           "cameraChannels": {
             "type": "integer",
@@ -13933,7 +13968,8 @@
           "odometerKm",
           "acc",
           "lastSeenAt",
-          "cameraOnline",
+          "connected",
+          "lastActiveAt",
           "cameraChannels",
           "cameraSd",
           "cameraObstructed",

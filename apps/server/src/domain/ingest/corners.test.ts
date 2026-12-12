@@ -91,22 +91,22 @@ it('marks a fix outside the globe or with a negative speed invalid', async () =>
 it('does not move a unit back when an older batch arrives after a newer one', async () => {
   await ingestBatch(batch({ positions: [fix('cam-c3', 30)] }));
   const seen = (await unit('cam-c3')).lastSeenAt;
-  await db.update(vehicle).set({ cameraOnline: false }).where(eq(vehicle.ident, 'cam-c3'));
+  await db.update(vehicle).set({ connected: false }).where(eq(vehicle.ident, 'cam-c3'));
   const late = fix('cam-c3', 10);
   await apply(batch({ positions: [late] }));
   const after = await unit('cam-c3');
   expect(after.lastSeenAt?.toISOString()).toBe(seen?.toISOString());
-  expect(after.cameraOnline).toBe(false);
+  expect(after.connected).toBe(false);
 });
 
 it('ignores a health notice older than the last thing heard from the unit', async () => {
   await apply(batch({ positions: [fix('cam-c4', 30)] }));
   await apply(batch({ health: [{ ident: 'cam-c4', at: at(10), online: false }] }));
-  expect((await unit('cam-c4')).cameraOnline).toBe(true);
+  expect((await unit('cam-c4')).connected).toBe(true);
 
   await apply(batch({ health: [{ ident: 'cam-c4', at: at(40), online: false }] }));
   const gone = await unit('cam-c4');
-  expect(gone.cameraOnline).toBe(false);
+  expect(gone.connected).toBe(false);
   expect(gone.lastSeenAt?.toISOString()).toBe(at(30));
 
   await apply(
@@ -117,7 +117,7 @@ it('ignores a health notice older than the last thing heard from the unit', asyn
       ],
     }),
   );
-  expect((await unit('cam-c4')).cameraOnline).toBe(true);
+  expect((await unit('cam-c4')).connected).toBe(true);
 });
 
 it('keeps a newer offline notice over an older online one delivered after it', async () => {
@@ -125,7 +125,7 @@ it('keeps a newer offline notice over an older online one delivered after it', a
   await apply(batch({ health: [{ ident: 'cam-c7', at: at(40), online: false, sd: 'missing' }] }));
   await apply(batch({ health: [{ ident: 'cam-c7', at: at(20), online: true, sd: 'ok' }] }));
   const after = await unit('cam-c7');
-  expect(after.cameraOnline).toBe(false);
+  expect(after.connected).toBe(false);
   expect(after.cameraSd).toBe('missing');
 });
 
@@ -133,7 +133,31 @@ it('does not let a camera clock years ahead freeze its health', async () => {
   const ahead = new Date(Date.now() + 365 * 24 * 3600_000).toISOString();
   await apply(batch({ health: [{ ident: 'cam-c7', at: ahead, online: false }] }));
   await apply(batch({ health: [{ ident: 'cam-c7', at: new Date().toISOString(), online: true }] }));
-  expect((await unit('cam-c7')).cameraOnline).toBe(true);
+  expect((await unit('cam-c7')).connected).toBe(true);
+});
+
+it('keeps the newest traffic time a notice or a position carries, never one ahead of ours', async () => {
+  await db.insert(vehicle).values({ id: 'veh-c8', ident: 'cam-c8', name: 'C8' });
+  await apply(
+    batch({ health: [{ ident: 'cam-c8', at: at(10), online: false, lastActiveAt: at(8) }] }),
+  );
+  expect((await unit('cam-c8')).lastActiveAt?.toISOString()).toBe(at(8));
+  await apply(batch({ health: [{ ident: 'cam-c8', at: at(12), online: true }] }));
+  expect((await unit('cam-c8')).lastActiveAt?.toISOString()).toBe(at(12));
+  await apply(batch({ health: [{ ident: 'cam-c8', at: at(14), lastActiveAt: at(9) }] }));
+  expect((await unit('cam-c8')).lastActiveAt?.toISOString()).toBe(at(14));
+
+  await apply(batch({ positions: [fix('cam-c8', 16)] }));
+  expect((await unit('cam-c8')).lastActiveAt?.toISOString()).toBe(at(16));
+
+  const ahead = new Date(Date.now() + 3600_000).toISOString();
+  const before = Date.now();
+  await apply(
+    batch({ health: [{ ident: 'cam-c8', at: at(20), online: false, lastActiveAt: ahead }] }),
+  );
+  const clamped = (await unit('cam-c8')).lastActiveAt?.getTime() ?? 0;
+  expect(clamped).toBeGreaterThanOrEqual(before);
+  expect(clamped).toBeLessThanOrEqual(Date.now());
 });
 
 it('dates a clip from when it arrived when the camera clock is far off', async () => {

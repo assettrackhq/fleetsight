@@ -114,7 +114,7 @@ export default function Fleet() {
     () =>
       new Set(
         units
-          .filter((unit) => unit.cameraOnline)
+          .filter((unit) => unit.connected)
           .slice(0, LIMITS.gridLive)
           .map((unit) => unit.id),
       ),

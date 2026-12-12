@@ -79,7 +79,7 @@ export function LiveView({
   const onWall = Object.keys(boxes);
   // A camera that is not online cannot be asked for a picture, so it is not offered; one that was
   // being watched stays in the list, marked Offline, until it is taken down.
-  const live = units?.filter((u) => u.cameraOnline || boxes[u.id]) ?? null;
+  const live = units?.filter((u) => u.connected || boxes[u.id]) ?? null;
   const camsOf = (id: string) =>
     mayRecord
       ? (running(id)?.channels ?? [])

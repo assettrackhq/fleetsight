@@ -86,9 +86,7 @@ export function UnitLane({
   const { data: trips } = useLoad<Trips>(`/vehicles/${unit.id}/trips?${q}`);
   const { data: page } = useLoad<EventPage>(`/events?unit=${unit.id}&${q}&pageSize=200`);
   // A camera is asked for its card's list only while online: an offline one cannot answer.
-  const { data: card } = useLoad<SdClips>(
-    unit.cameraOnline ? `/vehicles/${unit.id}/sd?${q}` : null,
-  );
+  const { data: card } = useLoad<SdClips>(unit.connected ? `/vehicles/${unit.id}/sd?${q}` : null);
   const { data: kept } = useLoad<MediaPage>(keptPath(unit.id, period));
 
   const loaded = useMemo<Loaded>(

@@ -37,7 +37,12 @@ export const vehicleRow = answer({
   odometerKm: z.number(),
   acc: z.boolean().describe('The ignition, on the last message.'),
   lastSeenAt: isoDate.nullable(),
-  cameraOnline: z.boolean(),
+  connected: z
+    .boolean()
+    .describe("The camera's session to the gateway is open now; online means connected."),
+  lastActiveAt: isoDate
+    .nullable()
+    .describe('The last traffic of any kind from the camera, heartbeats included.'),
   cameraChannels: z.number().int(),
   cameraSd: z.enum(SD_STATES),
   cameraObstructed: z.boolean().describe('The camera itself says the lens is covered.'),

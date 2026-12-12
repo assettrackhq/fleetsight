@@ -222,8 +222,9 @@ function Blank({
 }
 
 function seenText(unit: Unit | null) {
-  if (unit?.cameraOnline) return m.parts_badge_online();
-  return unit?.lastSeenAt ? ago(unit.lastSeenAt) : m.parts_badge_never_seen();
+  if (unit?.connected) return m.parts_badge_online();
+  const last = unit?.lastActiveAt ?? unit?.lastSeenAt;
+  return last ? ago(last) : m.parts_badge_never_seen();
 }
 
 /** Asking the camera to dial out, and saying so again before the gateway's idle timeout. */

@@ -122,8 +122,8 @@ it('reports moving, idle, stopped and offline from the vehicle row', async () =>
 
 it('keeps a quiet unit whose camera line is open parked, not offline', async () => {
   const old = new Date(Date.now() - 30 * MINUTE);
-  await addVehicle('parked-line', { acc: false, speedKmh: 0, lastSeenAt: old, cameraOnline: true });
-  await addVehicle('no-line', { acc: false, speedKmh: 0, lastSeenAt: old, cameraOnline: false });
+  await addVehicle('parked-line', { acc: false, speedKmh: 0, lastSeenAt: old, connected: true });
+  await addVehicle('no-line', { acc: false, speedKmh: 0, lastSeenAt: old, connected: false });
 
   const list = await units();
   expect(find(list, 'parked-line').status).toBe('stopped');

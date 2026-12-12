@@ -11,7 +11,7 @@ import { ago, at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 export const isReady = (u: Unit) =>
-  u.cameraOnline && u.fix && u.cameraSd === 'ok' && !u.cameraObstructed && !!u.cameraLastClipAt;
+  u.connected && u.fix && u.cameraSd === 'ok' && !u.cameraObstructed && !!u.cameraLastClipAt;
 
 export function Commissioning({
   units,
@@ -42,8 +42,8 @@ export function Commissioning({
           className="flex items-center gap-2"
           title={u.lastSeenAt ? at(u.lastSeenAt) : undefined}
         >
-          <Badge tone={u.cameraOnline ? 'success' : 'neutral'}>
-            {u.cameraOnline ? m.settings_badge_on_air() : m.settings_badge_waiting()}
+          <Badge tone={u.connected ? 'success' : 'neutral'}>
+            {u.connected ? m.settings_badge_on_air() : m.settings_badge_waiting()}
           </Badge>
           {u.lastSeenAt ? <span className="text-muted-foreground">{ago(u.lastSeenAt)}</span> : null}
         </span>

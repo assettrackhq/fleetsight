@@ -209,7 +209,7 @@ export function FleetMap({
         const seen = look(map, unit);
         if (shown.current.picture(canvas, pictureKey(seen)))
           marker?.setOffset(paintVehicle(canvas, seen));
-        const line = LAYER_COLOR[theme][cameraTone(unit.cameraOnline)];
+        const line = LAYER_COLOR[theme][cameraTone(unit.connected)];
         const top = vehicleBottom(canvas);
         const chosen = unit.id === selectedId;
         if (shown.current.tag(el, `${unit.name}|${line}|${chosen}|${top}`))

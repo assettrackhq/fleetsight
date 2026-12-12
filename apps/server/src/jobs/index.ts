@@ -4,6 +4,7 @@ import { eachOrg } from '../domain/core/index.js';
 import { failed } from '../infra/log.js';
 import { subscribe } from '../infra/stream.js';
 import type { Jobs } from '../ports/index.js';
+import { connectionJob } from './connection.js';
 import { intakeJob } from './intake.js';
 import { intervalJob } from './intervals.js';
 import { alertJob, deliver } from './notify.js';
@@ -13,7 +14,7 @@ import { dispatchJob } from './sdqueue.js';
 
 export function schedule(jobs: Jobs): void {
   /// Every job does its work once per organisation, each seeing only its own rows.
-  for (const job of [intakeJob, sweepJob, intervalJob, dispatchJob, alertJob]) {
+  for (const job of [intakeJob, sweepJob, intervalJob, dispatchJob, alertJob, connectionJob]) {
     jobs.add({ ...job, run: (signal) => eachOrg(() => job.run(signal)) });
   }
   /// The hub, not the ingest path: it already caps how many alarms it says in one window, so a

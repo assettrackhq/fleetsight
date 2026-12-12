@@ -4,8 +4,8 @@ import { CONSOLE_NAV, consoleCard } from './frame';
 import { NAV, SETTINGS } from './nav';
 
 // Only the field the card reads.
-const online = { id: 'u1', cameraOnline: true } as Unit;
-const quiet = { id: 'u2', cameraOnline: false } as Unit;
+const online = { id: 'u1', connected: true } as Unit;
+const quiet = { id: 'u2', connected: false } as Unit;
 const counts = (action_needed: number) => ({ action_needed, new: 0 }) as BoardCounts;
 
 describe('consoleCard', () => {

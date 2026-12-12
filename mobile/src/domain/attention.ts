@@ -9,7 +9,7 @@ export const attentionOf = (unit: Unit): string | null => {
   if (unit.status === 'offline') return `Offline · last seen ${since(unit.lastSeenAt)}`;
   if (unit.cameraSd === 'failing') return 'SD card failing · recording may stop';
   if (unit.cameraSd === 'missing') return 'No SD card · nothing is recorded';
-  if (!unit.cameraOnline) return 'Camera not answering';
+  if (!unit.connected) return 'Camera not answering';
   const lost = unit.cameraLostChannels[0];
   if (lost !== undefined) {
     const name = unit.channels[lost - 1]?.name ?? `Camera ${lost}`;

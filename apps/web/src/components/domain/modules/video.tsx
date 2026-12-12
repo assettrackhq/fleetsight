@@ -37,7 +37,7 @@ export function VideoModule({
   const [params, setParams] = useSearchParams();
   const asked = params.get('video') as VideoTab | null;
   const tab: VideoTab =
-    asked && VIDEO_TABS.includes(asked) ? asked : unit.cameraOnline ? 'live' : 'library';
+    asked && VIDEO_TABS.includes(asked) ? asked : unit.connected ? 'live' : 'library';
   return (
     <>
       <div className="shrink-0 border-b border-border px-4 py-2">
@@ -95,7 +95,7 @@ export function LiveModule({
   // recording's; turning one on starts it, the last one off ends it.
   const [watched, setWatched] = useState<number[]>([]);
   const on = mayRecord ? (running?.channels ?? []) : watched;
-  if (!unit.cameraOnline)
+  if (!unit.connected)
     return <EmptyState icon={<LensLive />} title={m.monitoring_empty_camera_quiet()} />;
   if (usable.length === 0)
     return <EmptyState icon={<LensLive />} title={m.monitoring_empty_channels_off()} />;
