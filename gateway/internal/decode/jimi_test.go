@@ -34,14 +34,15 @@ func TestJimiPowerLandsOnThePosition(t *testing.T) {
 	res := d.Location("358001", report(t, 0, 0, 40, extended(jimi.SubPower,
 		0x01, 0x04, 0x01, 0x9c, 23, 0x09, 0x60)), 0)
 
-	if res.Position.BatteryV == nil || *res.Position.BatteryV != 4.12 {
-		t.Fatalf("battery: %v", res.Position.BatteryV)
+	p := res.Position.Params
+	if p["battery.voltage"] != 4.12 {
+		t.Fatalf("battery: %v", p["battery.voltage"])
 	}
-	if res.Position.PowerV == nil || *res.Position.PowerV != 24 {
-		t.Fatalf("supply: %v", res.Position.PowerV)
+	if p["external.powersource.voltage"] != 24.0 {
+		t.Fatalf("supply: %v", p["external.powersource.voltage"])
 	}
-	if res.Position.Rssi == nil || *res.Position.Rssi != 23 {
-		t.Fatalf("rssi: %v", res.Position.Rssi)
+	if p["gsm.signal.level"] != uint8(23) {
+		t.Fatalf("rssi: %v", p["gsm.signal.level"])
 	}
 	if len(res.Events) != 0 {
 		t.Fatalf("telemetry is not an event: %+v", res.Events)
@@ -55,11 +56,11 @@ func TestJimiStatusSetsOnlyWhatTheReportCarried(t *testing.T) {
 	payload = append(payload, 2, 0x01, 0x86)
 	res := d.Location("358001", report(t, 0, 0, 0, extended(jimi.SubStatus, payload...)), 0)
 
-	if res.Position.BatteryV == nil || *res.Position.BatteryV != 3.9 {
-		t.Fatalf("battery: %v", res.Position.BatteryV)
+	if res.Position.Params["battery.voltage"] != 3.9 {
+		t.Fatalf("battery: %v", res.Position.Params["battery.voltage"])
 	}
-	if res.Position.PowerV != nil {
-		t.Fatalf("a supply nobody reported: %v", *res.Position.PowerV)
+	if v, sent := res.Position.Params["external.powersource.voltage"]; sent {
+		t.Fatalf("a supply nobody reported: %v", v)
 	}
 }
 
@@ -145,7 +146,7 @@ func TestJimiATruncatedSubTypeJournalsInsteadOfGuessing(t *testing.T) {
 	d.Unknown = func(uint8, []byte, Frame) { journal++ }
 
 	res := d.Location("358001", report(t, 0, 0, 0, extended(jimi.SubPower, 0x01, 0x04)), 0)
-	if res.Position.BatteryV != nil || len(res.Events) != 0 || journal != 1 {
-		t.Fatalf("battery %v, events %+v, journal %d", res.Position.BatteryV, res.Events, journal)
+	if _, sent := res.Position.Params["battery.voltage"]; sent || len(res.Events) != 0 || journal != 1 {
+		t.Fatalf("params %v, events %+v, journal %d", res.Position.Params, res.Events, journal)
 	}
 }

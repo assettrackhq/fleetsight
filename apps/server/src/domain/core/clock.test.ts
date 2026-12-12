@@ -19,14 +19,13 @@ const report = (occurredAt: string, receivedAt: string, kind = 'live'): IngestPo
   ident: 'cam-1',
   timestamp: occurredAt,
   receivedAt,
-  valid: true,
   'position.latitude': 52.2,
   'position.longitude': 21,
   'position.speed': 0,
   'position.direction': 0,
   'position.altitude': 0,
-  acc: false,
   kind,
+  params: { 'position.valid': true, 'engine.ignition.status': false },
 });
 
 const clip = (patch: Partial<IngestMedia>): IngestMedia => ({

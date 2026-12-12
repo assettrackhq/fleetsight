@@ -53,7 +53,8 @@ describe('the ingest batch', () => {
   });
 
   it('refuses a row that lost a field the gateway always writes', () => {
-    const { acc: _acc, ...without } = (fixture.positions as Record<string, unknown>[])[0] ?? {};
+    const { receivedAt: _receivedAt, ...without } =
+      (fixture.positions as Record<string, unknown>[])[0] ?? {};
     expect(ingestBatch.safeParse({ ...fixture, positions: [without] }).success).toBe(false);
   });
 });

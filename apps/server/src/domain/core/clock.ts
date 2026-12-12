@@ -7,6 +7,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { HOUR_MS, MINUTE_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { calcState, sdRequest, vehicle } from '../../db/schema.js';
+import { namedOf } from './named.js';
 
 /// Zones are whole quarter hours, and a live report arrives seconds after it was taken.
 const STEP = 15 * MINUTE_MS;
@@ -67,7 +68,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   /// only evidence there is and serves every row.
   const learned = new Map<string, { at: number; before: number }>();
   const live = (batch.positions ?? [])
-    .filter((p) => p.valid && p.kind === 'live')
+    .filter((p) => namedOf(p).valid && p.kind === 'live')
     .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
   for (const p of live) {
     const id = ids.get(p.ident);

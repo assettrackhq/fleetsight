@@ -24,20 +24,23 @@ const pos = (
   ident,
   timestamp: at(minute).toISOString(),
   receivedAt: at(minute).toISOString(),
-  valid: true,
   'position.latitude': 59.33 + minute / 1000,
   'position.longitude': 18.06,
   'position.speed': 50,
   'position.direction': 0,
   'position.altitude': 20,
-  acc: true,
   ...patch,
+  params: { 'position.valid': true, 'engine.ignition.status': true, ...patch.params },
 });
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const moving = (id: string, a: number, b: number) => range(a, b).map((m) => pos(id, m));
 const parked = (id: string, a: number, b: number) =>
   range(a, b).map((m) =>
-    pos(id, m, { acc: false, 'position.speed': 0, 'position.latitude': 59.33 + (a - 1) / 1000 }),
+    pos(id, m, {
+      params: { 'engine.ignition.status': false },
+      'position.speed': 0,
+      'position.latitude': 59.33 + (a - 1) / 1000,
+    }),
   );
 
 /// The batch arrives a few seconds after its newest fix, as it does on a live uplink.
@@ -148,7 +151,7 @@ it('drops a fix at 0,0 and a fix that jumps a country away', async () => {
 
 it('keeps the odometer and the position through a batch without one and an older batch', async () => {
   await unit('odo');
-  await send([pos('odo', 10, { odometerKm: 12345 })]);
+  await send([pos('odo', 10, { params: { 'vehicle.mileage': 12345 } })]);
   await send([pos('odo', 11)]);
   await send(
     [
@@ -156,7 +159,7 @@ it('keeps the odometer and the position through a batch without one and an older
         'position.latitude': 1,
         'position.longitude': 1,
         'position.speed': 0,
-        acc: false,
+        params: { 'engine.ignition.status': false },
       }),
     ],
     at(12).getTime(),

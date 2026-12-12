@@ -1,5 +1,5 @@
-// Every value a location report carried, by name: the platform keeps them so sensors can be built later.
-// Additions the standard names are read as numbers; anything else is kept as hex under its id, never dropped.
+// Every value a location report carried beside the fix, under the names docs/devices.md lists.
+// What is mapped takes a name no protocol owns; anything else is kept as hex under jt808.0xNN, never dropped.
 package decode
 
 import (
@@ -11,21 +11,24 @@ import (
 
 // Params names a report's raw words and every addition. A known id with the wrong length
 // is kept as hex too: a vendor that bent the standard still sent something worth seeing.
-func Params(l *jt808.Location) map[string]any {
+// An id the device's profile claims means something else on that device, so it never takes
+// the standard's name: it stays hex under its id until the profile's meaning is mapped.
+func Params(l *jt808.Location, prof Profile) map[string]any {
 	out := map[string]any{
-		"alarm_word":  l.Alarm,
-		"status_word": l.Status,
+		"alarm.bitmask":  l.Alarm,
+		"status.bitmask": l.Status,
 	}
 	statusParams(l.Status, out)
 	for _, a := range l.Additions {
-		if alarmParams(a.ID, a.Data, out) {
+		claimed := prof != nil && prof.Claims(a.ID)
+		if !claimed && alarmParams(a.ID, a.Data, out) {
 			continue
 		}
-		if a.ID == 0xEB && vendorItems(a.Data, out) {
+		if !claimed && a.ID == 0xEB && vendorItems(a.Data, out) {
 			continue
 		}
-		if !known(a, out) {
-			out[fmt.Sprintf("add_0x%02x", a.ID)] = hex.EncodeToString(a.Data)
+		if claimed || !known(a, out) {
+			out[fmt.Sprintf("jt808.0x%02x", a.ID)] = hex.EncodeToString(a.Data)
 		}
 	}
 	return out
@@ -35,33 +38,33 @@ func known(a jt808.Addition, out map[string]any) bool {
 	d := a.Data
 	switch {
 	case a.ID == jt808.AddMileage && len(d) == 4:
-		out["mileage_km"] = mileageKm(d)
+		out["vehicle.mileage"] = mileageKm(d)
 	case a.ID == jt808.AddFuel && len(d) == 2:
-		out["fuel_l"] = float64(be16(d)) / 10
+		out["fuel.volume"] = float64(be16(d)) / 10
 	case a.ID == jt808.AddSpeed && len(d) == 2:
-		out["tacho_speed_kmh"] = float64(be16(d)) / 10
+		out["tachograph.speed"] = float64(be16(d)) / 10
 	case a.ID == jt808.AddAlarmEvent && len(d) == 2:
-		out["alarm_event_id"] = be16(d)
+		out["alarm.event.id"] = be16(d)
 	case a.ID == jt808.AddExtStatus && len(d) == 4:
-		out["ext_status"] = be32(d)
+		out["vehicle.signal.bitmask"] = be32(d)
 	case a.ID == jt808.AddIOStatus && len(d) == 2:
-		out["io_status"] = be16(d)
+		out["io.bitmask"] = be16(d)
 	case a.ID == jt808.AddAnalog && len(d) == 4:
 		// Table 28: bits 0-15 are AD0, bits 16-31 are AD1.
-		out["analog_0"] = be16(d[2:])
-		out["analog_1"] = be16(d[:2])
+		out["ain.0"] = be16(d[2:])
+		out["ain.1"] = be16(d[:2])
 	case a.ID == jt808.AddRSSI && len(d) == 1:
-		out["rssi"] = d[0]
+		out["gsm.signal.level"] = d[0]
 	case a.ID == jt808.AddSatellites && len(d) == 1:
-		out["satellites"] = d[0]
+		// The standard field position.satellites carries it.
 	case a.ID == jt808.AddVideoFaults && len(d) == 4:
-		out["video_faults"] = be32(d)
+		out["video.alarm.bitmask"] = be32(d)
 	case a.ID == jt808.AddSignalLost && len(d) == 4:
-		out["video_signal_lost"] = be32(d)
+		out["video.signal.lost.bitmask"] = be32(d)
 	case a.ID == jt808.AddObstructed && len(d) == 4:
-		out["video_obstructed"] = be32(d)
+		out["video.obstructed.bitmask"] = be32(d)
 	case a.ID == jt808.AddStorageBad && len(d) == 2:
-		out["storage_faults"] = be16(d)
+		out["storage.fault.bitmask"] = be16(d)
 	default:
 		return false
 	}

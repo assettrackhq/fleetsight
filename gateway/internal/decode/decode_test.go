@@ -64,7 +64,7 @@ func TestLocationCarriesTheTrack(t *testing.T) {
 		jt808.Addition{ID: jt808.AddSatellites, Data: []byte{0x0b}})
 
 	got := d.Location("869951030000001", m, 0).Position
-	if !got.Valid || got.Lat != 59.3293 || got.Lon != 18.0686 {
+	if got.Params["position.valid"] != true || got.Lat != 59.3293 || got.Lon != 18.0686 {
 		t.Fatalf("coordinates: %+v", got)
 	}
 	if got.SpeedKmh != 62.4 {
@@ -75,13 +75,16 @@ func TestLocationCarriesTheTrack(t *testing.T) {
 	if !got.OccurredAt.Equal(fixed) {
 		t.Fatalf("clock: %s", got.OccurredAt)
 	}
-	if got.OdometerKm == nil || *got.OdometerKm != 123456.7 {
-		t.Fatalf("odometer: %v", got.OdometerKm)
+	if got.Params["vehicle.mileage"] != 123456.7 {
+		t.Fatalf("odometer: %v", got.Params["vehicle.mileage"])
 	}
-	if got.Rssi == nil || *got.Rssi != 31 || got.Satellites == nil || *got.Satellites != 11 {
+	if got.Params["gsm.signal.level"] != uint8(31) || got.Satellites == nil || *got.Satellites != 11 {
 		t.Fatalf("modem and gnss: %+v", got)
 	}
-	if !got.Acc {
+	if _, twice := got.Params["position.satellites"]; twice {
+		t.Fatal("the satellite count is a standard field, not a parameter beside it")
+	}
+	if got.Params["engine.ignition.status"] != true {
 		t.Fatal("the status word said the ignition was on")
 	}
 }
@@ -299,12 +302,16 @@ func TestSilenceAboutTheCameraLeavesHealthAlone(t *testing.T) {
 	}
 }
 
-func TestAReportWithNoFixCarriesNoCoordinates(t *testing.T) {
+func TestAReportWithNoFixIsSentAsReportedAndMarked(t *testing.T) {
 	d := newDecoder()
 	// Bit 1 clear: the camera has power and an alarm but no satellites yet.
 	res := d.Location("dev", report(t, 0, 0b01, 0, alarm(jsatl.ExtDMS, jsatl.DMSFatigue, 1, nil)), 0)
-	if res.Position.Valid {
+	if res.Position.Params["position.valid"] != false {
 		t.Fatal("a report with no fix was marked valid")
+	}
+	// What the device wrote in the coordinates still travels: the platform decides.
+	if res.Position.Lat != 59.3293 || res.Position.Lon != 18.0686 {
+		t.Fatalf("the reported coordinates were dropped: %+v", res.Position)
 	}
 	if res.Events[0].Lat != nil || res.Events[0].Lon != nil {
 		t.Fatalf("an event without a fix carried coordinates: %v %v", res.Events[0].Lat, res.Events[0].Lon)
@@ -336,7 +343,7 @@ func TestAnAdditionNobodyClaimsIsHandedOnWithItsBytes(t *testing.T) {
 		t.Fatalf("the bytes did not survive: %+v", notes[0])
 	}
 	// And the report itself is still read: one unknown field does not cost the position.
-	if res.Position.OdometerKm == nil || *res.Position.OdometerKm != 123.4 {
+	if res.Position.Params["vehicle.mileage"] != 123.4 {
 		t.Fatalf("the rest of the report was lost: %+v", res.Position)
 	}
 }
@@ -354,12 +361,12 @@ func TestEveryAdditionReachesTheParams(t *testing.T) {
 		t.Fatalf("kind = %q", p.Kind)
 	}
 	want := map[string]any{
-		"alarm_word": uint32(0), "status_word": uint32(3),
-		"mileage_km": 1234.5, "fuel_l": 50.0,
-		"analog_0": uint16(1), "analog_1": uint16(2),
-		"add_0x30": "1f00", "add_0xe1": "abcd",
+		"alarm.bitmask": uint32(0), "status.bitmask": uint32(3),
+		"vehicle.mileage": 1234.5, "fuel.volume": 50.0,
+		"ain.0": uint16(1), "ain.1": uint16(2),
+		"jt808.0x30": "1f00", "jt808.0xe1": "abcd",
 		// The status word read as flags beside it.
-		"ignition": true, "gps_fix": true, "door_locked": false,
+		"engine.ignition.status": true, "position.valid": true, "door.lock.status": false,
 	}
 	if len(p.Params) != len(want) {
 		t.Fatalf("params = %v", p.Params)

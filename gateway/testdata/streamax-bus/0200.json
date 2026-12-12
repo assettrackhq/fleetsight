@@ -1,0 +1,42 @@
+{
+    "ident": "capture",
+    "timestamp": "2022-05-26T00:22:29Z",
+    "receivedAt": "2026-09-19T12:00:00Z",
+    "position.latitude": 23.469843,
+    "position.longitude": 111.231566,
+    "position.speed": 45,
+    "position.direction": 138,
+    "position.altitude": 46,
+    "position.satellites": 13,
+    "alarms": [
+        "overspeed"
+    ],
+    "kind": "live",
+    "params": {
+        "adas.alarm.altitude": 46,
+        "adas.alarm.file.count": 2,
+        "adas.alarm.id": 171361349,
+        "adas.alarm.level": "severe",
+        "adas.alarm.number": "815\u0000ION-20220526082228-00",
+        "adas.alarm.speed": 45,
+        "adas.alarm.state": "start",
+        "adas.alarm.type": "lane departure",
+        "ain.0": 0,
+        "ain.1": 0,
+        "alarm.bitmask": 2,
+        "door.lock.status": false,
+        "engine.ignition.status": true,
+        "gnss.constellation.enum": "GPS",
+        "gsm.signal.level": 4,
+        "jt808.0x11": "00000000002c",
+        "jt808.0x16": "0000012c",
+        "jt808.0x17": "01",
+        "jt808.0x18": "010c0000",
+        "jt808.0xe4": "01b8",
+        "position.valid": true,
+        "status.bitmask": 262147,
+        "tachograph.speed": 0,
+        "vehicle.mileage": 70224.1,
+        "vehicle.signal.bitmask": 0
+    }
+}

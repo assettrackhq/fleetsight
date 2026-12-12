@@ -4,21 +4,22 @@ import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
+import { NAMED } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
 
 type Value = number | string | boolean;
 export type Params = Record<string, Value>;
 
-/// Telemetry's own columns already hold the first five (odometer, signal, satellites, ignition,
-/// fix); the last two are the SIM's ICCID and the modem's IMEI, which name hardware and read nothing.
-const NOT_KEPT = new Set([
-  'mileage_km',
-  'rssi',
-  'satellites',
-  'ignition',
-  'gps_fix',
-  'eb_0x00b2',
-  'eb_0x00d5',
+/// What telemetry's own columns hold for every message: the odometer and the signal, which change
+/// with nearly each one, and the fix's validity, which the server judges itself (the device's word
+/// stays in `status.bitmask`). The last two are the SIM's ICCID and the modem's IMEI, which name
+/// hardware and read nothing. Ignition is kept: it changes a few times a day.
+const NOT_KEPT = new Set<string>([
+  NAMED.valid,
+  NAMED.mileage,
+  NAMED.signal,
+  'jt808.0xeb_0x00b2',
+  'jt808.0xeb_0x00d5',
 ]);
 
 interface Change {

@@ -121,7 +121,7 @@ export const telemetry = pgTable(
 );
 
 /**
- * The device's own parameters, under the gateway's names, kept only when one changes: a value
+ * The device's own parameters, under the names docs/devices.md lists, kept only when one changes: a value
  * holds from its `at` until the next row for the same key. Most of them sit still for hours, and
  * a copy on every message was most of what telemetry weighed.
  */

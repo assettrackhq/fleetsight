@@ -25,29 +25,22 @@ type Position struct {
 	Ident      string    `json:"ident"`
 	OccurredAt time.Time `json:"timestamp"`
 	ReceivedAt time.Time `json:"receivedAt"`
-	// Valid is the GNSS fix bit. An invalid row still carries the alarms and the clock.
-	Valid      bool     `json:"valid"`
-	Lat        float64  `json:"position.latitude"`
-	Lon        float64  `json:"position.longitude"`
-	SpeedKmh   float64  `json:"position.speed"`
-	HeadingDeg int      `json:"position.direction"`
-	AltitudeM  int      `json:"position.altitude"`
-	OdometerKm *float64 `json:"odometerKm,omitempty"`
-	Satellites *int     `json:"position.satellites,omitempty"`
-	Rssi       *int     `json:"rssi,omitempty"`
-	// BatteryV is the terminal's own cell and PowerV the supply the vehicle feeds it,
-	// both in volts. Only a dialect that reports them sets them, so absent is not zero.
-	BatteryV *float64 `json:"batteryV,omitempty"`
-	PowerV   *float64 `json:"powerV,omitempty"`
-	// Acc is a value, not a pointer: the status word always carries it.
-	Acc bool `json:"acc"`
+	// The coordinates are what the device reported, also when it marks the fix as not
+	// positioned: Params carries `position.valid`, and the platform decides what that means.
+	Lat        float64 `json:"position.latitude"`
+	Lon        float64 `json:"position.longitude"`
+	SpeedKmh   float64 `json:"position.speed"`
+	HeadingDeg int     `json:"position.direction"`
+	AltitudeM  int     `json:"position.altitude"`
+	Satellites *int    `json:"position.satellites,omitempty"`
 	// Alarms are the raw JT/T 808 alarm bits that are set, by name. The platform keeps them
 	// for audit; the ones that mean something to a user are already in Events.
 	Alarms []string `json:"alarms,omitempty"`
 	// Kind says how the report arrived: "live" (0x0200), or from a 0x0704 catch-up, "stored"
 	// for blind-spot reports and "batch" for the rest.
 	Kind string `json:"kind,omitempty"`
-	// Params is every value the report carried, by name; ids nobody names are hex under add_0xNN.
+	// Params is everything else the report carried, under the names docs/devices.md lists;
+	// an id nobody has mapped is hex under its protocol id (jt808.0xNN).
 	Params map[string]any `json:"params,omitempty"`
 }
 

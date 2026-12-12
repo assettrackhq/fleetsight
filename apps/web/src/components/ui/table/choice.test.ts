@@ -4,13 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { CHOICE, chose, chosenOf } from './choice';
 
 // Telemetry's table as it is now: Latitude, Longitude and Alarms on by default, the device id off.
-const KEYS = ['at', 'unit.ident', 'lat', 'lon', 'alarms', 'speed', 'param.fuel_l'];
+const KEYS = ['at', 'unit.ident', 'lat', 'lon', 'alarms', 'speed', 'param.fuel.volume'];
 const on = (k: string) => k !== 'unit.ident';
 const reload = (raw: string) => CHOICE.decode(CHOICE.encode(CHOICE.decode(raw)));
 
 describe('a choice saved with the columns it met', () => {
   it('shows a column added since when it is on by default, and not when it is off', () => {
-    const saved = chose(null, ['speed'], ['at', 'speed', 'param.fuel_l']);
+    const saved = chose(null, ['speed'], ['at', 'speed', 'param.fuel.volume']);
     expect(chosenOf(saved, [...KEYS, 'new.off'], (k) => on(k) && k !== 'new.off')).toEqual([
       'speed',
       'lat',
@@ -35,11 +35,11 @@ describe('a choice saved with the columns it met', () => {
 
 describe('an old comma list', () => {
   it('shows the default-on columns it does not list and keeps default-off ones off', () => {
-    const old = reload('speed,param.fuel_l');
-    expect(old).toEqual({ shown: ['speed', 'param.fuel_l'], seen: null });
+    const old = reload('speed,param.fuel.volume');
+    expect(old).toEqual({ shown: ['speed', 'param.fuel.volume'], seen: null });
     expect(chosenOf(old ?? { shown: [], seen: null }, KEYS, on)).toEqual([
       'speed',
-      'param.fuel_l',
+      'param.fuel.volume',
       'at',
       'lat',
       'lon',

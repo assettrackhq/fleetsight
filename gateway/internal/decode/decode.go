@@ -64,26 +64,24 @@ func (d *Decoder) Location(ident string, l *jt808.Location, prevAlarm uint32) Re
 		SpeedKmh:   float64(l.Speed) / 10,
 	}
 
+	var prof Profile
+	if d.Profile != nil {
+		prof = d.Profile(ident)
+	}
 	res := Result{Position: contract.Position{
 		Ident:      ident,
 		OccurredAt: at,
 		ReceivedAt: now,
-		Valid:      f.Fix,
 		Lat:        lat,
 		Lon:        lon,
 		SpeedKmh:   f.SpeedKmh,
 		HeadingDeg: int(l.Heading),
 		AltitudeM:  int(l.Altitude),
-		Acc:        l.ACC(),
 		Alarms:     alarmNames(l.Alarm),
 		Kind:       "live",
-		Params:     Params(l),
+		Params:     Params(l, prof),
 	}}
 
-	var prof Profile
-	if d.Profile != nil {
-		prof = d.Profile(ident)
-	}
 	d.readAdditions(l, &res, f, prof)
 	res.Events = d.edgeEvents(l.Alarm, prevAlarm, f, res.Events)
 	if prof != nil {
@@ -93,7 +91,7 @@ func (d *Decoder) Location(ident string, l *jt808.Location, prevAlarm uint32) Re
 	return res
 }
 
-// readAdditions walks the additions in the order the device wrote them: plain telemetry
+// readAdditions walks the additions in the order the device wrote them: the satellite count
 // lands on the position, the standard's alarms become events, video faults become health.
 func (d *Decoder) readAdditions(l *jt808.Location, res *Result, f Frame, prof Profile) {
 	var health *contract.Health
@@ -102,14 +100,8 @@ func (d *Decoder) readAdditions(l *jt808.Location, res *Result, f Frame, prof Pr
 			continue // the profile reads this id itself, after the loop
 		}
 		switch add.ID {
-		case jt808.AddMileage:
-			if len(add.Data) == 4 {
-				res.Position.OdometerKm = ptr(mileageKm(add.Data))
-			}
-		case jt808.AddRSSI:
-			if len(add.Data) == 1 {
-				res.Position.Rssi = ptr(int(add.Data[0]))
-			}
+		case jt808.AddMileage, jt808.AddRSSI:
+			// Plain telemetry: Params has named it, and it is nobody's unknown addition.
 		case jt808.AddSatellites:
 			if len(add.Data) == 1 {
 				res.Position.Satellites = ptr(int(add.Data[0]))
