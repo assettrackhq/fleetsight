@@ -79,7 +79,8 @@ it('writes a large batch in a handful of statements', async () => {
   );
 
   /// Fixes, parameters, units: the count stays flat as the batch grows.
-  expect(statements).toBeLessThanOrEqual(12);
+  /// The batch's key sets, looked up and the new ones inserted.
+  expect(statements).toBeLessThanOrEqual(11);
   expect(await db.$count(telemetry)).toBe(positions.length);
   const again = process.cpuUsage();
   statements = 0;
@@ -88,7 +89,8 @@ it('writes a large batch in a handful of statements', async () => {
   console.log(
     `redelivered: ${statements} statements, ${((redo.user + redo.system) / 1000).toFixed(0)} ms cpu`,
   );
-  expect(statements).toBeLessThanOrEqual(8);
+  /// The batch's key sets, looked up and the new ones inserted.
+  expect(statements).toBeLessThanOrEqual(9);
   expect(await db.$count(telemetry)).toBe(positions.length);
 }, 120_000);
 

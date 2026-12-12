@@ -8,6 +8,7 @@ import { telemetry, vehicle } from '../../db/schema.js';
 import { namedOf } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
 import { ms, type Part } from './ingestRows.js';
+import { digestOf, keySetIds, keysOf } from './keySets.js';
 import { paramWriter } from './params.js';
 
 /// The last valid fix a unit had before a batch: where the engine resumes from, and the line between
@@ -77,7 +78,11 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
   await keepParams.load(
     rows.flatMap(({ p }) => (p.params ? [{ ident: p.ident, at: ms(p.timestamp) }] : [])),
   );
-  const stored = await storeFixes(tx, rows);
+  const sets = await keySetIds(
+    tx,
+    rows.map(({ p }) => ({ ident: p.ident, keys: keysOf(p) })),
+  );
+  const stored = await storeFixes(tx, rows, sets);
   keepParams.hide(
     rows.flatMap(({ p }, i) => (stored.has(i) ? [{ ident: p.ident, at: ms(p.timestamp) }] : [])),
   );
@@ -115,6 +120,7 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
 async function storeFixes(
   tx: Tx,
   rows: { p: IngestPosition; valid: boolean }[],
+  sets: Map<string, number>,
 ): Promise<Set<number>> {
   const keyOf = (ident: string, at: Date) => `${ident}\u0000${at.getTime()}`;
   const added = new Set<string>();
@@ -140,6 +146,7 @@ async function storeFixes(
             alarms: p.alarms ?? [],
             receivedAt: ms(p.receivedAt),
             kind: p.kind ?? null,
+            keysId: sets.get(`${p.ident}\u0000${digestOf(keysOf(p))}`),
           };
         }),
       )
