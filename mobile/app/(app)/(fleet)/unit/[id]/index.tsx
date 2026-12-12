@@ -1,8 +1,10 @@
 // One unit: its camera on top when it is online, the three things asked of a unit most (live, the
 // day's trips, a moment near it), what is wrong with it if anything is, then the numbers a reviewer reads before deciding.
 import { type Href, Stack, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
-import { usePoll } from '@/api/hooks';
+import { usePoll, useSend } from '@/api/hooks';
+import type { Reach } from '@/api/schema';
 import { attentionOf } from '@/domain/attention';
 import { usableChannels } from '@/domain/channels';
 import { cameraTone, SD_STATUS, UNIT_STATUS } from '@/domain/meta';
@@ -31,6 +33,19 @@ import {
 export default function UnitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: unit, error, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
+  const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
+  const [reach, setReach] = useState<Reach | null>(null);
+  const connected = unit?.connected === true;
+  // Once as the screen opens on a connected camera: each ask sends the camera a command.
+  useEffect(() => {
+    setReach(null);
+    if (!connected) return;
+    let live = true;
+    void ask({ params: { id } }).then((r) => live && setReach(r));
+    return () => {
+      live = false;
+    };
+  }, [id, connected, ask]);
 
   if (loading) return <Busy label="Asking the install for this unit…" />;
   if (!unit) return <Missing>{error ?? 'This unit is not on the install.'}</Missing>;
@@ -145,7 +160,15 @@ export default function UnitScreen() {
             title={unit.connected ? 'Online' : 'Offline'}
             icon={unit.connected ? 'video.fill' : 'video.slash.fill'}
             iconTone={cameraTone(unit.connected)}
-            subtitle={unit.lastActiveAt ? `Last active ${since(unit.lastActiveAt)}` : undefined}
+            subtitle={
+              unit.connected && reach?.state === 'answered' && reach.rttMs !== null
+                ? `Answers in ${(reach.rttMs / 1000).toFixed(1)} s`
+                : unit.connected && (reach?.state === 'silent' || reach?.state === 'not_connected')
+                  ? 'Not answering'
+                  : unit.lastActiveAt
+                    ? `Last active ${since(unit.lastActiveAt)}`
+                    : undefined
+            }
             trailing={<Pill label={sd.label} tone={sd.tone} icon={sd.icon} />}
             chevron={false}
           />

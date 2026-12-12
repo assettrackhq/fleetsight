@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -12,6 +13,7 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/jsatl"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 )
@@ -510,6 +512,35 @@ func (o Options) queryParams(w http.ResponseWriter, r *http.Request) {
 	}
 	p := jt808.QuerySomeParameters{IDs: in.IDs}
 	send(w, o, r, jt808.MsgQuerySomeParams, p.AppendBody(nil), jt808.MsgParameterList)
+}
+
+// reach asks the camera for its heartbeat interval, once: an answer proves the camera's own
+// software is listening right now, where an open session proves only the modem. It answers
+// 200 whatever the camera did, because silence is the finding and not a fault of the call.
+func (o Options) reach(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), commandWait)
+	defer cancel()
+	ask := jt808.QuerySomeParameters{IDs: []uint32{jt808.ParamHeartbeat}}
+	start := time.Now()
+	msg, err := o.Server.Ask(ctx, r.PathValue("ident"), jt808.MsgQuerySomeParams, ask.AppendBody(nil), jt808.MsgParameterList)
+	switch {
+	case errors.Is(err, ingest.ErrNotConnected):
+		write(w, http.StatusOK, map[string]any{"state": "not_connected"})
+		return
+	case err != nil:
+		write(w, http.StatusOK, map[string]any{"state": "silent"})
+		return
+	}
+	out := map[string]any{"state": "answered", "rttMs": time.Since(start).Milliseconds()}
+	var list jt808.ParameterList
+	if msg.Header.ID == jt808.MsgParameterList && list.Decode(msg.Body) == nil {
+		for _, p := range list.Params {
+			if n, ok := number(p.Value); ok && p.ID == jt808.ParamHeartbeat {
+				out["heartbeatSeconds"] = n
+			}
+		}
+	}
+	write(w, http.StatusOK, out)
 }
 
 // controlActions are the terminal-wide commands, named the way a button is labelled.

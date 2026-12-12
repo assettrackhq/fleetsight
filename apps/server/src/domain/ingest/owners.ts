@@ -9,7 +9,7 @@ import { sdRequest, vehicle } from '../../db/schema.js';
 import { log } from '../../infra/log.js';
 import { deps } from '../../ports/index.js';
 
-const PARTS = ['positions', 'events', 'media', 'health', 'usage'] as const;
+const PARTS = ['positions', 'events', 'media', 'health', 'usage', 'log'] as const;
 
 export function unitsOf(batch: IngestBatch): string[] {
   const units = new Set<string>();

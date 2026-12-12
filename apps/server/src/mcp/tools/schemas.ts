@@ -95,6 +95,12 @@ export const schemas = {
       .describe('ISO start of a window. The last reading alone when absent.'),
     to: z.string().optional().describe('ISO end of that window. Now when absent.'),
   },
+  read_device_log: {
+    unitId: z.string().describe('The unit, from `list_units`.'),
+    from: z.string().optional().describe('ISO start of a window. No bound when absent.'),
+    to: z.string().optional().describe('ISO end of that window. Now when absent.'),
+    ...paging,
+  },
   list_people: {
     ...listing,
   },

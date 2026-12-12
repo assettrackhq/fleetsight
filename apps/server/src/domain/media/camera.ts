@@ -1,6 +1,6 @@
 // An order to one camera through the gateway, and the ways it can be refused, said once for the
 // console's routes and the stills alike. Which HTTP status a refusal becomes is the route's choice.
-import type { CameraFault } from '@fleetsight-core/contract';
+import type { CameraFault, Reach } from '@fleetsight-core/contract';
 import { limits } from '../../config/limits.js';
 import { askGateway, gatewayConfigured, gatewayRefusal } from '../../infra/gateway.js';
 import { channelOn, findCamera, isChannelNumber } from '../fleet/index.js';
@@ -58,4 +58,33 @@ export async function askCamera(
   if (answer.status === 404) return { reason: 'not_found', ...refusal };
   if (answer.status === 429) return { reason: 'busy', ...refusal };
   return { reason: 'refused', ...refusal };
+}
+
+const REACHED = ['answered', 'silent', 'not_connected'] as const;
+
+/**
+ * Whether the camera answers right now, asked through the gateway. A question that never reached
+ * the camera is an answer too, so only a gateway that said something unreadable is a refusal.
+ * Null when there is no such unit.
+ */
+export async function reachCamera(vehicleId: string): Promise<Reach | CameraRefusal | null> {
+  const found = await findCamera(vehicleId);
+  if (!found) return null;
+  const none = { rttMs: null, heartbeatSeconds: null };
+  const answer = await askCamera(found.ident, '/reach', {});
+  if (isRefusal(answer)) {
+    if (answer.reason === 'no_gateway' || answer.reason === 'unreachable')
+      return { state: answer.reason, ...none };
+    if (answer.reason === 'offline') return { state: 'not_connected', ...none };
+    return answer;
+  }
+  const said = (await answer.json().catch(() => null)) as {
+    state?: unknown;
+    rttMs?: unknown;
+    heartbeatSeconds?: unknown;
+  } | null;
+  const state = REACHED.find((s) => s === said?.state);
+  if (!state) return { reason: 'refused', error: 'the gateway answered something unreadable' };
+  const whole = (n: unknown) => (Number.isSafeInteger(n) ? (n as number) : null);
+  return { state, rttMs: whole(said?.rttMs), heartbeatSeconds: whole(said?.heartbeatSeconds) };
 }

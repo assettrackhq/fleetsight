@@ -35,6 +35,7 @@ func (p *platform) all() (out contract.Batch) {
 		out.Events = append(out.Events, b.Events...)
 		out.Health = append(out.Health, b.Health...)
 		out.Media = append(out.Media, b.Media...)
+		out.Log = append(out.Log, b.Log...)
 	}
 	return out
 }

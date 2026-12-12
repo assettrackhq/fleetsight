@@ -54,7 +54,7 @@ type rejectedError struct{ status string }
 func (e *rejectedError) Error() string { return "platform refused the batch: " + e.status }
 
 func countItems(b *contract.Batch) int {
-	return len(b.Positions) + len(b.Events) + len(b.Media) + len(b.Health) + len(b.Uploads) + len(b.Usage)
+	return len(b.Positions) + len(b.Events) + len(b.Media) + len(b.Health) + len(b.Uploads) + len(b.Usage) + len(b.Log)
 }
 
 func (s *Sink) post(ctx context.Context, b *contract.Batch) {

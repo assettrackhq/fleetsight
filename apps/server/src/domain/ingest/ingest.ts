@@ -19,6 +19,7 @@ import { toUtc } from '../core/index.js';
 import { groupsOf } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { readSettings } from '../settings/index.js';
+import { writeLog } from './deviceLog.js';
 import { writeHealth, writeUsage } from './health.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
 import { type Written, writePositions } from './positions.js';
@@ -70,7 +71,14 @@ function verdictsOf(batch: IngestBatch): Owed['verdicts'] {
 /** Stores the batch's rows, and with them, when `seq` names its queue row, what it owes. */
 export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested> {
   const idents = new Set<string>();
-  for (const part of [batch.positions, batch.events, batch.media, batch.health, batch.usage]) {
+  for (const part of [
+    batch.positions,
+    batch.events,
+    batch.media,
+    batch.health,
+    batch.usage,
+    batch.log,
+  ]) {
     for (const one of part ?? []) idents.add(one.ident);
   }
   const none: Owed = {
@@ -114,6 +122,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     const clips = await writeMedia(tx, batch.media ?? [], known, retentionDays);
     await writeHealth(tx, batch.health ?? []);
     await writeUsage(tx, batch.usage ?? []);
+    await writeLog(tx, batch.log ?? [], known);
     const owed: Owed = {
       ...none,
       shouts: alarms.shouts,

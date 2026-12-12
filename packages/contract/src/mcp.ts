@@ -89,6 +89,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: false,
   },
   {
+    name: 'read_device_log',
+    does: 'Why a camera was offline: its sessions opening and closing with the reason, and how each command sent to it went.',
+    action: null,
+    writes: false,
+  },
+  {
     name: 'list_people',
     does: 'Who holds an account here, and what each may do.',
     action: null,

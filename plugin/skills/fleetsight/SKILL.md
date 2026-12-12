@@ -20,6 +20,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | list_trips          | a unit's trips on one day (`unitId`, optional `day`)                                                                                                                         |
 | get_trip_thread     | one trip whole: its purpose, its notes, the cards during it (`unitId`, `begin`)                                                                                              |
 | read_sensors        | a unit's sensors now, or a series (`unitId`, optional `from`, `to`)                                                                                                          |
+| read_device_log     | why a camera was offline: sessions closed and why, commands and their outcome (`unitId`, optional `from`, `to`)                                                              |
 | list_people         | who holds an account here, and what each may do                                                                                                                              |
 | get_settings        | the install itself: name, zone, units, retention, intake, sharing                                                                                                            |
 | list_saved_reports  | the report templates this install keeps: an id, a name and a `spec` with no window                                                                                           |

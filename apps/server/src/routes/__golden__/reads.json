@@ -4663,6 +4663,15 @@
     },
     "status": 200
   },
+  "/v1/vehicles/{id}/log": {
+    "body": {
+      "entries": [],
+      "page": 1,
+      "pageSize": 50,
+      "total": 0
+    },
+    "status": 200
+  },
   "/v1/vehicles/{id}/messages": {
     "body": {
       "messages": [

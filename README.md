@@ -7,7 +7,7 @@
   <a href="LICENSE"><img alt="Licence AGPL-3.0-or-later" src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-3077DC?labelColor=141414"></a>
   <img alt="Node 26 or newer" src="https://img.shields.io/badge/node-%E2%89%A5%2026-eeeeee?labelColor=141414">
   <img alt="Self-hosted, single tenant" src="https://img.shields.io/badge/self--hosted-single%20tenant-eeeeee?labelColor=141414">
-  <a href="plugin/clients/README.md"><img alt="MCP, thirty-seven tools" src="https://img.shields.io/badge/MCP-37%20tools-3cc96a?labelColor=141414"></a>
+  <a href="plugin/clients/README.md"><img alt="MCP, thirty-eight tools" src="https://img.shields.io/badge/MCP-38%20tools-3cc96a?labelColor=141414"></a>
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
 FleetSight is an open-source alternative to CMSv6: a self-hosted (AGPL-3.0) GPS tracking and video
 telematics server for MDVR dashcams that speak JT/T 808, JT/T 1078 and T/JSATL12. One VM with 2 GB
 of memory runs the camera gateway, Postgres and a web console with live video, alarm clips, trips,
-reports and an MCP server of 37 tools. Cameras connect to it directly, with no vendor cloud in
+reports and an MCP server of 38 tools. Cameras connect to it directly, with no vendor cloud in
 between.
 
 Sizing, hosts, install steps and what the open edition leaves out, on one page:
@@ -72,7 +72,7 @@ an operator works the fleet, and only an owner hands out access. Two-step verifi
 secret per account. [docs/03-console.md](docs/03-console.md) has the details.
 
 **Can an AI agent read and act on the fleet?**
-Yes, over MCP, with thirty-seven tools for units, events, trips, reports, footage and share links:
+Yes, over MCP, with thirty-eight tools for units, events, trips, reports, footage and share links:
 `/v1/mcp` with an API key, or `fleetsight mcp` over stdio. A key holds an explicit subset of its role's actions,
 and cannot create keys, manage people or delete footage.
 

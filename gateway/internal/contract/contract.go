@@ -16,6 +16,7 @@ type Batch struct {
 	Health    []Health   `json:"health,omitempty"`
 	Usage     []Usage    `json:"usage,omitempty"`
 	Uploads   []Upload   `json:"uploads,omitempty"`
+	Log       []LogEntry `json:"log,omitempty"`
 }
 
 // Position is one telemetry row. `Ident` is the terminal id the device authenticates with —
@@ -139,4 +140,22 @@ type Health struct {
 	// LastActiveAt is the camera's last traffic of any kind, heartbeats included. It rides on
 	// Online=true and then goes out at most once a minute while the session has traffic.
 	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
+}
+
+// LogEntry is one thing that happened to a camera's connection or to a command sent to it,
+// the same events for every protocol. Heartbeats and positions are traffic, not log.
+type LogEntry struct {
+	Ident string    `json:"ident"`
+	At    time.Time `json:"at"`
+	// Event is session.opened, session.closed, command.sent, command.answered or command.failed.
+	Event string `json:"event"`
+	// Reason is why a session closed (by_device, idle_timeout, gateway_restart, replaced, error)
+	// or why a command failed (not_connected, no_answer, refused).
+	Reason string `json:"reason,omitempty"`
+	// Detail is free text: the remote address of an opened session, the error of a close.
+	Detail string `json:"detail,omitempty"`
+	// Command is the message id of a command.* entry, written 0x8106.
+	Command string `json:"command,omitempty"`
+	// RttMs is a command's round trip, on command.answered.
+	RttMs *int `json:"rttMs,omitempty"`
 }

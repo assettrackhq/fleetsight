@@ -132,6 +132,46 @@ export const ingestUpload = z
   .meta({ id: 'IngestUpload' });
 export type IngestUpload = z.infer<typeof ingestUpload>;
 
+/// What the gateway logs about a camera's connection and the commands sent to it, the same for every
+/// protocol.
+export const DEVICE_LOG_EVENTS = [
+  'session.opened',
+  'session.closed',
+  'command.sent',
+  'command.answered',
+  'command.failed',
+] as const;
+export type DeviceLogEvent = (typeof DEVICE_LOG_EVENTS)[number];
+
+/// Why a session closed (by_device … error) or a command failed (not_connected … refused).
+export const DEVICE_LOG_REASONS = [
+  'by_device',
+  'idle_timeout',
+  'gateway_restart',
+  'replaced',
+  'error',
+  'not_connected',
+  'no_answer',
+  'refused',
+] as const;
+export type DeviceLogReason = (typeof DEVICE_LOG_REASONS)[number];
+
+export const ingestLogEntry = z
+  .strictObject({
+    ident: z.string(),
+    at: wireTime,
+    event: z.enum(DEVICE_LOG_EVENTS),
+    reason: z.enum(DEVICE_LOG_REASONS).optional(),
+    detail: z.string().optional(),
+    command: z
+      .string()
+      .optional()
+      .describe("The message id the command was sent as, e.g. '0x8106'."),
+    rttMs: z.number().int().optional().describe('From sending the command to its answer.'),
+  })
+  .meta({ id: 'IngestLogEntry' });
+export type IngestLogEntry = z.infer<typeof ingestLogEntry>;
+
 /**
  * Every part is optional and a batch may carry any of them. The server checks only the frame
  * before it queues one, and drops a wrong row at a time: the gateway files a refused batch away,
@@ -147,6 +187,7 @@ export const ingestBatch = z
     health: z.array(ingestHealth).optional(),
     usage: z.array(ingestUsage).optional(),
     uploads: z.array(ingestUpload).optional(),
+    log: z.array(ingestLogEntry).optional(),
   })
   .meta({ id: 'IngestBatch' });
 export type IngestBatch = z.infer<typeof ingestBatch>;

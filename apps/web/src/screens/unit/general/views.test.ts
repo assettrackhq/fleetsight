@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { configOf, SOURCES } from './data';
+import { configOf, SOURCES, sourcesIn } from './data';
 import { showsIn } from './data/model';
 import { BUILT_IN, readViews } from './views';
 
@@ -34,12 +34,13 @@ describe('readViews', () => {
 describe('sources across many units', () => {
   const many = { unitIds: [] };
   it('offers only the shows that read many units, and starts a card on one', () => {
-    for (const source of SOURCES) {
+    for (const source of sourcesIn(many)) {
       expect(source.many.every((s) => source.shows.includes(s))).toBe(true);
       expect(source.many.length).toBeGreaterThan(0);
       expect(showsIn(source, many)).toEqual(source.many);
       expect(source.many).toContain(configOf(source.key, {}, many).show);
     }
+    expect(SOURCES.filter((s) => !sourcesIn(many).includes(s)).map((s) => s.key)).toEqual(['log']);
     expect(configOf('info', {}, many).show).toBe('table');
     expect(configOf('report')).toMatchObject({ show: 'table', reportId: 'trips' });
     expect(configOf('report').widget).toBeUndefined();

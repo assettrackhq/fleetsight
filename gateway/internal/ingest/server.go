@@ -212,16 +212,6 @@ func (s *Server) active(ident string) (time.Time, bool) {
 	return now, true
 }
 
-// Ask sends a command to a camera and waits for the answer it is supposed to give.
-// A camera that is not connected is an error, not a timeout.
-func (s *Server) Ask(ctx context.Context, ident string, id jt808.MsgID, body []byte, want ...jt808.MsgID) (*jt808.Message, error) {
-	sess := s.jt.Session(ident)
-	if sess == nil {
-		return nil, ErrNotConnected
-	}
-	return sess.Request(ctx, id, body, want...)
-}
-
 // Version is the edition the camera registered as. A command whose body differs
 // between 2013 and 2019 has to be built for the device in front of it, not for the
 // one the gateway was written against.
@@ -310,6 +300,7 @@ func (s *Server) online(sess *server.Session) {
 
 	online := true
 	s.opts.Sink.Health(contract.Health{Ident: sess.Ident(), At: now, Online: &online, LastActiveAt: &now})
+	s.opts.Sink.Log(contract.LogEntry{Ident: sess.Ident(), At: now, Event: "session.opened", Detail: sess.RemoteAddr().String()})
 	slog.Info("camera online",
 		slog.String("ident", sess.Ident()), slog.String("addr", sess.RemoteAddr().String()))
 	go s.askChannels(sess)
@@ -361,12 +352,17 @@ func (s *Server) offline(sess *server.Session, err error) {
 	// The library drops a session from its registry before calling this, so a session still
 	// registered under the number is a newer one: the camera reconnected before the old
 	// socket was noticed, and its Online=true has already gone out.
-	if cur := s.jt.Session(st.ident); cur != nil && cur != sess {
+	if cur := s.jt.Session(st.ident); cur != nil && cur != sess || !s.forget(st.ident, sess) {
+		s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: "replaced"})
 		return
 	}
-	if !s.forget(st.ident, sess) || s.gate.isClosing() {
+	// Close waits for this handler before the sink is stopped, so the entry still goes out.
+	if s.gate.isClosing() {
+		s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: "gateway_restart"})
 		return
 	}
+	reason, detail := closeReason(err)
+	s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: reason, Detail: detail})
 	offline := false
 	s.opts.Sink.Health(contract.Health{Ident: st.ident, At: s.opts.Now(), Online: &offline})
 	slog.Info("camera offline", slog.String("ident", st.ident), slog.Any("err", err))

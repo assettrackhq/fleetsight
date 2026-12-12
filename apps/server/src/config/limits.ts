@@ -126,6 +126,8 @@ export const limits = {
     /// An idempotency receipt answers a caller that lost its reply, which happens within minutes.
     /// Past this it is a row nobody will ever ask for again.
     receiptHours: num('FS_RECEIPT_HOURS', 48),
+    /// A camera's sessions and commands answer why it was offline lately, not last season.
+    deviceLogDays: num('FS_DEVICE_LOG_DAYS', 14),
   },
 
   audit: {
@@ -165,6 +167,7 @@ export const limits = {
     /// The listings with no pager of their own: share links, SD requests.
     listing: num('FS_PAGE_LISTING', 100),
     audit: { size: num('FS_PAGE_AUDIT', 50), most: num('FS_PAGE_AUDIT_MOST', 200) },
+    deviceLog: { size: num('FS_PAGE_DEVICE_LOG', 50), most: num('FS_PAGE_DEVICE_LOG_MOST', 200) },
     /// A window a model can walk without being handed a fleet's worth of rows in one answer.
     mcp: { size: num('FS_PAGE_MCP', 50), most: num('FS_PAGE_MCP_MOST', 500) },
   },

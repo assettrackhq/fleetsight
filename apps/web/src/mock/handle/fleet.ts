@@ -1,5 +1,12 @@
-import { UNIT_COLORS, UNIT_ICONS, type UnitColor, type UnitIcon } from '@fleetsight-core/contract';
-import { back, DAY, MIN, unitGroups, units, ymd, zones } from '../fixtures';
+import {
+  type DeviceLogEntry,
+  UNIT_COLORS,
+  UNIT_ICONS,
+  type Unit,
+  type UnitColor,
+  type UnitIcon,
+} from '@fleetsight-core/contract';
+import { back, DAY, HOUR, MIN, unitGroups, units, ymd, zones } from '../fixtures';
 import {
   messagesFor,
   sdClipsFor,
@@ -113,6 +120,11 @@ export function handleFleet(
           .filter((t) => Date.parse(t.begin) >= from && Date.parse(t.begin) <= to),
       };
     }
+    if (two === 'log') return deviceLogFor(u, query);
+    if (two === 'reach' && method === 'POST')
+      return u.connected
+        ? { state: 'answered', rttMs: 380 + (Number(u.id.slice(1)) % 5) * 15, heartbeatSeconds: 30 }
+        : { state: 'not_connected', rttMs: null, heartbeatSeconds: null };
     if (two === 'data') {
       const usage = usageFor();
       return { usage, monthBytes: u.dataMonthBytes, totalBytes: u.dataTotalBytes };
@@ -138,6 +150,48 @@ export function handleFleet(
 
   if (root === 'zones') return { zones };
   return undefined;
+}
+
+const CLOSES = ['idle_timeout', 'by_device', 'replaced', 'gateway_restart', 'error'] as const;
+
+/// A fortnight of sessions, each ending with a reason, with a parameter read and a setting in
+/// most of them; a unit off the air ends on a close.
+function deviceLogFor(u: Unit, query: URLSearchParams): unknown {
+  const i = Number(u.id.slice(1)) || 1;
+  const entries: DeviceLogEntry[] = [];
+  const line = (at: number, more: Partial<DeviceLogEntry> & Pick<DeviceLogEntry, 'event'>) =>
+    entries.push({ at: back(at), reason: null, detail: null, command: null, rttMs: null, ...more });
+  for (let n = 0; n < 24; n += 1) {
+    const opened = (n * 14 + 11 + (i % 5)) * HOUR;
+    const lasted = (3 + ((n + i) % 8)) * HOUR;
+    if (n > 0 || !u.connected)
+      line(opened - lasted, { event: 'session.closed', reason: CLOSES[(n + i) % CLOSES.length] });
+    if (n % 3 === 1) {
+      line(opened - 40 * MIN, { event: 'command.sent', command: '0x8106' });
+      if ((n + i) % 4 === 0)
+        line(opened - 40 * MIN - 30_000, {
+          event: 'command.failed',
+          reason: 'no_answer',
+          command: '0x8106',
+        });
+      else
+        line(opened - 40 * MIN - 400, {
+          event: 'command.answered',
+          command: '0x8106',
+          rttMs: 320 + ((n * 37 + i) % 180),
+        });
+    }
+    line(opened, { event: 'session.opened' });
+  }
+  entries.sort((a, b) => b.at.localeCompare(a.at));
+  const pageSize = Math.min(200, Number(query.get('pageSize')) || 50);
+  const page = Math.max(1, Number(query.get('page')) || 1);
+  return {
+    entries: entries.slice((page - 1) * pageSize, page * pageSize),
+    total: entries.length,
+    page,
+    pageSize,
+  };
 }
 
 /// The demo's groups, changed in memory like the rest of the demo: names unique, members in fleet order.

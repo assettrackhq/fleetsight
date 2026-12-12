@@ -113,5 +113,17 @@
   "uploads": [
     { "requestId": "pull-1", "ident": "013912345678", "at": "2026-12-11T10:00:04Z", "result": 0 },
     { "requestId": "pull-2", "at": "2026-12-11T10:00:05Z", "result": 1 }
+  ],
+  "log": [
+    {
+      "ident": "1001",
+      "at": "2026-12-11T10:00:00Z",
+      "event": "command.answered",
+      "reason": "no_answer",
+      "detail": "x",
+      "command": "0x8106",
+      "rttMs": 420
+    },
+    { "ident": "013912345678", "at": "2026-12-11T10:00:01Z", "event": "session.opened" }
   ]
 }

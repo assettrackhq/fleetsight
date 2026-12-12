@@ -9,7 +9,7 @@ import { Segmented } from '@/components/ui/tabs';
 import type { Period } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
 import { fresh, sized, titleOf, useTemplateNames } from './cards';
-import { configOf, SOURCES, sourceOf } from './data';
+import { configOf, sourceOf, sourcesIn } from './data';
 import { charted } from './data/custom-panel';
 import { type Config, picked, type Scope, SHOW_LABEL, type Show, showsIn } from './data/model';
 import { FieldsPicker } from './fields';
@@ -63,7 +63,7 @@ function Rows({
           icon={source.icon}
           label={m.common_term_source()}
           value={config.data}
-          options={SOURCES.map((s) => ({ value: s.key, label: s.label }))}
+          options={sourcesIn(scope).map((s) => ({ value: s.key, label: s.label }))}
           onChange={(data) => onChange(configOf(data, { title: config.title }, scope))}
         />
         {(chart ? [] : onlys).map((only) => (
@@ -125,7 +125,7 @@ export function AddList({
 }) {
   return (
     <div>
-      {SOURCES.map((source) => {
+      {sourcesIn(scope).map((source) => {
         const made = fresh(
           `${source.key}-${Date.now().toString(36)}`,
           configOf(source.key, {}, scope),
