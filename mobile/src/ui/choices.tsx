@@ -10,7 +10,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { feel } from '@/lib/feel';
-import { ACCESSIBLE_SCALE, GUTTER, LIFT, RADIUS, SPACE, TOUCH, useTheme } from '@/theme';
+import { ACCESSIBLE_SCALE, GUTTER, RADIUS, SPACE, THUMB, TOUCH, useTheme } from '@/theme';
 import { Txt } from './base';
 
 export interface Choice<T extends string> {
@@ -74,7 +74,7 @@ export function Segments<T extends string>({
                 backgroundColor: on ? c.thumb : 'transparent',
                 opacity: pressed ? 0.6 : 1,
               },
-              on ? { ...LIFT, shadowOpacity: 0.12, shadowRadius: 3 } : null,
+              on ? THUMB : null,
             ]}
           >
             <Txt face="footnote" weight={on ? '600' : '500'} numberOfLines={stacked ? 0 : 1}>

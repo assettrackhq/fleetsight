@@ -30,7 +30,12 @@ export function Clip({ mediaId, label, height = 220 }: ClipProps) {
     <View style={{ gap: SPACE.xs }}>
       <VideoView
         player={player}
-        style={{ height, borderRadius: RADIUS.md, backgroundColor: c.muted }}
+        style={{
+          height,
+          borderRadius: RADIUS.md,
+          borderCurve: 'continuous',
+          backgroundColor: c.muted,
+        }}
         nativeControls
         fullscreenOptions={{ enable: true }}
         allowsPictureInPicture

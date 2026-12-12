@@ -143,10 +143,6 @@ export const HAIRLINE = StyleSheet.hairlineWidth;
 // the radii the system uses for an inset grouped list, a tinted button and a pill.
 export const RADIUS = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 } as const;
 
-/** The shadow a floating control casts over a map, which is the only shadow in the app. */
-export const LIFT = {
-  shadowColor: '#000000',
-  shadowOpacity: 0.16,
-  shadowRadius: 12,
-  shadowOffset: { width: 0, height: 4 },
-} as const;
+/** The two elevations: a control floating over a map, and the chosen segment of a picker. */
+export const LIFT = { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.16)' } as const;
+export const THUMB = { boxShadow: '0 1px 3px rgba(0, 0, 0, 0.12)' } as const;
