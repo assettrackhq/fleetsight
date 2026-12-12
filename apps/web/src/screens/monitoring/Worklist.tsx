@@ -12,7 +12,7 @@ import { SearchField } from '@/components/ui/field';
 import { MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
 import { ScrollArea } from '@/components/ui/scroll';
-import { healthLine } from '@/domain/camera';
+import { CAMERAS, healthLine } from '@/domain/camera';
 import { UNIT_META } from '@/domain/meta';
 import { speed } from '@/format';
 import { cn } from '@/lib/cn';
@@ -54,9 +54,6 @@ export function StateMenu({
     />
   );
 }
-
-/** The state filter's value for the units whose camera needs looking at. */
-export const CAMERAS = 'cameras';
 
 /** The pane's title, naming the state it is narrowed to. */
 export const unitsTitle = (status: string, cameras: number) =>

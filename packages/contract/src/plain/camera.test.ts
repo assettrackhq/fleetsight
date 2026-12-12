@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type CameraFacts, cameraHealthOf, needsLooking } from './camera.js';
+import { type CameraFacts, cameraHealthOf, needsLooking, notWorkingFirst } from './camera.js';
 
 const HOUR = 3_600_000;
 const now = Date.parse('2026-12-12T12:00:00Z');
@@ -78,5 +78,15 @@ describe('cameraHealthOf', () => {
   it('needs looking at only when attention or not working', () => {
     expect(needsLooking(of({}))).toBe(false);
     expect(needsLooking(of({ cameraObstructed: true }))).toBe(true);
+  });
+
+  it('sorts a camera that is not working ahead of one that needs attention', () => {
+    const attention = of({ cameraObstructed: true });
+    const dead = of({ connected: false, lastActiveAt: ago(30 * HOUR) });
+    expect([attention, dead, attention].sort(notWorkingFirst)).toEqual([
+      dead,
+      attention,
+      attention,
+    ]);
   });
 });

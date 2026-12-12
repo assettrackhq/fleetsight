@@ -1,4 +1,4 @@
-import { needsLooking } from '@fleetsight-core/contract';
+import { needsLooking, notWorkingFirst } from '@fleetsight-core/contract';
 import type { Vehicle } from '../../db/schema.js';
 import { healthOf } from '../fleet/index.js';
 
@@ -7,11 +7,7 @@ export function needsAttention(fleet: readonly Vehicle[], now = Date.now()) {
   return fleet
     .map((unit) => ({ unit, cameraHealth: healthOf(unit, now) }))
     .filter(({ cameraHealth }) => needsLooking(cameraHealth))
-    .sort(
-      (a, b) =>
-        Number(b.cameraHealth.status === 'not_working') -
-        Number(a.cameraHealth.status === 'not_working'),
-    )
+    .sort((a, b) => notWorkingFirst(a.cameraHealth, b.cameraHealth))
     .map(({ unit, cameraHealth }) => ({
       id: unit.id,
       name: unit.name,

@@ -16,6 +16,7 @@ import {
   seedOwner,
   setPassword,
 } from './commands.js';
+import type { Flags } from './fields.js';
 import { login, logout } from './login.js';
 import { EXIT, forMachine, usage } from './output.js';
 import { call, REMOTE_FLAGS, schema, tools } from './remote.js';
@@ -104,8 +105,6 @@ async function speakMcp(given: string | true | undefined): Promise<void> {
   server.server.onclose = leave;
   say(`fleetsight mcp ready as ${found.key.name} (${found.key.role})`);
 }
-
-type Flags = Record<string, string | true>;
 
 /// Opening the database ran the migrations; there is nothing else to do and saying so is the whole
 /// point of the subcommand.
@@ -248,11 +247,11 @@ const REMOTE: Record<string, (words: string[], flags: Flags) => Promise<void>> =
 };
 
 const { command, words, flags } = parse(process.argv.slice(2));
+const strayFlag = () => Object.keys(flags).find((name) => !(FLAGS[command] ?? []).includes(name));
 if (Object.hasOwn(REMOTE, command)) {
   const machine = forMachine(flags.json === true);
   /// `call` takes the tool's own fields too, and checks them against the schema it fetches.
-  const allowed = command === 'call' ? null : (FLAGS[command] ?? []);
-  const stray = allowed && Object.keys(flags).find((name) => !allowed.includes(name));
+  const stray = command === 'call' ? undefined : strayFlag();
   if (stray)
     usage(machine, `${command} takes no --${stray}`, `\`fleetsight help\` lists its flags.`);
   await REMOTE[command]?.(words, flags);
@@ -260,7 +259,7 @@ if (Object.hasOwn(REMOTE, command)) {
 }
 const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
 if (!run) stop(`No such command: ${command}\n\n${HELP}`);
-const stray = Object.keys(flags).find((name) => !(FLAGS[command] ?? []).includes(name));
+const stray = strayFlag();
 if (stray) stop(`${command || 'help'} takes no --${stray}. \`fleetsight help\` lists the flags.`);
 const opened = run === help ? null : await openDeps();
 if (opened) install(opened);

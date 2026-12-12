@@ -27,6 +27,8 @@
   "parts_menu_map_roads": "Roads",
   "parts_panel_raw_data": "Raw data · {count}",
   "parts_receipt_link_dead": "The link no longer works.",
+  "parts_receipt_recording_not_discarded": "{unit}: the recording stopped but was not discarded.",
+  "parts_receipt_recording_not_stopped": "{unit}: the recording could not be stopped and may still be running.",
   "parts_receipt_screenshot_saved": "Screenshot saved.",
   "parts_receipt_switching_to_hd": "Switching to HD…",
   "parts_receipt_switching_to_sd": "Switching to SD…",

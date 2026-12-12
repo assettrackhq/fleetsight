@@ -36,10 +36,14 @@ export function useShareLink() {
           }
           feel.done();
           await new Promise((settle) => setTimeout(settle, SHEET_EXIT_MS));
-          await Share.share({
-            url: link.url,
-            message: `${title}\n${link.url}\nPassword: ${link.password}`,
-          });
+          try {
+            await Share.share({
+              url: link.url,
+              message: `${title}\n${link.url}\nPassword: ${link.password}`,
+            });
+          } catch {
+            feel.refused();
+          }
         },
         'Anyone with the link and its password can watch until it closes.',
       );

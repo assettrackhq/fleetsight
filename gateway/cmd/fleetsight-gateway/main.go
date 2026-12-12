@@ -98,6 +98,11 @@ func main() {
 	// What every camera's SIM moves through this gateway, per day: what a data plan bills.
 	// The totals sit next to the spool, never in it, where they would be read as a batch.
 	traffic := meter.Open(usageFile(cfg.SpoolDir), time.Now)
+	flushUsage := func() {
+		for _, u := range traffic.Flush() {
+			out.Usage(u)
+		}
+	}
 	usageDone := make(chan struct{})
 	go func() {
 		defer close(usageDone)
@@ -108,9 +113,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-tick.C:
-				for _, u := range traffic.Flush() {
-					out.Usage(u)
-				}
+				flushUsage()
 			}
 		}
 	}()
@@ -262,8 +265,8 @@ func main() {
 				_ = cards.Shutdown(shutdown)
 			}
 		},
-		// Close returns once every camera handler has finished, so nothing reaches the sink
-		// after wg.Wait below.
+		// Close waits for the camera handlers only up to its close wait: one still running after
+		// that can reach the sink after wg.Wait below.
 		func() { _ = cameras.Close() },
 		func() { _ = files.Close() },
 		func() { _ = streams.Close() },
@@ -276,9 +279,7 @@ func main() {
 	}
 	wg.Wait()
 	<-usageDone
-	for _, u := range traffic.Flush() {
-		out.Usage(u)
-	}
+	flushUsage()
 	stopSink()
 	<-sinkDone
 }

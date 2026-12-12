@@ -3,6 +3,7 @@ import {
   type CameraHealthReason,
   type CameraStatus,
   needsLooking,
+  notWorkingFirst,
 } from '@fleetsight-core/contract';
 import type { Unit } from '@/api';
 import { ago } from '@/format';
@@ -40,15 +41,14 @@ export function reasonsText(unit: Unit): string | null {
   return rest.length ? m.labels_text_camera_reasons({ first: text, count: rest.length }) : text;
 }
 
+/** The state filter's value for the units whose camera needs looking at. */
+export const CAMERAS = 'cameras';
+
 /** The units whose camera wants looking at, not working first. */
-export const camerasToLook = (units: Unit[]) =>
+export const camerasToLook = (units: readonly Unit[]) =>
   units
     .filter((u) => needsLooking(u.cameraHealth))
-    .sort(
-      (a, b) =>
-        Number(b.cameraHealth.status === 'not_working') -
-        Number(a.cameraHealth.status === 'not_working'),
-    );
+    .sort((a, b) => notWorkingFirst(a.cameraHealth, b.cameraHealth));
 
 /** A list line's account of a camera: the worst reason, how many more, and since when. */
 export function healthLine(unit: Unit): string {

@@ -1,11 +1,12 @@
 // `fleetsight tools`, `schema` and `call`: the MCP tools of a running install, from a shell. It
 // speaks to /v1/mcp like any client, so it needs no database and holds no tool of its own.
 import { createInterface } from 'node:readline/promises';
+import { setTimeout as wait } from 'node:timers/promises';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import { limits } from '../config/limits.js';
-import { buildArgs, type InputSchema } from './fields.js';
+import { buildArgs, type Flags, type InputSchema } from './fields.js';
 import { installUrl, keyFor } from './login.js';
 import { agentOf, answer, EXIT, forMachine, note, refuse, usage } from './output.js';
 
@@ -17,8 +18,6 @@ export function endpointOf(base = installUrl()): URL {
   }
   return url;
 }
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /**
  * Asked again on a failure to reach the server, and only for what cannot change anything: the
@@ -93,8 +92,6 @@ async function find(client: Client, machine: boolean, name: string | undefined):
     usage(machine, `no tool ${name}`, '`fleetsight tools` lists the tools this install serves.')
   );
 }
-
-type Flags = Record<string, string | true>;
 
 /// Each remote command and the flags it takes; any other flag is refused, not ignored.
 export const REMOTE_FLAGS: Record<string, readonly string[]> = {

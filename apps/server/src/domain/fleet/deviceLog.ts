@@ -1,8 +1,8 @@
 // A unit's device log as people and agents read it, and its retention.
 import type { DeviceLogEntry } from '@fleetsight-core/contract';
 import { and, count, desc, eq, gte, lt, lte, type SQL, sql } from 'drizzle-orm';
-import { limits } from '../../config/limits.js';
-import { changed, db } from '../../db/client.js';
+import { deleteInBites } from '../../db/bites.js';
+import { db } from '../../db/client.js';
 import { deviceLog } from '../../db/schema.js';
 import { findUnit } from './vehicles.js';
 
@@ -41,19 +41,10 @@ export async function readDeviceLog(
   return { rows: rows.map((row) => ({ ...row, at: row.at.toISOString() })), total };
 }
 
-/// A bite at a time, like positions: a long outage's worth in one statement would hold the
-/// writable connection for the whole delete.
-export async function dropDeviceLogBefore(cut: Date): Promise<number> {
-  const bite = limits.retention.batch;
-  let dropped = 0;
-  for (;;) {
-    const n = changed(
-      await db.execute(sql`
-        delete from ${deviceLog} where ${deviceLog.id} in (
-          select id from ${deviceLog} where ${lt(deviceLog.at, cut)} limit ${bite}
-        )`),
-    );
-    dropped += n;
-    if (n < bite) return dropped;
-  }
-}
+export const dropDeviceLogBefore = (cut: Date): Promise<number> =>
+  deleteInBites(
+    (bite) => sql`
+      delete from ${deviceLog} where ${deviceLog.id} in (
+        select id from ${deviceLog} where ${lt(deviceLog.at, cut)} limit ${bite}
+      )`,
+  );

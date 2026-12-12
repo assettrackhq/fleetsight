@@ -1,8 +1,6 @@
 // Dates, distances and durations as a phone shows them. `Intl` does the work; nothing here is a
 // table of month names.
 
-const DAY_MS = 86_400_000;
-
 export const time = (iso: string): string =>
   new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 
@@ -31,7 +29,19 @@ export const dayOf = (when: Date): string => {
   return `${when.getFullYear()}-${month}-${day}`;
 };
 
-export const dayStamp = (back: number): string => dayOf(new Date(Date.now() - back * DAY_MS));
+// Calendar arithmetic, not milliseconds: a day with a clock change is 23 or 25 hours long.
+export const dayStamp = (back: number): string => {
+  const when = new Date();
+  when.setDate(when.getDate() - back);
+  return dayOf(when);
+};
+
+/** The last `count` days, today first, labelled against `today` so the caller decides when it ends. */
+export const dayChoices = (count: number, today = dayStamp(0)) =>
+  Array.from({ length: count }, (_, back) => {
+    const day = dayStamp(back);
+    return { value: day, label: dayLabel(day, today) };
+  });
 
 /** How long ago, in the one unit that is worth saying out loud. */
 export const since = (iso: string | null): string => {

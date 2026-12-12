@@ -54,7 +54,7 @@ export default function UnitScreen() {
   const sd = SD_STATUS[unit.cameraSd];
   const [first] = usableChannels(unit);
   const live = unit.connected && first !== undefined;
-  const wrong = cameraLine(unit);
+  const wrong = cameraLine(unit, since);
   const camera = CAMERA_STATUS[unit.cameraHealth.status];
   const actions: { label: string; icon: SFSymbol; href: Href; off?: boolean }[] = [
     {

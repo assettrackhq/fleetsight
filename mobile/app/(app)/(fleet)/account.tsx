@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useSend } from '@/api/hooks';
 import type { Notifying } from '@/api/schema';
 import { useSession } from '@/api/session';
-import { ROLE_LABEL } from '@/domain/meta';
+import { LEVEL, LEVEL_ORDER, ROLE_LABEL } from '@/domain/meta';
 import { feel } from '@/lib/feel';
 import { SPACE } from '@/theme';
 import { ask, Group, ListRow, Page, Refusal, Segments } from '@/ui';
@@ -25,13 +25,10 @@ const MAIL = [
   { value: 'urgent' as const, label: 'Urgent' },
 ];
 
-// The severities the console names: an alarm at this level or above reaches the person.
-const LEVELS = [
-  { value: '0', label: 'Low' },
-  { value: '3', label: 'Medium' },
-  { value: '5', label: 'High' },
-  { value: '7', label: 'Critical' },
-];
+const LEVELS = LEVEL_ORDER.map((level) => ({
+  value: String(LEVEL[level].floor),
+  label: LEVEL[level].label,
+}));
 
 export default function Account() {
   const { me, base, signOut, amend } = useSession();

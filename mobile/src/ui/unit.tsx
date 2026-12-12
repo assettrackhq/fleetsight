@@ -54,7 +54,7 @@ export const UnitRow = memo(function UnitRow({
 }) {
   const meta = UNIT_STATUS[unit.status];
   const figure = unitFigure(unit);
-  const reason = cameraLine(unit);
+  const reason = cameraLine(unit, since);
   return (
     <ListRow
       title={unitTitle(unit)}

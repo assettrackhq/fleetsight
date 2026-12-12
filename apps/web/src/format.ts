@@ -154,6 +154,12 @@ export const coord = (degrees: number): string => degrees.toFixed(5);
 
 export const coords = (lat: number, lon: number): string => `${coord(lat)}, ${coord(lon)}`;
 
+/** Where a fix is on the map, or null while the device has not reported one. */
+export const spotOf = (position: { latitude: number | null; longitude: number | null }) =>
+  position.latitude !== null && position.longitude !== null
+    ? { lat: position.latitude, lon: position.longitude }
+    : null;
+
 export function speed(kmh: number | null): string {
   if (kmh === null) return '—';
   return distanceUnit === 'mi' ? `${num(kmh * MILES_PER_KM)} mph` : `${num(kmh)} km/h`;

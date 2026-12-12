@@ -40,7 +40,7 @@ export const LAYER_COLOR: Record<Theme, Record<Tone, string>> = {
 };
 
 /** The theme lives on <html> as an attribute, so the map watches the attribute, not React state. */
-export function useDocumentTheme(): Theme {
+function useDocumentTheme(): Theme {
   const [theme, setTheme] = useState<Theme>(() =>
     document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
   );

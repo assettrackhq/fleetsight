@@ -8,7 +8,7 @@ import { usePoll } from '@/api/hooks';
 import type { Unit } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { usableChannels } from '@/domain/channels';
-import { LiveView, usePullClip, useRecord } from '@/media';
+import { LiveView, PULL_LANDS, usePullClip, useRecord } from '@/media';
 import { FIXED, GUTTER, RADIUS, SPACE } from '@/theme';
 import { Busy, Button, Glass, Icon, Refusal, Row, Segments, Tap, Txt } from '@/ui';
 
@@ -19,19 +19,17 @@ function Watching({ unit }: { unit: Unit }) {
   const [hd, setHd] = useState(false);
   const record = useRecord(unit.id, channel);
   const keep = usePullClip();
-  const [kept, setKept] = useState(false);
 
   const keepLast = async () => {
     const to = new Date();
     const from = new Date(to.getTime() - LIMITS.clipPadS * 1000);
-    const asked = await keep.pull({
+    await keep.pull({
       vehicleId: unit.id,
       channels: [channel],
       from: from.toISOString(),
       to: to.toISOString(),
       now: true,
     });
-    setKept(asked !== null);
   };
 
   return (
@@ -52,9 +50,9 @@ function Watching({ unit }: { unit: Unit }) {
         }}
       >
         <Refusal>{record.error ?? keep.error}</Refusal>
-        {kept ? (
+        {keep.asked ? (
           <Txt face="footnote" align="center" style={{ color: FIXED.ink }}>
-            Asked the SD card for the last {LIMITS.clipPadS} s. It lands under Videos › Pulled.
+            Asked the SD card for the last {LIMITS.clipPadS} s. {PULL_LANDS}
           </Txt>
         ) : null}
         {channels.length > 1 ? (

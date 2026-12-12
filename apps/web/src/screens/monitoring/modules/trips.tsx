@@ -25,7 +25,7 @@ import { type Column, ColumnPicker, DataTable, useShownColumns } from '@/compone
 import { CARD_META } from '@/domain/meta';
 import { addDays, ofDay, type When } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
-import { ago, dist, label, span, speed, stamp } from '@/format';
+import { ago, dist, label, span, speed, spotOf, stamp } from '@/format';
 import { cn } from '@/lib/cn';
 import { type Codec, commaList, usePersisted } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
@@ -126,11 +126,7 @@ export function TripsModule({
           onTrip={onTrip}
           event={event}
           onEvent={(e) => {
-            onCursor(
-              e.position.latitude !== null && e.position.longitude !== null
-                ? { lat: e.position.latitude, lon: e.position.longitude }
-                : null,
-            );
+            onCursor(spotOf(e.position));
             onEvent(e.id);
           }}
           register={register}
@@ -267,8 +263,8 @@ export function TripsTable({
   );
 }
 
-export const TRIP_DEFAULTS = ['end', 'distance', 'from', 'to'];
-export const TRIP_COLUMNS: Column<Trip>[] = [
+const TRIP_DEFAULTS = ['end', 'distance', 'from', 'to'];
+const TRIP_COLUMNS: Column<Trip>[] = [
   {
     key: 'start',
     header: m.common_term_start(),

@@ -6,6 +6,7 @@ import { columns, db } from '../../db/client.js';
 import type { Row as TableRow } from '../../db/schema/shared.js';
 import { dashboard } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { failed } from '../../infra/log.js';
 import {
   createDashboards,
   type Definition,
@@ -33,6 +34,7 @@ export const { parseDefinition, runDefinition } = createDashboards(reports, {
   today: async () => dayIn(Date.now(), await installZone()),
   unitsOf: scopeIds,
   templateOf: templateById,
+  onError: (error, card) => failed('a dashboard card could not be answered', error, { card }),
 });
 
 type Row = TableRow<typeof dashboard>;

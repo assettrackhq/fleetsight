@@ -8,8 +8,11 @@ export interface InputSchema {
   required?: string[];
 }
 
+/// The flags a command line carries: `--name value`, or `--name` alone as `true`.
+export type Flags = Record<string, string | true>;
+
 /// The CLI's own flags on `call`; anything else must be a field of the tool.
-export const CALL_FLAGS = ['input', 'dry-run', 'force', 'json'] as const;
+const CALL_FLAGS = ['input', 'dry-run', 'force', 'json'] as const;
 
 export type Built = { args: Record<string, unknown> } | { error: string; hint: string };
 
@@ -26,7 +29,7 @@ const isText = (field: { type?: string | string[]; enum?: unknown[] }) =>
 export function buildArgs(
   tool: string,
   schema: InputSchema,
-  flags: Record<string, string | true>,
+  flags: Flags,
   input: string | undefined,
 ): Built {
   const fields = schema.properties ?? {};

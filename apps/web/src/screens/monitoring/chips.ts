@@ -46,7 +46,7 @@ const tripValue =
     trips ? show(trips) : '—';
 
 /** Every chip but the sensors, which come from what a unit reports. Trips are today's. */
-export const CHIPS: Chip[] = [
+const CHIPS: Chip[] = [
   {
     key: 'speed',
     group: 'status',
@@ -153,10 +153,10 @@ export const DEFAULT_CHIPS = [
 const AS_STATUS = ['speed', 'satellites', 'odometer'];
 
 /** The chip that shows a sensor. */
-export const chipOfSensor = (key: string) => (AS_STATUS.includes(key) ? key : `sensor:${key}`);
+const chipOfSensor = (key: string) => (AS_STATUS.includes(key) ? key : `sensor:${key}`);
 
 /** A sensor as a chip: its own label, its formatted reading, left out where a unit lacks it. */
-export const sensorChip = (sensor: { key: string; label: string }): Chip => ({
+const sensorChip = (sensor: { key: string; label: string }): Chip => ({
   key: `sensor:${sensor.key}`,
   group: 'sensors',
   label: sensor.label,

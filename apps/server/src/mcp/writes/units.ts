@@ -14,6 +14,7 @@ import {
   unitPatchOf,
 } from '../../domain/fleet/index.js';
 import { audited } from '../caller.js';
+import { noUnit } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
@@ -145,11 +146,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
       }
       const updated = await changeUnit(id, patch);
       if (!updated) {
-        return fail(
-          'not_found',
-          `no unit with id ${id}`,
-          'Unit ids come from `list_units`, never from a name or a plate.',
-        );
+        return noUnit(id);
       }
       await audited(caller, 'settings.write', updated.id, {
         unit: 'changed',
@@ -180,11 +177,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
       const id = String(input.unitId ?? '');
       const gone = await removeUnit(id);
       if (!gone) {
-        return fail(
-          'not_found',
-          `no unit with id ${id}`,
-          'It may already be removed, by an earlier call of yours that lost its reply: if so there is nothing left to do. Otherwise unit ids come from `list_units`, never from a name or a plate.',
-        );
+        return noUnit(id, true);
       }
       await audited(caller, 'settings.write', gone.id, {
         unit: 'removed',

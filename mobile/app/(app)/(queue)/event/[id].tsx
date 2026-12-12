@@ -13,7 +13,7 @@ import { useSpeedAround } from '@/flows/speed';
 import { feel } from '@/lib/feel';
 import { dateTime, kmh, time } from '@/lib/format';
 import { TrackMap } from '@/map';
-import { Clip, usePullClip, useShareLink } from '@/media';
+import { Clip, PULL_LANDS, usePullClip, useShareLink } from '@/media';
 import { SPACE } from '@/theme';
 import {
   Bars,
@@ -90,7 +90,6 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
   const moved = useReview(reload);
   const link = useShareLink();
   const pull = usePullClip();
-  const [asked, setAsked] = useState(false);
   const say = useSend('post', '/v1/events/{id}/comments');
   const [draft, setDraft] = useState('');
 
@@ -98,13 +97,12 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
 
   const fetchFromCard = async () => {
     if (!event.vehicleId) return;
-    const request = await pull.pull({
+    await pull.pull({
       vehicleId: event.vehicleId,
       // An alarm the camera raised without naming a lens is the road-facing one, channel 1.
       channels: [event.channel ?? 1],
       ...around(event.occurredAt, LIMITS.clipPadS),
     });
-    setAsked(request !== null);
   };
 
   const comment = async () => {
@@ -154,10 +152,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
           <TrackMap points={[]} pin={seat} fitLabel="Centre the place" />
         </Frame>
       ) : null}
-      <Group
-        title="Export"
-        note={asked ? 'Asked the SD card. The clip lands under Videos › Pulled.' : undefined}
-      >
+      <Group title="Export" note={pull.asked ? `Asked the SD card. ${PULL_LANDS}` : undefined}>
         {clips.length > 0 ? (
           <ListRow
             title="Share a link"

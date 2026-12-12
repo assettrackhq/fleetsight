@@ -22,7 +22,7 @@ import { ScrollArea } from '@/components/ui/scroll';
 import { type Column, DataTable } from '@/components/ui/table';
 import { CAMERA_META, reasonsText } from '@/domain/camera';
 import { SD_META, UNIT_META } from '@/domain/meta';
-import { ago, dist, hours, label, span, speed } from '@/format';
+import { ago, dist, hours, label, span, speed, spotOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { Items } from './items';
 import { type BodyProps, type Config, type Item, picked, type Source } from './model';
@@ -96,20 +96,20 @@ function MapBody({ scope, config, period, go }: BodyProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: new marks only when what they show changes
   const marks = useMemo<Mark[]>(() => {
     const tasks: Mark[] = picks('tasks')
-      ? (events?.events ?? []).flatMap(({ event: e }) =>
-          e.position.latitude !== null && e.position.longitude !== null
+      ? (events?.events ?? []).flatMap(({ event: e }) => {
+          const spot = spotOf(e.position);
+          return spot
             ? [
                 {
-                  lat: e.position.latitude,
-                  lon: e.position.longitude,
+                  ...spot,
                   tone: 'warning' as const,
                   kind: 'event' as const,
                   title: label(e.type),
                   onClick: () => go('chronology', e.id),
                 },
               ]
-            : [],
-        )
+            : [];
+        })
       : [];
     const position: Mark[] = here
       ? [

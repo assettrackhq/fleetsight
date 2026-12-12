@@ -10,7 +10,7 @@ import { LIMITS } from '@/config/limits';
 import { usableChannels } from '@/domain/channels';
 import { around } from '@/domain/find';
 import { placed } from '@/domain/meta';
-import { dayLabel, dayStamp, kmh, time } from '@/lib/format';
+import { dayChoices, dayStamp, kmh, time } from '@/lib/format';
 import { PlaceMap } from '@/map';
 import { usePullClip } from '@/media';
 import { GUTTER, SPACE } from '@/theme';
@@ -37,10 +37,7 @@ const SPREADS = ['30', '60', '120'].map((min) => ({
   value: min,
   label: Number(min) < 60 ? `±${min} min` : `±${Number(min) / 60} h`,
 }));
-const DAYS = Array.from({ length: 7 }, (_, back) => {
-  const day = dayStamp(back);
-  return { value: day, label: dayLabel(day) };
-});
+const DAY_COUNT = 7;
 const HOURS = Array.from({ length: 24 }, (_, hour) => {
   const value = `${hour}`.padStart(2, '0');
   return { value, label: `${value}:00` };
@@ -57,15 +54,14 @@ const windowOf = (day: string, hour: string, spreadMin: string) => {
 
 function Passed({ unit, pass }: { unit: Unit; pass: Pass }) {
   const clip = usePullClip();
-  const [asked, setAsked] = useState(false);
+  const { asked } = clip;
   const channels = usableChannels(unit).map((channel) => channel.n);
   const get = async () => {
-    const request = await clip.pull({
+    await clip.pull({
       vehicleId: unit.id,
       channels,
       ...around(pass.at, LIMITS.clipPadS),
     });
-    setAsked(request !== null);
   };
   return (
     <ListRow
@@ -102,7 +98,9 @@ export default function Find() {
 
   const [place, setPlace] = useState<LngLat | null>(null);
   const [radius, setRadius] = useState('250');
-  const [day, setDay] = useState<string | null>(DAYS[0]?.value ?? null);
+  const today = dayStamp(0);
+  const days = useMemo(() => dayChoices(DAY_COUNT, today), [today]);
+  const [day, setDay] = useState<string | null>(today);
   const [hour, setHour] = useState<string | null>(`${new Date().getHours()}`.padStart(2, '0'));
   const [spread, setSpread] = useState('60');
   const [question, setQuestion] = useState<Record<string, string> | null>(null);
@@ -141,7 +139,7 @@ export default function Find() {
       <Inset>
         <Segments choices={RADII} chosen={radius} onChoose={setRadius} label="Radius" />
       </Inset>
-      <Chips choices={DAYS} chosen={day} onChoose={setDay} label="Day" />
+      <Chips choices={days} chosen={day} onChoose={setDay} label="Day" />
       <Chips choices={HOURS} chosen={hour} onChoose={setHour} label="Around" />
       <Inset gap={SPACE.md}>
         <Segments choices={SPREADS} chosen={spread} onChoose={setSpread} label="Give or take" />

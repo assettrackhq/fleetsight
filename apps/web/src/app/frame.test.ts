@@ -4,8 +4,11 @@ import { CONSOLE_NAV, consoleCard } from './frame';
 import { NAV, SETTINGS } from './nav';
 
 // Only the field the card reads.
-const online = { id: 'u1', connected: true } as Unit;
-const quiet = { id: 'u2', connected: false } as Unit;
+const online = { id: 'u1', cameraHealth: { status: 'working', reasons: [] } } as unknown as Unit;
+const quiet = {
+  id: 'u2',
+  cameraHealth: { status: 'not_working', reasons: [] },
+} as unknown as Unit;
 const counts = (action_needed: number) => ({ action_needed, new: 0 }) as BoardCounts;
 
 describe('consoleCard', () => {
@@ -19,7 +22,7 @@ describe('consoleCard', () => {
 
   it('puts tasks that need a person ahead of quiet cameras', () => {
     expect(consoleCard([quiet], counts(2))?.to).toBe('/events');
-    expect(consoleCard([quiet], counts(0))?.to).toBe('/?status=offline');
+    expect(consoleCard([quiet], counts(0))?.to).toBe('/?status=cameras');
   });
 
   it('shows nothing when nothing needs a person', () => {

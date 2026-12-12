@@ -1,7 +1,6 @@
 // A camera's health as the server answers it, in words and tones. The server decides the status;
 // the app only says it, in the same words as the console.
 import type { CameraHealth, CameraHealthReason, Unit } from '@/api/schema';
-import { since } from '@/lib/format';
 import type { Meta } from './meta';
 
 export const CAMERA_STATUS: Record<CameraHealth['status'], Meta> = {
@@ -11,7 +10,7 @@ export const CAMERA_STATUS: Record<CameraHealth['status'], Meta> = {
   no_data: { label: 'No data', tone: 'quiet', icon: 'questionmark.circle' },
 };
 
-export const needsLooking = (unit: Unit): boolean =>
+const needsLooking = (unit: Unit): boolean =>
   unit.cameraHealth.status === 'attention' || unit.cameraHealth.status === 'not_working';
 
 const reasonText = (unit: Unit, reason: CameraHealthReason): string => {
@@ -31,15 +30,18 @@ const reasonText = (unit: Unit, reason: CameraHealthReason): string => {
   }
 };
 
-/** The worst reason, how many more, and since when; null for a camera that needs nothing. */
-export const cameraLine = (unit: Unit): string | null => {
+/**
+ * The worst reason, how many more, and since when; null for a camera that needs nothing. `ago`
+ * words a moment, so the domain does not reach into the formatters.
+ */
+export const cameraLine = (unit: Unit, ago: (iso: string) => string): string | null => {
   const [first, ...rest] = unit.cameraHealth.reasons;
   if (!first || !needsLooking(unit)) return null;
   const text = rest.length
     ? `${reasonText(unit, first)} +${rest.length} more`
     : reasonText(unit, first);
   // An offline row already ends on since when.
-  return first.since && first.code !== 'offline' ? `${text} · ${since(first.since)}` : text;
+  return first.since && first.code !== 'offline' ? `${text} · ${ago(first.since)}` : text;
 };
 
 export interface FleetSection {

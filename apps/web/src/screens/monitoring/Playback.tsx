@@ -8,7 +8,7 @@ import type { Mark } from '@/components/domain/maps';
 import { Pause, Play } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { eventName, levelMeta } from '@/domain/meta';
-import { clockExact, clock as timeOf } from '@/format';
+import { clockExact, spotOf, clock as timeOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { spotAt, timesOf } from '../unit/chronology/player/clock';
 import { RATES, usePlay } from '../unit/chronology/player/play';
@@ -67,11 +67,7 @@ export function Playback({
         // On the track where the unit was then, so the played dot runs over it; the event's own
         // fix only where the track does not reach.
         const covered = times.length > 0 && at >= (times[0] ?? 0) && at <= (times.at(-1) ?? 0);
-        const spot = covered
-          ? spotAt(track, times, at)
-          : e.position.latitude !== null && e.position.longitude !== null
-            ? { lat: e.position.latitude, lon: e.position.longitude }
-            : null;
+        const spot = covered ? spotAt(track, times, at) : spotOf(e.position);
         if (!spot) return [];
         return [
           {

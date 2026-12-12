@@ -72,6 +72,14 @@ it('refuses a circle wider than the install allows', async () => {
   expect(res.status).toBe(400);
 });
 
+it('refuses a blank or missing coordinate instead of reading it as 0', async () => {
+  const window = 'radiusM=250&from=2026-05-04T00:00:00Z&to=2026-05-04T01:00:00Z';
+  for (const place of ['lat=&lon=21', 'lat=52&lon=', 'lat=%20&lon=21', 'lon=21']) {
+    const res = await get(`/v1/passes?${place}&${window}`);
+    expect(res.status, place).toBe(400);
+  }
+});
+
 it('answers one library item for any file of its story', async () => {
   const file = (id: string, channel: number) => ({
     id,

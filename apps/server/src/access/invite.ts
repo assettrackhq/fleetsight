@@ -10,6 +10,7 @@ import { acrossOrgs, withOrg } from '../db/org.js';
 import { type Invite, invite, user } from '../db/schema.js';
 import { personByEmail } from '../domain/people/index.js';
 import { newId } from '../infra/id.js';
+import { USED } from './link.js';
 import type { Role } from './rbac.js';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -101,8 +102,6 @@ export async function acceptInvite(
 
   return withOrg(row.org, () => join(row, name, password));
 }
-
-const USED = { ok: false, why: 'this link has been used already, or never existed' } as const;
 
 /// The invitation is claimed first, in the same transaction as the account: a second submit finds
 /// it claimed, and a crash between the two leaves neither. The hash is computed before the

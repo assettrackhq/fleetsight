@@ -5,6 +5,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { type Action, can } from '../access/rbac.js';
+import { limits } from '../config/limits.js';
 import { DAY_MS } from '../config/time.js';
 import { withOrg } from '../db/org.js';
 import type { ApiKey, User } from '../db/schema.js';
@@ -73,6 +74,23 @@ export const withUnits = (c: {
     if (all) out[key] = all.join(',');
   }
   return out;
+};
+
+/// A page and its size from the query: whole numbers above zero, else the defaults; the size is
+/// capped at `most` and the page at `limits.pages.most`, so no offset reaches the database as a
+/// value it cannot take. `1.5`, `1e30` and `Infinity` are not pages.
+export const pageOf = (
+  c: { req: { query: (key: string) => string | undefined } },
+  { size, most }: { size: number; most: number },
+): { page: number; pageSize: number } => {
+  const whole = (raw: string | undefined, fallback: number): number => {
+    const n = Number(raw);
+    return raw && Number.isSafeInteger(n) && n > 0 ? n : fallback;
+  };
+  return {
+    page: Math.min(whole(c.req.query('page'), 1), limits.pages.most),
+    pageSize: Math.min(most, whole(c.req.query('pageSize'), size)),
+  };
 };
 
 /** The row a write leaves: who did it, to what, and from where. Written after the write, so a

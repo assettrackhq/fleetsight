@@ -28,17 +28,17 @@ two installs still share is the meaning of a colour, not its hex:
 `src/theme/type.ts` is the iOS text scale, and no screen writes a font size. Each role carries its
 line height, its weight, and the Dynamic Type step past which it would break its own layout.
 
-| Role                                    | Size / line  | Where                                             |
-| --------------------------------------- | ------------ | ------------------------------------------------- |
-| `large` 34                              | 41           | the sign-in title, and large-title headers        |
-| `title1` 28 / `title2` 22 / `title3` 20 | 34 / 28 / 25 | a screen's own heading                            |
-| `headline` 17/600                       | 22           | a button's label                                  |
-| `body` 17                               | 22           | a row's title, a field's content                  |
-| `callout` 16                            | 21           | prose that is not a row                           |
-| `subhead` 15                            | 20           | a figure on a row's trailing edge, an empty state |
-| `footnote` 13                           | 18           | a row's second line, a timestamp                  |
-| `section` 13                            | 18           | a group's quiet heading                           |
-| `caption` 12                            | 16           | a pill, a map label                               |
+| Role              | Size / line | Where                                             |
+| ----------------- | ----------- | ------------------------------------------------- |
+| `large` 34        | 41          | the sign-in title, and large-title headers        |
+| `title2` 22       | 28          | a screen's own heading                            |
+| `headline` 17/600 | 22          | a button's label                                  |
+| `body` 17         | 22          | a row's title, a field's content                  |
+| `callout` 16      | 21          | prose that is not a row                           |
+| `subhead` 15      | 20          | a figure on a row's trailing edge, an empty state |
+| `footnote` 13     | 18          | a row's second line, a timestamp                  |
+| `section` 13      | 18          | a group's quiet heading                           |
+| `caption` 12      | 16          | a pill, a map label                               |
 
 Every role carries Apple's own tracking, which is negative and grows tighter as the text grows
 (`body` −0.43, `large` −0.7). It is the one number that decides whether San Francisco reads as the

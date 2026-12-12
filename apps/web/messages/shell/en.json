@@ -41,7 +41,7 @@
   "shell_nav_unit_views_note": "The tabs on a unit's General page",
   "shell_nav_units_note": "Vehicles and their devices",
   "shell_nav_video_note": "Saved clips and what was asked of the cameras",
-  "shell_panel_cameras_quiet": [
+  "shell_panel_cameras_need_looking": [
     {
       "declarations": [
         "input count",
@@ -51,8 +51,8 @@
         "countPlural"
       ],
       "match": {
-        "countPlural=one": "A camera has gone quiet",
-        "countPlural=*": "{count} cameras have gone quiet"
+        "countPlural=one": "A camera needs attention",
+        "countPlural=*": "{count} cameras need attention"
       }
     }
   ],

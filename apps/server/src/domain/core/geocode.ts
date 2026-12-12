@@ -1,6 +1,7 @@
 // Street addresses for positions, from the public OpenStreetMap geocoder, cached in the
 // place table. Reads never wait: an unknown spot answers null and is queued for a lookup.
 
+import { setTimeout as wait } from 'node:timers/promises';
 import { inArray } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
@@ -59,7 +60,7 @@ async function drain() {
       if (address !== undefined) {
         await withOrg(org, () => db.insert(place).values({ key, address }).onConflictDoNothing());
       }
-      await new Promise((done) => setTimeout(done, limits.lookups.geocodeGap));
+      await wait(limits.lookups.geocodeGap);
     }
   } finally {
     running = false;

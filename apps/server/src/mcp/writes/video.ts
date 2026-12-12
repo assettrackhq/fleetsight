@@ -6,6 +6,7 @@ import { MINUTE_MS } from '../../config/time.js';
 import { CHANNELS_MAX } from '../../domain/fleet/index.js';
 import { requestFootage, shareClip, shareRefusal } from '../../domain/media/index.js';
 import { actorOf, audited } from '../caller.js';
+import { noUnit } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
@@ -49,11 +50,7 @@ export const VIDEO_WRITES: Record<string, ToolShape> = {
       once('request_footage', caller, input, async () => {
         const made = await requestFootage(input, actorOf(caller));
         if (made === null) {
-          return fail(
-            'not_found',
-            `no unit with id ${String(input.vehicleId ?? '')}`,
-            'Unit ids come from `list_units`, never from a name or a plate.',
-          );
+          return noUnit(String(input.vehicleId ?? ''));
         }
         /// A queued pull carries an `error` of its own — null until the camera gives one — so the
         /// refusal is told apart by the id a pull has and a refusal does not.

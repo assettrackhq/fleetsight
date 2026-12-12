@@ -21,17 +21,6 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
-// defaultSessionIdle closes a session that has sent nothing for that long, so a session that is
-// open means a camera that is there: a peer behind a NAT that dropped the mapping never fails a
-// keepalive probe, and its socket would otherwise stay open for good. A live camera's heartbeats
-// keep its session open. jt808 sets a read deadline from it on every read, so a negative value
-// would hang up at once and zero would take the library's four minutes: both fall back to this.
-const defaultSessionIdle = 10 * time.Minute
-
-// defaultActivityReport is how often, at most, a connected camera's last traffic goes to the
-// platform. The platform reads a camera with no report for longer than the idle timeout as gone.
-const defaultActivityReport = time.Minute
-
 // keepalive has the kernel probe a quiet connection and close it when nobody answers: a dead
 // modem is found in about ninety seconds while a camera that is only quiet stays connected.
 var keepalive = net.ListenConfig{KeepAliveConfig: net.KeepAliveConfig{
@@ -61,12 +50,17 @@ type Options struct {
 	Meter *meter.Meter
 	// MaxConns and MaxConnsPerIP cap the sockets open at once, in total and from one remote
 	// address; past either, a new connection is closed unread. PreAuthTimeout is how long a
-	// socket may live before its first message from an allowed camera. Zero is no limit.
+	// socket may live before its first message from an allowed camera; the gateway's config
+	// refuses zero, and a zero here, as in tests, sets no deadline.
 	MaxConns       int
 	MaxConnsPerIP  int
 	PreAuthTimeout time.Duration
-	// SessionIdle closes a session with no traffic for that long; ActivityReport is the least
-	// time between two reports of a camera's last traffic. Zero or less takes the defaults above.
+	// SessionIdle closes a session with no traffic for that long, so a session that is open
+	// means a camera that is there: a peer behind a NAT that dropped the mapping never fails a
+	// keepalive probe. jt808 sets a read deadline from it on every read: a negative value hangs
+	// up at once and zero takes the library's four minutes, so the caller sets a positive one.
+	// ActivityReport is the least time between two reports of a camera's last traffic; the
+	// platform reads a camera with no report for longer than SessionIdle as gone.
 	SessionIdle    time.Duration
 	ActivityReport time.Duration
 	Now            func() time.Time
@@ -108,12 +102,6 @@ func New(o Options) *Server {
 	}
 	if o.Allow == nil {
 		o.Allow = &Allowlist{}
-	}
-	if o.SessionIdle <= 0 {
-		o.SessionIdle = defaultSessionIdle
-	}
-	if o.ActivityReport <= 0 {
-		o.ActivityReport = defaultActivityReport
 	}
 	s := &Server{
 		opts: o, devices: map[string]*Device{}, conns: o.Meter.Conns(),
@@ -352,7 +340,7 @@ func (s *Server) offline(sess *server.Session, err error) {
 	// The library drops a session from its registry before calling this, so a session still
 	// registered under the number is a newer one: the camera reconnected before the old
 	// socket was noticed, and its Online=true has already gone out.
-	if cur := s.jt.Session(st.ident); cur != nil && cur != sess || !s.forget(st.ident, sess) {
+	if cur := s.jt.Session(st.ident); (cur != nil && cur != sess) || !s.forget(st.ident, sess) {
 		s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: "replaced"})
 		return
 	}

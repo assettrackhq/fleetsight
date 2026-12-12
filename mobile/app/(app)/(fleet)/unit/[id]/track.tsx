@@ -6,27 +6,23 @@ import { ScrollView, View } from 'react-native';
 import { useLoad } from '@/api/hooks';
 import type { Trip } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
-import { dayLabel, dayStamp, duration, km, kmh, time } from '@/lib/format';
+import { placed } from '@/domain/meta';
+import { dayChoices, dayStamp, duration, km, kmh, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Chips, Empty, Group, ListRow, Refusal, Txt } from '@/ui';
 
-// Built from today, not from whenever the module loaded: a phone left open overnight would
-// otherwise go on offering yesterday as 'Today'.
-const choicesFrom = (today: string) =>
-  Array.from({ length: LIMITS.historyDays }, (_, back) => dayStamp(back)).map((day) => ({
-    value: day,
-    label: dayLabel(day, today),
-  }));
-
-/** The day as the window the track route takes, in the phone's own zone. */
-const windowOf = (day: string, trip: Trip | null): { from: string; to: string } =>
-  trip
-    ? { from: trip.begin, to: trip.end }
-    : {
-        from: new Date(`${day}T00:00:00`).toISOString(),
-        to: new Date(`${day}T23:59:59`).toISOString(),
-      };
+/**
+ * The day as the window the track route takes, in the phone's own zone. The route's `to` is
+ * inclusive, so the window ends a millisecond before the next midnight, whatever the day's length.
+ */
+const windowOf = (day: string, trip: Trip | null): { from: string; to: string } => {
+  if (trip) return { from: trip.begin, to: trip.end };
+  const start = new Date(`${day}T00:00:00`);
+  const next = new Date(start);
+  next.setDate(next.getDate() + 1);
+  return { from: start.toISOString(), to: new Date(next.getTime() - 1).toISOString() };
+};
 
 const TripRow = memo(function TripRow({
   trip,
@@ -63,7 +59,9 @@ export default function Track() {
   const today = dayStamp(0);
   const [day, setDay] = useState(today);
   const [tripId, setTripId] = useState<string | null>(null);
-  const choices = useMemo(() => choicesFrom(today), [today]);
+  // Built from today, not from whenever the module loaded: a phone left open overnight would
+  // otherwise go on offering yesterday as 'Today'.
+  const choices = useMemo(() => dayChoices(LIMITS.historyDays, today), [today]);
   const toggle = useCallback(
     (picked: string) => setTripId((held) => (held === picked ? null : picked)),
     [],
@@ -76,9 +74,7 @@ export default function Track() {
   const unit = useLoad('/v1/vehicles/{id}', { params: { id } });
   // A day with no driving still has a place: where the unit stands, not the map's opening view.
   const here =
-    unit.data &&
-    Number.isFinite(unit.data.position.latitude) &&
-    Number.isFinite(unit.data.position.longitude)
+    unit.data && placed(unit.data)
       ? { lat: unit.data.position.latitude, lon: unit.data.position.longitude }
       : null;
 

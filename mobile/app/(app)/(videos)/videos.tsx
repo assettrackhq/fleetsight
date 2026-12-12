@@ -1,16 +1,16 @@
 // Everything the install holds as video, in the three ways a person comes looking: what was saved,
 // what is still being pulled off a camera, and what has been handed to someone outside.
-import { router, Stack } from 'expo-router';
+import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, RefreshControl, ScrollView, View } from 'react-native';
 import { usePoll, useSend } from '@/api/hooks';
-import type { MediaItem, SdRequest, ShareLink } from '@/api/schema';
+import type { SdRequest, ShareLink } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { MEDIA_SOURCE, mediaTitle, PULL_STATUS } from '@/domain/meta';
+import { go } from '@/flows/go';
 import { feel } from '@/lib/feel';
 import { bytes, dateTime, duration, time } from '@/lib/format';
-import { useAppended } from '@/lib/pages';
-import { usePull } from '@/lib/pull';
+import { usePaged, usePaging } from '@/lib/pages';
 import { GUTTER, SPACE, useTheme } from '@/theme';
 import {
   ask,
@@ -32,30 +32,23 @@ const SHELVES: { value: Shelf; label: string }[] = [
   { value: 'shared', label: 'Shared' },
 ];
 
-const open = (item: MediaItem) => {
-  feel.select();
-  router.push({ pathname: '/media/[id]', params: { id: item.id } });
-};
-
 function Saved({ header }: { header: React.ReactElement }) {
   const { c } = useTheme();
   const [q, setQ] = useState('');
-  const [page, setPage] = useState(1);
+  const paging = usePaging(q);
   const load = usePoll('/v1/media', {
     query: {
-      page: String(page),
+      page: String(paging.page),
       pageSize: String(LIMITS.pageSize),
       ...(q.trim() ? { q: q.trim() } : {}),
     },
   });
-  const { rows, more } = useAppended(load.data, load.data?.media, (item) => item.id, q);
-  const { pulling, pull } = usePull({
-    ...load,
-    reload: () => {
-      setPage(1);
-      load.reload();
-    },
-  });
+  const { rows, pulling, pull, next } = usePaged(
+    paging,
+    load,
+    (answer) => answer.media,
+    (item) => item.id,
+  );
   return (
     <FlatList
       data={rows}
@@ -66,14 +59,7 @@ function Saved({ header }: { header: React.ReactElement }) {
         <View style={{ gap: SPACE.md }}>
           {header}
           <View style={{ paddingHorizontal: GUTTER, paddingBottom: SPACE.sm }}>
-            <Search
-              value={q}
-              onChangeText={(text) => {
-                setQ(text);
-                setPage(1);
-              }}
-              placeholder="Name of a story"
-            />
+            <Search value={q} onChangeText={setQ} placeholder="Name of a story" />
           </View>
           <Refusal>{load.error}</Refusal>
         </View>
@@ -87,7 +73,7 @@ function Saved({ header }: { header: React.ReactElement }) {
         )
       }
       onEndReachedThreshold={0.5}
-      onEndReached={() => more && load.data?.page === page && setPage((n) => n + 1)}
+      onEndReached={next}
       renderItem={({ item }) => {
         const source = MEDIA_SOURCE[item.source];
         return (
@@ -98,7 +84,7 @@ function Saved({ header }: { header: React.ReactElement }) {
               icon={source.icon}
               iconTone={source.tone}
               trailing={item.shared ? <Pill label="Shared" tone="info" icon="link" /> : null}
-              onPress={() => open(item)}
+              onPress={go({ pathname: '/media/[id]', params: { id: item.id } })}
             />
           </View>
         );
@@ -124,11 +110,7 @@ function Pulled() {
         ? [
             {
               label: 'Watch',
-              run: () =>
-                router.push({
-                  pathname: '/media/[id]',
-                  params: { id: first },
-                }),
+              run: go({ pathname: '/media/[id]', params: { id: first } }),
             },
           ]
         : []),

@@ -1,17 +1,6 @@
 // The units closest to a point, by great-circle distance from their last fix.
+import { haversineDistance } from 'fleet-telematics-engine';
 import { listStatuses, type UnitStatus } from './units.js';
-
-const EARTH_KM = 6371;
-const rad = (deg: number) => (deg * Math.PI) / 180;
-
-/// Great-circle kilometres between two points: the distance a map would draw, not a straight grid.
-function distanceBetween(aLat: number, aLon: number, bLat: number, bLon: number): number {
-  const dLat = rad(bLat - aLat);
-  const dLon = rad(bLon - aLon);
-  const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * EARTH_KM * Math.asin(Math.sqrt(h));
-}
 
 export type NearUnit = {
   id: string;
@@ -36,7 +25,7 @@ export async function nearestUnits(
       name: unit.name,
       plate: unit.plate,
       status,
-      distanceKm: distanceBetween(lat, lon, unit.lat, unit.lon),
+      distanceKm: haversineDistance(lat, lon, unit.lat, unit.lon) / 1000,
       position: { latitude: unit.lat, longitude: unit.lon },
       lastSeenAt: unit.lastSeenAt,
     }))
