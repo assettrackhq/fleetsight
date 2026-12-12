@@ -25,7 +25,11 @@ export type CameraFacts = {
   cameraSd: string;
   cameraObstructed: boolean;
   cameraLostChannels: readonly number[];
-  cameraHealthAt: Stamp;
+  /// When the card entered its current state, the lens its current one, and each lost channel was
+  /// first reported lost: the onset of a fault, which later notices of the same fault keep.
+  cameraSdSince: Stamp;
+  cameraObstructedSince: Stamp;
+  cameraLostSince: Readonly<Record<string, string>>;
 };
 
 const iso = (at: Stamp) => (at === null ? null : new Date(at).toISOString());
@@ -44,14 +48,17 @@ export function cameraHealthOf(
     reasons.push({ code: 'offline', since: iso(heard), channel: null });
     dead = heard !== null && now - new Date(heard).getTime() >= deadAfterMs;
   }
-  // shortcut: storage, lens and channel faults come from the fixed camera fields; they move to the storage and lens sensors with #33.
-  const at = iso(unit.cameraHealthAt);
   for (const channel of unit.cameraLostChannels)
-    reasons.push({ code: 'channel_lost', since: at, channel });
+    reasons.push({
+      code: 'channel_lost',
+      since: iso(unit.cameraLostSince[String(channel)] ?? null),
+      channel,
+    });
   // unknown is the default of a camera that never reported its card, not a fault.
   if (unit.cameraSd === 'missing' || unit.cameraSd === 'failing')
-    reasons.push({ code: 'storage', since: at, channel: null });
-  if (unit.cameraObstructed) reasons.push({ code: 'lens_covered', since: at, channel: null });
+    reasons.push({ code: 'storage', since: iso(unit.cameraSdSince), channel: null });
+  if (unit.cameraObstructed)
+    reasons.push({ code: 'lens_covered', since: iso(unit.cameraObstructedSince), channel: null });
   const status: CameraStatus = dead ? 'not_working' : reasons.length > 0 ? 'attention' : 'working';
   return { status, reasons };
 }

@@ -57,6 +57,13 @@ export const vehicleRow = answer({
     .describe(
       'When the newest health notice was taken; an older one delivered later changes nothing.',
     ),
+  cameraSdSince: isoDate.nullable().describe('When the card entered its current state.'),
+  cameraObstructedSince: isoDate
+    .nullable()
+    .describe('When the lens entered its current state, covered or clear.'),
+  cameraLostSince: z
+    .record(z.string(), isoDate)
+    .describe('Per lost channel, by its 1-based number: when it was first reported lost.'),
   channels: z.array(channel).describe('Stored names only; shorter than cameraChannels is normal.'),
   createdAt: isoDate,
 }).meta({ id: 'VehicleRow' });

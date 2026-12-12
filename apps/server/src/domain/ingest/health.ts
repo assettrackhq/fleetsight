@@ -41,13 +41,31 @@ export async function writeHealth(tx: Tx, health: Part<'health'>): Promise<void>
     ].filter((t) => t !== undefined);
     const unless = (column: AnyColumn, value: unknown) =>
       sql`case when ${fresh} then ${value} else ${column} end`;
+    /// SET reads the row as it was, so `column` here is the value before this notice.
+    const since = (column: AnyColumn, value: unknown, onset: AnyColumn) =>
+      sql`case when ${fresh} and ${column} is distinct from ${value} then ${heard}::timestamptz else ${onset} end`;
+    /// A channel already lost keeps its onset; one newly lost starts now; one back drops out.
+    const lostSince = (lost: number[]) =>
+      sql`case when ${fresh} then (select coalesce(jsonb_object_agg(c, coalesce(${vehicle.cameraLostSince} -> c, to_jsonb(${heard}::text))), '{}'::jsonb) from jsonb_array_elements_text(${JSON.stringify(lost)}::jsonb) as c) else ${vehicle.cameraLostSince} end`;
     await tx
       .update(vehicle)
       .set({
         connected: sql`case when ${fresh} and ${current} then ${online} else ${vehicle.connected} end`,
-        ...(sd ? { cameraSd: unless(vehicle.cameraSd, sd) } : {}),
+        ...(sd
+          ? {
+              cameraSd: unless(vehicle.cameraSd, sd),
+              cameraSdSince: since(vehicle.cameraSd, sd, vehicle.cameraSdSince),
+            }
+          : {}),
         ...(typeof h.obstructed === 'boolean'
-          ? { cameraObstructed: unless(vehicle.cameraObstructed, h.obstructed) }
+          ? {
+              cameraObstructed: unless(vehicle.cameraObstructed, h.obstructed),
+              cameraObstructedSince: since(
+                vehicle.cameraObstructed,
+                h.obstructed,
+                vehicle.cameraObstructedSince,
+              ),
+            }
           : {}),
         ...(Array.isArray(h.lostChannels)
           ? {
@@ -55,6 +73,7 @@ export async function writeHealth(tx: Tx, health: Part<'health'>): Promise<void>
                 vehicle.cameraLostChannels,
                 sql`${JSON.stringify(h.lostChannels)}::jsonb`,
               ),
+              cameraLostSince: lostSince(h.lostChannels),
             }
           : {}),
         ...(active.length

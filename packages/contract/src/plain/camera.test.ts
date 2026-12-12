@@ -11,7 +11,9 @@ const fine: CameraFacts = {
   cameraSd: 'ok',
   cameraObstructed: false,
   cameraLostChannels: [],
-  cameraHealthAt: ago(HOUR),
+  cameraSdSince: null,
+  cameraObstructedSince: null,
+  cameraLostSince: {},
 };
 const of = (over: Partial<CameraFacts>) => cameraHealthOf({ ...fine, ...over }, 24 * HOUR, now);
 
@@ -48,6 +50,22 @@ describe('cameraHealthOf', () => {
       ['channel_lost', 2],
       ['storage', null],
       ['lens_covered', null],
+    ]);
+  });
+
+  it('dates each fault from its own onset, not from the latest notice', () => {
+    const health = of({
+      cameraSd: 'missing',
+      cameraSdSince: ago(72 * HOUR),
+      cameraObstructed: true,
+      cameraObstructedSince: ago(5 * HOUR),
+      cameraLostChannels: [2],
+      cameraLostSince: { 2: ago(26 * HOUR).toISOString() },
+    });
+    expect(health.reasons.map((r) => [r.code, r.since])).toEqual([
+      ['channel_lost', ago(26 * HOUR).toISOString()],
+      ['storage', ago(72 * HOUR).toISOString()],
+      ['lens_covered', ago(5 * HOUR).toISOString()],
     ]);
   });
 

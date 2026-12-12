@@ -15,6 +15,9 @@ const unit = (id: string, over: Partial<Vehicle>) =>
     cameraObstructed: false,
     cameraLostChannels: [],
     cameraHealthAt: null,
+    cameraSdSince: null,
+    cameraObstructedSince: null,
+    cameraLostSince: {},
     ...over,
   }) as Vehicle;
 

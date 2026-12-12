@@ -3208,7 +3208,7 @@
               {
                 "channel": null,
                 "code": "storage",
-                "since": "2026-06-15T08:00:00.000Z"
+                "since": "2026-06-14T08:00:00.000Z"
               }
             ],
             "status": "attention"
@@ -3228,8 +3228,11 @@
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": null,
           "cameraLostChannels": [],
+          "cameraLostSince": {},
           "cameraObstructed": false,
+          "cameraObstructedSince": null,
           "cameraSd": "unknown",
+          "cameraSdSince": null,
           "channels": [],
           "color": "blue",
           "connected": false,
@@ -3255,8 +3258,11 @@
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": "2026-06-15T13:26:30.000Z",
           "cameraLostChannels": [],
+          "cameraLostSince": {},
           "cameraObstructed": false,
+          "cameraObstructedSince": null,
           "cameraSd": "failing",
+          "cameraSdSince": "2026-06-14T08:00:00.000Z",
           "channels": [],
           "color": "blue",
           "connected": true,
@@ -3282,8 +3288,11 @@
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": "2026-06-15T09:06:30.000Z",
           "cameraLostChannels": [],
+          "cameraLostSince": {},
           "cameraObstructed": false,
+          "cameraObstructedSince": null,
           "cameraSd": "ok",
+          "cameraSdSince": "2026-06-14T08:00:00.000Z",
           "channels": [],
           "color": "blue",
           "connected": true,
@@ -4347,8 +4356,11 @@
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": null,
           "cameraLostChannels": [],
+          "cameraLostSince": {},
           "cameraObstructed": false,
+          "cameraObstructedSince": null,
           "cameraSd": "unknown",
+          "cameraSdSince": null,
           "channels": [
             {
               "name": "Channel 1",
@@ -4403,7 +4415,7 @@
               {
                 "channel": null,
                 "code": "storage",
-                "since": "2026-06-15T08:00:00.000Z"
+                "since": "2026-06-14T08:00:00.000Z"
               }
             ],
             "status": "attention"
@@ -4411,8 +4423,11 @@
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": "2026-06-15T13:26:30.000Z",
           "cameraLostChannels": [],
+          "cameraLostSince": {},
           "cameraObstructed": false,
+          "cameraObstructedSince": null,
           "cameraSd": "failing",
+          "cameraSdSince": "2026-06-14T08:00:00.000Z",
           "channels": [
             {
               "name": "Channel 1",
@@ -4461,8 +4476,11 @@
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": "2026-06-15T09:06:30.000Z",
           "cameraLostChannels": [],
+          "cameraLostSince": {},
           "cameraObstructed": false,
+          "cameraObstructedSince": null,
           "cameraSd": "ok",
+          "cameraSdSince": "2026-06-14T08:00:00.000Z",
           "channels": [
             {
               "name": "Channel 1",
@@ -4522,7 +4540,7 @@
           {
             "channel": null,
             "code": "storage",
-            "since": "2026-06-15T08:00:00.000Z"
+            "since": "2026-06-14T08:00:00.000Z"
           }
         ],
         "status": "attention"
@@ -4530,8 +4548,11 @@
       "cameraHealthAt": "2026-06-15T08:00:00.000Z",
       "cameraLastClipAt": "2026-06-15T13:26:30.000Z",
       "cameraLostChannels": [],
+      "cameraLostSince": {},
       "cameraObstructed": false,
+      "cameraObstructedSince": null,
       "cameraSd": "failing",
+      "cameraSdSince": "2026-06-14T08:00:00.000Z",
       "channels": [
         {
           "name": "Channel 1",

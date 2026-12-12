@@ -139,6 +139,9 @@ export function unit(
     cameraLostChannels: i === 3 ? [2] : [],
     cameraLastClipAt: offline ? back(32 * HOUR) : back(i * HOUR),
     cameraHealthAt: offline ? back(32 * HOUR) : back(i * HOUR),
+    cameraSdSince: i === 4 ? back(3 * 24 * HOUR) : null,
+    cameraObstructedSince: i === 2 ? back(5 * HOUR) : null,
+    cameraLostSince: i === 3 ? { 2: back(26 * HOUR) } : {},
     channels: [
       { name: 'Road', on: true },
       { name: 'Cabin', on: i !== 5 },
