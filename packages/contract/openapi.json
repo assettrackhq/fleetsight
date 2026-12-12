@@ -7823,16 +7823,6 @@
           "name": {
             "type": "string"
           },
-          "online": {
-            "type": "boolean"
-          },
-          "sd": {
-            "type": "string",
-            "enum": ["ok", "missing", "failing", "unknown"]
-          },
-          "obstructed": {
-            "type": "boolean"
-          },
           "lastSeenAt": {
             "anyOf": [
               {
@@ -7844,9 +7834,12 @@
                 "type": "null"
               }
             ]
+          },
+          "cameraHealth": {
+            "$ref": "#/components/schemas/CameraHealth"
           }
         },
-        "required": ["id", "name", "online", "sd", "obstructed", "lastSeenAt"],
+        "required": ["id", "name", "lastSeenAt", "cameraHealth"],
         "additionalProperties": false
       },
       "AuditEntry": {
@@ -8023,6 +8016,60 @@
       },
       "Bytes": {
         "description": "Not described here: see the route's `kind` and what it serves."
+      },
+      "CameraHealth": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": ["working", "attention", "not_working", "no_data"],
+            "description": "working: connected, nothing wrong. attention: off the air for a while, or a fault. not_working: off the air past the install's limit. no_data: never heard from."
+          },
+          "reasons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CameraHealthReason"
+            }
+          }
+        },
+        "required": ["status", "reasons"],
+        "additionalProperties": false
+      },
+      "CameraHealthReason": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": ["offline", "channel_lost", "storage", "lens_covered"]
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "1-based; set for channel_lost only."
+          }
+        },
+        "required": ["code", "since", "channel"],
+        "additionalProperties": false
       },
       "CameraPorts": {
         "type": "object",
@@ -13610,6 +13657,44 @@
             ],
             "description": "When the newest health notice was taken; an older one delivered later changes nothing."
           },
+          "cameraSdSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the card entered its current state."
+          },
+          "cameraObstructedSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the lens entered its current state, covered or clear."
+          },
+          "cameraLostSince": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "description": "Per lost channel, by its 1-based number: when it was first reported lost."
+          },
           "channels": {
             "type": "array",
             "items": {
@@ -13668,6 +13753,9 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Satellites in view on the last message."
+          },
+          "cameraHealth": {
+            "$ref": "#/components/schemas/CameraHealth"
           }
         },
         "required": [
@@ -13694,6 +13782,9 @@
           "cameraLostChannels",
           "cameraLastClipAt",
           "cameraHealthAt",
+          "cameraSdSince",
+          "cameraObstructedSince",
+          "cameraLostSince",
           "channels",
           "createdAt",
           "status",
@@ -13705,7 +13796,8 @@
           "dataTotalBytes",
           "openEvents",
           "fix",
-          "satellites"
+          "satellites",
+          "cameraHealth"
         ],
         "additionalProperties": false
       },
@@ -14253,6 +14345,44 @@
             ],
             "description": "When the newest health notice was taken; an older one delivered later changes nothing."
           },
+          "cameraSdSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the card entered its current state."
+          },
+          "cameraObstructedSince": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "When the lens entered its current state, covered or clear."
+          },
+          "cameraLostSince": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "description": "Per lost channel, by its 1-based number: when it was first reported lost."
+          },
           "channels": {
             "type": "array",
             "items": {
@@ -14290,6 +14420,9 @@
           "cameraLostChannels",
           "cameraLastClipAt",
           "cameraHealthAt",
+          "cameraSdSince",
+          "cameraObstructedSince",
+          "cameraLostSince",
           "channels",
           "createdAt"
         ],

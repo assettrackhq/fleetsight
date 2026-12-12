@@ -13,7 +13,7 @@ import {
 import { usePoll } from '@/api/hooks';
 import type { Unit } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
-import { fleetSections } from '@/domain/attention';
+import { fleetSections } from '@/domain/camera';
 import { UNIT_STATUS } from '@/domain/meta';
 import { go } from '@/flows/go';
 import { usePull } from '@/lib/pull';

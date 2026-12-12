@@ -123,5 +123,21 @@
   "monitoring_title_units_state": "Units · {state}",
   "monitoring_term_gallery": "Gallery",
   "monitoring_empty_nothing_kept": "No photos or clips in this period",
-  "monitoring_tip_kept": "{what} · {camera} · {time}"
+  "monitoring_tip_kept": "{what} · {camera} · {time}",
+  "monitoring_select_cameras": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Cameras · {count} needs attention",
+        "countPlural=*": "Cameras · {count} need attention"
+      }
+    }
+  ],
+  "monitoring_title_cameras": "Needs attention · {count}"
 }

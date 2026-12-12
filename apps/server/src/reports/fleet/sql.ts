@@ -1,5 +1,6 @@
 // The fleet's sources over this install's Postgres tables, written as plain SQL through an executor
 // the install hands in, so nothing here opens a database or knows which driver runs it.
+import type { CameraFacts, CameraHealth } from '@fleetsight-core/contract';
 import { dayIn, daySpan, HOUR_MS, shiftDay } from '../day.js';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';
@@ -256,15 +257,21 @@ export function fleetLoaders(query: Query): Record<FleetSource, Loader<unknown>>
 }
 
 /// Every vehicle the ids name, or all of them, as the units a report is about, each with the names
-/// of the groups it is in.
-export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Unit[]> } {
+/// of the groups it is in. `health` is the install's camera status, handed in so a report reads the
+/// same status every unit answers with and keeps no list of faults of its own.
+export function fleetUnits(
+  query: Query,
+  health: (unit: CameraFacts) => CameraHealth,
+): { list: (ids: string[]) => Promise<Unit[]> } {
   return {
     list: async (ids) => {
       const only = ids.length > 0 ? `where id in (${marks(ids)})` : '';
       const [rows, groups] = await Promise.all([
         query(
           `select id, name, plate, model, camera_sd, camera_obstructed, camera_online, speed_kmh,
-              odometer_km, ${ms('last_seen_at')} as last_seen_at
+              odometer_km, ${ms('last_seen_at')} as last_seen_at, camera_lost_channels,
+              ${ms('camera_last_active_at')} as last_active_at, ${ms('camera_sd_since')} as sd_since,
+              ${ms('camera_obstructed_since')} as obstructed_since, camera_lost_since
             from vehicle ${only}
             order by name`,
           ids,
@@ -282,21 +289,37 @@ export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Uni
         (one) => String(one.id),
         (one) => String(one.name),
       );
-      return rows.map((row) => ({
-        id: String(row.id),
-        name: String(row.name),
-        attrs: {
-          plate: row.plate,
-          type: row.model,
-          sd: row.camera_sd,
-          obstructed: row.camera_obstructed ? 'yes' : 'no',
-          online: row.camera_online ? 'yes' : 'no',
-          speedKmh: row.speed_kmh,
-          odometerKm: row.odometer_km,
-          ...(row.last_seen_at == null ? {} : { lastSeen: Number(row.last_seen_at) }),
-          unitGroup: groupsOf.get(String(row.id)) ?? [],
-        },
-      }));
+      const stamp = (at: unknown) => (at == null ? null : Number(at));
+      return rows.map((row) => {
+        const camera = health({
+          connected: row.camera_online === true,
+          lastActiveAt: stamp(row.last_active_at),
+          lastSeenAt: stamp(row.last_seen_at),
+          cameraSd: String(row.camera_sd),
+          cameraObstructed: row.camera_obstructed === true,
+          cameraLostChannels: (row.camera_lost_channels as number[] | null) ?? [],
+          cameraSdSince: stamp(row.sd_since),
+          cameraObstructedSince: stamp(row.obstructed_since),
+          cameraLostSince: (row.camera_lost_since as Record<string, string> | null) ?? {},
+        });
+        return {
+          id: String(row.id),
+          name: String(row.name),
+          attrs: {
+            plate: row.plate,
+            type: row.model,
+            sd: row.camera_sd,
+            obstructed: row.camera_obstructed ? 'yes' : 'no',
+            online: row.camera_online ? 'yes' : 'no',
+            speedKmh: row.speed_kmh,
+            odometerKm: row.odometer_km,
+            ...(row.last_seen_at == null ? {} : { lastSeen: Number(row.last_seen_at) }),
+            cameraStatus: camera.status,
+            cameraReason: camera.reasons[0]?.code ?? '',
+            unitGroup: groupsOf.get(String(row.id)) ?? [],
+          },
+        };
+      });
     },
   };
 }

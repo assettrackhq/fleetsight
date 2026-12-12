@@ -17,6 +17,7 @@ export * from './people.js';
 export * from './plain/access.js';
 export * from './plain/alerting.js';
 export * from './plain/appearance.js';
+export * from './plain/camera.js';
 export * from './plain/cards.js';
 export * from './plain/colour.js';
 export * from './plain/dashboards.js';

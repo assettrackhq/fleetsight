@@ -181,6 +181,10 @@ it('lists the three starter templates on a fresh install, as specs with no windo
     spec: { source: 'trips', groupBy: [{ field: 'unitId' }], totals: true },
   });
   for (const one of body.reports) expect(one.spec).not.toHaveProperty('window');
+  /// Migration 0010 moved the starter onto the camera status every unit answers with.
+  expect(body.reports.find((one) => one.id === 'camera_health')?.spec.columns).toEqual(
+    expect.arrayContaining(['cameraStatus', 'cameraReason']),
+  );
 });
 
 it('seeds the starters once: a restart neither brings one back nor writes over an edit', async () => {

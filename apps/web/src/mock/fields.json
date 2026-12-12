@@ -286,6 +286,18 @@
           "align": "right"
         },
         {
+          "key": "cameraStatus",
+          "label": "Camera",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "cameraReason",
+          "label": "Reason",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
           "key": "online",
           "label": "Camera online",
           "kind": "attr",
@@ -390,6 +402,18 @@
           "kind": "attr",
           "shape": "text",
           "align": "right"
+        },
+        {
+          "key": "cameraStatus",
+          "label": "Camera",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "cameraReason",
+          "label": "Reason",
+          "kind": "attr",
+          "shape": "text"
         },
         {
           "key": "lastSeen",
@@ -737,6 +761,16 @@
         "align": "right",
         "shape": "text"
       },
+      "cameraStatus": {
+        "key": "cameraStatus",
+        "label": "Camera",
+        "shape": "text"
+      },
+      "cameraReason": {
+        "key": "cameraReason",
+        "label": "Reason",
+        "shape": "text"
+      },
       "online": {
         "key": "online",
         "label": "Camera online",
@@ -839,6 +873,16 @@
         "key": "obstructed",
         "label": "Lens blocked",
         "align": "right",
+        "shape": "text"
+      },
+      "cameraStatus": {
+        "key": "cameraStatus",
+        "label": "Camera",
+        "shape": "text"
+      },
+      "cameraReason": {
+        "key": "cameraReason",
+        "label": "Reason",
         "shape": "text"
       },
       "lastSeen": {

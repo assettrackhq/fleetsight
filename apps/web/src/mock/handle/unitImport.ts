@@ -50,6 +50,9 @@ export function importAnswer(body: Record<string, unknown>): UnitImported {
           cameraLostChannels: [],
           cameraLastClipAt: null,
           cameraHealthAt: null,
+          cameraSdSince: null,
+          cameraObstructedSince: null,
+          cameraLostSince: {},
           createdAt: back(0),
         },
       );

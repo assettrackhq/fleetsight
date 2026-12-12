@@ -199,13 +199,16 @@ it('answers the fleet by status, exactly the camera trouble and the window asked
   const data = answer.structuredContent as {
     window: { from: string; to: string; days: number };
     fleet: Record<string, number>;
-    attention: { id: string; online: boolean; sd: string; obstructed: boolean }[];
+    attention: { id: string; cameraHealth: { status: string; reasons: { code: string }[] } }[];
     cards: Record<string, number>;
     driving: Record<string, string | number>;
   };
   expect(data.fleet).toEqual({ total: 4, moving: 1, idle: 1, stopped: 1, offline: 1 });
   expect(data.attention.map((one) => one.id)).toEqual(['d']);
-  expect(data.attention[0]).toMatchObject({ online: false, sd: 'failing', obstructed: false });
+  expect(data.attention[0]?.cameraHealth.reasons.map((r) => r.code)).toEqual([
+    'offline',
+    'storage',
+  ]);
   expect(data.window.days).toBe(3);
 
   const today = new Date().toISOString().slice(0, 10);

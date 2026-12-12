@@ -3,7 +3,7 @@
 import { memo } from 'react';
 import { View } from 'react-native';
 import type { Unit } from '@/api/schema';
-import { attentionOf } from '@/domain/attention';
+import { cameraLine } from '@/domain/camera';
 import { UNIT_ORDER, UNIT_STATUS } from '@/domain/meta';
 import { duration, km, kmh, since } from '@/lib/format';
 import { SPACE, type Tone } from '@/theme';
@@ -54,7 +54,7 @@ export const UnitRow = memo(function UnitRow({
 }) {
   const meta = UNIT_STATUS[unit.status];
   const figure = unitFigure(unit);
-  const reason = attentionOf(unit);
+  const reason = cameraLine(unit);
   return (
     <ListRow
       title={unitTitle(unit)}

@@ -5,9 +5,9 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { usePoll, useSend } from '@/api/hooks';
 import type { Reach } from '@/api/schema';
-import { attentionOf } from '@/domain/attention';
+import { CAMERA_STATUS, cameraLine } from '@/domain/camera';
 import { usableChannels } from '@/domain/channels';
-import { cameraTone, SD_STATUS, UNIT_STATUS } from '@/domain/meta';
+import { SD_STATUS, UNIT_STATUS } from '@/domain/meta';
 import { go } from '@/flows/go';
 import { bytes, duration, km, kmh, since } from '@/lib/format';
 import { FleetMap } from '@/map';
@@ -54,7 +54,8 @@ export default function UnitScreen() {
   const sd = SD_STATUS[unit.cameraSd];
   const [first] = usableChannels(unit);
   const live = unit.connected && first !== undefined;
-  const wrong = attentionOf(unit);
+  const wrong = cameraLine(unit);
+  const camera = CAMERA_STATUS[unit.cameraHealth.status];
   const actions: { label: string; icon: SFSymbol; href: Href; off?: boolean }[] = [
     {
       label: 'Live',
@@ -136,8 +137,8 @@ export default function UnitScreen() {
                   ? `Last fix ${unit.address ? `at ${unit.address}` : 'without an address'}. Most often the SIM or the camera's power.`
                   : undefined
               }
-              icon="exclamationmark.triangle.fill"
-              iconTone="warning"
+              icon={camera.icon}
+              iconTone={camera.tone}
               lines={2}
               chevron={false}
             />
@@ -157,9 +158,9 @@ export default function UnitScreen() {
         </Group>
         <Group title="Camera">
           <ListRow
-            title={unit.connected ? 'Online' : 'Offline'}
+            title={camera.label}
             icon={unit.connected ? 'video.fill' : 'video.slash.fill'}
-            iconTone={cameraTone(unit.connected)}
+            iconTone={camera.tone}
             subtitle={
               unit.connected && reach?.state === 'answered' && reach.rttMs !== null
                 ? `Answers in ${(reach.rttMs / 1000).toFixed(1)} s`

@@ -7,7 +7,15 @@ const { render } = await import('../reports/render.js');
 const { FIELDS } = await import('./dashboards/report.js');
 
 await db.insert(vehicle).values([
-  { id: 'a', ident: 'cam-a', name: 'Van A', cameraSd: 'failing', cameraObstructed: true },
+  {
+    id: 'a',
+    ident: 'cam-a',
+    name: 'Van A',
+    cameraSd: 'failing',
+    cameraObstructed: true,
+    connected: true,
+    lastActiveAt: new Date('2026-03-01T09:30:00Z'),
+  },
   { id: 'b', ident: 'cam-b', name: 'Van B' },
 ]);
 
@@ -243,8 +251,22 @@ it('writes the same answer out as a spreadsheet', async () => {
   const result = await run('camera_health', 'unit');
   if ('error' in result) throw new Error(result.error);
   const csv = render(result, 'csv').split('\r\n');
-  expect(csv[0]).toBe('Unit,Online,Quiet,Clips,Events,SD card,Lens blocked,Data,Last seen');
-  expect(csv[1]).toBe('Van A,4%,23,1,2,failing,yes,1000,');
+  expect(csv[0]).toBe('Unit,Online,Quiet,Clips,Events,Camera,Reason,Data,Last seen');
+  expect(csv[1]).toBe('Van A,4%,23,1,2,attention,storage,1000,');
+});
+
+it('shows the camera status every unit answers with, not one of its own', async () => {
+  const { healthOf, listUnits } = await import('./fleet/index.js');
+  const result = await run('camera_health', 'unit');
+  if ('error' in result) throw new Error(result.error);
+  const units = await listUnits();
+  expect(units.map((one) => healthOf(one).status)).toEqual(['attention', 'no_data']);
+  for (const one of units) {
+    expect(result.rows.find((row) => row.unit === one.name)).toMatchObject({
+      cameraStatus: one.cameraHealth.status,
+      cameraReason: one.cameraHealth.reasons[0]?.code ?? '',
+    });
+  }
 });
 
 it('answers a spec that measures the whole window in one row', async () => {

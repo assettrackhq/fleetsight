@@ -12,6 +12,7 @@ import { SearchField } from '@/components/ui/field';
 import { MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
 import { ScrollArea } from '@/components/ui/scroll';
+import { healthLine } from '@/domain/camera';
 import { UNIT_META } from '@/domain/meta';
 import { speed } from '@/format';
 import { cn } from '@/lib/cn';
@@ -21,9 +22,12 @@ import { m } from '@/paraglide/messages.js';
 export function StateMenu({
   status,
   onStatus,
+  cameras,
 }: {
   status: string;
   onStatus: (value: string) => void;
+  /** How many units' cameras need looking at. */
+  cameras: number;
 }) {
   const mark = (value: string) =>
     value === status ? <Check className="text-accent!" /> : <span className="size-4" />;
@@ -41,18 +45,28 @@ export function StateMenu({
           icon: mark(value),
           onSelect: () => onStatus(value),
         })),
+        {
+          label: m.monitoring_select_cameras({ count: cameras }),
+          icon: mark(CAMERAS),
+          onSelect: () => onStatus(CAMERAS),
+        },
       ]}
     />
   );
 }
 
+/** The state filter's value for the units whose camera needs looking at. */
+export const CAMERAS = 'cameras';
+
 /** The pane's title, naming the state it is narrowed to. */
-export const unitsTitle = (status: string) =>
+export const unitsTitle = (status: string, cameras: number) =>
   status === 'all'
     ? m.common_term_units()
-    : m.monitoring_title_units_state({
-        state: UNIT_META[status as keyof typeof UNIT_META]?.label ?? status,
-      });
+    : status === CAMERAS
+      ? m.monitoring_title_cameras({ count: cameras })
+      : m.monitoring_title_units_state({
+          state: UNIT_META[status as keyof typeof UNIT_META]?.label ?? status,
+        });
 
 export function Worklist({
   units,
@@ -62,6 +76,7 @@ export function Worklist({
   bare = false,
   menu,
   title = m.common_term_units(),
+  health = false,
   className,
 }: {
   units: Unit[] | null;
@@ -74,6 +89,8 @@ export function Worklist({
   /** The pane's ⋯, after its search. */
   menu?: ReactNode;
   title?: string;
+  /** Each line says what is wrong with the camera rather than where the unit is. */
+  health?: boolean;
   className?: string;
 }) {
   const [finding, setFinding] = useState(false);
@@ -143,6 +160,7 @@ export function Worklist({
                   chosen={unit.id === chosen || (picked?.includes(unit.id) ?? false)}
                   marked={picked !== undefined}
                   bare={bare}
+                  health={health}
                   onPick={() => onPick(unit.id)}
                 />
               </li>
@@ -160,10 +178,12 @@ function UnitRow({
   chosen,
   marked,
   bare,
+  health,
   onPick,
 }: {
   unit: Unit;
   chosen: boolean;
+  health: boolean;
   /** One of several picked: an accent tint and bar, so the set reads at a glance. */
   marked: boolean;
   bare: boolean;
@@ -184,7 +204,7 @@ function UnitRow({
           : 'hover:bg-muted',
       )}
     >
-      <UnitSummary unit={unit}>
+      <UnitSummary unit={unit} health={health}>
         {!bare && unit.openEvents > 0 ? (
           <span
             role="img"
@@ -209,10 +229,13 @@ export function UnitSummary({
   unit,
   line = true,
   dot = false,
+  health = false,
   children,
 }: {
   unit: Unit;
   line?: boolean;
+  /** The second line is the camera's health instead of speed and address. */
+  health?: boolean;
   /** The camera's line as a dot on the vehicle, rather than the vehicle faded. */
   dot?: boolean;
   children?: ReactNode;
@@ -229,12 +252,14 @@ export function UnitSummary({
         </span>
         {line ? (
           <span className="mt-0.5 block truncate text-label text-muted-foreground">
-            {[
-              unit.status === 'moving' ? speed(unit.speedKmh) : null,
-              unit.address ?? UNIT_META[unit.status].label,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            {health
+              ? healthLine(unit)
+              : [
+                  unit.status === 'moving' ? speed(unit.speedKmh) : null,
+                  unit.address ?? UNIT_META[unit.status].label,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
           </span>
         ) : null}
       </span>

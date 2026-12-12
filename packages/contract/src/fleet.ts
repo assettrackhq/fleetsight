@@ -2,6 +2,7 @@
 // one-screen summary.
 import { z } from 'zod';
 import { DEVICE_LOG_EVENTS, DEVICE_LOG_REASONS } from './ingest.js';
+import { CAMERA_REASONS, CAMERA_STATUS } from './plain/camera.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer, apiError, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
@@ -56,10 +57,34 @@ export const vehicleRow = answer({
     .describe(
       'When the newest health notice was taken; an older one delivered later changes nothing.',
     ),
+  cameraSdSince: isoDate.nullable().describe('When the card entered its current state.'),
+  cameraObstructedSince: isoDate
+    .nullable()
+    .describe('When the lens entered its current state, covered or clear.'),
+  cameraLostSince: z
+    .record(z.string(), isoDate)
+    .describe('Per lost channel, by its 1-based number: when it was first reported lost.'),
   channels: z.array(channel).describe('Stored names only; shorter than cameraChannels is normal.'),
   createdAt: isoDate,
 }).meta({ id: 'VehicleRow' });
 export type VehicleRow = z.infer<typeof vehicleRow>;
+
+/// The camera's one status, worked out on the server from the row; every client shows this and
+/// computes none of its own. The worst reason decides, and the reasons come worst first.
+export const cameraHealth = answer({
+  status: z
+    .enum(CAMERA_STATUS)
+    .describe(
+      "working: connected, nothing wrong. attention: off the air for a while, or a fault. not_working: off the air past the install's limit. no_data: never heard from.",
+    ),
+  reasons: z.array(
+    answer({
+      code: z.enum(CAMERA_REASONS),
+      since: isoDate.nullable(),
+      channel: z.number().int().nullable().describe('1-based; set for channel_lost only.'),
+    }).meta({ id: 'CameraHealthReason' }),
+  ),
+}).meta({ id: 'CameraHealth' });
 
 /// A unit as every list of units answers it: the row, plus what the telematics engine works out
 /// from the messages behind it. None of the added fields is stored.
@@ -80,6 +105,7 @@ export const unit = answer({
   openEvents: z.number().int().describe('Cards on this unit that are not done.'),
   fix: z.boolean().describe('The last message carried a satellite fix; false before any message.'),
   satellites: z.number().int().describe('Satellites in view on the last message.'),
+  cameraHealth,
 }).meta({ id: 'Unit' });
 export type Unit = z.infer<typeof unit>;
 
@@ -161,10 +187,8 @@ export const overview = answer({
     answer({
       id: z.string(),
       name: z.string(),
-      online: z.boolean(),
-      sd: z.enum(SD_STATES),
-      obstructed: z.boolean(),
       lastSeenAt: isoDate.nullable(),
+      cameraHealth,
     }).meta({ id: 'Attention' }),
   ),
   byType: z.array(answer({ type: z.string(), n: z.number().int() }).meta({ id: 'TypeCount' })),

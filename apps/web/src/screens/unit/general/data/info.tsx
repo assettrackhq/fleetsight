@@ -20,7 +20,8 @@ import { Dot } from '@/components/ui/badge';
 import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { ScrollArea } from '@/components/ui/scroll';
 import { type Column, DataTable } from '@/components/ui/table';
-import { cameraTone, SD_META, UNIT_META } from '@/domain/meta';
+import { CAMERA_META, reasonsText } from '@/domain/camera';
+import { SD_META, UNIT_META } from '@/domain/meta';
 import { ago, dist, hours, label, span, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { Items } from './items';
@@ -167,9 +168,17 @@ function valuesOf(
     odometer: dist(unit.odometerKm, 0),
     engineHours: hours(unit.engineHours),
     link: (
-      <span className="inline-flex items-center gap-1.5">
-        <Dot tone={cameraTone(unit.connected)} />
-        {cameraText(unit, reach)}
+      <span
+        className="inline-flex min-w-0 items-center gap-1.5"
+        title={CAMERA_META[unit.cameraHealth.status].label}
+      >
+        <Dot tone={CAMERA_META[unit.cameraHealth.status].tone} />
+        <span className="truncate">
+          {reasonsText(unit) ??
+            (unit.cameraHealth.status === 'working'
+              ? cameraText(unit, reach)
+              : CAMERA_META[unit.cameraHealth.status].label)}
+        </span>
       </span>
     ),
     sd: <MetaBadge map={SD_META} value={unit.cameraSd} />,

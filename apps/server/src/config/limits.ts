@@ -59,6 +59,8 @@ export const limits = {
     /// so two reports may sit a minute plus a heartbeat apart.
     reportGrace: Math.max(1, num('FS_CAMERA_REPORT_GRACE_MINUTES', 2)) * MINUTE_MS,
     sweepEvery: num('FS_CONNECTION_SWEEP_SECONDS', 60) * SECOND_MS,
+    /// Off the air this long and a camera is not working rather than wanting attention.
+    deadAfter: num('FS_CAMERA_DEAD_HOURS', 24) * HOUR_MS,
   },
 
   /// The most units one list read narrows to (`units=a,b`); the rest of a longer list is dropped.
