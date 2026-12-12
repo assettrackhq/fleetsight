@@ -106,6 +106,9 @@ export const telemetry = pgTable(
     receivedAt: stamp('received_at'),
     /// How it arrived: 'live', 'stored' (a blind-spot catch-up) or 'batch'. Null before it was kept.
     kind: text('kind'),
+    /// The key set this message carried, a `param_keys` id; null on rows stored before it was kept.
+    /// No foreign key: key sets are never deleted, and adding one would scan all of telemetry.
+    keysId: integer('keys_id'),
   },
   (t) => [
     /// (ident, at) is the row: a redelivered batch inserts nothing.
@@ -118,6 +121,22 @@ export const telemetry = pgTable(
     /// holds only the messages that can have been moving, so the walk is as short as the last stop.
     index('telemetry_driving').on(t.ident, t.at).where(sql`${t.valid} and ${t.acc}`),
   ],
+);
+
+/// Each distinct set of keys a unit's messages carried, sorted. Per unit, so whether a unit ever
+/// carried a key is a lookup over a few rows. Unique on the digest (md5 of the joined keys), not the
+/// array: a btree entry over about 2.7 kB is refused, and a talkative device's key set can pass that.
+/// The unique index leads with org_id, so it needs no byOrg.
+export const paramKeys = pgTable(
+  'param_keys',
+  {
+    orgId: orgId(),
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    ident: text('ident').notNull(),
+    digest: text('digest').notNull(),
+    keys: text('keys').array().notNull(),
+  },
+  (t) => [uniqueIndex('param_keys_once').on(t.orgId, t.ident, t.digest)],
 );
 
 /**
