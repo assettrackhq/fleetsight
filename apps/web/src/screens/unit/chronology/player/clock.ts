@@ -29,15 +29,22 @@ export function spotAt(points: TrackPoint[], times: number[], t: number): Spot |
   const a = points[Math.max(i, 0)] as TrackPoint;
   const b = points[i + 1];
   const ta = times[Math.max(i, 0)] as number;
-  if (i < 0 || !b) return { lat: a.lat, lon: a.lon, speedKmh: i < 0 ? 0 : a.speedKmh, at: t };
+  if (i < 0 || !b)
+    return {
+      lat: a.position.latitude,
+      lon: a.position.longitude,
+      speedKmh: i < 0 ? 0 : a.position.speed,
+      at: t,
+    };
   const tb = times[i + 1] as number;
   // Parked: the unit stood where it stopped until it moved again.
-  if (tb - ta > PARKED_MS) return { lat: a.lat, lon: a.lon, speedKmh: 0, at: t };
+  if (tb - ta > PARKED_MS)
+    return { lat: a.position.latitude, lon: a.position.longitude, speedKmh: 0, at: t };
   const f = tb === ta ? 0 : (t - ta) / (tb - ta);
   return {
-    lat: a.lat + (b.lat - a.lat) * f,
-    lon: a.lon + (b.lon - a.lon) * f,
-    speedKmh: a.speedKmh + (b.speedKmh - a.speedKmh) * f,
+    lat: a.position.latitude + (b.position.latitude - a.position.latitude) * f,
+    lon: a.position.longitude + (b.position.longitude - a.position.longitude) * f,
+    speedKmh: a.position.speed + (b.position.speed - a.position.speed) * f,
     at: t,
   };
 }

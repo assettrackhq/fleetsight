@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, gte } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { event, vehicle } from '../../db/schema.js';
+import { vehicleAnswer } from '../fleet/index.js';
 import { needsAttention } from './attention.js';
 
 export async function overview() {
@@ -26,7 +27,7 @@ export async function overview() {
     )[0]?.n ?? 0;
 
   return {
-    vehicles: fleet,
+    vehicles: fleet.map(vehicleAnswer),
     needsAttention: needsAttention(fleet),
     byType,
     unreviewed,

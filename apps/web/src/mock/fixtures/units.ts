@@ -16,43 +16,31 @@ export const STREETS = [
 /** Six units, each telling a different story: moving, idling, parked, and one gone quiet. */
 export const units: Unit[] = [
   unit('v1', 'Van 3', 'ABC 123', 'moving', {
-    lat: 57.7205,
-    lon: 11.9552,
-    speedKmh: 54,
+    position: { latitude: 57.7205, longitude: 11.9552, speed: 54 },
     openEvents: 3,
   }),
   unit('v2', 'Car 7', 'DEF 456', 'idle', {
     icon: 'car',
-    lat: 57.7412,
-    lon: 12.0121,
-    speedKmh: 0,
+    position: { latitude: 57.7412, longitude: 12.0121, speed: 0 },
     openEvents: 1,
   }),
   unit('v3', 'Truck 1', 'GHI 789', 'moving', {
     icon: 'truck',
-    lat: 57.8102,
-    lon: 11.9013,
-    speedKmh: 81,
+    position: { latitude: 57.8102, longitude: 11.9013, speed: 81 },
     openEvents: 0,
   }),
   unit('v4', 'Pickup 9', 'JKL 012', 'stopped', {
     icon: 'pickup',
-    lat: 57.6902,
-    lon: 11.9711,
-    speedKmh: 0,
+    position: { latitude: 57.6902, longitude: 11.9711, speed: 0 },
     openEvents: 2,
   }),
   unit('v5', 'Truck 4', 'MNO 345', 'moving', {
     icon: 'truck',
-    lat: 57.7651,
-    lon: 12.0788,
-    speedKmh: 38,
+    position: { latitude: 57.7651, longitude: 12.0788, speed: 38 },
     openEvents: 0,
   }),
   unit('v6', 'Van 12', 'PQR 678', 'offline', {
-    lat: 57.7001,
-    lon: 11.9302,
-    speedKmh: 0,
+    position: { latitude: 57.7001, longitude: 11.9302, speed: 0 },
     openEvents: 1,
   }),
   ...crowd(24),
@@ -82,9 +70,11 @@ function crowd(n: number): Unit[] {
       k % 11 === 5 ? 'offline' : pick(states, k),
       {
         icon: kind.icon,
-        lat: 57.62 + ((k * 0.0372) % 0.2),
-        lon: 11.82 + ((k * 0.0613) % 0.3),
-        speedKmh: 35 + ((k * 13) % 50),
+        position: {
+          latitude: 57.62 + ((k * 0.0372) % 0.2),
+          longitude: 11.82 + ((k * 0.0613) % 0.3),
+          speed: 35 + ((k * 13) % 50),
+        },
         openEvents: k % 4,
       },
     );
@@ -111,7 +101,7 @@ export function unit(
   name: string,
   plate: string,
   status: Unit['status'],
-  over: Partial<Unit>,
+  { position, ...over }: Partial<Omit<Unit, 'position'>> & { position?: Partial<Unit['position']> },
 ): Unit {
   const i = Number(id.slice(1));
   const offline = status === 'offline';
@@ -124,10 +114,14 @@ export function unit(
     model: i % 3 === 0 ? 'JC450' : 'JC400P',
     icon: 'van',
     color: 'blue',
-    lat: 57.7,
-    lon: 11.95,
-    speedKmh: 0,
-    headingDeg: (i * 57) % 360,
+    position: {
+      latitude: 57.7,
+      longitude: 11.95,
+      speed: 0,
+      direction: (i * 57) % 360,
+      satellites: offline ? 0 : 8 + (i % 5),
+      ...position,
+    },
     odometerKm: 40_000 + i * 18_432,
     acc: status === 'moving' || status === 'idle',
     lastSeenAt: offline ? back(31 * HOUR) : back(i * MIN),
@@ -166,7 +160,6 @@ export function unit(
     dataTotalBytes: (1800 + i * 320) * 1024 * 1024,
     openEvents: 0,
     fix: !offline,
-    satellites: offline ? 0 : 8 + (i % 5),
     ...over,
   };
   /// The server's own rule at its default threshold (FS_CAMERA_DEAD_HOURS, 24).

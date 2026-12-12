@@ -19,8 +19,7 @@ export type NearUnit = {
   plate: string;
   status: UnitStatus;
   distanceKm: number;
-  lat: number;
-  lon: number;
+  position: { latitude: number; longitude: number };
   lastSeenAt: Date | null;
 };
 
@@ -38,8 +37,7 @@ export async function nearestUnits(
       plate: unit.plate,
       status,
       distanceKm: distanceBetween(lat, lon, unit.lat, unit.lon),
-      lat: unit.lat,
-      lon: unit.lon,
+      position: { latitude: unit.lat, longitude: unit.lon },
       lastSeenAt: unit.lastSeenAt,
     }))
     .filter((unit) => withinKm === undefined || unit.distanceKm <= withinKm)

@@ -8,6 +8,21 @@ export const isoDate = z.iso.datetime();
 /// does not name is drift, and an object that quietly drops it would hide exactly that.
 export const answer = z.strictObject;
 
+/// The standard GNSS fix, under the names every device's adapter produces. An answer carries the
+/// members it has under `position`, so a value keeps one path from the device to the screen.
+export const position = answer({
+  latitude: z.number().describe('Degrees.'),
+  longitude: z.number().describe('Degrees.'),
+  altitude: z.number().describe('Metres.'),
+  speed: z.number().describe('km/h, from GNSS.'),
+  direction: z.number().int().describe('Degrees.'),
+  satellites: z
+    .number()
+    .int()
+    .nullable()
+    .describe('Satellites in view; null when the device did not say.'),
+});
+
 /// What a route answers when it refuses. Every HTTP error in this server is this shape.
 export const apiError = answer({ error: z.string() }).meta({
   id: 'ApiError',

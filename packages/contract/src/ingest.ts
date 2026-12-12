@@ -10,16 +10,20 @@ const wireTime = z.iso.datetime({ offset: true });
 export const ingestPosition = z
   .strictObject({
     ident: z.string().describe('The terminal id the device authenticates with.'),
-    occurredAt: wireTime,
+    timestamp: wireTime.describe('When the fix was taken, by the device clock.'),
     receivedAt: wireTime,
     valid: z.boolean().describe('The GNSS fix bit. An invalid row still carries alarms and clock.'),
-    lat: z.number(),
-    lon: z.number(),
-    speedKmh: z.number(),
-    headingDeg: z.number().int(),
-    altitudeM: z.number().int(),
+    'position.latitude': z.number().describe('Degrees.'),
+    'position.longitude': z.number().describe('Degrees.'),
+    'position.altitude': z.number().int().describe('Metres.'),
+    'position.speed': z.number().describe('km/h, from GNSS.'),
+    'position.direction': z.number().int().describe('Degrees.'),
+    'position.satellites': z
+      .number()
+      .int()
+      .optional()
+      .describe('Absent when the device did not say: JT/T 808 sends it in an optional addition.'),
     odometerKm: z.number().optional(),
-    satellites: z.number().int().optional(),
     rssi: z.number().int().optional(),
     batteryV: z
       .number()

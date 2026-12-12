@@ -42,6 +42,20 @@ export { UNIT_COLORS, UNIT_ICONS };
 export const isUnitIcon = (v: unknown): v is UnitIcon => UNIT_ICONS.includes(v as UnitIcon);
 export const isUnitColor = (v: unknown): v is UnitColor => UNIT_COLORS.includes(v as UnitColor);
 
+/// A stored unit as the contract answers it: the fix columns under `position`, by the standard names.
+export function vehicleAnswer<V extends Pick<Vehicle, 'lat' | 'lon' | 'speedKmh' | 'headingDeg'>>({
+  lat,
+  lon,
+  speedKmh,
+  headingDeg,
+  ...rest
+}: V) {
+  return {
+    ...rest,
+    position: { latitude: lat, longitude: lon, speed: speedKmh, direction: headingDeg },
+  };
+}
+
 export async function findUnit(id: string): Promise<Vehicle | undefined> {
   return (await db.select(columns(vehicle)).from(vehicle).where(eq(vehicle.id, id)))[0];
 }

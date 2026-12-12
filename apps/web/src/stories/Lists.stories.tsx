@@ -39,7 +39,7 @@ const COLUMNS = [
   unitColumn<EventRow>((r) => r.vehicleName ?? r.event.ident),
   typeColumn<EventRow>((r) => eventName(r.event.type)),
   addressColumn<EventRow>((r) => r.event.address),
-  detailsColumn<EventRow>((r) => `${r.event.speedKmh} km/h`),
+  detailsColumn<EventRow>((r) => `${r.event.position.speed} km/h`),
   stateColumn<EventRow>((r) => <MetaBadge map={CARD_META} value={r.event.reviewStatus} />),
   byColumn<EventRow>((r) => users.find((u) => u.id === r.event.assigneeId)?.name),
 ];
@@ -69,7 +69,7 @@ export const Message: StoryObj<{ index: number }> = {
   render: ({ index }) =>
     unit && sent[index] ? (
       <Card className="max-w-md overflow-hidden p-0">
-        <MessageDetails key={index} unit={unit} at={sent[index].at} />
+        <MessageDetails key={index} unit={unit} at={sent[index].timestamp} />
       </Card>
     ) : (
       <span />

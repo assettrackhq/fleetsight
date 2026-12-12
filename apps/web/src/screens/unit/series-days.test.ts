@@ -3,8 +3,7 @@ import { merged } from './series-days';
 
 const point = (at: string, speed: number) => ({
   at,
-  lat: 0,
-  lon: 0,
+  position: { latitude: 0, longitude: 0 },
   values: { speed },
   params: {},
   alarms: [],

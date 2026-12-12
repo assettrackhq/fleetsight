@@ -55,7 +55,11 @@ await db.insert(telemetry).values(
 type Now = { sensors: { key: string; value: string; at: string }[] };
 type Series = {
   sensors: { key: string }[];
-  points: { at: string; lat: number; lon: number; values: Record<string, number> }[];
+  points: {
+    at: string;
+    position: { latitude: number; longitude: number };
+    values: Record<string, number>;
+  }[];
 };
 
 it('reads the newest row as the current sensors', async () => {
@@ -81,7 +85,7 @@ it('thins a long window to at most MAX_POINTS, keeping both ends', async () => {
   expect(body.points[0]?.at).toBe(from);
   expect(body.points.at(-1)?.at).toBe(new Date(T0 + 2499 * 1000).toISOString());
   expect(body.points[0]?.values.ignition).toBe(1);
-  expect(typeof body.points[0]?.lat).toBe('number');
+  expect(typeof body.points[0]?.position.latitude).toBe('number');
   expect(body.sensors.map((s) => s.key)).toContain('altitude');
 });
 

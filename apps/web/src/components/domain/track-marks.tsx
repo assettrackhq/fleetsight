@@ -75,8 +75,12 @@ export function useTrackEnds(map: maplibregl.Map | null, points: TrackPoint[], o
     const end = badge(<FinishFlag className="size-4" />, 'size-6 bg-white text-neutral-900');
     end.el.title = m.common_term_end();
     const made = [
-      new maplibregl.Marker({ element: start.el }).setLngLat([first.lon, first.lat]).addTo(map),
-      new maplibregl.Marker({ element: end.el }).setLngLat([last.lon, last.lat]).addTo(map),
+      new maplibregl.Marker({ element: start.el })
+        .setLngLat([first.position.longitude, first.position.latitude])
+        .addTo(map),
+      new maplibregl.Marker({ element: end.el })
+        .setLngLat([last.position.longitude, last.position.latitude])
+        .addTo(map),
     ];
     return () => {
       for (const marker of made) marker.remove();

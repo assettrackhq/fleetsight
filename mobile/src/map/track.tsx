@@ -14,7 +14,10 @@ export interface TrackMapProps {
 
 export function TrackMap({ points, pin = null, fitLabel = 'Fit the track' }: TrackMapProps) {
   const { c } = useTheme();
-  const path = useMemo<LngLat[]>(() => points.map((p) => [p.lon, p.lat]), [points]);
+  const path = useMemo<LngLat[]>(
+    () => points.map((p) => [p.position.longitude, p.position.latitude]),
+    [points],
+  );
   // The pin is part of what the camera must hold: a card with a place but no track is still
   // somewhere, and a fit with nothing in it leaves the map at its starting view.
   const seats = useMemo<LngLat[]>(

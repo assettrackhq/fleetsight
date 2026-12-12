@@ -146,7 +146,7 @@ export default function UnitScreen() {
         ) : null}
         <Group title="Driving">
           <ListRow title="For" value={duration(unit.stateMs)} chevron={false} />
-          <ListRow title="Speed" value={kmh(unit.speedKmh)} chevron={false} />
+          <ListRow title="Speed" value={kmh(unit.position.speed)} chevron={false} />
           <ListRow title="Today" value={km(unit.distanceTodayKm)} chevron={false} />
           <ListRow title="Odometer" value={km(unit.odometerKm)} chevron={false} />
           <ListRow

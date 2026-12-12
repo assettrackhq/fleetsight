@@ -89,8 +89,7 @@ describe('a sensor chart', () => {
   const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
   const point = (t: string, fuel: number) => ({
     at: t,
-    lat: 0,
-    lon: 0,
+    position: { latitude: 0, longitude: 0 },
     values: { fuel },
     params: {},
     alarms: [],

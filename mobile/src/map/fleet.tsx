@@ -59,13 +59,16 @@ export function FleetMap({
           moving: unit.status === 'moving' ? 1 : 0,
           size: unit.id === selectedId ? 10 : 7,
         },
-        geometry: { type: 'Point', coordinates: [unit.lon, unit.lat] },
+        geometry: { type: 'Point', coordinates: [unit.position.longitude, unit.position.latitude] },
       })),
     }),
     [placed, selectedId, c],
   );
 
-  const seats = useMemo<LngLat[]>(() => placed.map((u) => [u.lon, u.lat]), [placed]);
+  const seats = useMemo<LngLat[]>(
+    () => placed.map((u) => [u.position.longitude, u.position.latitude]),
+    [placed],
+  );
 
   const pick = async ({ point, lngLat }: { point: [number, number]; lngLat: LngLat }) => {
     const [x, y] = point;

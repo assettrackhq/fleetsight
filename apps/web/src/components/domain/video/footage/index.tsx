@@ -92,11 +92,11 @@ export function UnitFootage({
   const track = useMemo(
     () =>
       (series?.points ?? [])
-        .filter((p) => p.lat !== 0 || p.lon !== 0)
-        .map((p) => ({ at: p.at, lat: p.lat, lon: p.lon, speedKmh: p.values.speed ?? 0 })),
+        .filter((p) => p.position.latitude !== 0 || p.position.longitude !== 0)
+        .map((p) => ({ at: p.at, position: { ...p.position, speed: p.values.speed ?? 0 } })),
     [series],
   );
-  const speed = track.map((p) => ({ at: Date.parse(p.at), kmh: p.speedKmh }));
+  const speed = track.map((p) => ({ at: Date.parse(p.at), kmh: p.position.speed }));
   const marks = (events?.events ?? []).map(({ event }) => ({
     at: Date.parse(event.occurredAt),
     label: label(event.type),

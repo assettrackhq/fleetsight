@@ -273,7 +273,7 @@ function Pop({
   const line = [
     clock(event.occurredAt),
     event.address,
-    event.speedKmh ? speed(event.speedKmh) : null,
+    event.position.speed ? speed(event.position.speed) : null,
   ]
     .filter(Boolean)
     .join(' · ');

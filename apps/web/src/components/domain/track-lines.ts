@@ -48,7 +48,9 @@ export function useLines(map: maplibregl.Map | null, theme: Theme, lines: Line[]
         properties: { id: line.id, color: hexOf(line.color) },
         geometry: {
           type: 'LineString' as const,
-          coordinates: line.points.map((p) => [p.lon, p.lat] as [number, number]),
+          coordinates: line.points.map(
+            (p) => [p.position.longitude, p.position.latitude] as [number, number],
+          ),
         },
       })),
     };
@@ -91,7 +93,9 @@ export function useLinesPointer(
       const id = e.features?.[0]?.properties?.id;
       const points = latest.current.lines.find((l) => l.id === id)?.points ?? [];
       const fix = points[nearestFix(points, e.lngLat.lng, e.lngLat.lat)];
-      return fix ? { id, at: Date.parse(fix.at), lat: fix.lat, lon: fix.lon } : null;
+      return fix
+        ? { id, at: Date.parse(fix.at), lat: fix.position.latitude, lon: fix.position.longitude }
+        : null;
     };
     const move = (e: maplibregl.MapLayerMouseEvent) => {
       map.getCanvas().style.cursor = 'pointer';

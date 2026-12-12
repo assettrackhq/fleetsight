@@ -82,7 +82,10 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
 function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: () => void }) {
   const { event } = card;
   const clips = card.media.filter((row) => row.kind === 'clip' && row.status === 'ready');
-  const seat = event.lat !== null && event.lon !== null ? { lat: event.lat, lon: event.lon } : null;
+  const seat =
+    event.position.latitude !== null && event.position.longitude !== null
+      ? { lat: event.position.latitude, lon: event.position.longitude }
+      : null;
   const state = CARD_STATUS[event.reviewStatus];
   const moved = useReview(reload);
   const link = useShareLink();
@@ -138,8 +141,8 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
           value={dateTime(event.occurredAt)}
           chevron={false}
         />
-        {event.speedKmh === null ? null : (
-          <ListRow title="Speed" value={kmh(event.speedKmh)} chevron={false} />
+        {event.position.speed === null ? null : (
+          <ListRow title="Speed" value={kmh(event.position.speed)} chevron={false} />
         )}
         <ListRow title="Severity" value={severityLabel(event.severity)} chevron={false} />
         {event.address ? <ListRow title={event.address} lines={2} chevron={false} /> : null}

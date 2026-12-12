@@ -23,18 +23,18 @@ export interface Written {
 
 /// A receiver with no fix often reports 0,0 and calls it valid; nobody drives in the Gulf of Guinea.
 function atNullIsland(p: IngestPosition): boolean {
-  return Math.abs(p.lat) < 1e-3 && Math.abs(p.lon) < 1e-3;
+  return Math.abs(p['position.latitude']) < 1e-3 && Math.abs(p['position.longitude']) < 1e-3;
 }
 
 /// Coordinates outside the globe and a negative or non-finite speed are a receiver's garbage.
 function outOfRange(p: IngestPosition): boolean {
   return (
-    !Number.isFinite(p.lat) ||
-    !Number.isFinite(p.lon) ||
-    Math.abs(p.lat) > 90 ||
-    Math.abs(p.lon) > 180 ||
-    !Number.isFinite(p.speedKmh) ||
-    p.speedKmh < 0
+    !Number.isFinite(p['position.latitude']) ||
+    !Number.isFinite(p['position.longitude']) ||
+    Math.abs(p['position.latitude']) > 90 ||
+    Math.abs(p['position.longitude']) > 180 ||
+    !Number.isFinite(p['position.speed']) ||
+    p['position.speed'] < 0
   );
 }
 
@@ -66,17 +66,17 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
   const newest = Date.now() + limits.units.fixAhead;
   const rows = positions.map((p) => ({
     p,
-    valid: p.valid && !outOfRange(p) && !atNullIsland(p) && ms(p.occurredAt).getTime() <= newest,
+    valid: p.valid && !outOfRange(p) && !atNullIsland(p) && ms(p.timestamp).getTime() <= newest,
   }));
   /// A bad fix is stored too, marked: the reads that draw a position filter it out, and a report
   /// over messages is where a device's bad fixes are counted.
   const keepParams = paramWriter(tx);
   await keepParams.load(
-    rows.flatMap(({ p }) => (p.params ? [{ ident: p.ident, at: ms(p.occurredAt) }] : [])),
+    rows.flatMap(({ p }) => (p.params ? [{ ident: p.ident, at: ms(p.timestamp) }] : [])),
   );
   const stored = await storeFixes(tx, rows);
   keepParams.hide(
-    rows.flatMap(({ p }, i) => (stored.has(i) ? [{ ident: p.ident, at: ms(p.occurredAt) }] : [])),
+    rows.flatMap(({ p }, i) => (stored.has(i) ? [{ ident: p.ident, at: ms(p.timestamp) }] : [])),
   );
 
   // Last position wins per ident, so the vehicle row is written once per batch and not
@@ -88,7 +88,7 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
   for (const [i, { p, valid }] of rows.entries()) {
     const isNew = stored.has(i);
     if (isNew) {
-      await keepParams(p.ident, ms(p.occurredAt), p.params);
+      await keepParams(p.ident, ms(p.timestamp), p.params);
     }
     /// A gateway clock ahead of ours would otherwise hold the unit's last-heard time in the future.
     const got = new Date(Math.min(ms(p.receivedAt).getTime(), Date.now()));
@@ -97,12 +97,12 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
     if (!valid) continue;
     if (isNew) fresh.push(p);
     const seen = latest.get(p.ident);
-    if (!seen || ms(seen.occurredAt) < ms(p.occurredAt)) latest.set(p.ident, p);
+    if (!seen || ms(seen.timestamp) < ms(p.timestamp)) latest.set(p.ident, p);
   }
 
   await keepParams.flush();
   await moveUnits(tx, heard, latest, prior);
-  fresh.sort((a, b) => ms(a.occurredAt).getTime() - ms(b.occurredAt).getTime());
+  fresh.sort((a, b) => ms(a.timestamp).getTime() - ms(b.timestamp).getTime());
   return { count: positions.length, fresh, prior };
 }
 
@@ -121,15 +121,15 @@ async function storeFixes(
       .values(
         rows.slice(from, from + limits.ingest.rowsPerInsert).map(({ p, valid }) => ({
           ident: p.ident,
-          at: ms(p.occurredAt),
-          lat: p.lat,
-          lon: p.lon,
-          speedKmh: p.speedKmh,
-          headingDeg: p.headingDeg,
-          altitudeM: p.altitudeM,
+          at: ms(p.timestamp),
+          lat: p['position.latitude'],
+          lon: p['position.longitude'],
+          speedKmh: p['position.speed'],
+          headingDeg: p['position.direction'],
+          altitudeM: p['position.altitude'],
           odometerKm: p.odometerKm ?? 0,
           acc: p.acc,
-          satellites: p.satellites ?? 0,
+          satellites: p['position.satellites'] ?? 0,
           rssi: p.rssi ?? 0,
           valid,
           alarms: p.alarms ?? [],
@@ -143,7 +143,7 @@ async function storeFixes(
   }
   const stored = new Set<number>();
   for (const [i, { p }] of rows.entries()) {
-    const key = keyOf(p.ident, ms(p.occurredAt));
+    const key = keyOf(p.ident, ms(p.timestamp));
     if (added.delete(key)) stored.add(i);
   }
   return stored;
@@ -162,10 +162,10 @@ async function moveUnits(
     const p = latest.get(ident);
     /// A batch the gateway held back must not move the unit to where it was an hour ago.
     const last = prior.get(ident);
-    const moves = p && !(last && ms(p.occurredAt) <= last.at) ? p : undefined;
+    const moves = p && !(last && ms(p.timestamp) <= last.at) ? p : undefined;
     return sql`(${ident}::text, ${seenAt.toISOString()}::timestamptz,
-      ${moves?.lat ?? null}::double precision, ${moves?.lon ?? null}::double precision,
-      ${moves?.speedKmh ?? null}::double precision, ${moves?.headingDeg ?? null}::integer,
+      ${moves?.['position.latitude'] ?? null}::double precision, ${moves?.['position.longitude'] ?? null}::double precision,
+      ${moves?.['position.speed'] ?? null}::double precision, ${moves?.['position.direction'] ?? null}::integer,
       ${moves?.odometerKm ?? null}::double precision, ${moves?.acc ?? null}::boolean)`;
   });
   for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {

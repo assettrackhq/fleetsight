@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { DEVICE_LOG_EVENTS, DEVICE_LOG_REASONS } from './ingest.js';
 import { CAMERA_REASONS, CAMERA_STATUS } from './plain/camera.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
-import { answer, apiError, isoDate, okAnswer } from './primitives.js';
+import { answer, apiError, isoDate, okAnswer, position } from './primitives.js';
 import type { Route } from './route.js';
 
 export const SD_STATES = ['ok', 'missing', 'failing', 'unknown'] as const;
@@ -32,10 +32,9 @@ export const vehicleRow = answer({
   model: z.string(),
   icon: z.enum(UNIT_ICONS),
   color: z.enum(UNIT_COLORS),
-  lat: z.number(),
-  lon: z.number(),
-  speedKmh: z.number(),
-  headingDeg: z.number().int(),
+  position: position
+    .pick({ latitude: true, longitude: true, speed: true, direction: true })
+    .meta({ id: 'VehiclePosition' }),
   odometerKm: z.number(),
   acc: z.boolean().describe('The ignition, on the last message.'),
   lastSeenAt: isoDate.nullable(),
@@ -96,8 +95,8 @@ export const unit = answer({
   dataMonthBytes: z.number().int(),
   dataTotalBytes: z.number().int(),
   openEvents: z.number().int().describe('Cards on this unit that are not done.'),
+  position: position.omit({ altitude: true }).meta({ id: 'UnitPosition' }),
   fix: z.boolean().describe('The last message carried a satellite fix; false before any message.'),
-  satellites: z.number().int().describe('Satellites in view on the last message.'),
   cameraHealth,
 }).meta({ id: 'Unit' });
 export type Unit = z.infer<typeof unit>;

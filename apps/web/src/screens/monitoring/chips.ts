@@ -52,7 +52,7 @@ export const CHIPS: Chip[] = [
     group: 'status',
     label: m.common_term_speed(),
     icon: Navigation,
-    read: (d) => speed(d.unit.speedKmh),
+    read: (d) => speed(d.unit.position.speed),
   },
   {
     key: 'satellites',
@@ -134,7 +134,7 @@ export const CHIPS: Chip[] = [
     group: 'other',
     label: m.common_term_coordinates(),
     icon: Compass,
-    read: (d) => coords(d.unit.lat, d.unit.lon),
+    read: (d) => coords(d.unit.position.latitude, d.unit.position.longitude),
   },
 ];
 

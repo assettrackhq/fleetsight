@@ -6,7 +6,9 @@ import {
   listUnits,
   nearestUnits,
   readDeviceLog,
+  unitAnswer,
   usageByDay,
+  vehicleAnswer,
 } from '../../domain/fleet/index.js';
 import {
   latestReadings,
@@ -43,7 +45,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
       const all = (await listUnits()).filter((unit) => !status || unit.status === status);
       const rows = all
         .slice(offset, offset + limit)
-        .map((unit) => pick(unit, input.fields as string[]));
+        .map((unit) => pick(unitAnswer(unit), input.fields as string[]));
       const moving = all.filter((unit) => unit.status === 'moving').length;
       const offline = all.filter((unit) => unit.status === 'offline').length;
       return ok(
@@ -154,7 +156,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
       return ok(
         `${unit.name}${unit.plate ? ` (${unit.plate})` : ''}, ${unit.cameraChannels} channel${unit.cameraChannels === 1 ? '' : 's'}.`,
         {
-          unit,
+          unit: vehicleAnswer(unit),
           dataByDay: await usageByDay(unit.ident),
         },
       );

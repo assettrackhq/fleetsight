@@ -5,9 +5,9 @@ import { advance, spotAt, timesOf } from './clock';
 const at = (hm: string) => `2026-12-05T${hm}:00.000Z`;
 const ms = (hm: string) => Date.parse(at(hm));
 const points: TrackPoint[] = [
-  { at: at('10:00'), lat: 0, lon: 0, speedKmh: 40 },
-  { at: at('10:02'), lat: 2, lon: 4, speedKmh: 60 },
-  { at: at('11:00'), lat: 3, lon: 5, speedKmh: 20 },
+  { at: at('10:00'), position: { latitude: 0, longitude: 0, speed: 40 } },
+  { at: at('10:02'), position: { latitude: 2, longitude: 4, speed: 60 } },
+  { at: at('11:00'), position: { latitude: 3, longitude: 5, speed: 20 } },
 ];
 const times = timesOf(points);
 

@@ -70,7 +70,7 @@ function Passed({ unit, pass }: { unit: Unit; pass: Pass }) {
   return (
     <ListRow
       title={unitTitle(unit)}
-      subtitle={`${time(pass.at)} · ${Math.round(pass.metres)} m · ${kmh(pass.speedKmh)}`}
+      subtitle={`${time(pass.at)} · ${Math.round(pass.metres)} m · ${kmh(pass.position.speed)}`}
       icon="car.fill"
       iconTone="info"
       chevron={false}
@@ -96,7 +96,7 @@ export default function Find() {
     [fleet.data, only],
   );
   const seats = useMemo<LngLat[]>(
-    () => units.filter(placed).map((unit) => [unit.lon, unit.lat]),
+    () => units.filter(placed).map((unit) => [unit.position.longitude, unit.position.latitude]),
     [units],
   );
 

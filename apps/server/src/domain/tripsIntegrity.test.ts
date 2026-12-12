@@ -22,25 +22,27 @@ const pos = (
   patch: Partial<IngestPosition> = {},
 ): IngestPosition => ({
   ident,
-  occurredAt: at(minute).toISOString(),
+  timestamp: at(minute).toISOString(),
   receivedAt: at(minute).toISOString(),
   valid: true,
-  lat: 59.33 + minute / 1000,
-  lon: 18.06,
-  speedKmh: 50,
-  headingDeg: 0,
-  altitudeM: 20,
+  'position.latitude': 59.33 + minute / 1000,
+  'position.longitude': 18.06,
+  'position.speed': 50,
+  'position.direction': 0,
+  'position.altitude': 20,
   acc: true,
   ...patch,
 });
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const moving = (id: string, a: number, b: number) => range(a, b).map((m) => pos(id, m));
 const parked = (id: string, a: number, b: number) =>
-  range(a, b).map((m) => pos(id, m, { acc: false, speedKmh: 0, lat: 59.33 + (a - 1) / 1000 }));
+  range(a, b).map((m) =>
+    pos(id, m, { acc: false, 'position.speed': 0, 'position.latitude': 59.33 + (a - 1) / 1000 }),
+  );
 
 /// The batch arrives a few seconds after its newest fix, as it does on a live uplink.
 async function send(positions: IngestPosition[], arrives?: number) {
-  const newest = Math.max(...positions.map((p) => Date.parse(p.occurredAt)));
+  const newest = Math.max(...positions.map((p) => Date.parse(p.timestamp)));
   vi.setSystemTime(arrives ?? newest + 5_000);
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
@@ -127,9 +129,17 @@ it('keeps one trip when the sweep runs while the next batch is still on its way'
 it('drops a fix at 0,0 and a fix that jumps a country away', async () => {
   await unit('zero');
   await unit('jump');
-  await send(moving('zero', 0, 10).map((p, i) => (i === 5 ? { ...p, lat: 0, lon: 0 } : p)));
+  await send(
+    moving('zero', 0, 10).map((p, i) =>
+      i === 5 ? { ...p, 'position.latitude': 0, 'position.longitude': 0 } : p,
+    ),
+  );
   await send(parked('zero', 11, 20));
-  await send(moving('jump', 0, 10).map((p, i) => (i === 5 ? { ...p, lat: 52.2, lon: 21 } : p)));
+  await send(
+    moving('jump', 0, 10).map((p, i) =>
+      i === 5 ? { ...p, 'position.latitude': 52.2, 'position.longitude': 21 } : p,
+    ),
+  );
   await send(parked('jump', 11, 20));
 
   expect((await trips('zero'))[0]?.km).toBeCloseTo(10 * STEP_KM, 2);
@@ -140,7 +150,17 @@ it('keeps the odometer and the position through a batch without one and an older
   await unit('odo');
   await send([pos('odo', 10, { odometerKm: 12345 })]);
   await send([pos('odo', 11)]);
-  await send([pos('odo', 0, { lat: 1, lon: 1, speedKmh: 0, acc: false })], at(12).getTime());
+  await send(
+    [
+      pos('odo', 0, {
+        'position.latitude': 1,
+        'position.longitude': 1,
+        'position.speed': 0,
+        acc: false,
+      }),
+    ],
+    at(12).getTime(),
+  );
 
   const row = (await db.select().from(vehicle).where(eq(vehicle.id, 'odo')))[0];
   expect(row?.odometerKm).toBe(12345);

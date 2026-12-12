@@ -19,7 +19,11 @@ import { m } from '@/paraglide/messages.js';
 
 /** Where an event happened and who has it: the address, or the spot when none is known. */
 export function eventLine(e: EventRow['event'], people: People | null): string | null {
-  const where = e.address ?? (e.lat !== null && e.lon !== null ? coords(e.lat, e.lon) : null);
+  const where =
+    e.address ??
+    (e.position.latitude !== null && e.position.longitude !== null
+      ? coords(e.position.latitude, e.position.longitude)
+      : null);
   const who = people?.users.find((u) => u.id === e.assigneeId)?.name ?? null;
   return [where, who].filter(Boolean).join(' · ') || null;
 }

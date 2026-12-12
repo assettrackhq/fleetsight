@@ -22,16 +22,14 @@ export const SHAPES = {
       plate: 'Registration plate.',
       status: 'moving, idle, stopped or offline. Ten quiet minutes is offline.',
       stateMs: 'How long it has been in that state, in milliseconds.',
-      speedKmh: 'Last speed reported.',
-      lat: 'Last latitude.',
-      lon: 'Last longitude.',
+      position:
+        'The last fix: latitude and longitude in degrees, speed in km/h, direction in degrees, satellites in view.',
       distanceTodayKm: "Driven since midnight in the install's time zone.",
       dataMonthBytes: "The camera SIM's bytes this month.",
       dataTotalBytes: 'The same since the unit was installed.',
       openEvents: 'Cards on this unit nobody has closed.',
       lastSeenAt: 'When the last batch arrived.',
       fix: 'Whether the last message had a satellite fix.',
-      satellites: 'Satellites in view on the last message.',
       cameraHealth:
         'The camera: working, attention, not_working or no_data, with its reasons worst first.',
     },

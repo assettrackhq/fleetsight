@@ -145,8 +145,7 @@ export async function sharedSeries(
     sensors: link.withSensors ? raw.sensors : [],
     points: raw.points.map((p) => ({
       at: p.at,
-      lat: link.withMap ? p.lat : 0,
-      lon: link.withMap ? p.lon : 0,
+      position: link.withMap ? p.position : { latitude: 0, longitude: 0 },
       values: link.withSensors ? p.values : {},
       params: {},
       alarms: [],

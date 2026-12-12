@@ -192,9 +192,7 @@ export async function trackBetween(id: string, from: number, to: number) {
       .limit(limits.trips.trackRows)
   ).map((point) => ({
     at: point.at.toISOString(),
-    lat: point.lat,
-    lon: point.lon,
-    speedKmh: point.speedKmh,
+    position: { latitude: point.lat, longitude: point.lon, speed: point.speedKmh },
   }));
 }
 

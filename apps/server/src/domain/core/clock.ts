@@ -68,14 +68,14 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   const learned = new Map<string, { at: number; before: number }>();
   const live = (batch.positions ?? [])
     .filter((p) => p.valid && p.kind === 'live')
-    .sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+    .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
   for (const p of live) {
     const id = ids.get(p.ident);
     if (!id) continue;
-    const offsetMs = offsetFrom(p.occurredAt, p.receivedAt);
+    const offsetMs = offsetFrom(p.timestamp, p.receivedAt);
     const known = offsets.get(id);
     if (offsetMs === null || known === offsetMs) continue;
-    if (known !== undefined) learned.set(id, { at: Date.parse(p.occurredAt), before: known });
+    if (known !== undefined) learned.set(id, { at: Date.parse(p.timestamp), before: known });
     offsets.set(id, offsetMs);
     await db
       .insert(calcState)
@@ -107,7 +107,7 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
   );
   return {
     ...batch,
-    positions: batch.positions?.map((p) => ({ ...p, occurredAt: utc(p.ident, p.occurredAt) })),
+    positions: batch.positions?.map((p) => ({ ...p, timestamp: utc(p.ident, p.timestamp) })),
     events: batch.events?.map((e) => ({ ...e, occurredAt: utc(e.ident, e.occurredAt) })),
     media: batch.media?.map((m) => {
       if (m.requestId) return { ...m, startedAt: asked.get(m.requestId) ?? m.startedAt };

@@ -27,14 +27,14 @@ const fix = (
   patch: Partial<IngestPosition> = {},
 ): IngestPosition => ({
   ident,
-  occurredAt: at(minute),
+  timestamp: at(minute),
   receivedAt: at(minute),
   valid: true,
-  lat: 57.7 + minute / 1000,
-  lon: 11.9,
-  speedKmh: 30,
-  headingDeg: 90,
-  altitudeM: 20,
+  'position.latitude': 57.7 + minute / 1000,
+  'position.longitude': 11.9,
+  'position.speed': 30,
+  'position.direction': 90,
+  'position.altitude': 20,
   acc: true,
   ...patch,
 });
@@ -54,11 +54,11 @@ const fixesOf = async (ident: string) =>
 
 it('drops the rows that are wrong one at a time and stores the rest', async () => {
   const bad = [
-    fix('cam-c1', 1, { occurredAt: 'yesterday' }),
-    fix('cam-c1', 2, { headingDeg: 90.5 }),
-    fix('cam-c1', 3, { altitudeM: 1e12 }),
+    fix('cam-c1', 1, { timestamp: 'yesterday' }),
+    fix('cam-c1', 2, { 'position.direction': 90.5 }),
+    fix('cam-c1', 3, { 'position.altitude': 1e12 }),
     { ...fix('cam-c1', 4), receivedAt: undefined } as unknown as IngestPosition,
-    fix('cam-c1', 5, { occurredAt: '2026-02-30T10:00:00Z' }),
+    fix('cam-c1', 5, { timestamp: '2026-02-30T10:00:00Z' }),
   ];
   const done = await ingestBatch(
     batch({ positions: [fix('cam-c1', 0), ...bad, fix('cam-c1', 6)] }),
@@ -77,9 +77,9 @@ it('marks a fix outside the globe or with a negative speed invalid', async () =>
   await ingestBatch(
     batch({
       positions: [
-        fix('cam-c2', 0, { lat: 91 }),
-        fix('cam-c2', 1, { lon: -181 }),
-        fix('cam-c2', 2, { speedKmh: -3 }),
+        fix('cam-c2', 0, { 'position.latitude': 91 }),
+        fix('cam-c2', 1, { 'position.longitude': -181 }),
+        fix('cam-c2', 2, { 'position.speed': -3 }),
         fix('cam-c2', 3),
       ],
     }),
@@ -200,17 +200,15 @@ it('keeps a catch-up taken before a clock change on the offset it was taken unde
     .values({ deviceKey: 'veh-c6', name: 'clock', state: { offsetMs: HOUR } });
   const received = Date.UTC(2026, 9, 25, 12, 0, 0);
   const stored = fix('cam-c6', 0, {
-    occurredAt: new Date(received - 5 * 3 * HOUR + HOUR).toISOString(),
+    timestamp: new Date(received - 5 * 3 * HOUR + HOUR).toISOString(),
     kind: 'stored',
   });
   const live = fix('cam-c6', 1, {
-    occurredAt: new Date(received + 2 * HOUR).toISOString(),
+    timestamp: new Date(received + 2 * HOUR).toISOString(),
     receivedAt: new Date(received).toISOString(),
     kind: 'live',
   });
   const out = await toUtc(batch({ positions: [stored, live] }));
-  expect(Date.parse(out.positions?.[0]?.occurredAt ?? '')).toBe(
-    Date.parse(stored.occurredAt) - HOUR,
-  );
-  expect(Date.parse(out.positions?.[1]?.occurredAt ?? '')).toBe(received);
+  expect(Date.parse(out.positions?.[0]?.timestamp ?? '')).toBe(Date.parse(stored.timestamp) - HOUR);
+  expect(Date.parse(out.positions?.[1]?.timestamp ?? '')).toBe(received);
 });

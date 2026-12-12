@@ -106,14 +106,12 @@ type CardRow = {
 /// `onBoard` and `ingestedAt` stay behind — the gateway's idempotency key, intake's decision about
 /// whether this is work, the alert job's clock — and a client could do nothing with them.
 export async function card(row: CardRow) {
-  const { key, onBoard, ingestedAt, ...event } = row.event;
+  const { key, onBoard, ingestedAt, lat, lon, speedKmh, ...event } = row.event;
   return {
     event: {
       ...event,
-      address:
-        row.event.lat === null || row.event.lon === null
-          ? null
-          : await addressAt(row.event.lat, row.event.lon),
+      position: { latitude: lat, longitude: lon, speed: speedKmh },
+      address: lat === null || lon === null ? null : await addressAt(lat, lon),
       comments: row.comments,
     },
     vehicleName: row.vehicleName,
@@ -140,7 +138,8 @@ export async function findCard(id: string): Promise<CardRow | undefined> {
  * together by the route's contract test, not by this type, because here the dates are still Dates.
  */
 export type EventCard = {
-  event: Omit<Event, 'key' | 'onBoard' | 'ingestedAt'> & {
+  event: Omit<Event, 'key' | 'onBoard' | 'ingestedAt' | 'lat' | 'lon' | 'speedKmh'> & {
+    position: { latitude: number | null; longitude: number | null; speed: number | null };
     address: string | null;
     comments: number;
   };

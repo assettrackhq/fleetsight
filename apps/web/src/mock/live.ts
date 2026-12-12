@@ -39,22 +39,22 @@ export function advance(fleet: Unit[], now: number): void {
   fleet.forEach((u, i) => {
     if (u.status === 'offline' && !homes.has(u.id)) return;
     const home = homes.get(u.id) ?? {
-      lat: u.lat,
-      lon: u.lon,
-      kmh: u.speedKmh || 30 + i * 6,
+      lat: u.position.latitude,
+      lon: u.position.longitude,
+      kmh: u.position.speed || 30 + i * 6,
       lag: now / 1000 - i * 37,
     };
     homes.set(u.id, home);
     const at = phaseAt(now / 1000 - home.lag);
     const angle = (at.driven * (home.kmh / 3.6)) / RADIUS_M;
     const metresLon = M_PER_DEG * Math.cos((home.lat * Math.PI) / 180);
-    u.lat = home.lat + (RADIUS_M * Math.sin(angle)) / M_PER_DEG;
-    u.lon = home.lon + (RADIUS_M * Math.cos(angle)) / metresLon;
+    u.position.latitude = home.lat + (RADIUS_M * Math.sin(angle)) / M_PER_DEG;
+    u.position.longitude = home.lon + (RADIUS_M * Math.cos(angle)) / metresLon;
     // Anticlockwise round the loop: the tangent points north at angle 0, then turns west.
-    u.headingDeg = Math.round((((-angle * 180) / Math.PI) % 360) + 360) % 360;
+    u.position.direction = Math.round((((-angle * 180) / Math.PI) % 360) + 360) % 360;
     u.status = at.status;
     u.acc = at.status !== 'stopped';
-    u.speedKmh =
+    u.position.speed =
       at.status === 'moving' ? Math.round(home.kmh * (0.85 + 0.15 * Math.sin(now / 7000 + i))) : 0;
     u.stateMs = Math.round(at.for * 1000);
     u.lastSeenAt = new Date(now).toISOString();

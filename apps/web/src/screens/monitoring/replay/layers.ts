@@ -43,8 +43,8 @@ export function useMapLayers({
         l.events.flatMap((e) => {
           const at = Date.parse(e.occurredAt);
           const spot =
-            e.lat !== null && e.lon !== null
-              ? { lat: e.lat, lon: e.lon }
+            e.position.latitude !== null && e.position.longitude !== null
+              ? { lat: e.position.latitude, lon: e.position.longitude }
               : spotAt(l.track, l.times, at);
           if (!spot) return [];
           return [

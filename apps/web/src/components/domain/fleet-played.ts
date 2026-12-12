@@ -9,7 +9,11 @@ import { statusCue } from './vehicle-cue';
 import { PAINT } from './vehicle-paint';
 
 /** A unit's van as the map's bearing, tilt and zoom show it, facing its own heading or `heading`. */
-export const look = (map: maplibregl.Map, unit: Unit, heading = unit.headingDeg): VehicleLook => ({
+export const look = (
+  map: maplibregl.Map,
+  unit: Unit,
+  heading = unit.position.direction,
+): VehicleLook => ({
   kind: unit.icon,
   body: PAINT[unit.color],
   heading,

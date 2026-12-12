@@ -7,6 +7,7 @@ import {
   type Message,
   type Messages,
   type SensorSeries,
+  type TrackPoint,
   useLoad,
 } from '@/api';
 import { label } from '@/format';
@@ -62,8 +63,8 @@ export function footageOf(data: EventDetails): FootageSource {
     media: data.media,
     window: eventWindow(data),
     mark:
-      event.lat !== null && event.lon !== null
-        ? { lat: event.lat, lon: event.lon, title: label(event.type) }
+      event.position.latitude !== null && event.position.longitude !== null
+        ? { lat: event.position.latitude, lon: event.position.longitude, title: label(event.type) }
         : null,
   };
 }
@@ -82,7 +83,7 @@ export function useMessages(source: FootageSource): Message[] | null {
 }
 
 /** A position on the path: a message with a fix, or a point of the sensor series. */
-export type Fix = { at: string; lat: number; lon: number; speedKmh: number };
+export type Fix = TrackPoint;
 
 /** Where the unit was at a moment, between the two fixes around it. */
 export function positionAt(rows: Fix[], at: number): { lat: number; lon: number } | null {
@@ -90,13 +91,16 @@ export function positionAt(rows: Fix[], at: number): { lat: number; lon: number 
   const after = rows.findIndex((m) => Date.parse(m.at) >= at);
   if (after <= 0) {
     const m = rows[after === 0 ? 0 : rows.length - 1];
-    return m ? { lat: m.lat, lon: m.lon } : null;
+    return m ? { lat: m.position.latitude, lon: m.position.longitude } : null;
   }
   const a = rows[after - 1];
   const b = rows[after];
   if (!a || !b) return null;
   const k = (at - Date.parse(a.at)) / Math.max(1, Date.parse(b.at) - Date.parse(a.at));
-  return { lat: a.lat + (b.lat - a.lat) * k, lon: a.lon + (b.lon - a.lon) * k };
+  return {
+    lat: a.position.latitude + (b.position.latitude - a.position.latitude) * k,
+    lon: a.position.longitude + (b.position.longitude - a.position.longitude) * k,
+  };
 }
 
 /** The unit's events over the stretch the window can be dragged to, this one included, oldest first. */

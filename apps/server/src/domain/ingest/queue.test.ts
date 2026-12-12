@@ -17,14 +17,14 @@ await db.insert(vehicle).values([
 
 const fix = (minute: number, ident = IDENT): IngestPosition => ({
   ident,
-  occurredAt: new Date(Date.UTC(2026, 4, 4, 8, minute)).toISOString(),
+  timestamp: new Date(Date.UTC(2026, 4, 4, 8, minute)).toISOString(),
   receivedAt: new Date(Date.UTC(2026, 4, 4, 8, minute)).toISOString(),
   valid: true,
-  lat: 57.7,
-  lon: 11.9,
-  speedKmh: 30,
-  headingDeg: 90,
-  altitudeM: 20,
+  'position.latitude': 57.7,
+  'position.longitude': 11.9,
+  'position.speed': 30,
+  'position.direction': 90,
+  'position.altitude': 20,
   acc: true,
 });
 const batch = (minute: number, ident = IDENT): IngestBatch => ({
@@ -45,8 +45,8 @@ const broken: IngestBatch = {
       ident: IDENT,
       type: 'x',
       severity: 1,
-      occurredAt: fix(5).occurredAt,
-      receivedAt: fix(5).occurredAt,
+      occurredAt: fix(5).timestamp,
+      receivedAt: fix(5).timestamp,
       confidence: null,
       lat: null,
       lon: null,

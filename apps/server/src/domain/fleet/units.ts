@@ -20,6 +20,7 @@ import { addressesAt } from '../core/index.js';
 import { installZone } from '../settings/index.js';
 import { channelsOf } from './channels.js';
 import { healthOf } from './health.js';
+import { vehicleAnswer } from './vehicles.js';
 
 export { UNIT_STATUS, type UnitStatus };
 
@@ -37,6 +38,12 @@ export type Unit = Vehicle & {
   satellites: number;
   cameraHealth: CameraHealth;
 };
+
+/// A unit as the contract answers it: `vehicleAnswer`, with the satellites of its last message.
+export function unitAnswer({ satellites, ...unit }: Unit) {
+  const row = vehicleAnswer(unit);
+  return { ...row, position: { ...row.position, satellites } };
+}
 
 function statusOf(unit: Vehicle, now: number, moved: number | undefined): UnitStatus {
   const seen = unit.lastSeenAt?.getTime();
