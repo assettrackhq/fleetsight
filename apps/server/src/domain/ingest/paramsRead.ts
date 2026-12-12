@@ -1,6 +1,6 @@
 // The device's parameters read back as the values in force at each message, for one unit or many.
-import { type SQL, sql } from 'drizzle-orm';
-import { db } from '../../db/client.js';
+import { sql } from 'drizzle-orm';
+import { rowsOf } from '../../db/client.js';
 import { sensorChange } from '../../db/schema.js';
 import type { Params } from './params.js';
 
@@ -11,9 +11,6 @@ interface Row {
   value: Value | null;
   at?: string | Date;
 }
-
-const read = async (query: SQL): Promise<Row[]> =>
-  ((await db.execute(query)) as unknown as { rows: Row[] }).rows;
 
 /**
  * The parameters in force at each time of each window, whose times run oldest first, narrowed to
@@ -38,7 +35,7 @@ export async function paramsAlongMany(
     ? sql`and c.key in (select jsonb_array_elements_text(${JSON.stringify(keys)}::jsonb))`
     : sql``;
 
-  const before = await read(sql`
+  const before = await rowsOf<Row>(sql`
     select w.i, l.key, l.value
     from jsonb_to_recordset(${json}::jsonb) as w(i int, ident text, first timestamptz)
     cross join lateral (
@@ -49,7 +46,7 @@ export async function paramsAlongMany(
     ) l`);
   // A window of one time, or of several at one moment, has no changes inside it.
   const within = asked.some((w) => w.first !== w.last)
-    ? await read(sql`
+    ? await rowsOf<Row>(sql`
         select w.i, c.key, c.value, c.at
         from jsonb_to_recordset(${json}::jsonb) as w(i int, ident text, first timestamptz, last timestamptz)
         join ${sensorChange} c on c.ident = w.ident and c.at > w.first and c.at <= w.last ${narrow}

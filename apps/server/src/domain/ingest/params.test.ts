@@ -4,7 +4,8 @@ import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { sensorChange } = await import('../../db/schema.js');
+const { organization, sensorChange } = await import('../../db/schema.js');
+const { acrossOrgs, withOrg } = await import('../../db/org.js');
 const { paramsAlongMany } = await import('./paramsRead.js');
 
 const t = (m: number) => new Date(Date.UTC(2026, 4, 6, 12, m));
@@ -23,7 +24,18 @@ beforeAll(async () => {
     { ident: 'p1', key: 'ain.0', at: t(2), value: 2 },
     { ident: 'p1', key: 'ain.1', at: t(1), value: 'x' },
     { ident: 'p2', key: 'ain.0', at: t(0), value: 9 },
+    { ident: 'p4', key: 'ain.0', at: t(0), value: 4 },
+    { ident: 'p4', key: 'ain.0', at: t(2), value: null },
   ]);
+  await acrossOrgs(() =>
+    db.insert(organization).values({ id: 'other', name: 'Other' }).onConflictDoNothing(),
+  );
+  await withOrg('other', () =>
+    db.insert(sensorChange).values([
+      { ident: 'p1', key: 'ain.0', at: t(1), value: 99 },
+      { ident: 'p1', key: 'ain.2', at: t(0), value: 'theirs' },
+    ]),
+  );
   PglitePreparedQuery.prototype.execute = function (
     this: unknown,
     ...args: Parameters<typeof execute>
@@ -78,5 +90,36 @@ it('answers a unit asked twice in each of its windows, and an empty window with 
       { 'ain.0': 2, 'ain.1': 'x' },
       { 'ain.0': 2, 'ain.1': 'x' },
     ],
+  ]);
+});
+
+it('narrows the changes inside a window too', async () => {
+  expect(await paramsAlongMany([{ ident: 'p1', times: [t(1), t(3)] }], ['ain.0'])).toEqual([
+    [{ 'ain.0': 1 }, { 'ain.0': 2 }],
+  ]);
+});
+
+it('reads windows of one time each in one statement', async () => {
+  const run = await asked(() =>
+    paramsAlongMany([
+      { ident: 'p1', times: [t(3)] },
+      { ident: 'p2', times: [t(3)] },
+    ]),
+  );
+  expect(run).toEqual({ value: [[{ 'ain.0': 2, 'ain.1': 'x' }], [{ 'ain.0': 9 }]], statements: 1 });
+});
+
+it('drops a key from the change that cleared it, inside a window and at its start', async () => {
+  expect(
+    await paramsAlongMany([
+      { ident: 'p4', times: [t(1), t(2), t(3)] },
+      { ident: 'p4', times: [t(3)] },
+    ]),
+  ).toEqual([[{ 'ain.0': 4 }, {}, {}], [{}]]);
+});
+
+it("leaves another organisation's changes out", async () => {
+  expect(await paramsAlongMany([{ ident: 'p1', times: [t(0), t(1)] }])).toEqual([
+    [{ 'ain.0': 1 }, { 'ain.0': 1, 'ain.1': 'x' }],
   ]);
 });
