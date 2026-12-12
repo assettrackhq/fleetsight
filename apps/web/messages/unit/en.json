@@ -106,6 +106,7 @@
   "unit_text_log_idle_timeout": "No traffic",
   "unit_text_log_no_answer": "No answer",
   "unit_text_log_not_connected": "Not connected",
+  "unit_text_log_recompute_failed": "Trips not recalculated",
   "unit_text_log_refused": "Refused",
   "unit_text_log_replaced": "Replaced by a new session",
   "unit_text_log_round_trip": "{ms} ms",

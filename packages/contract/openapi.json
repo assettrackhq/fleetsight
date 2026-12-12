@@ -8022,8 +8022,8 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": ["working", "attention", "not_working", "no_data"],
-            "description": "working: connected, nothing wrong. attention: off the air for a while, or a fault. not_working: off the air past the install's limit. no_data: never heard from."
+            "enum": ["working", "attention", "no_data"],
+            "description": "working: connected, nothing wrong. attention: off the air (since when is the offline reason's), or a fault. no_data: never heard from."
           },
           "reasons": {
             "type": "array",
@@ -8496,7 +8496,8 @@
               "session.closed",
               "command.sent",
               "command.answered",
-              "command.failed"
+              "command.failed",
+              "recompute.failed"
             ]
           },
           "reason": {
@@ -10955,15 +10956,9 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
-          },
-          "since": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "The start of the window the counts cover."
           }
         },
-        "required": ["vehicles", "needsAttention", "byType", "unreviewed", "total", "since"],
+        "required": ["vehicles", "needsAttention", "byType", "unreviewed", "total"],
         "additionalProperties": false
       },
       "Pass": {

@@ -24,16 +24,20 @@ const before = (now: Date, ms: number) => new Date(now.getTime() - ms);
 
 export async function sweep(now = new Date()): Promise<Swept> {
   const days = (await readSettings()).retentionDays;
+  /// What the install keeps: positions, a camera's log and the batches set aside all go at the one
+  /// retention. One that reads as nothing would put the cut at now, so nothing is dropped by it.
+  const kept = days >= 1 ? before(now, days * DAY_MS) : null;
+  const past = async (drop: (cut: Date) => Promise<number>) => (kept ? drop(kept) : 0);
   return {
     files: await expireClips(now),
-    positions: await dropPositionsBefore(before(now, days * DAY_MS)),
+    positions: await past(dropPositionsBefore),
     sessions: await dropExpiredSessions(),
     // Kept longer than the clips they talk about, and by their own dial: who looked at a clip is
     // asked about after the clip itself is gone.
     auditRows: await dropAuditBefore(before(now, limits.retention.auditDays * DAY_MS)),
     receipts: await dropToolCallsBefore(before(now, limits.retention.receiptHours * HOUR_MS)),
-    batches: await dropSetAside(before(now, limits.intake.failedDays * DAY_MS)),
-    deviceLog: await dropDeviceLogBefore(before(now, limits.retention.deviceLogDays * DAY_MS)),
+    batches: await past(dropSetAside),
+    deviceLog: await past(dropDeviceLogBefore),
   };
 }
 

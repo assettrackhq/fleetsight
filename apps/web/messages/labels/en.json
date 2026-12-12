@@ -80,7 +80,6 @@
   "labels_select_view_uptime": "Camera uptime",
   "labels_badge_camera_working": "Working",
   "labels_badge_camera_attention": "Needs attention",
-  "labels_badge_camera_not_working": "Not working",
   "labels_badge_camera_no_data": "No data",
   "labels_text_camera_offline": "Offline since {ago}",
   "labels_text_camera_storage": "Card missing or failing",

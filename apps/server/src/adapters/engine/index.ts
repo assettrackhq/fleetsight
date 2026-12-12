@@ -5,3 +5,4 @@ export * from './context.js';
 export * from './feed.js';
 export * from './jobContext.js';
 export * from './message.js';
+export * from './replay.js';

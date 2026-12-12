@@ -1,6 +1,11 @@
 // The vehicle list with the live status and monitoring totals the console's Unit asks for,
 // lifted out of the route so the board and the agent layer read the same figures.
-import { type CameraHealth, UNIT_STATUS, type UnitStatus } from '@fleetsight-core/contract';
+import {
+  type CameraHealth,
+  cameraHealthOf,
+  UNIT_STATUS,
+  type UnitStatus,
+} from '@fleetsight-core/contract';
 import { and, asc, eq, gte, inArray, type SQL, sql } from 'drizzle-orm';
 import { TRIP_TYPE } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
@@ -19,7 +24,6 @@ import { dayIn, daySpan } from '../../reports/day.js';
 import { addressesAt } from '../core/index.js';
 import { installZone } from '../settings/index.js';
 import { channelsOf } from './channels.js';
-import { healthOf } from './health.js';
 import { vehicleAnswer } from './vehicles.js';
 
 export { UNIT_STATUS, type UnitStatus };
@@ -283,7 +287,7 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
       openEvents: openEvents.get(row.id) ?? 0,
       fix: history.valid === true,
       satellites: history.satellites ?? 0,
-      cameraHealth: healthOf(row, now),
+      cameraHealth: cameraHealthOf(row),
     };
   });
 }

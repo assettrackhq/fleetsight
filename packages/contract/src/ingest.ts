@@ -139,6 +139,10 @@ export const DEVICE_LOG_EVENTS = [
 ] as const;
 export type DeviceLogEvent = (typeof DEVICE_LOG_EVENTS)[number];
 
+/// Every line a unit's log may hold: the gateway's events, and the server's own when it gives up
+/// recomputing the unit's trips. Only the gateway's arrive in a batch.
+export const DEVICE_LOG_LINES = [...DEVICE_LOG_EVENTS, 'recompute.failed'] as const;
+
 /// Why a session closed (by_device … error) or a command failed (not_connected … refused).
 export const DEVICE_LOG_REASONS = [
   'by_device',

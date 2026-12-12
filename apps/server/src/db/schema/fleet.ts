@@ -1,5 +1,5 @@
 import {
-  DEVICE_LOG_EVENTS,
+  DEVICE_LOG_LINES,
   DEVICE_LOG_REASONS,
   PURPOSES,
   SD_STATES,
@@ -271,7 +271,7 @@ export const unitGroupMember = pgTable(
 );
 
 /// What the gateway logged about a unit's camera: sessions opening and closing, commands and their
-/// outcome. Kept FS_DEVICE_LOG_DAYS; a unit that goes takes its log along.
+/// outcome; and a recompute of its trips the server gave up on. Kept as long as the install's retention; a unit that goes takes its log along.
 export const deviceLog = pgTable(
   'device_log',
   {
@@ -281,7 +281,7 @@ export const deviceLog = pgTable(
       .notNull()
       .references(() => vehicle.id, { onDelete: 'cascade' }),
     at: stamp('at').notNull(),
-    event: text('event', { enum: DEVICE_LOG_EVENTS }).notNull(),
+    event: text('event', { enum: DEVICE_LOG_LINES }).notNull(),
     reason: text('reason', { enum: DEVICE_LOG_REASONS }),
     detail: text('detail'),
     command: text('command'),

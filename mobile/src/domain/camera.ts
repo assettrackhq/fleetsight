@@ -6,12 +6,10 @@ import type { Meta } from './meta';
 export const CAMERA_STATUS: Record<CameraHealth['status'], Meta> = {
   working: { label: 'Working', tone: 'success', icon: 'video.fill' },
   attention: { label: 'Needs attention', tone: 'warning', icon: 'exclamationmark.triangle.fill' },
-  not_working: { label: 'Not working', tone: 'danger', icon: 'video.slash.fill' },
   no_data: { label: 'No data', tone: 'quiet', icon: 'questionmark.circle' },
 };
 
-const needsLooking = (unit: Unit): boolean =>
-  unit.cameraHealth.status === 'attention' || unit.cameraHealth.status === 'not_working';
+const needsLooking = (unit: Unit): boolean => unit.cameraHealth.status === 'attention';
 
 const reasonText = (unit: Unit, reason: CameraHealthReason): string => {
   switch (reason.code) {
@@ -51,15 +49,9 @@ export interface FleetSection {
   data: Unit[];
 }
 
-/** Units whose camera needs a look first, not working before attention, then the rest by status. */
+/** Units whose camera needs a look first, then the rest by status. */
 export const fleetSections = (units: Unit[], statusTitle: (s: Unit['status']) => string) => {
-  const looking = units
-    .filter(needsLooking)
-    .sort(
-      (a, b) =>
-        Number(b.cameraHealth.status === 'not_working') -
-        Number(a.cameraHealth.status === 'not_working'),
-    );
+  const looking = units.filter(needsLooking);
   const rest = units.filter((unit) => !needsLooking(unit));
   const sections: FleetSection[] = [];
   if (looking.length > 0)

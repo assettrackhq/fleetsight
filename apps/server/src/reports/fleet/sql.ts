@@ -1,6 +1,6 @@
 // The fleet's sources over this install's Postgres tables, written as plain SQL through an executor
 // the install hands in, so nothing here opens a database or knows which driver runs it.
-import type { CameraFacts, CameraHealth } from '@fleetsight-core/contract';
+import { cameraHealthOf } from '@fleetsight-core/contract';
 import { dayIn, daySpan, HOUR_MS, shiftDay } from '../day.js';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';
@@ -257,12 +257,9 @@ export function fleetLoaders(query: Query): Record<FleetSource, Loader<unknown>>
 }
 
 /// Every vehicle the ids name, or all of them, as the units a report is about, each with the names
-/// of the groups it is in. `health` is the install's camera status, handed in so a report reads the
-/// same status every unit answers with and keeps no list of faults of its own.
-export function fleetUnits(
-  query: Query,
-  health: (unit: CameraFacts) => CameraHealth,
-): { list: (ids: string[]) => Promise<Unit[]> } {
+/// of the groups it is in, and the camera status every unit answers with, from the contract's rule,
+/// so a report keeps no list of faults of its own.
+export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Unit[]> } {
   return {
     list: async (ids) => {
       const only = ids.length > 0 ? `where id in (${marks(ids)})` : '';
@@ -291,7 +288,7 @@ export function fleetUnits(
       );
       const stamp = (at: unknown) => (at == null ? null : Number(at));
       return rows.map((row) => {
-        const camera = health({
+        const camera = cameraHealthOf({
           connected: row.camera_online === true,
           lastActiveAt: stamp(row.last_active_at),
           lastSeenAt: stamp(row.last_seen_at),

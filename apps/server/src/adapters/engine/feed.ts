@@ -1,20 +1,18 @@
 // What the engine is fed and in what order: fixes cleaned of jumps, a silence that ends whatever was
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
-import { and, desc, eq, gte, inArray, like, lt, min, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
 import {
   haversineDistance,
   IntervalEngine,
   IntervalSweeper,
   type JobContext,
   type NormalizedMessage,
-  rowsToMessages,
 } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
-import { DAY_MS, HOUR_MS } from '../../config/time.js';
+import { HOUR_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
-import { calcState, interval, telemetry, vehicle } from '../../db/schema.js';
-import { readSettings } from '../../domain/settings/index.js';
-import { failed } from '../../infra/log.js';
+import { calcState, telemetry } from '../../db/schema.js';
+import { newId } from '../../infra/id.js';
 import { engineContext, TENANT } from './context.js';
 import { jobContext } from './jobContext.js';
 import type { VehicleMessages } from './message.js';
@@ -25,11 +23,42 @@ export type Fix = { at: Date; lat: number; lon: number };
 /// the same prefix and writes intervals of its own, and neither is recomputed from fixes.
 const STATES = 'interval:%';
 const MONITOR_STATE = 'interval:connectivity-monitor';
-const MONITOR_TYPE = 'connectivity';
+export const MONITOR_TYPE = 'connectivity';
 /// A recompute waiting for the next sweep, one row per unit, beside the engine's own states.
-const REPLAY = 'replay';
-/// The far edge of a recompute: everything stored for the unit.
-const ALWAYS = new Date('9999-12-31T00:00:00Z');
+export const REPLAY = 'replay';
+/**
+ * A REPLAY row: the moment to recompute from, and once a recompute has begun, where its next chunk
+ * starts: at `next`, or just after it with `after`. `held` says the fix at `next` was held back as a
+ * possible jump and is read again, with one fix more so the chunk always moves on. `prior` is the
+ * last fix kept before the chunk, read back by its time.
+ *
+ * `ask` names the ask, so a failure recorded late never lands on a newer one. `failedAt` is where
+ * the chunk began that failed while feeding, which the row's `next` no longer says once it is reset.
+ * `reached` is the furthest cursor any recompute of the unit got to, and `failures` counts the turns
+ * that failed since: a chunk that goes past `reached` clears it, while chunks run again behind it,
+ * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
+ * in and one that gets further clears the count. Both live as long as the row.
+ */
+export type Pending = {
+  from: string;
+  ask?: string;
+  failedAt?: string;
+  next?: string;
+  after?: boolean;
+  held?: boolean;
+  prior?: string | null;
+  reached?: string;
+  failures?: number;
+};
+
+/// When a REPLAY row was last asked for or last had its turn: the order the next sweep takes them.
+export const turnedAt = () => sql`clock_timestamp()`;
+
+/// Whether a fix at `at` is still ahead of the recompute: its next chunk, or its start, reads it.
+const ahead = (pending: Pending, at: Date) => {
+  const edge = Date.parse(pending.next ?? pending.from);
+  return pending.after ? at.getTime() > edge : at.getTime() >= edge;
+};
 
 const engine = new IntervalEngine(engineContext);
 
@@ -45,7 +74,7 @@ export function serially<T>(work: () => Promise<T>): Promise<T> {
   return run;
 }
 
-const fixOf = (m: NormalizedMessage): Fix | undefined =>
+export const fixOf = (m: NormalizedMessage): Fix | undefined =>
   m.lat === null || m.lon === null ? undefined : { at: m.timestamp, lat: m.lat, lon: m.lon };
 
 /// A long silence excuses any distance: the unit may have been carried, or driven with no fix.
@@ -84,7 +113,7 @@ export function dropJumps(messages: NormalizedMessage[], prior?: Fix): Normalize
 }
 
 /// The unit's engine states, minus the monitor's.
-function statesOf(vehicleId: string) {
+export function statesOf(vehicleId: string) {
   return and(
     eq(calcState.deviceKey, vehicleId),
     like(calcState.name, STATES),
@@ -92,7 +121,7 @@ function statesOf(vehicleId: string) {
   );
 }
 
-type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
+export type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
 
 /**
  * Closes what a silence ends. The sweeper closes every open interval whose last activity is further
@@ -137,7 +166,7 @@ function runsOf(messages: NormalizedMessage[], prior?: Fix): NormalizedMessage[]
 }
 
 /// One unit's fixes through the engine, closing what each silence between them ended.
-async function feedVehicle(entry: VehicleMessages, prior?: Fix): Promise<void> {
+export async function feedVehicle(entry: VehicleMessages, prior?: Fix): Promise<void> {
   const runs = runsOf(dropJumps(entry.messages, prior), prior);
   for (const [i, run] of runs.entries()) {
     const first = run[0];
@@ -147,7 +176,7 @@ async function feedVehicle(entry: VehicleMessages, prior?: Fix): Promise<void> {
   }
 }
 
-async function lastFixBefore(ident: string, at: Date): Promise<Fix | undefined> {
+export async function lastFixBefore(ident: string, at: Date): Promise<Fix | undefined> {
   return (
     await db
       .select({ at: telemetry.at, lat: telemetry.lat, lon: telemetry.lon })
@@ -158,27 +187,34 @@ async function lastFixBefore(ident: string, at: Date): Promise<Fix | undefined> 
   )[0];
 }
 
-/// Each unit's recompute still waiting for the sweep, by unit.
-async function pendingReplays(vehicleIds: string[]): Promise<Map<string, Date>> {
+/// Each unit's recompute still waiting for the sweep or under way, by unit.
+export async function pendingReplays(vehicleIds: string[]): Promise<Map<string, Pending>> {
   if (vehicleIds.length === 0) return new Map();
   const rows = await db
     .select({ deviceKey: calcState.deviceKey, state: calcState.state })
     .from(calcState)
     .where(and(inArray(calcState.deviceKey, vehicleIds), eq(calcState.name, REPLAY)));
-  return new Map(
-    rows.map((row) => [row.deviceKey, new Date((row.state as { from: string }).from)]),
-  );
+  return new Map(rows.map((row) => [row.deviceKey, row.state as Pending]));
 }
 
-/// Asks the next sweep to recompute the unit from `from`; two asks keep the earlier moment.
+/**
+ * Asks the next sweep to recompute the unit from `from`; two asks keep the earlier moment. A
+ * recompute under way reads every fix from its next chunk on, so a fix there joins it by itself. One
+ * behind that was never fed, and the states have moved past it, so the recompute starts again from
+ * it: from what was open then, which keeps what the chunks before it wrote.
+ */
 export async function requestReplay(vehicleId: string, from: Date): Promise<void> {
   const waiting = (await pendingReplays([vehicleId])).get(vehicleId);
-  if (waiting && waiting <= from) return;
-  const state = { from: from.toISOString() };
+  if (waiting && ahead(waiting, from)) return;
+  const { reached, failures } = waiting ?? {};
+  const state: Pending = { from: from.toISOString(), ask: newId(), reached, failures };
   await db
     .insert(calcState)
-    .values({ deviceKey: vehicleId, name: REPLAY, state })
-    .onConflictDoUpdate({ target: [calcState.deviceKey, calcState.name], set: { state } });
+    .values({ deviceKey: vehicleId, name: REPLAY, state, updatedAt: turnedAt() })
+    .onConflictDoUpdate({
+      target: [calcState.deviceKey, calcState.name],
+      set: { state, updatedAt: turnedAt() },
+    });
 }
 
 /**
@@ -200,6 +236,11 @@ export async function feed(
   for (const entry of perVehicle) {
     const first = entry.messages[0];
     if (!first) continue;
+    /// A unit being recomputed is left to it: its fixes are stored, and the recompute reads them.
+    if (waiting.has(entry.vehicleId)) {
+      await requestReplay(entry.vehicleId, first.timestamp);
+      continue;
+    }
     const before = prior.get(first.ident ?? '');
     const late = before && first.timestamp <= before.at;
     const swept =
@@ -212,7 +253,7 @@ export async function feed(
         entry.vehicleId,
         new Date(before.at.getTime() - limits.units.stillInTrip),
       );
-    else if (!waiting.has(entry.vehicleId)) {
+    else {
       const runs = runsOf(dropJumps(entry.messages, before), before);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
@@ -220,107 +261,4 @@ export async function feed(
     }
   }
   if (together.length > 0) await engine.process(together);
-}
-
-/// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
-/// closed so shortly before it that a fix at `at` would have kept it going: a trip a silence closed
-/// while the batches inside it were still on their way rejoins them.
-async function reachBack(vehicleId: string, at: Date): Promise<Date> {
-  let from = at;
-  for (;;) {
-    const spans = (
-      await db
-        .select({ begin: min(interval.begin) })
-        .from(interval)
-        .where(
-          and(
-            eq(interval.vehicleId, vehicleId),
-            ne(interval.type, MONITOR_TYPE),
-            lt(interval.begin, from),
-            gte(interval.end, new Date(from.getTime() - limits.units.stillInTrip)),
-          ),
-        )
-    )[0]?.begin;
-    let earliest = spans ? spans.getTime() : from.getTime();
-    for (const row of await db
-      .select(columns(calcState))
-      .from(calcState)
-      .where(statesOf(vehicleId))) {
-      for (const part of Object.values(row.state as Partitioned)) {
-        const began = part.openedAt ?? part.pendingSince;
-        if (began) earliest = Math.min(earliest, Date.parse(began));
-      }
-    }
-    if (earliest >= from.getTime()) return from;
-    from = new Date(earliest);
-  }
-}
-
-/**
- * Recomputes a unit from `from` on: the intervals that began since go, with every state the engine
- * holds, and the stored fixes are fed again from the start of whatever was still open then.
- *
- * Nothing before `floor` is touched: the fixes older than that may already be gone, and an interval
- * deleted for want of them could not be written again.
- *
- * note: the unit's fixes since the start are read into memory at once, at most `replayDays` of them;
- * the engine's own writes cannot join the deleting transaction, so a recompute that fails halfway
- * leaves the unit short until the next sweep, which retries it because its REPLAY row stays.
- */
-async function replay(vehicleId: string, from: Date, floor: Date): Promise<void> {
-  const unit = (
-    await db.select({ ident: vehicle.ident }).from(vehicle).where(eq(vehicle.id, vehicleId))
-  )[0];
-  if (!unit?.ident) return;
-
-  const reached = await reachBack(vehicleId, new Date(Math.max(from.getTime(), floor.getTime())));
-  const start = new Date(Math.max(reached.getTime(), floor.getTime()));
-  await db.transaction(async (tx) => {
-    await tx
-      .delete(interval)
-      .where(
-        and(
-          eq(interval.vehicleId, vehicleId),
-          ne(interval.type, MONITOR_TYPE),
-          gte(interval.begin, start),
-        ),
-      );
-    await tx.delete(calcState).where(statesOf(vehicleId));
-  });
-
-  const rows = await jobContext.telemetry.range(unit.ident, start, ALWAYS);
-  const messages = rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId }));
-  await feedVehicle(
-    { vehicleId, organizationId: TENANT, messages },
-    await lastFixBefore(unit.ident, start),
-  );
-}
-
-/// Every recompute the batches asked for, each no further back than the shorter of `replayDays` and
-/// the install's retention before `now`. A unit whose recompute fails keeps its row, for the next
-/// sweep, and the others go on.
-export async function runReplays(now = new Date()): Promise<number> {
-  const asked = await db
-    .select({ deviceKey: calcState.deviceKey, state: calcState.state })
-    .from(calcState)
-    .where(eq(calcState.name, REPLAY));
-  if (asked.length === 0) return 0;
-  const kept = (await readSettings()).retentionDays;
-  /// A retention that reads as nothing would put the floor at `now` and drop every request unserved.
-  const days = kept >= 1 ? Math.min(limits.units.replayDays, kept) : limits.units.replayDays;
-  const floor = new Date(now.getTime() - days * DAY_MS);
-  let done = 0;
-  for (const row of asked) {
-    try {
-      const from = Date.parse((row.state as { from: string }).from);
-      await replay(row.deviceKey, Number.isNaN(from) ? floor : new Date(from), floor);
-      await db
-        .delete(calcState)
-        .where(and(eq(calcState.deviceKey, row.deviceKey), eq(calcState.name, REPLAY)));
-      done += 1;
-    } catch (err) {
-      failed('recompute of a unit', err, { vehicleId: row.deviceKey });
-    }
-  }
-  return done;
 }

@@ -26,11 +26,10 @@ async function moment(value: string | undefined, endOfDay: boolean): Promise<Dat
   return Number.isNaN(at.getTime()) ? null : at;
 }
 
-async function window(q: Param): Promise<{ from: Date; to: Date }> {
+/// No `from` is no lower bound: the list pages through every card stored up to `to`.
+async function window(q: Param): Promise<{ from: Date | null; to: Date }> {
   const to = (await moment(q('to'), true)) ?? new Date();
-  const from =
-    (await moment(q('from'), false)) ?? new Date(to.getTime() - limits.console.defaultWindow);
-  return { from, to };
+  return { from: await moment(q('from'), false), to };
 }
 
 /// The screen's filters, shared by the list and the counts: everything but `review` and
@@ -46,7 +45,7 @@ export async function cardFilters(q: Param) {
 
   return and(
     eq(event.onBoard, true),
-    gte(event.occurredAt, from),
+    from ? gte(event.occurredAt, from) : undefined,
     lte(event.occurredAt, to),
     type ? eq(event.type, type) : undefined,
     Number.isFinite(severity) ? gte(event.severity, severity) : undefined,
