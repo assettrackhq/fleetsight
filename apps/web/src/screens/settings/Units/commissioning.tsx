@@ -10,7 +10,7 @@ import { SD_META } from '@/domain/meta';
 import { ago, at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
-export const isReady = (u: Unit) =>
+const isReady = (u: Unit) =>
   u.connected && u.fix && u.cameraSd === 'ok' && !u.cameraObstructed && !!u.cameraLastClipAt;
 
 export function Commissioning({

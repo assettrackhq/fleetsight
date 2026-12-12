@@ -4,6 +4,7 @@ import { useContext, useEffect, useState } from 'react';
 import { type BoardCounts, type EventPage, type Me, type Unit, useLoad } from '@/api';
 import { FleetUnits } from '@/components/domain/vehicle-icon';
 import type { FrameNav, SidebarCard } from '@/components/layout/Frame';
+import { CAMERAS, camerasToLook } from '@/domain/camera';
 import { label, at as when } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { type Hit, hitsFor, NAV, SETTINGS, screenName } from './nav';
@@ -89,12 +90,12 @@ export function consoleCard(
       action: m.shell_panel_open_board(),
       to: '/events',
     };
-  const offline = units.filter((u) => !u.connected).length;
-  if (offline > 0)
+  const looking = camerasToLook(units).length;
+  if (looking > 0)
     return {
-      title: m.shell_panel_cameras_quiet({ count: offline }),
+      title: m.shell_panel_cameras_need_looking({ count: looking }),
       action: m.shell_panel_see_which(),
-      to: '/?status=offline',
+      to: `/?status=${CAMERAS}`,
     };
   return null;
 }

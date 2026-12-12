@@ -69,12 +69,26 @@ export const mediaTitle = (item: MediaItem): string =>
     .filter(Boolean)
     .join(' · ');
 
-/** The gateway's scale in words: five and above is what a reviewer is woken for. */
-export const severityLabel = (severity: number): string =>
-  severity >= 5 ? 'Severe' : severity === 4 ? 'High' : severity === 3 ? 'Medium' : 'Low';
+type Level = 'low' | 'medium' | 'high' | 'critical';
 
-const severityTone = (severity: number): Tone =>
-  severity >= 5 ? 'danger' : severity === 4 ? 'warning' : severity === 3 ? 'info' : 'quiet';
+/**
+ * The four levels the console names, over the gateway's severity: `floor` is the lowest severity
+ * that reads as the level, the same numbers as the contract's `LEVEL_FLOOR`, and also what the
+ * install's `severity` filter and a person's `atLeast` threshold take.
+ */
+export const LEVEL: Record<Level, { floor: number; label: string; tone: Tone }> = {
+  low: { floor: 0, label: 'Low', tone: 'quiet' },
+  medium: { floor: 3, label: 'Medium', tone: 'info' },
+  high: { floor: 5, label: 'High', tone: 'warning' },
+  critical: { floor: 7, label: 'Critical', tone: 'danger' },
+};
+
+export const LEVEL_ORDER: Level[] = ['low', 'medium', 'high', 'critical'];
+
+const levelOf = (severity: number) =>
+  LEVEL[LEVEL_ORDER.filter((level) => severity >= LEVEL[level].floor).pop() ?? 'low'];
+
+export const severityLabel = (severity: number): string => levelOf(severity).label;
 
 /** The gateway names its own event types, so they are turned into prose rather than looked up. */
 export const eventLabel = (type: string): string => {
@@ -82,7 +96,7 @@ export const eventLabel = (type: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-export const eventTone = (event: Event): Tone => severityTone(event.severity);
+export const eventTone = (event: Event): Tone => levelOf(event.severity).tone;
 
 /**
  * The gateway invents its own event names, so a symbol is matched on the words in one rather than

@@ -11,7 +11,7 @@ import { EmptyState } from '@/components/ui/feedback';
 import { Segmented } from '@/components/ui/tabs';
 import { eventName } from '@/domain/meta';
 import type { Period } from '@/domain/period';
-import { atExact, speed, stamp } from '@/format';
+import { atExact, speed, spotOf, stamp } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import type { Opened } from '../open';
 import { spotAt, timesOf } from './clock';
@@ -73,12 +73,12 @@ export function ChronologyMap({
   );
   const marks = useMemo<Mark[]>(
     () =>
-      tasks.flatMap((e) =>
-        e.position.latitude !== null && e.position.longitude !== null
+      tasks.flatMap((e) => {
+        const spot = spotOf(e.position);
+        return spot
           ? [
               {
-                lat: e.position.latitude,
-                lon: e.position.longitude,
+                ...spot,
                 tone: e.id === open ? 'danger' : 'warning',
                 kind: 'event',
                 title: m.common_tip_event_at({
@@ -88,8 +88,8 @@ export function ChronologyMap({
                 onClick: () => onOpen({ kind: 'task', id: e.id }),
               } satisfies Mark,
             ]
-          : [],
-      ),
+          : [];
+      }),
     [tasks, open, onOpen],
   );
 

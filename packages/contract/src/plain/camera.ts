@@ -66,3 +66,7 @@ export function cameraHealthOf(
 /// What a camera needs looked at for: either status between working and no data.
 export const needsLooking = (health: CameraHealth) =>
   health.status === 'attention' || health.status === 'not_working';
+
+/// Sorts a list so the cameras that are not working come first; the rest keep their order.
+export const notWorkingFirst = (a: CameraHealth, b: CameraHealth) =>
+  Number(b.status === 'not_working') - Number(a.status === 'not_working');

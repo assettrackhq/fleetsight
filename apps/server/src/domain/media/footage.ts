@@ -7,7 +7,7 @@ import {
   QUALITIES,
   type Quality,
 } from '@fleetsight-core/contract';
-import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { event, eventComment, sdRequest, vehicle } from '../../db/schema.js';
@@ -15,6 +15,7 @@ import { newId } from '../../infra/id.js';
 import type { Actor, FootageRequest } from '../core/index.js';
 import { CHANNELS_MAX, channelOn, findCamera, isChannelNumber } from '../fleet/index.js';
 import { trackBetween } from '../ingest/index.js';
+import { openPullFor, pullColumns } from './openPull.js';
 
 /// The card a pull asked from Playback makes: a moment somebody wants the footage of.
 export const FOOTAGE_TYPE = 'footage_request';
@@ -179,29 +180,11 @@ export async function requestFootage(
   const mode = input.mode === 'when_online' ? 'when_online' : 'now';
   const quality = input.quality === 'hd' ? 'hd' : 'sd';
   return db.transaction(async () => {
-    /// A double click or a retry asks for what is already on its way, and a second pull would
-    /// move the same footage twice over a SIM billed by the megabyte. The lock makes two
-    /// requests for one window take turns, so the second sees the first.
+    /// The lock makes two requests for one window take turns, so the second sees the first.
     await db.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`pull:${vehicleId}:${from.getTime()}:${to.getTime()}`}))`,
     );
-    const open = (
-      await db
-        .select({ ...columns, vehicleName: vehicle.name })
-        .from(sdRequest)
-        .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
-        .where(
-          and(
-            eq(sdRequest.vehicleId, vehicleId),
-            eq(sdRequest.from, from),
-            eq(sdRequest.to, to),
-            eq(sdRequest.mode, mode),
-            eq(sdRequest.quality, quality),
-            inArray(sdRequest.status, ['queued', 'waiting', 'running']),
-          ),
-        )
-        .orderBy(desc(sdRequest.askedAt))
-    ).find((row) => row.channels.join() === channels.join());
+    const open = await openPullFor(vehicleId, { from, to }, mode, quality, channels);
     if (open) return out(open, open.vehicleName);
 
     const eventId = card ? await makeCard(found, vehicleId, card, channels, actor) : null;
@@ -271,32 +254,10 @@ async function makeCard(
   return id;
 }
 
-/// The row as the list and the retry read it. Kept apart from the wire type so a column added
-/// later cannot leak into the contract by accident.
-const columns = {
-  id: sdRequest.id,
-  vehicleId: sdRequest.vehicleId,
-  channels: sdRequest.channels,
-  from: sdRequest.from,
-  to: sdRequest.to,
-  mode: sdRequest.mode,
-  quality: sdRequest.quality,
-  status: sdRequest.status,
-  progress: sdRequest.progress,
-  sizeBytes: sdRequest.sizeBytes,
-  mediaIds: sdRequest.mediaIds,
-  error: sdRequest.error,
-  askedByName: sdRequest.askedByName,
-  askedAt: sdRequest.askedAt,
-  attempts: sdRequest.attempts,
-  sentAt: sdRequest.sentAt,
-  eventId: sdRequest.eventId,
-};
-
 async function find(id: string) {
   return (
     await db
-      .select({ ...columns, vehicleName: vehicle.name })
+      .select({ ...pullColumns, vehicleName: vehicle.name })
       .from(sdRequest)
       .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
       .where(eq(sdRequest.id, id))
@@ -307,7 +268,7 @@ async function find(id: string) {
 export async function listPulls(): Promise<SdRequest[]> {
   return (
     await db
-      .select({ ...columns, vehicleName: vehicle.name })
+      .select({ ...pullColumns, vehicleName: vehicle.name })
       .from(sdRequest)
       .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
       .orderBy(desc(sdRequest.askedAt))

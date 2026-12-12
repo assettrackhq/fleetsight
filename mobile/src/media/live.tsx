@@ -24,14 +24,24 @@ export type LivePhase =
   | { state: 'playing'; uri: string }
   | { state: 'refused'; error: string };
 
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** A wait that ends early, without an error, when `signal` aborts. */
+const pause = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((done) => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', end);
+      done();
+    };
+    const timer = setTimeout(end, ms);
+    signal?.addEventListener('abort', end);
+  });
 
 const stopped = () => new ApiError(0, 'The view was closed.');
 
 /**
  * A camera still dialling in answers 502 or 409; it is asked again a few times before giving up.
- * Once `signal` aborts no further ask is made. A request already in flight cannot be taken back, so
- * an ask that succeeds after the abort resolves all the same and the caller must stop the stream.
+ * Once `signal` aborts the request in flight is cut off and no further ask is made. An ask whose
+ * answer had already arrived resolves all the same, so the caller must still stop the stream.
  */
 export async function openLive(
   base: string,
@@ -41,14 +51,20 @@ export async function openLive(
 ): Promise<void> {
   for (let left = LIMITS.startTries; ; left--) {
     if (signal?.aborted) throw stopped();
-    const answer = await send(base, 'post', '/v1/live/{vehicleId}', {
-      params: { vehicleId },
-      body,
-    });
+    let answer: Response;
+    try {
+      answer = await send(base, 'post', '/v1/live/{vehicleId}', {
+        params: { vehicleId },
+        body,
+        signal,
+      });
+    } catch (reason) {
+      throw signal?.aborted ? stopped() : reason;
+    }
     if (answer.ok) return;
     if (left <= 1 || (answer.status !== 502 && answer.status !== 409))
       throw new ApiError(answer.status, await refusal(answer));
-    await pause(LIMITS.startAgainMs);
+    await pause(LIMITS.startAgainMs, signal);
   }
 }
 
@@ -109,7 +125,8 @@ function useLive({ vehicleId, channel, hd = false, from = null }: Stream, on = t
         setPhase({ state: 'playing', uri });
       },
       (reason: unknown) => {
-        if (gone.signal.aborted) return;
+        // An abort mid-flight may still have reached the server and started the stream.
+        if (gone.signal.aborted) return stray();
         if (reason instanceof ApiError && reason.status === 401) return lost();
         setPhase({
           state: 'refused',

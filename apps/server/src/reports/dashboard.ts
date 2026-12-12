@@ -76,6 +76,8 @@ export type DashboardsOptions = {
   unitsOf: (unitIds: string[], groupIds: string[]) => Promise<string[] | undefined>;
   /// A kept report template by id, which a card holding `reportId` shows; undefined once it is gone.
   templateOf: (id: string) => Promise<ReportTemplate | undefined>;
+  /// Told why a card could not be answered, with the card's id; the card itself says only that it failed.
+  onError?: (error: unknown, card: string) => void;
 };
 
 /// The first thing wrong with it, said the way the compiler says one: a path and a sentence, not a
@@ -326,7 +328,8 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
         try {
           const answer = await reports.runSpec(parsed.spec, memo, ctx);
           return { ...head, answer: { ...answer, rows: answer.rows.slice(0, options.widgetRows) } };
-        } catch {
+        } catch (error) {
+          options.onError?.(error, head.id);
           return { ...head, error: 'This card could not be answered.' };
         }
       }),

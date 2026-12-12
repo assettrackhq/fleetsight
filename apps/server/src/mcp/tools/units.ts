@@ -19,6 +19,7 @@ import {
 } from '../../domain/ingest/index.js';
 import { installZone } from '../../domain/settings/index.js';
 import { dayIn, shiftDay } from '../../reports/day.js';
+import { noUnit } from '../common.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
 import { schemas } from './schemas.js';
@@ -147,11 +148,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
       const id = String(input.unitId ?? '');
       const unit = await findUnit(id);
       if (!unit) {
-        return fail(
-          'not_found',
-          `no unit with id ${id}`,
-          'Unit ids come from `list_units`, never from a name or a plate.',
-        );
+        return noUnit(id);
       }
       return ok(
         `${unit.name}${unit.plate ? ` (${unit.plate})` : ''}, ${unit.cameraChannels} channel${unit.cameraChannels === 1 ? '' : 's'}.`,
@@ -173,11 +170,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       const trips = await tripsOfDay(id, day);
       if (trips === null) {
-        return fail(
-          'not_found',
-          `no unit with id ${id}`,
-          'Unit ids come from `list_units`, never from a name or a plate.',
-        );
+        return noUnit(id);
       }
       return ok(
         `${trips.length} trip${trips.length === 1 ? '' : 's'} on ${day}.`,
@@ -220,11 +213,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
       if (rawFrom === undefined) {
         const last = await latestReadings(id);
         if (last === null) {
-          return fail(
-            'not_found',
-            `no unit with id ${id}`,
-            'Unit ids come from `list_units`, never from a name or a plate.',
-          );
+          return noUnit(id);
         }
         return ok(
           last.length === 0
@@ -251,11 +240,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
       }
       const series = await sensorSeries(id, from, to);
       if (series === null) {
-        return fail(
-          'not_found',
-          `no unit with id ${id}`,
-          'Unit ids come from `list_units`, never from a name or a plate.',
-        );
+        return noUnit(id);
       }
       return ok(
         `${series.points.length} point${series.points.length === 1 ? '' : 's'} over ${SENSORS.length} sensors.`,
@@ -281,12 +266,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
           'Send `2026-01-02T00:00:00Z`, or leave both out for the whole log.',
         );
       const found = await readDeviceLog(id, { from, to, offset, limit });
-      if (!found)
-        return fail(
-          'not_found',
-          `no unit with id ${id}`,
-          'Unit ids come from `list_units`, never from a name or a plate.',
-        );
+      if (!found) return noUnit(id);
       return ok(
         `${found.total} log line${found.total === 1 ? '' : 's'}, newest first.`,
         page(found.rows, found.total, offset),

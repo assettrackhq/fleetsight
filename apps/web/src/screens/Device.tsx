@@ -4,12 +4,12 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { can, keyCeiling } from '@/access';
-import { api, type DeviceRequest, type Me, useLoad, useSend } from '@/api';
+import { ApiError, api, type DeviceRequest, type Me, useLoad, useSend } from '@/api';
 import { useBrand } from '@/app/brand';
 import { CircleX, Clock, Hourglass, Monitor, Network, ShieldCheck } from '@/components/icons';
 import { DoorBrand, DoorFoot } from '@/components/layout/Door';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/feedback';
+import { FailedState, Skeleton } from '@/components/ui/feedback';
 import { Input, Label } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { RowGroup, ValueRow } from '@/components/ui/setting-rows';
@@ -30,14 +30,20 @@ function codeOf(typed: string): string {
 export function DevicePage() {
   const [me, setMe] = useState<Me | null>(null);
   const [asked, setAsked] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
   const refresh = useCallback(() => {
     api.get<Me>('/auth/me').then(
       (user) => {
         setMe(user);
+        setProblem(null);
         setAsked(true);
       },
-      () => {
-        setMe(null);
+      (failed: Error) => {
+        // Only a 401 says nobody is signed in; anything else says nothing about the session.
+        if (failed instanceof ApiError && failed.status === 401) {
+          setMe(null);
+          setProblem(null);
+        } else setProblem(failed.message);
         setAsked(true);
       },
     );
@@ -45,6 +51,8 @@ export function DevicePage() {
   useEffect(() => refresh(), [refresh]);
 
   if (!asked) return null;
+  if (!me && problem !== null)
+    return <FailedState title={m.common_error_unreachable()} error={problem} onRetry={refresh} />;
   // Signing in here keeps the address, and with it the code the terminal put in the link.
   if (!me) return <SignIn onSignedIn={refresh} />;
   return <Door me={me} onSignOut={() => void api.post('/auth/sign-out').then(refresh, refresh)} />;

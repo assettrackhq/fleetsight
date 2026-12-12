@@ -108,6 +108,7 @@
   "unit_text_log_not_connected": "Not connected",
   "unit_text_log_refused": "Refused",
   "unit_text_log_replaced": "Replaced by a new session",
+  "unit_text_log_round_trip": "{ms} ms",
   "unit_text_parked_for": "Parked {duration}",
   "unit_text_sensor_readings": "{name} readings",
   "unit_text_standard_view": "Standard",

@@ -142,9 +142,9 @@ export async function notifyOnce(now = new Date(), posts: Post[] = ['digest', 'u
   const all = await alertsSince(oldest ? new Date(oldest) : null, now, limits.alerts.overlap);
   if (all.length === 0) return 0;
   const settings = await readSettings();
-  let covered = 0;
-  for (const reader of readers) covered += await deliverTo(reader, all, settings, now);
-  return covered;
+  let sent = 0;
+  for (const reader of readers) sent += await deliverTo(reader, all, settings, now);
+  return sent;
 }
 
 /// One pass at a time in each organisation: an alarm that lands while a pass is writing asks for

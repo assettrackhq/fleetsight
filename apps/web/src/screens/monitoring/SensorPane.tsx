@@ -8,6 +8,7 @@ import { TrendLanes } from '@/charts/trend';
 import { drawn, type Nav, type Span, useFollow } from '@/charts/zoom';
 import { DayStrip } from '@/components/domain/DayStrip';
 import type { EventClock } from '@/components/domain/event';
+import { fixOfPoint } from '@/components/domain/event/series';
 import { usePicked } from '@/components/domain/timeline';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { Panel } from '@/components/ui/panel';
@@ -60,14 +61,7 @@ export function SensorPane({
   const label =
     shown.length === 1 ? (shown[0]?.label ?? m.common_term_sensors()) : m.common_term_sensors();
 
-  const track = useMemo<TrackPoint[]>(
-    () =>
-      (data?.points ?? []).map((p) => ({
-        at: p.at,
-        position: { ...p.position, speed: p.values.speed ?? 0 },
-      })),
-    [data],
-  );
+  const track = useMemo<TrackPoint[]>(() => (data?.points ?? []).map(fixOfPoint), [data]);
   useEffect(() => {
     onTrack(track);
     return () => onTrack([]);

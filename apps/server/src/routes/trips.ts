@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { DAY_MS } from '../config/time.js';
 import { lineOf } from '../domain/core/index.js';
+import { unitsOf } from '../domain/fleet/index.js';
 import {
   addTripLine,
   dayCounts,
@@ -15,7 +16,7 @@ import {
   tripThread,
 } from '../domain/ingest/index.js';
 import { dayOf } from '../reports/day.js';
-import { audited, bodyOf, may, signedIn, type Vars, windowOf } from './kit.js';
+import { audited, bodyOf, may, signedIn, type Vars, windowOf, withUnits } from './kit.js';
 
 export const trips = new Hono<Vars>();
 
@@ -112,23 +113,27 @@ trips.post('/:id/trips/comments', may('card.write'), async (c) => {
 
 export const passes = new Hono<Vars>();
 
+// Number('') is 0, and 0,0 is a place: a blank coordinate is a missing one.
+const coordinate = (raw: string | undefined) => (raw?.trim() ? Number(raw) : Number.NaN);
+
 passes.get('/', signedIn, async (c) => {
   const w = windowOf(c, limits.passes.longestWindow);
   if ('error' in w) return c.json(w, 400);
-  const lat = Number(c.req.query('lat'));
-  const lon = Number(c.req.query('lon'));
-  const radiusM = Number(c.req.query('radiusM'));
+  const q = withUnits(c);
+  const lat = coordinate(q.lat);
+  const lon = coordinate(q.lon);
+  const radiusM = Number(q.radiusM);
   if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
     return c.json({ error: 'lat and lon must name a place' }, 400);
   if (!(radiusM > 0 && radiusM <= limits.passes.widestM))
     return c.json({ error: `radiusM must be above 0 and at most ${limits.passes.widestM}` }, 400);
-  const units = c.req.query('units')?.split(',').filter(Boolean);
+  const units = unitsOf(q.units);
   const found = await passesNear(
     { lat, lon },
     radiusM,
     new Date(w.from),
     new Date(w.to),
-    units?.length ? units : undefined,
+    units.length ? units : undefined,
   );
   return c.json({ passes: found });
 });

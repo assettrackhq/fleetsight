@@ -5,27 +5,12 @@ import { AUDIT_ACTOR_KINDS, AUDIT_SORTS } from '@fleetsight-core/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { listAudit } from '../domain/settings/index.js';
-import { may, type Vars } from './kit.js';
-
-/// A query number that is a whole number, or the fallback: `1.5`, `1e30` and `Infinity` are not pages.
-const wholeNumber = (raw: string | undefined, fallback: number): number => {
-  const n = Number(raw);
-  return raw && Number.isSafeInteger(n) && n !== 0 ? n : fallback;
-};
+import { may, pageOf, type Vars } from './kit.js';
 
 export const auditLog = new Hono<Vars>();
 
 auditLog.get('/', may('audit.read'), async (c) => {
-  const pageSize = Math.min(
-    limits.pages.audit.most,
-    Math.max(1, wholeNumber(c.req.query('pageSize'), limits.pages.audit.size)),
-  );
-  /// Capped where the row offset stops being an exact integer, so no page number reaches the query
-  /// as a value the database cannot take.
-  const page = Math.min(
-    Math.max(1, wholeNumber(c.req.query('page'), 1)),
-    Math.floor(Number.MAX_SAFE_INTEGER / pageSize),
-  );
+  const { page, pageSize } = pageOf(c, limits.pages.audit);
   const { rows, total } = await listAudit({
     q: (c.req.query('q') ?? '').trim(),
     action: c.req.query('action') ?? '',

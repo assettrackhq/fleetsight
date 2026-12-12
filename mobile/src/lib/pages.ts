@@ -1,9 +1,15 @@
 // A list read a page at a time: page one replaces what is held, a later page is appended without
 // the rows a poll has already delivered, and a new filter starts from nothing.
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { type Pullable, usePull } from './pull';
+
+interface Paging {
+  page: number;
+  total: number;
+}
 
 export function useAppended<T>(
-  answer: { page: number; total: number } | null,
+  answer: Paging | null,
   rows: T[] | undefined,
   keyOf: (row: T) => string,
   filter: string,
@@ -24,4 +30,49 @@ export function useAppended<T>(
   }, [answer]);
 
   return { rows: held, more: answer !== null && held.length < answer.total };
+}
+
+/**
+ * Which page of a list is asked for. A new `filter` sets it back to one during the render itself,
+ * so no request goes out for the old page number under the new filter.
+ */
+export function usePaging(filter: string) {
+  const [at, setAt] = useState({ filter, page: 1 });
+  if (at.filter !== filter) setAt({ filter, page: 1 });
+  const restart = useCallback(() => setAt((was) => ({ ...was, page: 1 })), []);
+  const advance = useCallback(() => setAt((was) => ({ ...was, page: was.page + 1 })), []);
+  return { filter, page: at.filter === filter ? at.page : 1, restart, advance };
+}
+
+/**
+ * A paged list with everything around it: rows appended as pages land, pull to refresh starting
+ * over from page one, and `next` for the end of the list. `load` is the read made with the page
+ * from `usePaging`; `alsoReload` re-reads whatever else the screen shows beside the list.
+ */
+export function usePaged<L extends Pullable & { data: Paging | null }, T>(
+  paging: ReturnType<typeof usePaging>,
+  load: L,
+  rowsOf: (answer: NonNullable<L['data']>) => T[],
+  keyOf: (row: T) => string,
+  alsoReload?: () => void,
+) {
+  const { data } = load;
+  const { rows, more } = useAppended(data, data ? rowsOf(data) : undefined, keyOf, paging.filter);
+
+  // The poll only re-reads the page it is on, so a row that arrived at the top would never show
+  // for somebody who had scrolled on: a reload starts over from page one.
+  const reload = () => {
+    paging.restart();
+    load.reload();
+    alsoReload?.();
+  };
+  const { pulling, pull } = usePull({ ...load, reload });
+
+  // Only once the page asked for has landed: the list can report its end again before that, and a
+  // second step would skip a page.
+  const next = () => {
+    if (more && data?.page === paging.page) paging.advance();
+  };
+
+  return { rows, more, pulling, pull, reload, next };
 }

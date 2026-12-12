@@ -22,7 +22,7 @@ import {
   vehicleAnswer,
 } from '../domain/fleet/index.js';
 import { isRefusal, reachCamera } from '../domain/media/index.js';
-import { audited, bodyOf, may, refused, signedIn, type Vars } from './kit.js';
+import { audited, bodyOf, may, pageOf, refused, signedIn, type Vars } from './kit.js';
 
 export const vehicles = new Hono<Vars>();
 
@@ -52,16 +52,9 @@ vehicles.get('/:id/data', signedIn, async (c) => {
   });
 });
 
-const whole = (raw: string | undefined, fallback: number): number => {
-  const n = Number(raw);
-  return raw && Number.isSafeInteger(n) && n > 0 ? n : fallback;
-};
-
 /** The camera's sessions and the commands sent to it, newest first. */
 vehicles.get('/:id/log', signedIn, async (c) => {
-  const { size, most } = limits.pages.deviceLog;
-  const pageSize = Math.min(most, whole(c.req.query('pageSize'), size));
-  const page = Math.min(whole(c.req.query('page'), 1), limits.pages.most);
+  const { page, pageSize } = pageOf(c, limits.pages.deviceLog);
   const found = await readDeviceLog(c.req.param('id'), {
     offset: (page - 1) * pageSize,
     limit: pageSize,

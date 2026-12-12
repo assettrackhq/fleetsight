@@ -61,7 +61,12 @@ func (c Collector) Put(u Upload, r io.Reader) (int64, error) {
 	}
 	n, err := c.Store.PutStream(c.key(u), r)
 	// What arrived crossed the SIM whether or not the store kept it.
-	p, _ := c.pull(RequestID(u.Dir))
+	id := RequestID(u.Dir)
+	p, ok := c.pull(id)
+	if !ok {
+		slog.Debug("ftp upload matches no pull request, its bytes are not counted against a camera",
+			slog.String("requestId", id), slog.String("file", u.Name))
+	}
 	c.Meter.Add(p.Ident, n)
 	return n, err
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"math"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -228,25 +229,41 @@ func (s *Sink) writeSpills() {
 	}
 }
 
+// addItem files an item under the Batch field its payload belongs to.
+func addItem(b *contract.Batch, it item) {
+	switch {
+	case it.pos != nil:
+		b.Positions = append(b.Positions, *it.pos)
+	case it.event != nil:
+		b.Events = append(b.Events, *it.event)
+	case it.media != nil:
+		b.Media = append(b.Media, *it.media)
+	case it.health != nil:
+		b.Health = append(b.Health, *it.health)
+	case it.upload != nil:
+		b.Uploads = append(b.Uploads, *it.upload)
+	case it.usage != nil:
+		b.Usage = append(b.Usage, *it.usage)
+	case it.log != nil:
+		b.Log = append(b.Log, *it.log)
+	}
+}
+
+// emptyItems keeps the capacity of every slice addItem fills.
+func emptyItems(b *contract.Batch) {
+	b.Positions = b.Positions[:0]
+	b.Events = b.Events[:0]
+	b.Media = b.Media[:0]
+	b.Health = b.Health[:0]
+	b.Uploads = b.Uploads[:0]
+	b.Usage = b.Usage[:0]
+	b.Log = b.Log[:0]
+}
+
 func (s *Sink) spillToDisk(items []item) {
 	b := contract.Batch{Gateway: userAgent, SentAt: s.opts.Now()}
 	for _, it := range items {
-		switch {
-		case it.pos != nil:
-			b.Positions = append(b.Positions, *it.pos)
-		case it.event != nil:
-			b.Events = append(b.Events, *it.event)
-		case it.media != nil:
-			b.Media = append(b.Media, *it.media)
-		case it.health != nil:
-			b.Health = append(b.Health, *it.health)
-		case it.upload != nil:
-			b.Uploads = append(b.Uploads, *it.upload)
-		case it.usage != nil:
-			b.Usage = append(b.Usage, *it.usage)
-		case it.log != nil:
-			b.Log = append(b.Log, *it.log)
-		}
+		addItem(&b, it)
 	}
 	body, err := json.Marshal(&b)
 	if err == nil {
@@ -348,34 +365,24 @@ func (s *Sink) Run(ctx context.Context) {
 		}
 		batch.SentAt = s.opts.Now()
 		s.post(c, &batch)
-		batch.Positions = batch.Positions[:0]
-		batch.Events = batch.Events[:0]
-		batch.Media = batch.Media[:0]
-		batch.Health = batch.Health[:0]
-		batch.Uploads = batch.Uploads[:0]
-		batch.Usage = batch.Usage[:0]
-		batch.Log = batch.Log[:0]
+		emptyItems(&batch)
 		n = 0
 	}
 
 	add := func(it item) {
-		switch {
-		case it.pos != nil:
-			batch.Positions = append(batch.Positions, *it.pos)
-		case it.event != nil:
-			batch.Events = append(batch.Events, *it.event)
-		case it.media != nil:
-			batch.Media = append(batch.Media, *it.media)
-		case it.health != nil:
-			batch.Health = append(batch.Health, *it.health)
-		case it.upload != nil:
-			batch.Uploads = append(batch.Uploads, *it.upload)
-		case it.usage != nil:
-			batch.Usage = append(batch.Usage, *it.usage)
-		case it.log != nil:
-			batch.Log = append(batch.Log, *it.log)
-		}
+		addItem(&batch, it)
 		n++
+	}
+	// drain takes at most limit queued items, flushing whenever the batch fills, then flushes
+	// the rest. Run is the only receiver, so a non-empty queue cannot block the receive.
+	drain := func(c context.Context, limit int) {
+		for ; limit > 0 && len(s.in) > 0; limit-- {
+			add(<-s.in)
+			if n >= s.opts.BatchMax {
+				flush(c)
+			}
+		}
+		flush(c)
 	}
 
 	for {
@@ -384,27 +391,14 @@ func (s *Sink) Run(ctx context.Context) {
 			// The context that just died would fail the request before it left the process.
 			final, cancel := context.WithTimeout(context.Background(), s.opts.DrainTimeout)
 			defer cancel()
-			// Run is the only receiver, so a non-empty queue cannot block the receive.
-			for len(s.in) > 0 {
-				add(<-s.in)
-				if n >= s.opts.BatchMax {
-					flush(final)
-				}
-			}
-			flush(final)
+			drain(final, math.MaxInt)
 			s.closeSpills()
 			return
 		case <-tick.C:
 			// Spool order is event order: what the queue holds is older than any overflow, so
 			// it is posted, and stashed if the platform is down, before overflow is handed to
 			// the writer.
-			for k := len(s.in); k > 0; k-- {
-				add(<-s.in)
-				if n >= s.opts.BatchMax {
-					flush(ctx)
-				}
-			}
-			flush(ctx)
+			drain(ctx, len(s.in))
 			s.flushOverflow()
 			if s.stashed.Swap(false) {
 				retry.arm(s.opts.Now())

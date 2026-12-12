@@ -10,7 +10,7 @@ import {
   type TrackPoint,
   useLoad,
 } from '@/api';
-import { label } from '@/format';
+import { label, spotOf } from '@/format';
 import type { PlayerControl } from './player';
 
 /** Others' changes show up within this, without anyone reloading. */
@@ -57,15 +57,13 @@ export type FootageSource = {
 
 export function footageOf(data: EventDetails): FootageSource {
   const { event } = data;
+  const spot = spotOf(event.position);
   return {
     vehicleId: event.vehicleId,
     current: event.id,
     media: data.media,
     window: eventWindow(data),
-    mark:
-      event.position.latitude !== null && event.position.longitude !== null
-        ? { lat: event.position.latitude, lon: event.position.longitude, title: label(event.type) }
-        : null,
+    mark: spot ? { ...spot, title: label(event.type) } : null,
   };
 }
 

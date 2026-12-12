@@ -6,7 +6,7 @@ import type { Unit } from '@/api';
 import type { Dot, Line, LinePoint, Mark } from '@/components/domain/maps';
 import { eventName, levelMeta } from '@/domain/meta';
 import { iso } from '@/domain/time';
-import { clockExact, dayShort, stamp } from '@/format';
+import { clockExact, dayShort, spotOf, stamp } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { spotAt } from '../../unit/chronology/player/clock';
 import type { Loaded } from './lane';
@@ -42,10 +42,7 @@ export function useMapLayers({
       shown.flatMap((l) =>
         l.events.flatMap((e) => {
           const at = Date.parse(e.occurredAt);
-          const spot =
-            e.position.latitude !== null && e.position.longitude !== null
-              ? { lat: e.position.latitude, lon: e.position.longitude }
-              : spotAt(l.track, l.times, at);
+          const spot = spotOf(e.position) ?? spotAt(l.track, l.times, at);
           if (!spot) return [];
           return [
             {

@@ -11,7 +11,7 @@ import { setPicked, toggled, usePicked } from '@/components/domain/timeline';
 import { Beacon, History, MapIcon, Radio } from '@/components/icons';
 import { PageHeader, Sheet } from '@/components/layout/Page';
 import { Segmented } from '@/components/ui/tabs';
-import { camerasToLook } from '@/domain/camera';
+import { CAMERAS, camerasToLook } from '@/domain/camera';
 import { useDay } from '@/domain/period';
 import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
@@ -23,7 +23,7 @@ import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
 import { UnitPanels } from './monitoring/Panels';
 import { PlaybackView } from './monitoring/replay';
 import { useEscapeStack, useMonitoringUrl } from './monitoring/url';
-import { CAMERAS, StateMenu, unitsTitle, Worklist } from './monitoring/Worklist';
+import { StateMenu, unitsTitle, Worklist } from './monitoring/Worklist';
 
 const NO_MARKS: Mark[] = [];
 

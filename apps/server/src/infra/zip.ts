@@ -21,20 +21,16 @@ export function entryName(raw: string): string {
   return parts.join('/') || 'file';
 }
 
-/// What the archive of these entries weighs at most: the headers around each entry, the data
-/// descriptor and the directory record, plus the end record.
-export function zipWeight(entries: { name: string; size: number }[]): number {
+/// Whether an archive of these entries fits without ZIP64, by what it weighs at most: the headers
+/// around each entry, the data descriptor and the directory record, plus the end record.
+export function zipFits(entries: { name: string; size: number }[]): boolean {
   let total = 22;
   for (const { name, size } of entries) {
     const length = new TextEncoder().encode(entryName(name)).length;
     total += 30 + length + size + 16 + 46 + length;
   }
-  return total;
+  return total <= LIMIT;
 }
-
-/** Whether an archive of these entries fits without ZIP64. */
-export const zipFits = (entries: { name: string; size: number }[]): boolean =>
-  zipWeight(entries) <= LIMIT;
 
 /// A Content-Disposition value that survives any file name: an ASCII fallback for old clients and
 /// the exact name as RFC 5987 `filename*`. Null when nothing is left of the name.

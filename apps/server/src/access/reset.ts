@@ -10,8 +10,7 @@ import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { passwordReset, user } from '../db/schema.js';
 import { setPasswordHash } from '../domain/people/index.js';
-
-const USED = { ok: false, why: 'this link has been used already, or never existed' } as const;
+import { USED } from './link.js';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 

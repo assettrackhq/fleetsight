@@ -4,7 +4,9 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import type { DeviceCode, DevicePending, KeyMade } from '@fleetsight-core/contract';
+import type { Flags } from './fields.js';
 import { agentOf, answer, EXIT, forMachine, note, refuse, usage } from './output.js';
 
 const LOCAL = 'http://localhost:5181';
@@ -77,10 +79,6 @@ export function forget(install: string, env = process.env): boolean {
   write(path, credentials);
   return true;
 }
-
-type Flags = Record<string, string | true>;
-
-const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /// The body is read as the shape the contract gives that status, which the server is held to.
 async function post<T>(url: string, body: unknown): Promise<{ status: number; data: T }> {

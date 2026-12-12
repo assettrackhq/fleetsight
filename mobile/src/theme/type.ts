@@ -37,9 +37,7 @@ export const TYPE = {
     maxScale: 1.6,
     letterSpacing: -0.43,
   },
-  title3: { fontSize: 20, lineHeight: 25, fontWeight: '600', maxScale: 1.5, letterSpacing: -0.45 },
   title2: { fontSize: 22, lineHeight: 28, fontWeight: '700', maxScale: 1.4, letterSpacing: -0.5 },
-  title1: { fontSize: 28, lineHeight: 34, fontWeight: '700', maxScale: 1.3, letterSpacing: -0.6 },
   large: { fontSize: 34, lineHeight: 41, fontWeight: '700', maxScale: 1.2, letterSpacing: -0.7 },
   /** A section heading over a group of rows: the quiet line Settings puts above every card. */
   section: {

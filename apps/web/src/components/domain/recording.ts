@@ -1,10 +1,11 @@
 // Live recordings, held by the app rather than a page, so one keeps going while you look elsewhere.
 // One per unit at a time; a camera turned on while it runs joins it, the last one off ends it.
 import { useSyncExternalStore } from 'react';
-import { ApiError, api, type Event, type Unit } from '@/api';
+import { ApiError, api, type Event, say, type Unit } from '@/api';
 import { limits } from '@/app/limits';
 import { channelName } from '@/domain/channels';
 import { MINUTE_MS } from '@/domain/time';
+import { m } from '@/paraglide/messages.js';
 import { fresh, type Rec } from './recording-rec';
 
 /** The gateway drops an idle session ~45 s after the last order (a camera stopped publishing at
@@ -68,7 +69,7 @@ export const runningFor = (unitId: string) =>
   recs.find((r) => r.unitId === unitId && r.endedAt === null);
 
 /** True while a recording keeps this stream open: a tile going away must leave it running. */
-export const isHeld = (unitId: string, channel: number) => beats.has(id(unitId, channel));
+const isHeld = (unitId: string, channel: number) => beats.has(id(unitId, channel));
 
 /** Whether this stream is asked for as SD: every order for it says so, keepalives included. */
 export const isSd = (unitId: string, channel: number) => !hd.has(id(unitId, channel));
@@ -140,9 +141,13 @@ export function record(unit: Unit, channels: number[]) {
       const due = owed.get(key);
       owed.delete(key);
       if (!due) return;
-      void api.post(`/live/${unit.id}/recordings/${made.id}/stop`, {}).catch(() => {});
+      void api
+        .post(`/live/${unit.id}/recordings/${made.id}/stop`, {})
+        .catch(() => say(m.parts_receipt_recording_not_stopped({ unit: unit.name })));
       if (due === 'discard')
-        void api.post(`/live/${unit.id}/recordings/${made.id}/discard`, {}).catch(() => {});
+        void api
+          .post(`/live/${unit.id}/recordings/${made.id}/discard`, {})
+          .catch(() => say(m.parts_receipt_recording_not_discarded({ unit: unit.name })));
     })
     .catch((why: Error) => {
       owed.delete(key);
@@ -274,7 +279,10 @@ export function stop(key: number) {
   ends.delete(key);
   const endedAt = Date.now();
   set(key, { endedAt });
-  if (rec.id) void api.post(`/live/${rec.unitId}/recordings/${rec.id}/stop`, {}).catch(() => {});
+  if (rec.id)
+    void api
+      .post(`/live/${rec.unitId}/recordings/${rec.id}/stop`, {})
+      .catch(() => say(m.parts_receipt_recording_not_stopped({ unit: rec.unitName })));
   else if (!owed.has(key)) owed.set(key, 'stop');
   // No picture yet, or under a second of it, is nothing worth asking about.
   if (rec.liveAt === null || endedAt - rec.liveAt < NOTHING_MS) void decide(key, 'discard');

@@ -58,6 +58,7 @@ export function advance(fleet: Unit[], now: number): void {
       at.status === 'moving' ? Math.round(home.kmh * (0.85 + 0.15 * Math.sin(now / 7000 + i))) : 0;
     u.stateMs = Math.round(at.for * 1000);
     u.lastSeenAt = new Date(now).toISOString();
+    if (u.connected) u.lastActiveAt = u.lastSeenAt;
     // Today's distance is today's trips, as the server sums it, so the card and its trips agree.
     u.distanceTodayKm = tripsFor(u, new Date(now).toISOString().slice(0, 10)).reduce(
       (km, t) => km + t.distanceKm,

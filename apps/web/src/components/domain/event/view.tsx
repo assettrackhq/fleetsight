@@ -38,7 +38,7 @@ import { MoreMenu } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { channelName } from '@/domain/channels';
 import { CARD_META, CARD_ORDER, eventName, levelMeta } from '@/domain/meta';
-import { clock, coords, day, speed } from '@/format';
+import { clock, coords, day, speed, spotOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { Assignee } from './assignee';
 import { EventFootage } from './footage';
@@ -225,11 +225,8 @@ function Chips({
   const mayWrite = can(me, 'card.write');
   const state = CARD_META[event.reviewStatus];
   const ended = ((event.detail ?? {}) as { endedAt?: string }).endedAt;
-  const place =
-    event.address ??
-    (event.position.latitude !== null && event.position.longitude !== null
-      ? coords(event.position.latitude, event.position.longitude)
-      : null);
+  const spot = spotOf(event.position);
+  const place = event.address ?? (spot ? coords(spot.lat, spot.lon) : null);
   const done = event.reviewStatus === 'done';
   async function move(status: CardStatus, back?: CardStatus) {
     await send(

@@ -43,7 +43,11 @@ const COLUMNS: Column<Row>[] = [
     header: m.common_term_details(),
     className: 'max-w-60 truncate tabular-nums',
     cell: (r) =>
-      [r.command, r.rttMs === null ? null : `${num(r.rttMs)} ms`, r.detail]
+      [
+        r.command,
+        r.rttMs === null ? null : m.unit_text_log_round_trip({ ms: num(r.rttMs) }),
+        r.detail,
+      ]
         .filter(Boolean)
         .join(' · '),
   },
@@ -64,9 +68,7 @@ function Body({ scope }: BodyProps) {
       rows={rows}
       columns={COLUMNS}
       empty={<EmptyState icon={<Radio />} title={m.unit_empty_no_log()} />}
-      after={
-        items.length < total ? <LoadMore key={items.length} onMore={more} done={false} /> : null
-      }
+      after={<LoadMore key={items.length} onMore={more} done={items.length >= total} />}
     />
   );
 }

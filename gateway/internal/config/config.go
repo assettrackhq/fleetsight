@@ -236,6 +236,7 @@ func Load() (Config, error) {
 		"FS_UPLOAD_READ_TIMEOUT_SECONDS": c.UploadReadTimeout, "FS_API_READ_TIMEOUT_SECONDS": c.APIReadTimeout,
 		"FS_API_WRITE_TIMEOUT_SECONDS": c.APIWriteTimeout, "FS_HTTP_IDLE_TIMEOUT_SECONDS": c.HTTPIdleTimeout,
 		"FS_SESSION_IDLE_MINUTES": c.SessionIdle, "FS_ACTIVITY_REPORT_SECONDS": c.ActivityReport,
+		"FS_PREAUTH_TIMEOUT_SECONDS": c.PreAuthTimeout,
 	} {
 		if d <= 0 {
 			ev.add(fmt.Errorf("%s must be above zero", key))
@@ -245,9 +246,6 @@ func Load() (Config, error) {
 		if n < 0 {
 			ev.add(fmt.Errorf("%s %d is negative: 0 removes the cap", key, n))
 		}
-	}
-	if c.PreAuthTimeout <= 0 {
-		ev.add(errors.New("FS_PREAUTH_TIMEOUT_SECONDS must be above zero"))
 	}
 	if c.SpoolMaxMB < 0 {
 		ev.add(fmt.Errorf("FS_SPOOL_MAX_MB %d is negative: 0 turns the spool off", c.SpoolMaxMB))

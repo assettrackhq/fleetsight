@@ -23,7 +23,7 @@ const userCodeOf = () => {
 
 /** The code as a person typed it, in the one spelling the row keeps: case, spaces and the dash
  *  are theirs to get wrong. */
-export function normalUserCode(typed: string): string {
+function normalUserCode(typed: string): string {
   const letters = typed.toUpperCase().replace(/[^A-Z]/g, '');
   return letters.length === CODE_LENGTH ? `${letters.slice(0, 4)}-${letters.slice(4)}` : '';
 }

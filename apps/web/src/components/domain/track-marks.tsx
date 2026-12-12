@@ -25,7 +25,7 @@ export interface Mark {
 }
 
 /** The invisible wide line over a track that the pointer finds it by. */
-export const HIT_LAYER = 'track-hit';
+const HIT_LAYER = 'track-hit';
 
 /** Event marks nearer than this many pixels draw as one, with their count. */
 const CROWD_PX = 18;

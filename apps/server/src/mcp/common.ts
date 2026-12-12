@@ -30,3 +30,13 @@ export const noSuchDashboard = (id: string, removing = false) =>
     `no dashboard with id ${id}`,
     `${removing ? 'It may already be deleted, by an earlier call of yours that lost its reply: if so there is nothing left to do. ' : ''}List them first: ids come from \`list_dashboards\`.`,
   );
+
+/// `removing` is for the delete, as with dashboards.
+export const noUnit = (id: string, removing = false) =>
+  fail(
+    'not_found',
+    `no unit with id ${id}`,
+    removing
+      ? 'It may already be removed, by an earlier call of yours that lost its reply: if so there is nothing left to do. Otherwise unit ids come from `list_units`, never from a name or a plate.'
+      : 'Unit ids come from `list_units`, never from a name or a plate.',
+  );

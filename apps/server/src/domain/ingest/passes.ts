@@ -1,19 +1,12 @@
 // Who passed a place in a window, and when each came closest: the question behind most incident
 // searches ("a van scraped a car on this corner around three").
 import { and, between, eq, inArray } from 'drizzle-orm';
+import { haversineDistance } from 'fleet-telematics-engine';
 import { db } from '../../db/client.js';
 import { telemetry, vehicle } from '../../db/schema.js';
 
 const EARTH_M = 6_371_000;
 const rad = (deg: number) => (deg * Math.PI) / 180;
-
-const metresBetween = (aLat: number, aLon: number, bLat: number, bLon: number) => {
-  const dLat = rad(bLat - aLat);
-  const dLon = rad(bLon - aLon);
-  const h =
-    Math.sin(dLat / 2) ** 2 + Math.cos(rad(aLat)) * Math.cos(rad(bLat)) * Math.sin(dLon / 2) ** 2;
-  return 2 * EARTH_M * Math.asin(Math.sqrt(h));
-};
 
 export type Pass = { vehicleId: string; at: Date; metres: number; position: { speed: number } };
 
@@ -53,7 +46,7 @@ export async function passesNear(
 
   const best = new Map<string, Pass>();
   for (const row of rows) {
-    const metres = metresBetween(place.lat, place.lon, row.lat, row.lon);
+    const metres = haversineDistance(place.lat, place.lon, row.lat, row.lon);
     const held = best.get(row.vehicleId);
     if (metres <= radiusM && (!held || metres < held.metres))
       best.set(row.vehicleId, {

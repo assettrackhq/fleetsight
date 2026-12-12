@@ -26,21 +26,17 @@ export interface Palette {
   subtle: string;
   /** The chosen segment of a segmented control, which is raised in light and lighter in dark. */
   thumb: string;
-  primary: string;
-  primaryForeground: string;
   accent: string;
   accentForeground: string;
   /** separator, which is translucent so it darkens whatever it lies on. */
   border: string;
   /** opaqueSeparator, for a line that may not let the layer below through. */
-  input: string;
   success: string;
   warning: string;
   danger: string;
   info: string;
   /** systemGray: a state that is neither good nor bad, which most of them are. */
   quiet: string;
-  overlay: string;
 }
 
 export const PALETTE: Record<Mode, Palette> = {
@@ -53,18 +49,14 @@ export const PALETTE: Record<Mode, Palette> = {
     faint: 'rgba(60, 60, 67, 0.3)',
     subtle: 'rgba(120, 120, 128, 0.12)',
     thumb: '#ffffff',
-    primary: '#000000',
-    primaryForeground: '#ffffff',
     accent: '#007aff',
     accentForeground: '#ffffff',
     border: 'rgba(60, 60, 67, 0.29)',
-    input: '#c6c6c8',
     success: '#34c759',
     warning: '#ff9500',
     danger: '#ff3b30',
     info: '#007aff',
     quiet: '#8e8e93',
-    overlay: 'rgba(0, 0, 0, 0.4)',
   },
   dark: {
     background: '#000000',
@@ -75,18 +67,14 @@ export const PALETTE: Record<Mode, Palette> = {
     faint: 'rgba(235, 235, 245, 0.3)',
     subtle: 'rgba(120, 120, 128, 0.24)',
     thumb: '#636366',
-    primary: '#ffffff',
-    primaryForeground: '#000000',
     accent: '#0a84ff',
     accentForeground: '#ffffff',
     border: 'rgba(84, 84, 88, 0.65)',
-    input: '#38383a',
     success: '#30d158',
     warning: '#ff9f0a',
     danger: '#ff453a',
     info: '#0a84ff',
     quiet: '#8e8e93',
-    overlay: 'rgba(0, 0, 0, 0.55)',
   },
 };
 
@@ -141,7 +129,7 @@ export const HAIRLINE = StyleSheet.hairlineWidth;
 
 // A squircle, not a rounded rectangle: every surface sets borderCurve 'continuous', and these are
 // the radii the system uses for an inset grouped list, a tinted button and a pill.
-export const RADIUS = { sm: 8, md: 12, lg: 16, xl: 22, pill: 999 } as const;
+export const RADIUS = { sm: 8, md: 12, lg: 16, pill: 999 } as const;
 
 /** The two elevations: a control floating over a map, and the chosen segment of a picker. */
 export const LIFT = { boxShadow: '0 4px 12px rgba(0, 0, 0, 0.16)' } as const;

@@ -74,16 +74,13 @@ export function FailedState({
   title,
   error,
   onRetry,
-  framed = false,
 }: {
   title: string;
   error: string | null;
   onRetry: () => void;
-  framed?: boolean;
 }) {
   return (
     <EmptyState
-      framed={framed}
       icon={<TriangleExclamationPoint />}
       title={title}
       text={error ?? undefined}

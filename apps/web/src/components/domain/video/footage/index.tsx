@@ -13,6 +13,7 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import { fixOfPoint } from '@/components/domain/event/series';
 import { DayTimeline, ZoomBar } from '@/components/domain/video/DayTimeline';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
@@ -93,7 +94,7 @@ export function UnitFootage({
     () =>
       (series?.points ?? [])
         .filter((p) => p.position.latitude !== 0 || p.position.longitude !== 0)
-        .map((p) => ({ at: p.at, position: { ...p.position, speed: p.values.speed ?? 0 } })),
+        .map(fixOfPoint),
     [series],
   );
   const speed = track.map((p) => ({ at: Date.parse(p.at), kmh: p.position.speed }));

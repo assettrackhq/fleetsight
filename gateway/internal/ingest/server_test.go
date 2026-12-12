@@ -99,6 +99,12 @@ func newRig(t *testing.T, o Options) *rig {
 		t.Fatal(err)
 	}
 	r.addr = l.Addr().String()
+	if o.SessionIdle == 0 {
+		o.SessionIdle = 10 * time.Minute
+	}
+	if o.ActivityReport == 0 {
+		o.ActivityReport = time.Minute
+	}
 	o.Decoder = &decode.Decoder{Loc: time.UTC, Now: time.Now}
 	o.Sink = out
 	o.Store = r.store
