@@ -39,7 +39,7 @@ export function evaluateAlong(set: CompiledSet, inputs: Input[]): Map<string, Se
     const parameter = (n: string): Value =>
       keys === null || keys.has(n) ? (params[n] ?? null) : null;
     const logic = (id: string): SensorValue => now.get(id) ?? set.byId.get(id)?.unavailable ?? null;
-    const idOf = (n: string) => set.byName.get(n)?.id ?? '';
+    const idOf = (n: string) => set.byName.get(n.toLowerCase())?.id ?? '';
     const context = {
       parameter,
       sensor: (n: string) => logic(idOf(n)),
@@ -77,14 +77,20 @@ export function evaluateAlong(set: CompiledSet, inputs: Input[]): Map<string, Se
 function normalise(type: SensorKind, raw: Value): SensorValue {
   const v = typeof raw === 'boolean' ? (raw ? 1 : 0) : raw;
   if (v === null) return null;
-  if (isDigital(type)) return v ? 1 : 0;
+  if (isDigital(type)) {
+    const n = typeof v === 'string' ? numeric(v) : null;
+    return (n ?? v) ? 1 : 0;
+  }
   if (type === 'driver') return String(v);
   if (typeof v === 'number') return Number.isFinite(v) ? v : null;
   if (typeof v !== 'string') return null;
-  if (type === 'custom') return v;
-  const n = v.trim() === '' ? Number.NaN : Number(v);
-  return Number.isFinite(n) ? n : null;
+  return type === 'custom' ? v : numeric(v);
 }
+
+const numeric = (s: string): number | null => {
+  const n = s.trim() === '' ? Number.NaN : Number(s);
+  return Number.isFinite(n) ? n : null;
+};
 
 const safe = (n: SensorValue): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 

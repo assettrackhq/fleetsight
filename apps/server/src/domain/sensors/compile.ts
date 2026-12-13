@@ -7,6 +7,7 @@ export interface CompiledSet {
   /** Dependency order: a sensor comes after every sensor its formula or validator reads. */
   order: SensorDef[];
   byId: Map<string, SensorDef>;
+  /** Keyed by the lower-cased name: names are unique ignoring case, and `$[fuel]` finds Fuel. */
   byName: Map<string, SensorDef>;
   formulas: Map<string, CompiledExpression>;
   /** Every parameter any formula reads, `prev` ones too. */
@@ -24,7 +25,7 @@ export function compileSet(defs: SensorDef[]): CompiledSet | { error: string } {
     }
   }
   const byId = new Map(defs.map((d) => [d.id, d]));
-  const byName = new Map(defs.map((d) => [d.name, d]));
+  const byName = new Map(defs.map((d) => [d.name.toLowerCase(), d]));
 
   const names = new Set<string>();
   for (const d of defs) {
@@ -42,7 +43,7 @@ export function compileSet(defs: SensorDef[]): CompiledSet | { error: string } {
   const refs = (d: SensorDef) => formulas.get(d.id)?.references ?? { sensors: [], previous: [] };
   for (const d of defs) {
     const { sensors, previous } = refs(d);
-    const missing = [...sensors, ...previous].find((n) => !byName.has(n));
+    const missing = [...sensors, ...previous].find((n) => !byName.has(n.toLowerCase()));
     if (missing !== undefined)
       return { error: `${d.name}: no sensor named ${missing} on this unit` };
   }
@@ -55,7 +56,7 @@ export function compileSet(defs: SensorDef[]): CompiledSet | { error: string } {
   // prev() reads an earlier message, so it is not an edge: a sensor may read its own past.
   const reads = new Map<string, string[]>();
   for (const d of defs) {
-    const ids = refs(d).sensors.map((n) => byName.get(n)?.id ?? '');
+    const ids = refs(d).sensors.map((n) => byName.get(n.toLowerCase())?.id ?? '');
     reads.set(d.id, d.validator ? [...ids, d.validator.sensorId] : ids);
   }
   const placed = new Set<string>();

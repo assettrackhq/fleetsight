@@ -170,4 +170,53 @@ describe('evaluateAlong', () => {
     });
     expect(readingOf(temp, null, null)).not.toHaveProperty('tone');
   });
+  it('reads a sensor at the last earlier message where it was available', () => {
+    const set = ok([
+      def({ id: 'b', name: 'B', formula: 'ain.0' }),
+      def({ id: 'a', name: 'A', formula: '$[B] - prev($[B])' }),
+    ]);
+    const out = evaluateAlong(set, [inp({ 'ain.0': 2 }), inp({}), inp({ 'ain.0': 5 })]);
+    expect(out.map((m) => m.get('a'))).toEqual([null, null, 3]);
+  });
+  it('turns a numeric string into a number for a typed sensor and keeps it for custom', () => {
+    const set = ok([
+      def({ id: 'f', name: 'F', type: 'fuelLevel', formula: 'ain.0' }),
+      def({ id: 'g', name: 'G', type: 'fuelLevel', formula: 'ain.1' }),
+      def({ id: 'c', name: 'C', formula: 'ain.0' }),
+    ]);
+    const [m] = evaluateAlong(set, [inp({ 'ain.0': '12.5', 'ain.1': 'full' })]);
+    expect([m?.get('f'), m?.get('g'), m?.get('c')]).toEqual([12.5, null, '12.5']);
+  });
+  it('reads a digital string as a number first', () => {
+    const set = ok([def({ id: 'd', name: 'D', type: 'customDigital', formula: 'ain.0' })]);
+    const out = evaluateAlong(set, [
+      inp({ 'ain.0': '0' }),
+      inp({ 'ain.0': '1' }),
+      inp({ 'ain.0': 'on' }),
+    ]);
+    expect(out.map((m) => m.get('d'))).toEqual([0, 1, 1]);
+  });
+  it('gives null where the formula throws', () => {
+    const set = ok([def({ id: 'a', name: 'A', formula: 'ain.0' })]);
+    // compile() refuses every throw it can see, so one is put in by hand.
+    const throws = Object.create(set.formulas.get('a') ?? null, {
+      evaluate: {
+        value: () => {
+          throw new Error('boom');
+        },
+      },
+    });
+    set.formulas.set('a', throws);
+    expect(evaluateAlong(set, [inp({ 'ain.0': 1 })])[0]?.get('a')).toBeNull();
+  });
+  it.each(['and', 'or', 'gate', 'bitAnd', 'add', 'div'] as const)(
+    'gives null with %s when the validator has no value',
+    (mode) => {
+      const set = ok([
+        def({ id: 'v', name: 'V', formula: 'ain.1' }),
+        def({ id: 'a', name: 'A', formula: 'ain.0', validator: { sensorId: 'v', mode } }),
+      ]);
+      expect(evaluateAlong(set, [inp({ 'ain.0': 6 })])[0]?.get('a')).toBeNull();
+    },
+  );
 });

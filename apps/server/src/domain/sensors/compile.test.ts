@@ -63,4 +63,18 @@ describe('compileSet', () => {
     const set = compileSet([def({ id: 'a', name: 'A', formula })]);
     expect('error' in set ? set.error : usesPrev(set)).toBe(out);
   });
+  it('refuses a sensor validated by itself', () => {
+    expect(
+      compileSet([
+        def({ id: 'a', name: 'A', formula: '1', validator: { sensorId: 'a', mode: 'gate' } }),
+      ]),
+    ).toEqual({ error: 'A depends on itself' });
+  });
+  it('finds a sensor whatever case its name is written in', () => {
+    const set = compileSet([
+      def({ id: 'a', name: 'A', formula: '$[fuel] + 1' }),
+      def({ id: 'f', name: 'Fuel', formula: '1' }),
+    ]);
+    expect('error' in set ? set.error : set.order.map((d) => d.id)).toEqual(['f', 'a']);
+  });
 });
