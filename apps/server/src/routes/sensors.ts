@@ -1,4 +1,5 @@
-// The routes behind the unit's sensor panel, the series chart and the raw message list.
+// The routes behind the unit's sensor panel, its sensor set-up, the series chart and the raw
+// message list. Every set-up write leaves a sensors.write audit row.
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { scopeIds, unitsOf } from '../domain/fleet/index.js';
@@ -8,7 +9,14 @@ import {
   messagesBetween,
   sensorSeries,
 } from '../domain/ingest/index.js';
-import { signedIn, type Vars, windowOf, withUnits } from './kit.js';
+import {
+  changeSensor,
+  createSensor,
+  deleteSensor,
+  listSensors,
+  reorderSensors,
+} from '../domain/sensors/index.js';
+import { audited, bodyOf, may, signedIn, type Vars, windowOf, withUnits } from './kit.js';
 
 export const sensors = new Hono<Vars>();
 
@@ -16,6 +24,52 @@ sensors.get('/:id/sensors', signedIn, async (c) => {
   const readings = await latestReadings(c.req.param('id'));
   if (!readings) return c.json({ error: 'no such vehicle' }, 404);
   return c.json({ sensors: readings });
+});
+
+const NO_UNIT = { error: 'no such vehicle' };
+const NO_SENSOR = { error: 'no such vehicle or sensor' };
+
+sensors.get('/:id/sensors/config', signedIn, async (c) => {
+  const defs = await listSensors(c.req.param('id'));
+  if (!defs) return c.json(NO_UNIT, 404);
+  return c.json({ sensors: defs });
+});
+
+sensors.post('/:id/sensors/config', may('sensors.write'), async (c) => {
+  const id = c.req.param('id');
+  const made = await createSensor(id, await bodyOf(c));
+  if (!made) return c.json(NO_UNIT, 404);
+  if ('error' in made) return c.json({ error: made.error }, 400);
+  await audited(c, 'sensors.write', id, { op: 'create', sensorId: made.id, name: made.name });
+  return c.json(made, 201);
+});
+
+// Before `/:sensorId`, which would take `order` for a sensor's id.
+sensors.put('/:id/sensors/config/order', may('sensors.write'), async (c) => {
+  const id = c.req.param('id');
+  const ordered = await reorderSensors(id, await bodyOf(c));
+  if (!ordered) return c.json(NO_UNIT, 404);
+  if ('error' in ordered) return c.json({ error: ordered.error }, 400);
+  await audited(c, 'sensors.write', id, { op: 'reorder' });
+  return c.json({ sensors: ordered });
+});
+
+sensors.patch('/:id/sensors/config/:sensorId', may('sensors.write'), async (c) => {
+  const id = c.req.param('id');
+  const changed = await changeSensor(id, c.req.param('sensorId'), await bodyOf(c));
+  if (!changed) return c.json(NO_SENSOR, 404);
+  if ('error' in changed) return c.json({ error: changed.error }, 400);
+  await audited(c, 'sensors.write', id, { op: 'change', sensorId: changed.id, name: changed.name });
+  return c.json(changed);
+});
+
+sensors.delete('/:id/sensors/config/:sensorId', may('sensors.write'), async (c) => {
+  const id = c.req.param('id');
+  const gone = await deleteSensor(id, c.req.param('sensorId'));
+  if (!gone) return c.json(NO_SENSOR, 404);
+  if ('error' in gone) return c.json({ error: gone.error }, 400);
+  await audited(c, 'sensors.write', id, { op: 'delete', sensorId: gone.id, name: gone.name });
+  return c.json({ ok: true });
 });
 
 sensors.get('/:id/sensors/series', signedIn, async (c) => {

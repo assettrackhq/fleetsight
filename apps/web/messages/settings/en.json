@@ -310,6 +310,7 @@
   ],
   "settings_text_audit_sd_remove": "Footage request removed",
   "settings_text_audit_sd_retry": "Footage request retried",
+  "settings_text_audit_sensors_write": "Sensors changed",
   "settings_text_audit_share_open": "Shared link opened",
   "settings_text_audit_share_refused": "Shared link refused",
   "settings_text_audit_trip_comment": "Trip commented",

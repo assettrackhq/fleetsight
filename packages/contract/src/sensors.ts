@@ -2,7 +2,8 @@
 // sends, turned into a value and a word. `system` sensors are seeded and never created by a person.
 import { z } from 'zod';
 import { SENSOR_ICONS, SENSOR_TONES, type SensorIcon } from './plain/sensors.js';
-import { answer, isoDate } from './primitives.js';
+import { answer, apiError, isoDate, okAnswer } from './primitives.js';
+import type { Route } from './route.js';
 
 export const SENSOR_TYPES = [
   'ignition',
@@ -175,3 +176,46 @@ export const sensorPreview = answer({
   ),
 }).meta({ id: 'SensorPreview' });
 export type SensorPreview = z.infer<typeof sensorPreview>;
+
+const refusals = { 400: apiError, 401: apiError, 403: apiError, 404: apiError };
+
+export const SENSOR_ROUTES: Route[] = [
+  {
+    method: 'get',
+    path: '/v1/vehicles/{id}/sensors/config',
+    summary: "The unit's sensor definitions, in the order the panel shows them.",
+    action: null,
+    answers: { 200: sensorDefs, 401: apiError, 404: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/vehicles/{id}/sensors/config',
+    summary: 'Add a sensor at the end; the whole set is checked with it.',
+    action: 'sensors.write',
+    body: sensorBody,
+    answers: { 201: sensorDef, ...refusals },
+  },
+  {
+    method: 'patch',
+    path: '/v1/vehicles/{id}/sensors/config/{sensorId}',
+    summary: 'Change a sensor; a system sensor is fixed.',
+    action: 'sensors.write',
+    body: sensorPatch,
+    answers: { 200: sensorDef, ...refusals },
+  },
+  {
+    method: 'delete',
+    path: '/v1/vehicles/{id}/sensors/config/{sensorId}',
+    summary: 'Remove a sensor no other sensor reads; a system sensor is fixed.',
+    action: 'sensors.write',
+    answers: { 200: okAnswer, ...refusals },
+  },
+  {
+    method: 'put',
+    path: '/v1/vehicles/{id}/sensors/config/order',
+    summary: "Put the unit's sensors in a new order, naming every one once.",
+    action: 'sensors.write',
+    body: sensorOrder,
+    answers: { 200: sensorDefs, ...refusals },
+  },
+];

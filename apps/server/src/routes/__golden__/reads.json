@@ -12677,6 +12677,141 @@
     },
     "status": 200
   },
+  "/v1/vehicles/{id}/sensors/config": {
+    "body": {
+      "sensors": [
+        {
+          "calibration": [],
+          "channel": null,
+          "digital": null,
+          "formula": "position.speed",
+          "icon": "gauge",
+          "id": "speed",
+          "intervals": [],
+          "max": null,
+          "min": null,
+          "name": "Speed",
+          "shown": true,
+          "type": "system",
+          "unavailable": null,
+          "unit": "km/h",
+          "validator": null
+        },
+        {
+          "calibration": [],
+          "channel": null,
+          "digital": {
+            "off": {
+              "tone": "neutral",
+              "word": "Off"
+            },
+            "on": {
+              "tone": "neutral",
+              "word": "On"
+            }
+          },
+          "formula": "engine.ignition.status",
+          "icon": "key",
+          "id": "ignition",
+          "intervals": [],
+          "max": null,
+          "min": null,
+          "name": "Ignition",
+          "shown": true,
+          "type": "ignition",
+          "unavailable": null,
+          "unit": "",
+          "validator": null
+        },
+        {
+          "calibration": [],
+          "channel": null,
+          "digital": null,
+          "formula": "position.satellites",
+          "icon": "signal",
+          "id": "satellites",
+          "intervals": [],
+          "max": null,
+          "min": null,
+          "name": "Satellites",
+          "shown": true,
+          "type": "system",
+          "unavailable": null,
+          "unit": "",
+          "validator": null
+        },
+        {
+          "calibration": [],
+          "channel": null,
+          "digital": null,
+          "formula": "gsm.signal.level",
+          "icon": "signal",
+          "id": "signal",
+          "intervals": [],
+          "max": null,
+          "min": null,
+          "name": "Signal",
+          "shown": true,
+          "type": "custom",
+          "unavailable": null,
+          "unit": "",
+          "validator": null
+        },
+        {
+          "calibration": [],
+          "channel": null,
+          "digital": null,
+          "formula": "position.altitude",
+          "icon": "dot",
+          "id": "altitude",
+          "intervals": [],
+          "max": null,
+          "min": null,
+          "name": "Altitude",
+          "shown": true,
+          "type": "system",
+          "unavailable": null,
+          "unit": "m",
+          "validator": null
+        },
+        {
+          "calibration": [],
+          "channel": null,
+          "digital": null,
+          "formula": "position.direction",
+          "icon": "dot",
+          "id": "heading",
+          "intervals": [],
+          "max": null,
+          "min": null,
+          "name": "Heading",
+          "shown": true,
+          "type": "system",
+          "unavailable": null,
+          "unit": "°",
+          "validator": null
+        },
+        {
+          "calibration": [],
+          "channel": null,
+          "digital": null,
+          "formula": "vehicle.mileage",
+          "icon": "milestone",
+          "id": "odometer",
+          "intervals": [],
+          "max": null,
+          "min": null,
+          "name": "Odometer",
+          "shown": true,
+          "type": "mileage",
+          "unavailable": null,
+          "unit": "km",
+          "validator": null
+        }
+      ]
+    },
+    "status": 200
+  },
   "/v1/vehicles/{id}/sensors/series": {
     "body": {
       "points": [

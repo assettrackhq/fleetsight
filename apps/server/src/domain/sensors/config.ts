@@ -1,0 +1,184 @@
+// A unit's sensors as a person sets them up. Every write is checked by compiling the whole set it
+// leaves behind, so no write can strand a formula, close a loop or add a second of a single type.
+import { type SensorDef, sensorBody, sensorOrder, sensorPatch } from '@fleetsight-core/contract';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import type { z } from 'zod';
+import { limits } from '../../config/limits.js';
+import { db, type Tx } from '../../db/client.js';
+import { sensor, vehicle } from '../../db/schema.js';
+import { newId } from '../../infra/id.js';
+import { compileSet } from './compile.js';
+import { withDefaults } from './defaults.js';
+
+type Refusal = { error: string };
+type Row = typeof sensor.$inferSelect;
+
+const defOf = ({ orgId: _, vehicleId: __, position: ___, createdAt: ____, ...d }: Row): SensorDef =>
+  d;
+
+/** Every sensor of each of these units in position order; a unit with none is absent. */
+export async function sensorsOf(vehicleIds: string[]): Promise<Map<string, SensorDef[]>> {
+  const found = new Map<string, SensorDef[]>();
+  if (vehicleIds.length === 0) return found;
+  const rows = await db
+    .select()
+    .from(sensor)
+    .where(inArray(sensor.vehicleId, vehicleIds))
+    .orderBy(asc(sensor.position));
+  for (const row of rows)
+    found.set(row.vehicleId, [...(found.get(row.vehicleId) ?? []), defOf(row)]);
+  return found;
+}
+
+/** The unit's sensors in position order, or null when there is no such unit. */
+export async function listSensors(vehicleId: string): Promise<SensorDef[] | null> {
+  const unit = await db.select({ id: vehicle.id }).from(vehicle).where(eq(vehicle.id, vehicleId));
+  if (!unit[0]) return null;
+  return (await sensorsOf([vehicleId])).get(vehicleId) ?? [];
+}
+
+/// The first thing wrong with a body: a path and a sentence, not a zod tree.
+const firstIssue = (error: z.ZodError): string => {
+  const issue = error.issues[0];
+  if (!issue) return 'not a sensor';
+  const path = issue.path.join('.');
+  return path === '' ? issue.message : `${path}: ${issue.message}`;
+};
+
+/**
+ * A body as the definition it would save, or the first refusal. Without `base` it is a new sensor
+ * and every field left out takes its default; with one it is a change and the base fills the rest.
+ * What it cannot see, the rest of the unit, is `compileSet`'s to judge.
+ */
+export function draftOf(body: unknown, base?: SensorDef): SensorDef | Refusal {
+  const parsed = base ? sensorPatch.safeParse(body) : sensorBody.safeParse(body);
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  const name = (parsed.data.name ?? base?.name ?? '').trim();
+  if (name.length === 0 || name.length > limits.text.longestName)
+    return { error: `a sensor's name is 1 to ${limits.text.longestName} characters` };
+  const draft = base
+    ? { ...base, ...parsed.data, name }
+    : withDefaults({ ...(parsed.data as z.infer<typeof sensorBody>), id: newId(), name });
+
+  if (draft.type === 'lensCovered' && draft.channel === null)
+    return { error: `${name}: a lens covered sensor names its channel` };
+  if (draft.type !== 'lensCovered' && draft.channel !== null)
+    return { error: `${name}: only a lens covered sensor names a channel` };
+  if (draft.calibration.length > limits.sensors.tablePoints)
+    return { error: `a calibration table holds at most ${limits.sensors.tablePoints} points` };
+  if (draft.intervals.length > limits.sensors.intervals)
+    return { error: `a sensor reads at most ${limits.sensors.intervals} intervals` };
+  if (draft.intervals.some((i) => i.from !== null && i.to !== null && i.from >= i.to))
+    return { error: `${name}: an interval runs from a smaller value to a larger one` };
+  return draft;
+}
+
+/// The unit's rows under a lock on the unit, so two writes to one unit are checked one after the
+/// other and the set each compiles is the set it leaves. Null when there is no such unit.
+async function onUnit<T>(
+  vehicleId: string,
+  work: (tx: Tx, rows: Row[]) => Promise<T>,
+): Promise<T | null> {
+  return await db.transaction(async (tx) => {
+    const unit = await tx
+      .select({ id: vehicle.id })
+      .from(vehicle)
+      .where(eq(vehicle.id, vehicleId))
+      .for('update');
+    if (!unit[0]) return null;
+    const rows = await tx
+      .select()
+      .from(sensor)
+      .where(eq(sensor.vehicleId, vehicleId))
+      .orderBy(asc(sensor.position));
+    return await work(tx, rows);
+  });
+}
+
+const refusalOf = (defs: SensorDef[]): Refusal | null => {
+  const set = compileSet(defs);
+  return 'error' in set ? set : null;
+};
+
+const one = (vehicleId: string, id: string) =>
+  and(eq(sensor.vehicleId, vehicleId), eq(sensor.id, id));
+
+const FIXED = { error: 'system sensors are fixed' };
+
+export async function createSensor(
+  vehicleId: string,
+  body: unknown,
+): Promise<SensorDef | Refusal | null> {
+  return await onUnit(vehicleId, async (tx, rows) => {
+    if (rows.length >= limits.sensors.perUnit)
+      return { error: `a unit holds at most ${limits.sensors.perUnit} sensors` };
+    const draft = draftOf(body);
+    if ('error' in draft) return draft;
+    const refused = refusalOf([...rows.map(defOf), draft]);
+    if (refused) return refused;
+    const position = Math.max(-1, ...rows.map((r) => r.position)) + 1;
+    await tx.insert(sensor).values({ ...draft, vehicleId, position });
+    return draft;
+  });
+}
+
+/** The sensor as changed; null when there is no such unit or sensor. */
+export async function changeSensor(
+  vehicleId: string,
+  sensorId: string,
+  body: unknown,
+): Promise<SensorDef | Refusal | null> {
+  return await onUnit(vehicleId, async (tx, rows) => {
+    const row = rows.find((r) => r.id === sensorId);
+    if (!row) return null;
+    if (row.type === 'system') return FIXED;
+    const draft = draftOf(body, defOf(row));
+    if ('error' in draft) return draft;
+    const refused = refusalOf(rows.map((r) => (r.id === sensorId ? draft : defOf(r))));
+    if (refused) return refused;
+    const { id: _, ...fields } = draft;
+    await tx.update(sensor).set(fields).where(one(vehicleId, sensorId));
+    return draft;
+  });
+}
+
+/** The sensor that went; null when there is no such unit or sensor. */
+export async function deleteSensor(
+  vehicleId: string,
+  sensorId: string,
+): Promise<SensorDef | Refusal | null> {
+  return await onUnit(vehicleId, async (tx, rows) => {
+    const row = rows.find((r) => r.id === sensorId);
+    if (!row) return null;
+    if (row.type === 'system') return FIXED;
+    const refused = refusalOf(rows.filter((r) => r.id !== sensorId).map(defOf));
+    if (refused) return refused;
+    await tx.delete(sensor).where(one(vehicleId, sensorId));
+    return defOf(row);
+  });
+}
+
+/** The unit's sensors in the order asked, which names every one of them once. */
+export async function reorderSensors(
+  vehicleId: string,
+  body: unknown,
+): Promise<SensorDef[] | Refusal | null> {
+  return await onUnit(vehicleId, async (tx, rows) => {
+    const parsed = sensorOrder.safeParse(body);
+    if (!parsed.success) return { error: firstIssue(parsed.error) };
+    const ids = parsed.data.ids;
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    if (
+      ids.length !== rows.length ||
+      new Set(ids).size !== ids.length ||
+      !ids.every((id) => byId.has(id))
+    )
+      return { error: 'the order must name every sensor of the unit once' };
+    const ordered = ids.map((id) => defOf(byId.get(id) as Row));
+    const refused = refusalOf(ordered);
+    if (refused) return refused;
+    for (const [position, id] of ids.entries())
+      await tx.update(sensor).set({ position }).where(one(vehicleId, id));
+    return ordered;
+  });
+}
