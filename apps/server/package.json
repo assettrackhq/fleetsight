@@ -25,7 +25,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@sentry/node": "^11.24.0",
     "drizzle-orm": "^0.45.4",
-    "fleet-telematics-engine": "https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.4.0/fleet-telematics-engine-0.4.0.tgz",
+    "fleet-telematics-engine": "https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.5.0/fleet-telematics-engine-0.5.0.tgz",
     "hono": "^4.13.23",
     "nodemailer": "^10.6.3",
     "pg": "^8.23.1",
