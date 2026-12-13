@@ -25,7 +25,7 @@ first, not the schema: nothing here counts vehicles or gates on them.
 | History       | Footage pulled off the card: what was asked for, and where each request stands.  |
 | Settings      | The fleet's name, zone and units, retention, sharing, people, keys, the theme.   |
 
-Thirty-seven Postgres tables. Each row carries an `org_id`, and this install holds one organization.
+Thirty-seven Postgres tables. Every one but `organization` carries an `org_id`, and this install holds one organization.
 
 Three roles (owner, operator, viewer) are answered from one table of sixteen actions. Video is the
 sensitive thing here, so a viewer watches and takes no copy, an operator works the fleet, and only
