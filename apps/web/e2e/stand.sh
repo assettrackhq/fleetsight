@@ -20,5 +20,6 @@ export FS_VIN_DECODER_URL=
 (cd "$web" && pnpm build >/dev/null)
 cd "$server"
 npx tsx src/cli/main.ts seed --email "$E2E_EMAIL" --password "$E2E_PASSWORD" >/dev/null
-npx tsx src/cli/main.ts demo --units 3 --days 2 >/dev/null
+# A week, so the trips report finds a weekday even when the run falls on a weekend.
+npx tsx src/cli/main.ts demo --units 3 --days 7 >/dev/null
 exec node --import tsx src/index.ts
