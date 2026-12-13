@@ -72,6 +72,8 @@ export function draftOf(body: unknown, base?: SensorDef): SensorDef | Refusal {
     return { error: `a sensor reads at most ${limits.sensors.intervals} intervals` };
   if (draft.intervals.some((i) => i.from !== null && i.to !== null && i.from >= i.to))
     return { error: `${name}: an interval runs from a smaller value to a larger one` };
+  if (draft.min !== null && draft.max !== null && draft.min > draft.max)
+    return { error: `${name}: its lowest valid value is not above its highest` };
   return draft;
 }
 

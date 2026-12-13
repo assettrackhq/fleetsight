@@ -84,7 +84,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'read_sensors',
-    does: 'The last reading of every sensor on a unit, or a series over a window.',
+    does: "Each shown sensor of a unit at its last valid value with that message's time, its state and tone, or N/A; or a series over a window.",
     action: null,
     writes: false,
   },

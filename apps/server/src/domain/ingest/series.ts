@@ -1,13 +1,19 @@
 // How a unit's sensors moved over a window, and the raw messages behind it, off the telemetry rows.
-// Every message, with a fix or without, is evaluated before anything is thinned, so prev() and a
-// validator see the real message before.
+// A set that reads prev() has every message, with a fix or without, evaluated before anything is
+// thinned, so prev() sees the real message before.
 import type { Message, SensorDef, SensorSeries } from '@fleetsight-core/contract';
-import { and, asc, desc, eq, gte, lte, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { paramKeys, telemetry } from '../../db/schema.js';
 import { addressAt } from '../core/index.js';
-import { type CompiledSet, compileSet, type SensorValue, sensorsOf } from '../sensors/index.js';
+import {
+  type CompiledSet,
+  compileSet,
+  type SensorValue,
+  sensorsOf,
+  usesPrev,
+} from '../sensors/index.js';
 import { inputsOf, type MessageRow, namedColumns } from './along.js';
 import { inputsFor } from './lookBack.js';
 import { paramsAlong } from './paramsRead.js';
@@ -49,9 +55,63 @@ const isNumber = (v: SensorValue): v is number => typeof v === 'number';
 const isValue = (v: SensorValue): v is number | string => v !== null;
 
 /**
+ * Every nth message with a fix in the window by time, keeping the last, so a month still draws its
+ * shape: numbered in SQL, so a month is never read whole into memory. Only the kept rows take
+ * their key set.
+ */
+async function thinned(window: SQL | undefined): Promise<MessageRow[]> {
+  const numbered = db
+    .select({
+      ...fields,
+      keysId: telemetry.keysId,
+      n: sql<number>`row_number() over (order by ${telemetry.at})`.as('n'),
+      found: sql<number>`count(*) over ()`.as('found'),
+    })
+    .from(telemetry)
+    .where(and(window, eq(telemetry.valid, true)))
+    .as('numbered');
+  const { n: _n, found: _found, keysId: _k, ...kept } = numbered._.selectedFields;
+  const points = limits.sensors.chartPoints;
+  const step = sql`greatest(1, (${numbered.found} + ${points} - 1) / ${points})`;
+  return await db
+    .select({ ...kept, keys: paramKeys.keys })
+    .from(numbered)
+    .leftJoin(paramKeys, eq(paramKeys.id, numbered.keysId))
+    .where(sql`(${numbered.n} - 1) % ${step} = 0 or ${numbered.n} = ${numbered.found}`)
+    .orderBy(asc(numbered.at));
+}
+
+/// The window's messages oldest first, up to `limit`, each with its key set: the unit's sets are
+/// read once and shared, not joined onto every row.
+async function windowRows(ident: string, window: SQL | undefined, limit: number) {
+  const rows = await db
+    .select(columns(telemetry))
+    .from(telemetry)
+    .where(window)
+    .orderBy(asc(telemetry.at))
+    .limit(limit);
+  const sets = new Map(
+    (
+      await db
+        .select({ id: paramKeys.id, keys: paramKeys.keys })
+        .from(paramKeys)
+        .where(eq(paramKeys.ident, ident))
+    ).map((k) => [k.id, k.keys]),
+  );
+  return rows.map(
+    ({ keysId, ...row }): MessageRow => ({
+      ...row,
+      keys: keysId === null ? null : (sets.get(keysId) ?? null),
+    }),
+  );
+}
+
+/**
  * The window thinned for a chart, or with `every` each message up to `limits.sensors.exportPoints`,
- * the oldest first, and `truncated` saying whether the window held more. A chart's window holding
- * more than `limits.sensors.evaluateMessages` messages is refused rather than thinned first.
+ * the oldest first, and `truncated` saying whether the window held more. A set with no prev() gives
+ * each message a value from that message alone, so the chart thins first and evaluates what it
+ * keeps. One with prev() evaluates every message first, and a window holding more than
+ * `limits.sensors.evaluateMessages` of them is refused rather than thinned first.
  */
 export async function sensorSeries(
   id: string,
@@ -63,6 +123,8 @@ export async function sensorSeries(
   if (!ident) return null;
   const most = limits.sensors.evaluateMessages;
   const cap = every ? limits.sensors.exportPoints : most;
+  const { shown, set } = await unitSet(id);
+  const thin = !every && !(set && usesPrev(set));
 
   const window = and(
     eq(telemetry.ident, ident),
@@ -70,18 +132,18 @@ export async function sensorSeries(
     lte(telemetry.at, new Date(to)),
   );
   // One past the cap, to know the window held more.
-  const rows = await messageRows(window, asc(telemetry.at), cap + 1);
-  if (!every && rows.length > most)
+  const rows = thin ? await thinned(window) : await windowRows(ident, window, cap + 1);
+  if (!thin && !every && rows.length > most)
     return { error: `this window holds more than ${most} messages; narrow the window` };
-  const evaluated = rows.slice(0, cap);
-  const { shown, set } = await unitSet(id);
+  const evaluated = thin ? rows : rows.slice(0, cap);
   const [inputs = []] = set ? await inputsFor([{ ident, set, rows: evaluated }]) : [];
   const values = set ? await evaluateSpan(ident, set, inputs) : [];
 
   // Sensors read every message; a point has a position, so only a message with a fix is one.
   const fixed = evaluated.flatMap((row, i) => (row.valid ? [{ row, at: values[i] }] : []));
-  // Every nth point, keeping the last, so a month still draws its shape.
-  const step = every ? 1 : Math.max(1, Math.ceil(fixed.length / limits.sensors.chartPoints));
+  // Every nth point, keeping the last, as `thinned` chooses them.
+  const step =
+    thin || every ? 1 : Math.max(1, Math.ceil(fixed.length / limits.sensors.chartPoints));
   const kept = fixed.filter((_, i) => i % step === 0 || i === fixed.length - 1);
   const params = await paramsAlong(
     ident,

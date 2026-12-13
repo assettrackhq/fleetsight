@@ -248,6 +248,25 @@ it('holds a name to 1..FS_LONGEST_NAME after trimming, and an interval to from <
       })
     ).json(),
   ).toEqual({ error: 'Band: an interval runs from a smaller value to a larger one' });
+  const bounds = { name: 'Bounds', type: 'custom', formula: '1', min: 10, max: 5 };
+  expect(await (await send(asOwner, 'POST', path, bounds)).json()).toEqual({
+    error: 'Bounds: its lowest valid value is not above its highest',
+  });
+  const level = (await (
+    await send(asOwner, 'POST', path, { ...bounds, max: 10 })
+  ).json()) as SensorDef;
+  expect(level).toMatchObject({ min: 10, max: 10 });
+  const lowered = await send(asOwner, 'PATCH', `${path}/${level.id}`, { max: 9 });
+  expect(lowered.status).toBe(400);
+  // A field the body does not have is refused, not dropped.
+  const misspelt = await send(asOwner, 'POST', path, {
+    name: 'Typo',
+    type: 'custom',
+    formula: '1',
+    fromula: 'x',
+  });
+  expect(misspelt.status).toBe(400);
+  expect((await send(asOwner, 'PATCH', `${path}/${level.id}`, { nmae: 'x' })).status).toBe(400);
 });
 
 const config = '/v1/vehicles/v1/sensors/config';

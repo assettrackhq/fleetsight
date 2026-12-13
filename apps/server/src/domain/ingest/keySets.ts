@@ -6,11 +6,19 @@ import type { IngestPosition } from '@fleetsight-core/contract';
 import { sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { paramKeys } from '../../db/schema.js';
+import { NAMED, namedOf } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
 
-/// Satellites arrive beside the params, not in them, and count only when the message had them.
+/// Satellites arrive beside the params, not in them, and count only when the message had them. A
+/// named key whose value its column cannot hold stores the column's default, so it is not carried.
 export function keysOf(p: IngestPosition): string[] {
-  const keys = Object.keys(p.params ?? {});
+  const named = namedOf(p);
+  const dropped = new Set<string>([
+    ...(named.acc === undefined ? [NAMED.ignition] : []),
+    ...(named.odometerKm === undefined ? [NAMED.mileage] : []),
+    ...(named.rssi === undefined ? [NAMED.signal] : []),
+  ]);
+  const keys = Object.keys(p.params ?? {}).filter((k) => !dropped.has(k));
   if (p['position.satellites'] !== undefined) keys.push('position.satellites');
   return keys.sort();
 }

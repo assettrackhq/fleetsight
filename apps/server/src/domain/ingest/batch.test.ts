@@ -317,3 +317,32 @@ it('counts satellites as carried only when the message had them', async () => {
     ['engine.ignition.status', 'position.valid'],
   ]);
 });
+
+it('counts a named key as not carried when its value is one its column cannot hold', async () => {
+  await db.insert(vehicle).values({ id: 'b-wrongtype', ident: 'b-wrongtype', name: 'Typed' });
+  await send({
+    positions: [
+      fix('b-wrongtype', 1, {
+        params: {
+          'engine.ignition.status': 1,
+          'vehicle.mileage': 'far',
+          'gsm.signal.level': 2.5,
+          'ain.0': 4,
+        },
+      }),
+      fix('b-wrongtype', 2, { params: { 'vehicle.mileage': 12.5, 'gsm.signal.level': 20 } }),
+    ],
+  });
+  const sets = (
+    await db
+      .select({ keys: paramKeys.keys })
+      .from(telemetry)
+      .leftJoin(paramKeys, eq(paramKeys.id, telemetry.keysId))
+      .where(eq(telemetry.ident, 'b-wrongtype'))
+      .orderBy(telemetry.at)
+  ).map((r) => r.keys);
+  expect(sets).toEqual([
+    ['ain.0', 'position.valid'],
+    ['engine.ignition.status', 'gsm.signal.level', 'position.valid', 'vehicle.mileage'],
+  ]);
+});

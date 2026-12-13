@@ -6,15 +6,16 @@ import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
 import { compileSet, draftOf, midHistory, readingOf, sensorsOf } from '../sensors/index.js';
+import { carriedBy } from './carried.js';
 import {
   answered,
-  carriedBy,
   evaluatePages,
   inputsFor,
   needs,
   nullBare,
   type PageReader,
   readPage,
+  readsNoPrev,
   type Walk,
   walkBack,
 } from './lookBack.js';
@@ -120,13 +121,28 @@ export async function readingsOf(
       wanted,
     );
     for (const w of open) {
-      const has = carried.get(w.ident) ?? (() => false);
+      const c = carried.get(w.ident);
       // Only a sensor that is null without its parameters reads N/A for never having carried
       // one: a constant, or `x ?? 0`, is evaluated as a single pass would.
       w.open = w.open.filter((d) => {
         const p = needs(w.set, d);
-        return p.length === 0 || p.some(has) || !nullBare(w.set, d);
+        return p.length === 0 || p.some((k) => c?.has(k)) || !nullBare(w.set, d);
       });
+      // Null on every keyed row, and reading no earlier one, so only a legacy row can give it.
+      if (c?.aboveLegacy)
+        w.legacy = {
+          above: c.aboveLegacy,
+          keyless: new Set(
+            w.open
+              .filter((d) => {
+                const p = needs(w.set, d);
+                return (
+                  p.length > 0 && !p.some(c.keyed) && readsNoPrev(w.set, d) && nullBare(w.set, d)
+                );
+              })
+              .map((d) => d.id),
+          ),
+        };
       w.done = answered(w);
     }
     await walkBack(open, read);
@@ -152,9 +168,10 @@ export async function previewSensor(
 ): Promise<SensorPreview | { error: string } | null> {
   const ident = await identOf(vehicleId);
   if (!ident) return null;
-  const draft = draftOf(body);
+  // The body is a sensor's and the id of the one it replaces; the sensor's part admits no other field.
+  const { id: named, ...fields } = (body ?? {}) as { id?: unknown };
+  const draft = draftOf(fields);
   if ('error' in draft) return draft;
-  const named = (body as { id?: unknown }).id;
   if (named !== undefined && typeof named !== 'string') return { error: 'id: a sensor id is text' };
   const def = { ...draft, id: named ?? 'draft' };
   const others = (await sensorsOf([vehicleId])).get(vehicleId) ?? [];

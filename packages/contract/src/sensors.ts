@@ -132,9 +132,10 @@ export type SensorDef = z.infer<typeof sensorDef>;
 export const sensorDefs = answer({ sensors: z.array(sensorDef) }).meta({ id: 'SensorDefs' });
 export type SensorDefs = z.infer<typeof sensorDefs>;
 
-/// What a person sends to create one. The domain fills every field left out.
+/// What a person sends to create one. The domain fills every field left out; a field it does not
+/// name is refused, as inside the nested ones.
 export const sensorBody = z
-  .object({
+  .strictObject({
     name: fields.name,
     type: z.enum(SENSOR_TYPES),
     formula: fields.formula,

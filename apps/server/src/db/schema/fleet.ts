@@ -124,6 +124,9 @@ export const telemetry = pgTable(
     /// position come only from a fix: a unit parked under a roof for weeks finds its last one here,
     /// not past every message it sent since.
     index('telemetry_fixed').on(t.ident, t.at).where(sql`${t.valid}`),
+    /// The messages stored before key sets, all older than any keyed one. A sensor whose key no key
+    /// set of the unit holds was last given by one of these, so its look-back starts at the newest.
+    index('telemetry_legacy').on(t.ident, t.at).where(sql`${t.keysId} is null`),
   ],
 );
 

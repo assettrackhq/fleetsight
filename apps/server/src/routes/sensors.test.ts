@@ -9,6 +9,7 @@ const { paramKeys, sensorChange, telemetry, vehicle } = await import('../db/sche
 const { latestReadings } = await import('../domain/ingest/index.js');
 const { readingsOf } = await import('../domain/ingest/sensors.js');
 const { readPage } = await import('../domain/ingest/lookBack.js');
+type PageReader = import('../domain/ingest/lookBack.js').PageReader;
 const { createSensor, deleteSensor } = await import('../domain/sensors/index.js');
 const { digestOf } = await import('../domain/ingest/keySets.js');
 const { sensors } = await import('./sensors.js');
@@ -769,4 +770,114 @@ it('reads a formula that holds without its parameter as a single pass does', asy
   const q = `from=${new Date(at).toISOString()}&to=${new Date(at + 2000).toISOString()}`;
   const chart = (await (await app.request(`/veh-held/sensors/series?${q}`)).json()) as Series;
   expect(chart.points.at(-1)?.values[held.id]).toBe(0);
+});
+
+it('skips keyed messages that never carry a key to the newest one stored before key sets', async () => {
+  const unit = async (id: string, n: number) => {
+    const ident = `ident-${id}`;
+    const t = (i: number) => new Date(Date.UTC(2026, 4, 16, 9) + i * 1000);
+    await db.insert(vehicle).values({ id, name: id, ident });
+    const keys = ['engine.ignition.status', 'position.valid'];
+    const [set] = await db
+      .insert(paramKeys)
+      .values({ ident, digest: digestOf(keys), keys })
+      .returning();
+    await db.insert(telemetry).values([
+      ...[0, 1, 2].map((i) => ({ ident, at: t(i), rssi: 17 + i, odometerKm: 1234, satellites: 7 })),
+      ...Array.from({ length: n }, (_, i) => ({
+        ident,
+        at: t(i + 3),
+        rssi: 0,
+        odometerKm: 0,
+        satellites: 0,
+        keysId: set?.id,
+      })),
+    ]);
+    const read = await asked(async () => (await latestReadings(id)) ?? []);
+    // One page holding every message evaluates from the first one: a single pass.
+    const whole: PageReader = (u, _size, fixed) => readPage(u, 1_000_000, fixed);
+    const pass = (await readingsOf([{ id, ident }], whole)).get(id) ?? [];
+    return { ...read, pass, legacy: t(2).toISOString() };
+  };
+  const short = await unit('veh-legacy50', 50);
+  const long = await unit('veh-legacy500', 500);
+  for (const u of [short, long]) {
+    expect(u.value).toEqual(u.pass);
+    for (const key of ['signal', 'odometer', 'satellites'])
+      expect(u.value.find((s) => s.key === key)?.at).toBe(u.legacy);
+  }
+  expect(long.statements).toBe(short.statements);
+});
+
+it('draws a window past the evaluated limit when no sensor reads prev(), as evaluating every message would', async () => {
+  const ident = 'ident-thin';
+  const t = (i: number) => new Date(Date.UTC(2026, 4, 17, 9) + i * 1000);
+  await db.insert(vehicle).values({ id: 'veh-thin', name: 'Thin', ident });
+  await db.insert(telemetry).values(
+    Array.from({ length: 300 }, (_, i) => ({
+      ident,
+      at: t(i),
+      valid: i % 3 !== 0,
+      speedKmh: i % 50,
+      acc: i % 2 === 0,
+    })),
+  );
+  await db
+    .insert(sensorChange)
+    .values(Array.from({ length: 300 }, (_, i) => ({ ident, key: 'ain.0', at: t(i), value: i })));
+  const twice = (await createSensor('veh-thin', {
+    name: 'Twice',
+    type: 'custom',
+    formula: 'ain.0 * 2',
+  })) as SensorDef;
+  const q = `from=${t(0).toISOString()}&to=${t(299).toISOString()}`;
+  const cap = limits.sensors.evaluateMessages;
+  const points = limits.sensors.chartPoints;
+  (limits.sensors as { chartPoints: number }).chartPoints = 20;
+  (limits.sensors as { evaluateMessages: number }).evaluateMessages = 100;
+  let chart: Series;
+  try {
+    const res = await app.request(`/veh-thin/sensors/series?${q}`);
+    expect(res.status).toBe(200);
+    chart = (await res.json()) as Series;
+  } finally {
+    (limits.sensors as { evaluateMessages: number }).evaluateMessages = cap;
+    (limits.sensors as { chartPoints: number }).chartPoints = points;
+  }
+  // The export evaluates every message in the window; the chart's points are among its own.
+  const { sensorSeries } = await import('../domain/ingest/series.js');
+  const all = await sensorSeries('veh-thin', t(0).getTime(), t(299).getTime(), true);
+  const every = new Map((all && 'points' in all ? all.points : []).map((p) => [p.at, p]));
+  expect(every.size).toBe(200);
+  expect(chart.points.length).toBeLessThanOrEqual(21);
+  expect(chart.points[0]?.at).toBe(t(1).toISOString());
+  expect(chart.points.at(-1)?.at).toBe(t(299).toISOString());
+  for (const p of chart.points) expect(p).toEqual(every.get(p.at));
+  expect(
+    chart.points.every(
+      (p) => p.values[twice.id] === ((Date.parse(p.at) - t(0).getTime()) / 1000) * 2,
+    ),
+  ).toBe(true);
+  // The export still lists every message with a fix, and says when the window held more.
+  const exportCap = limits.sensors.exportPoints;
+  (limits.sensors as { exportPoints: number }).exportPoints = 50;
+  try {
+    const out = await sensorSeries('veh-thin', t(0).getTime(), t(299).getTime(), true);
+    expect(out && 'points' in out && out.truncated).toBe(true);
+    expect(out && 'points' in out && out.points.length).toBe(33);
+  } finally {
+    (limits.sensors as { exportPoints: number }).exportPoints = exportCap;
+  }
+  // A set reading prev() evaluates every message first, and refuses past the limit as before.
+  await createSensor('veh-thin', { name: 'Step', type: 'custom', formula: 'ain.0 - prev(ain.0)' });
+  (limits.sensors as { evaluateMessages: number }).evaluateMessages = 100;
+  try {
+    const res = await app.request(`/veh-thin/sensors/series?${q}`);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'this window holds more than 100 messages; narrow the window',
+    });
+  } finally {
+    (limits.sensors as { evaluateMessages: number }).evaluateMessages = cap;
+  }
 });

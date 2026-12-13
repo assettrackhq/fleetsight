@@ -5,8 +5,8 @@
 import type { Sensor, SensorDef } from '@fleetsight-core/contract';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { columns, db, rowsOf } from '../../db/client.js';
-import { paramKeys, sensorChange, telemetry } from '../../db/schema.js';
+import { columns, db } from '../../db/client.js';
+import { paramKeys, telemetry } from '../../db/schema.js';
 import {
   type CompiledSet,
   type EvalState,
@@ -127,6 +127,11 @@ export interface Walk {
   fromFirst: boolean;
   /** Every open sensor is `fromFixOnly`: the walk reads only messages with a fix. */
   fixedOnly: boolean;
+  /**
+   * The unit has messages stored before key sets: `above` is just above the newest of them, and
+   * `keyless` the shown sensors that no message with a key set can give a value.
+   */
+  legacy?: { above: Date; keyless: Set<string> };
 }
 
 /// Memory only holds non-null values, so a key it holds is a found value.
@@ -219,9 +224,14 @@ export async function walkBack(walks: Walk[], read: PageReader): Promise<void> {
   let walking = walks.filter((w) => !w.done);
   for (let k = 1; walking.length > 0; k += 1) {
     // A sensor found on the last page can leave only fix-key sensors open; `before` carries on.
-    for (const w of walking)
-      w.fixedOnly ||=
-        w.blocked.length === 0 && w.open.length > 0 && w.open.every((d) => fromFixOnly(w.set, d));
+    for (const w of walking) {
+      const free = w.blocked.length === 0 && w.open.length > 0;
+      w.fixedOnly ||= free && w.open.every((d) => fromFixOnly(w.set, d));
+      // Keyed rows are all newer than legacy ones and give these sensors nothing: skip them.
+      const l = w.legacy;
+      if (l && free && w.open.every((d) => l.keyless.has(d.id)))
+        if (w.before === null || w.before > l.above) w.before = l.above;
+    }
     const size = Math.min(limits.sensors.latestPage * 10 ** k, limits.sensors.lookBackPageMost);
     for (const fixed of [false, true])
       for (const group of inGroups(
@@ -264,6 +274,11 @@ export function needs(set: CompiledSet, def: SensorDef, seen = new Set<string>()
 export function fromFixOnly(set: CompiledSet, def: SensorDef): boolean {
   const p = needs(set, def);
   if (p.length === 0 || !p.every((k) => FIXED.includes(k))) return false;
+  return readsNoPrev(set, def) && nullBare(set, def);
+}
+
+/** Whether the sensor, and every sensor it reads, reads no earlier message. */
+export function readsNoPrev(set: CompiledSet, def: SensorDef): boolean {
   const seen = new Set<string>();
   const stack = [def];
   for (let d = stack.pop(); d; d = stack.pop()) {
@@ -278,59 +293,11 @@ export function fromFixOnly(set: CompiledSet, def: SensorDef): boolean {
     const v = d.validator ? set.byId.get(d.validator.sensorId) : undefined;
     if (v) stack.push(v);
   }
-  return nullBare(set, def);
+  return true;
 }
 
 /** Whether the sensor reads null on a message that carries no key at all. */
 export function nullBare(set: CompiledSet, def: SensorDef): boolean {
   const bare = evaluateAlong(set, [{ at: new Date(0), params: {}, keys: new Set() }]);
   return (bare[0]?.get(def.id) ?? null) === null;
-}
-
-/**
- * Whether each unit ever carried each parameter, in at most two statements whatever the history:
- * its key sets, whether its oldest row predates key sets (all such rows are older than any keyed
- * one) and whether any message had a fix (the fix keys come from nothing else), then, for a unit that has such rows, a probe of `sensor_change` per key outside
- * the columns.
- */
-export async function carriedBy(
-  idents: string[],
-  wanted: string[],
-): Promise<Map<string, (p: string) => boolean>> {
-  const found = await rowsOf<{
-    ident: string;
-    keys: string[] | null;
-    none: boolean;
-    fix: boolean;
-  }>(sql`
-    select u.ident, p.keys, legacy.none, fixed.fix
-    from jsonb_array_elements_text(${JSON.stringify(idents)}::jsonb) as u(ident)
-    left join ${paramKeys} p on p.ident = u.ident
-    cross join lateral (
-      select t.keys_id is null as none from ${telemetry} t
-      where t.ident = u.ident order by t.at asc limit 1
-    ) legacy
-    cross join lateral (
-      select exists (select 1 from ${telemetry} t where t.ident = u.ident and t.valid) as fix
-    ) fixed`);
-  const keys = new Map(idents.map((i) => [i, new Set<string>(['position.valid'])]));
-  const legacy = new Set<string>();
-  const fix = new Set<string>();
-  for (const r of found) {
-    for (const k of r.keys ?? []) keys.get(r.ident)?.add(k);
-    if (r.none) legacy.add(r.ident);
-    if (r.fix) fix.add(r.ident);
-  }
-  for (const i of legacy) for (const k of OVERLAY) if (!FIXED.includes(k)) keys.get(i)?.add(k);
-  for (const i of fix) for (const k of FIXED) keys.get(i)?.add(k);
-  const probe = [...new Set(wanted)].filter((k) => !OVERLAY.includes(k));
-  if (legacy.size > 0 && probe.length > 0) {
-    const changed = await rowsOf<{ ident: string; key: string }>(sql`
-      select i.ident, k.key
-      from jsonb_array_elements_text(${JSON.stringify([...legacy])}::jsonb) as i(ident)
-      cross join jsonb_array_elements_text(${JSON.stringify(probe)}::jsonb) as k(key)
-      where exists (select 1 from ${sensorChange} s where s.ident = i.ident and s.key = k.key)`);
-    for (const r of changed) keys.get(r.ident)?.add(r.key);
-  }
-  return new Map(idents.map((i) => [i, (p: string) => keys.get(i)?.has(p) ?? false]));
 }

@@ -19,7 +19,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | get_unit            | one unit's profile, camera and SIM bytes (`unitId`)                                                                                                                          |
 | list_trips          | a unit's trips on one day (`unitId`, optional `day`)                                                                                                                         |
 | get_trip_thread     | one trip whole: its purpose, its notes, the cards during it (`unitId`, `begin`)                                                                                              |
-| read_sensors        | a unit's sensors now, or a series (`unitId`, optional `from`, `to`)                                                                                                          |
+| read_sensors        | each shown sensor at its last valid value with that message's time, its state and tone, or N/A; or a series (`unitId`, optional `from`, `to`)                                |
 | list_sensor_config  | how a unit's sensors are set up: formula, calibration, bounds, validator, how a value reads (`unitId`)                                                                       |
 | read_device_log     | why a camera was offline: sessions closed and why, commands and their outcome (`unitId`, optional `from`, `to`)                                                              |
 | list_people         | who holds an account here, and what each may do                                                                                                                              |
