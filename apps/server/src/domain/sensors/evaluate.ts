@@ -1,10 +1,9 @@
 // A compiled set run over contiguous messages, oldest first, and a value written as a reading.
 import {
   DIGITAL_TYPES,
+  type Sensor,
   type SensorDef,
-  type SensorIcon,
   type SensorKind,
-  type SensorTone,
   type SensorType,
   type SensorValidationMode,
 } from '@fleetsight-core/contract';
@@ -13,7 +12,8 @@ import type { CompiledSet } from './compile.js';
 
 /** `null` is "not available". */
 export type SensorValue = number | string | null;
-type Params = Record<string, number | string | boolean>;
+/** A message's parameters by name: what a formula's `parameter()` reads. */
+export type Params = Record<string, number | string | boolean>;
 
 export interface Input {
   at: Date;
@@ -24,29 +24,86 @@ export interface Input {
 
 const isDigital = (t: SensorKind) => DIGITAL_TYPES.includes(t as SensorType);
 
+/**
+ * What prev() remembers between messages: each sensor's and each parameter's last non-null value.
+ * In the middle of a history (`known` false) a key the maps do not hold, or a sensor in `unsure`,
+ * is not known, and a value that reads one is not decided.
+ */
+export interface EvalState {
+  known: boolean;
+  lastSensor: Map<string, SensorValue>;
+  lastParam: Map<string, Value>;
+  /** Sensors whose last value a message left undecided. */
+  unsure: Set<string>;
+}
+
+/** Before the first stored message: prev() of anything is null, and that is known. */
+export const historyStart = (): EvalState => ({
+  known: true,
+  lastSensor: new Map(),
+  lastParam: new Map(),
+  unsure: new Set(),
+});
+
+/** Somewhere after the first stored message, with nothing before it read. */
+export const midHistory = (): EvalState => ({ ...historyStart(), known: false });
+
 /** Runs every sensor on every input. Nothing before `inputs[0]` is read: `prev()` there is null. */
 export function evaluateAlong(set: CompiledSet, inputs: Input[]): Map<string, SensorValue>[] {
+  return evaluateFrom(set, inputs, historyStart()).values;
+}
+
+/**
+ * Runs every sensor on every input from `state`, which it leaves as it ends, so the next run picks
+ * up where this one stopped: two runs over consecutive spans equal one run over both. From
+ * `midHistory()`, `undecided[i]` holds the sensors whose value at `inputs[i]` read what came
+ * before the span; every other value is exact. `missed` says, per sensor, which of that memory
+ * (`s:<sensor id>`, `p:<parameter>`) its undecided values read, directly or through a sensor.
+ */
+export function evaluateFrom(
+  set: CompiledSet,
+  inputs: Input[],
+  state: EvalState,
+): {
+  values: Map<string, SensorValue>[];
+  undecided: Set<string>[];
+  missed: Map<string, Set<string>>;
+} {
   const points = new Map(
     set.order
       .filter((d) => d.calibration.length >= 2)
       .map((d) => [d.id, d.calibration.map((p) => ({ raw: p.x, value: p.y }))]),
   );
-  const lastSensor = new Map<string, SensorValue>();
-  const lastParam = new Map<string, Value>();
-  const out: Map<string, SensorValue>[] = [];
+  const { lastSensor, lastParam, unsure } = state;
+  const values: Map<string, SensorValue>[] = [];
+  const undecided: Set<string>[] = [];
+  const missed = new Map<string, Set<string>>();
   for (const { params, keys } of inputs) {
     const now = new Map<string, SensorValue>();
+    const open = new Map<string, Set<string>>();
+    let reads = new Set<string>();
     const parameter = (n: string): Value =>
       keys === null || keys.has(n) ? (params[n] ?? null) : null;
-    const logic = (id: string): SensorValue => now.get(id) ?? set.byId.get(id)?.unavailable ?? null;
     const idOf = (n: string) => set.byName.get(n.toLowerCase())?.id ?? '';
+    const logic = (id: string): SensorValue => {
+      for (const k of open.get(id) ?? []) reads.add(k);
+      return now.get(id) ?? set.byId.get(id)?.unavailable ?? null;
+    };
     const context = {
       parameter,
       sensor: (n: string) => logic(idOf(n)),
-      previous: (n: string) => lastSensor.get(idOf(n)) ?? null,
-      previousParameter: (n: string) => lastParam.get(n) ?? null,
+      previous: (n: string) => {
+        const id = idOf(n);
+        if (unsure.has(id) || (!state.known && !lastSensor.has(id))) reads.add(`s:${id}`);
+        return lastSensor.get(id) ?? null;
+      },
+      previousParameter: (n: string) => {
+        if (!state.known && !lastParam.has(n)) reads.add(`p:${n}`);
+        return lastParam.get(n) ?? null;
+      },
     };
     for (const d of set.order) {
+      reads = new Set();
       let v: SensorValue;
       try {
         v = normalise(d.type, set.formulas.get(d.id)?.evaluate(context) ?? null);
@@ -63,15 +120,31 @@ export function evaluateAlong(set: CompiledSet, inputs: Input[]): Map<string, Se
       }
       if (d.validator) v = validate(d.validator.mode, v, logic(d.validator.sensorId));
       now.set(d.id, v);
+      if (reads.size > 0) {
+        open.set(d.id, reads);
+        const all = missed.get(d.id) ?? new Set();
+        for (const k of reads) all.add(k);
+        missed.set(d.id, all);
+      }
     }
-    for (const [id, v] of now) if (v !== null) lastSensor.set(id, v);
+    for (const [id, v] of now) {
+      // An undecided value may be null or not, so the last value before the next message is unknown.
+      if (open.has(id)) {
+        unsure.add(id);
+        lastSensor.delete(id);
+      } else if (v !== null) {
+        lastSensor.set(id, v);
+        unsure.delete(id);
+      }
+    }
     for (const n of set.parameters) {
       const p = parameter(n);
       if (p !== null) lastParam.set(n, p);
     }
-    out.push(now);
+    values.push(now);
+    undecided.push(new Set(open.keys()));
   }
-  return out;
+  return { values, undecided, missed };
 }
 
 function normalise(type: SensorKind, raw: Value): SensorValue {
@@ -119,21 +192,7 @@ export function usesPrev(set: CompiledSet): boolean {
   );
 }
 
-/** Lives until the contract `Sensor` takes this shape. */
-export type SensorReading = {
-  key: string;
-  label: string;
-  value: string;
-  at: string | null;
-  type: SensorKind;
-  unit: string;
-  icon: SensorIcon;
-  tone?: SensorTone;
-  state: string | null;
-  raw: number | null;
-};
-
-export function readingOf(def: SensorDef, value: SensorValue, at: Date | null): SensorReading {
+export function readingOf(def: SensorDef, value: SensorValue, at: Date | null): Sensor {
   const base = { key: def.id, label: def.name, type: def.type, unit: def.unit, icon: def.icon };
   if (value === null) return { ...base, value: 'N/A', at: null, state: null, raw: null };
   const when = at?.toISOString() ?? null;

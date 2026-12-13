@@ -10,7 +10,7 @@ export const sensorLimits = {
     longestWindow: num('FS_SENSOR_WINDOW_DAYS', 31) * DAY_MS,
     /// A day of one unit is a few thousand messages; this keeps a stuck device from sending a million.
     messages: num('FS_SENSOR_MESSAGES', 5000),
-    /// Units one fleet-wide latest read answers: one query each, so this bounds the work.
+    /// Units one fleet-wide latest read answers: each has its sensors evaluated, so this bounds the work.
     units: num('FS_SENSOR_UNITS', 200),
     /// Points one sensor's chart is thinned to: more than a chart is wide is ink nobody can read.
     chartPoints: num('FS_SENSOR_CHART_POINTS', 1000),
@@ -22,5 +22,13 @@ export const sensorLimits = {
     tablePoints: num('FS_SENSOR_TABLE_POINTS', 128),
     /// Past a few words a value is a lookup table, not a state.
     intervals: num('FS_SENSOR_INTERVALS', 16),
+    /// How many messages per unit the first page of a latest read takes, so a poll stays cheap when
+    /// every sensor resolves in the newest messages; each later page reads ten times more. It never
+    /// limits how far back a value is found.
+    latestPage: num('FS_SENSOR_LATEST_PAGE', 2),
+    /// The most messages per unit one look-back page holds in memory: pages stop growing here and
+    /// keep this size until the unit's history runs out. It bounds memory per step and is never a
+    /// depth limit.
+    lookBackPageMost: num('FS_SENSOR_LOOKBACK_PAGE_MOST', 20_000),
   },
 } as const;

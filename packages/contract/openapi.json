@@ -12481,13 +12481,16 @@
         "type": "object",
         "properties": {
           "key": {
-            "type": "string"
+            "type": "string",
+            "description": "The sensor's id on its unit."
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "description": "The sensor's name."
           },
           "value": {
-            "type": "string"
+            "type": "string",
+            "description": "The last valid value as text, with its unit or its word; N/A when none."
           },
           "at": {
             "anyOf": [
@@ -12499,14 +12502,73 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When the message that gave the last valid value was taken; null when none did."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital",
+              "system"
+            ],
+            "description": "The sensor's type."
+          },
+          "unit": {
+            "type": "string",
+            "description": "The unit its numbers are in; empty when it has none."
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ],
+            "description": "The icon the console shows beside it."
           },
           "tone": {
-            "description": "A hint at how to show it; absent means ordinary.",
-            "type": "string"
+            "description": "The colour of the value's word; absent means ordinary.",
+            "type": "string",
+            "enum": ["neutral", "blue", "green", "yellow", "orange", "red", "purple"]
+          },
+          "state": {
+            "description": "The word the value reads as; null when it reads none.",
+            "type": ["string", "null"]
+          },
+          "raw": {
+            "description": "The number behind the text; null for text or no value.",
+            "type": ["number", "null"]
           }
         },
-        "required": ["key", "label", "value", "at"],
+        "required": ["key", "label", "value", "at", "type", "unit", "icon", "state", "raw"],
         "additionalProperties": false
       },
       "SensorBody": {

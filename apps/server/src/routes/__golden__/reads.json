@@ -4099,44 +4099,79 @@
           "sensors": [
             {
               "at": "2026-06-15T14:04:00.000Z",
+              "icon": "gauge",
               "key": "speed",
               "label": "Speed",
+              "raw": 0,
+              "state": null,
+              "type": "system",
+              "unit": "km/h",
               "value": "0 km/h"
             },
             {
               "at": "2026-06-15T14:04:00.000Z",
+              "icon": "key",
               "key": "ignition",
               "label": "Ignition",
+              "raw": 0,
+              "state": "Off",
+              "type": "ignition",
+              "unit": "",
               "value": "Off"
             },
             {
               "at": "2026-06-15T14:04:00.000Z",
+              "icon": "signal",
               "key": "satellites",
               "label": "Satellites",
+              "raw": 7,
+              "state": null,
+              "type": "system",
+              "unit": "",
               "value": "7"
             },
             {
               "at": "2026-06-15T14:04:00.000Z",
+              "icon": "signal",
               "key": "signal",
               "label": "Signal",
+              "raw": 31,
+              "state": null,
+              "type": "custom",
+              "unit": "",
               "value": "31"
             },
             {
               "at": "2026-06-15T14:04:00.000Z",
+              "icon": "dot",
               "key": "altitude",
               "label": "Altitude",
+              "raw": 177,
+              "state": null,
+              "type": "system",
+              "unit": "m",
               "value": "177 m"
             },
             {
               "at": "2026-06-15T14:04:00.000Z",
+              "icon": "dot",
               "key": "heading",
               "label": "Heading",
+              "raw": 268,
+              "state": null,
+              "type": "system",
+              "unit": "°",
               "value": "268°"
             },
             {
               "at": "2026-06-15T14:04:00.000Z",
+              "icon": "milestone",
               "key": "odometer",
               "label": "Odometer",
+              "raw": 48013.3,
+              "state": null,
+              "type": "mileage",
+              "unit": "km",
               "value": "48013 km"
             }
           ],
@@ -4146,44 +4181,79 @@
           "sensors": [
             {
               "at": "2026-06-15T12:36:00.000Z",
+              "icon": "gauge",
               "key": "speed",
               "label": "Speed",
+              "raw": 0,
+              "state": null,
+              "type": "system",
+              "unit": "km/h",
               "value": "0 km/h"
             },
             {
               "at": "2026-06-15T12:36:00.000Z",
+              "icon": "key",
               "key": "ignition",
               "label": "Ignition",
+              "raw": 0,
+              "state": "Off",
+              "type": "ignition",
+              "unit": "",
               "value": "Off"
             },
             {
               "at": "2026-06-15T12:36:00.000Z",
+              "icon": "signal",
               "key": "satellites",
               "label": "Satellites",
+              "raw": 13,
+              "state": null,
+              "type": "system",
+              "unit": "",
               "value": "13"
             },
             {
               "at": "2026-06-15T12:36:00.000Z",
+              "icon": "signal",
               "key": "signal",
               "label": "Signal",
+              "raw": 23,
+              "state": null,
+              "type": "custom",
+              "unit": "",
               "value": "23"
             },
             {
               "at": "2026-06-15T12:36:00.000Z",
+              "icon": "dot",
               "key": "altitude",
               "label": "Altitude",
+              "raw": 145,
+              "state": null,
+              "type": "system",
+              "unit": "m",
               "value": "145 m"
             },
             {
               "at": "2026-06-15T12:36:00.000Z",
+              "icon": "dot",
               "key": "heading",
               "label": "Heading",
+              "raw": 329,
+              "state": null,
+              "type": "system",
+              "unit": "°",
               "value": "329°"
             },
             {
               "at": "2026-06-15T12:36:00.000Z",
+              "icon": "milestone",
               "key": "odometer",
               "label": "Odometer",
+              "raw": 186374.4,
+              "state": null,
+              "type": "mileage",
+              "unit": "km",
               "value": "186374 km"
             }
           ],
@@ -12633,44 +12703,79 @@
       "sensors": [
         {
           "at": "2026-06-15T14:04:00.000Z",
+          "icon": "gauge",
           "key": "speed",
           "label": "Speed",
+          "raw": 0,
+          "state": null,
+          "type": "system",
+          "unit": "km/h",
           "value": "0 km/h"
         },
         {
           "at": "2026-06-15T14:04:00.000Z",
+          "icon": "key",
           "key": "ignition",
           "label": "Ignition",
+          "raw": 0,
+          "state": "Off",
+          "type": "ignition",
+          "unit": "",
           "value": "Off"
         },
         {
           "at": "2026-06-15T14:04:00.000Z",
+          "icon": "signal",
           "key": "satellites",
           "label": "Satellites",
+          "raw": 7,
+          "state": null,
+          "type": "system",
+          "unit": "",
           "value": "7"
         },
         {
           "at": "2026-06-15T14:04:00.000Z",
+          "icon": "signal",
           "key": "signal",
           "label": "Signal",
+          "raw": 31,
+          "state": null,
+          "type": "custom",
+          "unit": "",
           "value": "31"
         },
         {
           "at": "2026-06-15T14:04:00.000Z",
+          "icon": "dot",
           "key": "altitude",
           "label": "Altitude",
+          "raw": 177,
+          "state": null,
+          "type": "system",
+          "unit": "m",
           "value": "177 m"
         },
         {
           "at": "2026-06-15T14:04:00.000Z",
+          "icon": "dot",
           "key": "heading",
           "label": "Heading",
+          "raw": 268,
+          "state": null,
+          "type": "system",
+          "unit": "°",
           "value": "268°"
         },
         {
           "at": "2026-06-15T14:04:00.000Z",
+          "icon": "milestone",
           "key": "odometer",
           "label": "Odometer",
+          "raw": 48013.3,
+          "state": null,
+          "type": "mileage",
+          "unit": "km",
           "value": "48013 km"
         }
       ]

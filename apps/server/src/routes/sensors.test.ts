@@ -1,9 +1,16 @@
+import type { Sensor } from '@fleetsight-core/contract';
+import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
-const { sensorChange, telemetry, vehicle } = await import('../db/schema.js');
+const { paramKeys, sensorChange, telemetry, vehicle } = await import('../db/schema.js');
+const { latestReadings } = await import('../domain/ingest/index.js');
+const { readingsOf } = await import('../domain/ingest/sensors.js');
+const { readPage } = await import('../domain/ingest/lookBack.js');
+const { createSensor } = await import('../domain/sensors/index.js');
+const { digestOf } = await import('../domain/ingest/keySets.js');
 const { sensors } = await import('./sensors.js');
 const { limits } = await import('../config/limits.js');
 const MAX_POINTS = limits.sensors.chartPoints;
@@ -52,7 +59,25 @@ await db.insert(telemetry).values(
   })),
 );
 
-type Now = { sensors: { key: string; value: string; at: string }[] };
+type Now = { sensors: Sensor[] };
+
+let statements = 0;
+const execute = PglitePreparedQuery.prototype.execute;
+const asked = async <T>(run: () => Promise<T>): Promise<{ value: T; statements: number }> => {
+  statements = 0;
+  PglitePreparedQuery.prototype.execute = function (
+    this: unknown,
+    ...args: Parameters<typeof execute>
+  ) {
+    statements += 1;
+    return execute.apply(this as never, args);
+  } as typeof execute;
+  try {
+    return { value: await run(), statements };
+  } finally {
+    PglitePreparedQuery.prototype.execute = execute;
+  }
+};
 type Series = {
   sensors: { key: string }[];
   points: {
@@ -68,6 +93,17 @@ it('reads the newest row as the current sensors', async () => {
   expect(speed?.value).toBe('99 km/h');
   expect(speed?.at).toBe(new Date(T0 + 2499 * 1000).toISOString());
   expect(body.sensors.find((s) => s.key === 'ignition')?.value).toBe('Off');
+  expect(body.sensors.find((s) => s.key === 'ignition')).toEqual({
+    key: 'ignition',
+    label: 'Ignition',
+    value: 'Off',
+    at: new Date(T0 + 2499 * 1000).toISOString(),
+    type: 'ignition',
+    unit: '',
+    icon: 'key',
+    state: 'Off',
+    raw: 0,
+  });
 });
 
 it('answers an empty list for a unit that has sent nothing, and 404 for no unit', async () => {
@@ -223,4 +259,222 @@ it('reads the latest sensors of many units in fleet order, skipping ids that are
   expect(two.units[1]?.sensors.find((s) => s.key === 'speed')?.value).toBe('99 km/h');
   expect((await fleetOf('?units=veh-1&units=veh-2')).units).toHaveLength(2);
   expect((await fleetOf('')).units.map((u) => u.unitId)).toEqual(['veh-2', 'veh-1']);
+});
+
+it('shows the last valid value and its time, never the Use value', async () => {
+  await db.insert(vehicle).values({ id: 'veh-3', name: 'Temp', ident: 'ident-3' });
+  const [carried, bare] = await db
+    .insert(paramKeys)
+    .values([
+      {
+        ident: 'ident-3',
+        digest: digestOf(['ain.0', 'position.valid']),
+        keys: ['ain.0', 'position.valid'],
+      },
+      { ident: 'ident-3', digest: digestOf(['position.valid']), keys: ['position.valid'] },
+    ])
+    .returning();
+  const t1 = new Date('2026-05-04T09:00:00.000Z');
+  const t2 = new Date('2026-05-04T09:01:00.000Z');
+  await db.insert(telemetry).values([
+    { ident: 'ident-3', at: t1, keysId: carried?.id },
+    { ident: 'ident-3', at: t2, keysId: bare?.id },
+  ]);
+  await db.insert(sensorChange).values({ ident: 'ident-3', key: 'ain.0', at: t1, value: 21.5 });
+  await createSensor('veh-3', {
+    name: 'Temp',
+    type: 'custom',
+    formula: 'ain.0',
+    unit: '°C',
+    unavailable: 0,
+  });
+  await createSensor('veh-3', { name: 'Never', type: 'custom', formula: 'ain.9' });
+  const now = ((await (await app.request('/veh-3/sensors')).json()) as Now).sensors;
+  expect(now.find((s) => s.label === 'Temp')).toMatchObject({
+    value: '21.5 °C',
+    at: t1.toISOString(),
+    raw: 21.5,
+  });
+  expect(now.find((s) => s.label === 'Never')).toMatchObject({ value: 'N/A', at: null, raw: null });
+  expect(now.find((s) => s.key === 'speed')?.at).toBe(t2.toISOString());
+});
+
+it('finds a last valid value older than one look-back page', async () => {
+  expect(limits.sensors.latestPage).toBe(2);
+  await db.insert(vehicle).values({ id: 'veh-4', name: 'Deep', ident: 'ident-4' });
+  const [carried, bare] = await db
+    .insert(paramKeys)
+    .values([
+      {
+        ident: 'ident-4',
+        digest: digestOf(['ain.0', 'position.valid']),
+        keys: ['ain.0', 'position.valid'],
+      },
+      { ident: 'ident-4', digest: digestOf(['position.valid']), keys: ['position.valid'] },
+    ])
+    .returning();
+  const at = (m: number) => new Date(Date.UTC(2026, 4, 5, 9, m));
+  await db.insert(telemetry).values(
+    Array.from({ length: 5 }, (_, i) => ({
+      ident: 'ident-4',
+      at: at(i),
+      keysId: (i === 0 ? carried : bare)?.id,
+    })),
+  );
+  await db.insert(sensorChange).values({ ident: 'ident-4', key: 'ain.0', at: at(0), value: 3.5 });
+  await createSensor('veh-4', { name: 'Deep', type: 'custom', formula: 'ain.0' });
+  const now = (await latestReadings('veh-4')) ?? [];
+  expect(now.find((s) => s.label === 'Deep')).toMatchObject({
+    value: '3.5',
+    at: at(0).toISOString(),
+    raw: 3.5,
+  });
+  expect(now.find((s) => s.key === 'speed')?.at).toBe(at(4).toISOString());
+  expect(now.find((s) => s.key === 'odometer')).toMatchObject({ value: 'N/A', at: null });
+});
+
+it('reads a sensor nothing ever carried in the same statements whatever the history length', async () => {
+  const unit = async (id: string, n: number) => {
+    await db.insert(vehicle).values({ id, name: id, ident: `ident-${id}` });
+    const [set] = await db
+      .insert(paramKeys)
+      .values({
+        ident: `ident-${id}`,
+        digest: digestOf(['position.valid']),
+        keys: ['position.valid'],
+      })
+      .returning();
+    await db.insert(telemetry).values(
+      Array.from({ length: n }, (_, i) => ({
+        ident: `ident-${id}`,
+        at: new Date(Date.UTC(2026, 4, 6) + i * 1000),
+        keysId: set?.id,
+      })),
+    );
+    await createSensor(id, { name: 'Never', type: 'custom', formula: 'ain.9' });
+    return asked(() => latestReadings(id));
+  };
+  const short = await unit('veh-n5', 5);
+  const long = await unit('veh-n500', 500);
+  expect(long.statements).toBe(short.statements);
+  expect(long.value?.find((s) => s.label === 'Never')).toMatchObject({ value: 'N/A', at: null });
+  expect(long.value?.find((s) => s.key === 'speed')?.at).toBe(
+    new Date(Date.UTC(2026, 4, 6) + 499_000).toISOString(),
+  );
+});
+
+it('walks back in pages of 2, 20, 200 and then the most, one page at a time', async () => {
+  const most = limits.sensors.lookBackPageMost;
+  (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 500;
+  try {
+    await db.insert(vehicle).values({ id: 'veh-w', name: 'Walk', ident: 'ident-w' });
+    const [set] = await db
+      .insert(paramKeys)
+      .values({
+        ident: 'ident-w',
+        digest: digestOf(['ain.0', 'position.valid']),
+        keys: ['ain.0', 'position.valid'],
+      })
+      .returning();
+    await db.insert(telemetry).values(
+      Array.from({ length: 1500 }, (_, i) => ({
+        ident: 'ident-w',
+        at: new Date(Date.UTC(2026, 4, 7) + i * 1000),
+        keysId: set?.id,
+      })),
+    );
+    await db
+      .insert(sensorChange)
+      .values({ ident: 'ident-w', key: 'ain.0', at: new Date(Date.UTC(2026, 4, 7)), value: 5 });
+    await createSensor('veh-w', { name: 'Never valid', type: 'custom', formula: 'ain.0', max: 1 });
+    const sizes: number[] = [];
+    const now = await readingsOf([{ id: 'veh-w', ident: 'ident-w' }], async (units, size) => {
+      sizes.push(size);
+      return readPage(units, size);
+    });
+    // 2 + 20 + 200 + 500 + 500 = 1222 read; the sixth page asks 500 and gets the last 278.
+    expect(sizes).toEqual([2, 20, 200, 500, 500, 500]);
+    expect(now.get('veh-w')?.find((s) => s.label === 'Never valid')).toMatchObject({
+      value: 'N/A',
+      at: null,
+    });
+  } finally {
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = most;
+  }
+});
+
+/// A unit whose `older` first messages carry nothing, then one that carries ain.0 = 7, then six
+/// that do not: X is null on every row after it, the oldest row of the newest page included, so Y's
+/// prev() reaches back past that page. Read with pages of 2 and then at most 3.
+async function prevUnit(id: string, older: number, y: string) {
+  const { compileSet, evaluateAlong, sensorsOf } = await import('../domain/sensors/index.js');
+  const { inputsOf } = await import('../domain/ingest/along.js');
+  const { paramsAlong } = await import('../domain/ingest/paramsRead.js');
+  const ident = `ident-${id}`;
+  await db.insert(vehicle).values({ id, name: id, ident });
+  const [carried, bare] = await db
+    .insert(paramKeys)
+    .values([
+      { ident, digest: digestOf(['ain.0', 'position.valid']), keys: ['ain.0', 'position.valid'] },
+      { ident, digest: digestOf(['position.valid']), keys: ['position.valid'] },
+    ])
+    .returning();
+  const at = (i: number) => new Date(Date.UTC(2026, 4, 8, 9) + i * 1000);
+  await db.insert(telemetry).values(
+    Array.from({ length: older + 7 }, (_, i) => ({
+      ident,
+      at: at(i),
+      keysId: (i === older ? carried : bare)?.id,
+    })),
+  );
+  await db.insert(sensorChange).values({ ident, key: 'ain.0', at: at(older), value: 7 });
+  await createSensor(id, { name: 'X', type: 'custom', formula: 'ain.0' });
+  await createSensor(id, { name: 'Y', type: 'custom', formula: y });
+
+  const most = limits.sensors.lookBackPageMost;
+  (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 3;
+  try {
+    const read = await asked(async () => (await latestReadings(id)) ?? []);
+    const set = compileSet((await sensorsOf([id])).get(id) ?? []);
+    if ('error' in set) throw new Error(set.error);
+    const rows = [...((await readPage([{ ident, before: null }], 10_000)).get(ident) ?? [])];
+    rows.reverse();
+    const params = await paramsAlong(
+      ident,
+      rows.map((r) => r.at),
+      ['ain.0'],
+    );
+    const inputs = inputsOf(rows, params);
+    const once = evaluateAlong(set, inputs);
+    const newest = (name: string) => {
+      const sensorId = set.byName.get(name)?.id ?? '';
+      for (let j = once.length - 1; j >= 0; j -= 1) {
+        const v = once[j]?.get(sensorId) ?? null;
+        if (v !== null) return { raw: v, at: inputs[j]?.at.toISOString() };
+      }
+      return { raw: null, at: null };
+    };
+    return { now: read.value, statements: read.statements, newest, at };
+  } finally {
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = most;
+  }
+}
+
+it('reads prev() of a plain sensor across a page edge exactly, without going to the first message', async () => {
+  const short = await prevUnit('veh-p5', 5, 'prev($[X])');
+  const long = await prevUnit('veh-p300', 300, 'prev($[X])');
+  for (const u of [short, long]) {
+    const y = u.now.find((s) => s.label === 'Y');
+    expect(y).toMatchObject(u.newest('y'));
+    expect(y).toMatchObject({ value: '7', at: u.at(u === short ? 11 : 306).toISOString() });
+  }
+  // 295 more messages before the one that decides it, and not one more statement.
+  expect(long.statements).toBe(short.statements);
+});
+
+it('reads an accumulator over prev() as one pass from the first message does', async () => {
+  const u = await prevUnit('veh-acc', 4, '(prev($[Y]) ?? 0) + 1');
+  const y = u.now.find((s) => s.label === 'Y');
+  expect(y).toMatchObject(u.newest('y'));
+  expect(y).toMatchObject({ value: '11', at: u.at(10).toISOString() });
 });

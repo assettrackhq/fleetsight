@@ -779,7 +779,8 @@ describe('statements per call', () => {
     ).toBe(2);
   });
 
-  it('asks for the readings of the fleet in one statement', async () => {
-    expect((await asked(() => fleetReadings(undefined))).statements).toBe(1);
+  it('asks for the readings of the fleet in three statements when every sensor resolves in the newest page', async () => {
+    expect((await asked(() => fleetReadings(undefined))).statements).toBe(3);
+    expect((await asked(() => fleetReadings(['u-a']))).statements).toBe(3);
   });
 });

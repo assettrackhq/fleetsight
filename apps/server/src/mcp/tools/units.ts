@@ -10,13 +10,7 @@ import {
   usageByDay,
   vehicleAnswer,
 } from '../../domain/fleet/index.js';
-import {
-  latestReadings,
-  SENSORS,
-  sensorSeries,
-  tripsOfDay,
-  tripThread,
-} from '../../domain/ingest/index.js';
+import { latestReadings, sensorSeries, tripsOfDay, tripThread } from '../../domain/ingest/index.js';
 import { installZone } from '../../domain/settings/index.js';
 import { dayIn, shiftDay } from '../../reports/day.js';
 import { noUnit } from '../common.js';
@@ -243,7 +237,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
         return noUnit(id);
       }
       return ok(
-        `${series.points.length} point${series.points.length === 1 ? '' : 's'} over ${SENSORS.length} sensors.`,
+        `${series.points.length} point${series.points.length === 1 ? '' : 's'} over ${series.sensors.length} sensors.`,
         series,
       );
     },

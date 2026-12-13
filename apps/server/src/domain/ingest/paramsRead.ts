@@ -2,7 +2,7 @@
 import { sql } from 'drizzle-orm';
 import { rowsOf } from '../../db/client.js';
 import { sensorChange } from '../../db/schema.js';
-import type { Params } from './params.js';
+import type { Params } from '../sensors/index.js';
 
 type Value = Params[string];
 interface Row {

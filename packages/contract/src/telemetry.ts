@@ -1,8 +1,10 @@
 // What the messages behind a unit add up to: trips, the track under them, the day strip, the
 // sensors, and the raw messages themselves.
 import { z } from 'zod';
+import { SENSOR_ICONS, SENSOR_TONES } from './plain/sensors.js';
 import { answer, apiError, groupsParam, isoDate, position } from './primitives.js';
 import type { Route } from './route.js';
+import { SENSOR_KINDS } from './sensors.js';
 
 export const PURPOSES = ['business', 'private'] as const;
 export type TripPurpose = (typeof PURPOSES)[number];
@@ -83,11 +85,23 @@ export type DayCounts = z.infer<typeof dayCounts>;
 /// One reading as the unit page lists it: already formatted, because what a sensor means is the
 /// install's business and not a client's.
 export const sensor = answer({
-  key: z.string(),
-  label: z.string(),
-  value: z.string(),
-  at: isoDate.nullable(),
-  tone: z.string().optional().describe('A hint at how to show it; absent means ordinary.'),
+  key: z.string().describe("The sensor's id on its unit."),
+  label: z.string().describe("The sensor's name."),
+  value: z
+    .string()
+    .describe('The last valid value as text, with its unit or its word; N/A when none.'),
+  at: isoDate
+    .nullable()
+    .describe('When the message that gave the last valid value was taken; null when none did.'),
+  type: z.enum(SENSOR_KINDS).describe("The sensor's type."),
+  unit: z.string().describe('The unit its numbers are in; empty when it has none.'),
+  icon: z.enum(SENSOR_ICONS).describe('The icon the console shows beside it.'),
+  tone: z
+    .enum(SENSOR_TONES)
+    .optional()
+    .describe("The colour of the value's word; absent means ordinary."),
+  state: z.string().nullable().describe('The word the value reads as; null when it reads none.'),
+  raw: z.number().nullable().describe('The number behind the text; null for text or no value.'),
 }).meta({ id: 'Sensor' });
 export type Sensor = z.infer<typeof sensor>;
 

@@ -5,9 +5,9 @@ import type { db } from '../../db/client.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
 import { NAMED } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
+import type { Params } from '../sensors/index.js';
 
-type Value = number | string | boolean;
-export type Params = Record<string, Value>;
+type Value = Params[string];
 
 /// What telemetry's own columns hold for every message: the odometer and the signal, which change
 /// with nearly each one, and the fix's validity, which the server judges itself (the device's word
