@@ -19,7 +19,7 @@ import {
 import { ALWAYS, inputsOf, type MessageRow, OVERLAY } from './along.js';
 import { paramsAlongMany } from './paramsRead.js';
 
-/** Per ident, its newest `size` valid messages older than `before` (all when null), newest first. */
+/** Per ident, its newest `size` messages older than `before` (all when null), newest first. */
 export type PageReader = (
   units: { ident: string; before: Date | null }[],
   size: number,
@@ -51,7 +51,6 @@ export async function readRows(
     .where(
       and(
         eq(telemetry.ident, asked.ident),
-        eq(telemetry.valid, true),
         // A bare comparison ('infinity' for the first page), which the plan takes into the index
         // condition; an OR or a coalesce here stayed a filter, and each page would scan past every
         // row of the pages before it again.

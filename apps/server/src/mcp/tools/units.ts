@@ -211,8 +211,8 @@ export const UNIT_READS: Record<string, ToolShape> = {
         }
         return ok(
           last.length === 0
-            ? 'No valid fix from this unit yet.'
-            : `${last.length} sensors, as of the last fix.`,
+            ? 'No message from this unit yet.'
+            : `${last.length} sensors, each at its last valid value.`,
           { readings: last },
         );
       }

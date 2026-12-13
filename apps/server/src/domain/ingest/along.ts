@@ -50,10 +50,25 @@ export const columnParams = (row: MessageRow): Params => ({
   'position.satellites': row.satellites,
 });
 
-/** `rows` oldest first, `params[i]` what was in force at `rows[i]`. */
+/// What a message without a fix does not carry, whatever its key set says: the columns hold the
+/// last fix or nothing.
+export const FIXED: readonly string[] = ALWAYS.filter((k) => k !== 'position.valid');
+
+/**
+ * `rows` oldest first, `params[i]` what was in force at `rows[i]`. A message without a fix still
+ * carries its parameters, but not the position keys that come from the fix.
+ */
 export const inputsOf = (rows: MessageRow[], params: Params[]): Input[] =>
-  rows.map((row, i) => ({
-    at: row.at,
-    params: { ...params[i], ...columnParams(row) },
-    keys: row.keys === null ? null : new Set([...row.keys, ...ALWAYS]),
-  }));
+  rows.map((row, i) => {
+    const all = { ...params[i], ...columnParams(row) };
+    if (row.valid)
+      return {
+        at: row.at,
+        params: all,
+        keys: row.keys === null ? null : new Set([...row.keys, ...ALWAYS]),
+      };
+    // A row stored before key sets carried every key it has a value for.
+    const keys = new Set([...(row.keys ?? Object.keys(all)), 'position.valid']);
+    for (const k of FIXED) keys.delete(k);
+    return { at: row.at, params: all, keys };
+  });

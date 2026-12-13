@@ -716,7 +716,7 @@ describe('sensor readings', () => {
     expect(readings(await fleetReadings(undefined))).toMatchInlineSnapshot(`
       [
         "u-a: speed=50 km/h ignition=On satellites=9 signal=0 altitude=0 m heading=0° odometer=0 km @2026-05-06T11:59:54.000Z",
-        "u-b: speed=0 km/h ignition=On satellites=8 signal=0 altitude=0 m heading=0° odometer=0 km @2026-05-06T11:59:30.000Z",
+        "u-b: speed=0 km/h ignition=On satellites=2 signal=0 altitude=0 m heading=0° odometer=0 km @2026-05-06T11:59:30.000Z",
         "u-c: speed=0 km/h ignition=Off satellites=8 signal=0 altitude=0 m heading=0° odometer=0 km @2026-05-06T11:50:00.000Z",
         "u-d: speed=50 km/h ignition=On satellites=9 signal=0 altitude=0 m heading=0° odometer=0 km @2026-05-04T11:55:00.000Z",
         "u-e: ",

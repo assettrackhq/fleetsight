@@ -73,7 +73,7 @@ async function seedBefore(
   }
 }
 
-/** The memory just before `before`, run from the unit's first valid message. */
+/** The memory just before `before`, run from the unit's first message. */
 async function replayTo(ident: string, set: CompiledSet, before: Date): Promise<EvalState> {
   const state = historyStart();
   const size = limits.sensors.lookBackPageMost;

@@ -1,6 +1,6 @@
 // How a unit's sensors moved over a window, and the raw messages behind it, off the telemetry rows.
-// Every message is evaluated before anything is thinned, so prev() and a validator see the real
-// message before.
+// Every message, with a fix or without, is evaluated before anything is thinned, so prev() and a
+// validator see the real message before.
 import type { Message, SensorDef, SensorSeries } from '@fleetsight-core/contract';
 import { and, asc, desc, eq, gte, lte, type SQL } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
@@ -66,7 +66,6 @@ export async function sensorSeries(
 
   const window = and(
     eq(telemetry.ident, ident),
-    eq(telemetry.valid, true),
     gte(telemetry.at, new Date(from)),
     lte(telemetry.at, new Date(to)),
   );
@@ -79,11 +78,11 @@ export async function sensorSeries(
   const [inputs = []] = set ? await inputsFor([{ ident, set, rows: evaluated }]) : [];
   const values = set ? await evaluateSpan(ident, set, inputs) : [];
 
-  // Every nth message, keeping the last, so a month still draws its shape.
-  const step = every ? 1 : Math.max(1, Math.ceil(evaluated.length / limits.sensors.chartPoints));
-  const kept = evaluated.flatMap((row, i) =>
-    i % step === 0 || i === evaluated.length - 1 ? [{ row, at: values[i] }] : [],
-  );
+  // Sensors read every message; a point has a position, so only a message with a fix is one.
+  const fixed = evaluated.flatMap((row, i) => (row.valid ? [{ row, at: values[i] }] : []));
+  // Every nth point, keeping the last, so a month still draws its shape.
+  const step = every ? 1 : Math.max(1, Math.ceil(fixed.length / limits.sensors.chartPoints));
+  const kept = fixed.filter((_, i) => i % step === 0 || i === fixed.length - 1);
   const params = await paramsAlong(
     ident,
     kept.map((k) => k.row.at),

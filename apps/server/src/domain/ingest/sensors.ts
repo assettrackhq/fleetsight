@@ -5,14 +5,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
-import {
-  compileSet,
-  draftOf,
-  evaluateAlong,
-  midHistory,
-  readingOf,
-  sensorsOf,
-} from '../sensors/index.js';
+import { compileSet, draftOf, midHistory, readingOf, sensorsOf } from '../sensors/index.js';
 import {
   answered,
   carriedBy,
@@ -25,6 +18,7 @@ import {
   walkBack,
 } from './lookBack.js';
 import { replayForward } from './replay.js';
+import { evaluateSpan } from './seed.js';
 
 /** Telemetry is keyed by ident, not vehicle id, so every read here starts from the vehicle row. */
 export async function identOf(id: string): Promise<string | null> {
@@ -34,7 +28,7 @@ export async function identOf(id: string): Promise<string | null> {
   );
 }
 
-/** `null` when the unit does not exist; no valid fix yet is an empty list. */
+/** `null` when the unit does not exist; no message yet is an empty list. */
 export async function latestReadings(id: string): Promise<Sensor[] | null> {
   const units = await db
     .select({ id: vehicle.id, ident: vehicle.ident })
@@ -146,9 +140,8 @@ export async function readingsOf(
 
 /**
  * A sensor not yet saved, compiled with the unit's others (replacing the one `id` names) and run
- * over the newest `limits.sensors.previewMessages` valid messages, oldest first. Null when there is
- * no such unit. prev() at the first message reads null: the editor previews on every change, and
- * looking further back could walk the unit's whole history on a keystroke.
+ * over the newest `limits.sensors.previewMessages` messages, oldest first. Null when there is
+ * no such unit. prev() at the first message reads the message before it, as the chart does.
  */
 export async function previewSensor(
   vehicleId: string,
@@ -170,7 +163,7 @@ export async function previewSensor(
   ];
   rows.reverse();
   const [inputs = []] = await inputsFor([{ ident, set, rows }]);
-  const values = evaluateAlong(set, inputs);
+  const values = await evaluateSpan(ident, set, inputs);
   return {
     points: inputs.map((m, i) => {
       const value = values[i]?.get(def.id) ?? null;

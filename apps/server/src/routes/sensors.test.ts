@@ -171,6 +171,26 @@ it('evaluates every message before thinning, so prev() sees the real previous on
   await deleteSensor('veh-1', count.id);
 });
 
+it('starts a preview where the chart would: prev() reads the message before', async () => {
+  const res = await app.request('/veh-1/sensors/config/preview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Draft', type: 'custom', formula: 'ain.0 - prev(ain.0)' }),
+  });
+  const { points } = (await res.json()) as { points: { at: string; value: unknown }[] };
+  const first = points[0];
+  const step = (await (await app.request('/veh-1/sensors/config')).json()) as {
+    sensors: SensorDef[];
+  };
+  const stepId = step.sensors.find((d) => d.name === 'Step')?.id ?? '';
+  const at = first?.at ?? '';
+  const chart = (await (
+    await app.request(`/veh-1/sensors/series?from=${at}&to=${at}`)
+  ).json()) as Series;
+  expect(first?.value).toBe(1);
+  expect(chart.points[0]?.values[stepId]).toBe(first?.value);
+});
+
 it('refuses a chart window with more messages than it evaluates, and says to narrow it', async () => {
   const cap = limits.sensors.evaluateMessages;
   (limits.sensors as { evaluateMessages: number }).evaluateMessages = 100;
@@ -582,4 +602,51 @@ it('finds a blocked value older than the page it blocked in when a bound nulls t
   const y = u.now.find((s) => s.label === 'Y');
   expect(y).toMatchObject(u.newest('y'));
   expect(y).toMatchObject({ value: '3', at: u.at(2).toISOString() });
+});
+
+it('reads a message without a fix: ignition moves, speed keeps its last fix and its time', async () => {
+  const at = Date.UTC(2026, 4, 9, 9);
+  await db.insert(vehicle).values({ id: 'veh-nofix', name: 'Parked', ident: 'ident-nofix' });
+  await db.insert(telemetry).values([
+    { ident: 'ident-nofix', at: new Date(at), valid: true, speedKmh: 50, acc: false },
+    { ident: 'ident-nofix', at: new Date(at + 60_000), valid: false, speedKmh: 0, acc: true },
+  ]);
+  const now = (await latestReadings('veh-nofix')) ?? [];
+  expect(now.find((s) => s.key === 'ignition')).toMatchObject({
+    value: 'On',
+    at: new Date(at + 60_000).toISOString(),
+  });
+  expect(now.find((s) => s.key === 'speed')).toMatchObject({
+    value: '50 km/h',
+    at: new Date(at).toISOString(),
+  });
+});
+
+it('reads prev() across a message without a fix alike in the chart and the table', async () => {
+  const at = Date.UTC(2026, 4, 10, 9);
+  const ident = 'ident-gap';
+  await db.insert(vehicle).values({ id: 'veh-gap', name: 'Gap', ident });
+  await db
+    .insert(telemetry)
+    .values(
+      [true, false, true].map((valid, i) => ({ ident, at: new Date(at + i * 60_000), valid })),
+    );
+  await db
+    .insert(sensorChange)
+    .values(
+      [1, 2, 4].map((value, i) => ({ ident, key: 'ain.0', at: new Date(at + i * 60_000), value })),
+    );
+  const step = (await createSensor('veh-gap', {
+    name: 'Step',
+    type: 'custom',
+    formula: 'ain.0 - prev(ain.0)',
+  })) as SensorDef;
+  const q = `from=${new Date(at).toISOString()}&to=${new Date(at + 120_000).toISOString()}`;
+  const chart = (await (await app.request(`/veh-gap/sensors/series?${q}`)).json()) as Series;
+  const table = (await (await app.request(`/veh-gap/messages?${q}`)).json()) as {
+    messages: { sensors: Record<string, unknown> }[];
+  };
+  // Two points: the message without a fix is read, but has no position to draw.
+  expect(chart.points.map((p) => p.values[step.id])).toEqual([undefined, 2]);
+  expect(table.messages.map((m) => m.sensors[step.id])).toEqual([2, 1, undefined]);
 });
