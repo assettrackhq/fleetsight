@@ -249,3 +249,86 @@ it('holds a name to 1..FS_LONGEST_NAME after trimming, and an interval to from <
     ).json(),
   ).toEqual({ error: 'Band: an interval runs from a smaller value to a larger one' });
 });
+
+const config = '/v1/vehicles/v1/sensors/config';
+const audits = async (op: string) =>
+  (await db.select().from(audit)).filter(
+    (r) => r.action === 'sensors.write' && (r.detail as { op?: string }).op === op,
+  );
+const made = async (body: object) =>
+  (await (await send(asOwner, 'POST', config, body)).json()) as SensorDef;
+const listed = async () =>
+  ((await (await send(asOwner, 'GET', config)).json()) as SensorDefs).sensors;
+
+it('changes, reorders and deletes a sensor, leaving an audit row for each', async () => {
+  const temp = await made({ name: 'Temp', type: 'custom', formula: 'ain.1' });
+  const changed = await send(asOwner, 'PATCH', `${config}/${temp.id}`, {
+    unit: '°C',
+    name: 'Heat',
+  });
+  expect(changed.status).toBe(200);
+  expect(await changed.json()).toEqual({ ...temp, unit: '°C', name: 'Heat' });
+  expect((await listed()).find((s) => s.id === temp.id)).toEqual({
+    ...temp,
+    unit: '°C',
+    name: 'Heat',
+  });
+  expect((await audits('change')).at(-1)?.detail).toEqual({
+    op: 'change',
+    sensorId: temp.id,
+    name: 'Heat',
+    was: 'Temp',
+  });
+  await send(asOwner, 'PATCH', `${config}/${temp.id}`, { unit: 'K' });
+  expect((await audits('change')).at(-1)?.detail).toEqual({
+    op: 'change',
+    sensorId: temp.id,
+    name: 'Heat',
+  });
+
+  const order = (await listed()).map((s) => s.id);
+  const moved = [temp.id, ...order.filter((id) => id !== temp.id)];
+  const reordered = await send(asOwner, 'PUT', `${config}/order`, { ids: moved });
+  expect(((await reordered.json()) as SensorDefs).sensors.map((s) => s.id)).toEqual(moved);
+  expect((await listed()).map((s) => s.id)).toEqual(moved);
+  expect((await audits('reorder')).at(-1)).toMatchObject({
+    target: 'v1',
+    detail: { op: 'reorder' },
+  });
+
+  const gone = await send(asOwner, 'DELETE', `${config}/${temp.id}`);
+  expect(await gone.json()).toEqual({ ok: true });
+  expect((await listed()).some((s) => s.id === temp.id)).toBe(false);
+  expect((await audits('delete')).at(-1)?.detail).toEqual({
+    op: 'delete',
+    sensorId: temp.id,
+    name: 'Heat',
+  });
+});
+
+it('answers an empty change with the sensor as it was, and writes nothing', async () => {
+  const still = await made({ name: 'Still', type: 'custom', formula: 'ain.2' });
+  const before = (await audits('change')).length;
+  const res = await send(asOwner, 'PATCH', `${config}/${still.id}`, {});
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual(still);
+  expect((await audits('change')).length).toBe(before);
+});
+
+it("moves a type's default icon with the type, and keeps an icon a person chose", async () => {
+  const gauge = await made({ name: 'Level', type: 'custom', formula: 'ain.5' });
+  expect(gauge.icon).toBe('dot');
+  const fuel = await send(asOwner, 'PATCH', `${config}/${gauge.id}`, { type: 'fuelLevel' });
+  expect(await fuel.json()).toMatchObject({ type: 'fuelLevel', icon: 'fuel' });
+  const back = await send(asOwner, 'PATCH', `${config}/${gauge.id}`, { type: 'custom' });
+  expect(await back.json()).toMatchObject({ type: 'custom', icon: 'dot' });
+
+  const chosen = await made({ name: 'Chosen', type: 'custom', formula: 'ain.6', icon: 'lock' });
+  const kept = await send(asOwner, 'PATCH', `${config}/${chosen.id}`, { type: 'fuelLevel' });
+  expect(await kept.json()).toMatchObject({ type: 'fuelLevel', icon: 'lock' });
+  const sent = await send(asOwner, 'PATCH', `${config}/${chosen.id}`, {
+    type: 'custom',
+    icon: 'fuel',
+  });
+  expect(await sent.json()).toMatchObject({ type: 'custom', icon: 'fuel' });
+});

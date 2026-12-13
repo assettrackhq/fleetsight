@@ -1,5 +1,7 @@
 // A unit's sensors as a person sets them up. Every write is checked by compiling the whole set it
 // leaves behind, so no write can strand a formula, close a loop or add a second of a single type.
+
+import { isDeepStrictEqual as same } from 'node:util';
 import { type SensorDef, sensorBody, sensorOrder, sensorPatch } from '@fleetsight-core/contract';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -57,7 +59,7 @@ export function draftOf(body: unknown, base?: SensorDef): SensorDef | Refusal {
   if (name.length === 0 || name.length > limits.text.longestName)
     return { error: `a sensor's name is 1 to ${limits.text.longestName} characters` };
   const draft = base
-    ? { ...base, ...parsed.data, name }
+    ? { ...retyped(base, parsed.data.type), ...parsed.data, name }
     : withDefaults({ ...(parsed.data as z.infer<typeof sensorBody>), id: newId(), name });
 
   if (draft.type === 'lensCovered' && draft.channel === null)
@@ -72,6 +74,21 @@ export function draftOf(body: unknown, base?: SensorDef): SensorDef | Refusal {
     return { error: `${name}: an interval runs from a smaller value to a larger one` };
   return draft;
 }
+
+/// The base as the new type would start it: a field still holding the old type's default (the icon
+/// of its type) takes the new type's, and anything a person set stays theirs.
+function retyped(base: SensorDef, type: SensorDef['type'] | undefined): SensorDef {
+  if (type === undefined || type === base.type) return base;
+  const before = withDefaults({ ...pick(base), type: base.type });
+  const after = withDefaults({ ...pick(base), type });
+  const out: Record<string, unknown> = { ...base, type };
+  for (const key of Object.keys(after) as (keyof SensorDef)[])
+    if (same(base[key], before[key])) out[key] = after[key];
+  return out as SensorDef;
+}
+
+/// Only what withDefaults requires, so every other field comes back as its default.
+const pick = ({ id, name, formula }: SensorDef) => ({ id, name, formula });
 
 /// The unit's rows under a lock on the unit, so two writes to one unit are checked one after the
 /// other and the set each compiles is the set it leaves. Null when there is no such unit.
@@ -122,23 +139,26 @@ export async function createSensor(
   });
 }
 
-/** The sensor as changed; null when there is no such unit or sensor. */
+/** The sensor before and after; `after` is `before` itself when the body changes nothing, and
+ * nothing is written. Null when there is no such unit or sensor. */
 export async function changeSensor(
   vehicleId: string,
   sensorId: string,
   body: unknown,
-): Promise<SensorDef | Refusal | null> {
+): Promise<{ before: SensorDef; after: SensorDef } | Refusal | null> {
   return await onUnit(vehicleId, async (tx, rows) => {
     const row = rows.find((r) => r.id === sensorId);
     if (!row) return null;
     if (row.type === 'system') return FIXED;
-    const draft = draftOf(body, defOf(row));
-    if ('error' in draft) return draft;
-    const refused = refusalOf(rows.map((r) => (r.id === sensorId ? draft : defOf(r))));
+    const before = defOf(row);
+    const after = draftOf(body, before);
+    if ('error' in after) return after;
+    if (same(after, before)) return { before, after: before };
+    const refused = refusalOf(rows.map((r) => (r.id === sensorId ? after : defOf(r))));
     if (refused) return refused;
-    const { id: _, ...fields } = draft;
+    const { id: _, ...fields } = after;
     await tx.update(sensor).set(fields).where(one(vehicleId, sensorId));
-    return draft;
+    return { before, after };
   });
 }
 

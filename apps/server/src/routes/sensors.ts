@@ -59,8 +59,15 @@ sensors.patch('/:id/sensors/config/:sensorId', may('sensors.write'), async (c) =
   const changed = await changeSensor(id, c.req.param('sensorId'), await bodyOf(c));
   if (!changed) return c.json(NO_SENSOR, 404);
   if ('error' in changed) return c.json({ error: changed.error }, 400);
-  await audited(c, 'sensors.write', id, { op: 'change', sensorId: changed.id, name: changed.name });
-  return c.json(changed);
+  const { before, after } = changed;
+  if (after === before) return c.json(after);
+  await audited(c, 'sensors.write', id, {
+    op: 'change',
+    sensorId: after.id,
+    name: after.name,
+    ...(after.name === before.name ? {} : { was: before.name }),
+  });
+  return c.json(after);
 });
 
 sensors.delete('/:id/sensors/config/:sensorId', may('sensors.write'), async (c) => {
