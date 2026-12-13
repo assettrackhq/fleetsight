@@ -712,7 +712,7 @@ describe('trips', () => {
 });
 
 describe('sensor readings', () => {
-  it('reads the newest valid fix of every unit, in the fleet order', async () => {
+  it('reads every unit from every message, a fix or not, in the fleet order', async () => {
     expect(readings(await fleetReadings(undefined))).toMatchInlineSnapshot(`
       [
         "u-a: speed=50 km/h ignition=On satellites=9 signal=0 altitude=0 m heading=0° odometer=0 km @2026-05-06T11:59:54.000Z",

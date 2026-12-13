@@ -99,6 +99,13 @@
       "when": 1797080000933,
       "tag": "0013_sensors",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797185311724,
+      "tag": "0014_telemetry_fixed",
+      "breakpoints": true
     }
   ]
 }

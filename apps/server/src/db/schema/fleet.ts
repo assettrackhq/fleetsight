@@ -120,6 +120,10 @@ export const telemetry = pgTable(
     /// unit parked for weeks that is a walk back past every heartbeat it sent since; this index
     /// holds only the messages that can have been moving, so the walk is as short as the last stop.
     index('telemetry_driving').on(t.ident, t.at).where(sql`${t.valid} and ${t.acc}`),
+    /// The messages with a fix. Sensors read every message, but speed, heading, altitude and the
+    /// position come only from a fix: a unit parked under a roof for weeks finds its last one here,
+    /// not past every message it sent since.
+    index('telemetry_fixed').on(t.ident, t.at).where(sql`${t.valid}`),
   ],
 );
 

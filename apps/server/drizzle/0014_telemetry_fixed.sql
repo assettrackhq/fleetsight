@@ -1,0 +1,1 @@
+CREATE INDEX "telemetry_fixed" ON "telemetry" USING btree ("ident","at") WHERE "telemetry"."valid";

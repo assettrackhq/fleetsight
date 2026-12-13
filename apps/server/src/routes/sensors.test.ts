@@ -171,26 +171,6 @@ it('evaluates every message before thinning, so prev() sees the real previous on
   await deleteSensor('veh-1', count.id);
 });
 
-it('starts a preview where the chart would: prev() reads the message before', async () => {
-  const res = await app.request('/veh-1/sensors/config/preview', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Draft', type: 'custom', formula: 'ain.0 - prev(ain.0)' }),
-  });
-  const { points } = (await res.json()) as { points: { at: string; value: unknown }[] };
-  const first = points[0];
-  const step = (await (await app.request('/veh-1/sensors/config')).json()) as {
-    sensors: SensorDef[];
-  };
-  const stepId = step.sensors.find((d) => d.name === 'Step')?.id ?? '';
-  const at = first?.at ?? '';
-  const chart = (await (
-    await app.request(`/veh-1/sensors/series?from=${at}&to=${at}`)
-  ).json()) as Series;
-  expect(first?.value).toBe(1);
-  expect(chart.points[0]?.values[stepId]).toBe(first?.value);
-});
-
 it('refuses a chart window with more messages than it evaluates, and says to narrow it', async () => {
   const cap = limits.sensors.evaluateMessages;
   (limits.sensors as { evaluateMessages: number }).evaluateMessages = 100;
@@ -649,4 +629,85 @@ it('reads prev() across a message without a fix alike in the chart and the table
   // Two points: the message without a fix is read, but has no position to draw.
   expect(chart.points.map((p) => p.values[step.id])).toEqual([undefined, 2]);
   expect(table.messages.map((m) => m.sensors[step.id])).toEqual([2, 1, undefined]);
+});
+
+it('starts a preview where the chart would: prev() reads the message before', async () => {
+  const at = (i: number) => new Date(Date.UTC(2026, 4, 11, 9) + i * 1000);
+  const ident = 'ident-preview';
+  await db.insert(vehicle).values({ id: 'veh-preview', name: 'Preview', ident });
+  await db.insert(telemetry).values(Array.from({ length: 30 }, (_, i) => ({ ident, at: at(i) })));
+  await db
+    .insert(sensorChange)
+    .values(
+      Array.from({ length: 30 }, (_, i) => ({ ident, key: 'ain.0', at: at(i), value: i * i })),
+    );
+  const formula = 'ain.0 - prev(ain.0)';
+  const saved = (await createSensor('veh-preview', {
+    name: 'Step',
+    type: 'custom',
+    formula,
+  })) as SensorDef;
+  const res = await app.request('/veh-preview/sensors/config/preview', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Draft', type: 'custom', formula }),
+  });
+  const { points } = (await res.json()) as { points: { at: string; value: unknown }[] };
+  expect(points).toHaveLength(limits.sensors.previewMessages);
+  const first = points[0];
+  // The newest twenty of thirty: the first is message 10, and 10² - 9² is 19.
+  expect(first).toMatchObject({ at: at(10).toISOString(), value: 19 });
+  const iso = at(10).toISOString();
+  const chart = (await (
+    await app.request(`/veh-preview/sensors/series?from=${iso}&to=${iso}`)
+  ).json()) as Series;
+  expect(chart.points[0]?.values[saved.id]).toBe(first?.value);
+});
+
+it('reads Speed N/A for a unit that never had a fix, without walking its history', async () => {
+  const unit = async (id: string, n: number) => {
+    const ident = `ident-${id}`;
+    await db.insert(vehicle).values({ id, name: id, ident });
+    const [keys] = await db
+      .insert(paramKeys)
+      .values({ ident, digest: digestOf(['position.valid']), keys: ['position.valid'] })
+      .returning();
+    await db.insert(telemetry).values(
+      Array.from({ length: n }, (_, i) => ({
+        ident,
+        at: new Date(Date.UTC(2026, 4, 12, 9) + i * 1000),
+        valid: false,
+        keysId: keys?.id,
+      })),
+    );
+    return await asked(async () => (await latestReadings(id)) ?? []);
+  };
+  const short = await unit('veh-nofix5', 5);
+  const long = await unit('veh-nofix500', 500);
+  expect(long.value.find((s) => s.key === 'speed')).toMatchObject({ value: 'N/A', at: null });
+  expect(long.statements).toBe(short.statements);
+});
+
+it('finds an old fix past many messages without one, in the same statements however many', async () => {
+  const unit = async (id: string, n: number) => {
+    const ident = `ident-${id}`;
+    const t = (i: number) => new Date(Date.UTC(2026, 4, 13, 9) + i * 1000);
+    await db.insert(vehicle).values({ id, name: id, ident });
+    await db.insert(telemetry).values([
+      { ident, at: t(0), valid: true, speedKmh: 33 },
+      ...Array.from({ length: n }, (_, i) => ({
+        ident,
+        at: t(i + 1),
+        valid: false,
+        speedKmh: 0,
+      })),
+    ]);
+    const read = await asked(async () => (await latestReadings(id)) ?? []);
+    return { ...read, at: t(0).toISOString() };
+  };
+  const short = await unit('veh-old5', 5);
+  const long = await unit('veh-old500', 500);
+  for (const u of [short, long])
+    expect(u.value.find((s) => s.key === 'speed')).toMatchObject({ value: '33 km/h', at: u.at });
+  expect(long.statements).toBe(short.statements);
 });

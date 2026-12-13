@@ -10,6 +10,7 @@ import {
   answered,
   carriedBy,
   evaluatePages,
+  fromFixOnly,
   inputsFor,
   needs,
   type PageReader,
@@ -98,6 +99,7 @@ export async function readingsOf(
         from: null,
         seed: midHistory(),
         fromFirst: false,
+        fixedOnly: false,
         before: null,
         done: false,
       };
@@ -125,6 +127,8 @@ export async function readingsOf(
         return p.length === 0 || p.some(has);
       });
       w.done = answered(w);
+      w.fixedOnly =
+        w.blocked.length === 0 && w.open.length > 0 && w.open.every((d) => fromFixOnly(w.set, d));
     }
     await walkBack(open, read);
   }
