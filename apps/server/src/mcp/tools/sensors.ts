@@ -1,16 +1,10 @@
 import { limits } from '../../config/limits.js';
 import { latestReadings, sensorSeries } from '../../domain/ingest/index.js';
 import { listSensors } from '../../domain/sensors/index.js';
+import { noUnit } from '../common.js';
 import { READ, type ToolShape } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 import { schemas } from './schemas.js';
-
-const noUnit = (id: string) =>
-  fail(
-    'not_found',
-    `no unit with id ${id}`,
-    'Unit ids come from `list_units`, never from a name or a plate.',
-  );
 
 export const SENSOR_READS: Record<string, ToolShape> = {
   read_sensors: {
