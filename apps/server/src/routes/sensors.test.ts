@@ -403,10 +403,9 @@ it('walks back in pages of 2, 20, 200 and then the most, one page at a time', as
   }
 });
 
-/// A unit whose `older` first messages carry nothing, then one that carries ain.0 = 7, then six
-/// that do not: X is null on every row after it, the oldest row of the newest page included, so Y's
-/// prev() reaches back past that page. Read with pages of 2 and then at most 3.
-async function prevUnit(id: string, older: number, y: string) {
+/// A unit whose messages carry ain.0 where `ain` holds a number and nothing where it holds null,
+/// with X = ain.0 and Y as given. Read with pages of 2 and then at most 3.
+async function prevUnit(id: string, ain: (number | null)[], y: string | Record<string, unknown>) {
   const { compileSet, evaluateAlong, sensorsOf } = await import('../domain/sensors/index.js');
   const { inputsOf } = await import('../domain/ingest/along.js');
   const { paramsAlong } = await import('../domain/ingest/paramsRead.js');
@@ -420,16 +419,22 @@ async function prevUnit(id: string, older: number, y: string) {
     ])
     .returning();
   const at = (i: number) => new Date(Date.UTC(2026, 4, 8, 9) + i * 1000);
-  await db.insert(telemetry).values(
-    Array.from({ length: older + 7 }, (_, i) => ({
-      ident,
-      at: at(i),
-      keysId: (i === older ? carried : bare)?.id,
-    })),
-  );
-  await db.insert(sensorChange).values({ ident, key: 'ain.0', at: at(older), value: 7 });
+  await db
+    .insert(telemetry)
+    .values(ain.map((v, i) => ({ ident, at: at(i), keysId: (v === null ? bare : carried)?.id })));
+  await db
+    .insert(sensorChange)
+    .values(
+      ain.flatMap((value, i) =>
+        value === null ? [] : [{ ident, key: 'ain.0', at: at(i), value }],
+      ),
+    );
   await createSensor(id, { name: 'X', type: 'custom', formula: 'ain.0' });
-  await createSensor(id, { name: 'Y', type: 'custom', formula: y });
+  await createSensor(id, {
+    name: 'Y',
+    type: 'custom',
+    ...(typeof y === 'string' ? { formula: y } : y),
+  });
 
   const most = limits.sensors.lookBackPageMost;
   (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 3;
@@ -460,9 +465,14 @@ async function prevUnit(id: string, older: number, y: string) {
   }
 }
 
+/// `older` messages that carry nothing, one that carries ain.0 = 7, then six that do not: X is null
+/// on every row after it, the oldest row of the newest page included, so Y's prev() reaches back
+/// past that page.
+const trail = (older: number) => [...Array(older).fill(null), 7, ...Array(6).fill(null)];
+
 it('reads prev() of a plain sensor across a page edge exactly, without going to the first message', async () => {
-  const short = await prevUnit('veh-p5', 5, 'prev($[X])');
-  const long = await prevUnit('veh-p300', 300, 'prev($[X])');
+  const short = await prevUnit('veh-p5', trail(5), 'prev($[X])');
+  const long = await prevUnit('veh-p300', trail(300), 'prev($[X])');
   for (const u of [short, long]) {
     const y = u.now.find((s) => s.label === 'Y');
     expect(y).toMatchObject(u.newest('y'));
@@ -473,8 +483,31 @@ it('reads prev() of a plain sensor across a page edge exactly, without going to 
 });
 
 it('reads an accumulator over prev() as one pass from the first message does', async () => {
-  const u = await prevUnit('veh-acc', 4, '(prev($[Y]) ?? 0) + 1');
+  const u = await prevUnit('veh-acc', trail(4), '(prev($[Y]) ?? 0) + 1');
   const y = u.now.find((s) => s.label === 'Y');
   expect(y).toMatchObject(u.newest('y'));
   expect(y).toMatchObject({ value: '11', at: u.at(10).toISOString() });
+});
+
+it('reads prev() of a parameter across a page edge exactly, without going to the first message', async () => {
+  const short = await prevUnit('veh-q5', trail(5), 'prev(ain.0)');
+  const long = await prevUnit('veh-q300', trail(300), 'prev(ain.0)');
+  for (const u of [short, long]) {
+    const y = u.now.find((s) => s.label === 'Y');
+    expect(y).toMatchObject(u.newest('y'));
+    expect(y).toMatchObject({ value: '7', at: u.at(u === short ? 11 : 306).toISOString() });
+  }
+  expect(long.statements).toBe(short.statements);
+});
+
+it('finds a blocked value older than the page it blocked in when a bound nulls the newer ones', async () => {
+  // X is 3, then 7; Y = prev(X) passes only up to 5, so its last valid value is 3, at the third
+  // message, older than the newest page where it blocked.
+  const u = await prevUnit('veh-b', [3, null, 7, null, null, null, null], {
+    formula: 'prev($[X])',
+    max: 5,
+  });
+  const y = u.now.find((s) => s.label === 'Y');
+  expect(y).toMatchObject(u.newest('y'));
+  expect(y).toMatchObject({ value: '3', at: u.at(2).toISOString() });
 });

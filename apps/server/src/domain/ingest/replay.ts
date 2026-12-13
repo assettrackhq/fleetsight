@@ -3,7 +3,7 @@
 import type { SensorDef } from '@fleetsight-core/contract';
 import { limits } from '../../config/limits.js';
 import { type EvalState, evaluateFrom, historyStart, readingOf } from '../sensors/index.js';
-import { inputsFor, readRows, type Walk } from './lookBack.js';
+import { inGroups, inputsFor, readRows, type Walk } from './lookBack.js';
 
 type Run = { w: Walk; state: EvalState; after: Date | null };
 
@@ -19,16 +19,33 @@ export async function replayForward(walks: Walk[]): Promise<void> {
   const near = blocked.filter((w) => !w.fromFirst && w.from !== null);
   const first = blocked.filter((w) => w.fromFirst || w.from === null);
   // The stamp is to the millisecond, so a millisecond earlier is the page's first row inclusive.
-  const left = await replay(
+  const left = await replayAll(
     near.map((w) => ({ w, state: w.seed, after: new Date((w.from as Date).getTime() - 1) })),
+    true,
   );
-  // A seed covers what the blocked values read on the walk back; a replay that reads more is
-  // undecided again, and is run once more from the first message.
-  await replay([...first, ...left].map((w) => ({ w, state: historyStart(), after: null })));
+  // Run once more from the first message: a seed covers what the blocked values read on the walk
+  // back, and a replay that reads more is undecided again; and a blocked sensor that reads null on
+  // every message from `from` on has its last valid value before `from`, where the walk evaluated
+  // it only from an unknown state (a bound or a validator can null a value that read prev()).
+  await replayAll(
+    [...first, ...left].map((w) => ({ w, state: historyStart(), after: null })),
+    false,
+  );
 }
 
-/** Each run to the newest message; the walks whose newest value was still undecided. */
-async function replay(runs: Run[]): Promise<Walk[]> {
+/// One unit per statement: a forward page is already `lookBackPageMost` rows.
+async function replayAll(runs: Run[], near: boolean): Promise<Walk[]> {
+  const left: Walk[] = [];
+  for (const group of inGroups(runs, limits.sensors.lookBackPageMost))
+    left.push(...(await replay(group, near)));
+  return left;
+}
+
+/**
+ * Each run to the newest message; the walks whose newest value was still undecided, or, from
+ * `near` a start mid-history, that left a blocked sensor without any value.
+ */
+async function replay(runs: Run[], near: boolean): Promise<Walk[]> {
   const size = limits.sensors.lookBackPageMost;
   const newest = new Map<Walk, Map<SensorDef, { v: number | string; at: Date } | 'undecided'>>();
   let going = runs;
@@ -62,7 +79,8 @@ async function replay(runs: Run[]): Promise<Walk[]> {
   }
   const left: Walk[] = [];
   for (const [w, outcome] of newest) {
-    if ([...outcome.values()].includes('undecided')) left.push(w);
+    const undecided = [...outcome.values()].includes('undecided');
+    if (undecided || (near && outcome.size < w.blocked.length)) left.push(w);
     else
       for (const [d, o] of outcome)
         if (o !== 'undecided') w.found.set(d.id, readingOf(d, o.v, o.at));

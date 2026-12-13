@@ -210,10 +210,22 @@ export async function walkBack(walks: Walk[], read: PageReader): Promise<void> {
   let walking = walks.filter((w) => !w.done);
   for (let k = 1; walking.length > 0; k += 1) {
     const size = Math.min(limits.sensors.latestPage * 10 ** k, limits.sensors.lookBackPageMost);
-    const asked = walking.map((w) => ({ ident: w.ident, before: w.before }));
-    await evaluatePages(walking, await read(asked, size), size);
+    for (const group of inGroups(walking, size)) {
+      const asked = group.map((w) => ({ ident: w.ident, before: w.before }));
+      await evaluatePages(group, await read(asked, size), size);
+    }
     walking = walking.filter((w) => !w.done);
   }
+}
+
+/// As many units per statement as keep what it returns within one page of `lookBackPageMost`
+/// rows, so a fleet walking back never holds more than that at once. The first page of a latest
+/// read (`latestPage` rows a unit, `limits.sensors.units` units) is one statement as it stands.
+export function inGroups<T>(list: T[], size: number): T[][] {
+  const per = Math.max(1, Math.floor(limits.sensors.lookBackPageMost / size));
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += per) out.push(list.slice(i, i + per));
+  return out;
 }
 
 /** Every parameter a sensor's value can come from: its formula's, and those of what it reads. */
