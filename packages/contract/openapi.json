@@ -3767,6 +3767,84 @@
         "x-fleetsight-action": "sensors.write"
       }
     },
+    "/v1/vehicles/{id}/sensors/config/preview": {
+      "post": {
+        "summary": "Run a sensor not yet saved beside the unit's others over its newest messages.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorPreviewBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
     "/v1/vehicles/{id}/trips/thread": {
       "get": {
         "summary": "One trip's thread and the cards that happened during it.",
@@ -10838,12 +10916,22 @@
             },
             "description": "The device's own parameters by name. `position.valid`, `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level` are always among them."
           },
+          "sensors": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": ["number", "string"]
+            },
+            "description": "The unit's shown sensors available at this message, by key."
+          },
           "address": {
             "description": "Only on a message asked for by its time.",
             "type": ["string", "null"]
           }
         },
-        "required": ["timestamp", "receivedAt", "kind", "position", "alarms", "params"],
+        "required": ["timestamp", "receivedAt", "kind", "position", "alarms", "params", "sensors"],
         "additionalProperties": false
       },
       "MessagePosition": {

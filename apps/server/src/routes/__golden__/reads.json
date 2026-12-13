@@ -4891,6 +4891,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T14:04:00.000Z",
+          "sensors": {
+            "altitude": 177,
+            "heading": 268,
+            "ignition": 0,
+            "odometer": 48013.3,
+            "satellites": 7,
+            "signal": 31,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T14:04:00.000Z"
         },
         {
@@ -4911,6 +4920,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:59:00.000Z",
+          "sensors": {
+            "altitude": 140,
+            "heading": 268,
+            "ignition": 0,
+            "odometer": 48013.3,
+            "satellites": 8,
+            "signal": 23,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:59:00.000Z"
         },
         {
@@ -4931,6 +4949,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:54:00.000Z",
+          "sensors": {
+            "altitude": 198,
+            "heading": 268,
+            "ignition": 0,
+            "odometer": 48013.3,
+            "satellites": 10,
+            "signal": 26,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:54:00.000Z"
         },
         {
@@ -4951,6 +4978,15 @@
             "speed": 64
           },
           "receivedAt": "2026-06-15T13:49:00.000Z",
+          "sensors": {
+            "altitude": 228,
+            "heading": 268,
+            "ignition": 1,
+            "odometer": 48013.3,
+            "satellites": 11,
+            "signal": 17,
+            "speed": 64
+          },
           "timestamp": "2026-06-15T13:49:00.000Z"
         },
         {
@@ -4971,6 +5007,15 @@
             "speed": 57
           },
           "receivedAt": "2026-06-15T13:48:30.000Z",
+          "sensors": {
+            "altitude": 122,
+            "heading": 157,
+            "ignition": 1,
+            "odometer": 48012.8,
+            "satellites": 14,
+            "signal": 17,
+            "speed": 57
+          },
           "timestamp": "2026-06-15T13:48:30.000Z"
         },
         {
@@ -4991,6 +5036,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T13:48:00.000Z",
+          "sensors": {
+            "altitude": 95,
+            "heading": 113,
+            "ignition": 1,
+            "odometer": 48012.3,
+            "satellites": 12,
+            "signal": 20,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T13:48:00.000Z"
         },
         {
@@ -5011,6 +5065,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:47:30.000Z",
+          "sensors": {
+            "altitude": 177,
+            "heading": 118,
+            "ignition": 1,
+            "odometer": 48012.1,
+            "satellites": 8,
+            "signal": 29,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:47:30.000Z"
         },
         {
@@ -5031,6 +5094,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:47:00.000Z",
+          "sensors": {
+            "altitude": 222,
+            "heading": 118,
+            "ignition": 1,
+            "odometer": 48012.1,
+            "satellites": 12,
+            "signal": 24,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:47:00.000Z"
         },
         {
@@ -5051,6 +5123,15 @@
             "speed": 57
           },
           "receivedAt": "2026-06-15T13:46:30.000Z",
+          "sensors": {
+            "altitude": 225,
+            "heading": 118,
+            "ignition": 1,
+            "odometer": 48012.1,
+            "satellites": 13,
+            "signal": 21,
+            "speed": 57
+          },
           "timestamp": "2026-06-15T13:46:30.000Z"
         },
         {
@@ -5071,6 +5152,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T13:46:00.000Z",
+          "sensors": {
+            "altitude": 222,
+            "heading": 142,
+            "ignition": 1,
+            "odometer": 48011.6,
+            "satellites": 10,
+            "signal": 27,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T13:46:00.000Z"
         },
         {
@@ -5091,6 +5181,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T13:45:30.000Z",
+          "sensors": {
+            "altitude": 225,
+            "heading": 207,
+            "ignition": 1,
+            "odometer": 48011.3,
+            "satellites": 14,
+            "signal": 15,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T13:45:30.000Z"
         },
         {
@@ -5111,6 +5210,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T13:45:00.000Z",
+          "sensors": {
+            "altitude": 167,
+            "heading": 220,
+            "ignition": 1,
+            "odometer": 48011.1,
+            "satellites": 9,
+            "signal": 28,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T13:45:00.000Z"
         },
         {
@@ -5131,6 +5239,15 @@
             "speed": 23
           },
           "receivedAt": "2026-06-15T13:44:30.000Z",
+          "sensors": {
+            "altitude": 193,
+            "heading": 220,
+            "ignition": 1,
+            "odometer": 48010.9,
+            "satellites": 14,
+            "signal": 23,
+            "speed": 23
+          },
           "timestamp": "2026-06-15T13:44:30.000Z"
         },
         {
@@ -5151,6 +5268,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T13:44:00.000Z",
+          "sensors": {
+            "altitude": 210,
+            "heading": 220,
+            "ignition": 1,
+            "odometer": 48010.7,
+            "satellites": 13,
+            "signal": 19,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T13:44:00.000Z"
         },
         {
@@ -5171,6 +5297,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T13:43:30.000Z",
+          "sensors": {
+            "altitude": 194,
+            "heading": 226,
+            "ignition": 1,
+            "odometer": 48010.5,
+            "satellites": 7,
+            "signal": 17,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T13:43:30.000Z"
         },
         {
@@ -5191,6 +5326,15 @@
             "speed": 47
           },
           "receivedAt": "2026-06-15T13:43:00.000Z",
+          "sensors": {
+            "altitude": 163,
+            "heading": 253,
+            "ignition": 1,
+            "odometer": 48010.1,
+            "satellites": 13,
+            "signal": 22,
+            "speed": 47
+          },
           "timestamp": "2026-06-15T13:43:00.000Z"
         },
         {
@@ -5211,6 +5355,15 @@
             "speed": 23
           },
           "receivedAt": "2026-06-15T13:42:30.000Z",
+          "sensors": {
+            "altitude": 77,
+            "heading": 258,
+            "ignition": 1,
+            "odometer": 48009.7,
+            "satellites": 8,
+            "signal": 29,
+            "speed": 23
+          },
           "timestamp": "2026-06-15T13:42:30.000Z"
         },
         {
@@ -5231,6 +5384,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T13:42:00.000Z",
+          "sensors": {
+            "altitude": 94,
+            "heading": 252,
+            "ignition": 1,
+            "odometer": 48009.5,
+            "satellites": 13,
+            "signal": 23,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T13:42:00.000Z"
         },
         {
@@ -5251,6 +5413,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T13:41:30.000Z",
+          "sensors": {
+            "altitude": 234,
+            "heading": 244,
+            "ignition": 1,
+            "odometer": 48009.3,
+            "satellites": 8,
+            "signal": 18,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T13:41:30.000Z"
         },
         {
@@ -5271,6 +5442,15 @@
             "speed": 39
           },
           "receivedAt": "2026-06-15T13:41:00.000Z",
+          "sensors": {
+            "altitude": 216,
+            "heading": 241,
+            "ignition": 1,
+            "odometer": 48008.8,
+            "satellites": 14,
+            "signal": 23,
+            "speed": 39
+          },
           "timestamp": "2026-06-15T13:41:00.000Z"
         },
         {
@@ -5291,6 +5471,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:40:30.000Z",
+          "sensors": {
+            "altitude": 77,
+            "heading": 231,
+            "ignition": 1,
+            "odometer": 48008.5,
+            "satellites": 14,
+            "signal": 28,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:40:30.000Z"
         },
         {
@@ -5311,6 +5500,15 @@
             "speed": 63
           },
           "receivedAt": "2026-06-15T13:40:00.000Z",
+          "sensors": {
+            "altitude": 196,
+            "heading": 231,
+            "ignition": 1,
+            "odometer": 48008.5,
+            "satellites": 14,
+            "signal": 18,
+            "speed": 63
+          },
           "timestamp": "2026-06-15T13:40:00.000Z"
         },
         {
@@ -5331,6 +5529,15 @@
             "speed": 63
           },
           "receivedAt": "2026-06-15T13:39:30.000Z",
+          "sensors": {
+            "altitude": 170,
+            "heading": 233,
+            "ignition": 1,
+            "odometer": 48008,
+            "satellites": 10,
+            "signal": 19,
+            "speed": 63
+          },
           "timestamp": "2026-06-15T13:39:30.000Z"
         },
         {
@@ -5351,6 +5558,15 @@
             "speed": 27
           },
           "receivedAt": "2026-06-15T13:39:00.000Z",
+          "sensors": {
+            "altitude": 200,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 48007.5,
+            "satellites": 8,
+            "signal": 22,
+            "speed": 27
+          },
           "timestamp": "2026-06-15T13:39:00.000Z"
         },
         {
@@ -5371,6 +5587,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T13:38:30.000Z",
+          "sensors": {
+            "altitude": 113,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 48007.2,
+            "satellites": 9,
+            "signal": 18,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T13:38:30.000Z"
         },
         {
@@ -5391,6 +5616,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T13:38:00.000Z",
+          "sensors": {
+            "altitude": 194,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 48007,
+            "satellites": 14,
+            "signal": 16,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T13:38:00.000Z"
         },
         {
@@ -5411,6 +5645,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:37:30.000Z",
+          "sensors": {
+            "altitude": 143,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 48006.7,
+            "satellites": 8,
+            "signal": 20,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:37:30.000Z"
         },
         {
@@ -5431,6 +5674,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T13:37:00.000Z",
+          "sensors": {
+            "altitude": 223,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 48006.7,
+            "satellites": 11,
+            "signal": 29,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T13:37:00.000Z"
         },
         {
@@ -5451,6 +5703,15 @@
             "speed": 31
           },
           "receivedAt": "2026-06-15T13:36:30.000Z",
+          "sensors": {
+            "altitude": 103,
+            "heading": 186,
+            "ignition": 1,
+            "odometer": 48006.3,
+            "satellites": 13,
+            "signal": 14,
+            "speed": 31
+          },
           "timestamp": "2026-06-15T13:36:30.000Z"
         },
         {
@@ -5471,6 +5732,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:36:00.000Z",
+          "sensors": {
+            "altitude": 83,
+            "heading": 186,
+            "ignition": 1,
+            "odometer": 48006,
+            "satellites": 11,
+            "signal": 23,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:36:00.000Z"
         },
         {
@@ -5491,6 +5761,15 @@
             "speed": 63
           },
           "receivedAt": "2026-06-15T13:35:30.000Z",
+          "sensors": {
+            "altitude": 76,
+            "heading": 186,
+            "ignition": 1,
+            "odometer": 48006,
+            "satellites": 10,
+            "signal": 27,
+            "speed": 63
+          },
           "timestamp": "2026-06-15T13:35:30.000Z"
         },
         {
@@ -5511,6 +5790,15 @@
             "speed": 32
           },
           "receivedAt": "2026-06-15T13:35:00.000Z",
+          "sensors": {
+            "altitude": 86,
+            "heading": 267,
+            "ignition": 1,
+            "odometer": 48005.5,
+            "satellites": 7,
+            "signal": 24,
+            "speed": 32
+          },
           "timestamp": "2026-06-15T13:35:00.000Z"
         },
         {
@@ -5531,6 +5819,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:34:30.000Z",
+          "sensors": {
+            "altitude": 117,
+            "heading": 204,
+            "ignition": 1,
+            "odometer": 48005.2,
+            "satellites": 14,
+            "signal": 24,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:34:30.000Z"
         },
         {
@@ -5551,6 +5848,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T13:34:00.000Z",
+          "sensors": {
+            "altitude": 122,
+            "heading": 204,
+            "ignition": 1,
+            "odometer": 48005.2,
+            "satellites": 8,
+            "signal": 24,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T13:34:00.000Z"
         },
         {
@@ -5571,6 +5877,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T13:33:30.000Z",
+          "sensors": {
+            "altitude": 213,
+            "heading": 300,
+            "ignition": 1,
+            "odometer": 48004.8,
+            "satellites": 7,
+            "signal": 16,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T13:33:30.000Z"
         },
         {
@@ -5591,6 +5906,15 @@
             "speed": 67
           },
           "receivedAt": "2026-06-15T13:33:00.000Z",
+          "sensors": {
+            "altitude": 78,
+            "heading": 274,
+            "ignition": 1,
+            "odometer": 48004.5,
+            "satellites": 7,
+            "signal": 24,
+            "speed": 67
+          },
           "timestamp": "2026-06-15T13:33:00.000Z"
         },
         {
@@ -5611,6 +5935,15 @@
             "speed": 47
           },
           "receivedAt": "2026-06-15T13:32:30.000Z",
+          "sensors": {
+            "altitude": 228,
+            "heading": 344,
+            "ignition": 1,
+            "odometer": 48003.9,
+            "satellites": 7,
+            "signal": 23,
+            "speed": 47
+          },
           "timestamp": "2026-06-15T13:32:30.000Z"
         },
         {
@@ -5631,6 +5964,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T13:32:00.000Z",
+          "sensors": {
+            "altitude": 108,
+            "heading": 310,
+            "ignition": 1,
+            "odometer": 48003.5,
+            "satellites": 9,
+            "signal": 16,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T13:32:00.000Z"
         },
         {
@@ -5651,6 +5993,15 @@
             "speed": 56
           },
           "receivedAt": "2026-06-15T13:31:30.000Z",
+          "sensors": {
+            "altitude": 146,
+            "heading": 323,
+            "ignition": 1,
+            "odometer": 48003.3,
+            "satellites": 7,
+            "signal": 22,
+            "speed": 56
+          },
           "timestamp": "2026-06-15T13:31:30.000Z"
         },
         {
@@ -5671,6 +6022,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T13:31:00.000Z",
+          "sensors": {
+            "altitude": 219,
+            "heading": 144,
+            "ignition": 1,
+            "odometer": 48002.8,
+            "satellites": 14,
+            "signal": 19,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T13:31:00.000Z"
         },
         {
@@ -5691,6 +6051,15 @@
             "speed": 45
           },
           "receivedAt": "2026-06-15T13:30:30.000Z",
+          "sensors": {
+            "altitude": 140,
+            "heading": 175,
+            "ignition": 1,
+            "odometer": 48002.5,
+            "satellites": 14,
+            "signal": 14,
+            "speed": 45
+          },
           "timestamp": "2026-06-15T13:30:30.000Z"
         },
         {
@@ -5711,6 +6080,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T13:30:00.000Z",
+          "sensors": {
+            "altitude": 88,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 48002.2,
+            "satellites": 12,
+            "signal": 15,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T13:30:00.000Z"
         },
         {
@@ -5731,6 +6109,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:29:30.000Z",
+          "sensors": {
+            "altitude": 100,
+            "heading": 107,
+            "ignition": 1,
+            "odometer": 48001.9,
+            "satellites": 8,
+            "signal": 17,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:29:30.000Z"
         },
         {
@@ -5751,6 +6138,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T13:29:00.000Z",
+          "sensors": {
+            "altitude": 156,
+            "heading": 107,
+            "ignition": 1,
+            "odometer": 48001.9,
+            "satellites": 12,
+            "signal": 30,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T13:29:00.000Z"
         },
         {
@@ -5771,6 +6167,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T13:28:30.000Z",
+          "sensors": {
+            "altitude": 139,
+            "heading": 76,
+            "ignition": 1,
+            "odometer": 48001.5,
+            "satellites": 7,
+            "signal": 18,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T13:28:30.000Z"
         },
         {
@@ -5791,6 +6196,15 @@
             "speed": 32
           },
           "receivedAt": "2026-06-15T13:28:00.000Z",
+          "sensors": {
+            "altitude": 116,
+            "heading": 129,
+            "ignition": 1,
+            "odometer": 48001.1,
+            "satellites": 10,
+            "signal": 25,
+            "speed": 32
+          },
           "timestamp": "2026-06-15T13:28:00.000Z"
         },
         {
@@ -5811,6 +6225,15 @@
             "speed": 20
           },
           "receivedAt": "2026-06-15T13:27:30.000Z",
+          "sensors": {
+            "altitude": 64,
+            "heading": 155,
+            "ignition": 1,
+            "odometer": 48000.9,
+            "satellites": 11,
+            "signal": 24,
+            "speed": 20
+          },
           "timestamp": "2026-06-15T13:27:30.000Z"
         },
         {
@@ -5831,6 +6254,15 @@
             "speed": 55
           },
           "receivedAt": "2026-06-15T13:27:00.000Z",
+          "sensors": {
+            "altitude": 98,
+            "heading": 64,
+            "ignition": 1,
+            "odometer": 48000.7,
+            "satellites": 12,
+            "signal": 18,
+            "speed": 55
+          },
           "timestamp": "2026-06-15T13:27:00.000Z"
         },
         {
@@ -5851,6 +6283,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T13:26:30.000Z",
+          "sensors": {
+            "altitude": 122,
+            "heading": 186,
+            "ignition": 1,
+            "odometer": 48000.2,
+            "satellites": 12,
+            "signal": 30,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T13:26:30.000Z"
         },
         {
@@ -5871,6 +6312,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:26:00.000Z",
+          "sensors": {
+            "altitude": 76,
+            "heading": 173,
+            "ignition": 1,
+            "odometer": 47999.8,
+            "satellites": 8,
+            "signal": 14,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:26:00.000Z"
         },
         {
@@ -5891,6 +6341,15 @@
             "speed": 40
           },
           "receivedAt": "2026-06-15T13:25:30.000Z",
+          "sensors": {
+            "altitude": 209,
+            "heading": 173,
+            "ignition": 1,
+            "odometer": 47999.8,
+            "satellites": 13,
+            "signal": 19,
+            "speed": 40
+          },
           "timestamp": "2026-06-15T13:25:30.000Z"
         },
         {
@@ -5911,6 +6370,15 @@
             "speed": 55
           },
           "receivedAt": "2026-06-15T13:25:00.000Z",
+          "sensors": {
+            "altitude": 74,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 47999.4,
+            "satellites": 13,
+            "signal": 17,
+            "speed": 55
+          },
           "timestamp": "2026-06-15T13:25:00.000Z"
         },
         {
@@ -5931,6 +6399,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T13:24:30.000Z",
+          "sensors": {
+            "altitude": 142,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 47999,
+            "satellites": 13,
+            "signal": 31,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T13:24:30.000Z"
         },
         {
@@ -5951,6 +6428,15 @@
             "speed": 45
           },
           "receivedAt": "2026-06-15T13:24:00.000Z",
+          "sensors": {
+            "altitude": 113,
+            "heading": 161,
+            "ignition": 1,
+            "odometer": 47998.8,
+            "satellites": 7,
+            "signal": 28,
+            "speed": 45
+          },
           "timestamp": "2026-06-15T13:24:00.000Z"
         },
         {
@@ -5971,6 +6457,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T13:23:30.000Z",
+          "sensors": {
+            "altitude": 145,
+            "heading": 206,
+            "ignition": 1,
+            "odometer": 47998.4,
+            "satellites": 13,
+            "signal": 15,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T13:23:30.000Z"
         },
         {
@@ -5991,6 +6486,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T13:23:00.000Z",
+          "sensors": {
+            "altitude": 82,
+            "heading": 85,
+            "ignition": 1,
+            "odometer": 47997.9,
+            "satellites": 9,
+            "signal": 18,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T13:23:00.000Z"
         },
         {
@@ -6011,6 +6515,15 @@
             "speed": 60
           },
           "receivedAt": "2026-06-15T13:22:30.000Z",
+          "sensors": {
+            "altitude": 99,
+            "heading": 85,
+            "ignition": 1,
+            "odometer": 47997.7,
+            "satellites": 8,
+            "signal": 29,
+            "speed": 60
+          },
           "timestamp": "2026-06-15T13:22:30.000Z"
         },
         {
@@ -6031,6 +6544,15 @@
             "speed": 20
           },
           "receivedAt": "2026-06-15T13:22:00.000Z",
+          "sensors": {
+            "altitude": 214,
+            "heading": 150,
+            "ignition": 1,
+            "odometer": 47997.2,
+            "satellites": 13,
+            "signal": 15,
+            "speed": 20
+          },
           "timestamp": "2026-06-15T13:22:00.000Z"
         },
         {
@@ -6051,6 +6573,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T13:21:30.000Z",
+          "sensors": {
+            "altitude": 204,
+            "heading": 113,
+            "ignition": 1,
+            "odometer": 47997.1,
+            "satellites": 10,
+            "signal": 16,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T13:21:30.000Z"
         },
         {
@@ -6071,6 +6602,15 @@
             "speed": 68
           },
           "receivedAt": "2026-06-15T13:21:00.000Z",
+          "sensors": {
+            "altitude": 124,
+            "heading": 98,
+            "ignition": 1,
+            "odometer": 47996.6,
+            "satellites": 10,
+            "signal": 23,
+            "speed": 68
+          },
           "timestamp": "2026-06-15T13:21:00.000Z"
         },
         {
@@ -6091,6 +6631,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T13:20:30.000Z",
+          "sensors": {
+            "altitude": 86,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47996,
+            "satellites": 9,
+            "signal": 22,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T13:20:30.000Z"
         },
         {
@@ -6111,6 +6660,15 @@
             "speed": 38
           },
           "receivedAt": "2026-06-15T13:20:00.000Z",
+          "sensors": {
+            "altitude": 197,
+            "heading": 185,
+            "ignition": 1,
+            "odometer": 47995.7,
+            "satellites": 13,
+            "signal": 23,
+            "speed": 38
+          },
           "timestamp": "2026-06-15T13:20:00.000Z"
         },
         {
@@ -6131,6 +6689,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:19:30.000Z",
+          "sensors": {
+            "altitude": 134,
+            "heading": 208,
+            "ignition": 1,
+            "odometer": 47995.4,
+            "satellites": 12,
+            "signal": 20,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:19:30.000Z"
         },
         {
@@ -6151,6 +6718,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T13:19:00.000Z",
+          "sensors": {
+            "altitude": 115,
+            "heading": 208,
+            "ignition": 1,
+            "odometer": 47995.4,
+            "satellites": 8,
+            "signal": 30,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T13:19:00.000Z"
         },
         {
@@ -6171,6 +6747,15 @@
             "speed": 68
           },
           "receivedAt": "2026-06-15T13:18:30.000Z",
+          "sensors": {
+            "altitude": 70,
+            "heading": 146,
+            "ignition": 1,
+            "odometer": 47995.1,
+            "satellites": 10,
+            "signal": 21,
+            "speed": 68
+          },
           "timestamp": "2026-06-15T13:18:30.000Z"
         },
         {
@@ -6191,6 +6776,15 @@
             "speed": 42
           },
           "receivedAt": "2026-06-15T13:18:00.000Z",
+          "sensors": {
+            "altitude": 185,
+            "heading": 240,
+            "ignition": 1,
+            "odometer": 47994.6,
+            "satellites": 11,
+            "signal": 22,
+            "speed": 42
+          },
           "timestamp": "2026-06-15T13:18:00.000Z"
         },
         {
@@ -6211,6 +6805,15 @@
             "speed": 27
           },
           "receivedAt": "2026-06-15T13:17:30.000Z",
+          "sensors": {
+            "altitude": 128,
+            "heading": 158,
+            "ignition": 1,
+            "odometer": 47994.2,
+            "satellites": 10,
+            "signal": 25,
+            "speed": 27
+          },
           "timestamp": "2026-06-15T13:17:30.000Z"
         },
         {
@@ -6231,6 +6834,15 @@
             "speed": 34
           },
           "receivedAt": "2026-06-15T13:17:00.000Z",
+          "sensors": {
+            "altitude": 106,
+            "heading": 247,
+            "ignition": 1,
+            "odometer": 47994,
+            "satellites": 7,
+            "signal": 22,
+            "speed": 34
+          },
           "timestamp": "2026-06-15T13:17:00.000Z"
         },
         {
@@ -6251,6 +6863,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T13:16:30.000Z",
+          "sensors": {
+            "altitude": 154,
+            "heading": 247,
+            "ignition": 1,
+            "odometer": 47993.7,
+            "satellites": 13,
+            "signal": 23,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T13:16:30.000Z"
         },
         {
@@ -6271,6 +6892,15 @@
             "speed": 57
           },
           "receivedAt": "2026-06-15T13:16:00.000Z",
+          "sensors": {
+            "altitude": 127,
+            "heading": 67,
+            "ignition": 1,
+            "odometer": 47993.3,
+            "satellites": 8,
+            "signal": 30,
+            "speed": 57
+          },
           "timestamp": "2026-06-15T13:16:00.000Z"
         },
         {
@@ -6291,6 +6921,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T13:15:30.000Z",
+          "sensors": {
+            "altitude": 179,
+            "heading": 67,
+            "ignition": 1,
+            "odometer": 47992.9,
+            "satellites": 12,
+            "signal": 21,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T13:15:30.000Z"
         },
         {
@@ -6311,6 +6950,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:15:00.000Z",
+          "sensors": {
+            "altitude": 238,
+            "heading": 338,
+            "ignition": 1,
+            "odometer": 47992.7,
+            "satellites": 7,
+            "signal": 18,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:15:00.000Z"
         },
         {
@@ -6331,6 +6979,15 @@
             "speed": 30
           },
           "receivedAt": "2026-06-15T13:14:30.000Z",
+          "sensors": {
+            "altitude": 91,
+            "heading": 338,
+            "ignition": 1,
+            "odometer": 47992.7,
+            "satellites": 13,
+            "signal": 18,
+            "speed": 30
+          },
           "timestamp": "2026-06-15T13:14:30.000Z"
         },
         {
@@ -6351,6 +7008,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T13:14:00.000Z",
+          "sensors": {
+            "altitude": 214,
+            "heading": 56,
+            "ignition": 1,
+            "odometer": 47992.4,
+            "satellites": 8,
+            "signal": 17,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T13:14:00.000Z"
         },
         {
@@ -6371,6 +7037,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:13:30.000Z",
+          "sensors": {
+            "altitude": 103,
+            "heading": 52,
+            "ignition": 1,
+            "odometer": 47991.9,
+            "satellites": 11,
+            "signal": 22,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:13:30.000Z"
         },
         {
@@ -6391,6 +7066,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:13:00.000Z",
+          "sensors": {
+            "altitude": 190,
+            "heading": 52,
+            "ignition": 1,
+            "odometer": 47991.9,
+            "satellites": 12,
+            "signal": 22,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:13:00.000Z"
         },
         {
@@ -6411,6 +7095,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T13:12:30.000Z",
+          "sensors": {
+            "altitude": 85,
+            "heading": 52,
+            "ignition": 1,
+            "odometer": 47991.9,
+            "satellites": 14,
+            "signal": 19,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T13:12:30.000Z"
         },
         {
@@ -6431,6 +7124,15 @@
             "speed": 55
           },
           "receivedAt": "2026-06-15T13:12:00.000Z",
+          "sensors": {
+            "altitude": 164,
+            "heading": 56,
+            "ignition": 1,
+            "odometer": 47991.6,
+            "satellites": 12,
+            "signal": 20,
+            "speed": 55
+          },
           "timestamp": "2026-06-15T13:12:00.000Z"
         },
         {
@@ -6451,6 +7153,15 @@
             "speed": 64
           },
           "receivedAt": "2026-06-15T13:11:30.000Z",
+          "sensors": {
+            "altitude": 171,
+            "heading": 33,
+            "ignition": 1,
+            "odometer": 47991.1,
+            "satellites": 11,
+            "signal": 30,
+            "speed": 64
+          },
           "timestamp": "2026-06-15T13:11:30.000Z"
         },
         {
@@ -6471,6 +7182,15 @@
             "speed": 60
           },
           "receivedAt": "2026-06-15T13:11:00.000Z",
+          "sensors": {
+            "altitude": 105,
+            "heading": 33,
+            "ignition": 1,
+            "odometer": 47990.6,
+            "satellites": 12,
+            "signal": 14,
+            "speed": 60
+          },
           "timestamp": "2026-06-15T13:11:00.000Z"
         },
         {
@@ -6491,6 +7211,15 @@
             "speed": 23
           },
           "receivedAt": "2026-06-15T13:10:30.000Z",
+          "sensors": {
+            "altitude": 231,
+            "heading": 115,
+            "ignition": 1,
+            "odometer": 47990.1,
+            "satellites": 9,
+            "signal": 30,
+            "speed": 23
+          },
           "timestamp": "2026-06-15T13:10:30.000Z"
         },
         {
@@ -6511,6 +7240,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:10:00.000Z",
+          "sensors": {
+            "altitude": 151,
+            "heading": 126,
+            "ignition": 1,
+            "odometer": 47989.9,
+            "satellites": 8,
+            "signal": 23,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:10:00.000Z"
         },
         {
@@ -6531,6 +7269,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T13:09:30.000Z",
+          "sensors": {
+            "altitude": 159,
+            "heading": 126,
+            "ignition": 1,
+            "odometer": 47989.9,
+            "satellites": 7,
+            "signal": 15,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T13:09:30.000Z"
         },
         {
@@ -6551,6 +7298,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T13:09:00.000Z",
+          "sensors": {
+            "altitude": 205,
+            "heading": 129,
+            "ignition": 1,
+            "odometer": 47989.5,
+            "satellites": 9,
+            "signal": 20,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T13:09:00.000Z"
         },
         {
@@ -6571,6 +7327,15 @@
             "speed": 18
           },
           "receivedAt": "2026-06-15T13:08:30.000Z",
+          "sensors": {
+            "altitude": 93,
+            "heading": 113,
+            "ignition": 1,
+            "odometer": 47989.3,
+            "satellites": 7,
+            "signal": 18,
+            "speed": 18
+          },
           "timestamp": "2026-06-15T13:08:30.000Z"
         },
         {
@@ -6591,6 +7356,15 @@
             "speed": 21
           },
           "receivedAt": "2026-06-15T13:08:00.000Z",
+          "sensors": {
+            "altitude": 80,
+            "heading": 98,
+            "ignition": 1,
+            "odometer": 47989.2,
+            "satellites": 8,
+            "signal": 22,
+            "speed": 21
+          },
           "timestamp": "2026-06-15T13:08:00.000Z"
         },
         {
@@ -6611,6 +7385,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T13:07:30.000Z",
+          "sensors": {
+            "altitude": 221,
+            "heading": 98,
+            "ignition": 1,
+            "odometer": 47989,
+            "satellites": 9,
+            "signal": 17,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T13:07:30.000Z"
         },
         {
@@ -6631,6 +7414,15 @@
             "speed": 68
           },
           "receivedAt": "2026-06-15T13:07:00.000Z",
+          "sensors": {
+            "altitude": 199,
+            "heading": 91,
+            "ignition": 1,
+            "odometer": 47988.5,
+            "satellites": 9,
+            "signal": 29,
+            "speed": 68
+          },
           "timestamp": "2026-06-15T13:07:00.000Z"
         },
         {
@@ -6651,6 +7443,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:06:30.000Z",
+          "sensors": {
+            "altitude": 211,
+            "heading": 77,
+            "ignition": 1,
+            "odometer": 47988,
+            "satellites": 14,
+            "signal": 28,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:06:30.000Z"
         },
         {
@@ -6671,6 +7472,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T13:06:00.000Z",
+          "sensors": {
+            "altitude": 96,
+            "heading": 77,
+            "ignition": 1,
+            "odometer": 47988,
+            "satellites": 12,
+            "signal": 25,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T13:06:00.000Z"
         },
         {
@@ -6691,6 +7501,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:05:30.000Z",
+          "sensors": {
+            "altitude": 215,
+            "heading": 73,
+            "ignition": 1,
+            "odometer": 47987.7,
+            "satellites": 14,
+            "signal": 26,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:05:30.000Z"
         },
         {
@@ -6711,6 +7530,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T13:05:00.000Z",
+          "sensors": {
+            "altitude": 132,
+            "heading": 73,
+            "ignition": 1,
+            "odometer": 47987.7,
+            "satellites": 9,
+            "signal": 28,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T13:05:00.000Z"
         },
         {
@@ -6731,6 +7559,15 @@
             "speed": 31
           },
           "receivedAt": "2026-06-15T13:04:30.000Z",
+          "sensors": {
+            "altitude": 84,
+            "heading": 73,
+            "ignition": 1,
+            "odometer": 47987.7,
+            "satellites": 7,
+            "signal": 31,
+            "speed": 31
+          },
           "timestamp": "2026-06-15T13:04:30.000Z"
         },
         {
@@ -6751,6 +7588,15 @@
             "speed": 26
           },
           "receivedAt": "2026-06-15T13:04:00.000Z",
+          "sensors": {
+            "altitude": 160,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47987.4,
+            "satellites": 7,
+            "signal": 28,
+            "speed": 26
+          },
           "timestamp": "2026-06-15T13:04:00.000Z"
         },
         {
@@ -6771,6 +7617,15 @@
             "speed": 45
           },
           "receivedAt": "2026-06-15T13:03:30.000Z",
+          "sensors": {
+            "altitude": 140,
+            "heading": 92,
+            "ignition": 1,
+            "odometer": 47987.2,
+            "satellites": 11,
+            "signal": 22,
+            "speed": 45
+          },
           "timestamp": "2026-06-15T13:03:30.000Z"
         },
         {
@@ -6791,6 +7646,15 @@
             "speed": 21
           },
           "receivedAt": "2026-06-15T13:03:00.000Z",
+          "sensors": {
+            "altitude": 92,
+            "heading": 92,
+            "ignition": 1,
+            "odometer": 47986.8,
+            "satellites": 12,
+            "signal": 24,
+            "speed": 21
+          },
           "timestamp": "2026-06-15T13:03:00.000Z"
         },
         {
@@ -6811,6 +7675,15 @@
             "speed": 48
           },
           "receivedAt": "2026-06-15T13:02:30.000Z",
+          "sensors": {
+            "altitude": 66,
+            "heading": 76,
+            "ignition": 1,
+            "odometer": 47986.6,
+            "satellites": 12,
+            "signal": 20,
+            "speed": 48
+          },
           "timestamp": "2026-06-15T13:02:30.000Z"
         },
         {
@@ -6831,6 +7704,15 @@
             "speed": 20
           },
           "receivedAt": "2026-06-15T13:02:00.000Z",
+          "sensors": {
+            "altitude": 90,
+            "heading": 76,
+            "ignition": 1,
+            "odometer": 47986.2,
+            "satellites": 11,
+            "signal": 17,
+            "speed": 20
+          },
           "timestamp": "2026-06-15T13:02:00.000Z"
         },
         {
@@ -6851,6 +7733,15 @@
             "speed": 60
           },
           "receivedAt": "2026-06-15T13:01:30.000Z",
+          "sensors": {
+            "altitude": 126,
+            "heading": 68,
+            "ignition": 1,
+            "odometer": 47986.1,
+            "satellites": 8,
+            "signal": 14,
+            "speed": 60
+          },
           "timestamp": "2026-06-15T13:01:30.000Z"
         },
         {
@@ -6871,6 +7762,15 @@
             "speed": 60
           },
           "receivedAt": "2026-06-15T13:01:00.000Z",
+          "sensors": {
+            "altitude": 147,
+            "heading": 264,
+            "ignition": 1,
+            "odometer": 47985.6,
+            "satellites": 8,
+            "signal": 20,
+            "speed": 60
+          },
           "timestamp": "2026-06-15T13:01:00.000Z"
         },
         {
@@ -6891,6 +7791,15 @@
             "speed": 63
           },
           "receivedAt": "2026-06-15T13:00:30.000Z",
+          "sensors": {
+            "altitude": 103,
+            "heading": 256,
+            "ignition": 1,
+            "odometer": 47985.1,
+            "satellites": 14,
+            "signal": 15,
+            "speed": 63
+          },
           "timestamp": "2026-06-15T13:00:30.000Z"
         },
         {
@@ -6911,6 +7820,15 @@
             "speed": 51
           },
           "receivedAt": "2026-06-15T13:00:00.000Z",
+          "sensors": {
+            "altitude": 132,
+            "heading": 272,
+            "ignition": 1,
+            "odometer": 47984.5,
+            "satellites": 11,
+            "signal": 14,
+            "speed": 51
+          },
           "timestamp": "2026-06-15T13:00:00.000Z"
         },
         {
@@ -6931,6 +7849,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T12:59:30.000Z",
+          "sensors": {
+            "altitude": 67,
+            "heading": 271,
+            "ignition": 1,
+            "odometer": 47984.1,
+            "satellites": 13,
+            "signal": 20,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T12:59:30.000Z"
         },
         {
@@ -6951,6 +7878,15 @@
             "speed": 67
           },
           "receivedAt": "2026-06-15T12:59:00.000Z",
+          "sensors": {
+            "altitude": 171,
+            "heading": 271,
+            "ignition": 1,
+            "odometer": 47984.1,
+            "satellites": 14,
+            "signal": 28,
+            "speed": 67
+          },
           "timestamp": "2026-06-15T12:59:00.000Z"
         },
         {
@@ -6971,6 +7907,15 @@
             "speed": 39
           },
           "receivedAt": "2026-06-15T12:58:30.000Z",
+          "sensors": {
+            "altitude": 219,
+            "heading": 257,
+            "ignition": 1,
+            "odometer": 47983.6,
+            "satellites": 8,
+            "signal": 24,
+            "speed": 39
+          },
           "timestamp": "2026-06-15T12:58:30.000Z"
         },
         {
@@ -6991,6 +7936,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T12:58:00.000Z",
+          "sensors": {
+            "altitude": 100,
+            "heading": 257,
+            "ignition": 1,
+            "odometer": 47983.2,
+            "satellites": 9,
+            "signal": 15,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T12:58:00.000Z"
         },
         {
@@ -7011,6 +7965,15 @@
             "speed": 47
           },
           "receivedAt": "2026-06-15T12:57:30.000Z",
+          "sensors": {
+            "altitude": 174,
+            "heading": 272,
+            "ignition": 1,
+            "odometer": 47983,
+            "satellites": 14,
+            "signal": 15,
+            "speed": 47
+          },
           "timestamp": "2026-06-15T12:57:30.000Z"
         },
         {
@@ -7031,6 +7994,15 @@
             "speed": 37
           },
           "receivedAt": "2026-06-15T12:57:00.000Z",
+          "sensors": {
+            "altitude": 123,
+            "heading": 259,
+            "ignition": 1,
+            "odometer": 47982.6,
+            "satellites": 9,
+            "signal": 31,
+            "speed": 37
+          },
           "timestamp": "2026-06-15T12:57:00.000Z"
         },
         {
@@ -7051,6 +8023,15 @@
             "speed": 51
           },
           "receivedAt": "2026-06-15T12:56:30.000Z",
+          "sensors": {
+            "altitude": 86,
+            "heading": 278,
+            "ignition": 1,
+            "odometer": 47982.3,
+            "satellites": 12,
+            "signal": 31,
+            "speed": 51
+          },
           "timestamp": "2026-06-15T12:56:30.000Z"
         },
         {
@@ -7071,6 +8052,15 @@
             "speed": 65
           },
           "receivedAt": "2026-06-15T12:56:00.000Z",
+          "sensors": {
+            "altitude": 182,
+            "heading": 308,
+            "ignition": 1,
+            "odometer": 47981.9,
+            "satellites": 11,
+            "signal": 19,
+            "speed": 65
+          },
           "timestamp": "2026-06-15T12:56:00.000Z"
         },
         {
@@ -7091,6 +8081,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T12:55:30.000Z",
+          "sensors": {
+            "altitude": 130,
+            "heading": 295,
+            "ignition": 1,
+            "odometer": 47981.3,
+            "satellites": 9,
+            "signal": 21,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T12:55:30.000Z"
         },
         {
@@ -7111,6 +8110,15 @@
             "speed": 18
           },
           "receivedAt": "2026-06-15T12:55:00.000Z",
+          "sensors": {
+            "altitude": 199,
+            "heading": 294,
+            "ignition": 1,
+            "odometer": 47980.9,
+            "satellites": 11,
+            "signal": 28,
+            "speed": 18
+          },
           "timestamp": "2026-06-15T12:55:00.000Z"
         },
         {
@@ -7131,6 +8139,15 @@
             "speed": 58
           },
           "receivedAt": "2026-06-15T12:54:30.000Z",
+          "sensors": {
+            "altitude": 116,
+            "heading": 28,
+            "ignition": 1,
+            "odometer": 47980.7,
+            "satellites": 8,
+            "signal": 17,
+            "speed": 58
+          },
           "timestamp": "2026-06-15T12:54:30.000Z"
         },
         {
@@ -7151,6 +8168,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T12:54:00.000Z",
+          "sensors": {
+            "altitude": 129,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47980.3,
+            "satellites": 13,
+            "signal": 20,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T12:54:00.000Z"
         },
         {
@@ -7171,6 +8197,15 @@
             "speed": 47
           },
           "receivedAt": "2026-06-15T12:53:30.000Z",
+          "sensors": {
+            "altitude": 129,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47980.1,
+            "satellites": 12,
+            "signal": 30,
+            "speed": 47
+          },
           "timestamp": "2026-06-15T12:53:30.000Z"
         },
         {
@@ -7191,6 +8226,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T12:53:00.000Z",
+          "sensors": {
+            "altitude": 97,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47979.7,
+            "satellites": 8,
+            "signal": 22,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T12:53:00.000Z"
         },
         {
@@ -7211,6 +8255,15 @@
             "speed": 37
           },
           "receivedAt": "2026-06-15T12:52:30.000Z",
+          "sensors": {
+            "altitude": 163,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47979.5,
+            "satellites": 9,
+            "signal": 14,
+            "speed": 37
+          },
           "timestamp": "2026-06-15T12:52:30.000Z"
         },
         {
@@ -7231,6 +8284,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T12:52:00.000Z",
+          "sensors": {
+            "altitude": 110,
+            "heading": 0,
+            "ignition": 1,
+            "odometer": 47979.2,
+            "satellites": 8,
+            "signal": 18,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T12:52:00.000Z"
         },
         {
@@ -7251,6 +8313,15 @@
             "speed": 57
           },
           "receivedAt": "2026-06-15T12:51:30.000Z",
+          "sensors": {
+            "altitude": 165,
+            "heading": 0,
+            "ignition": 1,
+            "odometer": 47979.2,
+            "satellites": 8,
+            "signal": 16,
+            "speed": 57
+          },
           "timestamp": "2026-06-15T12:51:30.000Z"
         },
         {
@@ -7271,6 +8342,15 @@
             "speed": 65
           },
           "receivedAt": "2026-06-15T12:51:00.000Z",
+          "sensors": {
+            "altitude": 229,
+            "heading": 356,
+            "ignition": 1,
+            "odometer": 47978.7,
+            "satellites": 10,
+            "signal": 17,
+            "speed": 65
+          },
           "timestamp": "2026-06-15T12:51:00.000Z"
         },
         {
@@ -7291,6 +8371,15 @@
             "speed": 32
           },
           "receivedAt": "2026-06-15T12:50:30.000Z",
+          "sensors": {
+            "altitude": 204,
+            "heading": 9,
+            "ignition": 1,
+            "odometer": 47978.2,
+            "satellites": 14,
+            "signal": 22,
+            "speed": 32
+          },
           "timestamp": "2026-06-15T12:50:30.000Z"
         },
         {
@@ -7311,6 +8400,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T12:50:00.000Z",
+          "sensors": {
+            "altitude": 164,
+            "heading": 22,
+            "ignition": 1,
+            "odometer": 47977.9,
+            "satellites": 13,
+            "signal": 19,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T12:50:00.000Z"
         },
         {
@@ -7331,6 +8429,15 @@
             "speed": 23
           },
           "receivedAt": "2026-06-15T12:49:30.000Z",
+          "sensors": {
+            "altitude": 88,
+            "heading": 22,
+            "ignition": 1,
+            "odometer": 47977.9,
+            "satellites": 13,
+            "signal": 20,
+            "speed": 23
+          },
           "timestamp": "2026-06-15T12:49:30.000Z"
         },
         {
@@ -7351,6 +8458,15 @@
             "speed": 49
           },
           "receivedAt": "2026-06-15T12:49:00.000Z",
+          "sensors": {
+            "altitude": 218,
+            "heading": 40,
+            "ignition": 1,
+            "odometer": 47977.7,
+            "satellites": 13,
+            "signal": 24,
+            "speed": 49
+          },
           "timestamp": "2026-06-15T12:49:00.000Z"
         },
         {
@@ -7371,6 +8487,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T12:48:30.000Z",
+          "sensors": {
+            "altitude": 69,
+            "heading": 9,
+            "ignition": 1,
+            "odometer": 47977.3,
+            "satellites": 10,
+            "signal": 19,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T12:48:30.000Z"
         },
         {
@@ -7391,6 +8516,15 @@
             "speed": 60
           },
           "receivedAt": "2026-06-15T12:48:00.000Z",
+          "sensors": {
+            "altitude": 207,
+            "heading": 279,
+            "ignition": 1,
+            "odometer": 47977.1,
+            "satellites": 9,
+            "signal": 29,
+            "speed": 60
+          },
           "timestamp": "2026-06-15T12:48:00.000Z"
         },
         {
@@ -7411,6 +8545,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T12:47:30.000Z",
+          "sensors": {
+            "altitude": 72,
+            "heading": 32,
+            "ignition": 1,
+            "odometer": 47976.6,
+            "satellites": 7,
+            "signal": 19,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T12:47:30.000Z"
         },
         {
@@ -7431,6 +8574,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T12:47:00.000Z",
+          "sensors": {
+            "altitude": 196,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47976.2,
+            "satellites": 12,
+            "signal": 27,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T12:47:00.000Z"
         },
         {
@@ -7451,6 +8603,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T12:46:30.000Z",
+          "sensors": {
+            "altitude": 94,
+            "heading": 64,
+            "ignition": 1,
+            "odometer": 47975.9,
+            "satellites": 13,
+            "signal": 30,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T12:46:30.000Z"
         },
         {
@@ -7471,6 +8632,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T12:46:00.000Z",
+          "sensors": {
+            "altitude": 112,
+            "heading": 64,
+            "ignition": 1,
+            "odometer": 47975.9,
+            "satellites": 11,
+            "signal": 25,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T12:46:00.000Z"
         },
         {
@@ -7491,6 +8661,15 @@
             "speed": 48
           },
           "receivedAt": "2026-06-15T12:45:30.000Z",
+          "sensors": {
+            "altitude": 235,
+            "heading": 335,
+            "ignition": 1,
+            "odometer": 47975.7,
+            "satellites": 7,
+            "signal": 16,
+            "speed": 48
+          },
           "timestamp": "2026-06-15T12:45:30.000Z"
         },
         {
@@ -7511,6 +8690,15 @@
             "speed": 60
           },
           "receivedAt": "2026-06-15T12:45:00.000Z",
+          "sensors": {
+            "altitude": 151,
+            "heading": 351,
+            "ignition": 1,
+            "odometer": 47975.3,
+            "satellites": 7,
+            "signal": 31,
+            "speed": 60
+          },
           "timestamp": "2026-06-15T12:45:00.000Z"
         },
         {
@@ -7531,6 +8719,15 @@
             "speed": 55
           },
           "receivedAt": "2026-06-15T12:44:30.000Z",
+          "sensors": {
+            "altitude": 127,
+            "heading": 335,
+            "ignition": 1,
+            "odometer": 47974.8,
+            "satellites": 14,
+            "signal": 28,
+            "speed": 55
+          },
           "timestamp": "2026-06-15T12:44:30.000Z"
         },
         {
@@ -7551,6 +8748,15 @@
             "speed": 40
           },
           "receivedAt": "2026-06-15T12:44:00.000Z",
+          "sensors": {
+            "altitude": 237,
+            "heading": 318,
+            "ignition": 1,
+            "odometer": 47974.3,
+            "satellites": 8,
+            "signal": 23,
+            "speed": 40
+          },
           "timestamp": "2026-06-15T12:44:00.000Z"
         },
         {
@@ -7571,6 +8777,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T12:43:30.000Z",
+          "sensors": {
+            "altitude": 78,
+            "heading": 304,
+            "ignition": 1,
+            "odometer": 47974,
+            "satellites": 11,
+            "signal": 24,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T12:43:30.000Z"
         },
         {
@@ -7591,6 +8806,15 @@
             "speed": 50
           },
           "receivedAt": "2026-06-15T12:43:00.000Z",
+          "sensors": {
+            "altitude": 236,
+            "heading": 320,
+            "ignition": 1,
+            "odometer": 47973.7,
+            "satellites": 7,
+            "signal": 16,
+            "speed": 50
+          },
           "timestamp": "2026-06-15T12:43:00.000Z"
         },
         {
@@ -7611,6 +8835,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T10:24:00.000Z",
+          "sensors": {
+            "altitude": 148,
+            "heading": 313,
+            "ignition": 0,
+            "odometer": 47973.3,
+            "satellites": 10,
+            "signal": 16,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T10:24:00.000Z"
         },
         {
@@ -7631,6 +8864,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T10:19:00.000Z",
+          "sensors": {
+            "altitude": 137,
+            "heading": 313,
+            "ignition": 0,
+            "odometer": 47973.3,
+            "satellites": 11,
+            "signal": 18,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T10:19:00.000Z"
         },
         {
@@ -7651,6 +8893,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T10:14:00.000Z",
+          "sensors": {
+            "altitude": 170,
+            "heading": 313,
+            "ignition": 0,
+            "odometer": 47973.3,
+            "satellites": 13,
+            "signal": 17,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T10:14:00.000Z"
         },
         {
@@ -7671,6 +8922,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T10:09:00.000Z",
+          "sensors": {
+            "altitude": 236,
+            "heading": 313,
+            "ignition": 0,
+            "odometer": 47973.3,
+            "satellites": 14,
+            "signal": 28,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T10:09:00.000Z"
         },
         {
@@ -7691,6 +8951,15 @@
             "speed": 48
           },
           "receivedAt": "2026-06-15T10:04:00.000Z",
+          "sensors": {
+            "altitude": 76,
+            "heading": 313,
+            "ignition": 1,
+            "odometer": 47973.3,
+            "satellites": 11,
+            "signal": 23,
+            "speed": 48
+          },
           "timestamp": "2026-06-15T10:04:00.000Z"
         },
         {
@@ -7711,6 +8980,15 @@
             "speed": 51
           },
           "receivedAt": "2026-06-15T10:03:30.000Z",
+          "sensors": {
+            "altitude": 177,
+            "heading": 287,
+            "ignition": 1,
+            "odometer": 47972.9,
+            "satellites": 12,
+            "signal": 24,
+            "speed": 51
+          },
           "timestamp": "2026-06-15T10:03:30.000Z"
         },
         {
@@ -7731,6 +9009,15 @@
             "speed": 27
           },
           "receivedAt": "2026-06-15T10:03:00.000Z",
+          "sensors": {
+            "altitude": 80,
+            "heading": 342,
+            "ignition": 1,
+            "odometer": 47972.5,
+            "satellites": 14,
+            "signal": 20,
+            "speed": 27
+          },
           "timestamp": "2026-06-15T10:03:00.000Z"
         },
         {
@@ -7751,6 +9038,15 @@
             "speed": 61
           },
           "receivedAt": "2026-06-15T10:02:30.000Z",
+          "sensors": {
+            "altitude": 181,
+            "heading": 344,
+            "ignition": 1,
+            "odometer": 47972.3,
+            "satellites": 7,
+            "signal": 20,
+            "speed": 61
+          },
           "timestamp": "2026-06-15T10:02:30.000Z"
         },
         {
@@ -7771,6 +9067,15 @@
             "speed": 67
           },
           "receivedAt": "2026-06-15T10:02:00.000Z",
+          "sensors": {
+            "altitude": 175,
+            "heading": 126,
+            "ignition": 1,
+            "odometer": 47971.8,
+            "satellites": 12,
+            "signal": 29,
+            "speed": 67
+          },
           "timestamp": "2026-06-15T10:02:00.000Z"
         },
         {
@@ -7791,6 +9096,15 @@
             "speed": 29
           },
           "receivedAt": "2026-06-15T10:01:30.000Z",
+          "sensors": {
+            "altitude": 94,
+            "heading": 268,
+            "ignition": 1,
+            "odometer": 47971.2,
+            "satellites": 10,
+            "signal": 19,
+            "speed": 29
+          },
           "timestamp": "2026-06-15T10:01:30.000Z"
         },
         {
@@ -7811,6 +9125,15 @@
             "speed": 64
           },
           "receivedAt": "2026-06-15T10:01:00.000Z",
+          "sensors": {
+            "altitude": 63,
+            "heading": 164,
+            "ignition": 1,
+            "odometer": 47971,
+            "satellites": 9,
+            "signal": 24,
+            "speed": 64
+          },
           "timestamp": "2026-06-15T10:01:00.000Z"
         },
         {
@@ -7831,6 +9154,15 @@
             "speed": 52
           },
           "receivedAt": "2026-06-15T10:00:30.000Z",
+          "sensors": {
+            "altitude": 145,
+            "heading": 105,
+            "ignition": 1,
+            "odometer": 47970.4,
+            "satellites": 14,
+            "signal": 28,
+            "speed": 52
+          },
           "timestamp": "2026-06-15T10:00:30.000Z"
         },
         {
@@ -7851,6 +9183,15 @@
             "speed": 33
           },
           "receivedAt": "2026-06-15T10:00:00.000Z",
+          "sensors": {
+            "altitude": 87,
+            "heading": 118,
+            "ignition": 1,
+            "odometer": 47970,
+            "satellites": 14,
+            "signal": 30,
+            "speed": 33
+          },
           "timestamp": "2026-06-15T10:00:00.000Z"
         },
         {
@@ -7871,6 +9212,15 @@
             "speed": 49
           },
           "receivedAt": "2026-06-15T09:59:30.000Z",
+          "sensors": {
+            "altitude": 232,
+            "heading": 142,
+            "ignition": 1,
+            "odometer": 47969.7,
+            "satellites": 12,
+            "signal": 31,
+            "speed": 49
+          },
           "timestamp": "2026-06-15T09:59:30.000Z"
         },
         {
@@ -7891,6 +9241,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:59:00.000Z",
+          "sensors": {
+            "altitude": 135,
+            "heading": 244,
+            "ignition": 1,
+            "odometer": 47969.3,
+            "satellites": 8,
+            "signal": 24,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:59:00.000Z"
         },
         {
@@ -7911,6 +9270,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T09:58:30.000Z",
+          "sensors": {
+            "altitude": 159,
+            "heading": 244,
+            "ignition": 1,
+            "odometer": 47969.3,
+            "satellites": 8,
+            "signal": 14,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T09:58:30.000Z"
         },
         {
@@ -7931,6 +9299,15 @@
             "speed": 48
           },
           "receivedAt": "2026-06-15T09:58:00.000Z",
+          "sensors": {
+            "altitude": 92,
+            "heading": 207,
+            "ignition": 1,
+            "odometer": 47969.1,
+            "satellites": 13,
+            "signal": 26,
+            "speed": 48
+          },
           "timestamp": "2026-06-15T09:58:00.000Z"
         },
         {
@@ -7951,6 +9328,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T09:57:30.000Z",
+          "sensors": {
+            "altitude": 182,
+            "heading": 220,
+            "ignition": 1,
+            "odometer": 47968.7,
+            "satellites": 14,
+            "signal": 19,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T09:57:30.000Z"
         },
         {
@@ -7971,6 +9357,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:57:00.000Z",
+          "sensors": {
+            "altitude": 145,
+            "heading": 226,
+            "ignition": 1,
+            "odometer": 47968.3,
+            "satellites": 14,
+            "signal": 14,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:57:00.000Z"
         },
         {
@@ -7991,6 +9386,15 @@
             "speed": 55
           },
           "receivedAt": "2026-06-15T09:56:30.000Z",
+          "sensors": {
+            "altitude": 88,
+            "heading": 226,
+            "ignition": 1,
+            "odometer": 47968.3,
+            "satellites": 7,
+            "signal": 25,
+            "speed": 55
+          },
           "timestamp": "2026-06-15T09:56:30.000Z"
         },
         {
@@ -8011,6 +9415,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T09:56:00.000Z",
+          "sensors": {
+            "altitude": 93,
+            "heading": 238,
+            "ignition": 1,
+            "odometer": 47967.9,
+            "satellites": 7,
+            "signal": 17,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T09:56:00.000Z"
         },
         {
@@ -8031,6 +9444,15 @@
             "speed": 33
           },
           "receivedAt": "2026-06-15T09:55:30.000Z",
+          "sensors": {
+            "altitude": 65,
+            "heading": 258,
+            "ignition": 1,
+            "odometer": 47967.5,
+            "satellites": 13,
+            "signal": 30,
+            "speed": 33
+          },
           "timestamp": "2026-06-15T09:55:30.000Z"
         },
         {
@@ -8051,6 +9473,15 @@
             "speed": 34
           },
           "receivedAt": "2026-06-15T09:55:00.000Z",
+          "sensors": {
+            "altitude": 195,
+            "heading": 244,
+            "ignition": 1,
+            "odometer": 47967.3,
+            "satellites": 9,
+            "signal": 20,
+            "speed": 34
+          },
           "timestamp": "2026-06-15T09:55:00.000Z"
         },
         {
@@ -8071,6 +9502,15 @@
             "speed": 58
           },
           "receivedAt": "2026-06-15T09:54:30.000Z",
+          "sensors": {
+            "altitude": 162,
+            "heading": 241,
+            "ignition": 1,
+            "odometer": 47967,
+            "satellites": 12,
+            "signal": 22,
+            "speed": 58
+          },
           "timestamp": "2026-06-15T09:54:30.000Z"
         },
         {
@@ -8091,6 +9531,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:54:00.000Z",
+          "sensors": {
+            "altitude": 228,
+            "heading": 235,
+            "ignition": 1,
+            "odometer": 47966.5,
+            "satellites": 13,
+            "signal": 31,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:54:00.000Z"
         },
         {
@@ -8111,6 +9560,15 @@
             "speed": 45
           },
           "receivedAt": "2026-06-15T09:53:30.000Z",
+          "sensors": {
+            "altitude": 72,
+            "heading": 235,
+            "ignition": 1,
+            "odometer": 47966.5,
+            "satellites": 7,
+            "signal": 25,
+            "speed": 45
+          },
           "timestamp": "2026-06-15T09:53:30.000Z"
         },
         {
@@ -8131,6 +9589,15 @@
             "speed": 55
           },
           "receivedAt": "2026-06-15T09:53:00.000Z",
+          "sensors": {
+            "altitude": 111,
+            "heading": 231,
+            "ignition": 1,
+            "odometer": 47966.1,
+            "satellites": 14,
+            "signal": 27,
+            "speed": 55
+          },
           "timestamp": "2026-06-15T09:53:00.000Z"
         },
         {
@@ -8151,6 +9618,15 @@
             "speed": 66
           },
           "receivedAt": "2026-06-15T09:52:30.000Z",
+          "sensors": {
+            "altitude": 95,
+            "heading": 233,
+            "ignition": 1,
+            "odometer": 47965.7,
+            "satellites": 12,
+            "signal": 21,
+            "speed": 66
+          },
           "timestamp": "2026-06-15T09:52:30.000Z"
         },
         {
@@ -8171,6 +9647,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T09:52:00.000Z",
+          "sensors": {
+            "altitude": 111,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 47965.1,
+            "satellites": 7,
+            "signal": 18,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T09:52:00.000Z"
         },
         {
@@ -8191,6 +9676,15 @@
             "speed": 61
           },
           "receivedAt": "2026-06-15T09:51:30.000Z",
+          "sensors": {
+            "altitude": 144,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 47964.7,
+            "satellites": 14,
+            "signal": 27,
+            "speed": 61
+          },
           "timestamp": "2026-06-15T09:51:30.000Z"
         },
         {
@@ -8211,6 +9705,15 @@
             "speed": 48
           },
           "receivedAt": "2026-06-15T09:51:00.000Z",
+          "sensors": {
+            "altitude": 122,
+            "heading": 191,
+            "ignition": 1,
+            "odometer": 47964.2,
+            "satellites": 14,
+            "signal": 20,
+            "speed": 48
+          },
           "timestamp": "2026-06-15T09:51:00.000Z"
         },
         {
@@ -8231,6 +9734,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T09:50:30.000Z",
+          "sensors": {
+            "altitude": 70,
+            "heading": 186,
+            "ignition": 1,
+            "odometer": 47963.8,
+            "satellites": 9,
+            "signal": 25,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T09:50:30.000Z"
         },
         {
@@ -8251,6 +9763,15 @@
             "speed": 29
           },
           "receivedAt": "2026-06-15T09:50:00.000Z",
+          "sensors": {
+            "altitude": 101,
+            "heading": 267,
+            "ignition": 1,
+            "odometer": 47963.6,
+            "satellites": 10,
+            "signal": 30,
+            "speed": 29
+          },
           "timestamp": "2026-06-15T09:50:00.000Z"
         },
         {
@@ -8271,6 +9792,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T09:49:30.000Z",
+          "sensors": {
+            "altitude": 217,
+            "heading": 267,
+            "ignition": 1,
+            "odometer": 47963.3,
+            "satellites": 11,
+            "signal": 21,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T09:49:30.000Z"
         },
         {
@@ -8291,6 +9821,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T09:49:00.000Z",
+          "sensors": {
+            "altitude": 201,
+            "heading": 312,
+            "ignition": 1,
+            "odometer": 47962.9,
+            "satellites": 12,
+            "signal": 20,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T09:49:00.000Z"
         },
         {
@@ -8311,6 +9850,15 @@
             "speed": 26
           },
           "receivedAt": "2026-06-15T09:48:30.000Z",
+          "sensors": {
+            "altitude": 240,
+            "heading": 256,
+            "ignition": 1,
+            "odometer": 47962.5,
+            "satellites": 10,
+            "signal": 24,
+            "speed": 26
+          },
           "timestamp": "2026-06-15T09:48:30.000Z"
         },
         {
@@ -8331,6 +9879,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T09:48:00.000Z",
+          "sensors": {
+            "altitude": 115,
+            "heading": 262,
+            "ignition": 1,
+            "odometer": 47962.3,
+            "satellites": 9,
+            "signal": 18,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T09:48:00.000Z"
         },
         {
@@ -8351,6 +9908,15 @@
             "speed": 33
           },
           "receivedAt": "2026-06-15T09:47:30.000Z",
+          "sensors": {
+            "altitude": 122,
+            "heading": 321,
+            "ignition": 1,
+            "odometer": 47962.1,
+            "satellites": 13,
+            "signal": 28,
+            "speed": 33
+          },
           "timestamp": "2026-06-15T09:47:30.000Z"
         },
         {
@@ -8371,6 +9937,15 @@
             "speed": 32
           },
           "receivedAt": "2026-06-15T09:47:00.000Z",
+          "sensors": {
+            "altitude": 66,
+            "heading": 334,
+            "ignition": 1,
+            "odometer": 47961.8,
+            "satellites": 14,
+            "signal": 22,
+            "speed": 32
+          },
           "timestamp": "2026-06-15T09:47:00.000Z"
         },
         {
@@ -8391,6 +9966,15 @@
             "speed": 61
           },
           "receivedAt": "2026-06-15T09:46:30.000Z",
+          "sensors": {
+            "altitude": 239,
+            "heading": 26,
+            "ignition": 1,
+            "odometer": 47961.5,
+            "satellites": 13,
+            "signal": 24,
+            "speed": 61
+          },
           "timestamp": "2026-06-15T09:46:30.000Z"
         },
         {
@@ -8411,6 +9995,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T09:46:00.000Z",
+          "sensors": {
+            "altitude": 129,
+            "heading": 111,
+            "ignition": 1,
+            "odometer": 47961,
+            "satellites": 7,
+            "signal": 16,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T09:46:00.000Z"
         },
         {
@@ -8431,6 +10024,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T09:45:30.000Z",
+          "sensors": {
+            "altitude": 201,
+            "heading": 144,
+            "ignition": 1,
+            "odometer": 47960.7,
+            "satellites": 9,
+            "signal": 18,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T09:45:30.000Z"
         },
         {
@@ -8451,6 +10053,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T09:45:00.000Z",
+          "sensors": {
+            "altitude": 110,
+            "heading": 202,
+            "ignition": 1,
+            "odometer": 47960.3,
+            "satellites": 11,
+            "signal": 20,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T09:45:00.000Z"
         },
         {
@@ -8471,6 +10082,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T09:44:30.000Z",
+          "sensors": {
+            "altitude": 167,
+            "heading": 149,
+            "ignition": 1,
+            "odometer": 47959.8,
+            "satellites": 11,
+            "signal": 16,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T09:44:30.000Z"
         },
         {
@@ -8491,6 +10111,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:44:00.000Z",
+          "sensors": {
+            "altitude": 166,
+            "heading": 95,
+            "ignition": 1,
+            "odometer": 47959.5,
+            "satellites": 9,
+            "signal": 30,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:44:00.000Z"
         },
         {
@@ -8511,6 +10140,15 @@
             "speed": 41
           },
           "receivedAt": "2026-06-15T09:43:30.000Z",
+          "sensors": {
+            "altitude": 197,
+            "heading": 95,
+            "ignition": 1,
+            "odometer": 47959.5,
+            "satellites": 9,
+            "signal": 28,
+            "speed": 41
+          },
           "timestamp": "2026-06-15T09:43:30.000Z"
         },
         {
@@ -8531,6 +10169,15 @@
             "speed": 20
           },
           "receivedAt": "2026-06-15T09:43:00.000Z",
+          "sensors": {
+            "altitude": 138,
+            "heading": 141,
+            "ignition": 1,
+            "odometer": 47959.1,
+            "satellites": 8,
+            "signal": 16,
+            "speed": 20
+          },
           "timestamp": "2026-06-15T09:43:00.000Z"
         },
         {
@@ -8551,6 +10198,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:42:30.000Z",
+          "sensors": {
+            "altitude": 63,
+            "heading": 129,
+            "ignition": 1,
+            "odometer": 47958.9,
+            "satellites": 9,
+            "signal": 22,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:42:30.000Z"
         },
         {
@@ -8571,6 +10227,15 @@
             "speed": 51
           },
           "receivedAt": "2026-06-15T09:42:00.000Z",
+          "sensors": {
+            "altitude": 180,
+            "heading": 129,
+            "ignition": 1,
+            "odometer": 47958.9,
+            "satellites": 10,
+            "signal": 29,
+            "speed": 51
+          },
           "timestamp": "2026-06-15T09:42:00.000Z"
         },
         {
@@ -8591,6 +10256,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T09:41:30.000Z",
+          "sensors": {
+            "altitude": 166,
+            "heading": 64,
+            "ignition": 1,
+            "odometer": 47958.5,
+            "satellites": 7,
+            "signal": 16,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T09:41:30.000Z"
         },
         {
@@ -8611,6 +10285,15 @@
             "speed": 20
           },
           "receivedAt": "2026-06-15T09:41:00.000Z",
+          "sensors": {
+            "altitude": 93,
+            "heading": 186,
+            "ignition": 1,
+            "odometer": 47958.1,
+            "satellites": 9,
+            "signal": 25,
+            "speed": 20
+          },
           "timestamp": "2026-06-15T09:41:00.000Z"
         },
         {
@@ -8631,6 +10314,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T09:40:30.000Z",
+          "sensors": {
+            "altitude": 129,
+            "heading": 186,
+            "ignition": 1,
+            "odometer": 47957.9,
+            "satellites": 9,
+            "signal": 17,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T09:40:30.000Z"
         },
         {
@@ -8651,6 +10343,15 @@
             "speed": 50
           },
           "receivedAt": "2026-06-15T09:40:00.000Z",
+          "sensors": {
+            "altitude": 206,
+            "heading": 181,
+            "ignition": 1,
+            "odometer": 47957.7,
+            "satellites": 12,
+            "signal": 20,
+            "speed": 50
+          },
           "timestamp": "2026-06-15T09:40:00.000Z"
         },
         {
@@ -8671,6 +10372,15 @@
             "speed": 23
           },
           "receivedAt": "2026-06-15T09:39:30.000Z",
+          "sensors": {
+            "altitude": 147,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 47957.3,
+            "satellites": 14,
+            "signal": 31,
+            "speed": 23
+          },
           "timestamp": "2026-06-15T09:39:30.000Z"
         },
         {
@@ -8691,6 +10401,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:39:00.000Z",
+          "sensors": {
+            "altitude": 147,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 47957.1,
+            "satellites": 12,
+            "signal": 29,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:39:00.000Z"
         },
         {
@@ -8711,6 +10430,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T09:38:30.000Z",
+          "sensors": {
+            "altitude": 224,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 47957.1,
+            "satellites": 9,
+            "signal": 14,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T09:38:30.000Z"
         },
         {
@@ -8731,6 +10459,15 @@
             "speed": 57
           },
           "receivedAt": "2026-06-15T09:38:00.000Z",
+          "sensors": {
+            "altitude": 216,
+            "heading": 161,
+            "ignition": 1,
+            "odometer": 47956.7,
+            "satellites": 13,
+            "signal": 23,
+            "speed": 57
+          },
           "timestamp": "2026-06-15T09:38:00.000Z"
         },
         {
@@ -8751,6 +10488,15 @@
             "speed": 49
           },
           "receivedAt": "2026-06-15T09:37:30.000Z",
+          "sensors": {
+            "altitude": 86,
+            "heading": 212,
+            "ignition": 1,
+            "odometer": 47956.2,
+            "satellites": 7,
+            "signal": 25,
+            "speed": 49
+          },
           "timestamp": "2026-06-15T09:37:30.000Z"
         },
         {
@@ -8771,6 +10517,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:37:00.000Z",
+          "sensors": {
+            "altitude": 81,
+            "heading": 85,
+            "ignition": 1,
+            "odometer": 47955.8,
+            "satellites": 12,
+            "signal": 28,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:37:00.000Z"
         },
         {
@@ -8791,6 +10546,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T09:36:30.000Z",
+          "sensors": {
+            "altitude": 212,
+            "heading": 85,
+            "ignition": 1,
+            "odometer": 47955.8,
+            "satellites": 14,
+            "signal": 26,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T09:36:30.000Z"
         },
         {
@@ -8811,6 +10575,15 @@
             "speed": 45
           },
           "receivedAt": "2026-06-15T09:36:00.000Z",
+          "sensors": {
+            "altitude": 90,
+            "heading": 85,
+            "ignition": 1,
+            "odometer": 47955.4,
+            "satellites": 7,
+            "signal": 24,
+            "speed": 45
+          },
           "timestamp": "2026-06-15T09:36:00.000Z"
         },
         {
@@ -8831,6 +10604,15 @@
             "speed": 58
           },
           "receivedAt": "2026-06-15T09:35:30.000Z",
+          "sensors": {
+            "altitude": 144,
+            "heading": 150,
+            "ignition": 1,
+            "odometer": 47955,
+            "satellites": 14,
+            "signal": 26,
+            "speed": 58
+          },
           "timestamp": "2026-06-15T09:35:30.000Z"
         },
         {
@@ -8851,6 +10633,15 @@
             "speed": 19
           },
           "receivedAt": "2026-06-15T09:35:00.000Z",
+          "sensors": {
+            "altitude": 106,
+            "heading": 108,
+            "ignition": 1,
+            "odometer": 47954.6,
+            "satellites": 10,
+            "signal": 31,
+            "speed": 19
+          },
           "timestamp": "2026-06-15T09:35:00.000Z"
         },
         {
@@ -8871,6 +10662,15 @@
             "speed": 51
           },
           "receivedAt": "2026-06-15T09:34:30.000Z",
+          "sensors": {
+            "altitude": 116,
+            "heading": 86,
+            "ignition": 1,
+            "odometer": 47954.4,
+            "satellites": 12,
+            "signal": 17,
+            "speed": 51
+          },
           "timestamp": "2026-06-15T09:34:30.000Z"
         },
         {
@@ -8891,6 +10691,15 @@
             "speed": 20
           },
           "receivedAt": "2026-06-15T09:34:00.000Z",
+          "sensors": {
+            "altitude": 83,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47954,
+            "satellites": 10,
+            "signal": 22,
+            "speed": 20
+          },
           "timestamp": "2026-06-15T09:34:00.000Z"
         },
         {
@@ -8911,6 +10720,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T09:33:30.000Z",
+          "sensors": {
+            "altitude": 134,
+            "heading": 72,
+            "ignition": 1,
+            "odometer": 47953.8,
+            "satellites": 11,
+            "signal": 26,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T09:33:30.000Z"
         },
         {
@@ -8931,6 +10749,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T09:33:00.000Z",
+          "sensors": {
+            "altitude": 149,
+            "heading": 201,
+            "ignition": 1,
+            "odometer": 47953.3,
+            "satellites": 9,
+            "signal": 22,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T09:33:00.000Z"
         },
         {
@@ -8951,6 +10778,15 @@
             "speed": 62
           },
           "receivedAt": "2026-06-15T09:32:30.000Z",
+          "sensors": {
+            "altitude": 105,
+            "heading": 208,
+            "ignition": 1,
+            "odometer": 47953.1,
+            "satellites": 10,
+            "signal": 23,
+            "speed": 62
+          },
           "timestamp": "2026-06-15T09:32:30.000Z"
         },
         {
@@ -8971,6 +10807,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:32:00.000Z",
+          "sensors": {
+            "altitude": 154,
+            "heading": 158,
+            "ignition": 1,
+            "odometer": 47952.6,
+            "satellites": 13,
+            "signal": 28,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:32:00.000Z"
         },
         {
@@ -8991,6 +10836,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:31:30.000Z",
+          "sensors": {
+            "altitude": 193,
+            "heading": 158,
+            "ignition": 1,
+            "odometer": 47952.6,
+            "satellites": 8,
+            "signal": 24,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:31:30.000Z"
         },
         {
@@ -9011,6 +10865,15 @@
             "speed": 60
           },
           "receivedAt": "2026-06-15T09:31:00.000Z",
+          "sensors": {
+            "altitude": 151,
+            "heading": 158,
+            "ignition": 1,
+            "odometer": 47952.6,
+            "satellites": 13,
+            "signal": 27,
+            "speed": 60
+          },
           "timestamp": "2026-06-15T09:31:00.000Z"
         },
         {
@@ -9031,6 +10894,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T09:30:30.000Z",
+          "sensors": {
+            "altitude": 81,
+            "heading": 158,
+            "ignition": 1,
+            "odometer": 47952.1,
+            "satellites": 13,
+            "signal": 23,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T09:30:30.000Z"
         },
         {
@@ -9051,6 +10923,15 @@
             "speed": 67
           },
           "receivedAt": "2026-06-15T09:30:00.000Z",
+          "sensors": {
+            "altitude": 85,
+            "heading": 247,
+            "ignition": 1,
+            "odometer": 47951.8,
+            "satellites": 14,
+            "signal": 21,
+            "speed": 67
+          },
           "timestamp": "2026-06-15T09:30:00.000Z"
         },
         {
@@ -9071,6 +10952,15 @@
             "speed": 61
           },
           "receivedAt": "2026-06-15T09:29:30.000Z",
+          "sensors": {
+            "altitude": 134,
+            "heading": 67,
+            "ignition": 1,
+            "odometer": 47951.2,
+            "satellites": 14,
+            "signal": 24,
+            "speed": 61
+          },
           "timestamp": "2026-06-15T09:29:30.000Z"
         },
         {
@@ -9091,6 +10981,15 @@
             "speed": 42
           },
           "receivedAt": "2026-06-15T09:29:00.000Z",
+          "sensors": {
+            "altitude": 187,
+            "heading": 338,
+            "ignition": 1,
+            "odometer": 47950.7,
+            "satellites": 7,
+            "signal": 23,
+            "speed": 42
+          },
           "timestamp": "2026-06-15T09:29:00.000Z"
         },
         {
@@ -9111,6 +11010,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:28:30.000Z",
+          "sensors": {
+            "altitude": 60,
+            "heading": 63,
+            "ignition": 1,
+            "odometer": 47950.3,
+            "satellites": 11,
+            "signal": 21,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:28:30.000Z"
         },
         {
@@ -9131,6 +11039,15 @@
             "speed": 45
           },
           "receivedAt": "2026-06-15T09:28:00.000Z",
+          "sensors": {
+            "altitude": 240,
+            "heading": 63,
+            "ignition": 1,
+            "odometer": 47950.3,
+            "satellites": 14,
+            "signal": 14,
+            "speed": 45
+          },
           "timestamp": "2026-06-15T09:28:00.000Z"
         },
         {
@@ -9151,6 +11068,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T09:27:30.000Z",
+          "sensors": {
+            "altitude": 112,
+            "heading": 48,
+            "ignition": 1,
+            "odometer": 47950,
+            "satellites": 13,
+            "signal": 26,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T09:27:30.000Z"
         },
         {
@@ -9171,6 +11097,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T09:27:00.000Z",
+          "sensors": {
+            "altitude": 137,
+            "heading": 52,
+            "ignition": 1,
+            "odometer": 47949.8,
+            "satellites": 12,
+            "signal": 17,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T09:27:00.000Z"
         },
         {
@@ -9191,6 +11126,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T09:26:30.000Z",
+          "sensors": {
+            "altitude": 139,
+            "heading": 56,
+            "ignition": 1,
+            "odometer": 47949.5,
+            "satellites": 8,
+            "signal": 21,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T09:26:30.000Z"
         },
         {
@@ -9211,6 +11155,15 @@
             "speed": 34
           },
           "receivedAt": "2026-06-15T09:26:00.000Z",
+          "sensors": {
+            "altitude": 120,
+            "heading": 43,
+            "ignition": 1,
+            "odometer": 47949.2,
+            "satellites": 14,
+            "signal": 18,
+            "speed": 34
+          },
           "timestamp": "2026-06-15T09:26:00.000Z"
         },
         {
@@ -9231,6 +11184,15 @@
             "speed": 21
           },
           "receivedAt": "2026-06-15T09:25:30.000Z",
+          "sensors": {
+            "altitude": 134,
+            "heading": 33,
+            "ignition": 1,
+            "odometer": 47949,
+            "satellites": 14,
+            "signal": 14,
+            "speed": 21
+          },
           "timestamp": "2026-06-15T09:25:30.000Z"
         },
         {
@@ -9251,6 +11213,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T09:25:00.000Z",
+          "sensors": {
+            "altitude": 126,
+            "heading": 34,
+            "ignition": 1,
+            "odometer": 47948.8,
+            "satellites": 11,
+            "signal": 26,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T09:25:00.000Z"
         },
         {
@@ -9271,6 +11242,15 @@
             "speed": 61
           },
           "receivedAt": "2026-06-15T09:24:30.000Z",
+          "sensors": {
+            "altitude": 229,
+            "heading": 33,
+            "ignition": 1,
+            "odometer": 47948.4,
+            "satellites": 12,
+            "signal": 26,
+            "speed": 61
+          },
           "timestamp": "2026-06-15T09:24:30.000Z"
         },
         {
@@ -9291,6 +11271,15 @@
             "speed": 49
           },
           "receivedAt": "2026-06-15T09:24:00.000Z",
+          "sensors": {
+            "altitude": 119,
+            "heading": 115,
+            "ignition": 1,
+            "odometer": 47947.9,
+            "satellites": 7,
+            "signal": 28,
+            "speed": 49
+          },
           "timestamp": "2026-06-15T09:24:00.000Z"
         },
         {
@@ -9311,6 +11300,15 @@
             "speed": 66
           },
           "receivedAt": "2026-06-15T09:23:30.000Z",
+          "sensors": {
+            "altitude": 207,
+            "heading": 129,
+            "ignition": 1,
+            "odometer": 47947.5,
+            "satellites": 7,
+            "signal": 16,
+            "speed": 66
+          },
           "timestamp": "2026-06-15T09:23:30.000Z"
         },
         {
@@ -9331,6 +11329,15 @@
             "speed": 34
           },
           "receivedAt": "2026-06-15T09:23:00.000Z",
+          "sensors": {
+            "altitude": 98,
+            "heading": 98,
+            "ignition": 1,
+            "odometer": 47946.9,
+            "satellites": 7,
+            "signal": 16,
+            "speed": 34
+          },
           "timestamp": "2026-06-15T09:23:00.000Z"
         },
         {
@@ -9351,6 +11358,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T09:22:30.000Z",
+          "sensors": {
+            "altitude": 228,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47946.6,
+            "satellites": 8,
+            "signal": 21,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T09:22:30.000Z"
         },
         {
@@ -9371,6 +11387,15 @@
             "speed": 40
           },
           "receivedAt": "2026-06-15T09:22:00.000Z",
+          "sensors": {
+            "altitude": 223,
+            "heading": 91,
+            "ignition": 1,
+            "odometer": 47946.3,
+            "satellites": 11,
+            "signal": 22,
+            "speed": 40
+          },
           "timestamp": "2026-06-15T09:22:00.000Z"
         },
         {
@@ -9391,6 +11416,15 @@
             "speed": 50
           },
           "receivedAt": "2026-06-15T09:21:30.000Z",
+          "sensors": {
+            "altitude": 171,
+            "heading": 77,
+            "ignition": 1,
+            "odometer": 47945.9,
+            "satellites": 13,
+            "signal": 19,
+            "speed": 50
+          },
           "timestamp": "2026-06-15T09:21:30.000Z"
         },
         {
@@ -9411,6 +11445,15 @@
             "speed": 37
           },
           "receivedAt": "2026-06-15T09:21:00.000Z",
+          "sensors": {
+            "altitude": 176,
+            "heading": 73,
+            "ignition": 1,
+            "odometer": 47945.5,
+            "satellites": 12,
+            "signal": 15,
+            "speed": 37
+          },
           "timestamp": "2026-06-15T09:21:00.000Z"
         },
         {
@@ -9431,6 +11474,15 @@
             "speed": 55
           },
           "receivedAt": "2026-06-15T09:20:30.000Z",
+          "sensors": {
+            "altitude": 94,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47945.2,
+            "satellites": 13,
+            "signal": 16,
+            "speed": 55
+          },
           "timestamp": "2026-06-15T09:20:30.000Z"
         },
         {
@@ -9451,6 +11503,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:20:00.000Z",
+          "sensors": {
+            "altitude": 179,
+            "heading": 92,
+            "ignition": 1,
+            "odometer": 47944.7,
+            "satellites": 13,
+            "signal": 31,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:20:00.000Z"
         },
         {
@@ -9471,6 +11532,15 @@
             "speed": 41
           },
           "receivedAt": "2026-06-15T09:19:30.000Z",
+          "sensors": {
+            "altitude": 88,
+            "heading": 92,
+            "ignition": 1,
+            "odometer": 47944.7,
+            "satellites": 8,
+            "signal": 28,
+            "speed": 41
+          },
           "timestamp": "2026-06-15T09:19:30.000Z"
         },
         {
@@ -9491,6 +11561,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T09:19:00.000Z",
+          "sensors": {
+            "altitude": 152,
+            "heading": 76,
+            "ignition": 1,
+            "odometer": 47944.4,
+            "satellites": 12,
+            "signal": 15,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T09:19:00.000Z"
         },
         {
@@ -9511,6 +11590,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:18:30.000Z",
+          "sensors": {
+            "altitude": 139,
+            "heading": 76,
+            "ignition": 1,
+            "odometer": 47944,
+            "satellites": 14,
+            "signal": 30,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:18:30.000Z"
         },
         {
@@ -9531,6 +11619,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T09:18:00.000Z",
+          "sensors": {
+            "altitude": 64,
+            "heading": 76,
+            "ignition": 1,
+            "odometer": 47944,
+            "satellites": 7,
+            "signal": 29,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T09:18:00.000Z"
         },
         {
@@ -9551,6 +11648,15 @@
             "speed": 61
           },
           "receivedAt": "2026-06-15T09:17:30.000Z",
+          "sensors": {
+            "altitude": 154,
+            "heading": 92,
+            "ignition": 1,
+            "odometer": 47943.6,
+            "satellites": 10,
+            "signal": 22,
+            "speed": 61
+          },
           "timestamp": "2026-06-15T09:17:30.000Z"
         },
         {
@@ -9571,6 +11677,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T09:17:00.000Z",
+          "sensors": {
+            "altitude": 82,
+            "heading": 256,
+            "ignition": 1,
+            "odometer": 47943.1,
+            "satellites": 7,
+            "signal": 19,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T09:17:00.000Z"
         },
         {
@@ -9591,6 +11706,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:16:30.000Z",
+          "sensors": {
+            "altitude": 101,
+            "heading": 256,
+            "ignition": 1,
+            "odometer": 47942.6,
+            "satellites": 8,
+            "signal": 17,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:16:30.000Z"
         },
         {
@@ -9611,6 +11735,15 @@
             "speed": 57
           },
           "receivedAt": "2026-06-15T09:16:00.000Z",
+          "sensors": {
+            "altitude": 68,
+            "heading": 256,
+            "ignition": 1,
+            "odometer": 47942.6,
+            "satellites": 12,
+            "signal": 26,
+            "speed": 57
+          },
           "timestamp": "2026-06-15T09:16:00.000Z"
         },
         {
@@ -9631,6 +11764,15 @@
             "speed": 67
           },
           "receivedAt": "2026-06-15T09:15:30.000Z",
+          "sensors": {
+            "altitude": 129,
+            "heading": 271,
+            "ignition": 1,
+            "odometer": 47942.1,
+            "satellites": 11,
+            "signal": 22,
+            "speed": 67
+          },
           "timestamp": "2026-06-15T09:15:30.000Z"
         },
         {
@@ -9651,6 +11793,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T09:15:00.000Z",
+          "sensors": {
+            "altitude": 168,
+            "heading": 250,
+            "ignition": 1,
+            "odometer": 47941.5,
+            "satellites": 9,
+            "signal": 16,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T09:15:00.000Z"
         },
         {
@@ -9671,6 +11822,15 @@
             "speed": 62
           },
           "receivedAt": "2026-06-15T09:14:30.000Z",
+          "sensors": {
+            "altitude": 240,
+            "heading": 257,
+            "ignition": 1,
+            "odometer": 47941.1,
+            "satellites": 7,
+            "signal": 26,
+            "speed": 62
+          },
           "timestamp": "2026-06-15T09:14:30.000Z"
         },
         {
@@ -9691,6 +11851,15 @@
             "speed": 68
           },
           "receivedAt": "2026-06-15T09:14:00.000Z",
+          "sensors": {
+            "altitude": 69,
+            "heading": 269,
+            "ignition": 1,
+            "odometer": 47940.6,
+            "satellites": 9,
+            "signal": 20,
+            "speed": 68
+          },
           "timestamp": "2026-06-15T09:14:00.000Z"
         },
         {
@@ -9711,6 +11880,15 @@
             "speed": 41
           },
           "receivedAt": "2026-06-15T09:13:30.000Z",
+          "sensors": {
+            "altitude": 202,
+            "heading": 278,
+            "ignition": 1,
+            "odometer": 47940,
+            "satellites": 12,
+            "signal": 22,
+            "speed": 41
+          },
           "timestamp": "2026-06-15T09:13:30.000Z"
         },
         {
@@ -9731,6 +11909,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T09:13:00.000Z",
+          "sensors": {
+            "altitude": 197,
+            "heading": 308,
+            "ignition": 1,
+            "odometer": 47939.7,
+            "satellites": 13,
+            "signal": 28,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T09:13:00.000Z"
         },
         {
@@ -9751,6 +11938,15 @@
             "speed": 18
           },
           "receivedAt": "2026-06-15T09:12:30.000Z",
+          "sensors": {
+            "altitude": 91,
+            "heading": 295,
+            "ignition": 1,
+            "odometer": 47939.2,
+            "satellites": 11,
+            "signal": 28,
+            "speed": 18
+          },
           "timestamp": "2026-06-15T09:12:30.000Z"
         },
         {
@@ -9771,6 +11967,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T09:12:00.000Z",
+          "sensors": {
+            "altitude": 193,
+            "heading": 295,
+            "ignition": 1,
+            "odometer": 47939.1,
+            "satellites": 12,
+            "signal": 30,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T09:12:00.000Z"
         },
         {
@@ -9791,6 +11996,15 @@
             "speed": 51
           },
           "receivedAt": "2026-06-15T09:11:30.000Z",
+          "sensors": {
+            "altitude": 100,
+            "heading": 28,
+            "ignition": 1,
+            "odometer": 47938.7,
+            "satellites": 14,
+            "signal": 26,
+            "speed": 51
+          },
           "timestamp": "2026-06-15T09:11:30.000Z"
         },
         {
@@ -9811,6 +12025,15 @@
             "speed": 33
           },
           "receivedAt": "2026-06-15T09:11:00.000Z",
+          "sensors": {
+            "altitude": 80,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47938.3,
+            "satellites": 14,
+            "signal": 31,
+            "speed": 33
+          },
           "timestamp": "2026-06-15T09:11:00.000Z"
         },
         {
@@ -9831,6 +12054,15 @@
             "speed": 57
           },
           "receivedAt": "2026-06-15T09:10:30.000Z",
+          "sensors": {
+            "altitude": 196,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47938,
+            "satellites": 10,
+            "signal": 30,
+            "speed": 57
+          },
           "timestamp": "2026-06-15T09:10:30.000Z"
         },
         {
@@ -9851,6 +12083,15 @@
             "speed": 38
           },
           "receivedAt": "2026-06-15T09:10:00.000Z",
+          "sensors": {
+            "altitude": 214,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47937.5,
+            "satellites": 8,
+            "signal": 15,
+            "speed": 38
+          },
           "timestamp": "2026-06-15T09:10:00.000Z"
         },
         {
@@ -9871,6 +12112,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T09:09:30.000Z",
+          "sensors": {
+            "altitude": 137,
+            "heading": 48,
+            "ignition": 1,
+            "odometer": 47937.2,
+            "satellites": 9,
+            "signal": 20,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T09:09:30.000Z"
         },
         {
@@ -9891,6 +12141,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:09:00.000Z",
+          "sensors": {
+            "altitude": 170,
+            "heading": 0,
+            "ignition": 1,
+            "odometer": 47937,
+            "satellites": 10,
+            "signal": 24,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:09:00.000Z"
         },
         {
@@ -9911,6 +12170,15 @@
             "speed": 35
           },
           "receivedAt": "2026-06-15T09:08:30.000Z",
+          "sensors": {
+            "altitude": 209,
+            "heading": 0,
+            "ignition": 1,
+            "odometer": 47937,
+            "satellites": 12,
+            "signal": 24,
+            "speed": 35
+          },
           "timestamp": "2026-06-15T09:08:30.000Z"
         },
         {
@@ -9931,6 +12199,15 @@
             "speed": 47
           },
           "receivedAt": "2026-06-15T09:08:00.000Z",
+          "sensors": {
+            "altitude": 193,
+            "heading": 356,
+            "ignition": 1,
+            "odometer": 47936.7,
+            "satellites": 10,
+            "signal": 22,
+            "speed": 47
+          },
           "timestamp": "2026-06-15T09:08:00.000Z"
         },
         {
@@ -9951,6 +12228,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T09:07:30.000Z",
+          "sensors": {
+            "altitude": 130,
+            "heading": 2,
+            "ignition": 1,
+            "odometer": 47936.3,
+            "satellites": 9,
+            "signal": 17,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T09:07:30.000Z"
         },
         {
@@ -9971,6 +12257,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T09:07:00.000Z",
+          "sensors": {
+            "altitude": 151,
+            "heading": 355,
+            "ignition": 1,
+            "odometer": 47936.1,
+            "satellites": 8,
+            "signal": 24,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T09:07:00.000Z"
         },
         {
@@ -9991,6 +12286,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T09:06:30.000Z",
+          "sensors": {
+            "altitude": 89,
+            "heading": 22,
+            "ignition": 1,
+            "odometer": 47935.9,
+            "satellites": 9,
+            "signal": 15,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T09:06:30.000Z"
         },
         {
@@ -10011,6 +12315,15 @@
             "speed": 27
           },
           "receivedAt": "2026-06-15T09:06:00.000Z",
+          "sensors": {
+            "altitude": 161,
+            "heading": 40,
+            "ignition": 1,
+            "odometer": 47935.7,
+            "satellites": 8,
+            "signal": 26,
+            "speed": 27
+          },
           "timestamp": "2026-06-15T09:06:00.000Z"
         },
         {
@@ -10031,6 +12344,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:05:30.000Z",
+          "sensors": {
+            "altitude": 199,
+            "heading": 40,
+            "ignition": 1,
+            "odometer": 47935.5,
+            "satellites": 7,
+            "signal": 27,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:05:30.000Z"
         },
         {
@@ -10051,6 +12373,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:05:00.000Z",
+          "sensors": {
+            "altitude": 180,
+            "heading": 40,
+            "ignition": 1,
+            "odometer": 47935.5,
+            "satellites": 10,
+            "signal": 20,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:05:00.000Z"
         },
         {
@@ -10071,6 +12402,15 @@
             "speed": 35
           },
           "receivedAt": "2026-06-15T09:04:30.000Z",
+          "sensors": {
+            "altitude": 152,
+            "heading": 40,
+            "ignition": 1,
+            "odometer": 47935.5,
+            "satellites": 11,
+            "signal": 16,
+            "speed": 35
+          },
           "timestamp": "2026-06-15T09:04:30.000Z"
         },
         {
@@ -10091,6 +12431,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T09:04:00.000Z",
+          "sensors": {
+            "altitude": 215,
+            "heading": 9,
+            "ignition": 1,
+            "odometer": 47935.2,
+            "satellites": 14,
+            "signal": 28,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T09:04:00.000Z"
         },
         {
@@ -10111,6 +12460,15 @@
             "speed": 31
           },
           "receivedAt": "2026-06-15T09:03:30.000Z",
+          "sensors": {
+            "altitude": 120,
+            "heading": 279,
+            "ignition": 1,
+            "odometer": 47934.8,
+            "satellites": 8,
+            "signal": 16,
+            "speed": 31
+          },
           "timestamp": "2026-06-15T09:03:30.000Z"
         },
         {
@@ -10131,6 +12489,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T09:03:00.000Z",
+          "sensors": {
+            "altitude": 146,
+            "heading": 27,
+            "ignition": 1,
+            "odometer": 47934.6,
+            "satellites": 8,
+            "signal": 19,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T09:03:00.000Z"
         },
         {
@@ -10151,6 +12518,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:02:30.000Z",
+          "sensors": {
+            "altitude": 218,
+            "heading": 32,
+            "ignition": 1,
+            "odometer": 47934.4,
+            "satellites": 12,
+            "signal": 23,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:02:30.000Z"
         },
         {
@@ -10171,6 +12547,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:02:00.000Z",
+          "sensors": {
+            "altitude": 148,
+            "heading": 32,
+            "ignition": 1,
+            "odometer": 47934.4,
+            "satellites": 13,
+            "signal": 27,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:02:00.000Z"
         },
         {
@@ -10191,6 +12576,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:01:30.000Z",
+          "sensors": {
+            "altitude": 225,
+            "heading": 32,
+            "ignition": 1,
+            "odometer": 47934.4,
+            "satellites": 7,
+            "signal": 20,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:01:30.000Z"
         },
         {
@@ -10211,6 +12605,15 @@
             "speed": 65
           },
           "receivedAt": "2026-06-15T09:01:00.000Z",
+          "sensors": {
+            "altitude": 188,
+            "heading": 32,
+            "ignition": 1,
+            "odometer": 47934.4,
+            "satellites": 13,
+            "signal": 14,
+            "speed": 65
+          },
           "timestamp": "2026-06-15T09:01:00.000Z"
         },
         {
@@ -10231,6 +12634,15 @@
             "speed": 23
           },
           "receivedAt": "2026-06-15T09:00:30.000Z",
+          "sensors": {
+            "altitude": 212,
+            "heading": 75,
+            "ignition": 1,
+            "odometer": 47933.8,
+            "satellites": 7,
+            "signal": 26,
+            "speed": 23
+          },
           "timestamp": "2026-06-15T09:00:30.000Z"
         },
         {
@@ -10251,6 +12663,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:00:00.000Z",
+          "sensors": {
+            "altitude": 139,
+            "heading": 64,
+            "ignition": 1,
+            "odometer": 47933.6,
+            "satellites": 13,
+            "signal": 30,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T09:00:00.000Z"
         },
         {
@@ -10271,6 +12692,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T08:59:30.000Z",
+          "sensors": {
+            "altitude": 68,
+            "heading": 64,
+            "ignition": 1,
+            "odometer": 47933.6,
+            "satellites": 11,
+            "signal": 31,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T08:59:30.000Z"
         },
         {
@@ -10291,6 +12721,15 @@
             "speed": 50
           },
           "receivedAt": "2026-06-15T08:59:00.000Z",
+          "sensors": {
+            "altitude": 212,
+            "heading": 347,
+            "ignition": 1,
+            "odometer": 47933.3,
+            "satellites": 9,
+            "signal": 19,
+            "speed": 50
+          },
           "timestamp": "2026-06-15T08:59:00.000Z"
         },
         {
@@ -10311,6 +12750,15 @@
             "speed": 66
           },
           "receivedAt": "2026-06-15T08:58:30.000Z",
+          "sensors": {
+            "altitude": 103,
+            "heading": 351,
+            "ignition": 1,
+            "odometer": 47932.9,
+            "satellites": 12,
+            "signal": 18,
+            "speed": 66
+          },
           "timestamp": "2026-06-15T08:58:30.000Z"
         },
         {
@@ -10331,6 +12779,15 @@
             "speed": 48
           },
           "receivedAt": "2026-06-15T08:58:00.000Z",
+          "sensors": {
+            "altitude": 179,
+            "heading": 321,
+            "ignition": 1,
+            "odometer": 47932.4,
+            "satellites": 14,
+            "signal": 25,
+            "speed": 48
+          },
           "timestamp": "2026-06-15T08:58:00.000Z"
         },
         {
@@ -10351,6 +12808,15 @@
             "speed": 63
           },
           "receivedAt": "2026-06-15T08:57:30.000Z",
+          "sensors": {
+            "altitude": 92,
+            "heading": 318,
+            "ignition": 1,
+            "odometer": 47932,
+            "satellites": 12,
+            "signal": 20,
+            "speed": 63
+          },
           "timestamp": "2026-06-15T08:57:30.000Z"
         },
         {
@@ -10371,6 +12837,15 @@
             "speed": 63
           },
           "receivedAt": "2026-06-15T08:57:00.000Z",
+          "sensors": {
+            "altitude": 223,
+            "heading": 320,
+            "ignition": 1,
+            "odometer": 47931.4,
+            "satellites": 9,
+            "signal": 31,
+            "speed": 63
+          },
           "timestamp": "2026-06-15T08:57:00.000Z"
         },
         {
@@ -10391,6 +12866,15 @@
             "speed": 31
           },
           "receivedAt": "2026-06-15T08:56:30.000Z",
+          "sensors": {
+            "altitude": 89,
+            "heading": 293,
+            "ignition": 1,
+            "odometer": 47930.9,
+            "satellites": 12,
+            "signal": 17,
+            "speed": 31
+          },
           "timestamp": "2026-06-15T08:56:30.000Z"
         },
         {
@@ -10411,6 +12895,15 @@
             "speed": 68
           },
           "receivedAt": "2026-06-15T08:56:00.000Z",
+          "sensors": {
+            "altitude": 148,
+            "heading": 282,
+            "ignition": 1,
+            "odometer": 47930.6,
+            "satellites": 7,
+            "signal": 18,
+            "speed": 68
+          },
           "timestamp": "2026-06-15T08:56:00.000Z"
         },
         {
@@ -10431,6 +12924,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T08:55:30.000Z",
+          "sensors": {
+            "altitude": 105,
+            "heading": 344,
+            "ignition": 1,
+            "odometer": 47930.1,
+            "satellites": 8,
+            "signal": 20,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T08:55:30.000Z"
         },
         {
@@ -10451,6 +12953,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T08:55:00.000Z",
+          "sensors": {
+            "altitude": 205,
+            "heading": 93,
+            "ignition": 1,
+            "odometer": 47929.9,
+            "satellites": 13,
+            "signal": 31,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T08:55:00.000Z"
         },
         {
@@ -10471,6 +12982,15 @@
             "speed": 62
           },
           "receivedAt": "2026-06-15T08:54:30.000Z",
+          "sensors": {
+            "altitude": 211,
+            "heading": 161,
+            "ignition": 1,
+            "odometer": 47929.6,
+            "satellites": 12,
+            "signal": 24,
+            "speed": 62
+          },
           "timestamp": "2026-06-15T08:54:30.000Z"
         },
         {
@@ -10491,6 +13011,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T08:54:00.000Z",
+          "sensors": {
+            "altitude": 74,
+            "heading": 5,
+            "ignition": 1,
+            "odometer": 47929.1,
+            "satellites": 13,
+            "signal": 19,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T08:54:00.000Z"
         },
         {
@@ -10511,6 +13040,15 @@
             "speed": 50
           },
           "receivedAt": "2026-06-15T08:53:30.000Z",
+          "sensors": {
+            "altitude": 230,
+            "heading": 181,
+            "ignition": 1,
+            "odometer": 47928.9,
+            "satellites": 12,
+            "signal": 25,
+            "speed": 50
+          },
           "timestamp": "2026-06-15T08:53:30.000Z"
         },
         {
@@ -10531,6 +13069,15 @@
             "speed": 21
           },
           "receivedAt": "2026-06-15T08:53:00.000Z",
+          "sensors": {
+            "altitude": 135,
+            "heading": 172,
+            "ignition": 1,
+            "odometer": 47928.4,
+            "satellites": 8,
+            "signal": 25,
+            "speed": 21
+          },
           "timestamp": "2026-06-15T08:53:00.000Z"
         },
         {
@@ -10551,6 +13098,15 @@
             "speed": 67
           },
           "receivedAt": "2026-06-15T08:52:30.000Z",
+          "sensors": {
+            "altitude": 91,
+            "heading": 105,
+            "ignition": 1,
+            "odometer": 47928.3,
+            "satellites": 11,
+            "signal": 17,
+            "speed": 67
+          },
           "timestamp": "2026-06-15T08:52:30.000Z"
         },
         {
@@ -10571,6 +13127,15 @@
             "speed": 67
           },
           "receivedAt": "2026-06-15T08:52:00.000Z",
+          "sensors": {
+            "altitude": 101,
+            "heading": 129,
+            "ignition": 1,
+            "odometer": 47927.7,
+            "satellites": 14,
+            "signal": 23,
+            "speed": 67
+          },
           "timestamp": "2026-06-15T08:52:00.000Z"
         },
         {
@@ -10591,6 +13156,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T08:51:30.000Z",
+          "sensors": {
+            "altitude": 227,
+            "heading": 244,
+            "ignition": 1,
+            "odometer": 47927.1,
+            "satellites": 10,
+            "signal": 30,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T08:51:30.000Z"
         },
         {
@@ -10611,6 +13185,15 @@
             "speed": 65
           },
           "receivedAt": "2026-06-15T08:51:00.000Z",
+          "sensors": {
+            "altitude": 197,
+            "heading": 244,
+            "ignition": 1,
+            "odometer": 47927.1,
+            "satellites": 11,
+            "signal": 19,
+            "speed": 65
+          },
           "timestamp": "2026-06-15T08:51:00.000Z"
         },
         {
@@ -10631,6 +13214,15 @@
             "speed": 35
           },
           "receivedAt": "2026-06-15T08:50:30.000Z",
+          "sensors": {
+            "altitude": 201,
+            "heading": 220,
+            "ignition": 1,
+            "odometer": 47926.6,
+            "satellites": 9,
+            "signal": 24,
+            "speed": 35
+          },
           "timestamp": "2026-06-15T08:50:30.000Z"
         },
         {
@@ -10651,6 +13243,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T08:50:00.000Z",
+          "sensors": {
+            "altitude": 113,
+            "heading": 220,
+            "ignition": 1,
+            "odometer": 47926.3,
+            "satellites": 7,
+            "signal": 29,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T08:50:00.000Z"
         },
         {
@@ -10671,6 +13272,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T07:07:00.000Z",
+          "sensors": {
+            "altitude": 199,
+            "heading": 253,
+            "ignition": 0,
+            "odometer": 47925.9,
+            "satellites": 7,
+            "signal": 20,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T07:07:00.000Z"
         },
         {
@@ -10691,6 +13301,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T07:02:00.000Z",
+          "sensors": {
+            "altitude": 88,
+            "heading": 253,
+            "ignition": 0,
+            "odometer": 47925.9,
+            "satellites": 11,
+            "signal": 24,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T07:02:00.000Z"
         },
         {
@@ -10711,6 +13330,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:57:00.000Z",
+          "sensors": {
+            "altitude": 231,
+            "heading": 253,
+            "ignition": 0,
+            "odometer": 47925.9,
+            "satellites": 12,
+            "signal": 14,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:57:00.000Z"
         },
         {
@@ -10731,6 +13359,15 @@
             "speed": 56
           },
           "receivedAt": "2026-06-15T06:52:00.000Z",
+          "sensors": {
+            "altitude": 211,
+            "heading": 253,
+            "ignition": 1,
+            "odometer": 47925.9,
+            "satellites": 14,
+            "signal": 19,
+            "speed": 56
+          },
           "timestamp": "2026-06-15T06:52:00.000Z"
         },
         {
@@ -10751,6 +13388,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:51:30.000Z",
+          "sensors": {
+            "altitude": 92,
+            "heading": 258,
+            "ignition": 1,
+            "odometer": 47925.4,
+            "satellites": 10,
+            "signal": 16,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:51:30.000Z"
         },
         {
@@ -10771,6 +13417,15 @@
             "speed": 21
           },
           "receivedAt": "2026-06-15T06:51:00.000Z",
+          "sensors": {
+            "altitude": 234,
+            "heading": 258,
+            "ignition": 1,
+            "odometer": 47925.4,
+            "satellites": 9,
+            "signal": 17,
+            "speed": 21
+          },
           "timestamp": "2026-06-15T06:51:00.000Z"
         },
         {
@@ -10791,6 +13446,15 @@
             "speed": 38
           },
           "receivedAt": "2026-06-15T06:50:30.000Z",
+          "sensors": {
+            "altitude": 74,
+            "heading": 252,
+            "ignition": 1,
+            "odometer": 47925.2,
+            "satellites": 13,
+            "signal": 20,
+            "speed": 38
+          },
           "timestamp": "2026-06-15T06:50:30.000Z"
         },
         {
@@ -10811,6 +13475,15 @@
             "speed": 51
           },
           "receivedAt": "2026-06-15T06:50:00.000Z",
+          "sensors": {
+            "altitude": 79,
+            "heading": 244,
+            "ignition": 1,
+            "odometer": 47924.9,
+            "satellites": 12,
+            "signal": 22,
+            "speed": 51
+          },
           "timestamp": "2026-06-15T06:50:00.000Z"
         },
         {
@@ -10831,6 +13504,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T06:49:30.000Z",
+          "sensors": {
+            "altitude": 215,
+            "heading": 240,
+            "ignition": 1,
+            "odometer": 47924.5,
+            "satellites": 11,
+            "signal": 14,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T06:49:30.000Z"
         },
         {
@@ -10851,6 +13533,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T06:49:00.000Z",
+          "sensors": {
+            "altitude": 78,
+            "heading": 235,
+            "ignition": 1,
+            "odometer": 47924.3,
+            "satellites": 13,
+            "signal": 25,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T06:49:00.000Z"
         },
         {
@@ -10871,6 +13562,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:48:30.000Z",
+          "sensors": {
+            "altitude": 148,
+            "heading": 231,
+            "ignition": 1,
+            "odometer": 47924.1,
+            "satellites": 12,
+            "signal": 22,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:48:30.000Z"
         },
         {
@@ -10891,6 +13591,15 @@
             "speed": 58
           },
           "receivedAt": "2026-06-15T06:48:00.000Z",
+          "sensors": {
+            "altitude": 128,
+            "heading": 231,
+            "ignition": 1,
+            "odometer": 47924.1,
+            "satellites": 13,
+            "signal": 16,
+            "speed": 58
+          },
           "timestamp": "2026-06-15T06:48:00.000Z"
         },
         {
@@ -10911,6 +13620,15 @@
             "speed": 58
           },
           "receivedAt": "2026-06-15T06:47:30.000Z",
+          "sensors": {
+            "altitude": 67,
+            "heading": 233,
+            "ignition": 1,
+            "odometer": 47923.6,
+            "satellites": 7,
+            "signal": 20,
+            "speed": 58
+          },
           "timestamp": "2026-06-15T06:47:30.000Z"
         },
         {
@@ -10931,6 +13649,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T06:47:00.000Z",
+          "sensors": {
+            "altitude": 188,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 47923.1,
+            "satellites": 13,
+            "signal": 24,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T06:47:00.000Z"
         },
         {
@@ -10951,6 +13678,15 @@
             "speed": 48
           },
           "receivedAt": "2026-06-15T06:46:30.000Z",
+          "sensors": {
+            "altitude": 85,
+            "heading": 242,
+            "ignition": 1,
+            "odometer": 47922.8,
+            "satellites": 13,
+            "signal": 16,
+            "speed": 48
+          },
           "timestamp": "2026-06-15T06:46:30.000Z"
         },
         {
@@ -10971,6 +13707,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:46:00.000Z",
+          "sensors": {
+            "altitude": 149,
+            "heading": 229,
+            "ignition": 1,
+            "odometer": 47922.4,
+            "satellites": 7,
+            "signal": 26,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:46:00.000Z"
         },
         {
@@ -10991,6 +13736,15 @@
             "speed": 32
           },
           "receivedAt": "2026-06-15T06:45:30.000Z",
+          "sensors": {
+            "altitude": 212,
+            "heading": 229,
+            "ignition": 1,
+            "odometer": 47922.4,
+            "satellites": 9,
+            "signal": 14,
+            "speed": 32
+          },
           "timestamp": "2026-06-15T06:45:30.000Z"
         },
         {
@@ -11011,6 +13765,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T06:45:00.000Z",
+          "sensors": {
+            "altitude": 175,
+            "heading": 202,
+            "ignition": 1,
+            "odometer": 47922.1,
+            "satellites": 8,
+            "signal": 22,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T06:45:00.000Z"
         },
         {
@@ -11031,6 +13794,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T06:44:30.000Z",
+          "sensors": {
+            "altitude": 161,
+            "heading": 186,
+            "ignition": 1,
+            "odometer": 47921.7,
+            "satellites": 7,
+            "signal": 18,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T06:44:30.000Z"
         },
         {
@@ -11051,6 +13823,15 @@
             "speed": 37
           },
           "receivedAt": "2026-06-15T06:44:00.000Z",
+          "sensors": {
+            "altitude": 218,
+            "heading": 267,
+            "ignition": 1,
+            "odometer": 47921.2,
+            "satellites": 10,
+            "signal": 28,
+            "speed": 37
+          },
           "timestamp": "2026-06-15T06:44:00.000Z"
         },
         {
@@ -11071,6 +13852,15 @@
             "speed": 39
           },
           "receivedAt": "2026-06-15T06:43:30.000Z",
+          "sensors": {
+            "altitude": 112,
+            "heading": 190,
+            "ignition": 1,
+            "odometer": 47920.9,
+            "satellites": 7,
+            "signal": 30,
+            "speed": 39
+          },
           "timestamp": "2026-06-15T06:43:30.000Z"
         },
         {
@@ -11091,6 +13881,15 @@
             "speed": 31
           },
           "receivedAt": "2026-06-15T06:43:00.000Z",
+          "sensors": {
+            "altitude": 214,
+            "heading": 320,
+            "ignition": 1,
+            "odometer": 47920.6,
+            "satellites": 7,
+            "signal": 22,
+            "speed": 31
+          },
           "timestamp": "2026-06-15T06:43:00.000Z"
         },
         {
@@ -11111,6 +13910,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T06:42:30.000Z",
+          "sensors": {
+            "altitude": 173,
+            "heading": 256,
+            "ignition": 1,
+            "odometer": 47920.3,
+            "satellites": 12,
+            "signal": 21,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T06:42:30.000Z"
         },
         {
@@ -11131,6 +13939,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T06:42:00.000Z",
+          "sensors": {
+            "altitude": 177,
+            "heading": 262,
+            "ignition": 1,
+            "odometer": 47920.1,
+            "satellites": 14,
+            "signal": 16,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T06:42:00.000Z"
         },
         {
@@ -11151,6 +13968,15 @@
             "speed": 30
           },
           "receivedAt": "2026-06-15T06:41:30.000Z",
+          "sensors": {
+            "altitude": 119,
+            "heading": 334,
+            "ignition": 1,
+            "odometer": 47919.7,
+            "satellites": 14,
+            "signal": 28,
+            "speed": 30
+          },
           "timestamp": "2026-06-15T06:41:30.000Z"
         },
         {
@@ -11171,6 +13997,15 @@
             "speed": 41
           },
           "receivedAt": "2026-06-15T06:41:00.000Z",
+          "sensors": {
+            "altitude": 200,
+            "heading": 329,
+            "ignition": 1,
+            "odometer": 47919.4,
+            "satellites": 12,
+            "signal": 17,
+            "speed": 41
+          },
           "timestamp": "2026-06-15T06:41:00.000Z"
         },
         {
@@ -11191,6 +14026,15 @@
             "speed": 55
           },
           "receivedAt": "2026-06-15T06:40:30.000Z",
+          "sensors": {
+            "altitude": 60,
+            "heading": 323,
+            "ignition": 1,
+            "odometer": 47919.1,
+            "satellites": 12,
+            "signal": 22,
+            "speed": 55
+          },
           "timestamp": "2026-06-15T06:40:30.000Z"
         },
         {
@@ -11211,6 +14055,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T06:40:00.000Z",
+          "sensors": {
+            "altitude": 102,
+            "heading": 291,
+            "ignition": 1,
+            "odometer": 47918.6,
+            "satellites": 8,
+            "signal": 26,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T06:40:00.000Z"
         },
         {
@@ -11231,6 +14084,15 @@
             "speed": 22
           },
           "receivedAt": "2026-06-15T06:39:30.000Z",
+          "sensors": {
+            "altitude": 63,
+            "heading": 144,
+            "ignition": 1,
+            "odometer": 47918.4,
+            "satellites": 14,
+            "signal": 22,
+            "speed": 22
+          },
           "timestamp": "2026-06-15T06:39:30.000Z"
         },
         {
@@ -11251,6 +14113,15 @@
             "speed": 47
           },
           "receivedAt": "2026-06-15T06:39:00.000Z",
+          "sensors": {
+            "altitude": 230,
+            "heading": 175,
+            "ignition": 1,
+            "odometer": 47918.2,
+            "satellites": 14,
+            "signal": 29,
+            "speed": 47
+          },
           "timestamp": "2026-06-15T06:39:00.000Z"
         },
         {
@@ -11271,6 +14142,15 @@
             "speed": 28
           },
           "receivedAt": "2026-06-15T06:38:30.000Z",
+          "sensors": {
+            "altitude": 203,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 47917.8,
+            "satellites": 12,
+            "signal": 24,
+            "speed": 28
+          },
           "timestamp": "2026-06-15T06:38:30.000Z"
         },
         {
@@ -11291,6 +14171,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T06:38:00.000Z",
+          "sensors": {
+            "altitude": 163,
+            "heading": 140,
+            "ignition": 1,
+            "odometer": 47917.6,
+            "satellites": 7,
+            "signal": 23,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T06:38:00.000Z"
         },
         {
@@ -11311,6 +14200,15 @@
             "speed": 36
           },
           "receivedAt": "2026-06-15T06:37:30.000Z",
+          "sensors": {
+            "altitude": 83,
+            "heading": 83,
+            "ignition": 1,
+            "odometer": 47917.4,
+            "satellites": 14,
+            "signal": 15,
+            "speed": 36
+          },
           "timestamp": "2026-06-15T06:37:30.000Z"
         },
         {
@@ -11331,6 +14229,15 @@
             "speed": 31
           },
           "receivedAt": "2026-06-15T06:37:00.000Z",
+          "sensors": {
+            "altitude": 178,
+            "heading": 93,
+            "ignition": 1,
+            "odometer": 47917.1,
+            "satellites": 7,
+            "signal": 19,
+            "speed": 31
+          },
           "timestamp": "2026-06-15T06:37:00.000Z"
         },
         {
@@ -11351,6 +14258,15 @@
             "speed": 44
           },
           "receivedAt": "2026-06-15T06:36:30.000Z",
+          "sensors": {
+            "altitude": 109,
+            "heading": 141,
+            "ignition": 1,
+            "odometer": 47916.8,
+            "satellites": 9,
+            "signal": 25,
+            "speed": 44
+          },
           "timestamp": "2026-06-15T06:36:30.000Z"
         },
         {
@@ -11371,6 +14287,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T06:36:00.000Z",
+          "sensors": {
+            "altitude": 118,
+            "heading": 155,
+            "ignition": 1,
+            "odometer": 47916.5,
+            "satellites": 8,
+            "signal": 16,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T06:36:00.000Z"
         },
         {
@@ -11391,6 +14316,15 @@
             "speed": 52
           },
           "receivedAt": "2026-06-15T06:35:30.000Z",
+          "sensors": {
+            "altitude": 191,
+            "heading": 191,
+            "ignition": 1,
+            "odometer": 47916,
+            "satellites": 10,
+            "signal": 30,
+            "speed": 52
+          },
           "timestamp": "2026-06-15T06:35:30.000Z"
         },
         {
@@ -11411,6 +14345,15 @@
             "speed": 18
           },
           "receivedAt": "2026-06-15T06:35:00.000Z",
+          "sensors": {
+            "altitude": 175,
+            "heading": 181,
+            "ignition": 1,
+            "odometer": 47915.6,
+            "satellites": 12,
+            "signal": 14,
+            "speed": 18
+          },
           "timestamp": "2026-06-15T06:35:00.000Z"
         },
         {
@@ -11431,6 +14374,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:34:30.000Z",
+          "sensors": {
+            "altitude": 236,
+            "heading": 173,
+            "ignition": 1,
+            "odometer": 47915.4,
+            "satellites": 8,
+            "signal": 27,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:34:30.000Z"
         },
         {
@@ -11451,6 +14403,15 @@
             "speed": 53
           },
           "receivedAt": "2026-06-15T06:34:00.000Z",
+          "sensors": {
+            "altitude": 237,
+            "heading": 173,
+            "ignition": 1,
+            "odometer": 47915.4,
+            "satellites": 7,
+            "signal": 14,
+            "speed": 53
+          },
           "timestamp": "2026-06-15T06:34:00.000Z"
         },
         {
@@ -11471,6 +14432,15 @@
             "speed": 49
           },
           "receivedAt": "2026-06-15T06:33:30.000Z",
+          "sensors": {
+            "altitude": 235,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 47915,
+            "satellites": 10,
+            "signal": 22,
+            "speed": 49
+          },
           "timestamp": "2026-06-15T06:33:30.000Z"
         },
         {
@@ -11491,6 +14461,15 @@
             "speed": 32
           },
           "receivedAt": "2026-06-15T06:33:00.000Z",
+          "sensors": {
+            "altitude": 126,
+            "heading": 154,
+            "ignition": 1,
+            "odometer": 47914.6,
+            "satellites": 11,
+            "signal": 26,
+            "speed": 32
+          },
           "timestamp": "2026-06-15T06:33:00.000Z"
         },
         {
@@ -11511,6 +14490,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:32:30.000Z",
+          "sensors": {
+            "altitude": 143,
+            "heading": 182,
+            "ignition": 1,
+            "odometer": 47914.3,
+            "satellites": 8,
+            "signal": 24,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:32:30.000Z"
         },
         {
@@ -11531,6 +14519,15 @@
             "speed": 37
           },
           "receivedAt": "2026-06-15T06:32:00.000Z",
+          "sensors": {
+            "altitude": 222,
+            "heading": 182,
+            "ignition": 1,
+            "odometer": 47914.3,
+            "satellites": 8,
+            "signal": 22,
+            "speed": 37
+          },
           "timestamp": "2026-06-15T06:32:00.000Z"
         },
         {
@@ -11551,6 +14548,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:31:30.000Z",
+          "sensors": {
+            "altitude": 111,
+            "heading": 212,
+            "ignition": 1,
+            "odometer": 47914,
+            "satellites": 10,
+            "signal": 28,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:31:30.000Z"
         },
         {
@@ -11571,6 +14577,15 @@
             "speed": 58
           },
           "receivedAt": "2026-06-15T06:31:00.000Z",
+          "sensors": {
+            "altitude": 73,
+            "heading": 212,
+            "ignition": 1,
+            "odometer": 47914,
+            "satellites": 13,
+            "signal": 24,
+            "speed": 58
+          },
           "timestamp": "2026-06-15T06:31:00.000Z"
         },
         {
@@ -11591,6 +14606,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T06:30:30.000Z",
+          "sensors": {
+            "altitude": 188,
+            "heading": 85,
+            "ignition": 1,
+            "odometer": 47913.5,
+            "satellites": 10,
+            "signal": 31,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T06:30:30.000Z"
         },
         {
@@ -11611,6 +14635,15 @@
             "speed": 58
           },
           "receivedAt": "2026-06-15T06:30:00.000Z",
+          "sensors": {
+            "altitude": 119,
+            "heading": 85,
+            "ignition": 1,
+            "odometer": 47913,
+            "satellites": 10,
+            "signal": 15,
+            "speed": 58
+          },
           "timestamp": "2026-06-15T06:30:00.000Z"
         },
         {
@@ -11631,6 +14664,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T06:29:30.000Z",
+          "sensors": {
+            "altitude": 69,
+            "heading": 119,
+            "ignition": 1,
+            "odometer": 47912.6,
+            "satellites": 14,
+            "signal": 16,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T06:29:30.000Z"
         },
         {
@@ -11651,6 +14693,15 @@
             "speed": 33
           },
           "receivedAt": "2026-06-15T06:29:00.000Z",
+          "sensors": {
+            "altitude": 237,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47912.1,
+            "satellites": 7,
+            "signal": 26,
+            "speed": 33
+          },
           "timestamp": "2026-06-15T06:29:00.000Z"
         },
         {
@@ -11671,6 +14722,15 @@
             "speed": 38
           },
           "receivedAt": "2026-06-15T06:28:30.000Z",
+          "sensors": {
+            "altitude": 95,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47911.8,
+            "satellites": 10,
+            "signal": 28,
+            "speed": 38
+          },
           "timestamp": "2026-06-15T06:28:30.000Z"
         },
         {
@@ -11691,6 +14751,15 @@
             "speed": 47
           },
           "receivedAt": "2026-06-15T06:28:00.000Z",
+          "sensors": {
+            "altitude": 174,
+            "heading": 215,
+            "ignition": 1,
+            "odometer": 47911.5,
+            "satellites": 10,
+            "signal": 16,
+            "speed": 47
+          },
           "timestamp": "2026-06-15T06:28:00.000Z"
         },
         {
@@ -11711,6 +14780,15 @@
             "speed": 62
           },
           "receivedAt": "2026-06-15T06:27:30.000Z",
+          "sensors": {
+            "altitude": 157,
+            "heading": 208,
+            "ignition": 1,
+            "odometer": 47911.1,
+            "satellites": 12,
+            "signal": 17,
+            "speed": 62
+          },
           "timestamp": "2026-06-15T06:27:30.000Z"
         },
         {
@@ -11731,6 +14809,15 @@
             "speed": 31
           },
           "receivedAt": "2026-06-15T06:27:00.000Z",
+          "sensors": {
+            "altitude": 149,
+            "heading": 158,
+            "ignition": 1,
+            "odometer": 47910.6,
+            "satellites": 12,
+            "signal": 23,
+            "speed": 31
+          },
           "timestamp": "2026-06-15T06:27:00.000Z"
         },
         {
@@ -11751,6 +14838,15 @@
             "speed": 68
           },
           "receivedAt": "2026-06-15T06:26:30.000Z",
+          "sensors": {
+            "altitude": 154,
+            "heading": 240,
+            "ignition": 1,
+            "odometer": 47910.3,
+            "satellites": 7,
+            "signal": 14,
+            "speed": 68
+          },
           "timestamp": "2026-06-15T06:26:30.000Z"
         },
         {
@@ -11771,6 +14867,15 @@
             "speed": 54
           },
           "receivedAt": "2026-06-15T06:26:00.000Z",
+          "sensors": {
+            "altitude": 191,
+            "heading": 247,
+            "ignition": 1,
+            "odometer": 47909.7,
+            "satellites": 7,
+            "signal": 24,
+            "speed": 54
+          },
           "timestamp": "2026-06-15T06:26:00.000Z"
         },
         {
@@ -11791,6 +14896,15 @@
             "speed": 30
           },
           "receivedAt": "2026-06-15T06:25:30.000Z",
+          "sensors": {
+            "altitude": 124,
+            "heading": 233,
+            "ignition": 1,
+            "odometer": 47909.3,
+            "satellites": 10,
+            "signal": 15,
+            "speed": 30
+          },
           "timestamp": "2026-06-15T06:25:30.000Z"
         },
         {
@@ -11811,6 +14925,15 @@
             "speed": 32
           },
           "receivedAt": "2026-06-15T06:25:00.000Z",
+          "sensors": {
+            "altitude": 191,
+            "heading": 67,
+            "ignition": 1,
+            "odometer": 47909,
+            "satellites": 14,
+            "signal": 20,
+            "speed": 32
+          },
           "timestamp": "2026-06-15T06:25:00.000Z"
         },
         {
@@ -11831,6 +14954,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T06:24:30.000Z",
+          "sensors": {
+            "altitude": 82,
+            "heading": 67,
+            "ignition": 1,
+            "odometer": 47908.8,
+            "satellites": 14,
+            "signal": 20,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T06:24:30.000Z"
         },
         {
@@ -11851,6 +14983,15 @@
             "speed": 67
           },
           "receivedAt": "2026-06-15T06:24:00.000Z",
+          "sensors": {
+            "altitude": 200,
+            "heading": 67,
+            "ignition": 1,
+            "odometer": 47908.6,
+            "satellites": 11,
+            "signal": 14,
+            "speed": 67
+          },
           "timestamp": "2026-06-15T06:24:00.000Z"
         },
         {
@@ -11871,6 +15012,15 @@
             "speed": 66
           },
           "receivedAt": "2026-06-15T06:23:30.000Z",
+          "sensors": {
+            "altitude": 143,
+            "heading": 56,
+            "ignition": 1,
+            "odometer": 47908,
+            "satellites": 11,
+            "signal": 26,
+            "speed": 66
+          },
           "timestamp": "2026-06-15T06:23:30.000Z"
         },
         {
@@ -11891,6 +15041,15 @@
             "speed": 38
           },
           "receivedAt": "2026-06-15T06:23:00.000Z",
+          "sensors": {
+            "altitude": 204,
+            "heading": 56,
+            "ignition": 1,
+            "odometer": 47907.5,
+            "satellites": 9,
+            "signal": 14,
+            "speed": 38
+          },
           "timestamp": "2026-06-15T06:23:00.000Z"
         },
         {
@@ -11911,6 +15070,15 @@
             "speed": 50
           },
           "receivedAt": "2026-06-15T06:22:30.000Z",
+          "sensors": {
+            "altitude": 152,
+            "heading": 63,
+            "ignition": 1,
+            "odometer": 47907.1,
+            "satellites": 7,
+            "signal": 30,
+            "speed": 50
+          },
           "timestamp": "2026-06-15T06:22:30.000Z"
         },
         {
@@ -11931,6 +15099,15 @@
             "speed": 57
           },
           "receivedAt": "2026-06-15T06:22:00.000Z",
+          "sensors": {
+            "altitude": 149,
+            "heading": 24,
+            "ignition": 1,
+            "odometer": 47906.7,
+            "satellites": 13,
+            "signal": 21,
+            "speed": 57
+          },
           "timestamp": "2026-06-15T06:22:00.000Z"
         },
         {
@@ -11951,6 +15128,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T06:21:30.000Z",
+          "sensors": {
+            "altitude": 214,
+            "heading": 33,
+            "ignition": 1,
+            "odometer": 47906.2,
+            "satellites": 13,
+            "signal": 25,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T06:21:30.000Z"
         },
         {
@@ -11971,6 +15157,15 @@
             "speed": 50
           },
           "receivedAt": "2026-06-15T06:21:00.000Z",
+          "sensors": {
+            "altitude": 107,
+            "heading": 115,
+            "ignition": 1,
+            "odometer": 47905.9,
+            "satellites": 12,
+            "signal": 26,
+            "speed": 50
+          },
           "timestamp": "2026-06-15T06:21:00.000Z"
         },
         {
@@ -11991,6 +15186,15 @@
             "speed": 40
           },
           "receivedAt": "2026-06-15T06:20:30.000Z",
+          "sensors": {
+            "altitude": 237,
+            "heading": 129,
+            "ignition": 1,
+            "odometer": 47905.5,
+            "satellites": 11,
+            "signal": 25,
+            "speed": 40
+          },
           "timestamp": "2026-06-15T06:20:30.000Z"
         },
         {
@@ -12011,6 +15215,15 @@
             "speed": 63
           },
           "receivedAt": "2026-06-15T06:20:00.000Z",
+          "sensors": {
+            "altitude": 106,
+            "heading": 129,
+            "ignition": 1,
+            "odometer": 47905.1,
+            "satellites": 7,
+            "signal": 26,
+            "speed": 63
+          },
           "timestamp": "2026-06-15T06:20:00.000Z"
         },
         {
@@ -12031,6 +15244,15 @@
             "speed": 21
           },
           "receivedAt": "2026-06-15T06:19:30.000Z",
+          "sensors": {
+            "altitude": 227,
+            "heading": 87,
+            "ignition": 1,
+            "odometer": 47904.6,
+            "satellites": 10,
+            "signal": 31,
+            "speed": 21
+          },
           "timestamp": "2026-06-15T06:19:30.000Z"
         },
         {
@@ -12051,6 +15273,15 @@
             "speed": 24
           },
           "receivedAt": "2026-06-15T06:19:00.000Z",
+          "sensors": {
+            "altitude": 195,
+            "heading": 79,
+            "ignition": 1,
+            "odometer": 47904.4,
+            "satellites": 12,
+            "signal": 29,
+            "speed": 24
+          },
           "timestamp": "2026-06-15T06:19:00.000Z"
         },
         {
@@ -12071,6 +15302,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:18:30.000Z",
+          "sensors": {
+            "altitude": 82,
+            "heading": 91,
+            "ignition": 1,
+            "odometer": 47904.2,
+            "satellites": 9,
+            "signal": 17,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:18:30.000Z"
         },
         {
@@ -12091,6 +15331,15 @@
             "speed": 41
           },
           "receivedAt": "2026-06-15T06:18:00.000Z",
+          "sensors": {
+            "altitude": 224,
+            "heading": 91,
+            "ignition": 1,
+            "odometer": 47904.2,
+            "satellites": 7,
+            "signal": 21,
+            "speed": 41
+          },
           "timestamp": "2026-06-15T06:18:00.000Z"
         },
         {
@@ -12111,6 +15360,15 @@
             "speed": 56
           },
           "receivedAt": "2026-06-15T06:17:30.000Z",
+          "sensors": {
+            "altitude": 229,
+            "heading": 84,
+            "ignition": 1,
+            "odometer": 47903.9,
+            "satellites": 7,
+            "signal": 17,
+            "speed": 56
+          },
           "timestamp": "2026-06-15T06:17:30.000Z"
         },
         {
@@ -12131,6 +15389,15 @@
             "speed": 35
           },
           "receivedAt": "2026-06-15T06:17:00.000Z",
+          "sensors": {
+            "altitude": 217,
+            "heading": 77,
+            "ignition": 1,
+            "odometer": 47903.4,
+            "satellites": 12,
+            "signal": 20,
+            "speed": 35
+          },
           "timestamp": "2026-06-15T06:17:00.000Z"
         },
         {
@@ -12151,6 +15418,15 @@
             "speed": 47
           },
           "receivedAt": "2026-06-15T06:16:30.000Z",
+          "sensors": {
+            "altitude": 221,
+            "heading": 69,
+            "ignition": 1,
+            "odometer": 47903.1,
+            "satellites": 13,
+            "signal": 27,
+            "speed": 47
+          },
           "timestamp": "2026-06-15T06:16:30.000Z"
         },
         {
@@ -12171,6 +15447,15 @@
             "speed": 43
           },
           "receivedAt": "2026-06-15T06:16:00.000Z",
+          "sensors": {
+            "altitude": 124,
+            "heading": 92,
+            "ignition": 1,
+            "odometer": 47902.7,
+            "satellites": 11,
+            "signal": 30,
+            "speed": 43
+          },
           "timestamp": "2026-06-15T06:16:00.000Z"
         },
         {
@@ -12191,6 +15476,15 @@
             "speed": 61
           },
           "receivedAt": "2026-06-15T06:15:30.000Z",
+          "sensors": {
+            "altitude": 181,
+            "heading": 76,
+            "ignition": 1,
+            "odometer": 47902.4,
+            "satellites": 10,
+            "signal": 16,
+            "speed": 61
+          },
           "timestamp": "2026-06-15T06:15:30.000Z"
         },
         {
@@ -12211,6 +15505,15 @@
             "speed": 51
           },
           "receivedAt": "2026-06-15T06:15:00.000Z",
+          "sensors": {
+            "altitude": 178,
+            "heading": 76,
+            "ignition": 1,
+            "odometer": 47901.9,
+            "satellites": 7,
+            "signal": 19,
+            "speed": 51
+          },
           "timestamp": "2026-06-15T06:15:00.000Z"
         },
         {
@@ -12231,6 +15534,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:14:30.000Z",
+          "sensors": {
+            "altitude": 194,
+            "heading": 71,
+            "ignition": 1,
+            "odometer": 47901.5,
+            "satellites": 12,
+            "signal": 29,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:14:30.000Z"
         },
         {
@@ -12251,6 +15563,15 @@
             "speed": 38
           },
           "receivedAt": "2026-06-15T06:14:00.000Z",
+          "sensors": {
+            "altitude": 205,
+            "heading": 71,
+            "ignition": 1,
+            "odometer": 47901.5,
+            "satellites": 7,
+            "signal": 19,
+            "speed": 38
+          },
           "timestamp": "2026-06-15T06:14:00.000Z"
         },
         {
@@ -12271,6 +15592,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:13:30.000Z",
+          "sensors": {
+            "altitude": 150,
+            "heading": 259,
+            "ignition": 1,
+            "odometer": 47901.1,
+            "satellites": 8,
+            "signal": 16,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:13:30.000Z"
         },
         {
@@ -12291,6 +15621,15 @@
             "speed": 61
           },
           "receivedAt": "2026-06-15T06:13:00.000Z",
+          "sensors": {
+            "altitude": 79,
+            "heading": 259,
+            "ignition": 1,
+            "odometer": 47901.1,
+            "satellites": 11,
+            "signal": 29,
+            "speed": 61
+          },
           "timestamp": "2026-06-15T06:13:00.000Z"
         },
         {
@@ -12311,6 +15650,15 @@
             "speed": 68
           },
           "receivedAt": "2026-06-15T06:12:30.000Z",
+          "sensors": {
+            "altitude": 188,
+            "heading": 256,
+            "ignition": 1,
+            "odometer": 47900.6,
+            "satellites": 14,
+            "signal": 31,
+            "speed": 68
+          },
           "timestamp": "2026-06-15T06:12:30.000Z"
         },
         {
@@ -12331,6 +15679,15 @@
             "speed": 33
           },
           "receivedAt": "2026-06-15T06:12:00.000Z",
+          "sensors": {
+            "altitude": 237,
+            "heading": 266,
+            "ignition": 1,
+            "odometer": 47900.1,
+            "satellites": 10,
+            "signal": 18,
+            "speed": 33
+          },
           "timestamp": "2026-06-15T06:12:00.000Z"
         },
         {
@@ -12351,6 +15708,15 @@
             "speed": 37
           },
           "receivedAt": "2026-06-15T06:11:30.000Z",
+          "sensors": {
+            "altitude": 123,
+            "heading": 271,
+            "ignition": 1,
+            "odometer": 47899.8,
+            "satellites": 10,
+            "signal": 29,
+            "speed": 37
+          },
           "timestamp": "2026-06-15T06:11:30.000Z"
         },
         {
@@ -12371,6 +15737,15 @@
             "speed": 64
           },
           "receivedAt": "2026-06-15T06:11:00.000Z",
+          "sensors": {
+            "altitude": 191,
+            "heading": 250,
+            "ignition": 1,
+            "odometer": 47899.5,
+            "satellites": 11,
+            "signal": 22,
+            "speed": 64
+          },
           "timestamp": "2026-06-15T06:11:00.000Z"
         },
         {
@@ -12391,6 +15766,15 @@
             "speed": 59
           },
           "receivedAt": "2026-06-15T06:10:30.000Z",
+          "sensors": {
+            "altitude": 234,
+            "heading": 257,
+            "ignition": 1,
+            "odometer": 47899,
+            "satellites": 7,
+            "signal": 31,
+            "speed": 59
+          },
           "timestamp": "2026-06-15T06:10:30.000Z"
         },
         {
@@ -12411,6 +15795,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:10:00.000Z",
+          "sensors": {
+            "altitude": 95,
+            "heading": 269,
+            "ignition": 1,
+            "odometer": 47898.5,
+            "satellites": 7,
+            "signal": 14,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:10:00.000Z"
         },
         {
@@ -12431,6 +15824,15 @@
             "speed": 65
           },
           "receivedAt": "2026-06-15T06:09:30.000Z",
+          "sensors": {
+            "altitude": 177,
+            "heading": 269,
+            "ignition": 1,
+            "odometer": 47898.5,
+            "satellites": 9,
+            "signal": 26,
+            "speed": 65
+          },
           "timestamp": "2026-06-15T06:09:30.000Z"
         },
         {
@@ -12451,6 +15853,15 @@
             "speed": 38
           },
           "receivedAt": "2026-06-15T06:09:00.000Z",
+          "sensors": {
+            "altitude": 195,
+            "heading": 278,
+            "ignition": 1,
+            "odometer": 47897.9,
+            "satellites": 7,
+            "signal": 18,
+            "speed": 38
+          },
           "timestamp": "2026-06-15T06:09:00.000Z"
         },
         {
@@ -12471,6 +15882,15 @@
             "speed": 48
           },
           "receivedAt": "2026-06-15T06:08:30.000Z",
+          "sensors": {
+            "altitude": 212,
+            "heading": 308,
+            "ignition": 1,
+            "odometer": 47897.6,
+            "satellites": 9,
+            "signal": 22,
+            "speed": 48
+          },
           "timestamp": "2026-06-15T06:08:30.000Z"
         },
         {
@@ -12491,6 +15911,15 @@
             "speed": 65
           },
           "receivedAt": "2026-06-15T06:08:00.000Z",
+          "sensors": {
+            "altitude": 175,
+            "heading": 308,
+            "ignition": 1,
+            "odometer": 47897.2,
+            "satellites": 9,
+            "signal": 27,
+            "speed": 65
+          },
           "timestamp": "2026-06-15T06:08:00.000Z"
         },
         {
@@ -12511,6 +15940,15 @@
             "speed": 42
           },
           "receivedAt": "2026-06-15T06:07:30.000Z",
+          "sensors": {
+            "altitude": 159,
+            "heading": 286,
+            "ignition": 1,
+            "odometer": 47896.7,
+            "satellites": 14,
+            "signal": 30,
+            "speed": 42
+          },
           "timestamp": "2026-06-15T06:07:30.000Z"
         },
         {
@@ -12531,6 +15969,15 @@
             "speed": 31
           },
           "receivedAt": "2026-06-15T06:07:00.000Z",
+          "sensors": {
+            "altitude": 237,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47896.3,
+            "satellites": 11,
+            "signal": 19,
+            "speed": 31
+          },
           "timestamp": "2026-06-15T06:07:00.000Z"
         },
         {
@@ -12551,6 +15998,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:06:30.000Z",
+          "sensors": {
+            "altitude": 208,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47896.1,
+            "satellites": 10,
+            "signal": 16,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:06:30.000Z"
         },
         {
@@ -12571,6 +16027,15 @@
             "speed": 25
           },
           "receivedAt": "2026-06-15T06:06:00.000Z",
+          "sensors": {
+            "altitude": 166,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47896.1,
+            "satellites": 12,
+            "signal": 18,
+            "speed": 25
+          },
           "timestamp": "2026-06-15T06:06:00.000Z"
         },
         {
@@ -12591,6 +16056,15 @@
             "speed": 37
           },
           "receivedAt": "2026-06-15T06:05:30.000Z",
+          "sensors": {
+            "altitude": 239,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47895.8,
+            "satellites": 14,
+            "signal": 15,
+            "speed": 37
+          },
           "timestamp": "2026-06-15T06:05:30.000Z"
         },
         {
@@ -12611,6 +16085,15 @@
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:05:00.000Z",
+          "sensors": {
+            "altitude": 70,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47895.5,
+            "satellites": 13,
+            "signal": 31,
+            "speed": 0
+          },
           "timestamp": "2026-06-15T06:05:00.000Z"
         },
         {
@@ -12631,6 +16114,15 @@
             "speed": 46
           },
           "receivedAt": "2026-06-15T06:04:30.000Z",
+          "sensors": {
+            "altitude": 148,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47895.5,
+            "satellites": 8,
+            "signal": 27,
+            "speed": 46
+          },
           "timestamp": "2026-06-15T06:04:30.000Z"
         },
         {
@@ -12651,6 +16143,15 @@
             "speed": 63
           },
           "receivedAt": "2026-06-15T06:04:00.000Z",
+          "sensors": {
+            "altitude": 139,
+            "heading": 25,
+            "ignition": 1,
+            "odometer": 47895.2,
+            "satellites": 8,
+            "signal": 22,
+            "speed": 63
+          },
           "timestamp": "2026-06-15T06:04:00.000Z"
         },
         {
@@ -12671,6 +16172,15 @@
             "speed": 37
           },
           "receivedAt": "2026-06-15T06:03:30.000Z",
+          "sensors": {
+            "altitude": 202,
+            "heading": 356,
+            "ignition": 1,
+            "odometer": 47894.6,
+            "satellites": 9,
+            "signal": 17,
+            "speed": 37
+          },
           "timestamp": "2026-06-15T06:03:30.000Z"
         },
         {
@@ -12691,6 +16201,15 @@
             "speed": 38
           },
           "receivedAt": "2026-06-15T06:03:00.000Z",
+          "sensors": {
+            "altitude": 235,
+            "heading": 2,
+            "ignition": 1,
+            "odometer": 47894.3,
+            "satellites": 7,
+            "signal": 15,
+            "speed": 38
+          },
           "timestamp": "2026-06-15T06:03:00.000Z"
         }
       ],

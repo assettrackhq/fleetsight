@@ -218,4 +218,12 @@ export const SENSOR_ROUTES: Route[] = [
     body: sensorOrder,
     answers: { 200: sensorDefs, ...refusals },
   },
+  {
+    method: 'post',
+    path: '/v1/vehicles/{id}/sensors/config/preview',
+    summary: "Run a sensor not yet saved beside the unit's others over its newest messages.",
+    action: 'sensors.write',
+    body: sensorPreviewBody,
+    answers: { 200: sensorPreview, ...refusals },
+  },
 ];

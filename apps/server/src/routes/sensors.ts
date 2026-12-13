@@ -7,6 +7,7 @@ import {
   fleetReadings,
   latestReadings,
   messagesBetween,
+  previewSensor,
   sensorSeries,
 } from '../domain/ingest/index.js';
 import {
@@ -42,6 +43,13 @@ sensors.post('/:id/sensors/config', may('sensors.write'), async (c) => {
   if ('error' in made) return c.json({ error: made.error }, 400);
   await audited(c, 'sensors.write', id, { op: 'create', sensorId: made.id, name: made.name });
   return c.json(made, 201);
+});
+
+sensors.post('/:id/sensors/config/preview', may('sensors.write'), async (c) => {
+  const preview = await previewSensor(c.req.param('id'), await bodyOf(c));
+  if (!preview) return c.json(NO_UNIT, 404);
+  if ('error' in preview) return c.json({ error: preview.error }, 400);
+  return c.json(preview);
 });
 
 // Before `/:sensorId`, which would take `order` for a sensor's id.
@@ -84,6 +92,7 @@ sensors.get('/:id/sensors/series', signedIn, async (c) => {
   if ('error' in w) return c.json(w, 400);
   const series = await sensorSeries(c.req.param('id'), w.from, w.to, c.req.query('every') === '1');
   if (!series) return c.json({ error: 'no such vehicle' }, 404);
+  if ('error' in series) return c.json(series, 400);
   return c.json(series);
 });
 

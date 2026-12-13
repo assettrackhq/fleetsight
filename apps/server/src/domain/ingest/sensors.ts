@@ -1,15 +1,23 @@
 // What a unit's sensors read now: each shown sensor of the unit at its last valid value, with the
 // time of the message that gave it.
-import type { Sensor, SensorDef } from '@fleetsight-core/contract';
+import type { Sensor, SensorDef, SensorPreview } from '@fleetsight-core/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
-import { compileSet, midHistory, readingOf, sensorsOf } from '../sensors/index.js';
+import {
+  compileSet,
+  draftOf,
+  evaluateAlong,
+  midHistory,
+  readingOf,
+  sensorsOf,
+} from '../sensors/index.js';
 import {
   answered,
   carriedBy,
   evaluatePages,
+  inputsFor,
   needs,
   type PageReader,
   readPage,
@@ -134,4 +142,40 @@ export async function readingsOf(
       shown.map((d) => walk.found.get(d.id) ?? readingOf(d, null, null)),
     );
   return out;
+}
+
+/**
+ * A sensor not yet saved, compiled with the unit's others (replacing the one `id` names) and run
+ * over the newest `limits.sensors.previewMessages` valid messages, oldest first. Null when there is
+ * no such unit. prev() at the first message reads null: the editor previews on every change, and
+ * looking further back could walk the unit's whole history on a keystroke.
+ */
+export async function previewSensor(
+  vehicleId: string,
+  body: unknown,
+): Promise<SensorPreview | { error: string } | null> {
+  const ident = await identOf(vehicleId);
+  if (!ident) return null;
+  const draft = draftOf(body);
+  if ('error' in draft) return draft;
+  const named = (body as { id?: unknown }).id;
+  if (named !== undefined && typeof named !== 'string') return { error: 'id: a sensor id is text' };
+  const def = { ...draft, id: named ?? 'draft' };
+  const others = (await sensorsOf([vehicleId])).get(vehicleId) ?? [];
+  const set = compileSet([...others.filter((d) => d.id !== def.id), def]);
+  if ('error' in set) return set;
+  const rows = [
+    ...((await readPage([{ ident, before: null }], limits.sensors.previewMessages)).get(ident) ??
+      []),
+  ];
+  rows.reverse();
+  const [inputs = []] = await inputsFor([{ ident, set, rows }]);
+  const values = evaluateAlong(set, inputs);
+  return {
+    points: inputs.map((m, i) => {
+      const value = values[i]?.get(def.id) ?? null;
+      const reading = readingOf(def, value, m.at);
+      return { at: m.at.toISOString(), value, text: reading.value, state: reading.state };
+    }),
+  };
 }

@@ -1,11 +1,11 @@
-import type { SensorDef, SensorDefs } from '@fleetsight-core/contract';
+import type { SensorDef, SensorDefs, SensorPreview } from '@fleetsight-core/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
 process.env.FS_CONTRACT_CHECK = 'on';
 
 const { db } = await import('../db/client.js');
-const { audit, user, vehicle } = await import('../db/schema.js');
+const { audit, telemetry, user, vehicle } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -331,4 +331,32 @@ it("moves a type's default icon with the type, and keeps an icon a person chose"
     icon: 'fuel',
   });
   expect(await sent.json()).toMatchObject({ type: 'custom', icon: 'fuel' });
+});
+
+it('previews a draft over the newest messages', async () => {
+  await db.insert(telemetry).values(
+    Array.from({ length: 25 }, (_, i) => ({
+      ident: 'c1',
+      at: new Date(Date.UTC(2026, 4, 4, 8, i)),
+      speedKmh: i,
+    })),
+  );
+  const res = await send(asOwner, 'POST', '/v1/vehicles/v1/sensors/config/preview', {
+    name: 'Double',
+    type: 'custom',
+    formula: 'position.speed * 2',
+  });
+  const { points } = (await res.json()) as SensorPreview;
+  expect(points).toHaveLength(20);
+  expect(points[0]?.at).toBe(new Date(Date.UTC(2026, 4, 4, 8, 5)).toISOString());
+  expect(points[19]).toMatchObject({ value: 48, text: '48', state: null });
+  expect(
+    (
+      await send(asOwner, 'POST', '/v1/vehicles/v1/sensors/config/preview', {
+        name: 'X',
+        type: 'custom',
+        formula: '1 +',
+      })
+    ).status,
+  ).toBe(400);
 });

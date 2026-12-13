@@ -1,4 +1,4 @@
-import type { Sensor } from '@fleetsight-core/contract';
+import type { Sensor, SensorDef } from '@fleetsight-core/contract';
 import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
@@ -9,7 +9,7 @@ const { paramKeys, sensorChange, telemetry, vehicle } = await import('../db/sche
 const { latestReadings } = await import('../domain/ingest/index.js');
 const { readingsOf } = await import('../domain/ingest/sensors.js');
 const { readPage } = await import('../domain/ingest/lookBack.js');
-const { createSensor } = await import('../domain/sensors/index.js');
+const { createSensor, deleteSensor } = await import('../domain/sensors/index.js');
 const { digestOf } = await import('../domain/ingest/keySets.js');
 const { sensors } = await import('./sensors.js');
 const { limits } = await import('../config/limits.js');
@@ -125,6 +125,68 @@ it('thins a long window to at most MAX_POINTS, keeping both ends', async () => {
   expect(body.sensors.map((s) => s.key)).toContain('altitude');
 });
 
+it('evaluates every message before thinning, so prev() sees the real previous one', async () => {
+  await db.insert(sensorChange).values(
+    Array.from({ length: 2500 }, (_, i) => ({
+      ident: 'ident-1',
+      key: 'ain.0',
+      at: new Date(T0 + i * 1000),
+      value: i,
+    })),
+  );
+  const step = (await createSensor('veh-1', {
+    name: 'Step',
+    type: 'custom',
+    formula: 'ain.0 - prev(ain.0)',
+  })) as SensorDef;
+  const body = (await (
+    await app.request(
+      `/veh-1/sensors/series?from=${new Date(T0).toISOString()}&to=${new Date(T0 + 3_000_000).toISOString()}`,
+    )
+  ).json()) as Series;
+  expect(body.points.length).toBeLessThan(2500);
+  expect(body.points[0]?.values).not.toHaveProperty(step.id);
+  expect(body.points.slice(1).every((p) => p.values[step.id] === 1)).toBe(true);
+  // A window starting mid-history reads prev() of the message before it.
+  const later = (await (
+    await app.request(
+      `/veh-1/sensors/series?from=${new Date(T0 + 1_000_000).toISOString()}&to=${new Date(T0 + 3_000_000).toISOString()}`,
+    )
+  ).json()) as Series;
+  expect(later.points.every((p) => p.values[step.id] === 1)).toBe(true);
+  // An accumulator is decided only by a run from the first message.
+  const count = (await createSensor('veh-1', {
+    name: 'Count',
+    type: 'custom',
+    formula: '(prev($[Count]) ?? 0) + 1',
+  })) as SensorDef;
+  const counted = (await (
+    await app.request(
+      `/veh-1/sensors/series?from=${new Date(T0 + 1_000_000).toISOString()}&to=${new Date(T0 + 3_000_000).toISOString()}`,
+    )
+  ).json()) as Series;
+  expect(counted.points.map((p) => p.values[count.id])).toEqual(
+    counted.points.map((p) => (Date.parse(p.at) - T0) / 1000 + 1),
+  );
+  await deleteSensor('veh-1', count.id);
+});
+
+it('refuses a chart window with more messages than it evaluates, and says to narrow it', async () => {
+  const cap = limits.sensors.evaluateMessages;
+  (limits.sensors as { evaluateMessages: number }).evaluateMessages = 100;
+  try {
+    const res = await app.request(
+      `/veh-1/sensors/series?from=${new Date(T0).toISOString()}&to=${new Date(T0 + 3_000_000).toISOString()}`,
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'this window holds more than 100 messages; narrow the window',
+    });
+  } finally {
+    (limits.sensors as { evaluateMessages: number }).evaluateMessages = cap;
+  }
+});
+
 it('refuses a bad or oversized window', async () => {
   expect((await app.request('/veh-1/sensors/series?from=x&to=y')).status).toBe(400);
   const late = '2026-05-04T09:00:00.000Z';
@@ -166,6 +228,7 @@ it('lists every message newest first, a no-fix one and its params included', asy
       receivedAt: string;
       kind: string;
       params: Record<string, unknown>;
+      sensors: Record<string, unknown>;
     }[];
   };
   expect(body.more).toBe(false);
@@ -183,6 +246,15 @@ it('lists every message newest first, a no-fix one and its params included', asy
     'jt808.0xe1': 'abcd',
   });
   expect(body.messages[1]?.params).toEqual({ 'position.valid': true, ...columns });
+  expect(body.messages[1]?.sensors).toEqual({
+    speed: 0,
+    ignition: 0,
+    satellites: 0,
+    signal: 0,
+    altitude: 0,
+    heading: 0,
+    odometer: 0,
+  });
   expect((await app.request(`/veh-2/messages?from=x&to=y`)).status).toBe(400);
 });
 

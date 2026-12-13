@@ -121,11 +121,11 @@ export interface Walk {
 }
 
 /// Memory only holds non-null values, so a key it holds is a found value.
-const holds = (state: EvalState, key: string) =>
+export const holds = (state: EvalState, key: string) =>
   key.startsWith('p:') ? state.lastParam.has(key.slice(2)) : state.lastSensor.has(key.slice(2));
 
 /** Copies a need from the state a span ended with into `to`; `'unsure'` when it is undecided there. */
-function carry(from: EvalState, to: EvalState, key: string): boolean | 'unsure' {
+export function carry(from: EvalState, to: EvalState, key: string): boolean | 'unsure' {
   const name = key.slice(2);
   if (key.startsWith('p:')) {
     const v = from.lastParam.get(name);

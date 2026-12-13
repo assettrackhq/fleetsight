@@ -236,6 +236,12 @@ export const UNIT_READS: Record<string, ToolShape> = {
       if (series === null) {
         return noUnit(id);
       }
+      if ('error' in series)
+        return fail(
+          'too_many',
+          series.error,
+          'Ask for a shorter window: bring from and to closer together.',
+        );
       return ok(
         `${series.points.length} point${series.points.length === 1 ? '' : 's'} over ${series.sensors.length} sensors.`,
         series,

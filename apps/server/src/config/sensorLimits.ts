@@ -30,5 +30,12 @@ export const sensorLimits = {
     /// keep this size until the unit's history runs out. It bounds memory per step and is never a
     /// depth limit.
     lookBackPageMost: num('FS_SENSOR_LOOKBACK_PAGE_MOST', 20_000),
+    /// Messages one preview of a draft sensor runs over: the editor previews on every change, so
+    /// this bounds one keystroke's work.
+    previewMessages: num('FS_SENSOR_PREVIEW_MESSAGES', 20),
+    /// Messages one chart series evaluates: every message of the window is evaluated in memory
+    /// before it is thinned, and a window holding more is refused with a message saying to narrow
+    /// it, never thinned first.
+    evaluateMessages: num('FS_SENSOR_EVALUATE_MESSAGES', 100_000),
   },
 } as const;

@@ -152,6 +152,9 @@ export const message = answer({
     .describe(
       "The device's own parameters by name. `position.valid`, `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level` are always among them.",
     ),
+  sensors: z
+    .record(z.string(), z.union([z.number(), z.string()]))
+    .describe("The unit's shown sensors available at this message, by key."),
   address: z.string().nullable().optional().describe('Only on a message asked for by its time.'),
 }).meta({ id: 'Message' });
 export type Message = z.infer<typeof message>;
