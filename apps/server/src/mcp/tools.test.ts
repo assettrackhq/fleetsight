@@ -342,6 +342,18 @@ it('reads the sensors now, a series over a window, and refuses a window nobody c
   expect(wide.isError).toBe(true);
 });
 
+it("lists a unit's sensor setup and reads its readings in the new shape", async () => {
+  const set = await HANDLERS.list_sensor_config!.run({ unitId: 'a' }, NOBODY);
+  expect(
+    (set.structuredContent as { sensors: { name: string }[] }).sensors.map((s) => s.name),
+  ).toEqual(['Speed', 'Ignition', 'Satellites', 'Signal', 'Altitude', 'Heading', 'Odometer']);
+  expect((await HANDLERS.list_sensor_config!.run({ unitId: 'nope' }, NOBODY)).isError).toBe(true);
+  const last = await HANDLERS.read_sensors!.run({ unitId: 'a' }, NOBODY);
+  expect(
+    (last.structuredContent as { readings: Record<string, unknown>[] }).readings[0],
+  ).toMatchObject({ key: 'speed', type: 'system', icon: 'gauge' });
+});
+
 it('lists who holds an account without handing over their addresses', async () => {
   const answer = await HANDLERS.list_people!.run({}, NOBODY);
   const data = answer.structuredContent as { rows: Record<string, unknown>[]; total: number };

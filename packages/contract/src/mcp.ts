@@ -89,6 +89,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: false,
   },
   {
+    name: 'list_sensor_config',
+    does: 'The sensors set up on a unit: name, type, formula, calibration, bounds, validator and how each value reads.',
+    action: null,
+    writes: false,
+  },
+  {
     name: 'read_device_log',
     does: 'Why a camera was offline: its sessions opening and closing with the reason, and how each command sent to it went.',
     action: null,
