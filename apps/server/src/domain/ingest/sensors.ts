@@ -10,9 +10,9 @@ import {
   answered,
   carriedBy,
   evaluatePages,
-  fromFixOnly,
   inputsFor,
   needs,
+  nullBare,
   type PageReader,
   readPage,
   type Walk,
@@ -121,14 +121,13 @@ export async function readingsOf(
     );
     for (const w of open) {
       const has = carried.get(w.ident) ?? (() => false);
-      // A sensor with no parameter at all (a constant) is never skipped.
+      // Only a sensor that is null without its parameters reads N/A for never having carried
+      // one: a constant, or `x ?? 0`, is evaluated as a single pass would.
       w.open = w.open.filter((d) => {
         const p = needs(w.set, d);
-        return p.length === 0 || p.some(has);
+        return p.length === 0 || p.some(has) || !nullBare(w.set, d);
       });
       w.done = answered(w);
-      w.fixedOnly =
-        w.blocked.length === 0 && w.open.length > 0 && w.open.every((d) => fromFixOnly(w.set, d));
     }
     await walkBack(open, read);
   }

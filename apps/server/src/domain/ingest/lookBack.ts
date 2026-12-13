@@ -218,6 +218,10 @@ export async function evaluatePages(
 export async function walkBack(walks: Walk[], read: PageReader): Promise<void> {
   let walking = walks.filter((w) => !w.done);
   for (let k = 1; walking.length > 0; k += 1) {
+    // A sensor found on the last page can leave only fix-key sensors open; `before` carries on.
+    for (const w of walking)
+      w.fixedOnly ||=
+        w.blocked.length === 0 && w.open.length > 0 && w.open.every((d) => fromFixOnly(w.set, d));
     const size = Math.min(limits.sensors.latestPage * 10 ** k, limits.sensors.lookBackPageMost);
     for (const fixed of [false, true])
       for (const group of inGroups(
@@ -274,6 +278,11 @@ export function fromFixOnly(set: CompiledSet, def: SensorDef): boolean {
     const v = d.validator ? set.byId.get(d.validator.sensorId) : undefined;
     if (v) stack.push(v);
   }
+  return nullBare(set, def);
+}
+
+/** Whether the sensor reads null on a message that carries no key at all. */
+export function nullBare(set: CompiledSet, def: SensorDef): boolean {
   const bare = evaluateAlong(set, [{ at: new Date(0), params: {}, keys: new Set() }]);
   return (bare[0]?.get(def.id) ?? null) === null;
 }

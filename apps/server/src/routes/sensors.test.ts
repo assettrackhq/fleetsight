@@ -711,3 +711,62 @@ it('finds an old fix past many messages without one, in the same statements howe
     expect(u.value.find((s) => s.key === 'speed')).toMatchObject({ value: '33 km/h', at: u.at });
   expect(long.statements).toBe(short.statements);
 });
+
+it('jumps to the old fix once the last other open sensor is found further back', async () => {
+  const unit = async (id: string, n: number) => {
+    const ident = `ident-${id}`;
+    const t = (i: number) => new Date(Date.UTC(2026, 4, 14, 9) + i * 1000);
+    await db.insert(vehicle).values({ id, name: id, ident });
+    const [bare, fuel] = await db
+      .insert(paramKeys)
+      .values([
+        { ident, digest: digestOf(['position.valid']), keys: ['position.valid'] },
+        { ident, digest: digestOf(['ain.1', 'position.valid']), keys: ['ain.1', 'position.valid'] },
+      ])
+      .returning();
+    const carrier = n - 10;
+    await db.insert(telemetry).values([
+      { ident, at: t(0), valid: true, speedKmh: 33, keysId: bare?.id },
+      ...Array.from({ length: n }, (_, i) => ({
+        ident,
+        at: t(i + 1),
+        valid: false,
+        keysId: (i + 1 === carrier ? fuel : bare)?.id,
+      })),
+    ]);
+    await db.insert(sensorChange).values({ ident, key: 'ain.1', at: t(carrier), value: 7 });
+    await createSensor(id, { name: 'Fuel', type: 'custom', formula: 'ain.1' });
+    const read = await asked(async () => (await latestReadings(id)) ?? []);
+    return { ...read, fix: t(0).toISOString(), fuel: t(carrier).toISOString() };
+  };
+  const short = await unit('veh-jump50', 50);
+  const long = await unit('veh-jump500', 500);
+  for (const u of [short, long]) {
+    expect(u.value.find((s) => s.key === 'speed')).toMatchObject({ value: '33 km/h', at: u.fix });
+    expect(u.value.find((s) => s.label === 'Fuel')).toMatchObject({ value: '7', at: u.fuel });
+  }
+  expect(long.statements).toBe(short.statements);
+});
+
+it('reads a formula that holds without its parameter as a single pass does', async () => {
+  const at = Date.UTC(2026, 4, 15, 9);
+  const ident = 'ident-held';
+  await db.insert(vehicle).values({ id: 'veh-held', name: 'Held', ident });
+  const [keys] = await db
+    .insert(paramKeys)
+    .values({ ident, digest: digestOf(['position.valid']), keys: ['position.valid'] })
+    .returning();
+  await db
+    .insert(telemetry)
+    .values([0, 1, 2].map((i) => ({ ident, at: new Date(at + i * 1000), keysId: keys?.id })));
+  const held = (await createSensor('veh-held', {
+    name: 'Held',
+    type: 'custom',
+    formula: 'ain.9 ?? 0',
+  })) as SensorDef;
+  const now = (await latestReadings('veh-held')) ?? [];
+  expect(now.find((s) => s.key === held.id)).toMatchObject({ value: '0', raw: 0 });
+  const q = `from=${new Date(at).toISOString()}&to=${new Date(at + 2000).toISOString()}`;
+  const chart = (await (await app.request(`/veh-held/sensors/series?${q}`)).json()) as Series;
+  expect(chart.points.at(-1)?.values[held.id]).toBe(0);
+});
