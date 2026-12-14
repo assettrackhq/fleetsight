@@ -20,6 +20,7 @@ import {
 } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
 import { db } from '../db/client.js';
+import { currentOrg } from '../db/org.js';
 import { calcState } from '../db/schema.js';
 import { fireTransitions } from '../domain/alerts/index.js';
 import { failed, log } from '../infra/log.js';
@@ -54,13 +55,16 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
 
 /// When the sweeps last ran, kept beside the engine's states so a restart still knows how long the
 /// server was away; what the clock closes was found no earlier than that.
-const LAST_SWEEP = { deviceKey: '', name: 'sweep' };
+/// Keyed by organisation: the key is unique across the table, and each organisation sees only its
+/// own row.
+const lastSweepKey = () => ({ deviceKey: `sweep:${currentOrg()}`, name: 'sweep' });
 
 async function lastSweep(now: Date): Promise<Date> {
+  const key = lastSweepKey();
   const [row] = await db
     .select({ state: calcState.state })
     .from(calcState)
-    .where(and(eq(calcState.deviceKey, LAST_SWEEP.deviceKey), eq(calcState.name, LAST_SWEEP.name)));
+    .where(and(eq(calcState.deviceKey, key.deviceKey), eq(calcState.name, key.name)));
   const at = (row?.state as { at?: string } | undefined)?.at;
   return at ? new Date(at) : new Date(now.getTime() - limits.units.sweepEvery);
 }
@@ -90,7 +94,7 @@ export async function runSweeps(
     );
     await db
       .insert(calcState)
-      .values({ ...LAST_SWEEP, state: { at: now.toISOString() } })
+      .values({ ...lastSweepKey(), state: { at: now.toISOString() } })
       .onConflictDoUpdate({
         target: [calcState.deviceKey, calcState.name],
         set: { state: { at: now.toISOString() }, updatedAt: new Date() },

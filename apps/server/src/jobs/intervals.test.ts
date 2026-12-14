@@ -147,3 +147,25 @@ describe('job context', () => {
     expect(done.sweep.vehiclesChecked).toBe(1);
   });
 });
+
+it('keeps each organisation its own last sweep', async () => {
+  const { withOrg, acrossOrgs } = await import('../db/org.js');
+  const { calcState, organization } = await import('../db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  await acrossOrgs(() =>
+    db.insert(organization).values([
+      { id: 'org-a', name: 'A' },
+      { id: 'org-b', name: 'B' },
+    ]),
+  );
+  for (const org of ['org-a', 'org-b']) await withOrg(org, () => runSweeps(AT(60)));
+  const kept = await acrossOrgs(() =>
+    db.select().from(calcState).where(eq(calcState.name, 'sweep')),
+  );
+  expect(kept.map((row) => [row.orgId, row.deviceKey]).sort()).toEqual(
+    expect.arrayContaining([
+      ['org-a', 'sweep:org-a'],
+      ['org-b', 'sweep:org-b'],
+    ]),
+  );
+});
