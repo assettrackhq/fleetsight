@@ -1,0 +1,85 @@
+// How a sensor reading looks: one glyph per icon name, one colour per tone. The contract names
+// both; nothing else in the console maps them.
+
+import type { SensorIcon, SensorTone } from '@fleetsight-core/contract';
+import type { Sensor } from '@/api';
+import {
+  Battery,
+  CameraOff,
+  Circle,
+  CreditCard,
+  DoorClosed,
+  Droplet,
+  Fuel,
+  Gauge,
+  HardDrive,
+  type Icon,
+  KeyRound,
+  Lock,
+  Milestone,
+  Plug,
+  Power,
+  Signal,
+  Snowflake,
+  Thermometer,
+  Timer,
+  Weight,
+} from '@/components/icons';
+import { ago, at } from '@/format';
+
+export const SENSOR_GLYPH: Record<SensorIcon, Icon> = {
+  thermometer: Thermometer,
+  fuel: Fuel,
+  gauge: Gauge,
+  key: KeyRound,
+  door: DoorClosed,
+  battery: Battery,
+  plug: Plug,
+  signal: Signal,
+  weight: Weight,
+  card: CreditCard,
+  droplet: Droplet,
+  snowflake: Snowflake,
+  lock: Lock,
+  power: Power,
+  hardDrive: HardDrive,
+  cameraOff: CameraOff,
+  timer: Timer,
+  milestone: Milestone,
+  dot: Circle,
+};
+
+export const sensorGlyph = (icon: SensorIcon): Icon => SENSOR_GLYPH[icon];
+
+export const TONE_TEXT: Record<SensorTone, string> = {
+  neutral: 'text-muted-foreground',
+  blue: 'text-info',
+  green: 'text-success',
+  yellow: 'text-[var(--accent-swatch-amber)]',
+  orange: 'text-[var(--accent-swatch-orange)]',
+  red: 'text-danger',
+  purple: 'text-[var(--accent-swatch-violet)]',
+};
+
+export const TONE_DOT: Record<SensorTone, string> = {
+  neutral: 'bg-muted-foreground',
+  blue: 'bg-info',
+  green: 'bg-success',
+  yellow: 'bg-[var(--accent-swatch-amber)]',
+  orange: 'bg-[var(--accent-swatch-orange)]',
+  red: 'bg-danger',
+  purple: 'bg-[var(--accent-swatch-violet)]',
+};
+
+/** The word a reading says (the server's `value` already carries the unit), the glyph, the time in a hover. */
+export function SensorValue({ reading }: { reading: Sensor }) {
+  const Glyph = sensorGlyph(reading.icon);
+  const tone = TONE_TEXT[reading.tone ?? 'neutral'];
+  const when = reading.at ? `${at(reading.at)}, ${ago(reading.at)}` : undefined;
+  return (
+    <span className={`inline-flex items-center gap-1.5 ${tone}`} title={when}>
+      <Glyph className="size-4 shrink-0" />
+      <span className="tabular-nums">{reading.state ?? reading.value}</span>
+    </span>
+  );
+}
