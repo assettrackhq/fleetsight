@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { audit, user } = await import('../db/schema.js');
+const { audit, unitGroup, unitGroupMember, user, vehicle } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -133,4 +133,38 @@ it('refuses a polygon past the install limit, saying the limit, rather than cutt
     error: `a polygon may have at most ${limits.zones.points} points, outlines and holes together; this one has ${n}`,
   });
   expect((await call('POST', '/v1/zones', asOwner, { ...depot, colour: 'blue' })).status).toBe(400);
+});
+
+it('names on each unit the zones its last position is inside, as the zone groups allow', async () => {
+  await db.insert(unitGroup).values({ id: 'g-vans', name: 'Vans' });
+  const here = { lat: 59.34, lon: 18.06, lastSeenAt: new Date() };
+  await db.insert(vehicle).values([
+    { id: 'u-van', ident: 'u-van', name: 'Van', ...here },
+    { id: 'u-car', ident: 'u-car', name: 'Car', ...here },
+    { id: 'u-new', ident: 'u-new', name: 'New', lat: 59.34, lon: 18.06 },
+  ]);
+  await db.insert(unitGroupMember).values({ groupId: 'g-vans', unitId: 'u-van' });
+  const yard = (await (
+    await call('POST', '/v1/zones', asOwner, { ...depot, name: 'Yard', groups: ['g-vans'] })
+  ).json()) as { id: string };
+  const all = (await (await call('POST', '/v1/zones', asOwner, depot)).json()) as { id: string };
+  await call('POST', '/v1/zones', asOwner, {
+    ...depot,
+    name: 'Elsewhere',
+    shape: { ...depot.shape, lat: 60 },
+  });
+
+  const chip = (id: string, name: string) => ({ id, name, colour: depot.colour });
+  const list = (await (await call('GET', '/v1/vehicles', asViewer)).json()) as {
+    vehicles: { id: string; zones: unknown }[];
+  };
+  expect(Object.fromEntries(list.vehicles.map((one) => [one.id, one.zones]))).toEqual({
+    'u-van': [chip(all.id, 'Depot'), chip(yard.id, 'Yard')],
+    'u-car': [chip(all.id, 'Depot')],
+    'u-new': [],
+  });
+  const one = (await (await call('GET', '/v1/vehicles/u-car', asViewer)).json()) as {
+    zones: unknown;
+  };
+  expect(one.zones).toEqual([chip(all.id, 'Depot')]);
 });

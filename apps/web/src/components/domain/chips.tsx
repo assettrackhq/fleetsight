@@ -1,7 +1,10 @@
 // The chips a story and an event share, so both panes say when and with what in one way, and the
-// groups a unit is in.
+// groups and zones a unit is in.
+
+import type { Unit } from '@/api';
 import { CalendarDays, Clock, Video } from '@/components/icons';
-import { InfoChip as Chip } from '@/components/ui/chip';
+import { Link } from '@/components/nav';
+import { InfoChip as Chip, PRESSABLE_CHIP } from '@/components/ui/chip';
 import { clock, clockExact, dayShort, dayTitle } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
@@ -45,6 +48,25 @@ export function GroupChips({ groups }: { groups: { id: string; name: string }[] 
         <Chip key={one.id} title={m.parts_tip_in_group({ name: one.name })}>
           {one.name}
         </Chip>
+      ))}
+    </span>
+  );
+}
+
+/** The zones a unit is in now, a chip each in its colour; a click opens the zone in Settings. */
+export function ZoneChips({ zones }: { zones: Unit['zones'] }) {
+  if (zones.length === 0) return '—';
+  return (
+    <span className="inline-flex flex-wrap justify-end gap-1">
+      {zones.map((zone) => (
+        <Link
+          key={zone.id}
+          to={`/settings/zones?zone=${encodeURIComponent(zone.id)}`}
+          className={PRESSABLE_CHIP}
+        >
+          <span className="size-2 rounded-full" style={{ background: zone.colour }} />
+          {zone.name}
+        </Link>
       ))}
     </span>
   );

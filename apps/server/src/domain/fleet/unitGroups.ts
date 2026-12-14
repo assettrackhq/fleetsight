@@ -6,6 +6,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import { unitGroup, unitGroupMember, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { regroupZones, strikeGroup } from '../zones/index.js';
 
 export type { UnitGroup };
 
@@ -96,10 +97,19 @@ async function membersOf(raw: unknown): Promise<string[] | { error: string }> {
   return missing ? { error: `no unit with id ${missing}` } : ids;
 }
 
-async function setMembers(tx: Tx, groupId: string, unitIds: string[]): Promise<void> {
-  await tx.delete(unitGroupMember).where(eq(unitGroupMember.groupId, groupId));
+/** Replaces the members, and answers the units that joined or left. */
+async function setMembers(tx: Tx, groupId: string, unitIds: string[]): Promise<string[]> {
+  const before = (
+    await tx
+      .delete(unitGroupMember)
+      .where(eq(unitGroupMember.groupId, groupId))
+      .returning({ unitId: unitGroupMember.unitId })
+  ).map((one) => one.unitId);
   if (unitIds.length > 0)
     await tx.insert(unitGroupMember).values(unitIds.map((unitId) => ({ groupId, unitId })));
+  const now = new Set(unitIds);
+  const was = new Set(before);
+  return [...before.filter((id) => !now.has(id)), ...unitIds.filter((id) => !was.has(id))];
 }
 
 const taken = (name: string) => ({ error: `there is already a group called ${name}` });
@@ -138,21 +148,28 @@ export async function updateUnitGroup(
   if (name !== undefined && typeof name !== 'string') return name;
   const members = input.unitIds === undefined ? undefined : await membersOf(input.unitIds);
   if (members !== undefined && 'error' in members) return members;
+  let moved: string[] = [];
   try {
     await db.transaction(async (tx) => {
       if (name !== undefined) await tx.update(unitGroup).set({ name }).where(eq(unitGroup.id, id));
-      if (members !== undefined) await setMembers(tx, id, members);
+      if (members !== undefined) moved = await setMembers(tx, id, members);
     });
   } catch (error) {
     if (name !== undefined && violatedUnique(error) !== null) return taken(name);
     throw error;
   }
+  await regroupZones(id, moved);
   return await getUnitGroup(id);
 }
 
 /** The group that went, or undefined when there was none. Its units stay. */
 export async function deleteUnitGroup(id: string): Promise<UnitGroup | undefined> {
   const found = await getUnitGroup(id);
-  if (found) await db.delete(unitGroup).where(eq(unitGroup.id, id));
+  if (!found) return undefined;
+  const recompute = await db.transaction(async (tx) => {
+    await tx.delete(unitGroup).where(eq(unitGroup.id, id));
+    return await strikeGroup(tx, id, found.unitIds);
+  });
+  await recompute();
   return found;
 }

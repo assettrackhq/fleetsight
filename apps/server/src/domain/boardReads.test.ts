@@ -762,7 +762,8 @@ describe('statements per call', () => {
     const whole = await asked(() => listUnits());
     const one = await asked(() => listUnits(['u-a']));
     expect(whole.statements).toBe(one.statements);
-    expect(whole.statements).toBeLessThanOrEqual(9);
+    /// The tenth is the zones' mark, which decides whether the kept zones still hold.
+    expect(whole.statements).toBeLessThanOrEqual(10);
   });
 
   it('asks for the nearest units in one statement', async () => {

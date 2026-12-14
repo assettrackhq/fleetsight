@@ -53,12 +53,27 @@ export function selfIntersects(points: Point[]): boolean {
   return false;
 }
 
-/// Twice the signed area, in degrees squared: zero for corners that all lie on one line.
-const area = (points: Point[]) =>
-  points.reduce((sum, p, i) => {
+/// Whether the corners all lie on one line. Twice the signed area is summed about the first corner
+/// and counts as zero within the rounding of those differences, each off by up to an epsilon of the
+/// coordinates themselves: corners typed or computed in floating point are seldom exactly in line.
+function flat(points: Point[]): boolean {
+  const [o = { lat: 0, lon: 0 }] = points;
+  const most = Math.max(...points.map((p) => Math.max(Math.abs(p.lat), Math.abs(p.lon))), 1);
+  let sum = 0;
+  let spread = 0;
+  for (const [i, p] of points.entries()) {
     const q = points[(i + 1) % points.length] as Point;
-    return sum + p.lon * q.lat - q.lon * p.lat;
-  }, 0);
+    const [px, py, qx, qy] = [p.lon - o.lon, p.lat - o.lat, q.lon - o.lon, q.lat - o.lat];
+    sum += px * qy - qx * py;
+    spread += Math.abs(px) + Math.abs(py) + Math.abs(qx) + Math.abs(qy);
+  }
+  return Math.abs(sum) <= 8 * Number.EPSILON * most * spread;
+}
+
+/// An edge whose ends lie more than half the globe apart in longitude: drawn across the 180° meridian,
+/// while every test here reads it the long way round.
+const wraps = (points: Point[]) =>
+  points.some((p, i) => Math.abs((points[(i + 1) % points.length] as Point).lon - p.lon) > 180);
 
 /// Repeated corners dropped, and a ring sent already closed is the same ring.
 function tidy(ring: Ring): Ring {
@@ -101,8 +116,9 @@ function refusal(parts: ZonePart[]): string | undefined {
     for (const [r, ring] of rings.entries()) {
       const name = r === 0 ? outline : `${whose(p)}hole ${r}`;
       if (ring.length < 3) return `${name} needs at least three different points`;
+      if (wraps(ring)) return `${name} crosses the 180° meridian; split it into two parts`;
       if (selfIntersects(ring)) return `${name}’s edges cross; draw it without crossings`;
-      if (area(ring) === 0) return `${name} needs an area: its points lie on one line`;
+      if (flat(ring)) return `${name} needs an area: its points lie on one line`;
     }
     for (const [h, hole] of part.holes.entries()) {
       const name = `${whose(p)}hole ${h + 1}`;

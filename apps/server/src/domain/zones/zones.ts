@@ -1,8 +1,8 @@
 // Zones: places the fleet names. A save replaces the whole zone, and every save or delete has the
 // units it covered or covers now recomputed, so their visits match the zones as they are drawn.
 import { randomUUID } from 'node:crypto';
-import { type Zone, zoneBody } from '@fleetsight-core/contract';
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { type Unit, type Zone, zoneBody } from '@fleetsight-core/contract';
+import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import {
@@ -14,7 +14,7 @@ import {
   zoneRows,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { columns, db } from '../../db/client.js';
+import { columns, db, type Tx } from '../../db/client.js';
 import {
   interval,
   unitGroup,
@@ -118,9 +118,46 @@ async function recompute(...groupLists: string[][]): Promise<void> {
           .selectDistinct({ id: unitGroupMember.unitId })
           .from(unitGroupMember)
           .where(inArray(unitGroupMember.groupId, named));
+  await replay(units.map((unit) => unit.id));
+}
+
+async function replay(unitIds: string[]): Promise<void> {
   await serially(async () => {
-    for (const unit of units) await requestReplay(unit.id, new Date(0));
+    for (const id of unitIds) await requestReplay(id, new Date(0));
   });
+}
+
+const naming = (groupId: string) => sql`jsonb_exists(${zone.groups}, ${groupId})`;
+
+/**
+ * These units joined or left the group: a zone that names it covers them differently now, so they
+ * are recomputed when one does.
+ */
+export async function regroupZones(groupId: string, unitIds: string[]): Promise<void> {
+  if (unitIds.length === 0) return;
+  const named = await db.select({ id: zone.id }).from(zone).where(naming(groupId)).limit(1);
+  if (named.length > 0) await replay(unitIds);
+}
+
+/**
+ * Strikes a group that goes from every zone naming it, inside the transaction that deletes it. A
+ * zone left naming none covers every unit, as a scope naming only gone groups does. Answers the
+ * recompute to run once the transaction commits.
+ */
+export async function strikeGroup(
+  tx: Tx,
+  groupId: string,
+  unitIds: string[],
+): Promise<() => Promise<void>> {
+  const struck = await tx
+    .update(zone)
+    .set({ groups: sql`${zone.groups} - ${groupId}::text`, updatedAt: new Date() })
+    .where(naming(groupId))
+    .returning({ groups: zone.groups });
+  if (struck.length === 0) return async () => {};
+  return struck.some((row) => row.groups.length === 0)
+    ? () => recompute([])
+    : () => replay(unitIds);
 }
 
 async function saved(id: string, groupLists: string[][]): Promise<Zone> {
@@ -164,6 +201,35 @@ export async function deleteZone(id: string): Promise<Zone | undefined> {
   /// gone, so the units it covered are recomputed too.
   await recompute(found.groups);
   return found;
+}
+
+/**
+ * The zones each unit stands in now, by name: the ones that cover it and contain its last position.
+ * A unit without a position is in none. One read of the kept zones serves the whole list.
+ */
+export async function zonesNow(
+  units: { id: string; lat: number; lon: number; lastSeenAt: Date | null }[],
+): Promise<Map<string, Unit['zones']>> {
+  const out = new Map<string, Unit['zones']>();
+  const placed = units.filter((unit) => unit.lastSeenAt !== null);
+  const rows = placed.length > 0 ? await zoneRows() : [];
+  if (rows.length === 0) return out;
+  const groups = rows.some((row) => row.groups.length > 0)
+    ? await groupIdsOf(placed.map((unit) => unit.id))
+    : new Map<string, string[]>();
+  const shaped = [...rows]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((row) => ({ row, shape: geofenceOf(row) }));
+  for (const unit of placed) {
+    const inside = shaped
+      .filter(
+        ({ row, shape }) =>
+          covers(row, groups.get(unit.id)) && isPointInGeofence(unit.lat, unit.lon, shape),
+      )
+      .map(({ row }) => ({ id: row.id, name: row.name, colour: row.colour }));
+    if (inside.length > 0) out.set(unit.id, inside);
+  }
+  return out;
 }
 
 /**

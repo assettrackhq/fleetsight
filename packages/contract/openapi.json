@@ -16691,6 +16691,13 @@
           },
           "cameraHealth": {
             "$ref": "#/components/schemas/CameraHealth"
+          },
+          "zones": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UnitZone"
+            },
+            "description": "The zones its last fix is inside, by name; empty without a fix."
           }
         },
         "required": [
@@ -16728,7 +16735,8 @@
           "dataTotalBytes",
           "openEvents",
           "fix",
-          "cameraHealth"
+          "cameraHealth",
+          "zones"
         ],
         "additionalProperties": false
       },
@@ -17112,6 +17120,22 @@
           }
         },
         "required": ["views"],
+        "additionalProperties": false
+      },
+      "UnitZone": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "colour": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name", "colour"],
         "additionalProperties": false
       },
       "Units": {

@@ -3931,6 +3931,72 @@
             }
           ],
           "source": "zoneVisits"
+        },
+        {
+          "fields": [
+            {
+              "key": "unit",
+              "kind": "attr",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "unitId",
+              "kind": "dimension",
+              "label": "Unit id",
+              "shape": "text"
+            },
+            {
+              "key": "unitGroup",
+              "kind": "dimension",
+              "label": "Unit group",
+              "shape": "text"
+            },
+            {
+              "key": "day",
+              "kind": "dimension",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "kind",
+              "kind": "dimension",
+              "label": "Kind",
+              "shape": "text"
+            },
+            {
+              "key": "began",
+              "kind": "measure",
+              "label": "Began",
+              "shape": "stamp"
+            },
+            {
+              "key": "ended",
+              "kind": "measure",
+              "label": "Ended",
+              "shape": "stamp"
+            },
+            {
+              "align": "right",
+              "key": "durationMin",
+              "kind": "measure",
+              "label": "Duration",
+              "shape": "min"
+            },
+            {
+              "key": "zone",
+              "kind": "dimension",
+              "label": "Zone",
+              "shape": "text"
+            },
+            {
+              "key": "address",
+              "kind": "attr",
+              "label": "Address",
+              "shape": "text"
+            }
+          ],
+          "source": "stops"
         }
       ],
       "views": [
@@ -4747,7 +4813,8 @@
           },
           "stateMs": 0,
           "status": "offline",
-          "vin": "DEMO0000000000003"
+          "vin": "DEMO0000000000003",
+          "zones": []
         },
         {
           "acc": false,
@@ -4808,7 +4875,8 @@
           },
           "stateMs": 6060000,
           "status": "stopped",
-          "vin": "DEMO0000000000002"
+          "vin": "DEMO0000000000002",
+          "zones": []
         },
         {
           "acc": false,
@@ -4871,7 +4939,8 @@
           },
           "stateMs": 11640000,
           "status": "stopped",
-          "vin": "DEMO0000000000001"
+          "vin": "DEMO0000000000001",
+          "zones": []
         }
       ]
     },
@@ -4937,7 +5006,8 @@
       },
       "stateMs": 6060000,
       "status": "stopped",
-      "vin": "DEMO0000000000002"
+      "vin": "DEMO0000000000002",
+      "zones": []
     },
     "status": 200
   },

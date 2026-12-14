@@ -6,7 +6,7 @@ import {
   type UnitColor,
   type UnitIcon,
 } from '@fleetsight-core/contract';
-import { back, DAY, HOUR, MIN, unitGroups, units, ymd } from '../fixtures';
+import { back, DAY, HOUR, MIN, unitGroups, units, withZones, ymd } from '../fixtures';
 import {
   messagesFor,
   sdClipsFor,
@@ -53,7 +53,7 @@ export function handleFleet(
   }
   if (root === 'vehicles') {
     if (one === 'import' && method === 'POST') return importAnswer(body);
-    if (!one) return { vehicles: units };
+    if (!one) return { vehicles: units.map(withZones) };
     const u = units.find((x) => x.id === one);
     if (!u) return undefined;
     if (!two && method === 'PATCH') {
@@ -63,7 +63,7 @@ export function handleFleet(
       if (UNIT_ICONS.includes(body.icon as UnitIcon)) u.icon = body.icon as UnitIcon;
       if (UNIT_COLORS.includes(body.color as UnitColor)) u.color = body.color as UnitColor;
       if (Array.isArray(body.channels)) u.channels = body.channels as typeof u.channels;
-      return u;
+      return withZones(u);
     }
     if (two === 'vin')
       return {
@@ -149,7 +149,7 @@ export function handleFleet(
     if (two === 'track')
       return { points: trackFor(u, query.get('from') ?? '', query.get('to') ?? '') };
     if (two === 'sd') return { clips: sdClipsFor(u, query.get('from')) };
-    return u;
+    return withZones(u);
   }
 
   if (root === 'cameras' && one === 'knocking') {

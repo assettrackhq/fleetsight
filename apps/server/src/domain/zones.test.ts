@@ -1,6 +1,6 @@
 // Zones end to end: a save refused as drawn rather than repaired, a unit that drives into a zone
 // getting a visit from the engine, a zone change recomputing the units it covers, and the trip
-// address saying the zone's name.
+// address saying the zone's name, and the stops report naming the zone a unit parked in.
 import type { IngestPosition } from '@fleetsight-core/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -23,6 +23,7 @@ const {
 const { pendingReplays, runReplays, zonesFor } = await import('../adapters/engine/index.js');
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
+const { deleteUnitGroup, updateUnitGroup } = await import('./fleet/index.js');
 const { and, eq } = await import('drizzle-orm');
 const { parseSpec, runSpec } = await import('./dashboards/report.js');
 
@@ -197,6 +198,26 @@ it('reports the visits, and the zone a trip ended in, first by name', async () =
   expect(trips[0]?.startZone ?? null).toBeNull();
 });
 
+it('reports a parking by the zone it stood in, first by name', async () => {
+  const stops = await report({
+    source: 'stops',
+    window: MAY,
+    filter: [{ field: 'kind', op: '=', value: 'parking' }],
+    columns: ['unit', 'began', 'ended', 'durationMin', 'zone', 'address'],
+  });
+  const [parked] = await db
+    .select()
+    .from(interval)
+    .where(and(eq(interval.vehicleId, 'z1'), eq(interval.type, 'parking')));
+  expect(stops).toHaveLength(1);
+  expect(stops[0]).toMatchObject({
+    unit: 'Van',
+    zone: 'Depot',
+    durationMin: (parked!.end.getTime() - parked!.begin.getTime()) / 60_000,
+  });
+  expect(stops[0]?.address ?? null).toBeNull();
+});
+
 it('covers only the units of the groups a zone names, and recomputes the old and the new', async () => {
   await db.insert(unitGroup).values({ id: 'g1', name: 'Vans' });
   const replaced = made(
@@ -302,4 +323,24 @@ it('reads a polygon saved as one ring before zones had parts', async () => {
   const old = await getZone(id);
   expect(old?.shape).toEqual(polygon([square]));
   expect(old?.unitsInside).toBe(1);
+});
+
+it('recomputes a unit that joins or leaves a group a zone names, and strikes a group that goes', async () => {
+  const replays = () => db.delete(calcState).where(eq(calcState.name, 'replay'));
+  await db.insert(unitGroup).values({ id: 'g-lot', name: 'Lot' });
+  const lot = made(
+    await createZone(
+      { name: 'Lot', colour: '#aa3300', shape: polygon([square]), groups: ['g-lot'] },
+      null,
+    ),
+  ).id;
+  await replays();
+  made(await updateUnitGroup('g-lot', { unitIds: ['z1'] }));
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
+
+  await replays();
+  expect((await deleteUnitGroup('g-lot'))?.name).toBe('Lot');
+  expect((await getZone(lot))?.groups).toEqual([]);
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
+  await deleteZone(lot);
 });

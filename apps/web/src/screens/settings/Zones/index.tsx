@@ -2,7 +2,7 @@
 // the list's place and its settings beside it; an existing zone is saved whole on every change,
 // a new one on Add. Zones can also come in from a KML or KMZ file.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { can } from '@/access';
 import { api, useLoad, useSend, type Zone, type ZoneBody, type Zones } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
@@ -58,6 +58,14 @@ export function ZonesSettings() {
   const { params, set } = useUrlFilters();
   const q = params.get('q')?.toLowerCase();
   const zones = data?.zones ?? null;
+  // A link from elsewhere, such as a unit's page, names the zone to open.
+  const asked = params.get('zone');
+  useEffect(() => {
+    if (!asked || !zones) return;
+    const found = zones.find((z) => z.id === asked);
+    if (found) setEdit(editOf(found));
+    set('zone', null);
+  }, [asked, zones, set]);
   const shown = zones?.filter((z) => !q || z.name.toLowerCase().includes(q));
   const groupNames = (ids: string[]) =>
     ids.length === 0

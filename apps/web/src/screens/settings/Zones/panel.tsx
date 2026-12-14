@@ -1,5 +1,5 @@
 // One zone beside its map, as a unit group is edited: its name in the head, its shape first, then
-// how it looks and what it applies to. Clearing the shape, a polygon's parts and holes, and deletion
+// how it looks, what it applies to, and who has been inside. Clearing the shape, a polygon's parts and holes, and deletion
 // are under the ⋯; the ring being drawn is picked in the Shape group.
 
 import { useState } from 'react';
@@ -30,6 +30,7 @@ import {
 } from '@/domain/geofence';
 import { m } from '@/paraglide/messages.js';
 import { ColourRow } from '../Brand/rows';
+import { ZoneVisitRows } from './visits';
 
 /** The zone as the editor holds it; `id` is null until it is added. */
 export type Edit = {
@@ -229,6 +230,7 @@ export function ZonePanel({
           <ValueRow icon={VehicleFront} label={m.settings_table_inside_now()} value={unitsInside} />
         )}
       </RowGroup>
+      {edit.id ? <ZoneVisitRows zoneId={edit.id} /> : null}
       <Confirm
         open={dropping}
         onClose={() => setDropping(false)}

@@ -495,6 +495,72 @@
           "align": "right"
         }
       ]
+    },
+    {
+      "source": "stops",
+      "fields": [
+        {
+          "key": "unit",
+          "label": "Unit",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "unitId",
+          "label": "Unit id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "unitGroup",
+          "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "day",
+          "label": "Day",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "kind",
+          "label": "Kind",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "began",
+          "label": "Began",
+          "kind": "measure",
+          "shape": "stamp"
+        },
+        {
+          "key": "ended",
+          "label": "Ended",
+          "kind": "measure",
+          "shape": "stamp"
+        },
+        {
+          "key": "durationMin",
+          "label": "Duration",
+          "kind": "measure",
+          "shape": "min",
+          "align": "right"
+        },
+        {
+          "key": "zone",
+          "label": "Zone",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "address",
+          "label": "Address",
+          "kind": "attr",
+          "shape": "text"
+        }
+      ]
     }
   ],
   "aggs": [
@@ -1039,6 +1105,77 @@
         "label": "Visits",
         "align": "right",
         "shape": "int"
+      },
+      "idleShare": {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      "onlineShare": {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      "quietHours": {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      }
+    },
+    "stops": {
+      "unit": {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      "unitId": {
+        "key": "unitId",
+        "label": "Unit id",
+        "shape": "text"
+      },
+      "unitGroup": {
+        "key": "unitGroup",
+        "label": "Unit group",
+        "shape": "text"
+      },
+      "day": {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      "kind": {
+        "key": "kind",
+        "label": "Kind",
+        "shape": "text"
+      },
+      "began": {
+        "key": "began",
+        "label": "Began",
+        "shape": "stamp"
+      },
+      "ended": {
+        "key": "ended",
+        "label": "Ended",
+        "shape": "stamp"
+      },
+      "durationMin": {
+        "key": "durationMin",
+        "label": "Duration",
+        "align": "right",
+        "shape": "min"
+      },
+      "zone": {
+        "key": "zone",
+        "label": "Zone",
+        "shape": "text"
+      },
+      "address": {
+        "key": "address",
+        "label": "Address",
+        "shape": "text"
       },
       "idleShare": {
         "key": "idleShare",

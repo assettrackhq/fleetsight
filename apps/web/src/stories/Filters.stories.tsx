@@ -2,13 +2,13 @@
 // the chips that say when and with what. Each keeps its state here, so it works as on a screen.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { CameraChip, GroupChips, WhenChips } from '@/components/domain/chips';
+import { CameraChip, GroupChips, WhenChips, ZoneChips } from '@/components/domain/chips';
 import { type DayMetric, DayStrip } from '@/components/domain/DayStrip';
 import { type Chip, FindBar, type Pick, Setting } from '@/components/domain/FindBar';
 import { UnitsField, type UnitsPick } from '@/components/domain/UnitsField';
 import { Segmented } from '@/components/ui/tabs';
 import { eventName } from '@/domain/meta';
-import { back, events, HOUR, MIN, TYPES, unitGroups, units, ymd } from '@/mock/fixtures';
+import { back, events, HOUR, MIN, TYPES, unitGroups, units, ymd, zones } from '@/mock/fixtures';
 import { m } from '@/paraglide/messages.js';
 
 const meta: Meta = { title: 'Parts/Filters' };
@@ -142,7 +142,7 @@ export const Days: StoryObj<DayArgs> = {
 };
 
 export const Chips: StoryObj<{ compact: boolean; range: boolean }> = {
-  name: 'WhenChips, CameraChip, GroupChips',
+  name: 'WhenChips, CameraChip, GroupChips, ZoneChips',
   args: { compact: false, range: true },
   render: ({ compact, range }) => {
     const from = events[0]?.event.occurredAt ?? back(HOUR);
@@ -152,6 +152,7 @@ export const Chips: StoryObj<{ compact: boolean; range: boolean }> = {
         <WhenChips from={from} to={to} compact={compact} />
         <CameraChip names={(units[2]?.channels ?? []).map((c) => c.name)} />
         <GroupChips groups={unitGroups.filter((g) => g.unitIds.includes('v1'))} />
+        <ZoneChips zones={zones} />
       </div>
     );
   },

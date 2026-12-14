@@ -14,6 +14,7 @@ import {
   Gauge,
   Hash,
   type Icon,
+  MapPin,
   Milestone,
   Minus,
   Navigation,
@@ -140,6 +141,13 @@ const CHIPS: Chip[] = [
     label: m.common_term_coordinates(),
     icon: Compass,
     read: (d) => coords(d.unit.position.latitude, d.unit.position.longitude),
+  },
+  {
+    key: 'zones',
+    group: 'other',
+    label: m.common_term_zones(),
+    icon: MapPin,
+    read: (d) => d.unit.zones.map((z) => z.name).join(', ') || null,
   },
 ];
 

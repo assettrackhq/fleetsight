@@ -3,11 +3,12 @@
 
 import type * as maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useRef } from 'react';
-import type { TrackPoint } from '@/api';
+import type { TrackPoint, Zone } from '@/api';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { type Cursor, frame, LAYER_COLOR, movePin, type Theme, useMap, useRedraw } from './map';
 import { MapControls, MapLoading } from './map-controls';
+import { useMapLook } from './map-views';
 import {
   type Dot,
   type Line,
@@ -17,6 +18,7 @@ import {
   useLinesPointer,
 } from './track-lines';
 import { type Mark, useMarks, useTrackEnds } from './track-marks';
+import { useZoneLayer } from './zone-layer';
 
 export type { Dot, Line, LinePoint, Mark };
 
@@ -120,11 +122,14 @@ export interface TrackMapProps {
   follow?: boolean;
   /** A person dragged the map, which is the sign to stop following. */
   onPan?: () => void;
+  /** Drawn under the track, unless the layers menu has them hidden. */
+  zones?: Zone[];
   className?: string;
 }
 
 const NO_MARKS: Mark[] = [];
 const NO_DOTS: Dot[] = [];
+const NO_ZONES: Zone[] = [];
 
 export function TrackMap({
   points,
@@ -137,6 +142,7 @@ export function TrackMap({
   cursor = null,
   follow = false,
   onPan,
+  zones = NO_ZONES,
   className,
 }: TrackMapProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -167,6 +173,7 @@ export function TrackMap({
 
   const markSeats = marks.map((m) => `${m.lat},${m.lon}`).join(';');
 
+  useZoneLayer(map, useMapLook().zones ? zones : NO_ZONES);
   // The picked part's ends are the ones asked about; the whole track's would only crowd them.
   useTrackLine(map, theme, points, { muted: focus.length > 0, ends: focus.length === 0 });
   useTrackLine(map, theme, focus, { id: 'focus' });
@@ -208,7 +215,12 @@ export function TrackMap({
     <div className={cn('relative size-full', className)}>
       <div ref={box} className="size-full" />
       {map ? null : <MapLoading failed={failed} />}
-      <MapControls map={map} onFit={refit} fitLabel={m.parts_tip_fit_to_view()} />
+      <MapControls
+        map={map}
+        onFit={refit}
+        fitLabel={m.parts_tip_fit_to_view()}
+        zones={zones.length > 0}
+      />
     </div>
   );
 }

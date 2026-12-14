@@ -1,7 +1,7 @@
 // Info: what is known about the unit now, as a list, as large figures or on a map; the map can add
 // the period's track and tasks. Across many units, a table of one row each or a map of them all.
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   type EventPage,
   type Reach,
@@ -12,7 +12,9 @@ import {
   type Unit,
   useLoad,
   type VinInfo,
+  type Zones,
 } from '@/api';
+import { ZoneChips } from '@/components/domain/chips';
 import { MetaBadge } from '@/components/domain/MetaBadge';
 import { FleetMap, type Mark, TrackMap } from '@/components/domain/maps';
 import { SensorValue } from '@/components/domain/sensors/look';
@@ -21,15 +23,13 @@ import { MapPin } from '@/components/icons';
 import { useGo } from '@/components/nav';
 import { Dot } from '@/components/ui/badge';
 import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
-import { ScrollArea } from '@/components/ui/scroll';
 import { type Column, DataTable } from '@/components/ui/table';
 import { CAMERA_META, reasonsText } from '@/domain/camera';
 import { SD_META, UNIT_META } from '@/domain/meta';
 import { ago, dist, hours, label, span, speed, spotOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { Items } from './items';
+import { Figures, Items } from './items';
 import { type BodyProps, type Config, type Item, picked, type Source } from './model';
-import { STACK_MIN, useHeight } from './number';
 import { cameraText, useReach } from './reach';
 import { useScopeUnits } from './scope';
 
@@ -55,6 +55,7 @@ const FIELDS = [
   { key: 'since', label: m.unit_field_in_this_state() },
   { key: 'seen', label: m.common_term_last_seen() },
   { key: 'address', label: m.common_term_address() },
+  { key: 'zones', label: m.common_term_zones() },
   { key: 'position', label: m.common_term_position() },
   { key: 'track', label: m.unit_field_track() },
   { key: 'tasks', label: m.common_term_tasks() },
@@ -94,6 +95,7 @@ function MapBody({ scope, config, period, go }: BodyProps) {
     picks('tasks') ? `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=100` : null,
     60_000,
   );
+  const zones = useLoad<Zones>('/zones').data?.zones;
   const toMap = () => go('chronology', undefined, 'map');
   const here = config.fields.length === 0 || picks('position');
   // biome-ignore lint/correctness/useExhaustiveDependencies: new marks only when what they show changes
@@ -130,7 +132,11 @@ function MapBody({ scope, config, period, go }: BodyProps) {
   }, [unit.position.latitude, unit.position.longitude, events, config.fields]);
   return (
     <div className="relative h-full">
-      <TrackMap points={picks('track') ? (track?.points ?? NO_POINTS) : NO_POINTS} marks={marks} />
+      <TrackMap
+        points={picks('track') ? (track?.points ?? NO_POINTS) : NO_POINTS}
+        marks={marks}
+        zones={zones}
+      />
       {unit.address && picks('address') ? (
         <button
           type="button"
@@ -176,6 +182,7 @@ function valuesOf(
     since: span(unit.stateMs),
     seen: ago(unit.lastSeenAt),
     address: unit.address ?? '—',
+    zones: <ZoneChips zones={unit.zones} />,
     name: unit.name,
     plate: unit.plate || '—',
     vin: unit.vin || '—',
@@ -287,40 +294,7 @@ function FleetBody({ scope }: BodyProps) {
 
 const ListBody = (props: BodyProps) => <Items items={useValues(props)} />;
 
-/**
- * Each field as a figure of its own, its name small above it, as many to a row as fit. A card one
- * row tall sets each name beside its figure on a single line, and drops the ones that do not fit.
- */
-function FiguresBody(props: BodyProps) {
-  const items = useValues(props);
-  const [box, setBox] = useState<HTMLElement | null>(null);
-  const short = useHeight(box, STACK_MIN) < STACK_MIN;
-  return short ? (
-    <dl ref={setBox} className="flex h-full flex-wrap content-start gap-x-4 overflow-hidden">
-      {items.map((item) => (
-        <div key={item.key} className="flex min-w-0 items-baseline gap-1.5 whitespace-nowrap">
-          <dt className="text-label text-muted-foreground">{item.label}</dt>
-          <dd className="truncate text-figure leading-5 font-semibold tabular-nums">
-            {item.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  ) : (
-    <ScrollArea ref={setBox} className="h-full">
-      <dl className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-4 gap-y-3">
-        {items.map((item) => (
-          <div key={item.key} className="flex min-w-0 flex-col gap-1.5">
-            <dt className="truncate text-label text-muted-foreground">{item.label}</dt>
-            <dd className="truncate text-figure-lg leading-tight font-semibold tabular-nums">
-              {item.value}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </ScrollArea>
-  );
-}
+const FiguresBody = (props: BodyProps) => <Figures items={useValues(props)} />;
 
 const BODIES = { map: MapBody, number: FiguresBody, table: TableBody };
 const MANY = { map: FleetBody, table: TableBody };

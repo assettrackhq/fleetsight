@@ -23,8 +23,9 @@ const decided = (run: Run) => run.undecided.every((u) => u.size === 0);
  * nothing before it costs no statement more. Otherwise what they read is looked for further back as
  * the latest read looks (`lookBack.ts`), and when that cannot decide them the history before the
  * span is run from the unit's first message, one page of `lookBackPageMost` at a time. `bounded`
- * stops short of that run: a value still undecided reads null, so a reader who has not signed in
- * cannot start a walk over the unit's whole history.
+ * stops short of both walks: the look back ends with its first page of `lookBackPageMost` and the
+ * run is not made, so a value still undecided reads null and a reader who has not signed in cannot
+ * start a walk over the unit's whole history.
  */
 export async function evaluateSpan(
   ident: string,
@@ -37,7 +38,7 @@ export async function evaluateSpan(
   let run = evaluateFrom(set, inputs, midHistory());
   if (decided(run)) return run.values;
   const needs = new Set([...run.missed.values()].flatMap((m) => [...m]));
-  const seed = await seedBefore(ident, set, start, needs);
+  const seed = await seedBefore(ident, set, start, needs, bounded);
   if (seed) {
     run = evaluateFrom(set, inputs, seed);
     if (decided(run)) return run.values;
@@ -55,13 +56,15 @@ const withoutUndecided = (run: Run) =>
 /**
  * The memory just before `before`, holding each need (`s:<sensor id>`, `p:<parameter>`), from pages
  * of 2, 20, 200, … up to `lookBackPageMost` read backwards; null when a need is undecided further
- * back or never found, which only a run from the first message settles.
+ * back or never found, which only a run from the first message settles, and with `bounded` when the
+ * first page of `lookBackPageMost` has not found it.
  */
 async function seedBefore(
   ident: string,
   set: CompiledSet,
   before: Date,
   needs: Set<string>,
+  bounded: boolean,
 ): Promise<EvalState | null> {
   const seed = midHistory();
   let bound = before;
@@ -78,7 +81,7 @@ async function seedBefore(
     for (const key of needs)
       if (!holds(seed, key) && carry(state, seed, key) === 'unsure') return null;
     if ([...needs].every((key) => holds(seed, key))) return seed;
-    if (!full) return null;
+    if (!full || (bounded && size === limits.sensors.lookBackPageMost)) return null;
     bound = rows[0]?.at ?? bound;
   }
 }

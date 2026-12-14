@@ -12,6 +12,7 @@ const reports = createReports({
     health: async () => [],
     units: async () => [],
     zoneVisits: async () => [],
+    stops: async () => [],
   } as never,
   units: { list: async () => names.map((id) => ({ id, name: id, attrs: {} })) },
   groupLevels: 2,
