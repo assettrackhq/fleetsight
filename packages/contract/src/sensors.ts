@@ -183,6 +183,36 @@ export const sensorTemplates = answer({ templates: z.array(sensorTemplate) }).me
 });
 export type SensorTemplates = z.infer<typeof sensorTemplates>;
 
+/**
+ * The sensors a unit on this template reads, in template order. An entry with one formula is one
+ * sensor named as the entry, with n formulas n sensors named `<name> 1..n`; the i-th is
+ * `t.<entry>.<i>`, so a chart or a chip keeps pointing at it across edits. A lens covered entry of
+ * one formula watches the channel it names, 1 when none; of several, the i-th watches channel i.
+ */
+export function templateSensors(
+  template: Pick<SensorTemplate, 'id' | 'name' | 'entries'>,
+  unit: { detached: readonly string[] },
+): SensorDef[] {
+  const ref = { id: template.id, name: template.name };
+  return template.entries
+    .filter((e) => !unit.detached.includes(e.id))
+    .flatMap(({ id, formulas, ...fields }) =>
+      formulas.map((formula, i) => ({
+        ...fields,
+        id: `t.${id}.${i + 1}`,
+        name: formulas.length === 1 ? fields.name : `${fields.name} ${i + 1}`,
+        formula,
+        channel:
+          fields.type !== 'lensCovered'
+            ? null
+            : formulas.length === 1
+              ? (fields.channel ?? 1)
+              : i + 1,
+        template: ref,
+      })),
+    );
+}
+
 /// What a person sends to create one. The domain fills every field left out; a field it does not
 /// name is refused, as inside the nested ones.
 export const sensorBody = z

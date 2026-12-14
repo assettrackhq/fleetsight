@@ -1,0 +1,81 @@
+// A template entry's formulas, one row each beside the name of the sensor it gives a unit: one
+// formula gives the entry's name, several give `<name> 1..n`. The owner keeps the rows as text.
+
+import { Sigma } from '@/components/icons';
+import { Head } from '@/components/ui/setting-rows/base';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+import { FormulaInput } from '@/screens/unit/sensors/formula';
+import { EditTable } from '@/screens/unit/sensors/table';
+
+/** The rows as an entry keeps them: trimmed, the empty ones left out. */
+export const keptFormulas = (rows: string[]) => rows.map((f) => f.trim()).filter(Boolean);
+
+export function FormulasField({
+  name,
+  value,
+  onChange,
+  onSettle,
+  parameters,
+  names,
+  disabled,
+}: {
+  /** The entry's name, which each row's sensor is named after. */
+  name: string;
+  value: string[];
+  onChange: (rows: string[]) => void;
+  /** A row was left or removed: the rows are kept. */
+  onSettle: (rows: string[]) => void;
+  parameters: string[];
+  /** The other sensors, by name. */
+  names: string[];
+  disabled?: boolean;
+}) {
+  const label = m.settings_field_formulas();
+  const set = (i: number, formula: string) =>
+    onChange(value.map((f, j) => (j === i ? formula : f)));
+  return (
+    <div className="grid gap-1 pb-1">
+      <div
+        className={cn('flex h-row items-center gap-2.5 px-2 text-body', disabled && 'opacity-50')}
+      >
+        <Head icon={Sigma} label={label} />
+      </div>
+      <EditTable
+        label={label}
+        columns={[
+          { label: m.common_term_name(), width: 'minmax(0,1fr)' },
+          { label: m.unit_field_formula(), width: 'minmax(0,2.5fr)' },
+        ]}
+        rows={value.map((formula, i) => [
+          <span
+            key="name"
+            className="truncate px-2 text-body text-muted-foreground"
+            title={value.length === 1 ? name : `${name} ${i + 1}`}
+          >
+            {value.length === 1 ? name : `${name} ${i + 1}`}
+          </span>,
+          <FormulaInput
+            key="formula"
+            label={m.unit_field_formula()}
+            value={formula}
+            onChange={(next) => set(i, next)}
+            parameters={parameters}
+            names={names}
+            rows={1}
+            disabled={disabled}
+            className="w-full"
+          />,
+        ])}
+        onAdd={() => onChange([...value, ''])}
+        onRemove={(i) => {
+          const next = value.filter((_, j) => j !== i);
+          onChange(next);
+          onSettle(next);
+        }}
+        onSettle={() => onSettle(value)}
+        disabled={disabled}
+      />
+    </div>
+  );
+}

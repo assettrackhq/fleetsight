@@ -2,7 +2,7 @@
 // reading shows in, added from a menu, each opened in the panel beside. System sensors come last,
 // fixed in place, and open read-only.
 
-import type { SensorBody, SensorDef } from '@fleetsight-core/contract';
+import type { SensorBody, SensorDef, SensorKind } from '@fleetsight-core/contract';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { say, type Unit } from '@/api';
 import { sensorGlyph } from '@/components/domain/sensors/look';
@@ -16,7 +16,7 @@ import { RowSection } from '@/components/ui/setting-rows';
 import { useRowClass } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { addChoices, choiceName, draftOf } from './add';
+import { type AddChoice, addChoices, choiceName, draftOf } from './add';
 import { sensorApi } from './api';
 import { SensorPanel } from './panel';
 import { sensorStore } from './store';
@@ -40,7 +40,10 @@ export function SensorsSection({
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
-  const store = useMemo(() => sensorStore(sensorApi(unit.id), setDefs, say), [unit.id]);
+  const store = useMemo(
+    () => sensorStore(sensorApi({ kind: 'unit', id: unit.id }), setDefs, say),
+    [unit.id],
+  );
 
   const load = useCallback(() => {
     setFailed(null);
@@ -96,23 +99,9 @@ export function SensorsSection({
   // Offered once the list is read: the choices depend on the sensors the unit already has.
   const add =
     mayWrite && defs && !failed ? (
-      <MoreMenu
-        trigger={
-          <Button variant="outline" size="sm">
-            <Plus className="size-4" />
-            {m.unit_button_add_sensor()}
-          </Button>
-        }
-        items={addChoices(defs?.map((s) => s.type) ?? []).map((c) => {
-          const Glyph = sensorGlyph(c.icon);
-          return {
-            label: choiceName(c),
-            icon: <Glyph />,
-            disabled: c.disabled,
-            group: c.preset ? m.unit_select_group_presets() : m.unit_select_group_types(),
-            onSelect: () => setOpen({ draft: draftOf(c), n: Date.now() }),
-          };
-        })}
+      <AddSensorMenu
+        have={defs.map((s) => s.type)}
+        onPick={(c) => setOpen({ draft: draftOf(c), n: Date.now() })}
       />
     ) : null;
 
@@ -148,7 +137,37 @@ export function SensorsSection({
   );
 }
 
-function SensorRow({
+/** Every type and preset, a type a unit holds one of greyed once `have` holds it. */
+export function AddSensorMenu({
+  have,
+  onPick,
+}: {
+  have: SensorKind[];
+  onPick: (choice: AddChoice) => void;
+}) {
+  return (
+    <MoreMenu
+      trigger={
+        <Button variant="outline" size="sm">
+          <Plus className="size-4" />
+          {m.unit_button_add_sensor()}
+        </Button>
+      }
+      items={addChoices(have).map((c) => {
+        const Glyph = sensorGlyph(c.icon);
+        return {
+          label: choiceName(c),
+          icon: <Glyph />,
+          disabled: c.disabled,
+          group: c.preset ? m.unit_select_group_presets() : m.unit_select_group_types(),
+          onSelect: () => onPick(c),
+        };
+      })}
+    />
+  );
+}
+
+export function SensorRow({
   sensor,
   active,
   movable,
@@ -157,7 +176,7 @@ function SensorRow({
   onDragEnd,
   onDrop,
 }: {
-  sensor: SensorDef;
+  sensor: Pick<SensorDef, 'name' | 'type' | 'icon' | 'shown' | 'formula'>;
   active: boolean;
   movable: boolean;
   onOpen: () => void;

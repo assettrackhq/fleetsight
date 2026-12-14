@@ -72,7 +72,7 @@ async function loaded(all: SensorDef[]) {
   let shown: SensorDef[] = [];
   const said: string[] = [];
   const store = sensorStore(
-    sensorQueue('u', http),
+    sensorQueue({ kind: 'unit', id: 'u' }, http),
     (d) => {
       shown = d;
     },

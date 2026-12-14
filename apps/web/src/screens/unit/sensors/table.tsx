@@ -22,7 +22,7 @@ export function CellInput({ className, ...props }: InputHTMLAttributes<HTMLInput
 }
 
 const fieldsOf = (row: Element | null | undefined) =>
-  Array.from(row?.querySelectorAll<HTMLElement>('input, button[data-cell]') ?? []);
+  Array.from(row?.querySelectorAll<HTMLElement>('input, textarea, button[data-cell]') ?? []);
 
 export function EditTable({
   label,

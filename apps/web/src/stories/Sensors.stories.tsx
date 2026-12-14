@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { SensorValue } from '@/components/domain/sensors/look';
 import { IconRow, WordRow } from '@/components/domain/sensors/pickers';
 import { RowGroup } from '@/components/ui/setting-rows';
+import { FormulasField } from '@/screens/settings/SensorTemplates/formulas';
 import { IntervalsSection, LimitsSection } from '@/screens/unit/sensors/ranges';
 
 const meta: Meta = { title: 'Parts/Sensor value' };
@@ -122,3 +123,24 @@ function Tables({ disabled = false }: { disabled?: boolean }) {
 
 export const EditTables: StoryObj = { render: () => <Tables /> };
 export const EditTablesReadOnly: StoryObj = { render: () => <Tables disabled /> };
+
+/** A template entry's formulas, a row each: one names the sensor as the entry, several number it. */
+function Formulas({ disabled = false }: { disabled?: boolean }) {
+  const [rows, setRows] = useState(['ain.0', 'ain.1']);
+  return (
+    <div className="w-[400px] rounded-lg border border-border bg-card px-2 py-2">
+      <FormulasField
+        name="Seat"
+        value={rows}
+        onChange={setRows}
+        onSettle={() => undefined}
+        parameters={['ain.0', 'ain.1', 'ain.2', 'gsm.signal.level']}
+        names={['Speed', 'Ignition']}
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
+export const FormulasList: StoryObj = { render: () => <Formulas /> };
+export const FormulasListReadOnly: StoryObj = { render: () => <Formulas disabled /> };

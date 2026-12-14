@@ -18,6 +18,7 @@ import {
   usageFor,
 } from '../query';
 import { sensorConfigAnswer } from '../sensors';
+import { sensorTemplatesAnswer } from '../sensorTemplates';
 import type { Body } from './index.js';
 import { handleTrip } from './trips.js';
 import { importAnswer } from './unitImport.js';
@@ -32,6 +33,7 @@ export function handleFleet(
   seg: string[],
 ): unknown {
   if (root === 'unit-groups') return unitGroupsAnswer(method, one, body);
+  if (root === 'sensor-templates') return sensorTemplatesAnswer(method, one, two, seg[3], body);
   if (root === 'sensors') {
     const many = unitsOf(query);
     const asked = units.filter((u) => !many || many.includes(u.id));

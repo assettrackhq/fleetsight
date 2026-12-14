@@ -24,13 +24,14 @@ import { m } from '@/paraglide/messages.js';
 import { typedOr } from './calibration';
 import { TYPE_WORD } from './words';
 
-export type Shown = SensorBody | SensorDef;
+/** A sensor, or a template's entry: the sections read every field but the formula. */
+export type Shown = Omit<SensorBody, 'formula'> | SensorDef;
 
 export type SectionProps = {
   sensor: Shown;
   /** The unit's sensors but this one. */
   others: SensorDef[];
-  change: (patch: SensorPatch) => void;
+  change: (patch: Omit<SensorPatch, 'formula'>) => void;
   disabled: boolean;
 };
 
@@ -152,7 +153,7 @@ export function LogicSection({
   return (
     <PaneSection title={m.unit_panel_logic()}>
       <Rows>
-        {sensor.type === 'lensCovered' ? (
+        {sensor.type === 'lensCovered' && channel !== null ? (
           <PickRow
             icon={Video}
             label={m.unit_field_channel()}

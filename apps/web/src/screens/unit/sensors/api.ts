@@ -1,5 +1,5 @@
-// A unit's sensor definitions over the config routes. Writes go through one queue per unit, so the
-// list and the panel never cross: each waits for the one before it to answer.
+// The sensors of a unit, or the entries of a template, over their routes. Writes go through one
+// queue per target, so the list and the panel never cross: each waits for the one before it to answer.
 
 import type {
   SensorBody,
@@ -8,17 +8,43 @@ import type {
   SensorPatch,
   SensorPreview,
   SensorPreviewBody,
+  SensorTemplate,
+  SensorTemplateEntry,
+  SensorTemplateEntryBody,
+  SensorTemplateEntryPatch,
+  SensorTemplates,
 } from '@fleetsight-core/contract';
 import { api } from '@/api';
+import { m } from '@/paraglide/messages.js';
 
-export type SensorApi = ReturnType<typeof sensorQueue>;
+export type SensorTarget = { kind: 'unit'; id: string } | { kind: 'template'; id: string };
 
-/** The queue over `http`; the console's own client unless a test hands one in. */
-export function sensorQueue(
-  unitId: string,
-  http: Pick<typeof api, 'get' | 'post' | 'patch' | 'del' | 'put'> = api,
-) {
-  const base = `/vehicles/${unitId}/sensors/config`;
+type Http = Pick<typeof api, 'get' | 'post' | 'patch' | 'del' | 'put'>;
+
+/** What the store reads and writes, whichever target it is. */
+export interface SensorQueue<T, B, P, L extends { sensors: T[] } = { sensors: T[] }> {
+  load: () => Promise<L>;
+  create: (body: B) => Promise<T>;
+  patch: (id: string, patch: P) => Promise<T>;
+  remove: (id: string) => Promise<{ ok: true }>;
+  order: (ids: string[]) => Promise<{ sensors: T[] }>;
+  /** No write waits in the queue: an answer that holds the whole list is the newest there is. */
+  idle: () => boolean;
+}
+
+export type SensorApi = SensorQueue<SensorDef, SensorBody, SensorPatch, SensorDefs> & {
+  /** A read, so it waits for no write. */
+  preview: (body: SensorPreviewBody) => Promise<SensorPreview>;
+};
+
+export type EntryApi = SensorQueue<
+  SensorTemplateEntry,
+  SensorTemplateEntryBody,
+  SensorTemplateEntryPatch,
+  { sensors: SensorTemplateEntry[]; template: SensorTemplate }
+>;
+
+function writeQueue() {
   let tail: Promise<unknown> = Promise.resolve();
   let waiting = 0;
   // Counted down before the caller hears the answer, so `idle()` there says whether one waits behind.
@@ -34,27 +60,58 @@ export function sensorQueue(
     tail = next.catch(() => undefined);
     return next;
   };
-  return {
-    load: () => http.get<SensorDefs>(base),
-    /** A read, so it waits for no write. */
-    preview: (body: SensorPreviewBody) => http.post<SensorPreview>(`${base}/preview`, body),
-    create: (body: SensorBody) => queue(() => http.post<SensorDef>(base, body)),
-    patch: (id: string, patch: SensorPatch) =>
-      queue(() => http.patch<SensorDef>(`${base}/${id}`, patch)),
-    remove: (id: string) => queue(() => http.del<{ ok: true }>(`${base}/${id}`)),
-    order: (ids: string[]) => queue(() => http.put<SensorDefs>(`${base}/order`, { ids })),
-    /** No write waits in the queue: an answer that holds the whole list is the newest there is. */
-    idle: () => waiting === 0,
-  };
+  return { queue, idle: () => waiting === 0 };
 }
 
-const byUnit = new Map<string, SensorApi>();
+/** The queue over `http`; the console's own client unless a test hands one in. */
+export function sensorQueue(target: { kind: 'unit'; id: string }, http?: Http): SensorApi;
+export function sensorQueue(target: { kind: 'template'; id: string }, http?: Http): EntryApi;
+export function sensorQueue(target: SensorTarget, http?: Http): SensorApi | EntryApi;
+export function sensorQueue(target: SensorTarget, http: Http = api): SensorApi | EntryApi {
+  const { queue, idle } = writeQueue();
+  if (target.kind === 'template') {
+    const base = `/sensor-templates/${target.id}/entries`;
+    // No route reads one template: the list holds each with its entries.
+    const load = async () => {
+      const got = await http.get<SensorTemplates>('/sensor-templates');
+      const template = got.templates.find((t) => t.id === target.id);
+      if (!template) throw new Error(m.settings_error_template_gone());
+      return { sensors: template.entries, template };
+    };
+    return {
+      load,
+      create: (body) => queue(() => http.post<SensorTemplateEntry>(base, body)),
+      patch: (id, patch) => queue(() => http.patch<SensorTemplateEntry>(`${base}/${id}`, patch)),
+      remove: (id) => queue(() => http.del<{ ok: true }>(`${base}/${id}`)),
+      order: (ids) =>
+        queue(async () => ({
+          sensors: (await http.put<SensorTemplate>(`${base}/order`, { ids })).entries,
+        })),
+      idle,
+    } satisfies EntryApi;
+  }
+  const base = `/vehicles/${target.id}/sensors/config`;
+  return {
+    load: () => http.get<SensorDefs>(base),
+    preview: (body) => http.post<SensorPreview>(`${base}/preview`, body),
+    create: (body) => queue(() => http.post<SensorDef>(base, body)),
+    patch: (id, patch) => queue(() => http.patch<SensorDef>(`${base}/${id}`, patch)),
+    remove: (id) => queue(() => http.del<{ ok: true }>(`${base}/${id}`)),
+    order: (ids) => queue(() => http.put<SensorDefs>(`${base}/order`, { ids })),
+    idle,
+  } satisfies SensorApi;
+}
 
-export function sensorApi(unitId: string): SensorApi {
-  let one = byUnit.get(unitId);
+const byTarget = new Map<string, SensorApi | EntryApi>();
+
+export function sensorApi(target: { kind: 'unit'; id: string }): SensorApi;
+export function sensorApi(target: { kind: 'template'; id: string }): EntryApi;
+export function sensorApi(target: SensorTarget): SensorApi | EntryApi {
+  const key = `${target.kind}:${target.id}`;
+  let one = byTarget.get(key);
   if (!one) {
-    one = sensorQueue(unitId);
-    byUnit.set(unitId, one);
+    one = sensorQueue(target);
+    byTarget.set(key, one);
   }
   return one;
 }

@@ -29,7 +29,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('sensorApi', () => {
   it('sends a write only once the one before it has answered', async () => {
     const { sent, release } = stubFetch();
-    const one = sensorApi('u1');
+    const one = sensorApi({ kind: 'unit', id: 'u1' });
     const edit = one.patch('a', { name: 'A' });
     const order = one.order(['b', 'a']);
     await release();
@@ -42,7 +42,7 @@ describe('sensorApi', () => {
 
   it('sends the newest order after an edit, and says when nothing waits behind', async () => {
     const { sent, release } = stubFetch();
-    const one = sensorApi('u2');
+    const one = sensorApi({ kind: 'unit', id: 'u2' });
     void one.patch('a', { unit: 'V' });
     const first = one.order(['a', 'b', 'c']);
     const last = one.order(['c', 'a', 'b']);
@@ -70,13 +70,41 @@ describe('sensorApi', () => {
         )
         .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true }), { status: 200 })),
     );
-    const one = sensorApi('u3');
+    const one = sensorApi({ kind: 'unit', id: 'u3' });
     await expect(one.remove('a')).rejects.toThrow('read by Fuel');
     await expect(one.remove('b')).resolves.toEqual({ ok: true });
   });
 
+  it('writes a template target to its entries and reads it out of the list', async () => {
+    const { sent, release } = stubFetch();
+    const one = sensorApi({ kind: 'template', id: 't1' });
+    const edit = one.patch('e1', { formulas: ['a', 'b'] });
+    await release();
+    await edit;
+    expect(sent.at(-1)).toEqual({
+      method: 'PATCH',
+      path: '/v1/sensor-templates/t1/entries/e1',
+      body: { formulas: ['a', 'b'] },
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          templates: [
+            { id: 't0', entries: [] },
+            { id: 't1', entries: [{ id: 'e1' }] },
+          ],
+        }),
+      ),
+    );
+    await expect(one.load()).resolves.toMatchObject({ sensors: [{ id: 'e1' }] });
+  });
+
   it('is one queue per unit', () => {
-    expect(sensorApi('u4')).toBe(sensorApi('u4'));
-    expect(sensorApi('u4')).not.toBe(sensorApi('u5'));
+    expect(sensorApi({ kind: 'unit', id: 'u4' })).toBe(sensorApi({ kind: 'unit', id: 'u4' }));
+    expect(sensorApi({ kind: 'unit', id: 'u4' })).not.toBe(sensorApi({ kind: 'unit', id: 'u5' }));
+    expect(sensorApi({ kind: 'unit', id: 'u4' })).not.toBe(
+      sensorApi({ kind: 'template', id: 'u4' }),
+    );
   });
 });
