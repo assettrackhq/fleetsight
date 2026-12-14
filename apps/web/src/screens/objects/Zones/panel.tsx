@@ -1,12 +1,13 @@
 // One zone beside its map: its name in the head, its shape first, then how it looks, the groups it
 // is in and what it applies to, then who has been inside. Nothing is kept until Save. A polygon's
-// area is picked on the map; adding a hole or another area, removing the picked one, clearing the
-// shape and deletion are under the ⋯.
+// area or hole is picked on the map or under Edit in the ⋯; adding a hole or another area, removing
+// the picked one, clearing the shape and deletion are under the ⋯ too.
 
 import { useState } from 'react';
 import type { UnitGroup, ZoneGroup } from '@/api';
 import {
   Boxes,
+  Check,
   Circle,
   FileText,
   Layers,
@@ -16,6 +17,7 @@ import {
   VehicleFront,
 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import type { MenuItem } from '@/components/ui/menu';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, TitleInput } from '@/components/ui/panel';
@@ -35,6 +37,7 @@ import {
   dropRing,
   emptyDraft,
   ringAt,
+  ringsOf,
   type ZoneKind,
 } from '@/domain/geofence';
 import { m } from '@/paraglide/messages.js';
@@ -60,6 +63,31 @@ const metres = (text: string) => {
   const n = Number(text.replace(',', '.'));
   return n > 0 ? n : null;
 };
+
+/** A row under Edit for each area and hole, when there is more than one ring to pick from. */
+function ringItems(draft: Draft, onPick: (draft: Draft) => void): MenuItem[] {
+  const rings = ringsOf(draft);
+  if (draft.kind !== 'polygon' || rings.length < 2) return [];
+  const several = draft.parts.length > 1;
+  return rings.map((at) => {
+    const area = at.part + 1;
+    const hole = at.hole === null ? null : at.hole + 1;
+    const picked = at.part === draft.at.part && at.hole === draft.at.hole;
+    return {
+      group: m.common_button_edit(),
+      label:
+        hole === null
+          ? several
+            ? m.objects_menu_edit_area_n({ n: area })
+            : m.objects_menu_edit_area()
+          : several
+            ? m.objects_menu_edit_hole_in({ n: hole, area })
+            : m.objects_menu_edit_hole_n({ n: hole }),
+      icon: picked ? <Check /> : <span aria-hidden className="size-4 shrink-0" />,
+      onSelect: () => onPick({ ...draft, at }),
+    };
+  });
+}
 
 export function ZonePanel({
   edit,
@@ -97,6 +125,7 @@ export function ZonePanel({
   const drawn = ringAt(draft);
   const picked = draft.parts[draft.at.part];
   const inGroups = zoneGroups.filter((g) => edit.zoneGroups.includes(g.id)).map((g) => g.name);
+  const picks = ringItems(draft, (next) => onChange({ draft: next }));
   const polygonItems =
     draft.kind === 'polygon'
       ? [
@@ -155,12 +184,15 @@ export function ZonePanel({
         mayWrite ? (
           <MoreMenu
             items={[
-              ...polygonItems,
-              {
-                label: m.objects_menu_clear_shape(),
-                onSelect: () => clear(draft.kind),
-                disabled: draft.parts.every((p) => p.points.length === 0),
-              },
+              ...picks,
+              ...[
+                ...polygonItems,
+                {
+                  label: m.objects_menu_clear_shape(),
+                  onSelect: () => clear(draft.kind),
+                  disabled: draft.parts.every((p) => p.points.length === 0),
+                },
+              ].map((item) => (picks.length ? { ...item, group: m.objects_panel_shape() } : item)),
               ...(edit.id ? [deleteItem(() => setDropping(true))] : []),
             ]}
           />

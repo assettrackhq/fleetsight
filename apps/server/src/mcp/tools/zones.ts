@@ -57,7 +57,8 @@ export const ZONE_READS: Record<string, ToolShape> = {
           'Send `2026-01-02T00:00:00Z`, or leave both out for every visit kept.',
         );
       if (!(await getZone(id))) return noZone(id);
-      const found = await zoneVisits(id, { from, to, offset, limit });
+      const q = typeof input.q === 'string' ? input.q : undefined;
+      const found = await zoneVisits(id, { from, to, q, offset, limit });
       return ok(
         `${found.total} visit${found.total === 1 ? '' : 's'}, newest first; one still inside has no leftAt.`,
         page(found.visits, found.total, offset),

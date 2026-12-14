@@ -40,12 +40,31 @@
   "objects_menu_add_area": "Add area",
   "objects_menu_add_hole": "Add hole",
   "objects_menu_clear_shape": "Clear shape",
+  "objects_menu_edit_area": "Area",
+  "objects_menu_edit_area_n": "Area {n}",
+  "objects_menu_edit_hole_in": "Hole {n} in area {area}",
+  "objects_menu_edit_hole_n": "Hole {n}",
   "objects_menu_remove_area": "Remove area",
   "objects_menu_remove_hole": "Remove hole",
   "objects_panel_details": "Details",
   "objects_panel_members": "Members",
   "objects_panel_shape": "Shape",
   "objects_panel_zone_visits": "Visits",
+  "objects_panel_zone_visits_count": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 visit",
+        "countPlural=*": "{count} visits"
+      }
+    }
+  ],
   "objects_receipt_zones_imported": [
     {
       "declarations": [
