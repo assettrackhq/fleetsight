@@ -13,6 +13,7 @@ import type {
 } from '@/api';
 import { DAY, events, HOUR, MIN, pick, STREETS, scopeIds, users, ymd } from './fixtures';
 import { legOf, pointOn } from './roads';
+import { SERIES_SENSORS } from './sensors';
 
 export function page<T>(
   rows: T[],
@@ -69,17 +70,6 @@ export function matchEvents(query: URLSearchParams): EventRow[] {
     return true;
   });
 }
-
-/** The same seven sensors, in the same order, as the server reads off a telemetry row. */
-const SERIES_SENSORS = [
-  { key: 'speed', label: 'Speed', unit: 'km/h' },
-  { key: 'ignition', label: 'Ignition', unit: '' },
-  { key: 'satellites', label: 'Satellites', unit: '' },
-  { key: 'signal', label: 'Signal', unit: '' },
-  { key: 'altitude', label: 'Altitude', unit: 'm' },
-  { key: 'heading', label: 'Heading', unit: '°' },
-  { key: 'odometer', label: 'Odometer', unit: 'km' },
-];
 
 export { sensorsFor } from './sensors';
 
@@ -166,8 +156,8 @@ export function messagesFor(u: Unit, from: string, to: string) {
         ).toISOString(),
         kind: stored ? 'stored' : 'live',
         position: {
-          latitude: noFix ? 0 : (near(Date.parse(p.at)) ?? p).position.latitude,
-          longitude: noFix ? 0 : (near(Date.parse(p.at)) ?? p).position.longitude,
+          latitude: noFix ? 0 : ((near(Date.parse(p.at)) ?? p).position?.latitude ?? 0),
+          longitude: noFix ? 0 : ((near(Date.parse(p.at)) ?? p).position?.longitude ?? 0),
           altitude: p.values.altitude ?? 0,
           speed: noFix ? 0 : (p.values.speed ?? 0),
           direction: p.values.heading ?? 0,

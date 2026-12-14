@@ -55,12 +55,12 @@ export function fieldsOf(unit: Pick<Unit, 'ident' | 'name'>, items: Item[], step
     own(IDENT, m.common_term_device_id(), true, () => unit.ident),
     own('unit.name', m.common_term_unit(), true, () => unit.name),
     {
-      ...own('lat', m.common_term_latitude(), false, (p) => p.position.latitude),
-      show: (p) => coord(p.position.latitude),
+      ...own('lat', m.common_term_latitude(), false, (p) => p.position?.latitude ?? ''),
+      show: (p) => (p.position ? coord(p.position.latitude) : ''),
     },
     {
-      ...own('lon', m.common_term_longitude(), false, (p) => p.position.longitude),
-      show: (p) => coord(p.position.longitude),
+      ...own('lon', m.common_term_longitude(), false, (p) => p.position?.longitude ?? ''),
+      show: (p) => (p.position ? coord(p.position.longitude) : ''),
     },
     own('alarms', m.common_term_alarms(), true, (p) => p.alarms.join(', ')),
     ...items.map(

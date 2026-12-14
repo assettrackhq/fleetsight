@@ -61,7 +61,7 @@ export function SensorPane({
   const label =
     shown.length === 1 ? (shown[0]?.label ?? m.common_term_sensors()) : m.common_term_sensors();
 
-  const track = useMemo<TrackPoint[]>(() => (data?.points ?? []).map(fixOfPoint), [data]);
+  const track = useMemo<TrackPoint[]>(() => (data?.points ?? []).flatMap(fixOfPoint), [data]);
   useEffect(() => {
     onTrack(track);
     return () => onTrack([]);

@@ -1,7 +1,13 @@
 // How a unit's sensors moved over a window, and the raw messages behind it, off the telemetry rows.
 // A set that reads prev() has every message, with a fix or without, evaluated before anything is
 // thinned, so prev() sees the real message before.
-import type { Message, SensorDef, SensorSeries } from '@fleetsight-core/contract';
+import {
+  DIGITAL_TYPES,
+  type Message,
+  type SensorDef,
+  type SensorSeries,
+  type SensorType,
+} from '@fleetsight-core/contract';
 import { and, asc, desc, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
@@ -55,9 +61,9 @@ const isNumber = (v: SensorValue): v is number => typeof v === 'number';
 const isValue = (v: SensorValue): v is number | string => v !== null;
 
 /**
- * Every nth message with a fix in the window by time, keeping the last, so a month still draws its
- * shape: numbered in SQL, so a month is never read whole into memory. Only the kept rows take
- * their key set.
+ * Every nth message in the window by time, keeping the last, so a month still draws its shape and
+ * a window without a fix still draws its values: numbered in SQL, so a month is never read whole
+ * into memory. Only the kept rows take their key set.
  */
 async function thinned(window: SQL | undefined): Promise<MessageRow[]> {
   const numbered = db
@@ -68,7 +74,7 @@ async function thinned(window: SQL | undefined): Promise<MessageRow[]> {
       found: sql<number>`count(*) over ()`.as('found'),
     })
     .from(telemetry)
-    .where(and(window, eq(telemetry.valid, true)))
+    .where(window)
     .as('numbered');
   const { n: _n, found: _found, keysId: _k, ...kept } = numbered._.selectedFields;
   const points = limits.sensors.chartPoints;
@@ -111,13 +117,16 @@ async function windowRows(ident: string, window: SQL | undefined, limit: number)
  * the oldest first, and `truncated` saying whether the window held more. A set with no prev() gives
  * each message a value from that message alone, so the chart thins first and evaluates what it
  * keeps. One with prev() evaluates every message first, and a window holding more than
- * `limits.sensors.evaluateMessages` of them is refused rather than thinned first.
+ * `limits.sensors.evaluateMessages` of them is refused rather than thinned first. A message without
+ * a fix is a point with no position. `bounded`, for a public link, reads a prev() value only the
+ * unit's whole history decides as missing rather than replay it from the first message.
  */
 export async function sensorSeries(
   id: string,
   from: number,
   to: number,
   every = false,
+  { bounded = false } = {},
 ): Promise<SensorSeries | { error: string } | null> {
   const ident = await identOf(id);
   if (!ident) return null;
@@ -137,14 +146,12 @@ export async function sensorSeries(
     return { error: `this window holds more than ${most} messages; narrow the window` };
   const evaluated = thin ? rows : rows.slice(0, cap);
   const [inputs = []] = set ? await inputsFor([{ ident, set, rows: evaluated }]) : [];
-  const values = set ? await evaluateSpan(ident, set, inputs) : [];
+  const values = set ? await evaluateSpan(ident, set, inputs, { bounded }) : [];
 
-  // Sensors read every message; a point has a position, so only a message with a fix is one.
-  const fixed = evaluated.flatMap((row, i) => (row.valid ? [{ row, at: values[i] }] : []));
+  const all = evaluated.map((row, i) => ({ row, at: values[i] }));
   // Every nth point, keeping the last, as `thinned` chooses them.
-  const step =
-    thin || every ? 1 : Math.max(1, Math.ceil(fixed.length / limits.sensors.chartPoints));
-  const kept = fixed.filter((_, i) => i % step === 0 || i === fixed.length - 1);
+  const step = thin || every ? 1 : Math.max(1, Math.ceil(all.length / limits.sensors.chartPoints));
+  const kept = all.filter((_, i) => i % step === 0 || i === all.length - 1);
   const params = await paramsAlong(
     ident,
     kept.map((k) => k.row.at),
@@ -152,10 +159,17 @@ export async function sensorSeries(
   const charted = shown.filter((d) => d.type !== 'driver');
 
   return {
-    sensors: charted.map((d) => ({ key: d.id, label: d.name, unit: d.unit })),
+    sensors: charted.map((d) => ({
+      key: d.id,
+      label: d.name,
+      unit: d.unit,
+      type: d.type,
+      icon: d.icon,
+      digital: DIGITAL_TYPES.includes(d.type as SensorType),
+    })),
     points: kept.map(({ row, at }, i) => ({
       at: row.at.toISOString(),
-      position: { latitude: row.lat, longitude: row.lon },
+      position: row.valid ? { latitude: row.lat, longitude: row.lon } : null,
       values: availableAt(charted, at, isNumber),
       // Everything else the device reports, as in force at this point.
       params: params[i] ?? {},

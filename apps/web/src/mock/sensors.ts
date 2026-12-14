@@ -1,5 +1,5 @@
 // A unit's latest readings as the server reads its seven seeded sensors.
-import type { Sensor, Unit } from '@/api';
+import type { Sensor, SensorSeries, Unit } from '@/api';
 
 export function sensorsFor(u: Unit): Sensor[] {
   const at = u.lastSeenAt;
@@ -29,3 +29,28 @@ export function sensorsFor(u: Unit): Sensor[] {
     row('odometer', 'Odometer', odometer, `${odometer} km`, ['mileage', 'km', 'milestone']),
   ];
 }
+
+/** The same seven sensors, in the same order, as the server reads off a telemetry row. */
+export const SERIES_SENSORS: SensorSeries['sensors'] = [
+  { key: 'speed', label: 'Speed', unit: 'km/h', type: 'system', icon: 'gauge', digital: false },
+  { key: 'ignition', label: 'Ignition', unit: '', type: 'ignition', icon: 'key', digital: true },
+  {
+    key: 'satellites',
+    label: 'Satellites',
+    unit: '',
+    type: 'system',
+    icon: 'signal',
+    digital: false,
+  },
+  { key: 'signal', label: 'Signal', unit: '', type: 'custom', icon: 'signal', digital: false },
+  { key: 'altitude', label: 'Altitude', unit: 'm', type: 'system', icon: 'dot', digital: false },
+  { key: 'heading', label: 'Heading', unit: '°', type: 'system', icon: 'dot', digital: false },
+  {
+    key: 'odometer',
+    label: 'Odometer',
+    unit: 'km',
+    type: 'mileage',
+    icon: 'milestone',
+    digital: false,
+  },
+];

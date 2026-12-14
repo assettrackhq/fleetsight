@@ -35,7 +35,14 @@ export function withParams(series: SensorSeries) {
     series: {
       sensors: [
         ...series.sensors,
-        ...charted.map((p) => ({ key: PARAM + p.name, label: p.name, unit: '' })),
+        ...charted.map((p) => ({
+          key: PARAM + p.name,
+          label: p.name,
+          unit: '',
+          type: 'custom' as const,
+          icon: 'dot' as const,
+          digital: p.step,
+        })),
       ],
       points: series.points.map((point) => {
         const values = { ...point.values };

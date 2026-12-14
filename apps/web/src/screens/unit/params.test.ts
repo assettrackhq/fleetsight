@@ -12,7 +12,16 @@ const point = (params: Record<string, number | string | boolean>) => ({
 describe('withParams', () => {
   it('charts number and on/off parameters as sensors of their own, and only reads text ones', () => {
     const out = withParams({
-      sensors: [{ key: 'satellites', label: 'Satellites', unit: '' }],
+      sensors: [
+        {
+          key: 'satellites',
+          label: 'Satellites',
+          unit: '',
+          type: 'custom' as const,
+          icon: 'dot' as const,
+          digital: false,
+        },
+      ],
       points: [
         point({ satellites: 7, door: true, operator: '24001' }),
         point({ satellites: 8, door: false }),

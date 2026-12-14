@@ -129,7 +129,12 @@ export const sensorDef = answer({ id: z.string(), type: z.enum(SENSOR_KINDS), ..
 });
 export type SensorDef = z.infer<typeof sensorDef>;
 
-export const sensorDefs = answer({ sensors: z.array(sensorDef) }).meta({ id: 'SensorDefs' });
+export const sensorDefs = answer({
+  sensors: z.array(sensorDef),
+  parameters: z
+    .array(z.string())
+    .describe("Every parameter name the unit's camera has sent, sorted, for the formula editor."),
+}).meta({ id: 'SensorDefs' });
 export type SensorDefs = z.infer<typeof sensorDefs>;
 
 /// What a person sends to create one. The domain fills every field left out; a field it does not

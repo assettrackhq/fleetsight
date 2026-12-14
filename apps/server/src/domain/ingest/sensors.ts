@@ -4,7 +4,7 @@ import type { Sensor, SensorDef, SensorPreview } from '@fleetsight-core/contract
 import { asc, count, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
-import { vehicle } from '../../db/schema.js';
+import { paramKeys, vehicle } from '../../db/schema.js';
 import { compileSet, draftOf, midHistory, readingOf, sensorsOf } from '../sensors/index.js';
 import { carriedBy } from './carried.js';
 import {
@@ -28,6 +28,17 @@ export async function identOf(id: string): Promise<string | null> {
     (await db.select({ ident: vehicle.ident }).from(vehicle).where(eq(vehicle.id, id)))[0]?.ident ??
     null
   );
+}
+
+/** Every parameter name the unit's camera has sent, sorted: the union of its key sets. */
+export async function parametersOf(id: string): Promise<string[]> {
+  const ident = await identOf(id);
+  if (!ident) return [];
+  const sets = await db
+    .select({ keys: paramKeys.keys })
+    .from(paramKeys)
+    .where(eq(paramKeys.ident, ident));
+  return [...new Set(sets.flatMap((s) => s.keys))].sort();
 }
 
 /** `null` when the unit does not exist; no message yet is an empty list. */

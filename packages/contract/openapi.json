@@ -13066,9 +13066,16 @@
             "items": {
               "$ref": "#/components/schemas/SensorDef"
             }
+          },
+          "parameters": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Every parameter name the unit's camera has sent, sorted, for the formula editor."
           }
         },
-        "required": ["sensors"],
+        "required": ["sensors", "parameters"],
         "additionalProperties": false
       },
       "SensorInterval": {
@@ -13488,7 +13495,15 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           },
           "position": {
-            "$ref": "#/components/schemas/SeriesPosition"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SeriesPosition"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Null for a message without a fix: its values are read, it has no place."
           },
           "values": {
             "type": "object",
@@ -13545,9 +13560,56 @@
           },
           "unit": {
             "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital",
+              "system"
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "type": "boolean",
+            "description": "True when the value is on or off, drawn as steps."
           }
         },
-        "required": ["key", "label", "unit"],
+        "required": ["key", "label", "unit", "type", "icon", "digital"],
         "additionalProperties": false
       },
       "Settings": {

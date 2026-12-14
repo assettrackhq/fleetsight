@@ -93,8 +93,8 @@ export function UnitFootage({
   const track = useMemo(
     () =>
       (series?.points ?? [])
-        .filter((p) => p.position.latitude !== 0 || p.position.longitude !== 0)
-        .map(fixOfPoint),
+        .filter((p) => p.position?.latitude !== 0 || p.position?.longitude !== 0)
+        .flatMap(fixOfPoint),
     [series],
   );
   const speed = track.map((p) => ({ at: Date.parse(p.at), kmh: p.position.speed }));

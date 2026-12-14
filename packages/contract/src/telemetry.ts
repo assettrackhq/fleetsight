@@ -123,12 +123,23 @@ export type UnitSensors = z.infer<typeof unitSensors>;
 /// Every sensor over a window, thinned to about a thousand points, or every message when asked.
 export const sensorSeries = answer({
   sensors: z.array(
-    answer({ key: z.string(), label: z.string(), unit: z.string() }).meta({ id: 'SeriesSensor' }),
+    answer({
+      key: z.string(),
+      label: z.string(),
+      unit: z.string(),
+      type: z.enum(SENSOR_KINDS),
+      icon: z.enum(SENSOR_ICONS),
+      digital: z.boolean().describe('True when the value is on or off, drawn as steps.'),
+    }).meta({ id: 'SeriesSensor' }),
   ),
   points: z.array(
     answer({
       at: isoDate,
-      position: position.pick({ latitude: true, longitude: true }).meta({ id: 'SeriesPosition' }),
+      position: position
+        .pick({ latitude: true, longitude: true })
+        .meta({ id: 'SeriesPosition' })
+        .nullable()
+        .describe('Null for a message without a fix: its values are read, it has no place.'),
       values: z.record(z.string(), z.number()),
       params: z
         .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))

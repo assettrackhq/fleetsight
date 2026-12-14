@@ -379,3 +379,39 @@ it('previews a draft over the newest messages', async () => {
     ).status,
   ).toBe(400);
 });
+
+it('gives a digital sensor created without words On and Off, and a retyped one too', async () => {
+  const res = await send(asOwner, 'POST', '/v1/vehicles/v1/sensors/config', {
+    name: 'Door',
+    type: 'customDigital',
+    formula: 'din.1',
+  });
+  const door = (await res.json()) as SensorDef;
+  expect(door.digital?.on.word).toBe('On');
+  expect(door.digital?.off.word).toBe('Off');
+  const config = '/v1/vehicles/v1/sensors/config';
+  const plain = (await (
+    await send(asOwner, 'POST', config, { name: 'Plain', type: 'custom', formula: 'din.2' })
+  ).json()) as SensorDef;
+  expect(plain.digital).toBeNull();
+  const flipped = await send(asOwner, 'PATCH', `${config}/${plain.id}`, { type: 'customDigital' });
+  expect(((await flipped.json()) as SensorDef).digital?.off.word).toBe('Off');
+  const back = await send(asOwner, 'PATCH', `${config}/${plain.id}`, { type: 'custom' });
+  expect(((await back.json()) as SensorDef).digital).toBeNull();
+});
+
+it("names every parameter the unit's camera has sent, sorted, once each", async () => {
+  const { paramKeys } = await import('../db/schema.js');
+  await db.insert(paramKeys).values([
+    { ident: 'c1', digest: 'a', keys: ['position.valid', 'ain.0', 'din.1'] },
+    { ident: 'c1', digest: 'b', keys: ['din.1', 'can.rpm'] },
+    { ident: 'other', digest: 'a', keys: ['elsewhere'] },
+  ]);
+  const res = await send(asViewer, 'GET', '/v1/vehicles/v1/sensors/config');
+  expect(((await res.json()) as SensorDefs).parameters).toEqual([
+    'ain.0',
+    'can.rpm',
+    'din.1',
+    'position.valid',
+  ]);
+});

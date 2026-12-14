@@ -16304,6 +16304,13 @@
   },
   "/v1/vehicles/{id}/sensors/config": {
     "body": {
+      "parameters": [
+        "engine.ignition.status",
+        "gsm.signal.level",
+        "position.satellites",
+        "position.valid",
+        "vehicle.mileage"
+      ],
       "sensors": [
         {
           "calibration": [],
@@ -18378,6 +18385,20 @@
             "satellites": 9,
             "signal": 17,
             "speed": 21
+          }
+        },
+        {
+          "alarms": [],
+          "at": "2026-06-15T06:51:30.000Z",
+          "params": {
+            "engine.ignition.status": true
+          },
+          "position": null,
+          "values": {
+            "ignition": 1,
+            "odometer": 47925.4,
+            "satellites": 10,
+            "signal": 16
           }
         },
         {
@@ -20922,6 +20943,20 @@
         },
         {
           "alarms": [],
+          "at": "2026-06-15T09:51:30.000Z",
+          "params": {
+            "engine.ignition.status": true
+          },
+          "position": null,
+          "values": {
+            "ignition": 1,
+            "odometer": 47964.7,
+            "satellites": 14,
+            "signal": 27
+          }
+        },
+        {
+          "alarms": [],
           "at": "2026-06-15T09:52:00.000Z",
           "params": {
             "engine.ignition.status": true
@@ -22682,6 +22717,20 @@
         },
         {
           "alarms": [],
+          "at": "2026-06-15T13:12:30.000Z",
+          "params": {
+            "engine.ignition.status": true
+          },
+          "position": null,
+          "values": {
+            "ignition": 1,
+            "odometer": 47991.9,
+            "satellites": 14,
+            "signal": 19
+          }
+        },
+        {
+          "alarms": [],
           "at": "2026-06-15T13:13:00.000Z",
           "params": {
             "engine.ignition.status": true
@@ -22818,6 +22867,20 @@
             "satellites": 8,
             "signal": 30,
             "speed": 57
+          }
+        },
+        {
+          "alarms": [],
+          "at": "2026-06-15T13:16:30.000Z",
+          "params": {
+            "engine.ignition.status": true
+          },
+          "position": null,
+          "values": {
+            "ignition": 1,
+            "odometer": 47993.7,
+            "satellites": 13,
+            "signal": 23
           }
         },
         {
@@ -24183,38 +24246,59 @@
       ],
       "sensors": [
         {
+          "digital": false,
+          "icon": "gauge",
           "key": "speed",
           "label": "Speed",
+          "type": "system",
           "unit": "km/h"
         },
         {
+          "digital": true,
+          "icon": "key",
           "key": "ignition",
           "label": "Ignition",
+          "type": "ignition",
           "unit": ""
         },
         {
+          "digital": false,
+          "icon": "signal",
           "key": "satellites",
           "label": "Satellites",
+          "type": "system",
           "unit": ""
         },
         {
+          "digital": false,
+          "icon": "signal",
           "key": "signal",
           "label": "Signal",
+          "type": "custom",
           "unit": ""
         },
         {
+          "digital": false,
+          "icon": "dot",
           "key": "altitude",
           "label": "Altitude",
+          "type": "system",
           "unit": "m"
         },
         {
+          "digital": false,
+          "icon": "dot",
           "key": "heading",
           "label": "Heading",
+          "type": "system",
           "unit": "°"
         },
         {
+          "digital": false,
+          "icon": "milestone",
           "key": "odometer",
           "label": "Odometer",
+          "type": "mileage",
           "unit": "km"
         }
       ]
