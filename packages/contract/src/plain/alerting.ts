@@ -76,6 +76,11 @@ export const DEFAULT_LETTERS: Letters = {
 export const fillLetter = (template: string, values: Record<string, string>): string =>
   template.replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole);
 
+/// An alert's template: unlike a letter, a field the firing lacks is left empty, because the same
+/// template serves a start, which has no duration, and an end.
+export const fillAlert = (template: string, values: Partial<Record<string, string>>): string =>
+  template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
+
 /** One event as a letter shows it, already formatted in the install's zone and units. */
 export interface LetterEvent {
   unit: string;

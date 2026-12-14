@@ -1,4 +1,5 @@
 // Alerts: what a fleet asked to hear about, and the firings each one left.
+export { cancelOwed, dropFiringsBefore, latestAlertAlarm, runFirings } from './act.js';
 export * from './fire.js';
 export * from './moments.js';
 export * from './store.js';

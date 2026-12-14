@@ -76,8 +76,8 @@ export const settingsPatch = storedSettings
 export type SettingsPatch = z.infer<typeof settingsPatch>;
 
 /// Who a row's actor is: somebody signed in to the console, an agent over MCP (a key, or the
-/// stdio server run on the host), or somebody holding a public link.
-export const AUDIT_ACTOR_KINDS = ['person', 'agent', 'public'] as const;
+/// stdio server run on the host), somebody holding a public link, or an alert acting on a firing.
+export const AUDIT_ACTOR_KINDS = ['person', 'agent', 'public', 'alert'] as const;
 export type AuditActorKind = (typeof AUDIT_ACTOR_KINDS)[number];
 
 /// One line of the audit log. `detail` is JSON already turned into a string: the page shows it and

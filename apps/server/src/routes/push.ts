@@ -1,6 +1,7 @@
 // Waking a browser with no console tab open. A person subscribes their own browser and reads their
 // own latest alarm; nothing here reaches anybody else's.
 import { Hono } from 'hono';
+import { latestAlertAlarm } from '../domain/alerts/index.js';
 import { dropPushEndpoint, latestAlarmFor, savePushEndpoint } from '../domain/events/index.js';
 import { isPushService, vapid } from '../infra/push.js';
 import { audited, bodyOf, signedIn, type Vars } from './kit.js';
@@ -30,6 +31,11 @@ push.delete('/subscription', signedIn, async (c) => {
   return c.json({ ok: true });
 });
 
-push.get('/latest', signedIn, async (c) =>
-  c.json({ alarm: await latestAlarmFor(c.get('user')!.id) }),
-);
+/// The newer of the card and the alert push this person last heard.
+push.get('/latest', signedIn, async (c) => {
+  const me = c.get('user')!.id;
+  const found = [await latestAlarmFor(me), await latestAlertAlarm(me)].filter(
+    (one) => one !== null,
+  );
+  return c.json({ alarm: found.sort((a, b) => b.at.localeCompare(a.at))[0] ?? null });
+});

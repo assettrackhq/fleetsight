@@ -495,6 +495,7 @@
   "settings_text_audit_zone_groups_update": "Zone group changed",
   "settings_term_zone_group": "Zone group",
   "settings_badge_action_cancelled": "Cancelled",
+  "settings_badge_alert": "Alert",
   "settings_badge_action_done": "Done",
   "settings_badge_action_failed": "Failed",
   "settings_badge_action_skipped": "Skipped",

@@ -89,6 +89,7 @@ export function auditColumns({
             {row.actor}
           </button>
           {row.actorKind === 'agent' ? <Badge tone="info">{m.settings_badge_key()}</Badge> : null}
+          {row.actorKind === 'alert' ? <Badge tone="info">{m.settings_badge_alert()}</Badge> : null}
         </span>
       ),
     },

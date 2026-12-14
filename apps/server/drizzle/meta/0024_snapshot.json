@@ -1217,6 +1217,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "level": {
+          "name": "level",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
         "vehicle_id": {
           "name": "vehicle_id",
           "type": "text",

@@ -51,6 +51,14 @@ export const notifyLimits = {
     /// comes back with a day of buffered fixes would otherwise wake people for every episode in it:
     /// past this a firing is recorded `late` and runs no action.
     latest: num('FS_ALERT_LATEST_MINUTES', 60) * MINUTE_MS,
+    /// How often the job runs the actions firings wait on. A pop-up is read by somebody watching
+    /// the console, and seconds late is still now; ingest never waits on it either way.
+    every: num('FS_FIRINGS_EVERY_SECONDS', 10) * SECOND_MS,
+    /// Tries an action gets before it is recorded failed. Each waits twice as long as the one
+    /// before, from `every`, so six cover a relay restarting or a few minutes of an outage.
+    tries: num('FS_FIRINGS_TRIES', 6),
+    /// The longest wait between two tries, so a late try is still close to the firing it is about.
+    longestWait: num('FS_FIRINGS_LONGEST_WAIT_MINUTES', 10) * MINUTE_MS,
   },
 
   /// Notifications pushed to a browser with no tab open.

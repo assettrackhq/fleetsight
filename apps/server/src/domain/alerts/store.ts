@@ -3,7 +3,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Alert, AlertFiring } from '@fleetsight-core/contract';
-import { and, asc, count, desc, eq, inArray, max } from 'drizzle-orm';
+import { asc, count, desc, eq, inArray, max } from 'drizzle-orm';
 import { alertSlug, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
 import {
@@ -17,6 +17,7 @@ import {
 } from '../../db/schema.js';
 import { newLowerId } from '../../infra/id.js';
 import type { Actor } from '../core/index.js';
+import { cancelOwed } from './act.js';
 import { draftOf, type Refusal } from './validate.js';
 
 const iso = (at: Date | null) => at?.toISOString() ?? null;
@@ -93,6 +94,7 @@ export async function saveAlert(
         /// An episode open under the old condition is not one of the new, nor of an alert
         /// switched off.
         if (!held || !draft.enabled) await dropEngine(id, false);
+        if (!draft.enabled) await cancelOwed(firingsOf_(id));
       }),
     );
     return (await getAlert(id)) as Alert;
@@ -112,20 +114,17 @@ export async function deleteAlert(id: string): Promise<Alert | undefined> {
   if (!found) return undefined;
   await serially(() =>
     db.transaction(async (tx) => {
-      const owed = tx
-        .select({ id: alertFiring.id })
-        .from(alertFiring)
-        .where(eq(alertFiring.alertId, id));
-      await tx
-        .update(alertAction)
-        .set({ status: 'cancelled', retryAt: null, updatedAt: new Date() })
-        .where(and(eq(alertAction.status, 'waiting'), inArray(alertAction.firingId, owed)));
+      await cancelOwed(firingsOf_(id));
       await tx.delete(alert).where(eq(alert.id, id));
       await dropEngine(id, true);
     }),
   );
   return found;
 }
+
+/// The firings an alert left, for a statement to name.
+const firingsOf_ = (id: string) =>
+  db.select({ id: alertFiring.id }).from(alertFiring).where(eq(alertFiring.alertId, id));
 
 /// What the engine holds for the alert's calculator on every unit, and with `intervals` the
 /// episodes it wrote.

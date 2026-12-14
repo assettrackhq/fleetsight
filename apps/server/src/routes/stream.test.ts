@@ -62,6 +62,33 @@ it('hands a signed-in console an open event stream, and says an alarm down it', 
   }
 });
 
+it("carries an alert's pop-up only down the streams of the people it names", async () => {
+  const res = await app.request('/v1/stream', { headers: { cookie: await signIn() } });
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error('the stream answered with no body');
+  const popup = (unit: string, to: string[]) =>
+    publish({
+      kind: 'alarm',
+      id: null,
+      unit,
+      unitId: null,
+      groups: [],
+      type: 'alert',
+      severity: 5,
+      at: new Date(0).toISOString(),
+      to,
+    });
+  try {
+    popup('Not yours', ['u-other']);
+    popup('Yours', ['u-owner']);
+    const chunk = new TextDecoder().decode((await reader.read()).value);
+    expect(chunk).toContain('"unit":"Yours"');
+    expect(chunk).not.toContain('Not yours');
+  } finally {
+    await reader.cancel();
+  }
+});
+
 it('tells a signed-out caller to sign in', async () => {
   const res = await app.request('/v1/stream');
   expect(res.status).toBe(401);

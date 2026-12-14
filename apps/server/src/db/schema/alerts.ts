@@ -60,6 +60,8 @@ export const alertFiring = pgTable(
     id: text('id').primaryKey(),
     alertId: text('alert_id').references(() => alert.id, { onDelete: 'set null' }),
     alertName: text('alert_name').notNull(),
+    /// The alert's level when it fired, which its actions run at whatever the alert says later.
+    level: text('level', { enum: LEVELS }).notNull(),
     vehicleId: text('vehicle_id').references(() => vehicle.id, { onDelete: 'set null' }),
     unitName: text('unit_name').notNull(),
     key: text('key').notNull(),

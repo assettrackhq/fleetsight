@@ -277,6 +277,7 @@ export async function writeFirings(
           id: newId(),
           alertId: row.id,
           alertName: row.name,
+          level: row.level,
           vehicleId: f.t.vehicleId,
           unitName,
           key,

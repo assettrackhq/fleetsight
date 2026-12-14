@@ -27,6 +27,7 @@ stream.get('/', signedIn, (c) => {
   const me = c.get('user');
   const off = subscribe(
     (shout) => {
+      if (shout.kind === 'alarm' && shout.to && !shout.to.includes(me?.id ?? '')) return;
       waiting.push(shout);
       wake?.();
     },

@@ -1,0 +1,171 @@
+// The firings job's work: each waiting action is claimed, run once, and its result recorded. Ingest
+// only writes the rows; nothing here is waited on by a batch.
+import type { Alarm } from '@fleetsight-core/contract';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  type SQLWrapper,
+  sql,
+} from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { columns, db } from '../../db/client.js';
+import { alert, alertAction, alertFiring } from '../../db/schema.js';
+import { perform, sceneOf, Unfinished } from './deeds.js';
+
+const due = (now: Date) =>
+  and(
+    eq(alertAction.status, 'waiting'),
+    or(isNull(alertAction.retryAt), lte(alertAction.retryAt, now)),
+  );
+
+/**
+ * The waiting actions of firings whose alert is gone or off are cancelled: a firing written just
+ * before its alert was switched off would otherwise still send. One whose firing waited past
+ * `FS_ALERT_LATEST_MINUTES`, as after the server was down, is skipped: it is no longer news.
+ */
+async function settleUnwanted(now: Date): Promise<void> {
+  const unheard = db
+    .select({ id: alertFiring.id })
+    .from(alertFiring)
+    .leftJoin(alert, eq(alert.id, alertFiring.alertId))
+    .where(or(isNull(alert.id), eq(alert.enabled, false)));
+  await cancelOwed(unheard, now);
+  const stale = db
+    .select({ id: alertFiring.id })
+    .from(alertFiring)
+    .where(lt(alertFiring.createdAt, new Date(now.getTime() - limits.firings.latest)));
+  await db
+    .update(alertAction)
+    .set({ status: 'skipped', retryAt: null, error: 'no longer news', updatedAt: now })
+    .where(and(eq(alertAction.status, 'waiting'), inArray(alertAction.firingId, stale)));
+}
+
+/// Cancels the waiting actions of these firings, so the job never sends one.
+export async function cancelOwed(
+  firings: SQLWrapper,
+  now = new Date(),
+): Promise<void> {
+  await db
+    .update(alertAction)
+    .set({ status: 'cancelled', retryAt: null, updatedAt: now })
+    .where(and(eq(alertAction.status, 'waiting'), inArray(alertAction.firingId, firings)));
+}
+
+/// The card an earlier action of the firing put on the board.
+async function cardOf(firingId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: sql<string>`${alertAction.result} ->> 'eventId'` })
+    .from(alertAction)
+    .where(
+      and(
+        eq(alertAction.firingId, firingId),
+        eq(alertAction.kind, 'task'),
+        sql`${alertAction.result} ? 'eventId'`,
+      ),
+    )
+    .orderBy(asc(alertAction.index))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * One try of one action, or false when another run holds it. The claim moves `retryAt` to when
+ * the next try would be due before anything is sent, so two runs never send the same try and a
+ * process that dies mid-send tries again after the wait.
+ */
+async function runOne(id: string, now: Date): Promise<boolean> {
+  const [claimed] = await db
+    .update(alertAction)
+    .set({
+      tries: sql`${alertAction.tries} + 1`,
+      retryAt: sql`${now.toISOString()}::timestamptz + make_interval(secs => least(${limits.firings.longestWait / 1000}, ${limits.firings.every / 1000} * power(2, ${alertAction.tries})))`,
+      updatedAt: now,
+    })
+    .where(and(eq(alertAction.id, id), due(now)))
+    .returning(columns(alertAction));
+  if (!claimed) return false;
+  const [firing] = await db
+    .select(columns(alertFiring))
+    .from(alertFiring)
+    .where(eq(alertFiring.id, claimed.firingId));
+  if (!firing) return false;
+  const before = claimed.result ?? {};
+  let result: Record<string, unknown>;
+  let error: string | null = null;
+  try {
+    result = await perform(
+      claimed.action,
+      await sceneOf(firing, await cardOf(firing.id)),
+      before,
+      now,
+    );
+  } catch (err) {
+    error = err instanceof Error ? err.message : String(err);
+    result = err instanceof Unfinished ? err.result : before;
+  }
+  const last = claimed.tries >= limits.firings.tries;
+  await db
+    .update(alertAction)
+    .set(
+      error === null
+        ? { status: 'done', result, error: null, retryAt: null, updatedAt: now }
+        : last
+          ? { status: 'failed', result: { ...result, error }, error, retryAt: null, updatedAt: now }
+          : { result, error, updatedAt: now },
+    )
+    .where(eq(alertAction.id, id));
+  return true;
+}
+
+/**
+ * Runs every action that is due, oldest firing first and each firing's in their order; answers how
+ * many tries were made. A failed try waits twice as long as the one before, up to
+ * `FS_FIRINGS_LONGEST_WAIT_MINUTES`, and after `FS_FIRINGS_TRIES` the action is recorded failed.
+ */
+export async function runFirings(now = new Date()): Promise<number> {
+  await settleUnwanted(now);
+  const ids = await db
+    .select({ id: alertAction.id })
+    .from(alertAction)
+    .innerJoin(alertFiring, eq(alertFiring.id, alertAction.firingId))
+    .where(due(now))
+    .orderBy(asc(alertFiring.at), asc(alertFiring.id), asc(alertAction.index));
+  let ran = 0;
+  for (const { id } of ids) if (await runOne(id, now)) ran += 1;
+  return ran;
+}
+
+/** The newest alert push this person was woken for, within `FS_PUSH_LATEST_MINUTES`, or null. */
+export async function latestAlertAlarm(userId: string, now = new Date()): Promise<Alarm | null> {
+  const [row] = await db
+    .select({ alarm: sql<Alarm>`${alertAction.result} -> 'alarm'` })
+    .from(alertAction)
+    .where(
+      and(
+        eq(alertAction.kind, 'push'),
+        gt(alertAction.updatedAt, new Date(now.getTime() - limits.push.latest)),
+        sql`${alertAction.result} -> 'alarm' -> 'to' ? ${userId}`,
+      ),
+    )
+    .orderBy(desc(alertAction.updatedAt))
+    .limit(1);
+  if (!row?.alarm) return null;
+  /// Who else was woken is not this person's to read.
+  const { to: _, ...alarm } = row.alarm;
+  return alarm;
+}
+
+/** Drops firings that happened before `cut`, their actions with them; answers how many. */
+export async function dropFiringsBefore(cut: Date): Promise<number> {
+  return (
+    await db.delete(alertFiring).where(lt(alertFiring.at, cut)).returning({ id: alertFiring.id })
+  ).length;
+}

@@ -13,7 +13,7 @@ import type { Route } from './route.js';
  */
 export const alarm = answer({
   kind: z.literal('alarm'),
-  id: z.string(),
+  id: z.string().nullable().describe('The card, or null for an alert that put none on the board.'),
   unit: z.string().describe("The unit's name, or its ident when it has no name yet."),
   /// Null for a camera no unit is fitted to yet. With `groups` it is what a person's own filters
   /// are asked about, which the tab does before it shows a notification.
@@ -22,6 +22,9 @@ export const alarm = answer({
   type: z.string(),
   severity: z.number().int(),
   at: isoDate,
+  /// An alert's pop-up names the people it is for, and only their streams carry it. Absent is a
+  /// card every console hears, narrowed by each person's own filters.
+  to: z.array(z.string()).optional(),
 }).meta({ id: 'Alarm' });
 export type Alarm = z.infer<typeof alarm>;
 

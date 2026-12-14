@@ -39,6 +39,7 @@ CREATE TABLE "alert_firing" (
 	"id" text PRIMARY KEY NOT NULL,
 	"alert_id" text,
 	"alert_name" text NOT NULL,
+	"level" text NOT NULL,
 	"vehicle_id" text,
 	"unit_name" text NOT NULL,
 	"key" text NOT NULL,
