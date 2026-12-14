@@ -9,6 +9,7 @@ import {
   pointsOf,
   rowsAfter,
   sendOf,
+  typedOr,
 } from './calibration';
 
 describe('pastedPoints', () => {
@@ -95,6 +96,12 @@ describe('a number as typed', () => {
   it('takes a decimal comma', () => {
     expect(numberOf('60,5')).toBe(60.5);
     expect(pointsOf([{ x: '1,5', y: '60,5' }])).toEqual([{ x: 1.5, y: 60.5 }]);
+  });
+
+  it('reads a value used when missing, keeping the saved one for anything else', () => {
+    expect(typedOr('1,5', 0)).toBe(1.5);
+    expect(typedOr('abc', 3)).toBe(3);
+    expect(typedOr('', 3)).toBe(3);
   });
 
   it('keeps the saved bound for text that is not a number, and empties it for nothing', () => {

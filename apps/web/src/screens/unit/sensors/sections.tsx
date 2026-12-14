@@ -21,6 +21,7 @@ import { Ban, Blend, Eye, Hash, Ruler, ShieldCheck, Tag, Video } from '@/compone
 import { PaneSection } from '@/components/ui/panel';
 import { PickRow, SegmentRow, SwitchRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
+import { typedOr } from './calibration';
 import { TYPE_WORD } from './words';
 
 export type Shown = SensorBody | SensorDef;
@@ -202,11 +203,11 @@ export function LogicSection({
             icon={Hash}
             label={m.unit_field_value()}
             value={String(unavailable)}
-            type="number"
+            inputMode="decimal"
             mono
             onChange={(text) => {
-              const n = Number(text);
-              if (text && Number.isFinite(n)) change({ unavailable: n });
+              const n = typedOr(text, unavailable);
+              if (n !== unavailable) change({ unavailable: n });
             }}
             disabled={disabled}
           />

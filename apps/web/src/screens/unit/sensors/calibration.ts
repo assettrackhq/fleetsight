@@ -17,6 +17,9 @@ export function numberOf(text: string, comma = true): number | null {
   return t && Number.isFinite(n) ? n : null;
 }
 
+/** A value as typed; text that is not a number, empty included, keeps the saved one. */
+export const typedOr = (text: string, saved: number) => numberOf(text) ?? saved;
+
 /** A bound as typed: empty is none, and text that is not a number keeps the saved bound. */
 export const boundOf = (text: string, saved: number | null) =>
   text.trim() ? (numberOf(text) ?? saved) : null;
