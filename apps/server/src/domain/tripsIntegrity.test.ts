@@ -249,3 +249,25 @@ it("counts an idle after midnight in the idle time of the night's trip", async (
   const [trip] = (await tripsBetween('midnight', day - DAY, day)) ?? [];
   expect(trip?.idleMs).toBe(5 * MIN);
 });
+
+/// One spiked fix on a standing vehicle reads as moving. The idle has to run through it: split there,
+/// each half falls under the five-minute floor and the whole wait goes unrecorded.
+it('keeps an idle whole across one fix that reads as moving', async () => {
+  await unit('spike');
+  const every20s = range(0, 36).map((i) => {
+    const minute = i / 3;
+    return pos('spike', minute, {
+      'position.latitude': 59.33,
+      'position.speed': i === 18 ? 6 : 0,
+    });
+  });
+  await send(every20s);
+  await send(parked('spike', 13, 20));
+
+  const idles = (await db.select().from(interval).where(eq(interval.vehicleId, 'spike'))).filter(
+    (row) => row.type === 'idle',
+  );
+  expect(idles.map((row) => [row.begin.getTime(), row.end.getTime()])).toEqual([
+    [at(0).getTime(), at(12).getTime()],
+  ]);
+});

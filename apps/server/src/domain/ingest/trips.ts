@@ -132,7 +132,7 @@ export async function tripsBetween(id: string, start: number, end: number) {
     end: row.end.toISOString(),
     distanceKm: counter(row.metrics, 'distance'),
     maxSpeedKmh: counter(row.metrics, 'maxSpeed'),
-    avgSpeedKmh: counter(row.metrics, 'avgSpeed'),
+    avgSpeedKmh: averageKmh(counter(row.metrics, 'distance'), row.begin, row.end),
     idleMs: idleRows
       .filter((idle) => idle.begin >= row.begin && idle.begin < row.end)
       .reduce((sum, idle) => sum + (idle.end.getTime() - idle.begin.getTime()), 0),
@@ -143,6 +143,13 @@ export async function tripsBetween(id: string, start: number, end: number) {
     purpose: purposes.get(row.begin.getTime()) ?? null,
     note: notes.get(row.begin.getTime()) ?? null,
   }));
+}
+
+/// Distance over time, as a logbook reads it. A mean of the speed samples is not: a unit reports
+/// more often on the move than at a light, so the samples overweight the fast stretches.
+function averageKmh(distanceKm: number, begin: Date, end: Date): number {
+  const hours = (end.getTime() - begin.getTime()) / 3_600_000;
+  return hours > 0 ? Math.round((distanceKm / hours) * 10) / 10 : 0;
 }
 
 /**

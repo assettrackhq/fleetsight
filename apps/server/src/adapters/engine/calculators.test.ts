@@ -19,7 +19,6 @@ describe('the calculator layer', () => {
       'distance',
       'route',
       'maxSpeed',
-      'avgSpeed',
       'odometerStart',
       'odometerEnd',
     ]);
@@ -40,8 +39,15 @@ describe('the calculator layer', () => {
     });
   });
 
+  it('lets an idle run through one fix that reads as moving, and nothing else of it', () => {
+    expect(config.idle?.behavior.maxInactiveS).toBeGreaterThan(0);
+    expect({ ...config.idle, behavior: { ...config.idle?.behavior, maxInactiveS: 0 } }).toEqual(
+      BUILTIN_CALCULATORS.idle,
+    );
+  });
+
   it('keeps the shipped behaviour of everything it does not name', () => {
-    for (const slug of ['idle', 'parking', 'geofence-visit', 'connectivity']) {
+    for (const slug of ['parking', 'geofence-visit', 'connectivity']) {
       expect(config[slug], slug).toEqual(BUILTIN_CALCULATORS[slug]);
     }
   });

@@ -23566,7 +23566,7 @@
     "body": {
       "trips": [
         {
-          "avgSpeedKmh": 43.95402298850575,
+          "avgSpeedKmh": 35.9,
           "begin": "2026-06-15T06:03:00.000Z",
           "co2Kg": 5.283,
           "distanceKm": 29.349,
@@ -23580,7 +23580,7 @@
           "startAddress": null
         },
         {
-          "avgSpeedKmh": 44.346456692913385,
+          "avgSpeedKmh": 34.6,
           "begin": "2026-06-15T08:50:00.000Z",
           "co2Kg": 7.675,
           "distanceKm": 42.641,
@@ -23594,7 +23594,7 @@
           "startAddress": null
         },
         {
-          "avgSpeedKmh": 42.45945945945946,
+          "avgSpeedKmh": 33.2,
           "begin": "2026-06-15T12:43:00.000Z",
           "co2Kg": 6.574,
           "distanceKm": 36.522,

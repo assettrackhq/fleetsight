@@ -101,18 +101,31 @@ describe('toMessage', () => {
   });
 
   /// `?? null` and `|| null` read the same until a channel reports a true zero: no satellites in
-  /// view, a dead odometer, a radio at the floor. This pins the operator, not the field list.
+  /// view, a radio at the floor. This pins the operator, not the field list.
   it('keeps a zero reading as zero, because a quiet channel is not a missing one', () => {
     const quiet: IngestPosition = {
       ...SPARSE,
       'position.satellites': 0,
-      params: { ...SPARSE.params, 'gsm.signal.level': 0, 'vehicle.mileage': 0 },
+      params: { ...SPARSE.params, 'gsm.signal.level': 0 },
     };
     const message = toMessage(quiet, 'veh-2');
 
     expect(message.satellites).toBe(0);
     expect(message.gsmSignal).toBe(0);
-    expect(message.mileage).toBe(0);
+  });
+
+  /// The telemetry row stores an unsaid odometer as 0 and an unsaid ignition as off, so a recompute
+  /// cannot tell them from a real zero. The live feed reads them the same way, or a recompute of the
+  /// same fixes would open and measure trips differently.
+  it('reads ignition and odometer as the stored row gives them back', () => {
+    const zero: IngestPosition = {
+      ...SPARSE,
+      params: { 'position.valid': true, 'vehicle.mileage': 0 },
+    };
+    const message = toMessage(zero, 'veh-2');
+
+    expect(message.ignition).toBe(false);
+    expect(message.mileage).toBeNull();
   });
 });
 
