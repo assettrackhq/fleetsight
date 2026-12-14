@@ -1,9 +1,9 @@
 // What the fleet's reports know about zones: the visits the engine closed, and the zone a trip set
-// out from and arrived in. Points are tested with the engine's own formula, so a report and the
-// visits it lists never disagree about where a zone's edge is.
-import { isPointInGeofence } from 'fleet-telematics-engine';
+// out from and arrived in. Points are tested as the units inside a zone now are, so a report and the
+// zone list never disagree about where a zone's edge is.
 import { dayIn } from '../day.js';
 import type { Raw, Scope } from '../engine/index.js';
+import { ENGINE_TYPE, isPointInZone } from '../geofence.js';
 
 type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
 /// A point as the engine tests it.
@@ -95,7 +95,7 @@ export async function zoneNamer(
       name: String(one.name),
       groups: (json(one.groups) as string[] | null) ?? [],
       shape: {
-        type: one.kind === 'circle' ? 'CIRCLE' : 'POLYGON',
+        type: ENGINE_TYPE[one.kind as keyof typeof ENGINE_TYPE] ?? '',
         geometry: json(one.geometry),
         centerLat: one.center_lat as number | null,
         centerLon: one.center_lon as number | null,
@@ -108,7 +108,7 @@ export async function zoneNamer(
     return shapes.find(
       (one) =>
         (one.groups.length === 0 || one.groups.some((id) => mine?.has(id))) &&
-        isPointInGeofence(lat, lon, one.shape),
+        isPointInZone(lat, lon, one.shape),
     )?.name;
   };
 }

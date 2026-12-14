@@ -162,6 +162,13 @@
       "when": 1797274012845,
       "tag": "0022_unit_camera_sensors",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797277759615,
+      "tag": "0023_zone_groups",
+      "breakpoints": true
     }
   ]
 }

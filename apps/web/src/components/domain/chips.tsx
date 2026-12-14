@@ -61,7 +61,7 @@ export function ZoneChips({ zones }: { zones: Unit['zones'] }) {
       {zones.map((zone) => (
         <Link
           key={zone.id}
-          to={`/settings/zones?zone=${encodeURIComponent(zone.id)}`}
+          to={`/objects/zones?zone=${encodeURIComponent(zone.id)}`}
           className={PRESSABLE_CHIP}
         >
           <span className="size-2 rounded-full" style={{ background: zone.colour }} />

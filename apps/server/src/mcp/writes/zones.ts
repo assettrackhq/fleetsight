@@ -22,10 +22,16 @@ export const ZONE_WRITES: Record<string, ToolShape> = {
       shape: zoneShape,
       colour: z.string().describe('#rrggbb, as the map draws it.'),
       description: z.string().nullable().optional(),
-      groups: z
+      unitGroups: z
         .array(z.string())
         .optional()
         .describe('Unit group ids from `list_unit_groups`; every unit when absent or empty.'),
+      zoneGroups: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Zone group ids from `list_zone_groups`, in place of the ones before; in none when absent.',
+        ),
       idempotencyKey,
     },
     run: (input, caller) =>
@@ -38,7 +44,7 @@ export const ZONE_WRITES: Record<string, ToolShape> = {
           return fail(
             'bad_request',
             saved.error,
-            'A zone is a name, a circle or a polygon, a colour and group ids from `list_unit_groups`; to replace one, send its `zoneId`. A polygon is `parts`, each an outline `points` and `holes` inside it: no ring crosses itself, a hole lies inside its outline touching nothing, parts lie apart, and all rings together stay within the point limit.',
+            'A zone is a name, a circle, a line or a polygon, a colour, unit group ids from `list_unit_groups` and zone group ids from `list_zone_groups`; to replace one, send its `zoneId`. A line is `points`, at least two, none the same as the one before, and `widthM` across. A polygon is `parts`, each an outline `points` and `holes` inside it: no ring crosses itself, a hole lies inside its outline touching nothing, parts lie apart, and all rings together stay within the point limit.',
           );
         await audited(caller, id ? 'zones.replace' : 'zones.create', saved.id, {
           name: saved.name,

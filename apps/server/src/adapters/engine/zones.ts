@@ -6,13 +6,16 @@ import type { EngineGeofenceShape } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { unitGroupMember, type ZoneRow, zone } from '../../db/schema.js';
+import { ENGINE_TYPE } from '../../reports/geofence.js';
 
 type Shaped = Pick<ZoneRow, 'id' | 'kind' | 'geometry' | 'centerLat' | 'centerLon' | 'radiusM'>;
 
-/// A zone as the engine's point test reads it: a circle by centre and radius, a polygon by its ring.
+/// A zone as the engine's point test reads it: a circle by centre and radius, a polygon by its rings,
+/// a line by its route and half its width as the radius.
 export const geofenceOf = (row: Shaped): EngineGeofenceShape => ({
   id: row.id,
-  type: row.kind === 'circle' ? 'CIRCLE' : 'POLYGON',
+  // shortcut: engine 0.8.0 types no 'LINE' and contains nothing for it; the bump to 0.9.0 drops the cast.
+  type: ENGINE_TYPE[row.kind] as EngineGeofenceShape['type'],
   geometry: row.geometry,
   centerLat: row.centerLat,
   centerLon: row.centerLon,
@@ -42,8 +45,8 @@ export async function zoneRows(): Promise<ZoneRow[]> {
 }
 
 /// Whether a zone covers a unit in these groups: every unit when it names none.
-export const covers = (row: Pick<ZoneRow, 'groups'>, groups: string[] | undefined): boolean =>
-  row.groups.length === 0 || row.groups.some((id) => groups?.includes(id) === true);
+export const covers = (row: Pick<ZoneRow, 'unitGroups'>, groups: string[] | undefined): boolean =>
+  row.unitGroups.length === 0 || row.unitGroups.some((id) => groups?.includes(id) === true);
 
 /// The groups each unit is in; a unit in none is absent.
 export async function groupIdsOf(unitIds: string[]): Promise<Map<string, string[]>> {
@@ -62,7 +65,7 @@ export async function zonesFor(unitIds: string[]): Promise<Map<string, EngineGeo
   const rows = await zoneRows();
   const out = new Map<string, EngineGeofenceShape[]>();
   if (rows.length === 0) return out;
-  const groups = rows.some((row) => row.groups.length > 0)
+  const groups = rows.some((row) => row.unitGroups.length > 0)
     ? await groupIdsOf(unitIds)
     : new Map<string, string[]>();
   for (const unitId of unitIds) {

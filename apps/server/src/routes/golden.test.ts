@@ -18,7 +18,7 @@ const NOW = new Date('2026-06-15T15:30:00Z');
 vi.useFakeTimers({ toFake: ['Date'], now: NOW });
 
 const { db } = await import('../db/client.js');
-const { user, zone } = await import('../db/schema.js');
+const { user, zone, zoneGroup, zoneGroupZone } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { fillDemo } = await import('../demo/index.js');
 const { deps } = await import('../ports/index.js');
@@ -65,6 +65,10 @@ await db.insert(zone).values({
   createdAt: NOW,
   updatedAt: NOW,
 });
+await db.insert(zoneGroup).values({ id: 'zgr-golden', name: 'Yards', createdAt: NOW });
+await db
+  .insert(zoneGroupZone)
+  .values({ groupId: 'zgr-golden', zoneId: '00000000-0000-4000-8000-000000000001' });
 const app = buildApp(deps());
 
 /// JSON reads only: an `opaque` route is answered by something else and a `file` route by bytes.

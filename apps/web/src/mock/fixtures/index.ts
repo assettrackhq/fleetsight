@@ -16,5 +16,6 @@ export {
   units,
   visitsOf,
   withZones,
+  zoneGroups,
   zones,
 } from './units.js';

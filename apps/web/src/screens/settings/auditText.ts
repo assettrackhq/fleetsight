@@ -48,6 +48,9 @@ const ACTIONS: Record<string, string> = {
   'users.password.reset': m.settings_text_audit_users_password_reset(),
   'users.twofactor.off': m.settings_text_audit_users_twofactor_off(),
   'users.twofactor.on': m.settings_text_audit_users_twofactor_on(),
+  'zone-groups.create': m.settings_text_audit_zone_groups_create(),
+  'zone-groups.delete': m.settings_text_audit_zone_groups_delete(),
+  'zone-groups.update': m.settings_text_audit_zone_groups_update(),
 };
 
 /** What an action's target is, by the family the action belongs to. */
@@ -65,6 +68,7 @@ const KINDS: Record<string, string> = {
   'unit-groups': m.settings_term_group(),
   'unit-views': m.settings_term_unit_view(),
   users: m.common_term_person(),
+  'zone-groups': m.settings_term_zone_group(),
 };
 
 /// An agent's read names an event or a unit; the tool's own name says which.
@@ -99,6 +103,7 @@ const DANGER = new Set([
   'share.refused',
   'unit-groups.delete',
   'users.twofactor.off',
+  'zone-groups.delete',
 ]);
 
 /** Footage left the building, or who may do what changed. */
@@ -195,7 +200,8 @@ export function targetHref(entry: AuditEntry, unitIds: Map<string, string>): str
   if (family === 'report') return `/reports/${id}`;
   if (family === 'users') return '/settings/people';
   if (family === 'keys') return '/settings/keys';
-  if (family === 'unit-groups') return '/settings/unit-groups';
+  if (family === 'unit-groups') return '/objects/unit-groups';
+  if (family === 'zone-groups') return '/objects/zones/groups';
   if (family === 'live' || family === 'sd') {
     const unit = unitIds.get(target);
     return unit ? `/units/${encodeURIComponent(unit)}` : null;
