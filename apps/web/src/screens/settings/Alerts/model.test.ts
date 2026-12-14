@@ -1,6 +1,18 @@
 import { alertBody } from '@fleetsight-core/contract';
 import { describe, expect, it } from 'vitest';
-import { blank, bodyOf, conditionText, type Draft, filterText, keptEnd, shownEnd } from './model';
+import {
+  blank,
+  bodyOf,
+  conditionText,
+  type Draft,
+  filterKindsOf,
+  filterText,
+  holds,
+  keptEnd,
+  shownEnd,
+  withDays,
+  withWindow,
+} from './model';
 
 const zero = { forAtLeastS: 0 };
 
@@ -105,5 +117,66 @@ describe('bodyOf', () => {
       }),
     );
     expect(body?.filters).toEqual([schedule]);
+  });
+});
+
+const window9to5 = {
+  kind: 'schedule' as const,
+  days: [1, 2, 3, 4, 5],
+  from: '09:00',
+  to: '17:00',
+  inside: true,
+};
+const ALL = [1, 2, 3, 4, 5, 6, 7];
+
+describe('a connection trigger', () => {
+  it('neither holds nor takes a filter, and its body says so', () => {
+    expect(holds('connection')).toBe(false);
+    expect(filterKindsOf('connection')).toEqual([]);
+    const body = bodyOf(
+      draft({
+        trigger: { kind: 'connection' },
+        timing: { forAtLeastS: 60, ignoreUnderS: 30, cooldownMin: 5, capPerDay: null },
+        filters: [window9to5],
+      }),
+    );
+    expect(body?.timing).toMatchObject({ forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 5 });
+    expect(body?.filters).toEqual([]);
+  });
+});
+
+describe('a schedule outside its window', () => {
+  it('takes every day when outside is picked', () => {
+    expect(withWindow(window9to5, { inside: false }).days).toEqual(ALL);
+  });
+
+  it('goes back inside when a day is left out', () => {
+    const outside = withWindow(window9to5, { inside: false });
+    expect(withDays(outside, [1, 2, 3, 4, 5, 6])).toMatchObject({
+      inside: true,
+      days: [1, 2, 3, 4, 5, 6],
+    });
+  });
+});
+
+describe('a schedule past midnight', () => {
+  it('takes every day when the window wraps', () => {
+    expect(withWindow(window9to5, { from: '22:00', to: '06:00' }).days).toEqual(ALL);
+  });
+
+  it('keeps every day while it wraps', () => {
+    const night = withWindow(window9to5, { from: '22:00', to: '06:00' });
+    expect(withDays(night, [1, 2])).toBe(night);
+  });
+
+  it('does not wrap when it ends at midnight', () => {
+    expect(withWindow(window9to5, { from: '22:00', to: '24:00' }).days).toEqual(window9to5.days);
+  });
+});
+
+describe('an empty window', () => {
+  it('cannot be saved', () => {
+    const empty = { ...window9to5, from: '09:00', to: '09:00' };
+    expect(bodyOf(draft({ trigger: { kind: 'idle' }, filters: [empty] }))).toBeNull();
   });
 });

@@ -61,8 +61,37 @@ export const ACTION_NAME: Record<AlertAction['kind'], () => string> = {
 
 /** A moment only starts and does not hold or break. */
 export const isMoment = (kind: TriggerKind) => kind === 'event';
-/** A speed or sensor filter is read at a moment's time, so only a moment or a camera takes one. */
-export const takesStateFilter = (kind: TriggerKind) => kind === 'event' || kind === 'camera';
+/** Whether the trigger waits a while and bridges breaks: not a moment, nor a connection, whose
+ *  silence the engine already measures. */
+export const holds = (kind: TriggerKind) => !isMoment(kind) && kind !== 'connection';
+/** The filters a trigger takes: a speed or sensor is read at a moment's or a camera's time, a
+ *  schedule goes with any trigger but a connection. */
+export function filterKindsOf(kind: TriggerKind): AlertFilter['kind'][] {
+  if (kind === 'connection') return [];
+  return kind === 'event' || kind === 'camera' ? ['speed', 'sensor', 'schedule'] : ['schedule'];
+}
+
+type Schedule = Extract<AlertFilter, { kind: 'schedule' }>;
+const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
+/** From later than to runs past midnight; a window ending at 24:00 does not. */
+export const wraps = (s: Pick<Schedule, 'from' | 'to'>) => s.from > s.to;
+/** Outside a window, or past midnight, is read over the whole week, so it holds every day. */
+const wholeWeek = (s: Schedule) => !s.inside || wraps(s);
+
+/** The window with new hours or a new side; outside or past midnight takes every day. */
+export function withWindow(s: Schedule, patch: Partial<Pick<Schedule, 'from' | 'to' | 'inside'>>) {
+  const next = { ...s, ...patch };
+  return wholeWeek(next) ? { ...next, days: EVERY_DAY } : next;
+}
+
+/** The window on other days. Leaving a day out turns outside back to inside; a window past
+ *  midnight keeps every day. None is not a choice. */
+export function withDays(s: Schedule, days: number[]): Schedule {
+  if (days.length === 0) return s;
+  if (days.length === 7) return { ...s, days };
+  if (wraps(s)) return s;
+  return { ...s, days, inside: true };
+}
 
 export function triggerOf(kind: TriggerKind): AlertCondition {
   switch (kind) {
@@ -137,22 +166,25 @@ const clean = <T extends AlertCondition | AlertFilter>(c: T): T =>
   c.kind === 'speed' || c.kind === 'sensor' ? measured(c as Measured & T) : c;
 
 /**
- * The whole alert as Save sends it, or null while it has no name or no action. A moment acts on its
- * start only and does not hold; a speed or sensor filter goes only with a moment or a camera.
+ * The whole alert as Save sends it, or null while it has no name, no action, or a schedule whose
+ * window is empty. A moment acts on its start only; a moment and a connection do not hold; a
+ * filter goes only with a trigger that takes it.
  */
 export function bodyOf(d: Draft): AlertBody | null {
   const name = d.name.trim();
   if (!name || d.actions.length === 0) return null;
   const moment = isMoment(d.trigger.kind);
-  const state = takesStateFilter(d.trigger.kind);
+  const kinds = filterKindsOf(d.trigger.kind);
+  const filters = d.filters.filter((f) => kinds.includes(f.kind));
+  if (filters.some((f) => f.kind === 'schedule' && f.from === f.to)) return null;
   return {
     name,
     enabled: d.enabled,
     level: d.level,
     units: d.units,
     trigger: clean(d.trigger),
-    filters: d.filters.filter((f) => state || f.kind === 'schedule').map(clean),
-    timing: moment ? { ...d.timing, forAtLeastS: 0, ignoreUnderS: 0 } : d.timing,
+    filters: filters.map(clean),
+    timing: holds(d.trigger.kind) ? d.timing : { ...d.timing, forAtLeastS: 0, ignoreUnderS: 0 },
     edges: moment || d.edges.length === 0 ? ['start'] : d.edges,
     actions: d.actions,
     activeFrom: d.activeFrom,
@@ -216,7 +248,7 @@ export function conditionText(
   const what = triggerText(trigger);
   if (isMoment(trigger.kind)) return what;
   const held =
-    timing.forAtLeastS > 0
+    holds(trigger.kind) && timing.forAtLeastS > 0
       ? m.settings_text_alert_longer({ what, span: span(timing.forAtLeastS * 1000) })
       : what;
   if (edges.length === 2) return m.settings_text_alert_both_edges({ what: held });

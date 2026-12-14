@@ -39,6 +39,8 @@ import {
   TRIGGER_NAME,
   type TriggerKind,
   triggerOf,
+  withDays,
+  withWindow,
 } from './model';
 import { NumberRow } from './rows';
 
@@ -274,7 +276,7 @@ export function ScheduleRows({
               const days = value.days.includes(d)
                 ? value.days.filter((x) => x !== d)
                 : [...value.days, d].sort();
-              if (days.length) onChange({ ...value, days });
+              onChange(withDays(value, days));
             }}
           />
         )}
@@ -291,13 +293,15 @@ export function ScheduleRows({
             <Row label={m.common_term_from()}>
               <TimeField
                 value={value.from}
-                onChange={(e) => onChange({ ...value, from: e.currentTarget.value })}
+                onChange={(e) => onChange(withWindow(value, { from: e.currentTarget.value }))}
               />
             </Row>
             <Row label={m.common_term_to()}>
               <TimeField
                 value={shownEnd(value.to)}
-                onChange={(e) => onChange({ ...value, to: keptEnd(e.currentTarget.value) })}
+                onChange={(e) =>
+                  onChange(withWindow(value, { to: keptEnd(e.currentTarget.value) }))
+                }
               />
             </Row>
           </div>
@@ -308,7 +312,7 @@ export function ScheduleRows({
         label={m.settings_field_holds()}
         disabled={disabled}
         value={value.inside ? 'inside' : 'outside'}
-        onChange={(v) => onChange({ ...value, inside: v === 'inside' })}
+        onChange={(v) => onChange(withWindow(value, { inside: v === 'inside' }))}
         options={[
           { value: 'inside', label: m.settings_select_inside() },
           { value: 'outside', label: m.settings_select_outside() },

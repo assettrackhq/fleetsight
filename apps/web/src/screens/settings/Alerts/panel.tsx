@@ -3,7 +3,7 @@
 // or a filter opens one step down with the alert's name as the way back. Nothing is kept until Save,
 // which sends the whole alert.
 
-import { type AlertAction, type AlertFilter, LEVELS, type Level } from '@fleetsight-core/contract';
+import { type AlertAction, LEVELS, type Level } from '@fleetsight-core/contract';
 import { type ReactNode, useState } from 'react';
 import type { People } from '@/api';
 import {
@@ -28,10 +28,10 @@ import {
   ACTION_NAME,
   actionOf,
   type Draft,
+  filterKindsOf,
   filterOf,
   filterText,
-  isMoment,
-  takesStateFilter,
+  holds,
 } from './model';
 import { ACTION_ICON, actionValue, FILTER_ICON, FILTER_NAME, type Open, PartPanel } from './parts';
 import { DayRow, NumberRow, UnitsRow } from './rows';
@@ -80,7 +80,6 @@ export function AlertPanel({
   const [dropping, setDropping] = useState(false);
   const off = !mayWrite;
   const { trigger, timing } = edit;
-  const moment = isMoment(trigger.kind);
   const time = (patch: Partial<Draft['timing']>) => onChange({ timing: { ...timing, ...patch } });
   const footer = mayWrite ? (
     <div className="flex justify-end gap-2">
@@ -109,9 +108,7 @@ export function AlertPanel({
       />
     );
 
-  const filterKinds: AlertFilter['kind'][] = takesStateFilter(trigger.kind)
-    ? ['speed', 'sensor', 'schedule']
-    : ['schedule'];
+  const filterKinds = filterKindsOf(trigger.kind);
   const add = <K extends 'actions' | 'filters'>(list: K, item: Draft[K][number]) => {
     onChange({ [list]: [...edit[list], item] });
     setOpen({ list, index: edit[list].length });
@@ -182,7 +179,7 @@ export function AlertPanel({
             ) : null,
           )}
         </Rows>
-        {mayWrite ? (
+        {mayWrite && filterKinds.length ? (
           <AddMenu
             label={m.settings_button_add_filter()}
             items={filterKinds.map((k) => {
@@ -198,7 +195,7 @@ export function AlertPanel({
       </PaneSection>
       <PaneSection title={m.settings_panel_alert_for()}>
         <Rows>
-          {moment ? null : (
+          {holds(trigger.kind) ? (
             <>
               <NumberRow
                 icon={Timer}
@@ -217,7 +214,7 @@ export function AlertPanel({
                 disabled={off}
               />
             </>
-          )}
+          ) : null}
           <NumberRow
             icon={Hourglass}
             label={m.settings_field_cooldown()}
