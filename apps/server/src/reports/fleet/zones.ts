@@ -6,6 +6,8 @@ import { dayIn } from '../day.js';
 import type { Raw, Scope } from '../engine/index.js';
 
 type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
+/// A point as the engine tests it.
+export type Spot = { lat: number; lon: number };
 
 const marks = (ids: string[]) => ids.map((_, at) => `$${at + 1}`).join(', ');
 const ms = (column: string) => `(extract(epoch from ${column}) * 1000)::float8`;
@@ -38,8 +40,8 @@ export async function zoneVisitRows(query: Query, { ids, start, end, zone }: Sco
 }
 
 /// The first and the last point of an encoded polyline, as the engine's route counter writes it.
-export function routeEnds(encoded: string): { lat: number; lon: number }[] {
-  const points: { lat: number; lon: number }[] = [];
+export function routeEnds(encoded: string): Spot[] {
+  const points: Spot[] = [];
   let at = 0;
   let lat = 0;
   let lon = 0;
@@ -64,20 +66,18 @@ export function routeEnds(encoded: string): { lat: number; lon: number }[] {
 }
 
 /**
- * Names on each trip the zone it began in and the one it ended in: of the zones that cover its
- * unit, the first by name that holds the route's first or last point. A trip outside every zone,
- * and an idle, which has no route, carry neither.
+ * Names the zone a unit stood in at a spot: of the zones that cover the unit, the first by name
+ * that holds the spot; undefined outside every zone. One read of the zones and the units' groups.
  */
-export async function withTripZones(
+export async function zoneNamer(
   query: Query,
   ids: string[],
-  routes: Map<Raw, string>,
-): Promise<void> {
+): Promise<(unitId: string, spot: Spot) => string | undefined> {
   const zones = await query(
     `select name, kind, geometry, center_lat, center_lon, radius_m, groups from zone order by name`,
     [],
   );
-  if (zones.length === 0) return;
+  if (zones.length === 0) return () => undefined;
   const members = await query(
     `select unit_id as "unitId", group_id as "groupId" from unit_group_member
       where unit_id in (${marks(ids)})`,
@@ -103,17 +103,32 @@ export async function withTripZones(
       },
     };
   });
+  return (unitId, { lat, lon }) => {
+    const mine = groupsOf.get(unitId);
+    return shapes.find(
+      (one) =>
+        (one.groups.length === 0 || one.groups.some((id) => mine?.has(id))) &&
+        isPointInGeofence(lat, lon, one.shape),
+    )?.name;
+  };
+}
+
+/**
+ * Names on each trip the zone it began in and the one it ended in, by `zoneNamer` at the route's
+ * first and last point. A trip outside every zone, and an idle, which has no route, carry neither.
+ */
+export async function withTripZones(
+  query: Query,
+  ids: string[],
+  routes: Map<Raw, string>,
+): Promise<void> {
+  if (routes.size === 0) return;
+  const named = await zoneNamer(query, ids);
   for (const [row, route] of routes) {
     const [first, last] = routeEnds(route);
     if (!first || !last) continue;
-    const mine = groupsOf.get(String(row.unitId));
-    const covering = shapes.filter(
-      (one) => one.groups.length === 0 || one.groups.some((id) => mine?.has(id)),
-    );
-    const named = (p: { lat: number; lon: number }) =>
-      covering.find((one) => isPointInGeofence(p.lat, p.lon, one.shape))?.name;
-    const startZone = named(first);
-    const endZone = named(last);
+    const startZone = named(String(row.unitId), first);
+    const endZone = named(String(row.unitId), last);
     if (startZone) row.startZone = startZone;
     if (endZone) row.endZone = endZone;
   }

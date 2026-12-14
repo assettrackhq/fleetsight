@@ -14,7 +14,7 @@ import { FLEET_CATALOG } from '../../reports/fleet/catalog.js';
 import { normalize, specOf } from '../../reports/fleet/presets.js';
 import { fleetLoaders, fleetUnits, type Query as Sql } from '../../reports/fleet/sql.js';
 import { AGGS, type Answer, GRANULARITIES, OPS } from '../../reports/spec.js';
-import type { Actor } from '../core/index.js';
+import { type Actor, addressesAt } from '../core/index.js';
 import { scopeIds } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';
 
@@ -27,7 +27,7 @@ const query: Sql = async (text, params) => (await rawQuery(text, params)).rows a
 
 export const reports = createReports({
   catalog: FLEET_CATALOG,
-  loaders: fleetLoaders(query),
+  loaders: fleetLoaders(query, addressesAt),
   units: fleetUnits(query),
   groupLevels: limits.dashboards.groupLevels,
   mostBuckets: limits.reports.mostBuckets,

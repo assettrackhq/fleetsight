@@ -687,6 +687,6 @@ it('refuses a spec that names no source, in the words an agent can act on', asyn
   const res = await post('/reports/saved', { name: 'Nope', spec: { source: 'fuel' } });
   expect(res.status).toBe(400);
   expect(await res.json()).toEqual({
-    error: 'a source: trips, events, media, units, health, zoneVisits',
+    error: 'a source: trips, events, media, units, health, zoneVisits, stops',
   });
 });

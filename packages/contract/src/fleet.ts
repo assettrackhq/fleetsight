@@ -105,6 +105,11 @@ export const unit = answer({
   position: position.omit({ altitude: true }).meta({ id: 'UnitPosition' }),
   fix: z.boolean().describe('The last message carried a satellite fix; false before any message.'),
   cameraHealth,
+  zones: z
+    .array(
+      answer({ id: z.string(), name: z.string(), colour: z.string() }).meta({ id: 'UnitZone' }),
+    )
+    .describe('The zones its last fix is inside, by name; empty without a fix.'),
 }).meta({ id: 'Unit' });
 export type Unit = z.infer<typeof unit>;
 

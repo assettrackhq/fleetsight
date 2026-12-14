@@ -180,7 +180,7 @@ it('refuses a spec it cannot answer honestly', async () => {
   const refusals: [unknown, string][] = [
     [
       { source: 'flights', window: DAY },
-      'a source: trips, events, media, units, health, zoneVisits',
+      'a source: trips, events, media, units, health, zoneVisits, stops',
     ],
     [
       { source: 'trips', window: { from: '2026-02-30', to: '2026-03-01' } },

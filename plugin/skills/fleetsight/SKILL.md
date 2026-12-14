@@ -59,7 +59,7 @@ Lists answer `{rows, total, nextCursor}` and take `cursor`, `limit` and `fields`
 A report is a template: what to ask, never when or about whom. `save_report` keeps one as a `spec`; `run_report` runs a saved one by `reportId`, or a `spec` of your own, over `from`–`to` and the units of `unitIds` and `groupIds` (none of either is every unit). Trips, Utilisation and Camera health are kept from the start, as ordinary templates anybody may change. A spec:
 
 ```
-source:   trips | events | media | units | health | zoneVisits
+source:   trips | events | media | units | health | zoneVisits | stops
 filter?:  [{ field, op, value }]      op: = != > >= < <= in contains
 groupBy?: [ { field, granularity? } ]   field: unitId | unitGroup | day | type | kind | …
           granularity (a time field): hour | day | week | month | weekday

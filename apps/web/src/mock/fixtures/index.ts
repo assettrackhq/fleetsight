@@ -8,4 +8,13 @@ export { invites, me, users } from './people.js';
 export { comments, saved } from './reports.js';
 export { sdRequests } from './sd.js';
 export { ahead, back, DAY, HOUR, MIN, pick, START, ymd } from './time.js';
-export { STREETS, scopeIds, unit, unitGroups, units, zones } from './units.js';
+export {
+  STREETS,
+  scopeIds,
+  unit,
+  unitGroups,
+  units,
+  visitsOf,
+  withZones,
+  zones,
+} from './units.js';

@@ -4,7 +4,7 @@
 
 import { zoneBody } from '@fleetsight-core/contract';
 import { problemOf } from '@/domain/geofence';
-import { withInside, zones } from '../fixtures/units.js';
+import { visitsOf, withInside, zones } from '../fixtures/units.js';
 import type { Body } from './index.js';
 
 const refuse = (error: string) =>
@@ -18,7 +18,7 @@ export function handleZones(
   method: string,
   one: string | undefined,
   two: string | undefined,
-  _query: URLSearchParams,
+  query: URLSearchParams,
   body: Body,
 ): unknown {
   if (root !== 'zones') return undefined;
@@ -53,7 +53,13 @@ export function handleZones(
   if (!one) return { zones: sorted().map(withInside) };
   const found = zones.find((z) => z.id === one);
   if (!found) return undefined;
-  if (two === 'visits') return { visits: [], total: 0, page: 1, pageSize: 50 };
+  if (two === 'visits') {
+    const all = visitsOf(found);
+    const pageSize = Number(query.get('pageSize')) || 100;
+    const page = Math.max(1, Number(query.get('page')) || 1);
+    const visits = all.slice((page - 1) * pageSize, page * pageSize);
+    return { visits, total: all.length, page, pageSize };
+  }
   if (method === 'DELETE') {
     zones.splice(zones.indexOf(found), 1);
     return { ok: true };

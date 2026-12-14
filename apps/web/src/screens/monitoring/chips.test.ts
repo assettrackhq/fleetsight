@@ -20,6 +20,10 @@ const unit = {
   engineHours: 321.6,
   plate: '',
   openEvents: 2,
+  zones: [
+    { id: 'z1', name: 'Depot', colour: '#3f6fd8' },
+    { id: 'z2', name: 'Yard', colour: '#f0782f' },
+  ],
 } as Unit;
 const sensors = [
   { key: 'satellites', label: 'Satellites', value: '11', at: null },
@@ -49,15 +53,17 @@ it('formats each chip from the unit, its readings and its trips', () => {
     }),
   ).toEqual(['52.3 km', '2', '1h 30m', '30m', '95 km/h']);
   expect(read(['trips_km', 'trips_driving'], { trips: [] })).toEqual(['0.0 km', '—']);
-  expect(read(['open_tasks', 'coordinates', 'sensor:ignition'])).toEqual([
+  expect(read(['open_tasks', 'coordinates', 'sensor:ignition', 'zones'])).toEqual([
     '2',
     '54.12346, 25.65432',
     'on',
+    'Depot, Yard',
   ]);
 });
 
 it('leaves out what a unit does not have', () => {
   expect(read(['plate'])).toEqual([null]);
+  expect(chipsOf(['zones'], sensors)[0]?.read({ unit: { ...unit, zones: [] } })).toBeNull();
   expect(read(['sensor:fuel', 'speed'])).toEqual([null, '42 km/h']);
   expect(chipsOf(['sensor:fuel', 'gone'], sensors).map((c) => [c.key, c.label])).toEqual([
     ['sensor:fuel', 'fuel'],

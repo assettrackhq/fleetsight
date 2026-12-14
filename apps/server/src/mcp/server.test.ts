@@ -430,6 +430,7 @@ it('names the fields the reports really use', async () => {
     'units',
     'health',
     'zoneVisits',
+    'stops',
   ]);
   expect(Object.keys(shapes.unit?.fields ?? {})).toContain('dataMonthBytes');
 

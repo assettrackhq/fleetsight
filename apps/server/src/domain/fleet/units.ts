@@ -5,6 +5,7 @@ import {
   cameraHealthOf,
   UNIT_STATUS,
   type UnitStatus,
+  type Unit as UnitWire,
 } from '@fleetsight-core/contract';
 import { and, asc, eq, gte, inArray, type SQL, sql } from 'drizzle-orm';
 import { TRIP_TYPE } from '../../adapters/engine/index.js';
@@ -23,6 +24,7 @@ import {
 import { dayIn, daySpan } from '../../reports/day.js';
 import { addressesAt } from '../core/index.js';
 import { installZone } from '../settings/index.js';
+import { zonesNow } from '../zones/index.js';
 import { channelsOf } from './channels.js';
 import { vehicleAnswer } from './vehicles.js';
 
@@ -41,6 +43,7 @@ export type Unit = Vehicle & {
   fix: boolean;
   satellites: number;
   cameraHealth: CameraHealth;
+  zones: UnitWire['zones'];
 };
 
 /// A unit as the contract answers it: `vehicleAnswer`, with the satellites of its last message.
@@ -255,6 +258,7 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
   );
 
   const addresses = await addressesAt(rows);
+  const zones = await zonesNow(rows);
   return found.map(({ row, history }, i) => {
     const moved = history.moved ?? undefined;
     const status = statusOf(row, now, moved);
@@ -288,6 +292,7 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
       fix: history.valid === true,
       satellites: history.satellites ?? 0,
       cameraHealth: cameraHealthOf(row),
+      zones: zones.get(row.id) ?? [],
     };
   });
 }
