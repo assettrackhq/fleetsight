@@ -202,6 +202,12 @@ export const limits = {
     trackRows: num('FS_TRACK_ROWS', 20000),
     /// A trip's CO2 is its distance at this rate: a diesel van's, until units carry their own.
     co2GramsPerKm: num('FS_CO2_GRAMS_PER_KM', 180),
+    /// A trip measures by its Mileage counter only while the counter reads at most this many times
+    /// the GPS distance, plus `counterGpsSlackKm`. GPS cuts corners and loses tunnels, so a counter
+    /// reads somewhat more; one that reads far more was reset, replaced or read a bad value, and
+    /// the GPS distance stands. The slack lets a short trip's few hundred metres of GPS through.
+    counterGpsRatio: num('FS_COUNTER_GPS_RATIO', 1.5),
+    counterGpsSlackKm: num('FS_COUNTER_GPS_SLACK_KM', 1),
     /// A card outside any trip lists the other cards of its unit this far either side of it.
     relatedEitherSide: num('FS_RELATED_EVENTS_SECONDS', 60) * SECOND_MS,
   },

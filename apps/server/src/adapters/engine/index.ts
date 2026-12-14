@@ -2,9 +2,11 @@
 // Import from here so callers never reach past the adapter's own modules.
 export * from './calculators.js';
 export * from './context.js';
+export * from './counter.js';
 export * from './feed.js';
 export * from './jobContext.js';
 export * from './message.js';
 export * from './replay.js';
+export * from './spans.js';
 export * from './tripSettings.js';
 export * from './zones.js';

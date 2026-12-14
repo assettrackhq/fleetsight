@@ -3,13 +3,19 @@
 import type { IngestPosition } from '@fleetsight-core/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+vi.mock('./ingest/lookBack.js', async (original) => {
+  const real = await original<typeof import('./ingest/lookBack.js')>();
+  return { ...real, readRows: vi.fn(real.readRows) };
+});
+
 const { db } = await import('../db/client.js');
-const { calcState, interval, sensor, vehicle } = await import('../db/schema.js');
+const { calcState, interval, sensor, telemetry, vehicle } = await import('../db/schema.js');
+const { readRows } = await import('./ingest/lookBack.js');
 const { limits } = await import('../config/limits.js');
 const { ingestBatch } = await import('./ingest/ingest.js');
-const { changeUnit, listUnits, unitAnswer } = await import('./fleet/index.js');
+const { changeUnit, listUnits, removeUnit, unitAnswer } = await import('./fleet/index.js');
 const sensors = await import('./sensors/index.js');
-const { pendingReplays, REPLAY, requestReplay, runReplays } = await import(
+const { pendingReplays, REPLAY, requestReplay, runReplays, spanKey, spans } = await import(
   '../adapters/engine/index.js'
 );
 const { and, eq, inArray } = await import('drizzle-orm');
@@ -140,11 +146,13 @@ it('measures a trip by the Mileage counter, and by GPS without one', async () =>
   for (const id of ['counted', 'gps']) {
     await setFormula(id, 'ignition', 'io.ign');
     await forget();
-    await send(drive(id, (m) => ({ 'io.ign': 1, 'vehicle.mileage': 1000 + Math.min(m, 20) })));
+    await send(
+      drive(id, (m) => ({ 'io.ign': 1, 'vehicle.mileage': 1000 + 0.12 * Math.min(m, 20) })),
+    );
   }
   const distance = async (id: string) =>
     ((await tripRows(id))[0]?.metrics as { distance?: number } | undefined)?.distance;
-  expect(await distance('counted')).toBeCloseTo(20, 6);
+  expect(await distance('counted')).toBeCloseTo(2.4, 6);
   /// 20 minutes at a thousandth of a degree north each: about 2.2 km.
   expect(await distance('gps')).toBeGreaterThan(2);
   expect(await distance('gps')).toBeLessThan(3);
@@ -227,4 +235,75 @@ it('recomputes every unit on a template whose Ignition entry changes', async () 
   await sensors.deleteEntry(made.id, entry.id);
   expect(await asked(['tpl-a', 'tpl-b'])).toEqual(['tpl-b']);
   await db.delete(vehicle).where(inArray(vehicle.id, ['tpl-a', 'tpl-b', 'tpl-off']));
+});
+
+it('never shows a counter that read 0 as the odometer', async () => {
+  await unit('odo-zero');
+  await send([pos('odo-zero', 0, 0, { 'vehicle.mileage': 0 })]);
+  const [one] = await listUnits(['odo-zero']);
+  expect(one?.mileageKm).toBeNull();
+  expect(one && unitAnswer(one).odometerKm).toBe(0);
+});
+
+it('asks no recompute for a Mileage sensor change and drops the reading shown', async () => {
+  await unit('odo-edit');
+  await send([pos('odo-edit', 0, 0, { 'vehicle.mileage': 100 })]);
+  await forget();
+  await setFormula('odo-edit', 'mileage', 'vehicle.mileage * 2');
+  expect(await asked(['odo-edit'])).toEqual([]);
+  expect((await listUnits(['odo-edit']))[0]?.mileageKm).toBeNull();
+});
+
+it('counts today’s km of the open trip by the counter, as the closed trip will', async () => {
+  await unit('open-km');
+  await setFormula('open-km', 'ignition', 'io.ign');
+  await forget();
+  await send(
+    span('open-km', 0, 20, 50, (m) => ({ 'io.ign': 1, 'vehicle.mileage': 1000 + 0.12 * m })),
+  );
+  const [one] = await listUnits(['open-km']);
+  expect(one?.distanceTodayKm).toBeCloseTo(2.4, 6);
+});
+
+it('forgets a recompute’s memory when it ends, and a removed unit’s', async () => {
+  await unit('forgotten');
+  await setFormula('forgotten', 'ignition', 'io.ign ?? prev($[Ignition])');
+  await forget();
+  await send(drive('forgotten', (m): Record<string, number> => (m === 0 ? { 'io.ign': 1 } : {})));
+  await requestReplay('forgotten', new Date(0));
+  await replayAll('forgotten');
+  const keys = () => [...spans.keys()].filter((k) => k.startsWith('forgotten'));
+  expect(keys()).toEqual([spanKey('forgotten', 'live')]);
+  await removeUnit('forgotten');
+  expect(keys()).toEqual([]);
+});
+
+it('reads a span far behind its memory in pages', async () => {
+  const most = limits.sensors.lookBackPageMost;
+  await unit('far');
+  await setFormula('far', 'ignition', 'io.ign ?? prev($[Ignition])');
+  await forget();
+  await send([pos('far', 0, 50, { 'io.ign': 1 })]);
+  /// Stored without the feed, as another process would have: the memory knows none of them.
+  await db.insert(telemetry).values(
+    Array.from({ length: 10 }, (_, i) => ({
+      ident: 'far',
+      at: at(1 + i),
+      lat: 59.33 + (1 + i) / 1000,
+      lon: 18.06,
+      speedKmh: 50,
+    })),
+  );
+  vi.mocked(readRows).mockClear();
+  try {
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 4;
+    await send(span('far', 11, 20, 50));
+  } finally {
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = most;
+  }
+  const forward = vi.mocked(readRows).mock.calls.filter(([, , ahead]) => ahead);
+  expect(forward.length).toBeGreaterThan(0);
+  expect(forward.every(([, size]) => size === 4)).toBe(true);
+  for (let m = 21; m <= 26; m += 1) await send([pos('far', m, 0, { 'io.ign': 0 })]);
+  expect(await trips('far')).toHaveLength(1);
 });

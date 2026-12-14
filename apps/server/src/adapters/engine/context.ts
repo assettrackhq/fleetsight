@@ -19,6 +19,7 @@ import { columns, db } from '../../db/client.js';
 import { calcState, interval, sensor, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { CALCULATORS_LAYER, calculatorsFor } from './calculators.js';
+import { countedKm } from './counter.js';
 import { TRIP_DEFAULTS, type TripSettings, tripSettingsOf } from './tripSettings.js';
 import { zonesFor } from './zones.js';
 
@@ -70,15 +71,11 @@ export async function withIgnition(vehicleIds: string[]): Promise<Set<string>> {
   return new Set(rows.map((row) => row.id));
 }
 
-/// A trip's distance by the Mileage counter, when the unit has a Mileage sensor that read at both
-/// ends; GPS distance otherwise, and when the counter went back, as a replaced or reset one does.
-/// To the metre, as the GPS distance is. The engine judges the trip's least distance by GPS
+/// A trip's distance as `countedKm` gives it. The engine judges the trip's least distance by GPS
 /// before this.
 function counted(metrics: IntervalRecord['metrics']): IntervalRecord['metrics'] {
-  const { odometerStart: start, odometerEnd: end } = metrics;
-  return typeof start === 'number' && typeof end === 'number' && end >= start
-    ? { ...metrics, distance: Math.round((end - start) * 1000) / 1000 }
-    : metrics;
+  const gps = typeof metrics.distance === 'number' ? metrics.distance : 0;
+  return { ...metrics, distance: countedKm(metrics.odometerStart, metrics.odometerEnd, gps) };
 }
 
 const log: EngineLogger = {

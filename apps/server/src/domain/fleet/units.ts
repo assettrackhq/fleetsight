@@ -9,6 +9,7 @@ import {
 } from '@fleetsight-core/contract';
 import { and, asc, eq, gte, inArray, type SQL, sql } from 'drizzle-orm';
 import {
+  countedKm,
   ignitionSensor,
   stillMs,
   TRIP_DEFAULTS,
@@ -86,7 +87,7 @@ const OPEN_TRIP = `interval:${TRIP_TYPE}`;
 type OpenTrip = {
   openedAt?: string;
   lastActiveAt?: string;
-  counters?: { distanceMetres?: number };
+  counters?: { distanceMetres?: number; values?: Record<string, unknown> };
 };
 
 function mapBy<T, K, V>(rows: T[], key: (row: T) => K, value: (row: T) => V): Map<K, V> {
@@ -191,7 +192,12 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
     openTrips.set(row.vehicleId, {
       begin: Date.parse(open.openedAt),
       end: Date.parse(open.lastActiveAt ?? open.openedAt),
-      km: (open.counters?.distanceMetres ?? 0) / 1000,
+      /// Measured as the trip will be once it closes, so today's km does not jump then.
+      km: countedKm(
+        open.counters?.values?.odometerStart,
+        open.counters?.values?.odometerEnd,
+        (open.counters?.distanceMetres ?? 0) / 1000,
+      ),
     });
   }
   for (const [vehicleId, open] of openTrips) {

@@ -24,6 +24,7 @@ import {
   turnedAt,
 } from './feed.js';
 import { storedFixes } from './jobContext.js';
+import { forgetSpans } from './spans.js';
 import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
 
 /// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
@@ -112,6 +113,7 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
   )[0];
   if (!pending || !unit?.ident) {
     if (pending) await saved(vehicleId, null);
+    forgetSpans(vehicleId, 'replay');
     return false;
   }
   const ident = unit.ident;
@@ -141,6 +143,7 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
   /// A held fix nothing follows is dropped, as one pass drops it, and the recompute is done.
   if (rows.length <= (held ? 1 : 0)) {
     await saved(vehicleId, null);
+    forgetSpans(vehicleId, 'replay');
     return false;
   }
   const entry = {
@@ -208,6 +211,7 @@ async function failedTurn(vehicleId: string, ask: string | undefined, err: unkno
       .insert(deviceLog)
       .values({ id: newId(), vehicleId, at: now, event: 'recompute.failed', detail });
   });
+  forgetSpans(vehicleId, 'replay');
   failed('recompute of a unit given up', err, { vehicleId, failures });
 }
 

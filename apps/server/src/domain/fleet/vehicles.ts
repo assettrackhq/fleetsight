@@ -8,7 +8,12 @@ import {
   type UnitIcon,
 } from '@fleetsight-core/contract';
 import { and, eq, gte, isNull, sql } from 'drizzle-orm';
-import { requestReplay, serially, tripSettingsOf } from '../../adapters/engine/index.js';
+import {
+  forgetSpans,
+  requestReplay,
+  serially,
+  tripSettingsOf,
+} from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { columns, db, rowsOf } from '../../db/client.js';
@@ -163,7 +168,7 @@ export async function claimIdent(tx: Tx, input: NewUnit): Promise<Vehicle | null
 export async function removeUnit(
   id: string,
 ): Promise<(Vehicle & { cascade: Cascade }) | undefined> {
-  return db.transaction(async (tx) => {
+  const removed = await db.transaction(async (tx) => {
     const cascade: Cascade = {
       notes: (
         await tx.select({ begin: tripNote.begin }).from(tripNote).where(eq(tripNote.vehicleId, id))
@@ -183,6 +188,8 @@ export async function removeUnit(
     )[0];
     return gone ? { ...gone, cascade } : undefined;
   });
+  if (removed) forgetSpans(id);
+  return removed;
 }
 
 /** What went with the unit, for the audit row. */

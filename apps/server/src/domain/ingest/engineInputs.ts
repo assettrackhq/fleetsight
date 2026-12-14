@@ -3,7 +3,8 @@
 // the live feed and a recompute read the same values.
 
 import { and, asc, eq, sql } from 'drizzle-orm';
-import type { VehicleMessages } from '../../adapters/engine/index.js';
+import { type Span, spanKey, spans, type VehicleMessages } from '../../adapters/engine/index.js';
+import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { paramKeys, telemetry, vehicle } from '../../db/schema.js';
 import {
@@ -18,31 +19,17 @@ import {
   usesPrev,
 } from '../sensors/index.js';
 import type { MessageRow } from './along.js';
-import { inputsFor } from './lookBack.js';
+import { inputsFor, readRows } from './lookBack.js';
 import { runSpan } from './seed.js';
 
 type Values = Map<string, SensorValue>;
 
-/// Where a unit's last span ended: the memory prev() reads on from and the values at that message.
-interface Carried {
-  thread: string;
-  set: string;
-  after: Date;
-  values: Values;
-  state: EvalState;
-}
-
-/// Per unit and per path, the live feed's and the recompute's: a span that starts after the last
-/// one ended reads from there instead of looking back again. One that starts behind it, after a late
-/// message or a failed chunk, or with another set, looks back as a first span does.
-const carried = new Map<string, Carried>();
-
 const { keysId: _, ...fields } = columns(telemetry);
 
-/// Each window's stored messages, oldest first, in one statement: from `from` on, or after it with
-/// `after`, up to `to`; with `fixed`, only those with a fix.
+/// Each window's stored messages from `from` to `to`, oldest first, in one statement; with `fixed`,
+/// only those with a fix.
 async function windowRows(
-  windows: { from: Date; after: boolean; to: Date; ident: string; fixed: boolean }[],
+  windows: { from: Date; to: Date; ident: string; fixed: boolean }[],
 ): Promise<MessageRow[][]> {
   if (windows.length === 0) return [];
   const asked = db
@@ -50,14 +37,13 @@ async function windowRows(
       i: sql<number>`w.i`.as('w_i'),
       ident: sql<string>`w.ident`.as('w_ident'),
       from: sql`w.from_at`.as('w_from'),
-      after: sql<boolean>`w.after`.as('w_after'),
       to: sql`w.to_at`.as('w_to'),
       fixed: sql<boolean>`w.fixed`.as('w_fixed'),
     })
     .from(
       sql`jsonb_to_recordset(${JSON.stringify(
         windows.map((w, i) => ({ ...w, i, from_at: w.from, to_at: w.to })),
-      )}::jsonb) as w(i int, ident text, from_at timestamptz, after boolean, to_at timestamptz, fixed boolean)`,
+      )}::jsonb) as w(i int, ident text, from_at timestamptz, to_at timestamptz, fixed boolean)`,
     )
     .as('asked');
   const rows = await db
@@ -67,7 +53,7 @@ async function windowRows(
       telemetry,
       and(
         eq(telemetry.ident, asked.ident),
-        sql`(${telemetry.at} > ${asked.from} or (not ${asked.after} and ${telemetry.at} = ${asked.from}))`,
+        sql`${telemetry.at} >= ${asked.from}`,
         sql`${telemetry.at} <= ${asked.to}`,
         sql`(not ${asked.fixed} or ${telemetry.valid})`,
       ),
@@ -85,8 +71,10 @@ interface Unit {
   set: CompiledSet;
   key: string;
   shape: string;
-  from: Carried | undefined;
+  from: Span | undefined;
 }
+
+const lastOf = (u: { entry: VehicleMessages }) => u.entry.messages.at(-1)?.timestamp as Date;
 
 const idOf = (set: CompiledSet, type: string) => set.order.find((d) => d.type === type)?.id;
 
@@ -111,9 +99,9 @@ export async function engineInputs(
     const set = compileSet(fed);
     // A stored set that does not compile cannot come through the API; it reads nothing.
     if (!first?.ident || fed.length === 0 || 'error' in set) continue;
-    const key = `${entry.vehicleId}\u0000${ask ? 'replay' : 'live'}`;
+    const key = spanKey(entry.vehicleId, ask ? 'replay' : 'live');
     const shape = JSON.stringify(fed);
-    const kept = carried.get(key);
+    const kept = spans.get(key);
     const from =
       usesPrev(set) &&
       kept?.thread === thread &&
@@ -123,20 +111,41 @@ export async function engineInputs(
         : undefined;
     units.push({ entry, ident: first.ident, set, key, shape, from });
   }
-  const rows = await windowRows(
-    units.map(({ entry, ident, set, from }) => ({
+  /// What a memory has not seen is read forward from it a page at a time; a page that does not reach
+  /// the span's end means it fell too far behind, and the span is read as a first one is.
+  const most = limits.sensors.lookBackPageMost;
+  const carried = units.filter((u) => u.from);
+  const since =
+    carried.length === 0
+      ? new Map<string, MessageRow[]>()
+      : await readRows(
+          carried.map((u) => ({ ident: u.ident, bound: u.from?.after ?? null })),
+          most,
+          true,
+        );
+  for (const u of carried) {
+    const page = since.get(u.ident) ?? [];
+    if (page.length === most && (page.at(-1)?.at ?? 0) < lastOf(u)) u.from = undefined;
+  }
+  const fresh = units.filter((u) => !u.from);
+  const read = await windowRows(
+    fresh.map(({ entry, ident, set }) => ({
       ident,
-      from: from?.after ?? (entry.messages[0]?.timestamp as Date),
-      after: from !== undefined,
-      to: entry.messages.at(-1)?.timestamp as Date,
+      from: entry.messages[0]?.timestamp as Date,
+      to: lastOf({ entry }),
       fixed: !usesPrev(set),
     })),
+  );
+  const rows = units.map((u) =>
+    u.from
+      ? (since.get(u.ident) ?? []).filter((r) => r.at <= lastOf(u))
+      : (read[fresh.indexOf(u)] ?? []),
   );
   const inputs = await inputsFor(
     units.map((u, i) => ({ ident: u.ident, set: u.set, rows: rows[i] ?? [] })),
   );
 
-  const read = new Map<string, (at: Date) => Values | undefined>();
+  const at = new Map<string, (at: Date) => Values | undefined>();
   for (const [i, unit] of units.entries()) {
     const span = inputs[i] ?? [];
     let values: Values[] | undefined;
@@ -148,27 +157,31 @@ export async function engineInputs(
     if (!values || !state) ({ values, state } = await runSpan(unit.ident, unit.set, span));
     const byTime = new Map(span.map((m, j) => [m.at.getTime(), values[j]]));
     if (unit.from) byTime.set(unit.from.after.getTime(), unit.from.values);
-    read.set(unit.entry.vehicleId, (at) => byTime.get(at.getTime()));
+    at.set(unit.entry.vehicleId, (when) => byTime.get(when.getTime()));
     const last = span.at(-1);
     const end = values.at(-1);
-    if (usesPrev(unit.set) && last && end)
-      carried.set(unit.key, { thread, set: unit.shape, after: last.at, values: end, state });
+    const kept = spans.get(unit.key);
+    /// A late span leaves a later memory in place: what it read changed nothing after that memory's
+    /// end, and a memory moved back would read everything since again.
+    if (usesPrev(unit.set) && last && end && !(kept && kept.after > last.at))
+      spans.set(unit.key, { thread, set: unit.shape, after: last.at, values: end, state });
   }
 
   return entries.map((entry) => {
     const unit = units.find((u) => u.entry === entry);
-    const at = read.get(entry.vehicleId);
+    const now = at.get(entry.vehicleId);
     const ignition = unit && idOf(unit.set, 'ignition');
     const mileage = unit && idOf(unit.set, 'mileage');
     return {
       ...entry,
       messages: entry.messages.map((m) => {
-        const now = at?.(m.timestamp);
-        const km = mileage ? now?.get(mileage) : null;
+        const values = now?.(m.timestamp);
+        const km = mileage ? values?.get(mileage) : null;
         return {
           ...m,
-          ignition: ignition ? Boolean(now?.get(ignition)) : false,
-          mileage: typeof km === 'number' ? km : null,
+          ignition: ignition ? values?.get(ignition) === 1 : false,
+          /// A counter at zero is a unit that sent none, as the column stores it.
+          mileage: typeof km === 'number' && km > 0 ? km : null,
         };
       }),
     };
