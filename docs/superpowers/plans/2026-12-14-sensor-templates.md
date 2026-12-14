@@ -29,7 +29,7 @@
 6. **Detach.** Detach copies one template sensor into the unit's own with a new id and the same name, and stops it following the template; the template still lists it for other units, and the unit hides that entry (a per-unit `detached` list of entry ids on the vehicle row, cleared on Leave/Apply).
 7. **Template writes refuse** when any unit on the template would fail `compileSet` (name clash with an own sensor, a loop, a second single type); the 400 names the first unit.
 8. **No recompute.** Sensors are read at query time (delivery 1); a template edit needs no recalculation. Trip and counter recalculation is delivery 4.
-9. **EH26 template**, seeded into every organisation by a migration function plus an AFTER INSERT trigger on `organization` (the 0014 pattern): Ignition `engine.ignition.status` (ignition); Mileage `vehicle.mileage` (mileage, km); Storage `storage.fault.bitmask != 0` (storage, Fault red / OK neutral words); Lens covered with formulas `bit(video.obstructed.bitmask, 0)` and `bit(video.obstructed.bitmask, 1)` (lensCovered, channels 1 and 2); Signal `gsm.signal.level` (custom, icon signal). The task verifies each formula compiles against the engine before it is seeded.
+9. **EH26 template**, seeded into every organisation by a migration function plus an AFTER INSERT trigger on `organization` (the 0014 pattern): Ignition `engine.ignition.status` (ignition); Mileage `vehicle.mileage` (mileage, km); Storage `storage.fault.bitmask != 0` (storage, Fault red / OK neutral words); Signal `gsm.signal.level` (custom, icon signal). The task verifies each formula compiles against the engine before it is seeded.
 10. **MCP** reads already go through `sensorsOf` and so show template sensors; no new MCP writes in this delivery.
 
 ## Review Focus
