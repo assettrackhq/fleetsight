@@ -49,7 +49,12 @@ const depot = {
 
 it('draws a zone once under one key, lists it with the units inside, replaces and drops it', async () => {
   const made = await run('save_zone', { ...depot, idempotencyKey: 'z-1' });
-  expect(made.data).toMatchObject({ name: 'Depot', unitsInside: 1, groups: [] });
+  expect(made.data).toMatchObject({
+    name: 'Depot',
+    unitsInside: 1,
+    unitGroups: [],
+    zoneGroups: [],
+  });
   const again = await run('save_zone', { ...depot, idempotencyKey: 'z-1' });
   expect(again.data.id).toBe(made.data.id);
   const id = String(made.data.id);
@@ -68,7 +73,7 @@ it('draws a zone once under one key, lists it with the units inside, replaces an
   });
   expect(moved.data).toMatchObject({ id, unitsInside: 0 });
   expect((await run('save_zone', { ...depot, zoneId: 'nope' })).err.code).toBe('not_found');
-  expect((await run('save_zone', { ...depot, groups: ['nope'] })).err.code).toBe('bad_request');
+  expect((await run('save_zone', { ...depot, unitGroups: ['nope'] })).err.code).toBe('bad_request');
 
   expect((await run('zone_visits', { zoneId: id })).data).toEqual({ rows: [], total: 0 });
   expect((await run('zone_visits', { zoneId: id, from: 'soon' })).err.code).toBe('bad_request');
@@ -113,4 +118,45 @@ it('draws a polygon of parts with holes, and says what a polygon is when one is 
     error: 'parts 1 and 2 touch or overlap; draw them apart',
     hint: expect.stringContaining('`holes`'),
   });
+});
+
+it('makes, lists, refills and drops a zone group, and a line zone joins it from save_zone', async () => {
+  const made = await run('save_zone_group', { name: 'Roads', idempotencyKey: 'zg-1' });
+  expect(made.data).toMatchObject({ name: 'Roads', zoneIds: [] });
+  const groupId = String(made.data.id);
+  expect((await run('save_zone_group', { name: 'roads' })).err.code).toBe('bad_request');
+  expect((await run('save_zone_group', { groupId: 'nope', name: 'X' })).err.code).toBe('not_found');
+
+  const shape = {
+    kind: 'line',
+    points: [
+      { lat: 59.34, lon: 18.05 },
+      { lat: 59.34, lon: 18.07 },
+    ],
+    widthM: 20,
+  };
+  const road = await run('save_zone', {
+    ...depot,
+    name: 'Road',
+    shape,
+    zoneGroups: [groupId],
+    idempotencyKey: 'z-4',
+  });
+  /// Van A stands on the route.
+  expect(road.data).toMatchObject({ shape, zoneGroups: [groupId], unitsInside: 1 });
+  const listed = await run('list_zone_groups', {});
+  expect(listed.data).toMatchObject({ total: 1, rows: [{ id: groupId, zoneIds: [road.data.id] }] });
+
+  const emptied = await run('save_zone_group', { groupId, zoneIds: [] });
+  expect(emptied.data).toMatchObject({ id: groupId, zoneIds: [] });
+  expect((await run('delete_zone_group', { groupId })).data).toEqual({
+    id: groupId,
+    name: 'Roads',
+  });
+  expect((await run('delete_zone_group', { groupId })).err.code).toBe('not_found');
+
+  const actions = (await db.select().from(audit))
+    .map((row) => row.action)
+    .filter((one) => one.startsWith('zone-groups.'));
+  expect(actions).toEqual(['zone-groups.create', 'zone-groups.update', 'zone-groups.delete']);
 });

@@ -20,13 +20,13 @@ function When({ visit }: { visit: ZoneVisit }) {
       className="inline-flex gap-3 tabular-nums"
       title={
         visit.leftAt
-          ? m.settings_tip_zone_visit({ entered, left: at(visit.leftAt) })
-          : m.settings_tip_zone_visit_open({ entered })
+          ? m.objects_tip_zone_visit({ entered, left: at(visit.leftAt) })
+          : m.objects_tip_zone_visit_open({ entered })
       }
     >
       <span>{dayAt(visit.enteredAt)}</span>
       <span className={cn('w-18 text-right', !visit.leftAt && 'text-foreground')}>
-        {visit.leftAt ? span(visit.dwellS * 1000) : m.settings_table_inside_now()}
+        {visit.leftAt ? span(visit.dwellS * 1000) : m.objects_table_inside_now()}
       </span>
     </span>
   );
@@ -38,12 +38,12 @@ export function ZoneVisitRows({ zoneId }: { zoneId: string }) {
     `/zones/${encodeURIComponent(zoneId)}/visits?page=${page}&pageSize=${PAGE_SIZE}`,
   );
   return (
-    <RowGroup title={m.settings_panel_zone_visits()}>
+    <RowGroup title={m.objects_panel_zone_visits()}>
       {!data ? (
         <Skeletons n={3} className="mx-2 my-1 h-6" />
       ) : data.visits.length === 0 ? (
         <p className="px-2 py-1.5 text-label text-muted-foreground">
-          {m.settings_empty_no_visits()}
+          {m.objects_empty_no_visits()}
         </p>
       ) : (
         data.visits.map((visit) => (

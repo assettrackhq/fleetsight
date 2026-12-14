@@ -1,5 +1,6 @@
-// Zones on a map: each part filled faintly and outlined in its own colour, holes left open, its
-// name on one tag of that colour in its largest part. The tags are DOM markers, as the units' names are, so no glyphs need
+// Zones on a map: each part filled faintly and outlined in its own colour, holes left open, a line
+// as its route over a faint band its width across, and its name on one tag of that colour in its
+// largest part or the middle of its route. The tags are DOM markers, as the units' names are, so no glyphs need
 // to come from the basemap's font server.
 
 import { inkOn } from '@fleetsight-core/contract';
@@ -14,21 +15,34 @@ export type ZoneLook = { id: string; name: string; colour: string; shape: ZoneSh
 const TAG =
   'pointer-events-none whitespace-nowrap rounded px-1 text-caption leading-4 font-medium shadow-pop';
 
-/** The GeoJSON of a set of outlines, a feature each, coloured by its `colour` property. */
+/** Metres the equator spans at zoom 0, over the 512 pixels of a MapLibre tile. */
+const EQUATOR_M = 40_075_016.686;
+const TILE_PX = 512;
+/** The deepest zoom a band is scaled to; MapLibre interpolates its width between 0 and this. */
+const MAX_ZOOM = 24;
+
+/** A line's width in pixels at zoom 0, where it crosses the map: it doubles with each zoom. */
+const pixelsAtZoom0 = (widthM: number, lat: number) =>
+  (widthM * TILE_PX) / (EQUATOR_M * Math.cos((lat * Math.PI) / 180));
+
+type Geometry =
+  | { type: 'MultiPolygon'; coordinates: [number, number][][][] }
+  | { type: 'LineString'; coordinates: [number, number][] };
+
+/** The GeoJSON of a set of outlines, a feature each, coloured by its `colour` property; a line
+ * carries `band`, its width in pixels at zoom 0. */
 export function outlines(zones: { colour: string; shape: ZoneShape | null }[]) {
   return {
     type: 'FeatureCollection' as const,
-    features: zones.flatMap(({ colour, shape }) =>
-      shape
-        ? [
-            {
-              type: 'Feature' as const,
-              properties: { colour },
-              geometry: { type: 'MultiPolygon' as const, coordinates: polygonsOf(shape) },
-            },
-          ]
-        : [],
-    ),
+    features: zones.flatMap(({ colour, shape }) => {
+      if (!shape) return [];
+      const geometry: Geometry =
+        shape.kind === 'line'
+          ? { type: 'LineString', coordinates: shape.points.map((p) => [p.lon, p.lat]) }
+          : { type: 'MultiPolygon', coordinates: polygonsOf(shape) };
+      const band = shape.kind === 'line' ? pixelsAtZoom0(shape.widthM, centreOf(shape).lat) : 0;
+      return [{ type: 'Feature' as const, properties: { colour, band }, geometry }];
+    }),
   };
 }
 
@@ -37,6 +51,27 @@ export function drawOutlines(map: maplibregl.Map, id: string, data: ReturnType<t
   const source = map.getSource(id) as maplibregl.GeoJSONSource | undefined;
   if (source) return source.setData(data);
   map.addSource(id, { type: 'geojson', data });
+  // Under the outline, so a line's route is drawn over its band.
+  map.addLayer({
+    id: `${id}-band`,
+    type: 'line',
+    source: id,
+    filter: ['==', ['geometry-type'], 'LineString'],
+    layout: { 'line-cap': 'round', 'line-join': 'round' },
+    paint: {
+      'line-color': ['get', 'colour'],
+      'line-opacity': 0.2,
+      'line-width': [
+        'interpolate',
+        ['exponential', 2],
+        ['zoom'],
+        0,
+        ['get', 'band'],
+        MAX_ZOOM,
+        ['*', ['get', 'band'], 2 ** MAX_ZOOM],
+      ],
+    },
+  });
   map.addLayer({
     id: `${id}-fill`,
     type: 'fill',

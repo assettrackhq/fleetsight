@@ -22,7 +22,7 @@ const ringed = {
   },
   colour: '#123456',
   description: null,
-  groups: [],
+  unitGroups: [],
   createdAt: back(DAY),
   updatedAt: back(DAY),
 };

@@ -8,6 +8,7 @@ import { SETTINGS_WRITES } from './settings.js';
 import { UNIT_GROUP_WRITES } from './unitGroups.js';
 import { UNIT_WRITES } from './units.js';
 import { VIDEO_WRITES } from './video.js';
+import { ZONE_GROUP_WRITES } from './zoneGroups.js';
 import { ZONE_WRITES } from './zones.js';
 
 export const WRITES: Record<string, ToolShape> = {
@@ -18,5 +19,6 @@ export const WRITES: Record<string, ToolShape> = {
   ...UNIT_WRITES,
   ...UNIT_GROUP_WRITES,
   ...ZONE_WRITES,
+  ...ZONE_GROUP_WRITES,
   ...SETTINGS_WRITES,
 };

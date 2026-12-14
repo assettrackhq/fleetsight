@@ -27835,6 +27835,21 @@
     },
     "status": 400
   },
+  "/v1/zone-groups": {
+    "body": {
+      "groups": [
+        {
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "id": "zgr-golden",
+          "name": "Yards",
+          "zoneIds": [
+            "00000000-0000-4000-8000-000000000001"
+          ]
+        }
+      ]
+    },
+    "status": 200
+  },
   "/v1/zones": {
     "body": {
       "zones": [
@@ -27842,7 +27857,6 @@
           "colour": "#336699",
           "createdAt": "2026-06-15T15:30:00.000Z",
           "description": null,
-          "groups": [],
           "id": "00000000-0000-4000-8000-000000000001",
           "name": "Far yard",
           "shape": {
@@ -27851,8 +27865,12 @@
             "lon": 170,
             "radiusM": 300
           },
+          "unitGroups": [],
           "unitsInside": 0,
-          "updatedAt": "2026-06-15T15:30:00.000Z"
+          "updatedAt": "2026-06-15T15:30:00.000Z",
+          "zoneGroups": [
+            "zgr-golden"
+          ]
         }
       ]
     },
@@ -27863,7 +27881,6 @@
       "colour": "#336699",
       "createdAt": "2026-06-15T15:30:00.000Z",
       "description": null,
-      "groups": [],
       "id": "00000000-0000-4000-8000-000000000001",
       "name": "Far yard",
       "shape": {
@@ -27872,8 +27889,12 @@
         "lon": 170,
         "radiusM": 300
       },
+      "unitGroups": [],
       "unitsInside": 0,
-      "updatedAt": "2026-06-15T15:30:00.000Z"
+      "updatedAt": "2026-06-15T15:30:00.000Z",
+      "zoneGroups": [
+        "zgr-golden"
+      ]
     },
     "status": 200
   },

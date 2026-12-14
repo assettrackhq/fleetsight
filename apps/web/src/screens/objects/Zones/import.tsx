@@ -1,30 +1,37 @@
 // Zones from a KML or KMZ file: pick it, read what it holds, then add each as a zone. Each is its
-// own request, so a zone the server refuses says why on its row while the rest are added.
+// own request, so a zone the server refuses says why on its row while the rest are added. A file
+// with lines asks for their width, as KML has none to give.
 
 import { useRef, useState } from 'react';
 import { api, say, type Zone } from '@/api';
 import { PAINT } from '@/components/domain/vehicle-paint';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input, Row } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
 import { type KmlZone, readZoneFile } from '@/domain/kml';
 import { type FileProblem, ImportProblem } from '@/domain/zip';
 import { m } from '@/paraglide/messages.js';
+import { kindName } from './look';
 
 /** Waiting, added, or the server's refusal. */
 type Line = KmlZone & { id: string; outcome: 'waiting' | 'added' | { refused: string } };
 
 const PROBLEMS: Record<FileProblem, (problem: ImportProblem) => string> = {
-  not_xml: () => m.settings_error_kml_not_xml(),
-  not_zip: () => m.settings_error_kml_not_zip(),
-  no_kml: () => m.settings_error_kml_no_kml(),
-  zip_method: () => m.settings_error_kml_zip_method(),
-  no_polygons: () => m.settings_error_kml_no_polygons(),
+  bad_line: ({ zone }) =>
+    m.objects_error_kml_bad_line({
+      zone: zone?.name || m.objects_text_import_zone_name({ n: zone?.n ?? 1 }),
+    }),
+  not_xml: () => m.objects_error_kml_not_xml(),
+  not_zip: () => m.objects_error_kml_not_zip(),
+  no_kml: () => m.objects_error_kml_no_kml(),
+  zip_method: () => m.objects_error_kml_zip_method(),
+  no_polygons: () => m.objects_error_kml_no_polygons(),
   bad_ring: ({ zone }) =>
-    m.settings_error_kml_bad_ring({
-      zone: zone?.name || m.settings_text_import_zone_name({ n: zone?.n ?? 1 }),
+    m.objects_error_kml_bad_ring({
+      zone: zone?.name || m.objects_text_import_zone_name({ n: zone?.n ?? 1 }),
     }),
 };
 
@@ -34,7 +41,10 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
   const [lines, setLines] = useState<Line[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [width, setWidth] = useState('');
   const waiting = lines.filter((l) => l.outcome === 'waiting');
+  const widthM = Number(width.replace(',', '.'));
+  const needsWidth = waiting.some((l) => l.shape.kind === 'line');
 
   const pick = async (picked: File) => {
     setFile(picked.name);
@@ -45,7 +55,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
       setLines(
         zones.map((z, i) => ({
           ...z,
-          name: z.name || m.settings_text_import_zone_name({ n: i + 1 }),
+          name: z.name || m.objects_text_import_zone_name({ n: i + 1 }),
           id: String(i),
           outcome: 'waiting',
         })),
@@ -54,7 +64,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
       setProblem(
         failed instanceof ImportProblem
           ? PROBLEMS[failed.code](failed)
-          : m.settings_error_kml_not_xml(),
+          : m.objects_error_kml_not_xml(),
       );
     }
   };
@@ -69,7 +79,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
       try {
         await api.post<Zone>('/zones', {
           name: line.name,
-          shape: { kind: 'polygon', parts: line.parts },
+          shape: line.shape.kind === 'line' ? { ...line.shape, widthM } : line.shape,
           colour: line.colour ?? PAINT.blue,
           description: line.description,
         });
@@ -83,7 +93,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
     setBusy(false);
     onDone();
     if (added === waiting.length) {
-      say(m.settings_receipt_zones_imported({ count: added }));
+      say(m.objects_receipt_zones_imported({ count: added }));
       close();
     }
   }
@@ -102,19 +112,13 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
         </span>
       ),
     },
-    { key: 'parts', header: m.settings_term_parts(), align: 'right', cell: (l) => l.parts.length },
-    {
-      key: 'holes',
-      header: m.settings_term_holes(),
-      align: 'right',
-      cell: (l) => l.parts.reduce((n, p) => n + p.holes.length, 0),
-    },
+    { key: 'kind', header: m.common_term_type(), cell: (l) => kindName(l.shape.kind) },
     {
       key: 'outcome',
       header: '',
       cell: (l) =>
         l.outcome === 'waiting' ? null : l.outcome === 'added' ? (
-          <Badge tone="success">{m.settings_badge_import_added()}</Badge>
+          <Badge tone="success">{m.objects_badge_import_added()}</Badge>
         ) : (
           <Badge tone="danger">
             {m.settings_badge_import_error({ reason: l.outcome.refused })}
@@ -125,7 +129,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      <Button onClick={() => input.current?.click()}>{m.settings_button_import_zones()}</Button>
+      <Button onClick={() => input.current?.click()}>{m.objects_button_import_zones()}</Button>
       <input
         ref={input}
         type="file"
@@ -141,15 +145,19 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
         open={file !== null}
         onClose={close}
         wide
-        title={m.settings_dialog_import_zones_title({ file: file ?? '' })}
+        title={m.objects_dialog_import_zones_title({ file: file ?? '' })}
         footer={
           <>
             <Button variant="ghost" onClick={close}>
               {waiting.length === lines.length ? m.common_button_cancel() : m.common_button_close()}
             </Button>
             {waiting.length ? (
-              <Button variant="primary" disabled={busy} onClick={() => void apply()}>
-                {m.settings_button_import_zones_apply({ count: waiting.length })}
+              <Button
+                variant="primary"
+                disabled={busy || (needsWidth && !(widthM > 0))}
+                onClick={() => void apply()}
+              >
+                {m.objects_button_import_zones_apply({ count: waiting.length })}
               </Button>
             ) : null}
           </>
@@ -157,6 +165,15 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
       >
         <div className="grid gap-3">
           <Problem error={problem} />
+          {needsWidth ? (
+            <Row label={m.objects_field_width()} className="max-w-48">
+              <Input
+                inputMode="decimal"
+                value={width}
+                onChange={(e) => setWidth(e.currentTarget.value)}
+              />
+            </Row>
+          ) : null}
           {lines.length ? <DataTable dense rows={lines} columns={columns} /> : null}
         </div>
       </Modal>

@@ -38,7 +38,6 @@
   "settings_button_invite": "Invite someone",
   "settings_button_make_key": "Make it",
   "settings_button_make_link": "Make a link",
-  "settings_button_new_group": "New group",
   "settings_button_new_key": "New key",
   "settings_button_new_unit": "New unit",
   "settings_button_push_closed_tab": "Also when no tab is open",
@@ -70,7 +69,6 @@
   "settings_dialog_type_password_title": "Type your password",
   "settings_empty_no_invitations": "Nothing outstanding",
   "settings_empty_no_keys": "No keys yet",
-  "settings_empty_no_unit_groups": "No unit groups yet",
   "settings_error_import_empty": "There are no rows under the header line.",
   "settings_error_import_no_ident": "The first line needs an ident or IMEI column.",
   "settings_error_passwords_differ": "The two do not match.",
@@ -122,7 +120,6 @@
   "settings_field_quiet_to": "To",
   "settings_field_reply_to": "Reply-to address",
   "settings_field_search_audit": "Search the audit",
-  "settings_field_search_groups": "Search groups",
   "settings_field_search_keys": "Search keys",
   "settings_field_search_people": "Search people",
   "settings_field_search_units": "Search units",
@@ -235,7 +232,6 @@
   "settings_table_gps": "GPS",
   "settings_table_ip_address": "IP address",
   "settings_table_lens": "Lens",
-  "settings_table_members": "Members",
   "settings_table_on_air": "On air",
   "settings_table_target": "Target",
   "settings_table_tool": "Tool",
@@ -494,76 +490,15 @@
   "settings_title_device_denied": "Request refused",
   "settings_text_device_signed_in": "Signed in as {email}.",
   "settings_button_device_not_you": "Not you?",
-  "settings_button_new_zone": "New zone",
-  "settings_button_clear_shape": "Clear shape",
-  "settings_field_search_zones": "Search zones",
-  "settings_field_zone_radius": "Radius, m",
-  "settings_empty_no_zones": "No zones yet",
-  "settings_panel_zone_shape": "Shape",
-  "settings_panel_zone_details": "Details",
-  "settings_panel_zone_applies": "Applies to",
-  "settings_table_inside_now": "Inside now",
-  "settings_panel_zone_visits": "Visits",
-  "settings_empty_no_visits": "No visits yet",
-  "settings_tip_zone_visit": "Entered {entered}, left {left}",
-  "settings_tip_zone_visit_open": "Entered {entered}, still inside",
-  "settings_term_circle": "Circle",
-  "settings_term_polygon": "Polygon",
-  "settings_term_points": "Points",
   "settings_button_new_template": "New template",
   "settings_field_search_templates": "Search templates",
   "settings_empty_no_templates": "No sensor templates yet",
   "settings_field_from_unit": "From unit",
   "settings_field_formulas": "Formulas",
   "settings_error_template_gone": "This template is gone.",
-  "settings_button_add_part": "Add part",
-  "settings_button_add_hole": "Add hole",
-  "settings_button_remove_part": "Remove part",
-  "settings_button_remove_hole": "Remove hole",
-  "settings_field_zone_drawing": "Drawing",
-  "settings_term_zone_part": "Part {part}",
-  "settings_term_zone_hole": "Part {part}, hole {hole}",
-  "settings_term_parts": "Parts",
-  "settings_term_holes": "Holes",
-  "settings_button_import_zones": "Import KML",
-  "settings_dialog_import_zones_title": "Import zones from {file}",
-  "settings_button_import_zones_apply": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "Import 1 zone",
-        "countPlural=*": "Import {count} zones"
-      }
-    }
-  ],
-  "settings_badge_import_added": "Added",
-  "settings_text_import_zone_name": "Zone {n}",
-  "settings_error_kml_not_xml": "The file is not KML or KMZ.",
-  "settings_error_kml_not_zip": "The KMZ file cannot be opened.",
-  "settings_error_kml_no_kml": "The KMZ file holds no KML document.",
-  "settings_error_kml_zip_method": "The KMZ file is packed in a way the console cannot read. Save it again as KML.",
-  "settings_error_kml_no_polygons": "The file has no polygons.",
-  "settings_error_kml_bad_ring": "{zone} has an outline or a hole that is not a list of at least three longitude,latitude points. Fix it in the file and pick it again.",
-  "settings_receipt_zones_imported": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "1 zone imported.",
-        "countPlural=*": "{count} zones imported."
-      }
-    }
-  ],
-  "settings_title_trip_detection": "Trip detection"
+  "settings_title_trip_detection": "Trip detection",
+  "settings_text_audit_zone_groups_create": "Zone group created",
+  "settings_text_audit_zone_groups_delete": "Zone group deleted",
+  "settings_text_audit_zone_groups_update": "Zone group changed",
+  "settings_term_zone_group": "Zone group"
 }

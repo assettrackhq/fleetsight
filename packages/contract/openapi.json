@@ -2467,6 +2467,225 @@
         }
       }
     },
+    "/v1/zone-groups": {
+      "get": {
+        "summary": "The install's zone groups and the zones in each.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneGroups"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Make a zone group, with its zones or empty.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneGroup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewZoneGroup"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "zones.write"
+      }
+    },
+    "/v1/zone-groups/{id}": {
+      "patch": {
+        "summary": "Rename a zone group, or replace its zones.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ZoneGroup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ZoneGroupPatch"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "zones.write"
+      },
+      "delete": {
+        "summary": "The group goes; its zones stay.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "zones.write"
+      }
+    },
     "/v1/vehicles/import": {
       "post": {
         "summary": "Add and update units from a list by ident; a dry run says what it would do.",
@@ -12436,6 +12655,24 @@
         "required": ["name"],
         "additionalProperties": false
       },
+      "NewZoneGroup": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "zoneIds": {
+            "description": "Empty when absent.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
       "Notifying": {
         "type": "object",
         "properties": {
@@ -17826,12 +18063,19 @@
           "description": {
             "type": ["string", "null"]
           },
-          "groups": {
+          "unitGroups": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "Unit group ids it applies to; empty means every unit."
+          },
+          "zoneGroups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Zone group ids it belongs to."
           },
           "unitsInside": {
             "type": "integer",
@@ -17856,7 +18100,8 @@
           "shape",
           "colour",
           "description",
-          "groups",
+          "unitGroups",
+          "zoneGroups",
           "unitsInside",
           "createdAt",
           "updatedAt"
@@ -17880,8 +18125,15 @@
           "description": {
             "type": ["string", "null"]
           },
-          "groups": {
+          "unitGroups": {
             "description": "Every unit when absent or empty.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "zoneGroups": {
+            "description": "In none when absent.",
             "type": "array",
             "items": {
               "type": "string"
@@ -17889,6 +18141,60 @@
           }
         },
         "required": ["name", "shape", "colour"],
+        "additionalProperties": false
+      },
+      "ZoneGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "description": "Unique in the install."
+          },
+          "zoneIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Its members, by name."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": ["id", "name", "zoneIds", "createdAt"],
+        "additionalProperties": false
+      },
+      "ZoneGroupPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "zoneIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ZoneGroups": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ZoneGroup"
+            }
+          }
+        },
+        "required": ["groups"],
         "additionalProperties": false
       },
       "ZonePart": {
@@ -17971,6 +18277,44 @@
               }
             },
             "required": ["kind", "lat", "lon", "radiusM"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "line"
+              },
+              "points": {
+                "minItems": 2,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "lat": {
+                      "type": "number",
+                      "minimum": -90,
+                      "maximum": 90
+                    },
+                    "lon": {
+                      "type": "number",
+                      "minimum": -180,
+                      "maximum": 180
+                    }
+                  },
+                  "required": ["lat", "lon"],
+                  "additionalProperties": false
+                },
+                "description": "The route, in order."
+              },
+              "widthM": {
+                "type": "number",
+                "minimum": 1,
+                "description": "Metres across: a point is inside within half of it."
+              }
+            },
+            "required": ["kind", "points", "widthM"],
             "additionalProperties": false
           },
           {

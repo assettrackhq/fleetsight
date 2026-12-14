@@ -1,5 +1,6 @@
-// A zone's shape between the contract and the table: a polygon is refused rather than repaired, so
-// what is stored is exactly what was drawn, each ring closed, as a GeoJSON Polygon or MultiPolygon.
+// A zone's shape between the contract and the table: a polygon or a line is refused rather than
+// repaired, so what is stored is exactly what was drawn: each ring closed, as a GeoJSON Polygon or
+// MultiPolygon, and a line's route as a LineString with half its width as the radius.
 import type { ZonePart, ZoneShape } from '@fleetsight-core/contract';
 import { isPointInPolygon } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
@@ -71,9 +72,13 @@ function flat(points: Point[]): boolean {
 }
 
 /// An edge whose ends lie more than half the globe apart in longitude: drawn across the 180° meridian,
-/// while every test here reads it the long way round.
-const wraps = (points: Point[]) =>
-  points.some((p, i) => Math.abs((points[(i + 1) % points.length] as Point).lon - p.lon) > 180);
+/// while every test here reads it the long way round. A ring's closing edge counts; a route has none.
+const wraps = (points: Point[], ring = true) =>
+  points.some(
+    (p, i) =>
+      (ring || i < points.length - 1) &&
+      Math.abs((points[(i + 1) % points.length] as Point).lon - p.lon) > 180,
+  );
 
 /// Repeated corners dropped, and a ring sent already closed is the same ring.
 function tidy(ring: Ring): Ring {
@@ -139,6 +144,22 @@ function refusal(parts: ZonePart[]): string | undefined {
   return undefined;
 }
 
+/// The first thing wrong with a line's route; undefined when nothing is.
+function routeRefusal(points: Point[]): string | undefined {
+  const most = limits.zones.points;
+  if (points.length > most)
+    return `a line may have at most ${most} points; this one has ${points.length}`;
+  if (points.every((p) => same(p, points[0] as Point)))
+    return 'the line needs a length: its points are all the same place';
+  const twice = points.findIndex((p, i) => i > 0 && same(p, points[i - 1] as Point));
+  if (twice > 0) return `points ${twice} and ${twice + 1} of the line are the same place; drop one`;
+  if (wraps(points, false)) return 'the line crosses the 180° meridian; draw it as two zones';
+  return undefined;
+}
+
+const mean = (points: Point[], of: 'lat' | 'lon') =>
+  points.reduce((sum, p) => sum + p[of], 0) / points.length;
+
 const closed = (ring: Ring): LonLat[] => lonLat([...ring, ring[0] as Point]);
 const opened = (ring: LonLat[]): Ring => ring.slice(0, -1).map(([lon, lat]) => ({ lat, lon }));
 
@@ -152,6 +173,17 @@ export function toStored(shape: ZoneShape): Stored | { error: string } {
       centerLon: shape.lon,
       radiusM: shape.radiusM,
     };
+  if (shape.kind === 'line') {
+    const error = routeRefusal(shape.points);
+    if (error) return { error };
+    return {
+      kind: 'line',
+      geometry: { type: 'LineString', coordinates: lonLat(shape.points) },
+      centerLat: mean(shape.points, 'lat'),
+      centerLon: mean(shape.points, 'lon'),
+      radiusM: shape.widthM / 2,
+    };
+  }
   const parts = shape.parts.map((part) => ({
     points: tidy(part.points),
     holes: part.holes.map(tidy),
@@ -169,8 +201,8 @@ export function toStored(shape: ZoneShape): Stored | { error: string } {
     geometry,
     /// The mean of the outlines' corners: where the map writes the name, not a centroid anything
     /// measures by.
-    centerLat: corners.reduce((sum, p) => sum + p.lat, 0) / corners.length,
-    centerLon: corners.reduce((sum, p) => sum + p.lon, 0) / corners.length,
+    centerLat: mean(corners, 'lat'),
+    centerLon: mean(corners, 'lon'),
     radiusM: null,
   };
 }
@@ -183,11 +215,22 @@ export function shapeOf(row: Stored): ZoneShape {
   if (row.kind === 'circle')
     return { kind: 'circle', lat: row.centerLat, lon: row.centerLon, radiusM: row.radiusM ?? 0 };
   const geometry = row.geometry;
+  if (row.kind === 'line')
+    return {
+      kind: 'line',
+      points: (geometry?.type === 'LineString' ? geometry.coordinates : []).map(([lon, lat]) => ({
+        lat,
+        lon,
+      })),
+      widthM: (row.radiusM ?? 0) * 2,
+    };
   const polygons = !geometry
     ? []
     : geometry.type === 'Polygon'
       ? [geometry.coordinates]
-      : geometry.coordinates;
+      : geometry.type === 'MultiPolygon'
+        ? geometry.coordinates
+        : [];
   return {
     kind: 'polygon',
     parts: polygons.map(([outline = [], ...holes]) => ({

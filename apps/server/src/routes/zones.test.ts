@@ -145,7 +145,7 @@ it('names on each unit the zones its last position is inside, as the zone groups
   ]);
   await db.insert(unitGroupMember).values({ groupId: 'g-vans', unitId: 'u-van' });
   const yard = (await (
-    await call('POST', '/v1/zones', asOwner, { ...depot, name: 'Yard', groups: ['g-vans'] })
+    await call('POST', '/v1/zones', asOwner, { ...depot, name: 'Yard', unitGroups: ['g-vans'] })
   ).json()) as { id: string };
   const all = (await (await call('POST', '/v1/zones', asOwner, depot)).json()) as { id: string };
   await call('POST', '/v1/zones', asOwner, {

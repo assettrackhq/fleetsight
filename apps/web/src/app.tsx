@@ -41,6 +41,7 @@ const Shared = lazy(() => chunk.shared().then((m) => ({ default: m.Shared })));
 const ChoosePassword = lazy(() => chunk.password().then((m) => ({ default: m.ChoosePassword })));
 const BrandSetup = lazy(() => chunk.brandSetup().then((m) => ({ default: m.BrandSetup })));
 const SignIn = lazy(() => chunk.signIn().then((m) => ({ default: m.SignIn })));
+const Objects = lazy(() => chunk.objects().then((m) => ({ default: m.ObjectsRoutes })));
 const Settings = lazy(() => chunk.settings().then((m) => ({ default: m.SettingsRoutes })));
 const UnitScreen = lazy(() => chunk.unit().then((m) => ({ default: m.UnitScreen })));
 const History = lazy(() => chunk.history().then((m) => ({ default: m.History })));
@@ -198,6 +199,7 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
           <Route path="/dashboards/templates" element={<Templates me={me} />} />
           <Route path="/dashboards/:id" element={<Board me={me} />} />
           {/* One chunk for the whole section, so moving between its tabs fetches nothing. */}
+          <Route path="/objects/*" element={<Objects me={me} />} />
           <Route path="/settings/*" element={<Settings me={me} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
