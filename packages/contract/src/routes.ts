@@ -23,6 +23,7 @@ import { TRIP_ROUTES } from './trips.js';
 import { UNIT_GROUP_ROUTES } from './unitGroups.js';
 import { UNIT_IMPORT_ROUTES } from './unitImport.js';
 import { UNIT_VIEW_ROUTES } from './unitViews.js';
+import { ZONE_ROUTES } from './zones.js';
 
 export type { Route, RouteKind } from './route.js';
 
@@ -36,6 +37,7 @@ export const ROUTES: Route[] = [
   ...BRAND_ROUTES,
   ...UNIT_VIEW_ROUTES,
   ...UNIT_GROUP_ROUTES,
+  ...ZONE_ROUTES,
   ...UNIT_IMPORT_ROUTES,
   ...FLEET_ROUTES,
   ...TELEMETRY_ROUTES,
