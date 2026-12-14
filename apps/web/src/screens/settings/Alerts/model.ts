@@ -227,10 +227,14 @@ const WEEKDAY = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: 'U
 /** Monday is 1, as the contract counts; 2024-01-01 was a Monday. */
 export const dayName = (day: number) => WEEKDAY.format(Date.UTC(2024, 0, day));
 
+/** A window ending at midnight is kept as 24:00 and shown as 00:00, the day's end, not its start. */
+export const shownEnd = (to: string) => (to === '24:00' ? '00:00' : to);
+export const keptEnd = (to: string) => (to === '00:00' ? '24:00' : to);
+
 /** "Mon–Fri 08:00–17:00", or the same outside it. */
 export function filterText(f: AlertFilter): string {
   if (f.kind !== 'schedule') return measuredText(f);
   const days = f.days.length === 7 ? m.settings_text_every_day() : f.days.map(dayName).join(', ');
-  const window = `${days} ${f.from}–${f.to}`;
+  const window = `${days} ${f.from}–${shownEnd(f.to)}`;
   return f.inside ? window : m.settings_text_alert_outside({ window });
 }

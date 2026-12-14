@@ -1,6 +1,7 @@
 // The rows the alert editor is made of that the kit has no one row for: a number with its unit, the
 // units an alert covers, who hears it, a measured test, a weekly window and a day.
 
+import type { AlertAction } from '@fleetsight-core/contract';
 import type { People, Role } from '@/api';
 import { type UnitsPick, unitsLabel } from '@/components/domain/UnitsField';
 import { Users } from '@/components/icons';
@@ -108,7 +109,7 @@ export function UnitsRow({
   );
 }
 
-export type Recipients = { userIds: string[]; roles: Role[]; groupPeople: boolean };
+export type Recipients = Extract<AlertAction, { kind: 'email' }>['to'];
 
 /** Roles and people in one list, then whether the people who look after the unit's groups hear it. */
 export function RecipientRows({

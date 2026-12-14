@@ -32,7 +32,9 @@ import { m } from '@/paraglide/messages.js';
 import {
   dayName,
   isMoment,
+  keptEnd,
   REASON_NAME,
+  shownEnd,
   TRIGGER_KINDS,
   TRIGGER_NAME,
   type TriggerKind,
@@ -125,7 +127,7 @@ export function TriggerRows({
           />
           <NumberRow
             icon={Video}
-            label={m.settings_field_channel()}
+            label={m.unit_field_channel()}
             value={trigger.channel ?? null}
             none={m.settings_select_any()}
             onChange={(n) => {
@@ -280,7 +282,7 @@ export function ScheduleRows({
       <MenuRow
         icon={CalendarClock}
         label={m.settings_field_hours()}
-        value={`${value.from}–${value.to}`}
+        value={`${value.from}–${shownEnd(value.to)}`}
         disabled={disabled}
         className="grid w-80 gap-3 p-3"
       >
@@ -294,8 +296,8 @@ export function ScheduleRows({
             </Row>
             <Row label={m.common_term_to()}>
               <TimeField
-                value={value.to}
-                onChange={(e) => onChange({ ...value, to: e.currentTarget.value })}
+                value={shownEnd(value.to)}
+                onChange={(e) => onChange({ ...value, to: keptEnd(e.currentTarget.value) })}
               />
             </Row>
           </div>

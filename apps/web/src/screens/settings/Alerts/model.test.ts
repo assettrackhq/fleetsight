@@ -1,6 +1,6 @@
 import { alertBody } from '@fleetsight-core/contract';
 import { describe, expect, it } from 'vitest';
-import { blank, bodyOf, conditionText, type Draft, filterText } from './model';
+import { blank, bodyOf, conditionText, type Draft, filterText, keptEnd, shownEnd } from './model';
 
 const zero = { forAtLeastS: 0 };
 
@@ -44,6 +44,17 @@ describe('conditionText', () => {
 });
 
 const draft = (patch: Partial<Draft>): Draft => ({ ...blank(), name: 'Speeding', ...patch });
+
+describe('a window ending at midnight', () => {
+  it('is kept as 24:00 and shown as 00:00', () => {
+    expect(keptEnd('00:00')).toBe('24:00');
+    expect(keptEnd('17:00')).toBe('17:00');
+    expect(shownEnd('24:00')).toBe('00:00');
+    expect(
+      filterText({ kind: 'schedule', days: [1], from: '22:00', to: '24:00', inside: true }),
+    ).toBe('Mon 22:00–00:00');
+  });
+});
 
 describe('bodyOf', () => {
   it('waits for a name and an action', () => {

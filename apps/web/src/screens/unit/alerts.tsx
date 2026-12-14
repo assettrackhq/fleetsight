@@ -27,9 +27,7 @@ export function UnitAlerts({ unitId, me }: { unitId: string; me: Me }) {
     <Card>
       <RowGroup title={m.shell_nav_alerts()}>
         {covering.length === 0 ? (
-          <p className="px-2 py-1.5 text-label text-muted-foreground">
-            {m.settings_empty_no_alerts()}
-          </p>
+          <p className="px-2 py-1.5 text-label text-muted-foreground">{m.unit_empty_no_alerts()}</p>
         ) : (
           covering.map((a) => (
             <ActionRow

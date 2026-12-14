@@ -113,7 +113,7 @@ export function ActionRows({
         />
       </Rows>
       <TemplateField
-        label={m.settings_field_subject()}
+        label={m.settings_field_letter_subject()}
         value={action.subject}
         fields={ALERT_FIELDS}
         onDraft={(subject) => onChange({ ...action, subject: subject.slice(0, ALERT_SUBJECT_MAX) })}
@@ -121,7 +121,7 @@ export function ActionRows({
         disabled={disabled}
       />
       <TemplateField
-        label={m.settings_field_body()}
+        label={m.settings_field_letter_body()}
         value={action.body}
         fields={ALERT_FIELDS}
         rows={6}
