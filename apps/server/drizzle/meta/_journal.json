@@ -169,6 +169,13 @@
       "when": 1797277759615,
       "tag": "0023_zone_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797279617137,
+      "tag": "0024_alerts",
+      "breakpoints": true
     }
   ]
 }

@@ -53,6 +53,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: false,
   },
   {
+    name: 'list_alerts',
+    does: 'The alerts this install keeps: the units each covers, what triggers it, its level and actions.',
+    action: 'alerts.read',
+    writes: false,
+  },
+  {
+    name: 'alert_firings',
+    does: 'What the alerts fired, newest first, for one alert or all, with each action’s result.',
+    action: 'alerts.read',
+    writes: false,
+  },
+  {
     name: 'list_events',
     does: 'Cards, filtered the way the board filters them.',
     action: null,
@@ -274,6 +286,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
     name: 'delete_zone_group',
     does: 'Drop a zone group; its zones stay.',
     action: 'zones.write',
+    writes: true,
+  },
+  {
+    name: 'save_alert',
+    does: 'Make an alert, or replace one whole: units, a trigger, filters, timing, a level and actions.',
+    action: 'alerts.write',
+    writes: true,
+  },
+  {
+    name: 'delete_alert',
+    does: 'Drop an alert and its firings.',
+    action: 'alerts.write',
     writes: true,
   },
   {

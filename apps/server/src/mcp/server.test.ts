@@ -131,6 +131,8 @@ const WRITING = new Set([
   'delete_zone',
   'save_zone_group',
   'delete_zone_group',
+  'save_alert',
+  'delete_alert',
   'update_settings',
 ]);
 
@@ -143,6 +145,7 @@ const DESTROYING = new Set([
   'delete_unit_group',
   'delete_zone',
   'delete_zone_group',
+  'delete_alert',
 ]);
 
 it('answers the tool list and the skill without a key', async () => {
@@ -210,6 +213,13 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   },
   delete_zone: { zoneId: 'zone-1' },
   delete_zone_group: { groupId: 'zgr-1' },
+  save_alert: {
+    name: 'nope',
+    level: 'low',
+    trigger: { kind: 'trip' },
+    actions: [{ kind: 'task', assignee: null, note: '' }],
+  },
+  delete_alert: { alertId: 'alert-1' },
   update_settings: { fleetName: 'nope' },
 };
 

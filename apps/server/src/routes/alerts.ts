@@ -1,0 +1,63 @@
+// Alerts over HTTP: every role reads them and their firings, whoever may change alerts writes them,
+// and every write leaves an audit row.
+import { Hono } from 'hono';
+import { limits } from '../config/limits.js';
+import { deleteAlert, firingsOf, getAlert, listAlerts, saveAlert } from '../domain/alerts/index.js';
+import { audited, bodyOf, may, pageOf, type Vars } from './kit.js';
+
+export const alerts = new Hono<Vars>();
+export const firings = new Hono<Vars>();
+
+const NONE = { error: 'no such alert' };
+
+const byOf = (c: { get: (key: 'user') => Vars['Variables']['user'] }) => {
+  const me = c.get('user');
+  return { id: me?.id ?? null, name: me?.name ?? '' };
+};
+
+alerts.get('/', may('alerts.read'), async (c) => c.json({ alerts: await listAlerts() }));
+
+alerts.post('/', may('alerts.write'), async (c) => {
+  const made = await saveAlert(await bodyOf<object>(c), byOf(c));
+  if (!made) return c.json(NONE, 404);
+  if ('error' in made) return c.json({ error: made.error }, 400);
+  await audited(c, 'alerts.create', made.id, { name: made.name, trigger: made.trigger.kind });
+  return c.json(made, 201);
+});
+
+alerts.get('/:id', may('alerts.read'), async (c) => {
+  const found = await getAlert(c.req.param('id'));
+  return found ? c.json(found) : c.json(NONE, 404);
+});
+
+alerts.put('/:id', may('alerts.write'), async (c) => {
+  const changed = await saveAlert(await bodyOf<object>(c), byOf(c), c.req.param('id'));
+  if (!changed) return c.json(NONE, 404);
+  if ('error' in changed) return c.json({ error: changed.error }, 400);
+  await audited(c, 'alerts.replace', changed.id, {
+    name: changed.name,
+    trigger: changed.trigger.kind,
+  });
+  return c.json(changed);
+});
+
+alerts.delete('/:id', may('alerts.write'), async (c) => {
+  const gone = await deleteAlert(c.req.param('id'));
+  if (!gone) return c.json(NONE, 404);
+  await audited(c, 'alerts.delete', gone.id, { name: gone.name });
+  return c.json({ ok: true });
+});
+
+alerts.get('/:id/firings', may('alerts.read'), async (c) => {
+  const id = c.req.param('id');
+  if (!(await getAlert(id))) return c.json(NONE, 404);
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const found = await firingsOf(id, { offset: (page - 1) * pageSize, limit: pageSize });
+  return c.json({ ...found, page, pageSize });
+});
+
+firings.get('/', may('alerts.read'), async (c) => {
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const found = await firingsOf(null, { offset: (page - 1) * pageSize, limit: pageSize });
+  return c.json({ ...found, page, pageSize });
+});

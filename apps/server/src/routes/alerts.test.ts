@@ -1,0 +1,248 @@
+// The alert routes through buildApp(), so the drift check holds every answer to the contract: who
+// may read and write, what a refusal says, the audit row every write leaves, and the firings list.
+import { expect, it } from 'vitest';
+import type { User } from '../db/schema.js';
+
+const { db } = await import('../db/client.js');
+const { alertAction, alertFiring, audit, sensor, unitGroup, user, vehicle } = await import(
+  '../db/schema.js'
+);
+const { hashPassword } = await import('../auth/password.js');
+const { deps } = await import('../ports/index.js');
+const { buildApp } = await import('../app.js');
+
+const PASSWORD = 'a password long enough';
+const HASH = await hashPassword(PASSWORD);
+const person = (id: string, role: User['role']): User => ({
+  id,
+  email: `${id}@example.com`,
+  name: id,
+  role,
+  passwordHash: HASH,
+  totpSecret: null,
+  totpBackupHashes: null,
+  appearance: null,
+  notifying: null,
+  alertedUpTo: null,
+  criticalUpTo: null,
+  createdAt: new Date(0),
+  lastSeenAt: null,
+});
+await db
+  .insert(user)
+  .values([person('owner', 'owner'), person('operator', 'operator'), person('viewer', 'viewer')]);
+await db.insert(vehicle).values([
+  { id: 'van', ident: 'cam-van', name: 'Van' },
+  { id: 'bus', ident: 'cam-bus', name: 'Bus' },
+]);
+await db.insert(unitGroup).values({ id: 'grp', name: 'Buses' });
+await db.insert(sensor).values({
+  vehicleId: 'bus',
+  id: 's-door',
+  position: 0,
+  name: 'Door',
+  type: 'customDigital',
+  formula: 'in1',
+  icon: 'power',
+});
+
+const app = buildApp(deps());
+async function signIn(id: string) {
+  const res = await app.request('/v1/auth/sign-in', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: `${id}@example.com`, password: PASSWORD }),
+  });
+  return res.headers.get('set-cookie') ?? '';
+}
+const asOwner = await signIn('owner');
+const asOperator = await signIn('operator');
+const asViewer = await signIn('viewer');
+const call = (method: string, path: string, cookie: string, body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { 'content-type': 'application/json', cookie },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+const errorOf = async (res: Response) => ((await res.json()) as { error: string }).error;
+
+const speeding = {
+  name: 'Speeding',
+  level: 'high',
+  trigger: { kind: 'speed', test: 'above', above: 90 },
+  timing: { forAtLeastS: 30 },
+  edges: ['start', 'end'],
+  actions: [
+    { kind: 'task', assignee: 'operator', note: '{unit} at {speed}' },
+    { kind: 'popup', to: { userIds: [], roles: ['operator'], groupPeople: false } },
+  ],
+};
+
+it('makes, reads, replaces and drops an alert, auditing each write', async () => {
+  const made = await call('POST', '/v1/alerts', asOwner, speeding);
+  expect(made.status).toBe(201);
+  const alert = (await made.json()) as Record<string, unknown> & { id: string };
+  expect(alert).toMatchObject({
+    enabled: true,
+    units: { unitIds: [], groupIds: [] },
+    filters: [],
+    timing: { forAtLeastS: 30, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null },
+    lastFiredAt: null,
+    createdBy: 'owner',
+    createdByName: 'owner',
+  });
+  /// The engine names the alert's calculator `alert-<id>`, which takes lowercase only.
+  expect(`alert-${alert.id}`).toMatch(/^[a-z0-9][a-z0-9-]*$/);
+  expect(`alert-${alert.id}`.length).toBeLessThanOrEqual(64);
+
+  const listed = (await (await call('GET', '/v1/alerts', asViewer)).json()) as {
+    alerts: { id: string }[];
+  };
+  expect(listed.alerts.map((one) => one.id)).toEqual([alert.id]);
+  expect((await call('GET', `/v1/alerts/${alert.id}`, asViewer)).status).toBe(200);
+
+  const put = await call('PUT', `/v1/alerts/${alert.id}`, asOwner, {
+    ...speeding,
+    enabled: false,
+    units: { unitIds: ['van'], groupIds: ['grp'] },
+  });
+  expect(put.status).toBe(200);
+  expect(await put.json()).toMatchObject({
+    id: alert.id,
+    enabled: false,
+    units: { unitIds: ['van'], groupIds: ['grp'] },
+  });
+  expect((await call('PUT', '/v1/alerts/nope', asOwner, speeding)).status).toBe(404);
+
+  expect((await call('DELETE', `/v1/alerts/${alert.id}`, asOwner)).status).toBe(200);
+  expect((await call('GET', `/v1/alerts/${alert.id}`, asOwner)).status).toBe(404);
+  expect((await call('DELETE', `/v1/alerts/${alert.id}`, asOwner)).status).toBe(404);
+
+  const rows = await db.select({ action: audit.action, target: audit.target }).from(audit);
+  expect(rows.filter((row) => row.target === alert.id).map((row) => row.action)).toEqual([
+    'alerts.create',
+    'alerts.replace',
+    'alerts.delete',
+  ]);
+});
+
+it('lets every role read and only an owner write', async () => {
+  for (const cookie of [asOperator, asViewer]) {
+    expect((await call('GET', '/v1/alerts', cookie)).status).toBe(200);
+    expect((await call('GET', '/v1/firings', cookie)).status).toBe(200);
+    const refused = await call('POST', '/v1/alerts', cookie, speeding);
+    expect(refused.status).toBe(403);
+    expect(await errorOf(refused)).toContain('alerts.write');
+  }
+  expect((await call('GET', '/v1/alerts', '')).status).toBe(401);
+});
+
+it('refuses an alert that names what is not there, or what waits for the engine', async () => {
+  const refusal = async (change: Record<string, unknown>) => {
+    const res = await call('POST', '/v1/alerts', asOwner, { ...speeding, ...change });
+    expect(res.status).toBe(400);
+    return await errorOf(res);
+  };
+  expect(await refusal({ name: ' ' })).toContain('name');
+  expect(await refusal({ actions: [] })).toContain('actions');
+  expect(await refusal({ units: { unitIds: ['gone'], groupIds: [] } })).toContain('gone');
+  expect(await refusal({ units: { unitIds: [], groupIds: ['gone'] } })).toContain('gone');
+  expect(await refusal({ trigger: { kind: 'speed', test: 'above' } })).toContain('above');
+  expect(
+    await refusal({ trigger: { kind: 'speed', test: 'between', above: 90, below: 50 } }),
+  ).toContain('between');
+  expect(await refusal({ trigger: { kind: 'connection' } })).toContain('not available yet');
+  expect(
+    await refusal({
+      filters: [{ kind: 'schedule', days: [1], from: '08:00', to: '17:00', inside: false }],
+    }),
+  ).toContain('not available yet');
+  expect(
+    await refusal({ trigger: { kind: 'event', types: ['fatigue'] }, edges: ['start', 'end'] }),
+  ).toContain('no end');
+  expect(await refusal({ actions: [{ kind: 'task', assignee: 'nobody', note: '' }] })).toContain(
+    'nobody',
+  );
+  expect(
+    await refusal({
+      actions: [{ kind: 'push', to: { userIds: [], roles: [], groupPeople: false } }],
+    }),
+  ).toContain('somebody');
+
+  /// A sensor is named as the units it covers have it, or by a type a unit holds one of.
+  const door = { kind: 'sensor', sensor: 'Door', test: 'on' };
+  expect(await refusal({ trigger: door, units: { unitIds: ['van'], groupIds: [] } })).toContain(
+    'Door',
+  );
+  expect(await refusal({ trigger: { ...door, sensor: 'Ramp' } })).toContain('Ramp');
+  for (const trigger of [door, { ...door, sensor: 'ignition' }]) {
+    const ok = await call('POST', '/v1/alerts', asOwner, { ...speeding, trigger });
+    expect(ok.status).toBe(201);
+  }
+});
+
+it('lists firings newest first with each action in its order', async () => {
+  const made = (await (await call('POST', '/v1/alerts', asOwner, speeding)).json()) as {
+    id: string;
+  };
+  await db.insert(alertFiring).values([
+    {
+      id: 'f-1',
+      alertId: made.id,
+      vehicleId: 'van',
+      key: `alert:${made.id}:t-1`,
+      at: new Date('2026-12-01T10:00:00Z'),
+      edge: 'start',
+      trigger: { speed: 97 },
+      status: 'fired',
+    },
+    {
+      id: 'f-2',
+      alertId: made.id,
+      vehicleId: 'bus',
+      key: `alert:${made.id}:t-2`,
+      at: new Date('2026-12-01T11:00:00Z'),
+      edge: 'end',
+      trigger: { durationS: 40 },
+      status: 'late',
+    },
+  ]);
+  await db.insert(alertAction).values([
+    { id: 'a-2', firingId: 'f-1', index: 1, kind: 'popup', status: 'waiting' },
+    {
+      id: 'a-1',
+      firingId: 'f-1',
+      index: 0,
+      kind: 'task',
+      status: 'done',
+      tries: 1,
+      result: { cardId: 'ev-1' },
+    },
+  ]);
+
+  const res = await call('GET', `/v1/alerts/${made.id}/firings?pageSize=1`, asViewer);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({
+    total: 2,
+    page: 1,
+    pageSize: 1,
+    firings: [{ id: 'f-2', unitName: 'Bus', alertName: 'Speeding', status: 'late', actions: [] }],
+  });
+  const all = (await (await call('GET', '/v1/firings?page=2&pageSize=1', asViewer)).json()) as {
+    firings: { id: string; actions: { index: number; status: string }[] }[];
+  };
+  expect(all.firings[0]?.id).toBe('f-1');
+  expect(all.firings[0]?.actions.map((one) => [one.index, one.status])).toEqual([
+    [0, 'done'],
+    [1, 'waiting'],
+  ]);
+  expect(
+    (await (await call('GET', `/v1/alerts/${made.id}`, asViewer)).json()) as object,
+  ).toMatchObject({ lastFiredAt: '2026-12-01T11:00:00.000Z' });
+  expect((await call('GET', '/v1/alerts/nope/firings', asViewer)).status).toBe(404);
+
+  /// The firings go with their alert.
+  await call('DELETE', `/v1/alerts/${made.id}`, asOwner);
+  expect(await db.select({ id: alertFiring.id }).from(alertFiring)).toEqual([]);
+  expect(await db.select({ id: alertAction.id }).from(alertAction)).toEqual([]);
+});

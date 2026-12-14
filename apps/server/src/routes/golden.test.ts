@@ -13,6 +13,10 @@ vi.mock('../infra/id.js', () => ({
     next += 1;
     return `id${String(next).padStart(6, '0')}`;
   },
+  newLowerId: () => {
+    next += 1;
+    return `id${String(next).padStart(6, '0')}`;
+  },
 }));
 const NOW = new Date('2026-06-15T15:30:00Z');
 vi.useFakeTimers({ toFake: ['Date'], now: NOW });
@@ -144,6 +148,18 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     headers: { cookie },
   });
   if (made.status !== 201) throw new Error(`no dashboard made: ${made.status}`);
+  // Nor any alert: an install starts with none.
+  const alerted = await app.request('/v1/alerts', {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Speeding',
+      level: 'high',
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      actions: [{ kind: 'task', assignee: null, note: '{unit} at {speed}' }],
+    }),
+  });
+  if (alerted.status !== 201) throw new Error(`no alert made: ${alerted.status}`);
 
   const answers: Record<string, unknown> = {};
   for (const route of READS.filter((r) => !r.path.includes('{'))) {
@@ -160,6 +176,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     media: firstId(bodyOf(answers['/v1/media'])),
     dashboards: firstId(bodyOf(answers['/v1/dashboards'])),
     zones: firstId(bodyOf(answers['/v1/zones'])),
+    alerts: firstId(bodyOf(answers['/v1/alerts'])),
     // A device code is random and lives minutes, so the file holds the answer to one nobody asked for.
     device: 'BCDF-GHJK',
   };

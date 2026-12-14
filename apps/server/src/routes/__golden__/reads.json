@@ -15,6 +15,8 @@
         "report.save",
         "settings.write",
         "zones.write",
+        "alerts.read",
+        "alerts.write",
         "audit.read"
       ]
     },
@@ -36,6 +38,8 @@
         "report.save",
         "settings.write",
         "zones.write",
+        "alerts.read",
+        "alerts.write",
         "audit.read"
       ]
     },
@@ -48,9 +52,115 @@
     },
     "status": 200
   },
+  "/v1/alerts": {
+    "body": {
+      "alerts": [
+        {
+          "actions": [
+            {
+              "assignee": null,
+              "kind": "task",
+              "note": "{unit} at {speed}"
+            }
+          ],
+          "activeFrom": null,
+          "activeTo": null,
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "createdBy": "u-owner",
+          "createdByName": "Olga Owner",
+          "edges": [
+            "start"
+          ],
+          "enabled": true,
+          "filters": [],
+          "id": "id000057",
+          "lastFiredAt": null,
+          "level": "high",
+          "name": "Speeding",
+          "timing": {
+            "capPerDay": null,
+            "cooldownMin": 0,
+            "forAtLeastS": 0,
+            "ignoreUnderS": 0
+          },
+          "trigger": {
+            "above": 90,
+            "kind": "speed",
+            "test": "above"
+          },
+          "units": {
+            "groupIds": [],
+            "unitIds": []
+          },
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "/v1/alerts/{id}": {
+    "body": {
+      "actions": [
+        {
+          "assignee": null,
+          "kind": "task",
+          "note": "{unit} at {speed}"
+        }
+      ],
+      "activeFrom": null,
+      "activeTo": null,
+      "createdAt": "2026-06-15T15:30:00.000Z",
+      "createdBy": "u-owner",
+      "createdByName": "Olga Owner",
+      "edges": [
+        "start"
+      ],
+      "enabled": true,
+      "filters": [],
+      "id": "id000057",
+      "lastFiredAt": null,
+      "level": "high",
+      "name": "Speeding",
+      "timing": {
+        "capPerDay": null,
+        "cooldownMin": 0,
+        "forAtLeastS": 0,
+        "ignoreUnderS": 0
+      },
+      "trigger": {
+        "above": 90,
+        "kind": "speed",
+        "test": "above"
+      },
+      "units": {
+        "groupIds": [],
+        "unitIds": []
+      },
+      "updatedAt": "2026-06-15T15:30:00.000Z"
+    },
+    "status": 200
+  },
+  "/v1/alerts/{id}/firings": {
+    "body": {
+      "firings": [],
+      "page": 1,
+      "pageSize": 100,
+      "total": 0
+    },
+    "status": 200
+  },
   "/v1/audit": {
     "body": {
       "entries": [
+        {
+          "action": "alerts.create",
+          "actor": "Olga Owner",
+          "actorKind": "person",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"name\":\"Speeding\",\"trigger\":\"speed\"}",
+          "id": "id000058",
+          "target": "id000057"
+        },
         {
           "action": "report.save",
           "actor": "Olga Owner",
@@ -63,7 +173,7 @@
       ],
       "page": 1,
       "pageSize": 50,
-      "total": 1
+      "total": 2
     },
     "status": 200
   },
@@ -2601,6 +2711,15 @@
     },
     "status": 200
   },
+  "/v1/firings": {
+    "body": {
+      "firings": [],
+      "page": 1,
+      "pageSize": 100,
+      "total": 0
+    },
+    "status": 200
+  },
   "/v1/keys": {
     "body": {
       "keys": []
@@ -4722,6 +4841,8 @@
         "settings.write",
         "sensors.write",
         "zones.write",
+        "alerts.read",
+        "alerts.write",
         "users.write",
         "keys.write",
         "audit.read"
@@ -4741,6 +4862,8 @@
         "settings.write",
         "sensors.write",
         "zones.write",
+        "alerts.read",
+        "alerts.write",
         "users.write",
         "keys.write",
         "audit.read"

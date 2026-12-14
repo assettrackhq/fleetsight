@@ -1,0 +1,102 @@
+import {
+  ALERT_ACTION_STATUS,
+  ALERT_EDGES,
+  type AlertAction,
+  type AlertCondition,
+  type AlertEdge,
+  type AlertFilter,
+  type AlertTiming,
+  type AlertUnits,
+  FIRING_STATUS,
+  LEVELS,
+} from '@fleetsight-core/contract';
+import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import { vehicle } from './fleet.js';
+import { byOrg, orgId, type Row, stamp } from './shared.js';
+
+/**
+ * What a fleet asked to hear about, kept whole as it was saved. The id is lowercase letters and
+ * digits, because the engine names an alert's calculator `alert-<id>` and takes no capitals.
+ */
+export const alert = pgTable(
+  'alert',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    enabled: boolean('enabled').notNull(),
+    level: text('level', { enum: LEVELS }).notNull(),
+    units: jsonb('units').$type<AlertUnits>().notNull(),
+    trigger: jsonb('trigger').$type<AlertCondition>().notNull(),
+    filters: jsonb('filters').$type<AlertFilter[]>().notNull(),
+    timing: jsonb('timing').$type<AlertTiming>().notNull(),
+    edges: jsonb('edges').$type<AlertEdge[]>().notNull(),
+    actions: jsonb('actions').$type<AlertAction[]>().notNull(),
+    activeFrom: stamp('active_from'),
+    activeTo: stamp('active_to'),
+    createdBy: text('created_by'),
+    createdByName: text('created_by_name').notNull().default(''),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    updatedAt: stamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [byOrg('alert', t)],
+);
+export type AlertRow = Row<typeof alert>;
+
+/**
+ * One start or end of an alert on one unit. `key` is `alert:<alert id>:<transition or source row
+ * id>`, written with on-conflict-do-nothing, so a replay or a re-paid batch finds it there and fires
+ * nothing twice. `trigger` is what was measured, kept as it was then.
+ */
+export const alertFiring = pgTable(
+  'alert_firing',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    alertId: text('alert_id')
+      .notNull()
+      .references(() => alert.id, { onDelete: 'cascade' }),
+    vehicleId: text('vehicle_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    key: text('key').notNull(),
+    at: stamp('at').notNull(),
+    edge: text('edge', { enum: ALERT_EDGES }).notNull(),
+    trigger: jsonb('trigger').$type<Record<string, unknown>>().notNull(),
+    status: text('status', { enum: FIRING_STATUS }).notNull(),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    byOrg('alert_firing', t),
+    uniqueIndex('alert_firing_key').on(t.orgId, t.key),
+    index('alert_firing_alert_at').on(t.alertId, t.at),
+    index('alert_firing_at').on(t.at),
+  ],
+);
+export type AlertFiringRow = Row<typeof alertFiring>;
+
+/// One action of a firing, as the job runs it: `index` is its place in the alert's list then.
+export const alertAction = pgTable(
+  'alert_action',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    firingId: text('firing_id')
+      .notNull()
+      .references(() => alertFiring.id, { onDelete: 'cascade' }),
+    index: integer('index').notNull(),
+    kind: text('kind').notNull(),
+    status: text('status', { enum: ALERT_ACTION_STATUS }).notNull(),
+    tries: integer('tries').notNull().default(0),
+    retryAt: stamp('retry_at'),
+    result: jsonb('result').$type<Record<string, unknown>>(),
+    error: text('error'),
+    updatedAt: stamp('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    byOrg('alert_action', t),
+    uniqueIndex('alert_action_firing_index').on(t.firingId, t.index),
+    index('alert_action_waiting').on(t.status, t.retryAt),
+  ],
+);
+export type AlertActionRow = Row<typeof alertAction>;

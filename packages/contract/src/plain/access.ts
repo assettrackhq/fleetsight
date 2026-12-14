@@ -6,7 +6,7 @@ export const ROLES = ['owner', 'operator', 'viewer'] as const;
 export type Role = (typeof ROLES)[number];
 
 /**
- * Every action by name, which is what a client may be told about. Seventeen of them cover the
+ * Every action by name, which is what a client may be told about. Nineteen of them cover the
  * product, which is few enough that a role stays something a person can hold in their head, and the
  * rule that shapes the list is that video is the sensitive thing here: a viewer may watch and read
  * and take no copy, an operator works the fleet, and only an owner hands out access or changes what
@@ -27,6 +27,8 @@ export const ACTIONS = [
   'settings.write',
   'sensors.write',
   'zones.write',
+  'alerts.read',
+  'alerts.write',
   'users.write',
   'keys.write',
   'audit.read',
@@ -53,6 +55,8 @@ export const ALLOW: Record<Action, Role[]> = {
   'settings.write': ['owner'],
   'sensors.write': ['owner'],
   'zones.write': ['owner'],
+  'alerts.read': ['owner', 'operator', 'viewer'],
+  'alerts.write': ['owner'],
   'users.write': ['owner'],
   'keys.write': ['owner'],
   'audit.read': ['owner'],
@@ -66,9 +70,9 @@ export const allowedOf = (role: Role) => ACTIONS.filter((act) => can(role, act))
 
 /**
  * The ceiling: what a key may ever reach, whatever its own set says. Read the fleet, review a card,
- * pull footage, share a clip, run and save a report, change the install's settings, draw a zone, read the audit
- * log. Three actions stay outside it whatever role the key carries — `keys.write` would let a key
- * mint itself a wider one, `users.write` would let it lock its owner out of the console, and
+ * pull footage, share a clip, run and save a report, change the install's settings, draw a zone,
+ * read and write alerts, read the audit log. Three actions stay outside it whatever role the key
+ * carries — `keys.write` would let a key mint itself a wider one, `users.write` would let it lock its owner out of the console, and
  * `media.delete` would let it destroy the evidence the product exists to keep.
  */
 export const KEY_ACTIONS: readonly Action[] = [
@@ -79,6 +83,8 @@ export const KEY_ACTIONS: readonly Action[] = [
   'report.save',
   'settings.write',
   'zones.write',
+  'alerts.read',
+  'alerts.write',
   'audit.read',
 ];
 

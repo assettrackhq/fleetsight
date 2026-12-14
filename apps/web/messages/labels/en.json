@@ -94,6 +94,8 @@
   "labels_term_permission_report_run": "Run reports",
   "labels_term_permission_report_save": "Save reports",
   "labels_term_permission_settings_write": "Change settings",
+  "labels_term_permission_alerts_read": "Read alerts",
+  "labels_term_permission_alerts_write": "Change alerts",
   "labels_term_permission_audit_read": "Read the audit",
   "labels_select_view_columns": "Columns",
   "labels_select_view_area": "Area",

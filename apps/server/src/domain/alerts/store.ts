@@ -1,0 +1,152 @@
+// Alerts as a fleet keeps them, and the firings they leave. A save replaces the whole alert and acts
+// from the next batch on: nothing already stored fires because an alert changed.
+import type { Alert, AlertFiring } from '@fleetsight-core/contract';
+import { asc, count, desc, eq, inArray, max } from 'drizzle-orm';
+import { columns, db } from '../../db/client.js';
+import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
+import { newLowerId } from '../../infra/id.js';
+import type { Actor } from '../core/index.js';
+import { draftOf, type Refusal } from './validate.js';
+
+const iso = (at: Date | null) => at?.toISOString() ?? null;
+
+function alertOf(row: AlertRow, lastFiredAt: Date | null): Alert {
+  return {
+    id: row.id,
+    name: row.name,
+    enabled: row.enabled,
+    level: row.level,
+    units: row.units,
+    trigger: row.trigger,
+    filters: row.filters,
+    timing: row.timing,
+    edges: row.edges,
+    actions: row.actions,
+    activeFrom: iso(row.activeFrom),
+    activeTo: iso(row.activeTo),
+    lastFiredAt: iso(lastFiredAt),
+    createdBy: row.createdBy,
+    createdByName: row.createdByName,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+async function lastFired(ids: string[]): Promise<Map<string, Date>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: alertFiring.alertId, at: max(alertFiring.at) })
+    .from(alertFiring)
+    .where(inArray(alertFiring.alertId, ids))
+    .groupBy(alertFiring.alertId);
+  return new Map(rows.flatMap((r) => (r.at ? [[r.id, r.at] as const] : [])));
+}
+
+/** Every alert by name, each with when it last fired. */
+export async function listAlerts(): Promise<Alert[]> {
+  const rows = await db.select(columns(alert)).from(alert).orderBy(asc(alert.name));
+  const fired = await lastFired(rows.map((r) => r.id));
+  return rows.map((row) => alertOf(row, fired.get(row.id) ?? null));
+}
+
+export async function getAlert(id: string): Promise<Alert | undefined> {
+  const row = (await db.select(columns(alert)).from(alert).where(eq(alert.id, id)))[0];
+  return row && alertOf(row, (await lastFired([id])).get(id) ?? null);
+}
+
+/**
+ * A new alert when `id` is absent, else the alert in place of the old one; undefined when there is
+ * no alert under `id`.
+ */
+export async function saveAlert(
+  body: unknown,
+  by: Actor,
+  id?: string,
+): Promise<Alert | Refusal | undefined> {
+  if (id && !(await getAlert(id))) return undefined;
+  const draft = await draftOf(body);
+  if ('error' in draft) return draft;
+  if (id) {
+    await db
+      .update(alert)
+      .set({ ...draft, updatedAt: new Date() })
+      .where(eq(alert.id, id));
+    return (await getAlert(id)) as Alert;
+  }
+  /// The engine names the alert's calculator `alert-<id>` and takes no capitals.
+  const made = newLowerId();
+  await db.insert(alert).values({ id: made, ...draft, createdBy: by.id, createdByName: by.name });
+  return (await getAlert(made)) as Alert;
+}
+
+/** The alert that went, its firings and their actions with it; undefined when there was none. */
+export async function deleteAlert(id: string): Promise<Alert | undefined> {
+  const found = await getAlert(id);
+  if (found) await db.delete(alert).where(eq(alert.id, id));
+  return found;
+}
+
+/**
+ * Firings newest first, of one alert or of all, each with its actions in their order. An action
+ * row is written by the job that runs it, so a firing it has not reached yet lists none.
+ */
+export async function firingsOf(
+  alertIdOrAll: string | null,
+  { offset, limit }: { offset: number; limit: number },
+): Promise<{ firings: AlertFiring[]; total: number }> {
+  const where = alertIdOrAll ? eq(alertFiring.alertId, alertIdOrAll) : undefined;
+  const [rows, [counted]] = await Promise.all([
+    db
+      .select({
+        ...columns(alertFiring),
+        alertName: alert.name,
+        unitName: vehicle.name,
+      })
+      .from(alertFiring)
+      .innerJoin(alert, eq(alert.id, alertFiring.alertId))
+      .innerJoin(vehicle, eq(vehicle.id, alertFiring.vehicleId))
+      .where(where)
+      .orderBy(desc(alertFiring.at), desc(alertFiring.id))
+      .offset(offset)
+      .limit(limit),
+    db.select({ n: count() }).from(alertFiring).where(where),
+  ]);
+  const actions =
+    rows.length === 0
+      ? []
+      : await db
+          .select(columns(alertAction))
+          .from(alertAction)
+          .where(
+            inArray(
+              alertAction.firingId,
+              rows.map((r) => r.id),
+            ),
+          )
+          .orderBy(asc(alertAction.index));
+  return {
+    total: counted?.n ?? 0,
+    firings: rows.map((row) => ({
+      id: row.id,
+      alertId: row.alertId,
+      alertName: row.alertName,
+      unitId: row.vehicleId,
+      unitName: row.unitName,
+      at: row.at.toISOString(),
+      edge: row.edge,
+      status: row.status,
+      trigger: row.trigger,
+      actions: actions
+        .filter((one) => one.firingId === row.id)
+        .map((one) => ({
+          index: one.index,
+          kind: one.kind,
+          status: one.status,
+          tries: one.tries,
+          result: one.result,
+          error: one.error,
+          updatedAt: one.updatedAt.toISOString(),
+        })),
+    })),
+  };
+}

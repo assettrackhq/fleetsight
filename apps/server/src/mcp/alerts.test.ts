@@ -1,0 +1,80 @@
+// The alert tools: an agent makes, lists, replaces and drops an alert as a person does in Settings,
+// a retry under one key makes one alert, and every write is audited under the key's name.
+import { expect, it } from 'vitest';
+
+const { db } = await import('../db/client.js');
+const { alert, audit, vehicle } = await import('../db/schema.js');
+const { WRITES } = await import('./writes/index.js');
+const { READS } = await import('./tools/index.js');
+
+const CALLER = {
+  key: {
+    id: 'key-1',
+    name: 'Planner',
+    role: 'owner',
+    prefix: 'fsk_abcd1234',
+    hash: 'h',
+    createdBy: '',
+    createdAt: new Date(),
+    lastUsedAt: null,
+    revokedAt: null,
+    expiresAt: null,
+  },
+} as Parameters<(typeof WRITES)['save_alert']['run']>[1];
+
+const run = async (tool: string, input: Record<string, unknown>) => {
+  const shape = WRITES[tool] ?? READS[tool];
+  if (!shape) throw new Error(`no tool ${tool}`);
+  const answer = await shape.run(input, CALLER);
+  return {
+    data: (answer.structuredContent ?? {}) as Record<string, unknown>,
+    err: (answer.structuredContent ?? {}) as { error?: string; code?: string },
+  };
+};
+
+await db.insert(vehicle).values({ id: 'veh-1', ident: 'cam-1', name: 'Van A' });
+
+const fatigue = {
+  name: 'Fatigue',
+  level: 'critical',
+  trigger: { kind: 'event', types: ['fatigue'] },
+  actions: [{ kind: 'task', assignee: null, note: '' }],
+};
+
+it('makes an alert once under one key, lists, replaces and drops it', async () => {
+  const made = await run('save_alert', { ...fatigue, idempotencyKey: 'a-1' });
+  expect(made.data).toMatchObject({
+    name: 'Fatigue',
+    edges: ['start'],
+    createdByName: 'Planner (key)',
+  });
+  const again = await run('save_alert', { ...fatigue, idempotencyKey: 'a-1' });
+  expect(again.data.id).toBe(made.data.id);
+  expect(await db.select({ id: alert.id }).from(alert)).toHaveLength(1);
+  const id = String(made.data.id);
+
+  expect((await run('list_alerts', {})).data).toMatchObject({ total: 1, rows: [{ id }] });
+  expect((await run('alert_firings', { alertId: id })).data).toEqual({ rows: [], total: 0 });
+  expect((await run('alert_firings', {})).data).toEqual({ rows: [], total: 0 });
+  expect((await run('alert_firings', { alertId: 'nope' })).err.code).toBe('not_found');
+
+  const replaced = await run('save_alert', { ...fatigue, alertId: id, level: 'low' });
+  expect(replaced.data).toMatchObject({ id, level: 'low' });
+  expect((await run('save_alert', { ...fatigue, alertId: 'nope' })).err.code).toBe('not_found');
+  const refused = await run('save_alert', { ...fatigue, trigger: { kind: 'connection' } });
+  expect(refused.err.code).toBe('bad_request');
+  expect(refused.err.error).toContain('not available yet');
+
+  expect((await run('delete_alert', { alertId: id })).data).toEqual({ id, name: 'Fatigue' });
+  expect((await run('delete_alert', { alertId: id })).err.code).toBe('not_found');
+
+  const rows = await db
+    .select({ action: audit.action, actor: audit.actorName })
+    .from(audit)
+    .orderBy(audit.at);
+  expect(rows.filter((row) => row.action.startsWith('alerts.'))).toEqual([
+    { action: 'alerts.create', actor: 'Planner' },
+    { action: 'alerts.replace', actor: 'Planner' },
+    { action: 'alerts.delete', actor: 'Planner' },
+  ]);
+});

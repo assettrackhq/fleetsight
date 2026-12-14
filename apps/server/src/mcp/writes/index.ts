@@ -1,6 +1,7 @@
 // The writing tools: a review, a footage pull, a share link, a report run and a saved report.
 // Each one is the console's own domain call, so an agent and a person cannot write differently.
 import type { ToolShape } from '../shapes.js';
+import { ALERT_WRITES } from './alerts.js';
 import { DASHBOARD_WRITES } from './dashboards.js';
 import { EVENT_WRITES } from './events.js';
 import { REPORT_WRITES } from './reports.js';
@@ -19,6 +20,7 @@ export const WRITES: Record<string, ToolShape> = {
   ...UNIT_WRITES,
   ...UNIT_GROUP_WRITES,
   ...ZONE_WRITES,
+  ...ALERT_WRITES,
   ...ZONE_GROUP_WRITES,
   ...SETTINGS_WRITES,
 };

@@ -65,6 +65,16 @@ export const schemas = {
       .describe('ISO end: visits that begin before it. No bound when absent.'),
     ...paging,
   },
+  list_alerts: {
+    ...listing,
+  },
+  alert_firings: {
+    alertId: z
+      .string()
+      .optional()
+      .describe("One alert's firings, from `list_alerts`; every alert's when absent."),
+    ...paging,
+  },
   list_events: {
     from: DAY.describe('First day of the window. The first card stored when absent.'),
     to: DAY.describe('Last day of the window, inclusive. Today when absent.'),
