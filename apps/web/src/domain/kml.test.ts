@@ -101,6 +101,15 @@ describe('reading KML', () => {
     expect(green).toMatchObject({ name: '', description: null, colour: '#00ff00' });
   });
 
+  it('leaves no tag in a description, nested or written as entities', () => {
+    const ring = '0,0 1,0 1,1 0,1 0,0';
+    const [zone] = readKml(`<kml><Placemark><name>x</name>
+      <description><![CDATA[<p>a<scr<b>ipt>b &lt;script&gt;c</p>]]></description>
+      <Polygon><outerBoundaryIs><LinearRing><coordinates>${ring}</coordinates></LinearRing></outerBoundaryIs></Polygon>
+    </Placemark></kml>`);
+    expect(zone?.description).not.toMatch(/<[^>]*>/);
+  });
+
   it('refuses what is not XML', () => {
     expect(() => readKml('<kml><Placemark></kml>')).toThrow(ImportProblem);
     expect(() => readKml('just text')).toThrow(ImportProblem);

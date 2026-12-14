@@ -93,10 +93,20 @@ function ringOf(el: El | undefined) {
   return points;
 }
 
+/// Tags go until none is left: one pass leaves `<scr<b>ipt>` as a tag, and decoding can make one.
+function untagged(text: string): string {
+  let out = text;
+  for (let before = ''; before !== out; ) {
+    before = out;
+    out = out.replace(/<[^>]*>/g, '');
+  }
+  return out;
+}
+
 /** A description is often HTML; a zone's is plain text. */
 function plain(text: string): string | null {
   const flat = text.includes('<')
-    ? decode(text.replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, '\n').replace(/<[^>]*>/g, ''))
+    ? untagged(decode(untagged(text.replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, '\n'))))
     : text;
   const lines = flat.split('\n').map((l) => l.replace(/\s+/g, ' ').trim());
   return lines.filter(Boolean).join('\n') || null;
