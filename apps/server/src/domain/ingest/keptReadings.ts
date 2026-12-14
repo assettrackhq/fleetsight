@@ -2,10 +2,10 @@
 // sensor's as the odometer, its Storage sensor's as the card state and its Lens covered sensors'
 // as the lenses. The live feed keeps them on the unit's row.
 import type { SensorDef } from '@fleetsight-core/contract';
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { VehicleMessages } from '../../adapters/engine/index.js';
 import { db } from '../../db/client.js';
-import { vehicle } from '../../db/schema.js';
+import { batchQueue, vehicle } from '../../db/schema.js';
 import { cameraMoments, cameraRows, type Moment } from '../alerts/index.js';
 import {
   CAMERA_TYPES,
@@ -60,11 +60,13 @@ function channelSeries(lenses: SensorDef[], values: Map<string, SensorValue>[]) 
  * message read keeps its state. A state already held keeps its onset; a new one dates from its
  * newest run. Runs inside the engine's queue, which makes the read of the stored states and the
  * write one step. Nothing is read for a unit without these sensors. Answers the camera reasons
- * this began or cleared; a lens uncovered is dated by the unit's newest message.
+ * this began or cleared, which with `seq` are added to that queue row's owed moments in the same
+ * transaction as the write: a firing that fails after it is fired when the batch is repaid.
  */
 export async function keepReadings(
   entries: VehicleMessages[],
   heardBefore: Map<string, Date>,
+  seq?: number,
 ): Promise<Moment[]> {
   const defs = await sensorsOf(entries.map((e) => e.vehicleId));
   const units = entries.flatMap((entry) => {
@@ -88,7 +90,15 @@ export async function keepReadings(
   );
   const stored = await cameraRows(units.map((u) => u.id));
 
-  const kept = [];
+  const kept: {
+    id: string;
+    km: number | null;
+    sd: string | null;
+    sd_at: string | null;
+    covered: Record<string, string> | null;
+  }[] = [];
+  /// When each channel's lens was last uncovered: the start of its newest uncovered run.
+  const uncovered = new Map<string, Date>();
   for (const [i, u] of units.entries()) {
     const span = inputs[i] ?? [];
     const ats = span.map((m) => m.at);
@@ -125,7 +135,10 @@ export async function keepReadings(
     for (const [channel, series] of channelSeries(lenses, values)) {
       const run = newestRun(series, ats);
       if (run?.value) covered[channel] ??= run.since.toISOString();
-      else if (run) delete covered[channel];
+      else if (run) {
+        delete covered[channel];
+        uncovered.set(`${u.id}:${channel}`, run.since);
+      }
     }
     kept.push({
       id: u.id,
@@ -135,17 +148,28 @@ export async function keepReadings(
       covered: lenses.length > 0 ? covered : null,
     });
   }
-  /// SET reads the row as it was, so a card state already held keeps its onset.
-  await db.execute(sql`
-    update ${vehicle} set mileage_km = coalesce(n.km, ${vehicle.mileageKm}),
-      sensor_sd = n.sd, sensor_covered = n.covered,
-      sensor_sd_since = case when ${vehicle.sensorSd} is distinct from n.sd then n.sd_at else ${vehicle.sensorSdSince} end
-    from jsonb_to_recordset(${JSON.stringify(kept)}::jsonb) as n(id text, km float8, sd text, sd_at timestamptz, covered jsonb)
-    where ${vehicle.id} = n.id`);
   const newest = new Map(units.map((u) => [u.id, u.to]));
-  return cameraMoments(
-    stored,
-    [...(await cameraRows(units.map((u) => u.id))).values()],
-    (row) => newest.get(row.id) ?? new Date(),
-  );
+  return await db.transaction(async (tx) => {
+    /// SET reads the row as it was, so a card state already held keeps its onset.
+    await tx.execute(sql`
+      update ${vehicle} set mileage_km = coalesce(n.km, ${vehicle.mileageKm}),
+        sensor_sd = n.sd, sensor_covered = n.covered,
+        sensor_sd_since = case when ${vehicle.sensorSd} is distinct from n.sd then n.sd_at else ${vehicle.sensorSdSince} end
+      from jsonb_to_recordset(${JSON.stringify(kept)}::jsonb) as n(id text, km float8, sd text, sd_at timestamptz, covered jsonb)
+      where ${vehicle.id} = n.id`);
+    const moments = cameraMoments(
+      stored,
+      [...(await cameraRows(units.map((u) => u.id))).values()],
+      (row, reason) =>
+        uncovered.get(`${row.id}:${reason.channel}`) ?? newest.get(row.id) ?? new Date(),
+    );
+    if (seq !== undefined && moments.length > 0)
+      await tx
+        .update(batchQueue)
+        .set({
+          owed: sql`jsonb_set(${batchQueue.owed}, '{moments}', coalesce(${batchQueue.owed} -> 'moments', '[]'::jsonb) || ${JSON.stringify(moments)}::jsonb)`,
+        })
+        .where(eq(batchQueue.seq, seq));
+    return moments;
+  });
 }

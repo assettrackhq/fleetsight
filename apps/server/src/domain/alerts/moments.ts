@@ -44,10 +44,12 @@ export type Moment =
 
 /// What the unit read at a time, by the names an alert's expression reads: `speed`, and
 /// `sensor:<ref>` and `change:<ref>` for each sensor asked.
+/// `speed` false leaves the speed unread.
 export type StateAt = (
   vehicleId: string,
   at: Date,
   refs: { ref: string; changed: boolean }[],
+  speed: boolean,
 ) => Promise<Record<string, number | string | null>>;
 
 type Camera = Extract<Moment, { kind: 'camera' }>;
@@ -79,7 +81,7 @@ function clearedAt(code: CameraReason, row: Vehicle, fallback: Date): Date {
 export function cameraMoments(
   before: Map<string, Facts>,
   after: Vehicle[],
-  fallback: (row: Vehicle) => Date,
+  fallback: (row: Vehicle, reason: CameraHealthReason) => Date,
   heard?: (row: Vehicle, at: Date) => Date,
 ): Camera[] {
   const out: Camera[] = [];
@@ -106,7 +108,7 @@ export function cameraMoments(
       if (!then.some((t) => name(t) === name(r))) push(r, 'start', new Date(r.since ?? 0));
     for (const r of then)
       if (!now.some((t) => name(t) === name(r)))
-        push(r, 'end', clearedAt(r.code, row, fallback(row)));
+        push(r, 'end', clearedAt(r.code, row, fallback(row, r)));
   }
   return out;
 }
@@ -173,6 +175,7 @@ function firingOf(row: AlertRow, moment: Moment): Firing {
       ...(moment.edge === 'end' ? { duration } : {}),
     },
     ...(moment.heard ? { heard: new Date(moment.heard) } : {}),
+    ...(moment.edge === 'end' ? { startId: idOf({ ...moment, edge: 'start' }) } : {}),
   };
 }
 
@@ -190,33 +193,43 @@ export async function fireMoments(moments: Moment[], now: Date, stateAt: StateAt
   for (const moment of moments) {
     const at = new Date(moment.at);
     const edge = moment.kind === 'event' ? 'start' : moment.edge;
-    for (const row of covering.get(moment.vehicleId) ?? []) {
-      if (!matches(row, moment) || !row.edges.includes(edge)) continue;
-      const filters = edge === 'start' || !row.edges.includes('start') ? row.filters : [];
-      const states = filters.filter((one) => one.kind !== 'schedule');
-      const read =
-        states.length === 0
-          ? {}
-          : await stateAt(
-              moment.vehicleId,
-              at,
-              states.flatMap((one) =>
-                one.kind === 'sensor' ? [{ ref: one.sensor, changed: one.test === 'changed' }] : [],
-              ),
-            );
-      const own = moment.kind === 'event' ? moment.speedKmh : null;
-      const values: Record<string, number | string | null> = {
-        ...read,
-        ...(own === null ? {} : { speed: own }),
-      };
-      const holds = async (one: AlertFilter) => {
-        if (one.kind !== 'schedule')
-          return compile(alertExpression(one) ?? 'false', 'selector').test({
-            sensor: (key) => values[key] ?? null,
-          });
-        zone ??= await installZone();
-        return inSchedule(one, at.getTime(), zone);
-      };
+    const own = moment.kind === 'event' ? moment.speedKmh : null;
+    const heard = (covering.get(moment.vehicleId) ?? [])
+      .filter((row) => matches(row, moment) && row.edges.includes(edge))
+      .map((row) => ({
+        row,
+        filters: edge === 'start' || !row.edges.includes('start') ? row.filters : [],
+      }));
+    /// What the unit read then, once for every alert that hears the moment.
+    const states = heard.flatMap(({ filters }) => filters);
+    const refs = [
+      ...new Map(
+        states.flatMap((one) =>
+          one.kind === 'sensor'
+            ? [
+                [
+                  `${one.sensor}:${one.test === 'changed'}`,
+                  { ref: one.sensor, changed: one.test === 'changed' },
+                ],
+              ]
+            : [],
+        ),
+      ).values(),
+    ];
+    const speed = own === null && states.some((one) => one.kind === 'speed');
+    const values: Record<string, number | string | null> = {
+      ...(refs.length > 0 || speed ? await stateAt(moment.vehicleId, at, refs, speed) : {}),
+      ...(own === null ? {} : { speed: own }),
+    };
+    const holds = async (one: AlertFilter) => {
+      if (one.kind !== 'schedule')
+        return compile(alertExpression(one) ?? 'false', 'selector').test({
+          sensor: (key) => values[key] ?? null,
+        });
+      zone ??= await installZone();
+      return inSchedule(one, at.getTime(), zone);
+    };
+    for (const { row, filters } of heard) {
       let held = true;
       for (const one of filters) if (held) held = await holds(one);
       if (held) firings.push(firingOf(row, moment));

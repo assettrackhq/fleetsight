@@ -9,7 +9,7 @@ import { alertReadings, askedOf, changeOf } from './engineInputs.js';
 import { inputsFor, readRows } from './lookBack.js';
 import { runSpan } from './seed.js';
 
-export const stateAt: StateAt = async (vehicleId, at, refs) => {
+export const stateAt: StateAt = async (vehicleId, at, refs, speed) => {
   const [unit] = await db
     .select({ ident: vehicle.ident })
     .from(vehicle)
@@ -17,16 +17,18 @@ export const stateAt: StateAt = async (vehicleId, at, refs) => {
   if (!unit) return {};
   const { ident } = unit;
   const just = (ms: number) => [{ ident, bound: new Date(at.getTime() + ms) }];
-  const [before, after] = await Promise.all([
-    readRows(just(1), 1, false, true),
-    readRows(just(-1), 1, true, true),
-  ]);
-  const near = [before.get(ident)?.[0], after.get(ident)?.[0]]
-    .filter((row) => row !== undefined)
-    .sort(
-      (a, b) => Math.abs(a.at.getTime() - at.getTime()) - Math.abs(b.at.getTime() - at.getTime()),
-    )[0];
-  const out: Record<string, number | string | null> = { speed: near?.speedKmh ?? null };
+  const out: Record<string, number | string | null> = {};
+  if (speed) {
+    const [before, after] = await Promise.all([
+      readRows(just(1), 1, false, true),
+      readRows(just(-1), 1, true, true),
+    ]);
+    const off = (row: { at: Date }) => Math.abs(row.at.getTime() - at.getTime());
+    const near = [before.get(ident)?.[0], after.get(ident)?.[0]]
+      .filter((row) => row !== undefined)
+      .sort((a, b) => off(a) - off(b))[0];
+    out.speed = near?.speedKmh ?? null;
+  }
   if (refs.length === 0) return out;
 
   const all = (await sensorsOf([vehicleId])).get(vehicleId) ?? [];

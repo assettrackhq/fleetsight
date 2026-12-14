@@ -221,15 +221,18 @@ async function replay(owed: Owed): Promise<void> {
  * committed. It runs after that transaction, so an engine that fails leaves the stored fixes in place.
  * A redelivered fix is not among them, so the engine never counts the same road twice.
  */
-async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promise<void> {
+async function feedEngine(
+  { vehicleIdByIdent, written, owed }: Ingested,
+  seq?: number,
+): Promise<Moment[]> {
   const heard = toVehicleMessages(written.added, vehicleIdByIdent);
   const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent);
-  if (heard.length === 0) return;
-
+  if (heard.length === 0) return [];
+  let sensed: Moment[] = [];
   try {
     /// Every message, a fix or not, may carry a reading the unit shows.
-    await fireMoments(await keepReadings(heard, written.heardBefore), new Date(), stateAt);
-    if (perVehicle.length === 0) return;
+    sensed = await keepReadings(heard, written.heardBefore, seq);
+    if (perVehicle.length === 0) return sensed;
     const read = await engineInputs(perVehicle);
     /// Inside the try: a firing not written is written by the recompute, whose transitions carry
     /// the same ids, so none is lost and none doubled.
@@ -240,6 +243,7 @@ async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promis
     failed('engine failed', err);
     await replay(owed);
   }
+  return sensed;
 }
 
 /// What the gateway is told about its batch. The engine has run on it by the time this returns.
@@ -251,7 +255,9 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
   const ingested = await serially(async () => {
     const written = await apply(batch, seq);
     await settle(written.owed);
-    await feedEngine(written);
+    /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
+    /// in its owed moments, and the repay fires them.
+    await fireMoments(await feedEngine(written, seq), new Date(), stateAt);
     return written;
   });
   const { positions, events, media, unknownIdents } = ingested;

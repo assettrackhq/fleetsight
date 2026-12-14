@@ -3,10 +3,28 @@
 import type { AlertBody, IngestBatch, IngestPosition } from '@fleetsight-core/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+/// Set to make the next firing of a camera moment throw, as a database gone away would.
+const failing = vi.hoisted(() => ({ next: false }));
+vi.mock('./moments.js', async (original) => {
+  const real = await original<typeof import('./moments.js')>();
+  return {
+    ...real,
+    fireMoments: async (...args: Parameters<typeof real.fireMoments>) => {
+      if (failing.next && args[0].some((one) => one.kind === 'camera')) {
+        failing.next = false;
+        throw new Error('firing failed');
+      }
+      return await real.fireMoments(...args);
+    },
+  };
+});
+
 const { db } = await import('../../db/client.js');
 const { alert, alertAction, alertFiring, event, vehicle } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { ingestBatch } = await import('../ingest/ingest.js');
+const { queueBatch } = await import('../ingest/index.js');
+const { jobs } = await import('../../ports/index.js');
 const { connectionJob } = await import('../../jobs/connection.js');
 const { updateSettings } = await import('../settings/index.js');
 const { saveAlert } = await import('./index.js');
@@ -269,4 +287,89 @@ it('records an event that arrives past the allowed delay as late, with no action
       .from(alertAction)
       .where(eq(alertAction.firingId, late?.id ?? '')),
   ).toEqual([]);
+});
+
+it('fires a lens covered from the notice once at its onset and once at its clearing', async () => {
+  await unit('lens-n');
+  const id = await made({
+    trigger: { kind: 'camera', reasons: ['lens_covered'] },
+    units: only('lens-n'),
+    edges: ['start', 'end'],
+  });
+  await send(health('lens-n', 10, { obstructed: true }), 10);
+  await send(health('lens-n', 20, { obstructed: true }), 20);
+  await send(health('lens-n', 30, { obstructed: false }), 30);
+  expect(await seen(id)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 30, 'fired'],
+  ]);
+});
+
+it('dates a sensor lens uncovered by the start of its uncovered run', async () => {
+  await unit('lens-s');
+  await sensors.createSensor('lens-s', {
+    name: 'Lens 1',
+    type: 'lensCovered',
+    formula: 'io.lens1',
+    channel: 1,
+  });
+  const id = await made({
+    trigger: { kind: 'camera', reasons: ['lens_covered'] },
+    units: only('lens-s'),
+    edges: ['start', 'end'],
+  });
+  await send({ positions: [fix('lens-s', 10, 0, { 'io.lens1': 1 })] }, 10);
+  await send(
+    {
+      positions: [fix('lens-s', 20, 0, { 'io.lens1': 0 }), fix('lens-s', 30, 0, { 'io.lens1': 0 })],
+    },
+    30,
+  );
+  expect(await seen(id)).toEqual([
+    ['start', 10, 'fired'],
+    ['end', 20, 'fired'],
+  ]);
+  const keys = (await firings(id)).map((f) => f.key);
+  expect(keys).toContain(`alert:${id}:camera:lens-s:lens_covered:1:${iso(10)}:end`);
+});
+
+it('takes an end as its own start went, not as the newest start of the unit', async () => {
+  await unit('two');
+  const id = await made({
+    trigger: { kind: 'camera', reasons: ['channel_lost'] },
+    units: only('two'),
+    edges: ['start', 'end'],
+    timing: { capPerDay: 1 },
+  });
+  await send(health('two', 10, { lostChannels: [1] }), 10);
+  await send(health('two', 20, { lostChannels: [1, 2] }), 20);
+  await send(health('two', 30, { lostChannels: [2] }), 30);
+  expect(await seen(id)).toEqual([
+    ['start', 10, 'fired'],
+    ['start', 20, 'capped'],
+    ['end', 30, 'fired'],
+  ]);
+});
+
+it('fires a sensor reason on the repay when its firing failed after the write', async () => {
+  await unit('repay');
+  await sensors.createSensor('repay', { name: 'Card', type: 'storage', formula: 'io.card' });
+  const id = await made({
+    trigger: { kind: 'camera', reasons: ['storage'] },
+    units: only('repay'),
+  });
+  vi.setSystemTime(at(15));
+  failing.next = true;
+  await queueBatch({
+    gateway: 't',
+    sentAt: new Date().toISOString(),
+    positions: [fix('repay', 10, 0, { 'io.card': 1 })],
+  });
+  /// After the run the queueing asked for, which is the one that fails.
+  await jobs().run('intake');
+  expect(failing.next).toBe(false);
+  expect(await seen(id)).toEqual([]);
+  vi.setSystemTime(at(15 + limits.intake.longestWait / S + 1));
+  await jobs().run('intake');
+  expect(await seen(id)).toEqual([['start', 10, 'fired']]);
 });

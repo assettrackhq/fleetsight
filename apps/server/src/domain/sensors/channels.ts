@@ -101,6 +101,8 @@ export async function afterSensors(changes: SetChange[]): Promise<void> {
     // Loaded here: the adapter reads sensors through the ingest module, which reads this one.
     const { requestReplay, serially } = await import('../../adapters/engine/index.js');
     await serially(async () => {
+      // A configuration change: a camera alert's episode open under the readings dropped here gets
+      // no end, and one the camera's notices now stand for gets no start.
       if (Object.keys(dropped).length > 0)
         await db.update(vehicle).set(dropped).where(eq(vehicle.id, vehicleId));
       if (ignition) await requestReplay(vehicleId, new Date(0));

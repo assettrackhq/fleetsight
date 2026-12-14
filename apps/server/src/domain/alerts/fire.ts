@@ -28,6 +28,8 @@ export type Firing = {
   edge: AlertEdge;
   trigger?: Record<string, unknown>;
   heard?: Date;
+  /// The id an end's own start was written under, where the moment knows it.
+  startId?: string;
 };
 
 /// The connectivity monitor's silences, which every connection alert covering the unit hears.
@@ -71,7 +73,11 @@ async function startOf(row: AlertRow, f: Firing) {
   const [start] = await db
     .select({ status: alertFiring.status })
     .from(alertFiring)
-    .where(and(before(row, f, 'start'), began ? gte(alertFiring.at, began) : undefined))
+    .where(
+      f.startId
+        ? eq(alertFiring.key, `alert:${row.id}:${f.startId}`)
+        : and(before(row, f, 'start'), began ? gte(alertFiring.at, began) : undefined),
+    )
     .orderBy(desc(alertFiring.at))
     .limit(1);
   return start;
