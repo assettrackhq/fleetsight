@@ -176,6 +176,7 @@ export {
   ArrowRightLeft,
   ArrowUp,
   ArrowUpRight,
+  ArrowUpToLine,
   Ban,
   BarChartBig,
   Battery,

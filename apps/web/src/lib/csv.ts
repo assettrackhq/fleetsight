@@ -1,4 +1,5 @@
-// A file written out of what the page already holds, so it costs no request.
+// CSV both ways: a file written out of what the page already holds, so it costs no request, and
+// the cells of a file or a spreadsheet paste a person hands the console.
 
 export type Cell = string | number;
 
@@ -23,3 +24,42 @@ const quote = (cell: Cell) => `"${inert(String(cell)).replaceAll('"', '""')}"`;
 
 /** Lines of cells as CSV, every cell quoted. */
 export const toCsv = (lines: Cell[][]) => lines.map((line) => line.map(quote).join(',')).join('\n');
+
+/// The delimiter is the one the header line uses most: a paste from a spreadsheet is tabs, a CSV
+/// saved by Excel in most of Europe is semicolons.
+export function delimiterOf(head: string): string {
+  const counts = ['\t', ';', ','].map((d) => [d, head.split(d).length] as const);
+  return counts.reduce((best, next) => (next[1] > best[1] ? next : best))[0];
+}
+
+/// RFC 4180 quoting: a quoted cell may hold the delimiter, line breaks and doubled quotes.
+export function cells(text: string): string[][] {
+  const body = text.replace(/^﻿/, '');
+  const delimiter = delimiterOf(body.split(/\r?\n/, 1)[0] ?? '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i];
+    if (quoted) {
+      if (ch === '"' && body[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else cell += ch;
+    } else if (ch === '"' && cell === '') quoted = true;
+    else if (ch === delimiter) {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && body[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length) rows.push([...row, cell]);
+  return rows.filter((r) => r.some((c) => c.trim() !== ''));
+}
