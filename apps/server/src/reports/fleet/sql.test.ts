@@ -38,7 +38,7 @@ describe('trips loader', () => {
   };
 
   it('reads by overlap and counts only the share inside the window', async () => {
-    const rows = await fleetLoaders(query).trips!(
+    const rows = await fleetLoaders(query, async (spots) => spots.map(() => null)).trips!(
       { units: [], ids: ['a'], start, end, zone },
       undefined,
     );

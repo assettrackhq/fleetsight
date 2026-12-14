@@ -1,4 +1,4 @@
-// The fleet's catalog: the six sources a telematics install reports on, every field each one
+// The fleet's catalog: the seven sources a telematics install reports on, every field each one
 // answers with, the columns worked out from their neighbours and the short names for grouping.
 import { defineCatalog, type FieldDef } from '../catalog.js';
 
@@ -185,6 +185,23 @@ export const FLEET_CATALOG = defineCatalog({
         left: { label: 'Left', kind: 'measure', shape: 'stamp' },
         dwellMin: { label: 'Dwell', kind: 'measure', shape: 'min', align: 'right' },
         visits: { label: 'Visits', kind: 'measure', shape: 'int', align: 'right' },
+      },
+    },
+    stops: {
+      grain:
+        'one stop (a short halt inside a trip) or parking (the ignition off) the engine closed; one still open is not a row yet',
+      fields: {
+        unit: UNIT.unit,
+        unitId: UNIT.unitId,
+        unitGroup: UNIT.unitGroup,
+        day: DAY,
+        kind: { label: 'Kind', kind: 'dimension', shape: 'text' },
+        began: { label: 'Began', kind: 'measure', shape: 'stamp' },
+        ended: { label: 'Ended', kind: 'measure', shape: 'stamp' },
+        durationMin: { label: 'Duration', kind: 'measure', shape: 'min', align: 'right' },
+        /// Of the zones covering the unit, the first by name holding where it stood.
+        zone: { label: 'Zone', kind: 'dimension', shape: 'text' },
+        address: { label: 'Address', kind: 'attr', shape: 'text' },
       },
     },
   },

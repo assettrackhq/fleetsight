@@ -4,6 +4,7 @@ import { cameraHealthOf } from '@fleetsight-core/contract';
 import { dayIn, daySpan, HOUR_MS, shiftDay } from '../day.js';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';
+import { type Addresses, stopRows } from './stops.js';
 import { withTripZones, zoneVisitRows } from './zones.js';
 
 export type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
@@ -252,7 +253,10 @@ async function health(query: Query, { units, ids, start, end, zone }: Scope): Pr
   return rows;
 }
 
-export function fleetLoaders(query: Query): Record<FleetSource, Loader<unknown>> {
+export function fleetLoaders(
+  query: Query,
+  addresses: Addresses,
+): Record<FleetSource, Loader<unknown>> {
   return {
     trips: (scope) => trips(query, scope),
     events: (scope) => events(query, scope),
@@ -260,6 +264,7 @@ export function fleetLoaders(query: Query): Record<FleetSource, Loader<unknown>>
     units: async (scope) => unitRows(scope),
     health: (scope) => health(query, scope),
     zoneVisits: (scope) => zoneVisitRows(query, scope),
+    stops: (scope) => stopRows(query, addresses, scope),
   };
 }
 

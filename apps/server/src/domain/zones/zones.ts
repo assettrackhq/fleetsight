@@ -1,7 +1,7 @@
 // Zones: places the fleet names. A save replaces the whole zone, and every save or delete has the
 // units it covered or covers now recomputed, so their visits match the zones as they are drawn.
 import { randomUUID } from 'node:crypto';
-import { type Zone, zoneBody } from '@fleetsight-core/contract';
+import { type Unit, type Zone, zoneBody } from '@fleetsight-core/contract';
 import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import type { z } from 'zod';
@@ -164,6 +164,35 @@ export async function deleteZone(id: string): Promise<Zone | undefined> {
   /// gone, so the units it covered are recomputed too.
   await recompute(found.groups);
   return found;
+}
+
+/**
+ * The zones each unit stands in now, by name: the ones that cover it and contain its last position.
+ * A unit without a position is in none. One read of the kept zones serves the whole list.
+ */
+export async function zonesNow(
+  units: { id: string; lat: number; lon: number; lastSeenAt: Date | null }[],
+): Promise<Map<string, Unit['zones']>> {
+  const out = new Map<string, Unit['zones']>();
+  const placed = units.filter((unit) => unit.lastSeenAt !== null);
+  const rows = placed.length > 0 ? await zoneRows() : [];
+  if (rows.length === 0) return out;
+  const groups = rows.some((row) => row.groups.length > 0)
+    ? await groupIdsOf(placed.map((unit) => unit.id))
+    : new Map<string, string[]>();
+  const shaped = [...rows]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((row) => ({ row, shape: geofenceOf(row) }));
+  for (const unit of placed) {
+    const inside = shaped
+      .filter(
+        ({ row, shape }) =>
+          covers(row, groups.get(unit.id)) && isPointInGeofence(unit.lat, unit.lon, shape),
+      )
+      .map(({ row }) => ({ id: row.id, name: row.name, colour: row.colour }));
+    if (inside.length > 0) out.set(unit.id, inside);
+  }
+  return out;
 }
 
 /**

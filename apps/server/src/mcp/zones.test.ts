@@ -54,6 +54,10 @@ it('draws a zone once under one key, lists it with the units inside, replaces an
   expect(again.data.id).toBe(made.data.id);
   const id = String(made.data.id);
 
+  /// The unit reads name the zone the unit stands in.
+  const units = await run('list_units', { fields: ['id', 'zones'] });
+  expect(units.data).toMatchObject({ rows: [{ id: 'veh-1', zones: [{ id, name: 'Depot' }] }] });
+
   const listed = await run('list_zones', {});
   expect(listed.data).toMatchObject({ total: 1, rows: [{ id, unitsInside: 1 }] });
 
