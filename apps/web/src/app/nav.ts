@@ -3,7 +3,16 @@
 // here and a route in app.tsx, in that order.
 import { type Action, can } from '@/access';
 import type { Me, Unit } from '@/api';
-import { Beacon, ClipStack, type Icon, LensLive, Report, Sliders, Tiles } from '@/components/icons';
+import {
+  Beacon,
+  ClipStack,
+  type Icon,
+  LensLive,
+  MapPin,
+  Report,
+  Sliders,
+  Tiles,
+} from '@/components/icons';
 import { m } from '@/paraglide/messages.js';
 
 export interface NavItem {
@@ -23,6 +32,24 @@ export interface NavItem {
   /** The pages are the screen's own tabs: the palette lands on each, the sidebar lists none. */
   tabbed?: boolean;
 }
+
+/** Zones and the groups of zones and units: the things the fleet's rules name. Its pages are listed
+ * under it in the sidebar, as Settings' are. */
+export const OBJECTS: NavItem = {
+  to: '/objects/zones',
+  label: m.shell_nav_objects(),
+  note: m.shell_nav_objects_note(),
+  icon: MapPin,
+  also: ['/objects'],
+  pages: [
+    { to: '/objects/zones', label: m.shell_nav_zones(), note: m.shell_nav_zones_note() },
+    {
+      to: '/objects/unit-groups',
+      label: m.shell_nav_unit_groups(),
+      note: m.shell_nav_unit_groups_note(),
+    },
+  ],
+};
 
 export const NAV: NavItem[] = [
   {
@@ -73,6 +100,7 @@ export const NAV: NavItem[] = [
     note: m.shell_nav_reports_note(),
     icon: Report,
   },
+  OBJECTS,
 ];
 
 /** Reached from the account menu; the sidebar shows it only while one of its pages is open. */
@@ -117,12 +145,6 @@ export const SETTINGS: NavItem = {
       may: 'settings.write',
     },
     { to: '/settings/units', label: m.common_term_units(), note: m.shell_nav_units_note() },
-    {
-      to: '/settings/unit-groups',
-      label: m.shell_nav_unit_groups(),
-      note: m.shell_nav_unit_groups_note(),
-    },
-    { to: '/settings/zones', label: m.shell_nav_zones(), note: m.shell_nav_zones_note() },
     {
       to: '/settings/sensor-templates',
       label: m.shell_nav_sensor_templates(),

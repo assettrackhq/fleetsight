@@ -23,6 +23,7 @@ import {
   type ZoneRow,
   zone,
 } from '../../db/schema.js';
+import { setZoneGroups, zoneGroupIds, zoneGroupsOf } from './groups.js';
 import { shapeOf, toStored } from './shape.js';
 
 /// The engine's name for the calculator whose intervals are visits, partitioned by zone id.
@@ -48,7 +49,11 @@ async function lastFixes() {
   return units.map((unit) => ({ ...unit, groups: groups.get(unit.id) }));
 }
 
-function zoneOf(row: ZoneRow, fixes: Awaited<ReturnType<typeof lastFixes>>): Zone {
+function zoneOf(
+  row: ZoneRow,
+  fixes: Awaited<ReturnType<typeof lastFixes>>,
+  zoneGroups: Map<string, string[]>,
+): Zone {
   const shape = geofenceOf(row);
   return {
     id: row.id,
@@ -56,7 +61,8 @@ function zoneOf(row: ZoneRow, fixes: Awaited<ReturnType<typeof lastFixes>>): Zon
     shape: shapeOf(row),
     colour: row.colour,
     description: row.description,
-    groups: row.groups,
+    unitGroups: row.unitGroups,
+    zoneGroups: zoneGroups.get(row.id) ?? [],
     unitsInside: fixes.filter(
       (fix) => covers(row, fix.groups) && isPointInGeofence(fix.lat, fix.lon, shape),
     ).length,
@@ -68,13 +74,15 @@ function zoneOf(row: ZoneRow, fixes: Awaited<ReturnType<typeof lastFixes>>): Zon
 /** Every zone by name, each with how many units are inside it now. */
 export async function listZones(): Promise<Zone[]> {
   const rows = [...(await zoneRows())].sort((a, b) => a.name.localeCompare(b.name));
-  const fixes = rows.length > 0 ? await lastFixes() : [];
-  return rows.map((row) => zoneOf(row, fixes));
+  if (rows.length === 0) return [];
+  const fixes = await lastFixes();
+  const zoneGroups = await zoneGroupsOf();
+  return rows.map((row) => zoneOf(row, fixes, zoneGroups));
 }
 
 export async function getZone(id: string): Promise<Zone | undefined> {
   const row = (await zoneRows()).find((one) => one.id === id);
-  return row && zoneOf(row, await lastFixes());
+  return row && zoneOf(row, await lastFixes(), await zoneGroupsOf());
 }
 
 /// A body as the row it would save, or the first refusal.
@@ -89,17 +97,23 @@ async function draftOf(body: unknown) {
     return { error: `a zone's description is at most ${limits.text.note} characters` };
   const stored = toStored(parsed.data.shape);
   if ('error' in stored) return stored;
-  const groups = [...new Set(parsed.data.groups ?? [])];
-  if (groups.length > 0) {
+  const unitGroups = [...new Set(parsed.data.unitGroups ?? [])];
+  if (unitGroups.length > 0) {
     const found = new Set(
       (
-        await db.select({ id: unitGroup.id }).from(unitGroup).where(inArray(unitGroup.id, groups))
+        await db
+          .select({ id: unitGroup.id })
+          .from(unitGroup)
+          .where(inArray(unitGroup.id, unitGroups))
       ).map((one) => one.id),
     );
-    const missing = groups.find((id) => !found.has(id));
+    const missing = unitGroups.find((id) => !found.has(id));
     if (missing) return { error: `no unit group with id ${missing}` };
   }
-  return { ...stored, name, description, colour: parsed.data.colour.toLowerCase(), groups };
+  const zoneGroups = await zoneGroupIds(parsed.data.zoneGroups ?? []);
+  if ('error' in zoneGroups) return zoneGroups;
+  const colour = parsed.data.colour.toLowerCase();
+  return { row: { ...stored, name, description, colour, unitGroups }, zoneGroups };
 }
 
 /**
@@ -127,7 +141,7 @@ async function replay(unitIds: string[]): Promise<void> {
   });
 }
 
-const naming = (groupId: string) => sql`jsonb_exists(${zone.groups}, ${groupId})`;
+const naming = (groupId: string) => sql`jsonb_exists(${zone.unitGroups}, ${groupId})`;
 
 /**
  * These units joined or left the group: a zone that names it covers them differently now, so they
@@ -151,11 +165,11 @@ export async function strikeGroup(
 ): Promise<() => Promise<void>> {
   const struck = await tx
     .update(zone)
-    .set({ groups: sql`${zone.groups} - ${groupId}::text`, updatedAt: new Date() })
+    .set({ unitGroups: sql`${zone.unitGroups} - ${groupId}::text`, updatedAt: new Date() })
     .where(naming(groupId))
-    .returning({ groups: zone.groups });
+    .returning({ unitGroups: zone.unitGroups });
   if (struck.length === 0) return async () => {};
-  return struck.some((row) => row.groups.length === 0)
+  return struck.some((row) => row.unitGroups.length === 0)
     ? () => recompute([])
     : () => replay(unitIds);
 }
@@ -169,8 +183,11 @@ export async function createZone(body: unknown, by: string | null): Promise<Zone
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
   const id = randomUUID();
-  await db.insert(zone).values({ id, ...draft, createdBy: by });
-  return await saved(id, [draft.groups]);
+  await db.transaction(async (tx) => {
+    await tx.insert(zone).values({ id, ...draft.row, createdBy: by });
+    await setZoneGroups(tx, id, draft.zoneGroups);
+  });
+  return await saved(id, [draft.row.unitGroups]);
 }
 
 /** The zone in place of the old one; undefined when there is no such zone. */
@@ -179,11 +196,14 @@ export async function replaceZone(id: string, body: unknown): Promise<Zone | Ref
   if (!old) return undefined;
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
-  await db
-    .update(zone)
-    .set({ ...draft, updatedAt: new Date() })
-    .where(eq(zone.id, id));
-  return await saved(id, [old.groups, draft.groups]);
+  await db.transaction(async (tx) => {
+    await tx
+      .update(zone)
+      .set({ ...draft.row, updatedAt: new Date() })
+      .where(eq(zone.id, id));
+    await setZoneGroups(tx, id, draft.zoneGroups);
+  });
+  return await saved(id, [old.unitGroups, draft.row.unitGroups]);
 }
 
 /** The zone that went, with every visit recorded for it; undefined when there was none. */
@@ -199,7 +219,7 @@ export async function deleteZone(id: string): Promise<Zone | undefined> {
   });
   /// A visit still open in the engine's state would close later and be written for a zone that is
   /// gone, so the units it covered are recomputed too.
-  await recompute(found.groups);
+  await recompute(found.unitGroups);
   return found;
 }
 
@@ -214,7 +234,7 @@ export async function zonesNow(
   const placed = units.filter((unit) => unit.lastSeenAt !== null);
   const rows = placed.length > 0 ? await zoneRows() : [];
   if (rows.length === 0) return out;
-  const groups = rows.some((row) => row.groups.length > 0)
+  const groups = rows.some((row) => row.unitGroups.length > 0)
     ? await groupIdsOf(placed.map((unit) => unit.id))
     : new Map<string, string[]>();
   const shaped = [...rows]

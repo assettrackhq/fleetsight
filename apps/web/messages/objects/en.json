@@ -1,0 +1,73 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "objects_badge_import_added": "Added",
+  "objects_button_import_zones": "Import KML",
+  "objects_button_import_zones_apply": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Import 1 zone",
+        "countPlural=*": "Import {count} zones"
+      }
+    }
+  ],
+  "objects_button_new_group": "New group",
+  "objects_button_new_zone": "New zone",
+  "objects_dialog_import_zones_title": "Import zones from {file}",
+  "objects_empty_no_unit_groups": "No unit groups yet",
+  "objects_empty_no_visits": "No visits yet",
+  "objects_empty_no_zone_groups": "No zone groups yet",
+  "objects_empty_no_zones": "No zones yet",
+  "objects_error_kml_bad_line": "{zone} has a line that is not a list of at least two longitude,latitude points. Fix it in the file and pick it again.",
+  "objects_error_kml_bad_ring": "{zone} has an outline or a hole that is not a list of at least three longitude,latitude points. Fix it in the file and pick it again.",
+  "objects_error_kml_no_kml": "The KMZ file holds no KML document.",
+  "objects_error_kml_no_polygons": "The file has no polygons or lines.",
+  "objects_error_kml_not_xml": "The file is not KML or KMZ.",
+  "objects_error_kml_not_zip": "The KMZ file cannot be opened.",
+  "objects_error_kml_zip_method": "The KMZ file is packed in a way the console cannot read. Save it again as KML.",
+  "objects_field_applies_to": "Applies to",
+  "objects_field_radius": "Radius, m",
+  "objects_field_search_groups": "Search groups",
+  "objects_field_search_units": "Search units",
+  "objects_field_search_zones": "Search zones",
+  "objects_field_width": "Width, m",
+  "objects_menu_add_area": "Add area",
+  "objects_menu_add_hole": "Add hole",
+  "objects_menu_clear_shape": "Clear shape",
+  "objects_menu_remove_area": "Remove area",
+  "objects_menu_remove_hole": "Remove hole",
+  "objects_panel_details": "Details",
+  "objects_panel_members": "Members",
+  "objects_panel_shape": "Shape",
+  "objects_panel_zone_visits": "Visits",
+  "objects_receipt_zones_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 zone imported.",
+        "countPlural=*": "{count} zones imported."
+      }
+    }
+  ],
+  "objects_tab_zone_groups": "Zone groups",
+  "objects_table_inside_now": "Inside now",
+  "objects_term_circle": "Circle",
+  "objects_term_line": "Line",
+  "objects_term_points": "Points",
+  "objects_term_polygon": "Polygon",
+  "objects_text_import_zone_name": "Zone {n}",
+  "objects_tip_zone_visit": "Entered {entered}, left {left}",
+  "objects_tip_zone_visit_open": "Entered {entered}, still inside"
+}

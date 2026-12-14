@@ -1,5 +1,5 @@
 import { cameraHealthOf, type TripSettings } from '@fleetsight-core/contract';
-import type { Unit, UnitGroup, Zone, ZoneVisit } from '@/api';
+import type { Unit, UnitGroup, Zone, ZoneGroup, ZoneVisit } from '@/api';
 import { contains } from '@/domain/geofence';
 import { scopeIds as scopeOf } from '@/domain/unitGroups';
 
@@ -188,8 +188,11 @@ export function unit(
   return { ...made, cameraHealth: cameraHealthOf(made) };
 }
 
+/** A zone as the demo keeps it: what it is inside and the groups it is in are read off the rest. */
+export type StoredZone = Omit<Zone, 'unitsInside' | 'zoneGroups'>;
+
 /** The demo's places; `unitsInside` is counted from the units where they stand, on each read. */
-export const zones: Omit<Zone, 'unitsInside'>[] = [
+export const zones: StoredZone[] = [
   {
     id: 'z1',
     name: 'North depot',
@@ -197,7 +200,7 @@ export const zones: Omit<Zone, 'unitsInside'>[] = [
     shape: { kind: 'circle', lat: 57.7412, lon: 12.0121, radiusM: 900 },
     colour: '#3f6fd8',
     description: null,
-    groups: [],
+    unitGroups: [],
     createdAt: back(120 * DAY),
     updatedAt: back(120 * DAY),
   },
@@ -220,19 +223,44 @@ export const zones: Omit<Zone, 'unitsInside'>[] = [
     },
     colour: '#f0782f',
     description: 'Loading bays and the gate',
-    groups: ['g2'],
+    unitGroups: ['g2'],
     createdAt: back(60 * DAY),
     updatedAt: back(9 * DAY),
   },
+  {
+    id: 'z3',
+    name: 'Hisingsleden',
+    // Through where Van 3 drives, so it is on the road.
+    shape: {
+      kind: 'line',
+      points: [
+        { lat: 57.715, lon: 11.93 },
+        { lat: 57.7205, lon: 11.9552 },
+        { lat: 57.729, lon: 11.98 },
+      ],
+      widthM: 60,
+    },
+    colour: '#2f9e6b',
+    description: null,
+    unitGroups: [],
+    createdAt: back(30 * DAY),
+    updatedAt: back(30 * DAY),
+  },
+];
+
+/** One group, so the tab has something in it; members by zone id. */
+export const zoneGroups: ZoneGroup[] = [
+  { id: 'zg1', name: 'Yards', zoneIds: ['z1', 'z2'], createdAt: back(60 * DAY) },
 ];
 
 /** Whether a zone applies to a unit by its groups and the unit's last fix is inside it. */
-const covers = (z: Omit<Zone, 'unitsInside'>, u: Unit) =>
-  scopeIds([], z.groups)?.includes(u.id) !== false &&
+const covers = (z: StoredZone, u: Unit) =>
+  scopeIds([], z.unitGroups)?.includes(u.id) !== false &&
   contains(z.shape, { lat: u.position.latitude, lon: u.position.longitude });
 
-export const withInside = (z: Omit<Zone, 'unitsInside'>): Zone => ({
+export const withInside = (z: StoredZone): Zone => ({
   ...z,
+  zoneGroups: zoneGroups.filter((g) => g.zoneIds.includes(z.id)).map((g) => g.id),
   unitsInside: units.filter((u) => covers(z, u)).length,
 });
 
@@ -252,9 +280,9 @@ const VISIT_DAYS = 10;
  * A zone's visits, newest first: an open one for each unit inside it now, and a stay a day by each
  * unit it applies to, at its own hour and for its own length.
  */
-export function visitsOf(z: Omit<Zone, 'unitsInside'>): ZoneVisit[] {
+export function visitsOf(z: StoredZone): ZoneVisit[] {
   const now = Date.now();
-  const applies = units.filter((u) => scopeIds([], z.groups)?.includes(u.id) !== false);
+  const applies = units.filter((u) => scopeIds([], z.unitGroups)?.includes(u.id) !== false);
   const row = (u: Unit, enteredAt: number, leftAt: number | null): ZoneVisit => ({
     unitId: u.id,
     unitName: u.name,

@@ -114,7 +114,7 @@ it('refuses a polygon past the point limit, crossing itself or on one line, and 
   expect(await createZone({ ...base, shape: { ...circle, radiusM: 0 } }, null)).toMatchObject({
     error: expect.stringContaining('radiusM'),
   });
-  expect(await createZone({ ...base, shape: circle, groups: ['nope'] }, null)).toEqual({
+  expect(await createZone({ ...base, shape: circle, unitGroups: ['nope'] }, null)).toEqual({
     error: 'no unit group with id nope',
   });
   expect(selfIntersects(square)).toBe(false);
@@ -225,10 +225,10 @@ it('covers only the units of the groups a zone names, and recomputes the old and
       name: 'Yard',
       colour: '#aa3300',
       shape: polygon([square]),
-      groups: ['g1'],
+      unitGroups: ['g1'],
     }),
   );
-  expect(replaced.groups).toEqual(['g1']);
+  expect(replaced.unitGroups).toEqual(['g1']);
   expect(replaced.shape).toEqual(polygon([square]));
   /// The old zone covered every unit, so the replace asks for z1 although it is in no group.
   expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
@@ -330,7 +330,7 @@ it('recomputes a unit that joins or leaves a group a zone names, and strikes a g
   await db.insert(unitGroup).values({ id: 'g-lot', name: 'Lot' });
   const lot = made(
     await createZone(
-      { name: 'Lot', colour: '#aa3300', shape: polygon([square]), groups: ['g-lot'] },
+      { name: 'Lot', colour: '#aa3300', shape: polygon([square]), unitGroups: ['g-lot'] },
       null,
     ),
   ).id;
@@ -340,7 +340,7 @@ it('recomputes a unit that joins or leaves a group a zone names, and strikes a g
 
   await replays();
   expect((await deleteUnitGroup('g-lot'))?.name).toBe('Lot');
-  expect((await getZone(lot))?.groups).toEqual([]);
+  expect((await getZone(lot))?.unitGroups).toEqual([]);
   expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
   await deleteZone(lot);
 });

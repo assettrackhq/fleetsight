@@ -1,8 +1,9 @@
 // The zone editor's map: the other zones as the fleet map draws them, and the one being drawn with
-// a handle on each point. A click on the map places the next corner of the polygon's ring being
-// drawn, or a circle's centre; a handle is dragged to move its point, and a polygon's corner is
-// clicked to drop it, in any ring. The other rings' handles are faint. The outline
-// follows a drag as it goes; the draft is handed back once the point is let go.
+// a handle on each point. A click on the map places the next point of the line, the next corner of
+// the polygon's ring being drawn, or a circle's centre; a click inside another area or hole of the
+// polygon picks that ring instead. Only the picked ring has handles: one is dragged to move its
+// point and clicked to drop it, as a line's are. The outline follows a drag as it goes; the draft
+// is handed back once the point is let go.
 
 import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
@@ -16,7 +17,7 @@ import {
   offset,
   type Point,
   ringAt,
-  ringsOf,
+  ringUnder,
   roundRadius,
   sketchOf,
   toShape,
@@ -32,8 +33,6 @@ const DRAFT = 'zone-draft';
 const NEW_CIRCLE_SHARE = 1 / 8;
 /** The radius handle sits east of the centre. */
 const EAST = 90;
-/** A corner of a ring other than the one being drawn; a filter, as the marker sets its own opacity. */
-const FAINT = 'opacity(0.45)';
 
 export interface ZoneMapProps {
   draft: Draft;
@@ -80,7 +79,7 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
   }, [map]);
 
   const editable = Boolean(onChange);
-  const drawing = editable && (draft.kind === 'polygon' || ringAt(draft).length === 0);
+  const drawing = editable && (draft.kind !== 'circle' || ringAt(draft).length === 0);
   useEffect(() => {
     if (!map) return;
     map.getCanvas().style.cursor = drawing ? 'crosshair' : '';
@@ -95,7 +94,12 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
         { lat: bounds.getCenter().lat, lon: bounds.getEast() },
       );
       const point = { lat: e.lngLat.lat, lon: e.lngLat.lng };
-      tell?.(addPoint(now, point, roundRadius(across * NEW_CIRCLE_SHARE)));
+      const other = now.kind === 'polygon' ? ringUnder(now, point) : null;
+      tell?.(
+        other
+          ? { ...now, at: other }
+          : addPoint(now, point, roundRadius(across * NEW_CIRCLE_SHARE)),
+      );
     };
     map.on('click', click);
     return () => {
@@ -140,26 +144,24 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
       rim.on('drag', () => live(sized()));
       rim.on('dragend', () => onChange(sized()));
     }
-    if (draft.kind === 'polygon')
-      for (const ring of ringsOf(draft)) {
-        const drawn = ring.part === draft.at.part && ring.hole === draft.at.hole;
-        ringAt(draft, ring).forEach((p, i) => {
-          const el = handle(colour, false, m.parts_button_remove_point());
-          if (!drawn) el.style.filter = FAINT;
-          const mk = put(el, p);
-          let dragged = false;
-          mk.on('dragstart', () => {
-            dragged = true;
-          });
-          mk.on('drag', () => live(movePoint(draft, ring, i, at(mk))));
-          mk.on('dragend', () => onChange(movePoint(draft, ring, i, at(mk))));
-          el.addEventListener('click', (e) => {
-            e.stopPropagation();
-            if (!dragged) onChange(dropPoint(draft, ring, i));
-            dragged = false;
-          });
+    if (draft.kind !== 'circle') {
+      const ring = draft.at;
+      ringAt(draft, ring).forEach((p, i) => {
+        const el = handle(colour, false, m.parts_button_remove_point());
+        const mk = put(el, p);
+        let dragged = false;
+        mk.on('dragstart', () => {
+          dragged = true;
         });
-      }
+        mk.on('drag', () => live(movePoint(draft, ring, i, at(mk))));
+        mk.on('dragend', () => onChange(movePoint(draft, ring, i, at(mk))));
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!dragged) onChange(dropPoint(draft, ring, i));
+          dragged = false;
+        });
+      });
+    }
     return () => {
       for (const mk of made) mk.remove();
     };

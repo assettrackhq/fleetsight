@@ -1,9 +1,11 @@
 // Zones out of a KML or KMZ file: each placemark with polygons is one zone, a polygon a part of it
-// and its inner boundaries its holes. Points and lines are passed over; a ring that cannot be read
+// and its inner boundaries its holes; each line of a placemark without polygons is a line zone, its
+// width left to whoever imports it. Points are passed over; a ring or a line that cannot be read
 // refuses the file rather than leave part of a zone out. The XML is read here rather than by
 // DOMParser so the same reader runs under the test suite, which has no DOM.
 
 import type { ZonePart } from '@/api';
+import type { Point } from './geofence';
 import { firstEntry, ImportProblem, isZip } from './zip';
 
 export type KmlZone = {
@@ -11,7 +13,7 @@ export type KmlZone = {
   description: string | null;
   /** #rrggbb from the placemark's polygon or line style, when it has one. */
   colour: string | null;
-  parts: ZonePart[];
+  shape: { kind: 'polygon'; parts: ZonePart[] } | { kind: 'line'; points: Point[] };
 };
 
 type El = { name: string; attrs: Record<string, string>; kids: El[]; text: string };
@@ -83,11 +85,8 @@ function colourOf(style: El | undefined): string | null {
 /// A coordinate is a number and nothing else: Number('') is 0, so an empty one would read as zero.
 const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
 
-/**
- * lon,lat[,alt] tuples, spaces round the commas allowed; a closing corner that repeats the first is
- * dropped. Undefined when a tuple is not two or three numbers or fewer than three corners are left.
- */
-function ringOf(el: El | undefined) {
+/** lon,lat[,alt] tuples, spaces round the commas allowed; undefined when one is not two or three numbers. */
+function pointsOf(el: El | undefined): Point[] | undefined {
   const tuples = textOf(kid(el, 'coordinates'))
     .replace(/\s*,\s*/g, ',')
     .split(/\s+/)
@@ -95,7 +94,13 @@ function ringOf(el: El | undefined) {
     .map((tuple) => tuple.split(','));
   if (tuples.some((t) => t.length < 2 || t.length > 3 || !t.every((n) => NUMBER.test(n))))
     return undefined;
-  const points = tuples.map(([lon, lat]) => ({ lat: Number(lat), lon: Number(lon) }));
+  return tuples.map(([lon, lat]) => ({ lat: Number(lat), lon: Number(lon) }));
+}
+
+/** A ring's corners, a closing one that repeats the first dropped; undefined under three. */
+function ringOf(el: El | undefined) {
+  const points = pointsOf(el);
+  if (!points) return undefined;
   const [first] = points;
   const last = points.at(-1);
   if (points.length > 1 && first && last && first.lat === last.lat && first.lon === last.lon)
@@ -138,8 +143,21 @@ export function readKml(text: string): KmlZone[] {
   const zones: KmlZone[] = [];
   for (const mark of all(doc, 'Placemark')) {
     const polygons = all(mark, 'Polygon');
-    if (polygons.length === 0) continue;
     const name = textOf(kid(mark, 'name'));
+    const about = {
+      name,
+      description: plain(kid(mark, 'description')?.text ?? ''),
+      colour: colourOf(kid(mark, 'Style')) ?? styleOf(textOf(kid(mark, 'styleUrl'))) ?? null,
+    };
+    if (polygons.length === 0) {
+      for (const line of all(mark, 'LineString')) {
+        const points = pointsOf(line);
+        if (!points || points.length < 2)
+          throw new ImportProblem('bad_line', { name, n: zones.length + 1 });
+        zones.push({ ...about, shape: { kind: 'line', points } });
+      }
+      continue;
+    }
     const parts = polygons.map((poly): ZonePart => {
       const rings = [
         kid(kid(poly, 'outerBoundaryIs'), 'LinearRing'),
@@ -150,12 +168,7 @@ export function readKml(text: string): KmlZone[] {
         throw new ImportProblem('bad_ring', { name, n: zones.length + 1 });
       return { points, holes: holes as ZonePart['points'][] };
     });
-    zones.push({
-      name,
-      description: plain(kid(mark, 'description')?.text ?? ''),
-      colour: colourOf(kid(mark, 'Style')) ?? styleOf(textOf(kid(mark, 'styleUrl'))) ?? null,
-      parts,
-    });
+    zones.push({ ...about, shape: { kind: 'polygon', parts } });
   }
   return zones;
 }

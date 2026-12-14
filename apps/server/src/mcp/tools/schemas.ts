@@ -50,6 +50,9 @@ export const schemas = {
   list_zones: {
     ...listing,
   },
+  list_zone_groups: {
+    ...listing,
+  },
   zone_visits: {
     zoneId: z.string().describe('The zone, from `list_zones`.'),
     from: z

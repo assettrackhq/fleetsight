@@ -187,3 +187,48 @@ it('reads a row saved as one closed ring before parts existed as one part withou
     ],
   });
 });
+
+const route = (...points: [number, number][]): ZoneShape => ({
+  kind: 'line',
+  points: points.map(([lat, lon]) => ({ lat, lon })),
+  widthM: 40,
+});
+
+it('keeps a line as a LineString with half its width as the radius, and reads it back', () => {
+  const shape = route([59.3, 18.0], [59.31, 18.02], [59.32, 18.0]);
+  const stored = toStored(shape);
+  expect(stored).toMatchObject({
+    kind: 'line',
+    geometry: {
+      type: 'LineString',
+      coordinates: [
+        [18.0, 59.3],
+        [18.02, 59.31],
+        [18.0, 59.32],
+      ],
+    },
+    radiusM: 20,
+  });
+  expect(shapeOf(stored as Parameters<typeof shapeOf>[0])).toEqual(shape);
+});
+
+it('refuses a line with no length, a point twice in a row, a wrap or too many points', () => {
+  expect(why(route([1, 1], [1, 1]))).toBe(
+    'the line needs a length: its points are all the same place',
+  );
+  expect(why(route([1, 1], [2, 2], [2, 2], [3, 3]))).toBe(
+    'points 2 and 3 of the line are the same place; drop one',
+  );
+  expect(why(route([0, 170], [0, -170]))).toBe(
+    'the line crosses the 180° meridian; draw it as two zones',
+  );
+  /// A route that comes back on itself is a line still, and the first and last may meet.
+  expect(why(route([0, 170], [0, 175], [0, 170]))).toBeUndefined();
+  const many = Array.from({ length: limits.zones.points + 1 }, (_, i): [number, number] => [
+    0,
+    i / 10,
+  ]);
+  expect(why(route(...many))).toBe(
+    `a line may have at most ${limits.zones.points} points; this one has ${many.length}`,
+  );
+});

@@ -41,6 +41,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: false,
   },
   {
+    name: 'list_zone_groups',
+    does: 'The named groups of zones, and the zones in each.',
+    action: null,
+    writes: false,
+  },
+  {
     name: 'zone_visits',
     does: 'Who was in one zone and for how long, newest first.',
     action: null,
@@ -248,13 +254,25 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'save_zone',
-    does: 'Draw a zone, a circle or a polygon of one or more parts with holes, or replace one whole; the units it covers have their visits recomputed.',
+    does: 'Draw a zone, a circle, a line with a width or a polygon of one or more parts with holes, or replace one whole; the units it covers have their visits recomputed.',
     action: 'zones.write',
     writes: true,
   },
   {
     name: 'delete_zone',
     does: 'Drop a zone and the visits recorded for it.',
+    action: 'zones.write',
+    writes: true,
+  },
+  {
+    name: 'save_zone_group',
+    does: 'Make a zone group, or rename one or replace its zones.',
+    action: 'zones.write',
+    writes: true,
+  },
+  {
+    name: 'delete_zone_group',
+    does: 'Drop a zone group; its zones stay.',
     action: 'zones.write',
     writes: true,
   },

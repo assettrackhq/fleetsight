@@ -14,6 +14,7 @@ import {
   offset,
   polygonsOf,
   problemOf,
+  ringUnder,
   roundRadius,
   toDraft,
   toShape,
@@ -156,5 +157,43 @@ describe('editing a draft', () => {
   it('round-trips a saved shape', () => {
     const circle = { kind: 'circle' as const, ...yard, radiusM: 120 };
     expect(toShape(toDraft(circle))).toEqual(circle);
+  });
+});
+
+describe('lines', () => {
+  const route = [yard, offset(yard, 1000, 90)];
+  const road = { kind: 'line' as const, points: route, widthM: 40 };
+
+  it('holds a point within half its width of the route, ends included', () => {
+    expect(contains(road, offset(offset(yard, 500, 90), 19, 0))).toBe(true);
+    expect(contains(road, offset(offset(yard, 500, 90), 21, 0))).toBe(false);
+    expect(contains(road, offset(yard, 19, 270))).toBe(true);
+    expect(contains(road, offset(yard, 21, 270))).toBe(false);
+  });
+
+  it('is a shape from its second point and a width, and round-trips through the draft', () => {
+    const one = addPoint(emptyDraft('line'), yard, 0);
+    expect(toShape(addPoint(one, route[1] as typeof yard, 0))).toBeNull();
+    expect(toShape({ ...addPoint(one, route[1] as typeof yard, 0), widthM: 40 })).toEqual(road);
+    expect(toShape(toDraft(road))).toEqual(road);
+  });
+});
+
+describe('picking a ring on the map', () => {
+  const draft: Draft = {
+    ...emptyDraft('polygon'),
+    parts: [
+      { points: square, holes: [inner] },
+      { points: far, holes: [] },
+    ],
+  };
+
+  it('picks another area or a hole, and nothing inside the ring being drawn', () => {
+    expect(ringUnder(draft, { lat: 5.5, lon: 5.5 })).toEqual({ part: 1, hole: null });
+    expect(ringUnder(draft, { lat: 0.5, lon: 0.5 })).toEqual({ part: 0, hole: 0 });
+    expect(ringUnder(draft, { lat: 0.1, lon: 0.1 })).toBeNull();
+    expect(ringUnder(draft, { lat: 3, lon: 3 })).toBeNull();
+    const drawing = addHole({ ...draft, at: { part: 1, hole: null } });
+    expect(ringUnder(drawing, { lat: 5.5, lon: 5.5 })).toBeNull();
   });
 });

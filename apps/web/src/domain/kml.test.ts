@@ -70,33 +70,37 @@ async function zip(name: string, text: string, method: 0 | 8 | 12) {
 }
 
 describe('reading KML', () => {
-  it('makes a zone of each placemark with polygons, parts and holes as drawn', () => {
-    const [yard, green, ...rest] = readKml(KML);
+  it('makes a zone of each placemark with polygons or a line, parts and holes as drawn', () => {
+    const [yard, road, green, ...rest] = readKml(KML);
+    expect(road?.shape.kind).toBe('line');
     expect(rest).toEqual([]);
     expect(yard).toEqual({
       name: 'Yard & gate',
       description: 'Loading bays\nGate 2 & 3',
       colour: '#ff0000',
-      parts: [
-        {
-          points: square,
-          holes: [
-            [
-              { lat: 0.25, lon: 0.25 },
-              { lat: 0.25, lon: 0.75 },
-              { lat: 0.75, lon: 0.75 },
+      shape: {
+        kind: 'polygon',
+        parts: [
+          {
+            points: square,
+            holes: [
+              [
+                { lat: 0.25, lon: 0.25 },
+                { lat: 0.25, lon: 0.75 },
+                { lat: 0.75, lon: 0.75 },
+              ],
             ],
-          ],
-        },
-        {
-          points: [
-            { lat: 5, lon: 5 },
-            { lat: 5, lon: 6 },
-            { lat: 6, lon: 6 },
-          ],
-          holes: [],
-        },
-      ],
+          },
+          {
+            points: [
+              { lat: 5, lon: 5 },
+              { lat: 5, lon: 6 },
+              { lat: 6, lon: 6 },
+            ],
+            holes: [],
+          },
+        ],
+      },
     });
     expect(green).toMatchObject({ name: '', description: null, colour: '#00ff00' });
   });
@@ -113,7 +117,11 @@ describe('reading KML', () => {
   it('reads spaces round the commas, and refuses a ring it cannot read rather than drop it', () => {
     const one = (coordinates: string, name = '<name>Gate</name>') =>
       `<kml><Placemark>${name}<Polygon><outerBoundaryIs><LinearRing><coordinates>${coordinates}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>`;
-    expect(readKml(one('0 , 0 , 5  1, 0 1 ,1')).map((z) => z.parts[0]?.points)).toEqual([
+    expect(
+      readKml(one('0 , 0 , 5  1, 0 1 ,1')).map((z) =>
+        z.shape.kind === 'polygon' ? z.shape.parts[0]?.points : null,
+      ),
+    ).toEqual([
       [
         { lat: 0, lon: 0 },
         { lat: 0, lon: 1 },
@@ -137,6 +145,22 @@ describe('reading KML', () => {
     expect(why(one('0,0 1,0', ''))).toEqual(['bad_ring', { name: '', n: 1 }]);
   });
 
+  it('makes a line zone of each line in a placemark without polygons', () => {
+    const line = (coordinates: string) =>
+      `<kml><Placemark><name>Road</name><LineString><coordinates>${coordinates}</coordinates></LineString></Placemark></kml>`;
+    expect(readKml(line('0,0 1,0 0,0')).map((z) => z.shape)).toEqual([
+      {
+        kind: 'line',
+        points: [
+          { lat: 0, lon: 0 },
+          { lat: 0, lon: 1 },
+          { lat: 0, lon: 0 },
+        ],
+      },
+    ]);
+    expect(() => readKml(line('0,0'))).toThrow(ImportProblem);
+  });
+
   it('refuses what is not XML', () => {
     expect(() => readKml('<kml><Placemark></kml>')).toThrow(ImportProblem);
     expect(() => readKml('just text')).toThrow(ImportProblem);
@@ -147,7 +171,7 @@ describe('reading KMZ', () => {
   it('reads the first .kml entry, deflated or stored', async () => {
     for (const method of [8, 0] as const) {
       const zones = await readZoneFile(await zip('doc.kml', KML, method));
-      expect(zones.map((z) => z.name)).toEqual(['Yard & gate', '']);
+      expect(zones.map((z) => z.name)).toEqual(['Yard & gate', 'A road', '']);
     }
   });
 

@@ -1,0 +1,268 @@
+// One zone beside its map: its name in the head, its shape first, then how it looks, the groups it
+// is in and what it applies to, then who has been inside. Nothing is kept until Save. A polygon's
+// area is picked on the map; adding a hole or another area, removing the picked one, clearing the
+// shape and deletion are under the ⋯.
+
+import { useState } from 'react';
+import type { UnitGroup, ZoneGroup } from '@/api';
+import {
+  Boxes,
+  Circle,
+  FileText,
+  Layers,
+  MapPin,
+  Palette,
+  Ruler,
+  VehicleFront,
+} from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { deleteItem, MoreMenu } from '@/components/ui/menu';
+import { Confirm } from '@/components/ui/modal';
+import { Panel, TitleInput } from '@/components/ui/panel';
+import {
+  MenuRow,
+  Options,
+  PickManyRow,
+  RowGroup,
+  SegmentRow,
+  TextRow,
+  ValueRow,
+} from '@/components/ui/setting-rows';
+import {
+  addHole,
+  addPart,
+  type Draft,
+  dropRing,
+  emptyDraft,
+  ringAt,
+  type ZoneKind,
+} from '@/domain/geofence';
+import { m } from '@/paraglide/messages.js';
+import { ColourRow } from '../../settings/Brand/rows';
+import { kindName } from './look';
+import { ZoneVisitRows } from './visits';
+
+/** The zone as the editor holds it; `id` is null until it is saved. */
+export type Edit = {
+  id: string | null;
+  name: string;
+  colour: string;
+  description: string;
+  unitGroups: string[];
+  zoneGroups: string[];
+  draft: Draft;
+};
+
+const KINDS: ZoneKind[] = ['line', 'circle', 'polygon'];
+
+/** Metres typed into a row: a positive number, a decimal comma allowed; null otherwise. */
+const metres = (text: string) => {
+  const n = Number(text.replace(',', '.'));
+  return n > 0 ? n : null;
+};
+
+export function ZonePanel({
+  edit,
+  unitsInside,
+  unitGroups,
+  zoneGroups,
+  mayWrite,
+  busy,
+  ready,
+  dirty,
+  onChange,
+  onClose,
+  onSave,
+  onDelete,
+}: {
+  edit: Edit;
+  unitsInside: number | null;
+  unitGroups: UnitGroup[];
+  zoneGroups: ZoneGroup[];
+  mayWrite: boolean;
+  /** A write is in flight: Save waits for it, or a second click would make a second zone. */
+  busy: boolean;
+  /** Named and drawn, so Save has something to send. */
+  ready: boolean;
+  /** Changed since it was opened or last saved. */
+  dirty: boolean;
+  onChange: (patch: Partial<Edit>) => void;
+  onClose: () => void;
+  onSave: () => void;
+  onDelete: () => Promise<void>;
+}) {
+  const [dropping, setDropping] = useState(false);
+  const { draft } = edit;
+  const clear = (kind: ZoneKind) => onChange({ draft: emptyDraft(kind) });
+  const drawn = ringAt(draft);
+  const picked = draft.parts[draft.at.part];
+  const inGroups = zoneGroups.filter((g) => edit.zoneGroups.includes(g.id)).map((g) => g.name);
+  const polygonItems =
+    draft.kind === 'polygon'
+      ? [
+          {
+            label: m.objects_menu_add_hole(),
+            onSelect: () => onChange({ draft: addHole(draft) }),
+            disabled: (picked?.points.length ?? 0) < 3,
+          },
+          {
+            label: m.objects_menu_add_area(),
+            onSelect: () => onChange({ draft: addPart(draft) }),
+            disabled: draft.parts.some((p) => p.points.length < 3),
+          },
+          {
+            label:
+              draft.at.hole === null ? m.objects_menu_remove_area() : m.objects_menu_remove_hole(),
+            onSelect: () => onChange({ draft: dropRing(draft) }),
+            disabled: draft.at.hole === null && draft.parts.length === 1,
+          },
+        ]
+      : [];
+
+  return (
+    <Panel
+      title={
+        mayWrite ? (
+          <TitleInput
+            value={edit.name}
+            placeholder={m.objects_button_new_zone()}
+            autoFocus={!edit.id}
+            onChange={(e) => onChange({ name: e.currentTarget.value })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') e.currentTarget.blur();
+            }}
+          />
+        ) : (
+          edit.name
+        )
+      }
+      foldable={false}
+      expandable={false}
+      onClose={onClose}
+      footer={
+        mayWrite ? (
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={onClose}>
+              {m.common_button_cancel()}
+            </Button>
+            <Button variant="accent" disabled={busy || !ready || !dirty} onClick={onSave}>
+              {m.common_button_save()}
+            </Button>
+          </div>
+        ) : null
+      }
+      menu={
+        mayWrite ? (
+          <MoreMenu
+            items={[
+              ...polygonItems,
+              {
+                label: m.objects_menu_clear_shape(),
+                onSelect: () => clear(draft.kind),
+                disabled: draft.parts.every((p) => p.points.length === 0),
+              },
+              ...(edit.id ? [deleteItem(() => setDropping(true))] : []),
+            ]}
+          />
+        ) : null
+      }
+    >
+      <RowGroup title={m.objects_panel_shape()}>
+        <SegmentRow
+          icon={MapPin}
+          label={m.common_term_type()}
+          disabled={!mayWrite}
+          value={draft.kind}
+          onChange={clear}
+          options={KINDS.map((kind) => ({ value: kind, label: kindName(kind) }))}
+        />
+        {draft.kind === 'circle' ? (
+          <TextRow
+            icon={Circle}
+            label={m.objects_field_radius()}
+            inputMode="decimal"
+            disabled={!mayWrite || drawn.length === 0}
+            value={drawn.length ? String(draft.radiusM) : ''}
+            onChange={(text) => {
+              const radiusM = metres(text);
+              if (radiusM) onChange({ draft: { ...draft, radiusM } });
+            }}
+          />
+        ) : null}
+        {draft.kind === 'line' ? (
+          <TextRow
+            icon={Ruler}
+            label={m.objects_field_width()}
+            inputMode="decimal"
+            disabled={!mayWrite}
+            value={draft.widthM ? String(draft.widthM) : ''}
+            onChange={(text) => {
+              const widthM = metres(text);
+              if (widthM) onChange({ draft: { ...draft, widthM } });
+            }}
+          />
+        ) : null}
+        {draft.kind === 'circle' ? null : (
+          <ValueRow icon={Circle} label={m.objects_term_points()} value={drawn.length} />
+        )}
+      </RowGroup>
+      <RowGroup title={m.objects_panel_details()}>
+        <ColourRow
+          icon={Palette}
+          label={m.settings_term_color()}
+          value={edit.colour}
+          fallback={edit.colour}
+          disabled={!mayWrite}
+          onChange={(colour) => colour && onChange({ colour })}
+        />
+        <MenuRow
+          icon={Layers}
+          label={m.objects_tab_zone_groups()}
+          disabled={!mayWrite || zoneGroups.length === 0}
+          value={inGroups.length === 0 ? m.common_badge_none() : inGroups.join(', ')}
+        >
+          {() => (
+            <Options
+              options={zoneGroups.map((g) => ({ value: g.id, label: g.name }))}
+              on={(id) => edit.zoneGroups.includes(id)}
+              onPick={(id) =>
+                onChange({
+                  zoneGroups: zoneGroups
+                    .filter((g) => (g.id === id) !== edit.zoneGroups.includes(g.id))
+                    .map((g) => g.id),
+                })
+              }
+            />
+          )}
+        </MenuRow>
+        <PickManyRow
+          icon={Boxes}
+          label={m.objects_field_applies_to()}
+          disabled={!mayWrite}
+          options={unitGroups.map((g) => ({ value: g.id, label: g.name }))}
+          value={edit.unitGroups}
+          onChange={(next) => onChange({ unitGroups: next })}
+        />
+        <TextRow
+          icon={FileText}
+          label={m.settings_table_description()}
+          disabled={!mayWrite}
+          value={edit.description}
+          onChange={(description) => onChange({ description })}
+        />
+        {unitsInside === null ? null : (
+          <ValueRow icon={VehicleFront} label={m.objects_table_inside_now()} value={unitsInside} />
+        )}
+      </RowGroup>
+      {edit.id ? <ZoneVisitRows zoneId={edit.id} /> : null}
+      <Confirm
+        open={dropping}
+        onClose={() => setDropping(false)}
+        onConfirm={() => void onDelete()}
+        title={m.common_dialog_delete_name({ name: edit.name })}
+        verb={m.common_dialog_delete_confirm()}
+        danger
+      />
+    </Panel>
+  );
+}

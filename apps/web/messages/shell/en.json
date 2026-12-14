@@ -107,5 +107,7 @@
   "shell_nav_zones": "Zones",
   "shell_nav_zones_note": "Places the fleet names on the map",
   "shell_nav_sensor_templates": "Sensor templates",
-  "shell_nav_sensor_templates_note": "Sensor sets units follow"
+  "shell_nav_sensor_templates_note": "Sensor sets units follow",
+  "shell_nav_objects": "Objects",
+  "shell_nav_objects_note": "Zones, zone groups and unit groups"
 }

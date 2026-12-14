@@ -121,7 +121,7 @@ export function UnitRows({
           value={groups.length > 0 ? groups.join(', ') : m.common_badge_none()}
           onClick={() => {
             rememberReturn();
-            void go('/settings/unit-groups');
+            void go('/objects/unit-groups');
           }}
         />
       </RowGroup>

@@ -13,6 +13,7 @@ export const READS: Record<string, ToolShape> = {
   list_units: UNIT_READS.list_units!,
   list_unit_groups: UNIT_READS.list_unit_groups!,
   list_zones: ZONE_READS.list_zones!,
+  list_zone_groups: ZONE_READS.list_zone_groups!,
   zone_visits: ZONE_READS.zone_visits!,
   list_events: EVENT_READS.list_events!,
   get_idling: UNIT_READS.get_idling!,

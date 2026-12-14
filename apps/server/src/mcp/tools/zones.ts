@@ -1,5 +1,5 @@
-// The zone reads: the places the fleet names, and who was in one.
-import { getZone, listZones, zoneVisits } from '../../domain/zones/index.js';
+// The zone reads: the places the fleet names, their groups, and who was in one.
+import { getZone, listZoneGroups, listZones, zoneVisits } from '../../domain/zones/index.js';
 import { noZone } from '../common.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
@@ -17,7 +17,24 @@ export const ZONE_READS: Record<string, ToolShape> = {
         .slice(offset, offset + limit)
         .map((one) => pick(one, input.fields as string[]));
       return ok(
-        `${all.length} zone${all.length === 1 ? '' : 's'}. One with no groups covers every unit.`,
+        `${all.length} zone${all.length === 1 ? '' : 's'}. One with no unit groups covers every unit.`,
+        page(rows, all.length, offset),
+      );
+    },
+  },
+
+  list_zone_groups: {
+    title: 'List the zone groups',
+    input: schemas.list_zone_groups,
+    annotations: READ,
+    run: async (input) => {
+      const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
+      const all = await listZoneGroups();
+      const rows = all
+        .slice(offset, offset + limit)
+        .map((group) => pick(group, input.fields as string[]));
+      return ok(
+        `${all.length} zone group${all.length === 1 ? '' : 's'}. A zone may be in several.`,
         page(rows, all.length, offset),
       );
     },
