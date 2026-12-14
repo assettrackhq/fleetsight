@@ -15,6 +15,7 @@ const EVENT: Record<DeviceLogEntry['event'], () => string> = {
   'command.sent': m.unit_text_log_command_sent,
   'command.answered': m.unit_text_log_command_answered,
   'command.failed': m.unit_text_log_command_failed,
+  'recompute.failed': m.unit_text_log_recompute_failed,
 };
 
 const REASON: Record<NonNullable<DeviceLogEntry['reason']>, () => string> = {

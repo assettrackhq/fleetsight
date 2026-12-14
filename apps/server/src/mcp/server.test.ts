@@ -352,8 +352,7 @@ it('lists cards the way the board filters them, and keeps a key out of the text'
 });
 
 it('walks the cards without repeating or skipping one', async () => {
-  /// Minutes apart and inside the default window, because a list with no window answers the last
-  /// seven days: cards dated 1970 would make this a walk over nothing.
+  /// Minutes apart, so the walk crosses pages of cards that sort by time.
   for (let n = 0; n < 5; n++) {
     await addEvent(`w-${n}`, 'veh-3', { occurredAt: new Date(NOW - n * 60_000) });
   }

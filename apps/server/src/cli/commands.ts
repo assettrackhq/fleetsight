@@ -3,13 +3,17 @@
 import { writeFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
 import { PASSWORD_MIN } from '@fleetsight-core/contract';
+import { eq, or, sql } from 'drizzle-orm';
 import { createApiKey } from '../access/apikey.js';
 import { isRole, type Role } from '../access/rbac.js';
 import { stopTwoFactor } from '../access/twofactor.js';
+import { requestReplay, serially } from '../adapters/engine/index.js';
 import { hashPassword, randomPassword } from '../auth/password.js';
 import { endOtherSessions } from '../auth/session.js';
 import { env } from '../config/env.js';
-import { withOrg } from '../db/org.js';
+import { db } from '../db/client.js';
+import { acrossOrgs, withOrg } from '../db/org.js';
+import { vehicle } from '../db/schema.js';
 import { addUnit } from '../domain/fleet/index.js';
 import { addPerson, personByEmail, personOrg, setPasswordHash } from '../domain/people/index.js';
 import { writeAudit } from '../infra/audit.js';
@@ -127,6 +131,35 @@ export async function clearTwoFactor(
     });
   });
   return { ok: true };
+}
+
+/**
+ * A recompute of a unit's trips over every fix still kept, for the next sweep to run. The sweep
+ * asks one by itself when late fixes arrive; this asks again by hand once one was given up
+ * (`recompute.failed` in the unit's log) and what failed it is fixed. The unit is named by its id,
+ * its camera's ident or its name, case ignored, and a name two units share is refused.
+ */
+export async function askRecompute(
+  word: string,
+): Promise<{ ok: true; name: string } | { ok: false; why: string }> {
+  const found = await acrossOrgs(() =>
+    db
+      .select({ id: vehicle.id, name: vehicle.name, org: vehicle.orgId })
+      .from(vehicle)
+      .where(
+        or(
+          eq(vehicle.id, word),
+          eq(vehicle.ident, word),
+          eq(sql`lower(${vehicle.name})`, word.toLowerCase()),
+        ),
+      ),
+  );
+  const [unit, other] = found;
+  if (!unit) return { ok: false, why: `no unit is called ${word} here` };
+  if (other) return { ok: false, why: `${found.length} units go by ${word}; name one by its id` };
+  /// From the epoch: the sweep holds every recompute to the install's retention.
+  await withOrg(unit.org, () => serially(() => requestReplay(unit.id, new Date(0))));
+  return { ok: true, name: unit.name };
 }
 
 /// The CLI runs for nobody, so a change to a person is made in the organisation they belong to.

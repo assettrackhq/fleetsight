@@ -3230,7 +3230,7 @@
         },
         {
           "n": 1,
-          "type": "forward_collision"
+          "type": "no_seatbelt"
         },
         {
           "n": 1,
@@ -3238,7 +3238,7 @@
         },
         {
           "n": 1,
-          "type": "no_seatbelt"
+          "type": "forward_collision"
         }
       ],
       "needsAttention": [
@@ -3258,7 +3258,6 @@
           "name": "Kraków 02"
         }
       ],
-      "since": "2026-06-08T15:30:00.000Z",
       "total": 19,
       "unreviewed": 19,
       "vehicles": [

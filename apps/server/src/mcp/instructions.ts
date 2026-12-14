@@ -60,8 +60,8 @@ so a number you report is the number the owner sees on screen.
   Never build an id out of a name or a plate.
 - **Walk a list, do not swallow it.** Lists answer \`{rows, total, nextCursor}\`. Pass \`nextCursor\`
   back unread to get the next page, and ask for \`fields\` when you only need two of them.
-- **A window is days.** Dates are \`YYYY-MM-DD\` in the install's time zone, and a list with no window covers the last
-  seven days.
+- **A window is days.** Dates are \`YYYY-MM-DD\` in the install's time zone. \`list_events\` with no \`from\`
+  reaches back to the first card stored; \`get_idling\` with no window covers the last seven days.
 - **An error is data.** A refusal carries \`{error, code, hint}\`: read the hint and fix the call
   rather than retrying the same one.
 - **A dashboard is a question too.** \`run_dashboard\` answers every report card and note of a saved

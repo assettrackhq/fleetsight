@@ -48,7 +48,7 @@ export const schemas = {
     ...listing,
   },
   list_events: {
-    from: DAY.describe('First day of the window. Seven days back when absent.'),
+    from: DAY.describe('First day of the window. The first card stored when absent.'),
     to: DAY.describe('Last day of the window, inclusive. Today when absent.'),
     type: z.string().optional().describe('An event type, exactly as list_events answers it.'),
     unit: z.string().optional().describe('A unit id from list_units.'),
