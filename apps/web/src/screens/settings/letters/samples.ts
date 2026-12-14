@@ -16,7 +16,7 @@ export function samples(origin: string): LetterEvent[] {
     },
     {
       unit: m.settings_text_sample_unit_b(),
-      type: 'harsh_braking',
+      type: 'harsh_brake',
       severity: 4,
       time: '09:02',
       speed: speed(38),
@@ -24,7 +24,7 @@ export function samples(origin: string): LetterEvent[] {
     },
     {
       unit: m.settings_text_sample_unit_a(),
-      type: 'speeding',
+      type: 'overspeed',
       severity: 3,
       time: '11:40',
       speed: speed(96),

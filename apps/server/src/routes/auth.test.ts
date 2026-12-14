@@ -130,7 +130,7 @@ it('keeps where somebody wants their alarms, and refuses a bar outside the scale
 it('refuses quiet hours in a zone nobody keeps, and drops a mute that has ended', async () => {
   const cookie = await signIn();
   const quiet = { from: '22:00', to: '07:00', zone: 'Europe/Warsaw', letCritical: true };
-  const lasting = { unitId: null, type: 'speeding', until: null };
+  const lasting = { unitId: null, type: 'overspeed', until: null };
   const ended = { unitId: 'v1', type: null, until: new Date(Date.now() - 1000).toISOString() };
 
   expect(

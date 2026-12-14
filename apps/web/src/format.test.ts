@@ -49,7 +49,7 @@ describe('bucket', () => {
     expect(bucket('2026-W48')).toBe('Week of 23 Nov');
     expect(bucket('2026-W01')).toBe('Week of 29 Dec');
     expect(bucket('2026-11')).toBe('Nov 2026');
-    expect(bucket('harsh_braking')).toBe('harsh_braking');
+    expect(bucket('harsh_brake')).toBe('harsh_brake');
   });
 });
 

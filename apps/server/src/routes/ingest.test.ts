@@ -102,7 +102,7 @@ it("keeps a message's alarms and parameters as the gateway sent them", async () 
       {
         ...position(0),
         ident: 'cam-params',
-        alarms: ['harsh_braking'],
+        alarms: ['harsh_brake'],
         params: { ...position(0).params, fuelPct: 61.5, door: 'open', pto: true },
         kind: 'stored',
         receivedAt: new Date(START + 90 * MINUTE).toISOString(),
@@ -115,7 +115,7 @@ it("keeps a message's alarms and parameters as the gateway sent them", async () 
   const rows = (await db.select().from(telemetry))
     .filter((row) => row.ident === 'cam-params')
     .sort((one, two) => one.at.getTime() - two.at.getTime());
-  expect(rows.map((row) => row.alarms)).toEqual([['harsh_braking'], []]);
+  expect(rows.map((row) => row.alarms)).toEqual([['harsh_brake'], []]);
   const kept = (await db.select().from(sensorChange))
     .filter((row) => row.ident === 'cam-params')
     .sort((one, two) => one.at.getTime() - two.at.getTime() || one.key.localeCompare(two.key));

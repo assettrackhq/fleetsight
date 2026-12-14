@@ -81,7 +81,7 @@ describe('narrowLegs', () => {
     [{ ...trip('a', '07:00:00', '08:00:00'), startAddress: 'Depot', endAddress: 'Harbour' }],
     [
       { ...event('x', '07:10:00'), type: 'harsh_brake', assigneeId: 'u1', address: 'Main St' },
-      { ...event('y', '07:20:00'), type: 'speeding', assigneeId: null, address: 'Ring Rd' },
+      { ...event('y', '07:20:00'), type: 'overspeed', assigneeId: null, address: 'Ring Rd' },
     ] as EventRow['event'][],
   );
   const none: Narrow = { kind: null, type: null, who: null, q: '' };
@@ -93,7 +93,7 @@ describe('narrowLegs', () => {
   });
 
   it('narrows by task type and person, dropping legs without such a task', () => {
-    expect(ids({ type: 'speeding' })).toEqual([['trip', ['y']]]);
+    expect(ids({ type: 'overspeed' })).toEqual([['trip', ['y']]]);
     expect(ids({ who: 'u1' })).toEqual([['trip', ['x']]]);
     expect(ids({ type: 'other' })).toEqual([]);
   });

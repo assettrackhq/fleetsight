@@ -87,7 +87,7 @@ it('copies the database and reads the copy back', async () => {
     id: 'ev-1',
     key: 'ev-1',
     ident: 'cam-a',
-    type: 'speeding',
+    type: 'overspeed',
     severity: 2,
     occurredAt: new Date(),
     receivedAt: new Date(),

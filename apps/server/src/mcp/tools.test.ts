@@ -79,7 +79,7 @@ await db.insert(event).values({
   key: 'ev-1',
   ident: 'cam-a',
   vehicleId: 'a',
-  type: 'speeding',
+  type: 'overspeed',
   severity: 2,
   occurredAt: new Date(now),
   receivedAt: new Date(now),
@@ -295,7 +295,7 @@ it('reads one card whole, and refuses an id nobody put on the board', async () =
     vehicleName: string;
     media: unknown[];
   };
-  expect(data.event).toMatchObject({ id: 'ev-1', type: 'speeding', reviewStatus: 'new' });
+  expect(data.event).toMatchObject({ id: 'ev-1', type: 'overspeed', reviewStatus: 'new' });
   expect(data.vehicleName).toBe('Van A');
   expect(answer.content[0]?.text).toContain('0 clips');
 

@@ -3,6 +3,7 @@
 // by — there is no second way into this database and a demo must not become one.
 
 import type {
+  EventType,
   IngestEvent,
   IngestHealth,
   IngestMedia,
@@ -19,11 +20,11 @@ const MINUTE = 60_000;
 
 /// What a camera shouts about, how often, and how bad it is when it does. Weights are the shape of a
 /// real month: hard braking all day, a rollover almost never.
-const KINDS: { type: string; weight: number; severity: [number, number] }[] = [
-  { type: 'harsh_braking', weight: 30, severity: [2, 5] },
-  { type: 'harsh_acceleration', weight: 14, severity: [2, 4] },
-  { type: 'harsh_cornering', weight: 11, severity: [2, 5] },
-  { type: 'speeding', weight: 15, severity: [3, 7] },
+const KINDS: { type: EventType; weight: number; severity: [number, number] }[] = [
+  { type: 'harsh_brake', weight: 30, severity: [2, 5] },
+  { type: 'harsh_accel', weight: 14, severity: [2, 4] },
+  { type: 'harsh_corner', weight: 11, severity: [2, 5] },
+  { type: 'overspeed', weight: 15, severity: [3, 7] },
   { type: 'distraction', weight: 9, severity: [3, 6] },
   { type: 'phone_use', weight: 7, severity: [4, 8] },
   { type: 'no_seatbelt', weight: 6, severity: [3, 6] },

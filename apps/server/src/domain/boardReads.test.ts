@@ -183,7 +183,7 @@ beforeAll(async () => {
       state: { '': { openedAt: at(10, 40).toISOString(), counters: { distanceMetres: 0 } } },
     },
   ]);
-  const types = ['tamper', 'speeding'];
+  const types = ['tamper', 'overspeed'];
   await db.insert(event).values(
     (['new', 'new', 'done', 'new'] as const).map((reviewStatus, i) => ({
       id: `ev-${i}`,

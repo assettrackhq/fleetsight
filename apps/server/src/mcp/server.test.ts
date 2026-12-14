@@ -318,12 +318,12 @@ it('lists units with the board figures, a page at a time', async () => {
 
 it('lists cards the way the board filters them, and keeps a key out of the text', async () => {
   await addEvent('t-1', 'veh-2', { type: 'harsh_brake', severity: 2 });
-  await addEvent('t-2', 'veh-2', { type: 'speeding', severity: 5 });
-  await addEvent('t-3', 'veh-2', { type: 'lens_obstructed', severity: 1, onBoard: false });
+  await addEvent('t-2', 'veh-2', { type: 'overspeed', severity: 5 });
+  await addEvent('t-3', 'veh-2', { type: 'lens_blocked', severity: 1, onBoard: false });
   /// Somebody pasted a key into a review note. It comes back out through this tool, which is the
   /// one place to catch it.
   await addEvent('t-4', 'veh-2', {
-    type: 'speeding',
+    type: 'overspeed',
     severity: 4,
     outcome: 'see fsk_livekey12345678 for the pull',
   });
@@ -337,7 +337,7 @@ it('lists cards the way the board filters them, and keeps a key out of the text'
   const hard = await call(client, 'list_events', { ...mine, severity: 4 });
   expect(rowsOf(hard)).toHaveLength(2);
 
-  const speeding = await call(client, 'list_events', { ...mine, type: 'speeding' });
+  const speeding = await call(client, 'list_events', { ...mine, type: 'overspeed' });
   expect(rowsOf(speeding)).toHaveLength(2);
 
   const named = await call(client, 'list_events', { ...mine, q: 'truck' });

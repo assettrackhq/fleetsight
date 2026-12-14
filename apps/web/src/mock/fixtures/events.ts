@@ -45,7 +45,7 @@ export const events: EventRow[] = Array.from({ length: 90 }, (_, i) => {
     position: {
       latitude: 57.7 + (i % 9) * 0.013,
       longitude: 11.93 + (i % 7) * 0.021,
-      speed: type === 'speeding' ? 96 : 30 + (i % 5) * 9,
+      speed: type === 'overspeed' ? 96 : 30 + (i % 5) * 9,
     },
     address: pick(STREETS, i),
     channel: (i % 2) + 1,
