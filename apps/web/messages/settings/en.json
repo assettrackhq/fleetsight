@@ -74,6 +74,8 @@
   "settings_error_import_empty": "There are no rows under the header line.",
   "settings_error_import_no_ident": "The first line needs an ident or IMEI column.",
   "settings_error_passwords_differ": "The two do not match.",
+  "settings_error_trip_range": "{label} is a number from {min} to {max}.",
+  "settings_error_trip_whole": "{label} is a whole number from {min} to {max}.",
   "settings_field_accent": "Accent",
   "settings_field_actions": "Actions",
   "settings_field_by_email": "By email",

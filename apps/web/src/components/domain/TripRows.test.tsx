@@ -25,6 +25,7 @@ describe('TripRows', () => {
   it('sends a typed number, a decimal comma read as a point', () => {
     expect(typedTrip('stillSeconds', '90', trip.settings)).toEqual({ trip: { stillSeconds: 90 } });
     expect(typedTrip('leastKm', '0,5', trip.settings)).toEqual({ trip: { leastKm: 0.5 } });
+    expect(typedTrip('movingKmh', '50', trip.settings)).toEqual({ trip: { movingKmh: 50 } });
   });
 
   it('sends null when a row is cleared, which returns it to the default', () => {
@@ -34,6 +35,17 @@ describe('TripRows', () => {
   it('sends nothing for text that is no number or the value already set', () => {
     expect(typedTrip('gapMinutes', 'soon', trip.settings)).toBeNull();
     expect(typedTrip('gapMinutes', '15', trip.settings)).toBeNull();
+  });
+
+  it('refuses a number out of range or not whole in words, naming the setting, and sends nothing', () => {
+    for (const typed of ['0', '60', '0,5'])
+      expect(typedTrip('movingKmh', typed, trip.settings)).toEqual({
+        refused: 'Minimum moving speed is a number from 1 km/h to 50 km/h.',
+      });
+    for (const typed of ['90.5', '-1', '90000'])
+      expect(typedTrip('stillSeconds', typed, trip.settings)).toEqual({
+        refused: 'Minimum parking time is a whole number from 0 s to 86400 s.',
+      });
   });
 
   it('shows every setting with its unit, a default the same as a set one', () => {

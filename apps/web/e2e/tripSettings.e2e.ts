@@ -46,10 +46,12 @@ test('a unit keeps its trip detection settings and the default returns when clea
   await expect(movingRow).toContainText('7.5 km/h');
   expect((await tripOf(page, unit.id)).settings.movingKmh).toBe(7.5);
 
-  // Out of range: the server refuses, the problem line says why and the row keeps what was saved.
+  // Out of range: nothing is sent, the problem line says why in words and the row keeps what was saved.
   for (const refused of ['0', '60']) {
     await type(refused);
-    await expect(page.getByText('trip.movingKmh is a number from 1 to 50')).toBeVisible();
+    await expect(
+      page.getByText('Minimum moving speed is a number from 1 km/h to 50 km/h.'),
+    ).toBeVisible();
     await expect(movingRow).toContainText('7.5 km/h');
     expect((await tripOf(page, unit.id)).settings.movingKmh).toBe(7.5);
   }
