@@ -2,11 +2,20 @@
 // local header sits, which also covers archives written with data descriptors. Entries are stored
 // or deflated; anything else, and ZIP64, is refused.
 
-export type FileProblem = 'not_xml' | 'not_zip' | 'no_kml' | 'zip_method' | 'no_polygons';
+export type FileProblem =
+  | 'not_xml'
+  | 'not_zip'
+  | 'no_kml'
+  | 'zip_method'
+  | 'no_polygons'
+  | 'bad_ring';
 
-/** Why a file could not be read, by a code the screen words. */
+/** Why a file could not be read, by a code the screen words, and the zone it was reading if any. */
 export class ImportProblem extends Error {
-  constructor(readonly code: FileProblem) {
+  constructor(
+    readonly code: FileProblem,
+    readonly zone?: { name: string; n: number },
+  ) {
     super(code);
   }
 }

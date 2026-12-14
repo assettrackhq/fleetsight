@@ -527,6 +527,7 @@
   "settings_error_kml_no_kml": "The KMZ file holds no KML document.",
   "settings_error_kml_zip_method": "The KMZ file is packed in a way the console cannot read. Save it again as KML.",
   "settings_error_kml_no_polygons": "The file has no polygons.",
+  "settings_error_kml_bad_ring": "{zone} has an outline or a hole that is not a list of at least three longitude,latitude points. Fix it in the file and pick it again.",
   "settings_receipt_zones_imported": [
     {
       "declarations": [

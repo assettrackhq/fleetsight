@@ -110,6 +110,33 @@ describe('reading KML', () => {
     expect(zone?.description).not.toMatch(/<[^>]*>/);
   });
 
+  it('reads spaces round the commas, and refuses a ring it cannot read rather than drop it', () => {
+    const one = (coordinates: string, name = '<name>Gate</name>') =>
+      `<kml><Placemark>${name}<Polygon><outerBoundaryIs><LinearRing><coordinates>${coordinates}</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></kml>`;
+    expect(readKml(one('0 , 0 , 5  1, 0 1 ,1')).map((z) => z.parts[0]?.points)).toEqual([
+      [
+        { lat: 0, lon: 0 },
+        { lat: 0, lon: 1 },
+        { lat: 1, lon: 1 },
+      ],
+    ]);
+    const why = (text: string) => {
+      try {
+        readKml(text);
+        return null;
+      } catch (e) {
+        return [(e as ImportProblem).code, (e as ImportProblem).zone];
+      }
+    };
+    const gate = ['bad_ring', { name: 'Gate', n: 1 }];
+    expect(why(one('0,0 1,0'))).toEqual(gate);
+    expect(why(one('0,0 1,,0 1,1'))).toEqual(gate);
+    expect(why(one('0,0 x,0 1,1'))).toEqual(gate);
+    expect(why(one(''))).toEqual(gate);
+    expect(why(one('0,0 1,0 1,1', ''))).toBeNull();
+    expect(why(one('0,0 1,0', ''))).toEqual(['bad_ring', { name: '', n: 1 }]);
+  });
+
   it('refuses what is not XML', () => {
     expect(() => readKml('<kml><Placemark></kml>')).toThrow(ImportProblem);
     expect(() => readKml('just text')).toThrow(ImportProblem);

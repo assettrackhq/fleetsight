@@ -5,7 +5,7 @@ import { fleetLoaders, type Query } from './sql.js';
 
 const HOUR = 3_600_000;
 
-describe('trips loader', () => {
+describe('interval loaders', () => {
   const zone = 'UTC';
   const { start, end } = daySpan('2026-03-02', zone);
   const spans: Raw[] = [
@@ -46,5 +46,18 @@ describe('trips loader', () => {
     expect(rows.map((one) => one.distanceKm)).toEqual([20, 20, 5]);
     expect(rows.map((one) => one.durationMin)).toEqual([2 * HOUR, HOUR, HOUR]);
     expect(rows.map((one) => one.day)).toEqual(['2026-03-02', '2026-03-02', '2026-03-02']);
+  });
+
+  it('counts a stop that sticks out of the window for its time inside', async () => {
+    const stops: Raw[] = [
+      { unitId: 'a', kind: 'parking', began: start - 3 * HOUR, ended: start + HOUR, lat: null },
+      { unitId: 'a', kind: 'stop', began: end - HOUR, ended: end + 5 * HOUR, lat: null },
+    ];
+    const rows = await fleetLoaders(
+      async (sql) => (sql.includes('from "interval"') ? stops : []),
+      async (spots) => spots.map(() => null),
+    ).stops!({ units: [], ids: ['a'], start, end, zone }, undefined);
+    expect(rows.map((one) => one.durationMin)).toEqual([HOUR, HOUR]);
+    expect(rows.map((one) => one.day)).toEqual(['2026-03-02', '2026-03-02']);
   });
 });

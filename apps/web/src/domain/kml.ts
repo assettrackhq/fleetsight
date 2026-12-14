@@ -1,6 +1,7 @@
 // Zones out of a KML or KMZ file: each placemark with polygons is one zone, a polygon a part of it
-// and its inner boundaries its holes. Points and lines are passed over. The XML is read here rather
-// than by DOMParser so the same reader runs under the test suite, which has no DOM.
+// and its inner boundaries its holes. Points and lines are passed over; a ring that cannot be read
+// refuses the file rather than leave part of a zone out. The XML is read here rather than by
+// DOMParser so the same reader runs under the test suite, which has no DOM.
 
 import type { ZonePart } from '@/api';
 import { firstEntry, ImportProblem, isZip } from './zip';
@@ -79,18 +80,27 @@ function colourOf(style: El | undefined): string | null {
   return null;
 }
 
-/** lon,lat[,alt] tuples; a closing corner that repeats the first is dropped. */
+/// A coordinate is a number and nothing else: Number('') is 0, so an empty one would read as zero.
+const NUMBER = /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i;
+
+/**
+ * lon,lat[,alt] tuples, spaces round the commas allowed; a closing corner that repeats the first is
+ * dropped. Undefined when a tuple is not two or three numbers or fewer than three corners are left.
+ */
 function ringOf(el: El | undefined) {
-  const points = textOf(kid(el, 'coordinates'))
+  const tuples = textOf(kid(el, 'coordinates'))
+    .replace(/\s*,\s*/g, ',')
     .split(/\s+/)
-    .map((tuple) => tuple.split(',').map(Number))
-    .filter(([lon, lat]) => Number.isFinite(lon) && Number.isFinite(lat))
-    .map(([lon, lat]) => ({ lat: lat as number, lon: lon as number }));
+    .filter(Boolean)
+    .map((tuple) => tuple.split(','));
+  if (tuples.some((t) => t.length < 2 || t.length > 3 || !t.every((n) => NUMBER.test(n))))
+    return undefined;
+  const points = tuples.map(([lon, lat]) => ({ lat: Number(lat), lon: Number(lon) }));
   const [first] = points;
   const last = points.at(-1);
   if (points.length > 1 && first && last && first.lat === last.lat && first.lon === last.lon)
     points.pop();
-  return points;
+  return points.length >= 3 ? points : undefined;
 }
 
 /// Tags go until none is left: one pass leaves `<scr<b>ipt>` as a tag, and decoding can make one.
@@ -125,25 +135,29 @@ export function readKml(text: string): KmlZone[] {
     const c = styleOf(textOf(kid(normal, 'styleUrl')));
     if (map.attrs.id && c) styles.set(map.attrs.id, c);
   }
-  return all(doc, 'Placemark').flatMap((mark) => {
-    const parts = all(mark, 'Polygon').flatMap((poly) => {
-      const points = ringOf(kid(kid(poly, 'outerBoundaryIs'), 'LinearRing'));
-      const holes = kids(poly, 'innerBoundaryIs')
-        .flatMap((b) => kids(b, 'LinearRing'))
-        .map(ringOf)
-        .filter((h) => h.length >= 3);
-      return points.length >= 3 ? [{ points, holes }] : [];
+  const zones: KmlZone[] = [];
+  for (const mark of all(doc, 'Placemark')) {
+    const polygons = all(mark, 'Polygon');
+    if (polygons.length === 0) continue;
+    const name = textOf(kid(mark, 'name'));
+    const parts = polygons.map((poly): ZonePart => {
+      const rings = [
+        kid(kid(poly, 'outerBoundaryIs'), 'LinearRing'),
+        ...kids(poly, 'innerBoundaryIs').flatMap((b) => kids(b, 'LinearRing')),
+      ].map(ringOf);
+      const [points, ...holes] = rings;
+      if (!points || holes.some((hole) => !hole))
+        throw new ImportProblem('bad_ring', { name, n: zones.length + 1 });
+      return { points, holes: holes as ZonePart['points'][] };
     });
-    if (parts.length === 0) return [];
-    return [
-      {
-        name: textOf(kid(mark, 'name')),
-        description: plain(kid(mark, 'description')?.text ?? ''),
-        colour: colourOf(kid(mark, 'Style')) ?? styleOf(textOf(kid(mark, 'styleUrl'))) ?? null,
-        parts,
-      },
-    ];
-  });
+    zones.push({
+      name,
+      description: plain(kid(mark, 'description')?.text ?? ''),
+      colour: colourOf(kid(mark, 'Style')) ?? styleOf(textOf(kid(mark, 'styleUrl'))) ?? null,
+      parts,
+    });
+  }
+  return zones;
 }
 
 /** The zones a picked file holds: KML as it is, KMZ by its first .kml entry. */

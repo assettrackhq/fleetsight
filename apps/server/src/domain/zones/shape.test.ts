@@ -47,6 +47,23 @@ it('refuses each ring that is not one, naming it', () => {
   expect(why(polygon({ points: line, holes: [] }))).toBe(
     'the outline needs an area: its points lie on one line',
   );
+  const almost = [
+    { lat: 59.1, lon: 18.1 },
+    { lat: 59.2, lon: 18.2 },
+    { lat: 59.3, lon: 18.3 },
+  ];
+  expect(why(polygon({ points: almost, holes: [] }))).toBe(
+    'the outline needs an area: its points lie on one line',
+  );
+  const across = [
+    { lat: 10, lon: 179 },
+    { lat: 10, lon: -179 },
+    { lat: 11, lon: -179 },
+    { lat: 11, lon: 179 },
+  ];
+  expect(why(polygon({ points: across, holes: [] }))).toBe(
+    'the outline crosses the 180° meridian; split it into two parts',
+  );
   expect(why(polygon({ points: outline, holes: [twice] }))).toBe(
     'hole 1 needs at least three different points',
   );
