@@ -58,7 +58,9 @@ export function SensorsSection({
     if (made) setOpen({ id: made.id });
   };
   const remove = async (id: string) => {
-    if (await store.remove(id, m.unit_receipt_sensor_deleted())) setOpen(null);
+    const gone = await store.remove(id, m.unit_receipt_sensor_deleted());
+    if (gone) setOpen(null);
+    return gone;
   };
 
   const shown = open && 'id' in open ? defs?.find((s) => s.id === open.id) : undefined;
@@ -76,7 +78,7 @@ export function SensorsSection({
       sensor={shown}
       onClose={() => setOpen(null)}
       onPatch={(change) => store.patch(shown.id, change)}
-      onDelete={() => void remove(shown.id)}
+      onDelete={() => remove(shown.id)}
     />
   ) : open && 'draft' in open ? (
     <SensorPanel
@@ -86,31 +88,33 @@ export function SensorsSection({
       busy={busy}
       onClose={() => setOpen(null)}
       onPatch={async () => true}
-      onDelete={() => undefined}
+      onDelete={async () => false}
       onCreate={(draft) => void create(draft)}
     />
   ) : null;
 
-  const add = mayWrite ? (
-    <MoreMenu
-      trigger={
-        <Button variant="outline" size="sm">
-          <Plus className="size-4" />
-          {m.unit_button_add_sensor()}
-        </Button>
-      }
-      items={addChoices(defs?.map((s) => s.type) ?? []).map((c) => {
-        const Glyph = sensorGlyph(c.icon);
-        return {
-          label: choiceName(c),
-          icon: <Glyph />,
-          disabled: c.disabled,
-          group: c.preset ? m.unit_select_group_presets() : m.unit_select_group_types(),
-          onSelect: () => setOpen({ draft: draftOf(c), n: Date.now() }),
-        };
-      })}
-    />
-  ) : null;
+  // Offered once the list is read: the choices depend on the sensors the unit already has.
+  const add =
+    mayWrite && defs && !failed ? (
+      <MoreMenu
+        trigger={
+          <Button variant="outline" size="sm">
+            <Plus className="size-4" />
+            {m.unit_button_add_sensor()}
+          </Button>
+        }
+        items={addChoices(defs?.map((s) => s.type) ?? []).map((c) => {
+          const Glyph = sensorGlyph(c.icon);
+          return {
+            label: choiceName(c),
+            icon: <Glyph />,
+            disabled: c.disabled,
+            group: c.preset ? m.unit_select_group_presets() : m.unit_select_group_types(),
+            onSelect: () => setOpen({ draft: draftOf(c), n: Date.now() }),
+          };
+        })}
+      />
+    ) : null;
 
   return (
     <SplitView editor aside={panel}>

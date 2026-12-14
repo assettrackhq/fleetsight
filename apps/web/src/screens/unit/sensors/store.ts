@@ -31,6 +31,8 @@ export function sensorStore(
 ) {
   let defs: SensorDef[] | null = null;
   let stale = false;
+  // Writes begun so far: a load that one began under answers from before it, even once it is done.
+  let writes = 0;
   const set = (next: SensorDef[]) => {
     defs = next;
     show(next);
@@ -40,15 +42,20 @@ export function sensorStore(
 
   /** Rejects when the server cannot be read; an answer that a write overtook is dropped. */
   async function load() {
+    const began = writes;
     const got = await queue.load();
-    if (queue.idle()) {
+    if (queue.idle() && writes === began) {
       stale = false;
       set(systemLast(got.sensors));
-    } else stale = true;
+    } else {
+      stale = true;
+      settle();
+    }
     return got;
   }
 
   async function write<T>(run: () => Promise<T>, done?: string) {
+    writes += 1;
     try {
       const answer = await run();
       if (done) say(done);

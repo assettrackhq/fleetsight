@@ -74,14 +74,17 @@ export const TONE_DOT: Record<SensorTone, string> = {
 
 /**
  * The word a reading says (the server's `value` already carries the unit), the glyph, the time in a
- * hover. A tone colours both; without one the value reads as any other and the glyph stays quiet.
+ * hover, and above it the number a state word stands for. A tone colours both; without one the
+ * value reads as any other and the glyph stays quiet.
  */
 export function SensorValue({ reading }: { reading: Sensor }) {
   const Glyph = sensorGlyph(reading.icon);
   const tone = reading.tone ? TONE_TEXT[reading.tone] : undefined;
-  const when = reading.at ? `${at(reading.at)}, ${ago(reading.at)}` : undefined;
+  const when = reading.at ? `${at(reading.at)}, ${ago(reading.at)}` : null;
+  const number = reading.state && reading.state !== reading.value ? reading.value : null;
+  const hover = [number, when].filter(Boolean).join('\n') || undefined;
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1.5 align-top', tone)} title={when}>
+    <span className={cn('inline-flex min-w-0 items-center gap-1.5 align-top', tone)} title={hover}>
       <Glyph className={cn('size-3.5 shrink-0', !tone && 'text-muted-foreground')} />
       <span className="tabular-nums truncate">{reading.state ?? reading.value}</span>
     </span>

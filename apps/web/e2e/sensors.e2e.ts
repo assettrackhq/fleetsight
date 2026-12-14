@@ -24,10 +24,10 @@ test('a sensor is added from a preset, read on General, moved to the top and del
   await page.getByRole('button', { name: 'Add sensor' }).click();
   await page.getByRole('button', { name: 'Temperature', exact: true }).click();
 
-  const panel = page
-    .locator('section')
-    .filter({ has: page.getByRole('textbox', { name: 'Formula' }) });
-  await panel.getByRole('textbox', { name: 'Name' }).fill(NAME);
+  // A pane is named by its title, and the sensor's title is its name field.
+  const draft = page.getByRole('region', { name: 'Temperature' });
+  await draft.getByRole('textbox', { name: 'Name' }).fill(NAME);
+  const panel = page.getByRole('region', { name: NAME });
   const formula = panel.getByRole('textbox', { name: 'Formula' });
   await formula.pressSequentially('gsm.sig');
   await page.getByRole('button', { name: PARAMETER, exact: true }).click();

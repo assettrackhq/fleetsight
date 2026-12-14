@@ -29,8 +29,7 @@ export function TextRow({
   placeholder?: string;
   disabled?: boolean;
   mono?: boolean;
-  /** `number` takes only a number: anything else reads as empty. */
-  type?: 'text' | 'email' | 'number';
+  type?: 'text' | 'email';
   /** The keyboard a touch screen shows: `decimal` for a number that may take a decimal comma. */
   inputMode?: 'decimal';
   maxLength?: number;
@@ -78,7 +77,7 @@ export function TextEdit({
   close: () => void;
   placeholder?: string;
   mono?: boolean;
-  type?: 'text' | 'email' | 'number';
+  type?: 'text' | 'email';
   inputMode?: 'decimal';
   maxLength?: number;
 }) {

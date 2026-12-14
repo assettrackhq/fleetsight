@@ -139,4 +139,20 @@ describe('sensorStore', () => {
     again.answer({ sensors: [{ ...A, name: 'A2' }], parameters: [] });
     await vi.waitFor(() => expect(shown()[0]?.name).toBe('A2'));
   });
+
+  it('drops a load that a write began and finished under, and reads again', async () => {
+    const { store, next, shown } = await loaded([A]);
+    const reading = store.load();
+    const get = await next();
+    const renamed = store.patch('a', { name: 'A2' });
+    (await next()).answer({ ...A, name: 'A2' });
+    expect(await renamed).toBe(true);
+    get.answer({ sensors: [A], parameters: [] });
+    await reading;
+    expect(shown()[0]?.name).toBe('A2');
+    const again = await next();
+    expect(again.method).toBe('GET');
+    again.answer({ sensors: [{ ...A, name: 'A2' }], parameters: [] });
+    await vi.waitFor(() => expect(shown()[0]?.name).toBe('A2'));
+  });
 });

@@ -34,4 +34,19 @@ describe('sensor look', () => {
     );
     expect(none).toContain('N/A');
   });
+
+  it('keeps the number and the time in the hover when a state word is shown', () => {
+    const at = '2026-12-14T10:00:00Z';
+    const state = renderToStaticMarkup(
+      <SensorValue reading={{ ...base, value: '42 °C', at, tone: 'red', state: 'Hot', raw: 42 }} />,
+    );
+    expect(state).toContain('>Hot<');
+    expect(state).toMatch(/title="42 °C\n[^"]+"/);
+    const plain = renderToStaticMarkup(
+      <SensorValue reading={{ ...base, value: '42 °C', at, state: null, raw: 42 }} />,
+    );
+    expect(plain).toContain('>42 °C<');
+    expect(plain).toMatch(/title="[^"\n]+"/);
+    expect(plain).not.toMatch(/title="42 °C/);
+  });
 });

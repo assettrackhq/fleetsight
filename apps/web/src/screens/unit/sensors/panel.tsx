@@ -49,7 +49,8 @@ export function SensorPanel({
   onClose: () => void;
   /** Resolves false when the server refused the change. */
   onPatch: (patch: SensorPatch) => Promise<boolean>;
-  onDelete: () => void;
+  /** Resolves false when the server refused the deletion. */
+  onDelete: () => Promise<boolean>;
   /** Given for a sensor not made yet: nothing is kept until Add. */
   onCreate?: (sensor: SensorBody) => void;
 }) {
@@ -78,8 +79,9 @@ export function SensorPanel({
   const rename = () => {
     const next = name.trim();
     if (fresh) return;
-    if (next && next !== sensor.name) void onPatch({ name: next });
-    else setName(sensor.name);
+    const saved = sensor.name;
+    if (next && next !== saved) void onPatch({ name: next }).then((ok) => ok || setName(saved));
+    else setName(saved);
   };
 
   const body = {
@@ -92,8 +94,11 @@ export function SensorPanel({
   // A formula is sent once the preview has answered for it, unless the server refused it, which
   // stays on screen with its reason. A PATCH refused all the same goes back to the saved formula.
   const keep = useRef(() => {});
+  // Set once deletion is confirmed: the panel then unmounts over a sensor the server no longer has.
+  const deleting = useRef(false);
   keep.current = () => {
-    if (fresh || !editable || !keepsFormula(formula, sensor.formula, preview)) return;
+    if (deleting.current || fresh || !editable || !keepsFormula(formula, sensor.formula, preview))
+      return;
     const saved = sensor.formula;
     void onPatch({ formula: formula.trim() }).then((ok) => ok || setFormula(saved));
   };
@@ -169,7 +174,12 @@ export function SensorPanel({
       <Confirm
         open={dropping}
         onClose={() => setDropping(false)}
-        onConfirm={onDelete}
+        onConfirm={() => {
+          deleting.current = true;
+          void onDelete().then((ok) => {
+            deleting.current = ok;
+          });
+        }}
         title={m.common_dialog_delete_name({ name: sensor.name })}
         verb={m.common_dialog_delete_confirm()}
         danger
