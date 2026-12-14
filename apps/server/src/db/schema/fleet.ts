@@ -4,6 +4,7 @@ import {
   PURPOSES,
   SD_STATES,
   TRIP_COMMENT_KINDS,
+  type TripSettings,
   UNIT_COLORS,
   UNIT_ICONS,
 } from '@fleetsight-core/contract';
@@ -46,6 +47,9 @@ export const vehicle = pgTable(
     speedKmh: doublePrecision('speed_kmh').notNull().default(0),
     headingDeg: integer('heading_deg').notNull().default(0),
     odometerKm: doublePrecision('odometer_km').notNull().default(0),
+    /// The Mileage sensor's newest reading the live feed found; null until it finds one, and again
+    /// once the sensor changes. The odometer shown, ahead of `odometer_km`.
+    mileageKm: doublePrecision('mileage_km'),
     acc: boolean('acc').notNull().default(false),
     lastSeenAt: stamp('last_seen_at'),
 
@@ -70,6 +74,12 @@ export const vehicle = pgTable(
       .$type<Record<string, string>>()
       .notNull()
       .default({}),
+    /// What the unit's Storage sensor and Lens covered sensors read, kept by the live feed ahead of
+    /// the camera's notices: null without such a sensor, `unknown` and {} until one reads anything.
+    sensorSd: text('sensor_sd', { enum: SD_STATES }),
+    sensorSdSince: stamp('sensor_sd_since'),
+    /// Each covered channel, by its 1-based number: when its sensor first read it covered.
+    sensorCovered: jsonb('sensor_covered').$type<Record<string, string>>(),
 
     /// Per channel, in order: the name people call it and whether it may be used at all. Shorter
     /// than camera_channels is fine; domain/channels fills the rest with defaults.
@@ -79,6 +89,9 @@ export const vehicle = pgTable(
     /// detached: those it reads as its own sensors instead. Leave and Apply clear the list.
     sensorTemplateId: text('sensor_template_id'),
     sensorDetached: text('sensor_detached').array().notNull().default(sql`'{}'::text[]`),
+    /// The trip settings the unit set itself; a missing key is the install default, so a changed
+    /// default reaches every unit that never set it.
+    trip: jsonb('trip').$type<Partial<TripSettings>>().notNull().default({}),
 
     createdAt: stamp('created_at').notNull().defaultNow(),
   },
@@ -259,21 +272,6 @@ export const interval = pgTable(
   ],
 );
 
-/**
- * Street addresses looked up for a spot, so each spot is asked of the geocoder once. The key is
- * the position rounded to four decimals (about 11 m); an empty address means "asked, none found".
- */
-export const place = pgTable(
-  'place',
-  {
-    orgId: orgId(),
-    key: text('key').notNull(),
-    address: text('address').notNull(),
-    at: stamp('at').notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.orgId, t.key] })],
-);
-
 /// A named set of units, kept in Settings. A unit may be in many, and the name is what a report
 /// grouped by `unitGroup` prints, so the domain keeps names unique.
 export const unitGroup = pgTable(
@@ -339,5 +337,3 @@ export const deviceLog = pgTable(
 );
 
 export type Vehicle = Row<typeof vehicle>;
-
-export type Place = Row<typeof place>;

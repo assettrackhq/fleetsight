@@ -9,6 +9,20 @@ export function num(name: string, fallback: number): number {
   return parsed;
 }
 
+/// A number that must fall in a range, rounded first when it is a whole one: a default every unit
+/// answers with, which the contract refuses outside the range, so the process stops at start.
+export function within(
+  name: string,
+  fallback: number,
+  range: { min: number; max: number; whole: boolean },
+): number {
+  const value = num(name, fallback);
+  const read = range.whole ? Math.round(value) : value;
+  if (read < range.min || read > range.max)
+    throw new Error(`${name} is ${value}; it must be from ${range.min} to ${range.max}`);
+  return read;
+}
+
 /// A comma-separated list; empty or unset is the fallback.
 export function list(name: string, fallback: string[]): string[] {
   const raw = process.env[name]?.trim();

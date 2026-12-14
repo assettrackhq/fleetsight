@@ -20,13 +20,15 @@ const reasonText = (unit: Unit, reason: CameraHealthReason): string => {
     case 'storage':
       return 'Card missing or failing';
     case 'lens_covered':
-      return 'Lens covered';
-    case 'channel_lost': {
-      const n = reason.channel ?? 0;
-      return `No video on ${unit.channels[n - 1]?.name || `camera ${n}`}`;
-    }
+      return reason.channel === null
+        ? 'Lens covered'
+        : `Lens covered on ${cameraName(unit, reason.channel)}`;
+    case 'channel_lost':
+      return `No video on ${cameraName(unit, reason.channel ?? 0)}`;
   }
 };
+
+const cameraName = (unit: Unit, n: number) => unit.channels[n - 1]?.name || `camera ${n}`;
 
 /**
  * The worst reason, how many more, and since when; null for a camera that needs nothing. `ago`

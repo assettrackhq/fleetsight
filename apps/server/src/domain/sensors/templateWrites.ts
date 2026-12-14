@@ -17,6 +17,7 @@ import { db, type Tx, violatedUnique } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { sensor, sensorTemplate, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { afterSensors, type SetChange } from './channels.js';
 import { readsOf } from './compile.js';
 import { defOf, firstIssue, type Refusal } from './rows.js';
 import {
@@ -168,8 +169,8 @@ export async function createTemplate(body: unknown): Promise<SensorTemplate | Re
       if (!entries) return null;
       if (!Array.isArray(entries)) return entries;
       const made: TemplateOf = { id: newId(), name, entries };
-      const refused = await checkTemplate(tx, made);
-      if (refused) return refused;
+      const checked = await checkTemplate(tx, made);
+      if (!Array.isArray(checked)) return checked;
       await tx.insert(sensorTemplate).values({ id: made.id, name });
       if (entries.length > 0)
         await tx.insert(sensorTemplateEntry).values(entries.map((e, i) => entryRow(made.id, e, i)));
@@ -221,12 +222,13 @@ export async function createEntry(
   id: string,
   body: unknown,
 ): Promise<SensorTemplateEntry | Refusal | null> {
-  return await named(body, () =>
+  const changes: SetChange[] = [];
+  const made = await named(body, () =>
     onTemplate(id, async (tx, t) => {
       const draft = entryDraft(body);
       if ('error' in draft) return draft;
-      const refused = await checkTemplate(tx, { ...t, entries: [...t.entries, draft] });
-      if (refused) return refused;
+      const checked = await checkTemplate(tx, { ...t, entries: [...t.entries, draft] }, t);
+      if (!Array.isArray(checked)) return checked;
       const position = await tx
         .select({ last: sql<number | null>`max(${sensorTemplateEntry.position})` })
         .from(sensorTemplateEntry)
@@ -234,9 +236,12 @@ export async function createEntry(
       await tx
         .insert(sensorTemplateEntry)
         .values(entryRow(id, draft, (position[0]?.last ?? -1) + 1));
+      changes.push(...checked);
       return draft;
     }),
   );
+  await afterSensors(changes);
+  return made;
 }
 
 /** The entry before and after; `after` is `before` itself when the body changes nothing. */
@@ -245,7 +250,8 @@ export async function changeEntry(
   entryId: string,
   body: unknown,
 ): Promise<{ before: SensorTemplateEntry; after: SensorTemplateEntry } | Refusal | null> {
-  return await named(body, () =>
+  const changes: SetChange[] = [];
+  const changed = await named(body, () =>
     onTemplate(id, async (tx, t) => {
       const before = t.entries.find((e) => e.id === entryId);
       if (!before) return null;
@@ -253,13 +259,16 @@ export async function changeEntry(
       if ('error' in after) return after;
       if (same(after, before)) return { before, after: before };
       const entries = t.entries.map((e) => (e.id === entryId ? after : e));
-      const refused = await checkTemplate(tx, { ...t, entries });
-      if (refused) return refused;
+      const checked = await checkTemplate(tx, { ...t, entries }, t);
+      if (!Array.isArray(checked)) return checked;
       const { id: _, ...fields } = after;
       await tx.update(sensorTemplateEntry).set(fields).where(oneEntry(id, entryId));
+      changes.push(...checked);
       return { before, after };
     }),
   );
+  await afterSensors(changes);
+  return changed;
 }
 
 /** The entry that went, or why it cannot: a unit's own sensor may read it. */
@@ -267,17 +276,19 @@ export async function deleteEntry(
   id: string,
   entryId: string,
 ): Promise<SensorTemplateEntry | Refusal | null> {
-  return await onTemplate(id, async (tx, t) => {
+  const changes: SetChange[] = [];
+  const result = await onTemplate(id, async (tx, t) => {
     const gone = t.entries.find((e) => e.id === entryId);
     if (!gone) return null;
-    const refused = await checkTemplate(tx, {
-      ...t,
-      entries: t.entries.filter((e) => e !== gone),
-    });
-    if (refused) return refused;
+    const entries = t.entries.filter((e) => e !== gone);
+    const checked = await checkTemplate(tx, { ...t, entries }, t);
+    if (!Array.isArray(checked)) return checked;
     await tx.delete(sensorTemplateEntry).where(oneEntry(id, entryId));
+    changes.push(...checked);
     return gone;
   });
+  await afterSensors(changes);
+  return result;
 }
 
 /** The template with its entries in the order asked, which names every one once. Order changes

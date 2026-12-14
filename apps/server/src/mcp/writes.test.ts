@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { z } from 'zod';
 
 /// The link a tool answers is built from this and never from a request: an MCP call has no origin.
 process.env.FS_PUBLIC_HOST = 'https://fleet.example.com';
@@ -542,6 +543,18 @@ it('registers a unit against one ident, changes it, and leaves its clips behind 
   expect((await lastAudit())?.detail).toMatchObject({ fields: ['plate', 'vin', 'icon', 'color'] });
   expect((await run('update_unit', { unitId: id, icon: 'boat' })).answer.isError).toBe(true);
   expect((await run('update_unit', { unitId: 'nope', plate: 'x' })).err.code).toBe('not_found');
+  /// A trip the tool's own schema lets through, so the refusal is the one that carries the hint.
+  for (const trip of [{ wheels: 4 }, { movingKmh: 0 }]) {
+    const input = { unitId: id, trip };
+    expect(z.object(WRITES.update_unit?.input ?? {}).safeParse(input).success).toBe(true);
+    const refused = (await run('update_unit', input)).err;
+    expect(refused).toMatchObject({ code: 'bad_request' });
+    expect(refused.error).toMatch(/^trip\./);
+    expect(refused.hint).toContain('get_unit');
+  }
+  const tripped = await run('update_unit', { unitId: id, trip: { gapMinutes: 5 } });
+  expect(tripped.answer.isError).toBeUndefined();
+  expect((await lastAudit())?.detail).toMatchObject({ trip: { gapMinutes: 5 } });
 
   const gone = await run('remove_unit', { unitId: id });
   expect(gone.answer.isError).toBeUndefined();

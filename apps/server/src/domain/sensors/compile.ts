@@ -1,7 +1,46 @@
 // A unit's sensors compiled as one set: every formula parsed once, every name a formula or a
 // validator reads resolved, and the set put in an order where a sensor follows what it reads.
 import { type SensorDef, type SensorType, SINGLE_TYPES } from '@fleetsight-core/contract';
-import { type CompiledExpression, compile, ExpressionError } from 'fleet-telematics-engine';
+import {
+  CompiledExpression,
+  compile,
+  ExpressionError,
+  type Node,
+  type Value,
+} from 'fleet-telematics-engine';
+
+/// The engine compares a missing value as a value, so `x != 0` reads 1 for a message without `x`.
+/// A sensor reads that as not available: each `==` and `!=` becomes a call to one of these, which
+/// the engine hands evaluated operands. The names cannot be parsed from a formula.
+const COMPARED: Record<string, (args: Value[]) => Value> = {
+  '==': ([a = null, b = null]) => (a === null || b === null ? null : a === b),
+  '!=': ([a = null, b = null]) => (a === null || b === null ? null : a !== b),
+};
+const comparing = (operator: string) => ` ${operator}`;
+
+function nullSafe(node: Node): Node {
+  const out: Record<string, unknown> = { ...node };
+  for (const [key, child] of Object.entries(node))
+    if (Array.isArray(child)) out[key] = child.map((c) => (isNode(c) ? nullSafe(c) : c));
+    else if (isNode(child)) out[key] = nullSafe(child);
+  const n = out as Node;
+  return n.kind === 'binary' && n.operator in COMPARED
+    ? ({ kind: 'call', name: comparing(n.operator), args: [n.left, n.right] } as Node)
+    : n;
+}
+const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null && 'kind' in v;
+
+/// `compile`, with comparisons as a sensor reads them. The engine keeps the tree and its functions
+/// private to its types, not at run time.
+function compileFormula(source: string): CompiledExpression {
+  const base = compile(source, 'mapping') as unknown as {
+    ast: Node;
+    functions: Record<string, (args: Value[]) => Value>;
+  };
+  const functions = { ...base.functions };
+  for (const [op, fn] of Object.entries(COMPARED)) functions[comparing(op)] = fn;
+  return new CompiledExpression(source, nullSafe(base.ast), functions);
+}
 
 export interface CompiledSet {
   /** Dependency order: a sensor comes after every sensor its formula or validator reads. */
@@ -18,7 +57,7 @@ export function compileSet(defs: SensorDef[]): CompiledSet | { error: string } {
   const formulas = new Map<string, CompiledExpression>();
   for (const d of defs) {
     try {
-      formulas.set(d.id, compile(d.formula, 'mapping'));
+      formulas.set(d.id, compileFormula(d.formula));
     } catch (e) {
       if (e instanceof ExpressionError) return { error: `${d.name}: ${e.message}` };
       throw e;

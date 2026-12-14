@@ -131,6 +131,12 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         .array(z.unknown())
         .optional()
         .describe('The camera channels: each with a `number`, a `label` and whether it is `on`.'),
+      trip: z
+        .unknown()
+        .optional()
+        .describe(
+          'Trip detection settings to change, as `get_unit` answers them under trip.settings; a setting set to null goes back to the install default. A change recomputes the unit from every stored message.',
+        ),
     },
     run: async (input, caller) => {
       const id = String(input.unitId ?? '');
@@ -141,7 +147,9 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
           patch.error,
           patch.field === 'channels'
             ? `A channel is a number from 1 to ${CHANNELS_MAX} with a label and an on flag. \`get_unit\` answers the ones a unit has.`
-            : 'Send a name, a plate, a vin, an icon, a color or channels.',
+            : patch.field === 'trip'
+              ? '`get_unit` answers the trip settings a unit has; send only those keys, each in its range or null.'
+              : 'Send a name, a plate, a vin, an icon, a color, channels or trip.',
         );
       }
       const updated = await changeUnit(id, patch);
@@ -151,6 +159,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
       await audited(caller, 'settings.write', updated.id, {
         unit: 'changed',
         fields: Object.keys(patch),
+        trip: patch.trip,
       });
       return ok(`${updated.name} is changed.`, {
         id: updated.id,

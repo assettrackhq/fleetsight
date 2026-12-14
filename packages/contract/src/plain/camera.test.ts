@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { type CameraFacts, cameraHealthOf, needsLooking } from './camera.js';
+import {
+  type CameraFacts,
+  type CameraSensors,
+  cameraHealthOf,
+  needsLooking,
+  sensedCamera,
+} from './camera.js';
 
 const HOUR = 3_600_000;
 const now = Date.parse('2026-12-12T12:00:00Z');
@@ -15,7 +21,7 @@ const fine: CameraFacts = {
   cameraObstructedSince: null,
   cameraLostSince: {},
 };
-const of = (over: Partial<CameraFacts>) => cameraHealthOf({ ...fine, ...over });
+const of = (over: Partial<CameraFacts & CameraSensors>) => cameraHealthOf({ ...fine, ...over });
 
 describe('cameraHealthOf', () => {
   it('working: connected, nothing wrong', () => {
@@ -81,5 +87,49 @@ describe('cameraHealthOf', () => {
     expect(needsLooking(of({ connected: false, lastActiveAt: null, lastSeenAt: null }))).toBe(
       false,
     );
+  });
+});
+
+describe('a unit with Storage and Lens covered sensors', () => {
+  it('reads its card from the Storage sensor, over what the camera said', () => {
+    const sensed = { cameraSd: 'ok', sensorSd: 'failing', sensorSdSince: ago(HOUR) } as const;
+    expect(of(sensed).reasons).toEqual([
+      { code: 'storage', since: ago(HOUR).toISOString(), channel: null },
+    ]);
+    expect(of({ cameraSd: 'failing', sensorSd: 'unknown' })).toEqual({
+      status: 'working',
+      reasons: [],
+    });
+    expect(sensedCamera({ ...fine, ...sensed })).toMatchObject({
+      cameraSd: 'failing',
+      cameraSdSince: ago(HOUR),
+    });
+  });
+
+  it('names each covered channel, and ignores what the camera said of its lens', () => {
+    const covered = { 3: ago(HOUR).toISOString(), 1: ago(2 * HOUR).toISOString() };
+    expect(of({ cameraObstructed: false, sensorCovered: covered }).reasons).toEqual([
+      { code: 'lens_covered', since: ago(2 * HOUR).toISOString(), channel: 1 },
+      { code: 'lens_covered', since: ago(HOUR).toISOString(), channel: 3 },
+    ]);
+    expect(of({ cameraObstructed: true, sensorCovered: {} }).status).toBe('working');
+    expect(sensedCamera({ ...fine, sensorCovered: covered })).toMatchObject({
+      cameraObstructed: true,
+      cameraObstructedSince: ago(2 * HOUR).toISOString(),
+    });
+  });
+
+  it('keeps what the camera said without those sensors', () => {
+    expect(
+      of({
+        cameraSd: 'missing',
+        cameraObstructed: true,
+        sensorSd: null,
+        sensorCovered: null,
+      }).reasons.map((r) => [r.code, r.channel]),
+    ).toEqual([
+      ['storage', null],
+      ['lens_covered', null],
+    ]);
   });
 });

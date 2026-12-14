@@ -1,3 +1,5 @@
+export * from './camera.js';
+export * from './channels.js';
 export * from './compile.js';
 export * from './config.js';
 export * from './defaults.js';

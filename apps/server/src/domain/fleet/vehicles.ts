@@ -1,7 +1,21 @@
 // A unit's own row: finding, registering, changing and removing it, and the SIM usage and
 // unclaimed cameras read beside it. The list with live status is in units.ts.
-import { UNIT_COLORS, UNIT_ICONS, type UnitColor, type UnitIcon } from '@fleetsight-core/contract';
+import {
+  type CameraFacts,
+  sensedCamera,
+  type TripPatch,
+  UNIT_COLORS,
+  UNIT_ICONS,
+  type UnitColor,
+  type UnitIcon,
+} from '@fleetsight-core/contract';
 import { and, eq, gte, isNull, sql } from 'drizzle-orm';
+import {
+  forgetSpans,
+  requestReplay,
+  serially,
+  tripSettingsOf,
+} from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { columns, db, rowsOf } from '../../db/client.js';
@@ -17,6 +31,7 @@ import {
   vehicle,
 } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { failed } from '../../infra/log.js';
 import { lockKey } from '../core/index.js';
 import type { Channel } from './channels.js';
 
@@ -36,6 +51,7 @@ export type UnitPatch = {
   icon?: UnitIcon;
   color?: UnitColor;
   channels?: Channel[];
+  trip?: TripPatch;
 };
 
 export { UNIT_COLORS, UNIT_ICONS };
@@ -43,13 +59,40 @@ export const isUnitIcon = (v: unknown): v is UnitIcon => UNIT_ICONS.includes(v a
 export const isUnitColor = (v: unknown): v is UnitColor => UNIT_COLORS.includes(v as UnitColor);
 
 /// A stored unit as the contract answers it: the fix columns under `position`, by the standard names.
-/// Its sensor template is the sensors config's to answer.
+/// Its sensor template is the sensors config's to answer, its trip settings the unit list's.
+/// Its card and lens are the Storage and Lens covered sensors' where it has them.
 export function vehicleAnswer<
-  V extends Pick<Vehicle, 'lat' | 'lon' | 'speedKmh' | 'headingDeg'> &
-    Partial<Pick<Vehicle, 'sensorTemplateId' | 'sensorDetached'>>,
->({ lat, lon, speedKmh, headingDeg, sensorTemplateId: _, sensorDetached: __, ...rest }: V) {
+  V extends Pick<
+    Vehicle,
+    'lat' | 'lon' | 'speedKmh' | 'headingDeg' | 'sensorSd' | 'sensorSdSince' | 'sensorCovered'
+  > &
+    CameraFacts &
+    Partial<Pick<Vehicle, 'sensorTemplateId' | 'sensorDetached' | 'trip' | 'mileageKm'>>,
+>({
+  lat,
+  lon,
+  speedKmh,
+  headingDeg,
+  sensorTemplateId: _,
+  sensorDetached: __,
+  trip: ___,
+  mileageKm,
+  sensorSd,
+  sensorSdSince,
+  sensorCovered,
+  ...rest
+}: V) {
+  const { covered: ____, ...camera } = sensedCamera({
+    ...rest,
+    sensorSd,
+    sensorSdSince,
+    sensorCovered,
+  });
   return {
     ...rest,
+    ...camera,
+    /// The Mileage sensor's reading, ahead of the odometer the unit stored.
+    ...(mileageKm == null ? {} : { odometerKm: mileageKm }),
     position: { latitude: lat, longitude: lon, speed: speedKmh, direction: headingDeg },
   };
 }
@@ -142,7 +185,7 @@ export async function claimIdent(tx: Tx, input: NewUnit): Promise<Vehicle | null
 export async function removeUnit(
   id: string,
 ): Promise<(Vehicle & { cascade: Cascade }) | undefined> {
-  return db.transaction(async (tx) => {
+  const removed = await db.transaction(async (tx) => {
     const cascade: Cascade = {
       notes: (
         await tx.select({ begin: tripNote.begin }).from(tripNote).where(eq(tripNote.vehicleId, id))
@@ -162,6 +205,8 @@ export async function removeUnit(
     )[0];
     return gone ? { ...gone, cascade } : undefined;
   });
+  if (removed) forgetSpans(id);
+  return removed;
 }
 
 /** What went with the unit, for the audit row. */
@@ -171,10 +216,51 @@ export interface Cascade {
   pulls: number;
 }
 
-export async function changeUnit(id: string, patch: UnitPatch): Promise<Vehicle | undefined> {
-  return (
-    await db.update(vehicle).set(patch).where(eq(vehicle.id, id)).returning(columns(vehicle))
-  )[0]!;
+/**
+ * The unit changed. A trip setting set to null goes back to the install default; one that changes
+ * what the unit detects trips with has every stored message of the unit recomputed, after the
+ * change is committed, so the recompute reads the new settings.
+ */
+export async function changeUnit(
+  id: string,
+  { trip, ...patch }: UnitPatch,
+): Promise<Vehicle | undefined> {
+  let retrip = false;
+  const updated = await db.transaction(async (tx) => {
+    const before = trip
+      ? (
+          await tx
+            .select({ trip: vehicle.trip })
+            .from(vehicle)
+            .where(eq(vehicle.id, id))
+            .for('update')
+        )[0]
+      : undefined;
+    if (trip && !before) return undefined;
+    const set = before && trip ? { ...patch, trip: mergedTrip(before.trip, trip) } : patch;
+    const row = (
+      await tx.update(vehicle).set(set).where(eq(vehicle.id, id)).returning(columns(vehicle))
+    )[0];
+    retrip =
+      before !== undefined &&
+      row !== undefined &&
+      JSON.stringify(tripSettingsOf(before)) !== JSON.stringify(tripSettingsOf(row));
+    return row;
+  });
+  /// Asked for in the engine's queue, which cannot be waited on inside the transaction: a recompute
+  /// under way rewrites the row from what it read. A failure here leaves the change saved, so it is
+  /// logged rather than answered as a failed write.
+  if (retrip)
+    await serially(() => requestReplay(id, new Date(0))).catch((err: unknown) =>
+      failed('recompute of a unit not asked for', err, { vehicleId: id }),
+    );
+  return updated;
+}
+
+function mergedTrip(own: Vehicle['trip'], patch: TripPatch): Vehicle['trip'] {
+  const merged: Record<string, unknown> = { ...own, ...patch };
+  for (const [key, value] of Object.entries(patch)) if (value === null) delete merged[key];
+  return merged as Vehicle['trip'];
 }
 
 /// Idents that sent positions but belong to no unit. A bad fix counts here, unlike everywhere

@@ -15,12 +15,15 @@ import { paramWriter } from './params.js';
 /// a point that arrives on time and one that arrives after its successors.
 export type Prior = { at: Date; lat: number; lon: number };
 
-/// What `writePositions` did: how many it was sent, the valid fixes that were new, oldest first, and
-/// each ident's last valid fix as it stood before the batch.
+/// What `writePositions` did: how many it was sent, the valid fixes that were new, oldest first,
+/// each ident's last valid fix as it stood before the batch, every new message, a fix or not, oldest
+/// first, and each ident's newest message of any kind before the batch.
 export interface Written {
   count: number;
   fresh: IngestPosition[];
   prior: Map<string, Prior>;
+  added: IngestPosition[];
+  heardBefore: Map<string, Date>;
 }
 
 /// A receiver with no fix often reports 0,0 and calls it valid; nobody drives in the Gulf of Guinea.
@@ -47,22 +50,37 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
   const last = idents.length
     ? (
         (await tx.execute(sql`
-        select i.ident, t.at, t.lat, t.lon
+        select i.ident, t.at, t.lat, t.lon, a.at as heard_at
         from unnest(array[${sql.join(
           idents.map((ident) => sql`${ident}`),
           sql`, `,
         )}]::text[]) as i(ident)
-        cross join lateral (
+        left join lateral (
           select at, lat, lon from ${telemetry}
           where ${telemetry.ident} = i.ident and ${telemetry.valid}
           order by ${telemetry.at} desc limit 1
-        ) t`)) as unknown as {
-          rows: { ident: string; at: Date | string; lat: number; lon: number }[];
+        ) t on true
+        left join lateral (
+          select at from ${telemetry} where ${telemetry.ident} = i.ident
+          order by ${telemetry.at} desc limit 1
+        ) a on true`)) as unknown as {
+          rows: {
+            ident: string;
+            at: Date | string | null;
+            lat: number;
+            lon: number;
+            heard_at: Date | string | null;
+          }[];
         }
       ).rows
     : [];
   const prior = new Map<string, Prior>(
-    last.map((row) => [row.ident, { at: new Date(row.at), lat: row.lat, lon: row.lon }]),
+    last.flatMap((row) =>
+      row.at === null ? [] : [[row.ident, { at: new Date(row.at), lat: row.lat, lon: row.lon }]],
+    ),
+  );
+  const heardBefore = new Map(
+    last.flatMap((row) => (row.heard_at === null ? [] : [[row.ident, new Date(row.heard_at)]])),
   );
 
   const newest = Date.now() + limits.units.fixAhead;
@@ -93,10 +111,12 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
   // Any message is the unit talking, with a fix or without: online is about the link, not GPS.
   const heard = new Map<string, Date>();
   const fresh: IngestPosition[] = [];
+  const added: IngestPosition[] = [];
   for (const [i, { p, valid }] of rows.entries()) {
     const isNew = stored.has(i);
     if (isNew) {
       await keepParams(p.ident, ms(p.timestamp), p.params);
+      added.push(p);
     }
     /// A gateway clock ahead of ours would otherwise hold the unit's last-heard time in the future.
     const got = new Date(Math.min(ms(p.receivedAt).getTime(), Date.now()));
@@ -110,8 +130,15 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
 
   await keepParams.flush();
   await moveUnits(tx, heard, latest, prior);
-  fresh.sort((a, b) => ms(a.timestamp).getTime() - ms(b.timestamp).getTime());
-  return { count: positions.length, fresh, prior };
+  const byTime = (a: IngestPosition, b: IngestPosition) =>
+    ms(a.timestamp).getTime() - ms(b.timestamp).getTime();
+  return {
+    count: positions.length,
+    fresh: fresh.sort(byTime),
+    prior,
+    added: added.sort(byTime),
+    heardBefore,
+  };
 }
 
 /// Inserts every fix in statements of `limits.ingest.rowsPerInsert` rows, and answers which of them

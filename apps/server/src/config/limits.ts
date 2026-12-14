@@ -1,8 +1,9 @@
 // Every threshold an owner might want moved — how long a pull may wait, what counts as
 // moving, how many rows a page holds — in one table, each with its own FS_ variable.
 
+import { TRIP_RANGES } from '@fleetsight-core/contract';
 import { accessLimits } from './accessLimits.js';
-import { env, num } from './env.js';
+import { env, num, within } from './env.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
@@ -21,17 +22,24 @@ export const limits = {
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
-    /// The floor the trip and stop calculators use too, so the list and the trips never disagree.
-    movingKmh: num('FS_MOVING_KMH', 3),
+    /// From here to `silenceEnds`, and `idleShortest`, the trip settings a unit starts with; each
+    /// unit may set its own, and an install's value outside what a unit may set stops the start.
+    /// The moving speed is the trip and stop calculators' floor too, so the list and the trips
+    /// never disagree.
+    movingKmh: within('FS_MOVING_KMH', 3, TRIP_RANGES.movingKmh),
     /// How long a unit may stand still and still be on its trip: a light, a gate, a drop-off. The
     /// trip calculator closes the trip after it, and a unit's status turns from stopped to parked
     /// with it, so the list and the trips never disagree about whether a journey has ended.
-    stillInTrip: num('FS_TRIP_STILL_SECONDS', 120) * 1000,
+    stillInTrip: within('FS_TRIP_STILL_SECONDS', 120, TRIP_RANGES.stillSeconds) * SECOND_MS,
     /// How long the ignition and the speed have to hold before a trip opens, how short a closed one
     /// may be, and how little ground it may cover: a yard shunt is not a journey.
-    tripMinMoving: num('FS_TRIP_MIN_MOVING_SECONDS', 60) * 1000,
-    tripShortest: num('FS_TRIP_SHORTEST_SECONDS', 120) * 1000,
-    tripLeastKm: num('FS_TRIP_LEAST_KM', 0.3),
+    tripMinMoving:
+      within('FS_TRIP_MIN_MOVING_SECONDS', 60, TRIP_RANGES.minMovingSeconds) * SECOND_MS,
+    tripShortest: within('FS_TRIP_SHORTEST_SECONDS', 120, TRIP_RANGES.shortestSeconds) * SECOND_MS,
+    tripLeastKm: within('FS_TRIP_LEAST_KM', 0.3, TRIP_RANGES.leastKm),
+    /// The shortest idle that counts: the engine's own idle minimum, so a wait at a light is none.
+    idleShortest:
+      within('FS_IDLE_SHORTEST_SECONDS', 300, TRIP_RANGES.idleShortestSeconds) * SECOND_MS,
     /// How long an idling engine may read as moving and still be the same idle: a GPS speed spike on
     /// a standing vehicle, or a pull-forward in a queue. The window runs from the last idle message
     /// to the next one, so it has to cover one reporting interval past the blip itself.
@@ -39,7 +47,7 @@ export const limits = {
     /// A silence between two fixes this long ends whatever was open before it. A shorter one is a
     /// tunnel or a slow uplink, so the sweeper also waits this long behind the wall clock before it
     /// closes a trip for want of messages.
-    silenceEnds: num('FS_SILENCE_ENDS_TRIP_MINUTES', 15) * MINUTE_MS,
+    silenceEnds: within('FS_SILENCE_ENDS_TRIP_MINUTES', 15, TRIP_RANGES.gapMinutes) * MINUTE_MS,
     /// A fix that implies this speed from the one before it is a bad fix, not a journey.
     jumpKmh: num('FS_JUMP_KMH', 300),
     /// A fix stamped further ahead of this server's clock is a receiver whose clock is wrong. It is
@@ -195,6 +203,12 @@ export const limits = {
     trackRows: num('FS_TRACK_ROWS', 20000),
     /// A trip's CO2 is its distance at this rate: a diesel van's, until units carry their own.
     co2GramsPerKm: num('FS_CO2_GRAMS_PER_KM', 180),
+    /// A trip measures by its Mileage counter only while the counter reads at most this many times
+    /// the GPS distance, plus `counterGpsSlackKm`. GPS cuts corners and loses tunnels, so a counter
+    /// reads somewhat more; one that reads far more was reset, replaced or read a bad value, and
+    /// the GPS distance stands. The slack lets a short trip's few hundred metres of GPS through.
+    counterGpsRatio: num('FS_COUNTER_GPS_RATIO', 1.5),
+    counterGpsSlackKm: num('FS_COUNTER_GPS_SLACK_KM', 1),
     /// A card outside any trip lists the other cards of its unit this far either side of it.
     relatedEitherSide: num('FS_RELATED_EVENTS_SECONDS', 60) * SECOND_MS,
   },

@@ -6,6 +6,7 @@ import { CAMERA_REASONS, CAMERA_STATUS } from './plain/camera.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer, apiError, isoDate, okAnswer, position } from './primitives.js';
 import type { Route } from './route.js';
+import { tripPatch, unitTrip } from './unitTrip.js';
 
 export const SD_STATES = ['ok', 'missing', 'failing', 'unknown'] as const;
 export type SdState = (typeof SD_STATES)[number];
@@ -110,6 +111,7 @@ export const unit = answer({
       answer({ id: z.string(), name: z.string(), colour: z.string() }).meta({ id: 'UnitZone' }),
     )
     .describe('The zones its last fix is inside, by name; empty without a fix.'),
+  trip: unitTrip,
 }).meta({ id: 'Unit' });
 export type Unit = z.infer<typeof unit>;
 
@@ -137,6 +139,7 @@ export const unitPatch = z
     icon: z.enum(UNIT_ICONS).optional(),
     color: z.enum(UNIT_COLORS).optional(),
     channels: z.array(channel).optional().describe('The whole list, in channel order.'),
+    trip: tripPatch.optional(),
   })
   .meta({ id: 'UnitPatch' });
 export type UnitPatch = z.infer<typeof unitPatch>;
@@ -274,7 +277,8 @@ export const FLEET_ROUTES: Route[] = [
   {
     method: 'patch',
     path: '/v1/vehicles/{id}',
-    summary: 'Rename a unit, give it a plate, a VIN, a map icon or a colour, or name its channels.',
+    summary:
+      'Rename a unit, give it a plate, a VIN, a map icon or a colour, name its channels, or set how it detects trips.',
     action: 'settings.write',
     body: unitPatch,
     answers: { 200: vehicleRow, 400: apiError, 401: apiError, 403: apiError, 404: apiError },

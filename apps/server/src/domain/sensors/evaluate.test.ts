@@ -21,6 +21,18 @@ const inp = (params: Record<string, number | string | boolean>, keys: string[] |
 });
 
 describe('evaluateAlong', () => {
+  it('reads a comparison with a value not available as not available', () => {
+    const set = ok(
+      ['a != 0', 'a == 0', 'a != b', 'a < 1', 'if(a == 0, 2, 3)'].map((formula, i) =>
+        def({ id: `c${i}`, name: `C${i}`, formula }),
+      ),
+    );
+    const ids = set.order.map((d) => d.id);
+    const [absent, zero, four] = evaluateAlong(set, [inp({}), inp({ a: 0 }), inp({ a: 4, b: 4 })]);
+    expect(ids.map((id) => absent?.get(id))).toEqual([null, null, null, null, 3]);
+    expect(ids.map((id) => zero?.get(id))).toEqual([0, 1, null, 1, 2]);
+    expect(ids.map((id) => four?.get(id))).toEqual([1, 0, 0, 0, 3]);
+  });
   it('counts a parameter only where the message carried it', () => {
     const set = ok([
       def({ id: 'a', name: 'A', formula: 'ain.1 ?? ain.0' }),

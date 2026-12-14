@@ -1,0 +1,1 @@
+ALTER TABLE "vehicle" ADD COLUMN "trip" jsonb DEFAULT '{}'::jsonb NOT NULL;

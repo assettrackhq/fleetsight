@@ -1,7 +1,7 @@
 // The engine's port onto this install's database: profiles, per-device state and intervals.
 // Batch reads are keyed device then name; interval writes must survive a retry.
 
-import { and, gt, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, exists, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   type AnalysisProfileKind,
   type DriverSpan,
@@ -16,9 +16,11 @@ import {
   type StateWrite,
 } from 'fleet-telematics-engine';
 import { columns, db } from '../../db/client.js';
-import { calcState, interval } from '../../db/schema.js';
+import { calcState, interval, sensor, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { CALCULATORS_LAYER } from './calculators.js';
+import { CALCULATORS_LAYER, calculatorsFor } from './calculators.js';
+import { countedKm } from './counter.js';
+import { TRIP_DEFAULTS, type TripSettings, tripSettingsOf } from './tripSettings.js';
 import { zonesFor } from './zones.js';
 
 /**
@@ -27,6 +29,54 @@ import { zonesFor } from './zones.js';
  * `toVehicleMessages`), because the engine asks for geofences by tenant and a zone covers units.
  */
 export const TENANT = 'fleetsight-core';
+
+/// Each unit's trip settings, defaults filled in; a unit not found is left out.
+export async function tripsOf(vehicleIds: string[]): Promise<Map<string, TripSettings>> {
+  if (vehicleIds.length === 0) return new Map();
+  const rows = await db
+    .select({ id: vehicle.id, trip: vehicle.trip })
+    .from(vehicle)
+    .where(inArray(vehicle.id, vehicleIds));
+  return new Map(rows.map((row) => [row.id, tripSettingsOf(row)]));
+}
+
+/// Whether the outer vehicle row has an Ignition sensor, its own or its template's, as a column the
+/// unit list selects beside its own. A detached entry is the unit's own sensor by then.
+export function ignitionSensor() {
+  const own = db
+    .select({ one: sql`1` })
+    .from(sensor)
+    .where(and(eq(sensor.vehicleId, vehicle.id), eq(sensor.type, 'ignition')));
+  const followed = db
+    .select({ one: sql`1` })
+    .from(sensorTemplateEntry)
+    .where(
+      and(
+        eq(sensorTemplateEntry.orgId, vehicle.orgId),
+        eq(sensorTemplateEntry.templateId, vehicle.sensorTemplateId),
+        eq(sensorTemplateEntry.type, 'ignition'),
+        sql`not (${sensorTemplateEntry.id} = any(${vehicle.sensorDetached}))`,
+      ),
+    );
+  return sql<boolean>`(${exists(own)} or ${exists(followed)})`;
+}
+
+/// The units that have an Ignition sensor.
+export async function withIgnition(vehicleIds: string[]): Promise<Set<string>> {
+  if (vehicleIds.length === 0) return new Set();
+  const rows = await db
+    .select({ id: vehicle.id })
+    .from(vehicle)
+    .where(and(inArray(vehicle.id, vehicleIds), ignitionSensor()));
+  return new Set(rows.map((row) => row.id));
+}
+
+/// A trip's distance as `countedKm` gives it. The engine judges the trip's least distance by GPS
+/// before this.
+function counted(metrics: IntervalRecord['metrics']): IntervalRecord['metrics'] {
+  const gps = typeof metrics.distance === 'number' ? metrics.distance : 0;
+  return { ...metrics, distance: countedKm(metrics.odometerStart, metrics.odometerEnd, gps) };
+}
 
 const log: EngineLogger = {
   warn: (context, message) => console.warn(message, context),
@@ -39,9 +89,17 @@ export const engineContext: EngineContext = {
     kind: K,
     deviceIds: string[],
   ): Promise<Map<string, ResolvedProfile<K>>> {
-    // One install, one profile; per-vehicle overrides are not a thing here yet.
-    const profile = resolveProfile(kind, kind === 'calculators' ? [CALCULATORS_LAYER] : []);
-    return new Map(deviceIds.map((deviceId) => [deviceId, profile] as const));
+    if (kind !== 'calculators') {
+      const profile = resolveProfile(kind, []);
+      return new Map(deviceIds.map((deviceId) => [deviceId, profile] as const));
+    }
+    const [trips, ignition] = await Promise.all([tripsOf(deviceIds), withIgnition(deviceIds)]);
+    return new Map(
+      deviceIds.map((deviceId) => {
+        const unit = calculatorsFor(trips.get(deviceId) ?? TRIP_DEFAULTS, ignition.has(deviceId));
+        return [deviceId, resolveProfile(kind, [CALCULATORS_LAYER, unit])] as const;
+      }),
+    );
   },
 
   /// Asked by tenant, and every batch names each unit as its own: the zones that cover each unit.
@@ -141,7 +199,7 @@ export const engineContext: EngineContext = {
             end: record.end,
             partitionKey: record.partition ?? '',
             calculatorVersion: record.calculatorVersion ?? null,
-            metrics: record.metrics,
+            metrics: record.type === 'trip' ? counted(record.metrics) : record.metrics,
           })),
         )
         /// The engine stores intervals before state, so a crash may replay this record.

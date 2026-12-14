@@ -2668,7 +2668,7 @@
         }
       },
       "patch": {
-        "summary": "Rename a unit, give it a plate, a VIN, a map icon or a colour, or name its channels.",
+        "summary": "Rename a unit, give it a plate, a VIN, a map icon or a colour, name its channels, or set how it detects trips.",
         "parameters": [
           {
             "name": "id",
@@ -16289,6 +16289,115 @@
         "required": ["begin", "body"],
         "additionalProperties": false
       },
+      "TripPatch": {
+        "type": "object",
+        "properties": {
+          "detection": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["ignition", "speed"],
+                "description": "speed when the unit has no Ignition sensor, whatever it is set to."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "movingKmh": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 50,
+                "description": "Faster than this is moving."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stillSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400,
+                "description": "Standing still this long ends the trip."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minMovingSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400,
+                "description": "Moving this long opens a trip."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shortestSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400,
+                "description": "A shorter trip is no trip."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "leastKm": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100,
+                "description": "A trip covering less ground is no trip."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "idleShortestSeconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400,
+                "description": "A shorter idle is no idle."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gapMinutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1440,
+                "description": "Two messages further apart end the trip between."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "TripPurposeBody": {
         "type": "object",
         "properties": {
@@ -16358,6 +16467,69 @@
           }
         },
         "required": ["begin", "end", "purpose"],
+        "additionalProperties": false
+      },
+      "TripSettings": {
+        "type": "object",
+        "properties": {
+          "detection": {
+            "type": "string",
+            "enum": ["ignition", "speed"],
+            "description": "speed when the unit has no Ignition sensor, whatever it is set to."
+          },
+          "movingKmh": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Faster than this is moving."
+          },
+          "stillSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "Standing still this long ends the trip."
+          },
+          "minMovingSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "Moving this long opens a trip."
+          },
+          "shortestSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "A shorter trip is no trip."
+          },
+          "leastKm": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "A trip covering less ground is no trip."
+          },
+          "idleShortestSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "A shorter idle is no idle."
+          },
+          "gapMinutes": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1440,
+            "description": "Two messages further apart end the trip between."
+          }
+        },
+        "required": [
+          "detection",
+          "movingKmh",
+          "stillSeconds",
+          "minMovingSeconds",
+          "shortestSeconds",
+          "leastKm",
+          "idleShortestSeconds",
+          "gapMinutes"
+        ],
         "additionalProperties": false
       },
       "TripThread": {
@@ -16698,6 +16870,9 @@
               "$ref": "#/components/schemas/UnitZone"
             },
             "description": "The zones its last fix is inside, by name; empty without a fix."
+          },
+          "trip": {
+            "$ref": "#/components/schemas/UnitTrip"
           }
         },
         "required": [
@@ -16736,7 +16911,8 @@
           "openEvents",
           "fix",
           "cameraHealth",
-          "zones"
+          "zones",
+          "trip"
         ],
         "additionalProperties": false
       },
@@ -16993,6 +17169,9 @@
             "items": {
               "$ref": "#/components/schemas/Channel"
             }
+          },
+          "trip": {
+            "$ref": "#/components/schemas/TripPatch"
           }
         },
         "additionalProperties": false
@@ -17088,6 +17267,37 @@
           }
         },
         "required": ["templateId"],
+        "additionalProperties": false
+      },
+      "UnitTrip": {
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/components/schemas/TripSettings"
+          },
+          "own": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "detection",
+                "movingKmh",
+                "stillSeconds",
+                "minMovingSeconds",
+                "shortestSeconds",
+                "leastKm",
+                "idleShortestSeconds",
+                "gapMinutes"
+              ]
+            },
+            "description": "The settings the unit set itself; the rest are the install defaults."
+          },
+          "ignitionSensor": {
+            "type": "boolean",
+            "description": "The unit has an Ignition sensor, its own or its template."
+          }
+        },
+        "required": ["settings", "own", "ignitionSensor"],
         "additionalProperties": false
       },
       "UnitView": {

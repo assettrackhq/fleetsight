@@ -4,7 +4,6 @@ import { limits } from '../../config/limits.js';
 import {
   type CompiledSet,
   type EvalState,
-  evaluateAlong,
   evaluateFrom,
   historyStart,
   type Input,
@@ -33,18 +32,38 @@ export async function evaluateSpan(
   inputs: Input[],
   { bounded = false } = {},
 ): Promise<Map<string, SensorValue>[]> {
+  return (await runSpan(ident, set, inputs, { bounded })).values;
+}
+
+/**
+ * `evaluateSpan`, with the memory the run ended in, for a span that follows on to carry on from.
+ * Where the run started in the middle of the history that memory may not know a value from before
+ * the span, and a run from it says so in its `undecided`.
+ */
+export async function runSpan(
+  ident: string,
+  set: CompiledSet,
+  inputs: Input[],
+  { bounded = false } = {},
+): Promise<{ values: Map<string, SensorValue>[]; state: EvalState }> {
   const start = inputs[0]?.at;
-  if (!start || !usesPrev(set)) return evaluateAlong(set, inputs);
-  let run = evaluateFrom(set, inputs, midHistory());
-  if (decided(run)) return run.values;
+  if (!start || !usesPrev(set)) {
+    const state = historyStart();
+    return { values: evaluateFrom(set, inputs, state).values, state };
+  }
+  let state = midHistory();
+  let run = evaluateFrom(set, inputs, state);
+  if (decided(run)) return { values: run.values, state };
   const needs = new Set([...run.missed.values()].flatMap((m) => [...m]));
   const seed = await seedBefore(ident, set, start, needs, bounded);
   if (seed) {
-    run = evaluateFrom(set, inputs, seed);
-    if (decided(run)) return run.values;
+    state = seed;
+    run = evaluateFrom(set, inputs, state);
+    if (decided(run)) return { values: run.values, state };
   }
-  if (bounded) return withoutUndecided(run);
-  return evaluateFrom(set, inputs, await replayTo(ident, set, start)).values;
+  if (bounded) return { values: withoutUndecided(run), state };
+  state = await replayTo(ident, set, start);
+  return { values: evaluateFrom(set, inputs, state).values, state };
 }
 
 const withoutUndecided = (run: Run) =>

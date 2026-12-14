@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/setting-rows';
 import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
+import { TripRows } from './TripRows';
 import { COLOR_NAME, ICON_NAME } from './unit-names';
 import { VehicleIcon } from './vehicle-icon';
 
@@ -159,6 +160,7 @@ export function UnitRows({
           </MenuRow>
         ))}
       </RowGroup>
+      <TripRows trip={unit.trip} mayWrite={mayWrite} onUpdate={onUpdate} />
     </>
   );
 }

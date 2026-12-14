@@ -3,26 +3,15 @@
 
 import type { CalibrationPoint, SensorInterval, SensorTone } from '@fleetsight-core/contract';
 import { cells, delimiterOf } from '@/lib/csv';
+import { numberOf } from '@/lib/number';
+
+export { boundOf, numberOf } from '@/lib/number';
 
 export type PointRow = { x: string; y: string };
 export type IntervalRow = { from: string; to: string; word: string; tone: SensorTone };
 
-/**
- * A number, or null for an empty or unreadable cell. A comma is a decimal point unless `comma` is
- * false, for a paste whose cells the comma splits.
- */
-export function numberOf(text: string, comma = true): number | null {
-  const t = comma ? text.trim().replace(',', '.') : text.trim();
-  const n = Number(t);
-  return t && Number.isFinite(n) ? n : null;
-}
-
 /** A value as typed; text that is not a number, empty included, keeps the saved one. */
 export const typedOr = (text: string, saved: number) => numberOf(text) ?? saved;
-
-/** A bound as typed: empty is none, and text that is not a number keeps the saved bound. */
-export const boundOf = (text: string, saved: number | null) =>
-  text.trim() ? (numberOf(text) ?? saved) : null;
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 

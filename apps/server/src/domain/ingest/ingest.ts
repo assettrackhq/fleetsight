@@ -14,8 +14,10 @@ import { groupsOf } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { readSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
+import { engineInputs } from './engineInputs.js';
 import { writeHealth, writeUsage } from './health.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
+import { keepReadings } from './keptReadings.js';
 import { type Written, writePositions } from './positions.js';
 import { sanitize } from './sanitize.js';
 
@@ -48,7 +50,7 @@ export interface Owed {
  */
 export type Ingested = Applied & {
   vehicleIdByIdent: Map<string, string>;
-  written: Pick<Written, 'fresh' | 'prior'>;
+  written: Pick<Written, 'fresh' | 'prior' | 'added' | 'heardBefore'>;
   owed: Owed;
 };
 
@@ -89,7 +91,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
       media: 0,
       unknownIdents: [],
       vehicleIdByIdent: new Map(),
-      written: { fresh: [], prior: new Map() },
+      written: { fresh: [], prior: new Map(), added: [], heardBefore: new Map() },
       owed: none,
     };
 
@@ -187,11 +189,16 @@ async function replay(owed: Owed): Promise<void> {
  * A redelivered fix is not among them, so the engine never counts the same road twice.
  */
 async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promise<void> {
+  const heard = toVehicleMessages(written.added, vehicleIdByIdent);
   const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent);
-  if (perVehicle.length === 0) return;
+  if (heard.length === 0) return;
 
   try {
-    await feed(perVehicle, written.prior);
+    /// Every message, a fix or not, may carry a reading the unit shows.
+    await keepReadings(heard, written.heardBefore);
+    if (perVehicle.length === 0) return;
+    const read = await engineInputs(perVehicle);
+    await feed(read, written.prior);
   } catch (err) {
     /// The positions are stored and the next sweep recomputes the units from them, so a failed run
     /// must not answer the gateway with an error and have it resend a batch it delivered correctly.

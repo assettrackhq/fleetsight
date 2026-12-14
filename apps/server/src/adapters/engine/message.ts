@@ -31,9 +31,8 @@ export function toMessage(position: IngestPosition, vehicleId: string): Normaliz
     satellites: position['position.satellites'] ?? null,
     hdop: null,
     positionValid: named.valid,
-    // Ignition and odometer as the stored row reads them back (`toRow` in jobContext.ts), so a
-    // recompute from the stored fixes sees what the live feed saw: an unsaid ignition is off, and an
-    // unsaid or zero odometer is no reading.
+    // The columns' ignition and odometer; the engine reads the unit's Ignition and Mileage sensors
+    // instead, which `engineInputs` puts here on the live feed and in a recompute alike.
     ignition: named.acc ?? false,
     movement: null,
     gsmSignal: named.rssi ?? null,

@@ -15,6 +15,7 @@ import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { sensor, sensorTemplate, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { afterSensors, type SetChange } from './channels.js';
 import { withDefaults } from './defaults.js';
 import { defOf, firstIssue, onUnit, type Refusal, type Row, refusalOf, rowOf } from './rows.js';
 import { templateSensorsOf } from './templates.js';
@@ -111,17 +112,22 @@ export async function createSensor(
   vehicleId: string,
   body: unknown,
 ): Promise<SensorDef | Refusal | null> {
-  return await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
+  const changes: SetChange[] = [];
+  const made = await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
     if (rows.length + fromTemplate.length >= limits.sensors.perUnit)
       return { error: `a unit holds at most ${limits.sensors.perUnit} sensors` };
     const draft = draftOf(body);
     if ('error' in draft) return draft;
-    const refused = refusalOf([...fromTemplate, ...rows.map(defOf), draft]);
+    const before = [...fromTemplate, ...rows.map(defOf)];
+    const refused = refusalOf([...before, draft]);
     if (refused) return refused;
     const position = Math.max(-1, ...rows.map((r) => r.position)) + 1;
     await tx.insert(sensor).values({ ...rowOf(draft), vehicleId, position });
+    changes.push({ vehicleId, before, after: [...before, draft] });
     return draft;
   });
+  await afterSensors(changes);
+  return made;
 }
 
 /** The sensor before and after; `after` is `before` itself when the body changes nothing, and
@@ -131,7 +137,8 @@ export async function changeSensor(
   sensorId: string,
   body: unknown,
 ): Promise<{ before: SensorDef; after: SensorDef } | Refusal | null> {
-  return await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
+  const changes: SetChange[] = [];
+  const changed = await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
     const row = rows.find((r) => r.id === sensorId);
     if (!row) return null;
     if (row.type === 'system') return FIXED;
@@ -139,15 +146,16 @@ export async function changeSensor(
     const after = draftOf(body, before);
     if ('error' in after) return after;
     if (same(after, before)) return { before, after: before };
-    const refused = refusalOf([
-      ...fromTemplate,
-      ...rows.map((r) => (r.id === sensorId ? after : defOf(r))),
-    ]);
+    const set = [...fromTemplate, ...rows.map((r) => (r.id === sensorId ? after : defOf(r)))];
+    const refused = refusalOf(set);
     if (refused) return refused;
     const { id: _, ...fields } = rowOf(after);
     await tx.update(sensor).set(fields).where(one(vehicleId, sensorId));
+    changes.push({ vehicleId, before: [...fromTemplate, ...rows.map(defOf)], after: set });
     return { before, after };
   });
+  await afterSensors(changes);
+  return changed;
 }
 
 /** The sensor that went; null when there is no such unit or sensor. */
@@ -155,18 +163,20 @@ export async function deleteSensor(
   vehicleId: string,
   sensorId: string,
 ): Promise<SensorDef | Refusal | null> {
-  return await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
+  const changes: SetChange[] = [];
+  const gone = await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
     const row = rows.find((r) => r.id === sensorId);
     if (!row) return null;
     if (row.type === 'system') return FIXED;
-    const refused = refusalOf([
-      ...fromTemplate,
-      ...rows.filter((r) => r.id !== sensorId).map(defOf),
-    ]);
+    const after = [...fromTemplate, ...rows.filter((r) => r.id !== sensorId).map(defOf)];
+    const refused = refusalOf(after);
     if (refused) return refused;
     await tx.delete(sensor).where(one(vehicleId, sensorId));
+    changes.push({ vehicleId, before: [...fromTemplate, ...rows.map(defOf)], after });
     return defOf(row);
   });
+  await afterSensors(changes);
+  return gone;
 }
 
 /** The unit's own sensors in the order asked, which names every one of them once; a template's

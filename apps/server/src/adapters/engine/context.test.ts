@@ -93,3 +93,45 @@ it('treats a null partition and an empty one as the same interval', async () => 
 
   expect(rows).toHaveLength(1);
 });
+
+it("resolves each unit's calculators from its own settings and its Ignition sensor", async () => {
+  const { sensor } = await import('../../db/schema.js');
+  await db.insert(vehicle).values([
+    { id: 'veh-own', name: 'Own', ident: 'device-own', trip: { movingKmh: 12 } },
+    { id: 'veh-speed', name: 'Speed', ident: 'device-speed', trip: { detection: 'speed' } },
+    { id: 'veh-bare', name: 'Bare', ident: 'device-bare' },
+  ]);
+  /// Every unit starts with an Ignition sensor; this one lost it.
+  await db.delete(sensor).where(and(eq(sensor.vehicleId, 'veh-bare'), eq(sensor.type, 'ignition')));
+
+  const ids = ['veh-own', 'veh-speed', 'veh-bare', 'veh-gone'];
+  const profiles = await engineContext.profiles('calculators', ids);
+  const selector = (id: string) => {
+    const first = profiles.get(id)?.config.trip?.selectors[0];
+    return first?.type === 'expression' ? first.expr : undefined;
+  };
+
+  expect(selector('veh-own')).toBe('$ignition && $speed > 12');
+  expect(selector('veh-speed')).toBe('$speed > 3');
+  expect(selector('veh-bare')).toBe('$speed > 3');
+  /// A unit not found reads the install defaults, as the engine asked for it.
+  expect(selector('veh-gone')).toBe('$speed > 3');
+});
+
+it("counts a template's Ignition entry, unless the unit detached it", async () => {
+  const { sensor } = await import('../../db/schema.js');
+  const { withIgnition } = await import('./context.js');
+  await db.insert(vehicle).values([
+    { id: 'veh-follows', name: 'F', ident: 'device-follows', sensorTemplateId: 'eh26' },
+    {
+      id: 'veh-detached',
+      name: 'D',
+      ident: 'device-detached',
+      sensorTemplateId: 'eh26',
+      sensorDetached: ['ignition'],
+    },
+  ]);
+  for (const id of ['veh-follows', 'veh-detached'])
+    await db.delete(sensor).where(and(eq(sensor.vehicleId, id), eq(sensor.type, 'ignition')));
+  expect(await withIgnition(['veh-follows', 'veh-detached'])).toEqual(new Set(['veh-follows']));
+});

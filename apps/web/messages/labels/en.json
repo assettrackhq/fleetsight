@@ -107,6 +107,7 @@
   "labels_text_camera_offline": "Offline since {ago}",
   "labels_text_camera_storage": "Card missing or failing",
   "labels_text_camera_lens": "Lens covered",
+  "labels_text_camera_lens_channel": "Lens covered on {channel}",
   "labels_text_camera_channel": "No video on {channel}",
   "labels_text_camera_reasons": "{first} +{count} more",
   "labels_term_camera_n": "camera {n}"

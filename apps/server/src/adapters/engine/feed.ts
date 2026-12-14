@@ -13,9 +13,10 @@ import { HOUR_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { calcState, telemetry } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { engineContext, TENANT } from './context.js';
+import { engineContext, TENANT, tripsOf } from './context.js';
 import { jobContext } from './jobContext.js';
 import type { VehicleMessages } from './message.js';
+import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
 export type Fix = { at: Date; lat: number; lon: number };
 
@@ -58,7 +59,10 @@ const ahead = (pending: Pending, at: Date) => {
   return pending.after ? at.getTime() > edge : at.getTime() >= edge;
 };
 
-const engine = new IntervalEngine(engineContext);
+/// A new engine for every call: an engine compiles a unit's calculators the first time it sees the
+/// unit and keeps them for its life, and a unit's calculators change with its settings and sensors.
+const throughEngine = (batch: VehicleMessages[]) =>
+  new IntervalEngine(engineContext).process(batch);
 
 let chain: Promise<unknown> = Promise.resolve();
 /**
@@ -75,10 +79,11 @@ export function serially<T>(work: () => Promise<T>): Promise<T> {
 export const fixOf = (m: NormalizedMessage): Fix | undefined =>
   m.lat === null || m.lon === null ? undefined : { at: m.timestamp, lat: m.lat, lon: m.lon };
 
-/// A long silence excuses any distance: the unit may have been carried, or driven with no fix.
-function plausible(a: Fix, b: Fix): boolean {
+/// A silence as long as the unit's gap excuses any distance: it may have been carried, or driven
+/// with no fix.
+function plausible(a: Fix, b: Fix, gap: number): boolean {
   const ms = b.at.getTime() - a.at.getTime();
-  if (ms >= limits.units.silenceEnds) return true;
+  if (ms >= gap) return true;
   const km = haversineDistance(a.lat, a.lon, b.lat, b.lon) / 1000;
   return km <= (limits.units.jumpKmh * Math.max(ms, 1000)) / HOUR_MS;
 }
@@ -88,7 +93,11 @@ function plausible(a: Fix, b: Fix): boolean {
  * only if the next agrees with it: then the unit was really there, and the fix before was the bad
  * one. A held fix nothing follows is dropped, so one bad fix costs at most one good one.
  */
-export function dropJumps(messages: NormalizedMessage[], prior?: Fix): NormalizedMessage[] {
+export function dropJumps(
+  messages: NormalizedMessage[],
+  prior: Fix | undefined,
+  gap: number,
+): NormalizedMessage[] {
   const kept: NormalizedMessage[] = [];
   let last = prior;
   let held: NormalizedMessage | undefined;
@@ -96,9 +105,9 @@ export function dropJumps(messages: NormalizedMessage[], prior?: Fix): Normalize
     const here = fixOf(message);
     if (!here) continue;
     const heldAt = held && fixOf(held);
-    if (!last || plausible(last, here)) {
+    if (!last || plausible(last, here, gap)) {
       kept.push(message);
-    } else if (held && heldAt && plausible(heldAt, here)) {
+    } else if (held && heldAt && plausible(heldAt, here, gap)) {
       kept.push(held, message);
     } else {
       held = message;
@@ -125,8 +134,16 @@ export type Partitioned = Record<string, { openedAt?: string; pendingSince?: str
  * Closes what a silence ends. The sweeper closes every open interval whose last activity is further
  * back than its calculator allows, as if one more message had come just before `at`; what is left
  * pending is dropped, since a condition that began before the silence does not continue after it.
+ * A unit may stand still inside a trip for longer than its gap, so the sweep goes at least that
+ * long past the last fix before the silence: the gap ends the trip whatever the still time.
  */
-async function closeBefore(vehicleId: string, ident: string, at: Date): Promise<void> {
+async function closeBefore(
+  vehicleId: string,
+  ident: string,
+  at: Date,
+  last: Date | undefined,
+  still: number,
+): Promise<void> {
   const one: JobContext = {
     ...jobContext,
     devices: {
@@ -134,7 +151,8 @@ async function closeBefore(vehicleId: string, ident: string, at: Date): Promise<
       tracked: async () => [{ deviceId: vehicleId, tenantId: TENANT, ident }],
     },
   };
-  await new IntervalSweeper(one).sweep(new Date(at.getTime() - 1));
+  const past = last ? last.getTime() + still + 1 : 0;
+  await new IntervalSweeper(one).sweep(new Date(Math.max(at.getTime() - 1, past)));
 
   for (const row of await db
     .select(columns(calcState))
@@ -150,13 +168,13 @@ async function closeBefore(vehicleId: string, ident: string, at: Date): Promise<
   }
 }
 
-/// One unit's fixes cut wherever the unit was silent long enough to end a trip: a run before each cut.
-function runsOf(messages: NormalizedMessage[], prior?: Fix): NormalizedMessage[][] {
+/// One unit's fixes cut wherever the unit was silent for its gap: a run before each cut.
+function runsOf(messages: NormalizedMessage[], prior: Fix | undefined, gap: number) {
   const runs: NormalizedMessage[][] = [[]];
   let previous = prior?.at.getTime();
   for (const message of messages) {
     const at = message.timestamp.getTime();
-    if (previous !== undefined && at - previous >= limits.units.silenceEnds) runs.push([]);
+    if (previous !== undefined && at - previous >= gap) runs.push([]);
     runs[runs.length - 1]?.push(message);
     previous = at;
   }
@@ -164,13 +182,21 @@ function runsOf(messages: NormalizedMessage[], prior?: Fix): NormalizedMessage[]
 }
 
 /// One unit's fixes through the engine, closing what each silence between them ended.
-export async function feedVehicle(entry: VehicleMessages, prior?: Fix): Promise<void> {
-  const runs = runsOf(dropJumps(entry.messages, prior), prior);
+export async function feedVehicle(
+  entry: VehicleMessages,
+  prior: Fix | undefined,
+  settings: TripSettings,
+): Promise<void> {
+  const gap = gapMs(settings);
+  const runs = runsOf(dropJumps(entry.messages, prior, gap), prior, gap);
+  let last = prior?.at;
   for (const [i, run] of runs.entries()) {
     const first = run[0];
     if (!first) continue;
-    if (i > 0 && first.ident) await closeBefore(entry.vehicleId, first.ident, first.timestamp);
-    await engine.process([{ ...entry, messages: run }]);
+    if (i > 0 && first.ident)
+      await closeBefore(entry.vehicleId, first.ident, first.timestamp, last, stillMs(settings));
+    await throughEngine([{ ...entry, messages: run }]);
+    last = run.at(-1)?.timestamp;
   }
 }
 
@@ -227,7 +253,8 @@ export async function feed(
   prior: Map<string, Fix>,
   now = new Date(),
 ): Promise<void> {
-  const waiting = await pendingReplays(perVehicle.map((entry) => entry.vehicleId));
+  const ids = perVehicle.map((entry) => entry.vehicleId);
+  const [waiting, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
   /// Units whose fixes run without a silence go through the engine together: it reads and writes
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
   const together: VehicleMessages[] = [];
@@ -239,24 +266,23 @@ export async function feed(
       await requestReplay(entry.vehicleId, first.timestamp);
       continue;
     }
+    const settings = trips.get(entry.vehicleId) ?? TRIP_DEFAULTS;
+    const gap = gapMs(settings);
+    const still = stillMs(settings);
     const before = prior.get(first.ident ?? '');
     const late = before && first.timestamp <= before.at;
     const swept =
       before &&
-      before.at.getTime() < now.getTime() - limits.units.silenceEnds - limits.units.stillInTrip &&
-      first.timestamp.getTime() - before.at.getTime() < limits.units.silenceEnds;
+      before.at.getTime() < now.getTime() - gap - still &&
+      first.timestamp.getTime() - before.at.getTime() < gap;
     if (late) await requestReplay(entry.vehicleId, first.timestamp);
-    else if (swept)
-      await requestReplay(
-        entry.vehicleId,
-        new Date(before.at.getTime() - limits.units.stillInTrip),
-      );
+    else if (swept) await requestReplay(entry.vehicleId, new Date(before.at.getTime() - still));
     else {
-      const runs = runsOf(dropJumps(entry.messages, before), before);
+      const runs = runsOf(dropJumps(entry.messages, before, gap), before, gap);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
-      else if (runs.length > 1) await feedVehicle(entry, before);
+      else if (runs.length > 1) await feedVehicle(entry, before, settings);
     }
   }
-  if (together.length > 0) await engine.process(together);
+  if (together.length > 0) await throughEngine(together);
 }
