@@ -65,11 +65,12 @@ it('drops old positions across several bites and keeps the last sensor change be
   ]);
 });
 
-it("drops a camera's log past FS_DEVICE_LOG_DAYS, in bites, and keeps the rest", async () => {
+it("drops a camera's log past the install's retention, in bites, and keeps the rest", async () => {
   const { deviceLog, vehicle } = await import('../db/schema.js');
+  const { readSettings } = await import('../domain/settings/index.js');
   await db.insert(vehicle).values({ id: 'ret-v', ident: 'ret-cam', name: 'Ret' });
   const now = new Date();
-  const cut = now.getTime() - limits.retention.deviceLogDays * DAY_MS;
+  const cut = now.getTime() - (await readSettings()).retentionDays * DAY_MS;
   const count = limits.retention.batch + 3;
   await db.insert(deviceLog).values([
     ...Array.from({ length: count }, (_, i) => ({
@@ -82,4 +83,18 @@ it("drops a camera's log past FS_DEVICE_LOG_DAYS, in bites, and keeps the rest",
   ]);
   expect((await sweep(now)).deviceLog).toBe(count);
   expect((await db.select().from(deviceLog)).map((r) => r.id)).toEqual(['dl-kept']);
+});
+
+it('drops nothing by the retention when the retention reads as nothing', async () => {
+  const { deviceLog, setting } = await import('../db/schema.js');
+  await db
+    .insert(deviceLog)
+    .values({ id: 'dl-ancient', vehicleId: 'ret-v', at: new Date(0), event: 'session.opened' });
+  await db.insert(setting).values({ key: 'retentionDays', value: 0 });
+  const swept = await sweep(new Date());
+  expect([swept.positions, swept.batches, swept.deviceLog]).toEqual([0, 0, 0]);
+  expect((await db.select().from(deviceLog)).map((r) => r.id).sort()).toEqual([
+    'dl-ancient',
+    'dl-kept',
+  ]);
 });

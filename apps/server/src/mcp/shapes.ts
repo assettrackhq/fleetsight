@@ -30,8 +30,7 @@ export const SHAPES = {
       openEvents: 'Cards on this unit nobody has closed.',
       lastSeenAt: 'When the last batch arrived.',
       fix: 'Whether the last message had a satellite fix.',
-      cameraHealth:
-        'The camera: working, attention, not_working or no_data, with its reasons worst first.',
+      cameraHealth: 'The camera: working, attention or no_data, with its reasons worst first.',
     },
   },
   event: {

@@ -57,6 +57,47 @@ describe('job context', () => {
     expect(empty.size).toBe(0);
   });
 
+  /// A unit that lost its GPS lock is still talking: the connectivity monitor reads these two, and a
+  /// filter on the fix would show it offline while it reports, and invent an outage around the gap.
+  describe('a unit whose newest messages carry no fix', () => {
+    const quiet = (minute: number, valid: boolean) => ({
+      ident: 'ident-lost',
+      at: AT(minute),
+      lat: 52.5,
+      lon: 13.4,
+      valid,
+    });
+
+    beforeAll(async () => {
+      await db
+        .insert(telemetry)
+        .values([
+          quiet(0, true),
+          quiet(1, true),
+          quiet(20, false),
+          quiet(21, false),
+          quiet(50, false),
+        ]);
+    });
+
+    it('silences gives the gaps from the given message on, ended by any message', async () => {
+      const found = await jobContext.telemetry.silences(
+        new Map([
+          ['ident-lost', AT(1)],
+          ['ident-1', AT(0)],
+        ]),
+        600,
+      );
+
+      expect(found.get('ident-lost')).toEqual([
+        { begin: AT(1), end: AT(20) },
+        { begin: AT(21), end: AT(50) },
+      ]);
+      expect(found.has('ident-1')).toBe(false);
+      expect(await jobContext.telemetry.silences(new Map(), 600)).toEqual(new Map());
+    });
+  });
+
   it('range returns rows ascending and excludes a row exactly at the right edge', async () => {
     const rows = await jobContext.telemetry.range('ident-1', AT(1), AT(3));
 

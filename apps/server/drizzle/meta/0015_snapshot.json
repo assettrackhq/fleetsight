@@ -1,6 +1,6 @@
 {
-  "id": "a0b16ce5-dd71-46db-b285-1cefabe67ead",
-  "prevId": "bc0d0015-6218-4a81-b045-3783e3de8f23",
+  "id": "bc0d0015-6218-4a81-b045-3783e3de8f23",
+  "prevId": "2d79fb61-c175-4c60-aa1e-8cf6c81db129",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -2170,28 +2170,6 @@
           ],
           "isUnique": false,
           "where": "\"telemetry\".\"valid\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "telemetry_legacy": {
-          "name": "telemetry_legacy",
-          "columns": [
-            {
-              "expression": "ident",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"telemetry\".\"keys_id\" is null",
           "concurrently": false,
           "method": "btree",
           "with": {}

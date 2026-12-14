@@ -38,7 +38,7 @@ const trip: CalculatorDocument = {
     maxActiveS: null,
     /// Standing still a while stays inside the trip: a light, a gate, a drop-off. Past that it is
     /// two journeys, which is what the driver would write down. A unit's status reads the same.
-    maxInactiveS: limits.units.stillInTrip / 1000,
+    maxInactiveS: Math.round(limits.units.stillInTrip / 1000),
     minDurationS: limits.units.tripShortest / 1000,
     maxDurationS: null,
     /// A vehicle shunting around a yard clears any time limit and has been nowhere.
@@ -50,7 +50,6 @@ const trip: CalculatorDocument = {
     /// The drawn line, so a day's track needs no second pass over telemetry.
     { type: 'route', as: 'route' },
     { type: 'parameter', sensor: 'speed', method: 'max', as: 'maxSpeed' },
-    { type: 'parameter', sensor: 'speed', method: 'avg', as: 'avgSpeed' },
     { type: 'parameter', sensor: 'mileage', method: 'first', as: 'odometerStart' },
     { type: 'parameter', sensor: 'mileage', method: 'last', as: 'odometerEnd' },
   ],
@@ -67,7 +66,9 @@ const trip: CalculatorDocument = {
  * work and wait for it. A stop takes the trip's moving floor: the engine's own
  * `$speed == 0` misses a parked unit whose fix drifts. Idling keeps its shipped
  * `$speed < 5`, so a crawl in a jam counts as idle inside the trip, which is
- * what a trip's idle time reads. Parkings, geofence visits and silence keep
+ * what a trip's idle time reads, and takes a window of its own: the engine's zero
+ * splits an idle at one spiked fix, and two halves under the five-minute floor
+ * are no idle at all. Parkings, geofence visits and silence keep
  * their shipped thresholds, so a change to those defaults reaches us on the
  * next release.
  */
@@ -76,6 +77,7 @@ export const CALCULATORS_LAYER: ProfileLayer = {
   id: 'fleetsight-core',
   config: {
     trip,
+    idle: { behavior: { maxInactiveS: Math.round(limits.units.idleBlip / 1000) } },
     stop: { selectors: [{ type: 'expression', expr: `$speed <= ${limits.units.movingKmh}` }] },
     speeding: { isEnabled: false },
     'harsh-acceleration': { isEnabled: false },

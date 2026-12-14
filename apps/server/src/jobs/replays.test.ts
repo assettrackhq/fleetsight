@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 const { db } = await import('../db/client.js');
 const { calcState, interval, setting, vehicle } = await import('../db/schema.js');
 const { DAY_MS, HOUR_MS } = await import('../config/time.js');
-const { jobContext, requestReplay, runReplays } = await import('../adapters/engine/index.js');
+const { requestReplay, runReplays, storedFixes } = await import('../adapters/engine/index.js');
 const { runSweeps } = await import('./intervals.js');
 
 const NOW = new Date('2026-05-10T12:00:00.000Z');
@@ -20,13 +20,11 @@ await db.insert(vehicle).values([
 it('goes on to the other units and to the sweeps when one unit cannot be recomputed', async () => {
   await requestReplay('veh-bad', ago(HOUR_MS));
   await requestReplay('veh-good', ago(HOUR_MS));
-  const range = jobContext.telemetry.range;
-  const spy = vi
-    .spyOn(jobContext.telemetry, 'range')
-    .mockImplementation(async (ident, from, to) => {
-      if (ident === 'rp-bad') throw new Error('boom');
-      return range(ident, from, to);
-    });
+  const chunk = storedFixes.chunk;
+  const spy = vi.spyOn(storedFixes, 'chunk').mockImplementation(async (ident, ...rest) => {
+    if (ident === 'rp-bad') throw new Error('boom');
+    return chunk(ident, ...rest);
+  });
   try {
     const done = await runSweeps(NOW);
     expect(done.replayed).toBe(1);

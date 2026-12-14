@@ -142,7 +142,7 @@ export const engineContext: EngineContext = {
             metrics: record.metrics,
           })),
         )
-        /// The engine stores state before intervals, so a crash may replay this record.
+        /// The engine stores intervals before state, so a crash may replay this record.
         .onConflictDoNothing();
     },
   },

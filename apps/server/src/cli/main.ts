@@ -7,6 +7,7 @@ import { createFleetMcpServer } from '../mcp/server.js';
 import { deps, install } from '../ports/index.js';
 import { openDeps } from '../ports/open.js';
 import {
+  askRecompute,
   backupTo,
   clearTwoFactor,
   defaultBackupTarget,
@@ -40,6 +41,8 @@ const HELP = `fleetsight — one fleet, one box
   fleetsight mcp [--key fsk_…]        speak MCP on stdin and stdout
   fleetsight intake retry             put the gateway batches set aside back in the
                                       queue, once what failed them is fixed
+  fleetsight recompute <unit>         work a unit's trips out again from every fix kept,
+                                      on the server's next sweep; by id, ident or name
 
 A running install, over its MCP endpoint (FLEETSIGHT_URL, FLEETSIGHT_KEY):
 
@@ -208,6 +211,14 @@ async function intake(words: string[]): Promise<void> {
   say(`${back} batches back in the queue; the server's intake takes them on its next tick`);
 }
 
+async function recompute(words: string[]): Promise<void> {
+  const word = (words[0] ?? '').trim();
+  if (!word) stop('Which unit? `fleetsight recompute <id, ident or name>`');
+  const asked = await askRecompute(word);
+  if (!asked.ok) stop(asked.why);
+  say(`${asked.name}  recompute asked; the server's next sweep starts it`);
+}
+
 function help(): void {
   say(HELP);
 }
@@ -221,6 +232,7 @@ const COMMANDS: Record<string, (words: string[], flags: Flags) => void | Promise
   backup,
   key,
   intake,
+  recompute,
   mcp: (_words, flags) => speakMcp(flags.key),
   '': help,
   help,

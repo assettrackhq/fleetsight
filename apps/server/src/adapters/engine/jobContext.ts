@@ -1,7 +1,7 @@
 // The engine's job-side port onto this install's database: which units exist, their stored telemetry,
 // and the interval rows a recompute may remove.
-import { and, asc, eq, gte, lt, ne, sql } from 'drizzle-orm';
-import type { JobContext, TelemetryRow } from 'fleet-telematics-engine';
+import { and, asc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
+import type { JobContext, Silence, TelemetryRow } from 'fleet-telematics-engine';
 import { changed, columns, db, rowsOf } from '../../db/client.js';
 import type { Row } from '../../db/schema/shared.js';
 import { interval, telemetry, vehicle } from '../../db/schema.js';
@@ -98,8 +98,9 @@ export const jobContext: JobContext = {
 
   telemetry: {
     /// One query for the whole fleet: a lateral `limit 1` per ident walks the (ident, at) key
-    /// backwards from the end and stops at the first valid row, where a peak per ident reads every
-    /// row the unit ever sent.
+    /// backwards from the end and stops at the first row, where a peak per ident reads every row
+    /// the unit ever sent. A message without a fix counts: the connectivity monitor reads only when
+    /// the unit last spoke, and a unit with no GPS lock is still online.
     async latestPositions(idents) {
       // An empty array literal has no element type to cast.
       if (idents.length === 0) return new Map();
@@ -113,7 +114,7 @@ export const jobContext: JobContext = {
         )}]::text[]) as i(ident)
         cross join lateral (
           select * from ${telemetry}
-          where ${telemetry.ident} = i.ident and ${telemetry.valid}
+          where ${telemetry.ident} = i.ident
           order by ${telemetry.at} desc limit 1
         ) t`);
 
@@ -135,6 +136,38 @@ export const jobContext: JobContext = {
           }),
         ]),
       );
+    },
+
+    /// One query for the whole fleet, each ident read forward along the (ident, at) key from its
+    /// own date. Any message ends a silence, with a fix or without.
+    async silences(after, atLeastS) {
+      if (after.size === 0) return new Map();
+      const idents = sql.join(
+        [...after.keys()].map((ident) => sql`${ident}`),
+        sql`, `,
+      );
+      const froms = sql.join(
+        [...after.values()].map((from) => sql`${from.toISOString()}`),
+        sql`, `,
+      );
+
+      const rows = await rowsOf<{ ident: string; begin: Date | string; end: Date | string }>(sql`
+        select ident, previous as begin, at as end from (
+          select t.ident, t.at, lag(t.at) over (partition by t.ident order by t.at) as previous
+          from unnest(array[${idents}]::text[], array[${froms}]::timestamptz[]) as a(ident, after)
+          join ${telemetry} t on t.ident = a.ident and t.at >= a.after
+        ) gaps
+        where previous is not null and at - previous >= make_interval(secs => ${atLeastS})
+        order by ident, previous`);
+
+      const found = new Map<string, Silence[]>();
+      for (const row of rows) {
+        const silence = { begin: new Date(row.begin), end: new Date(row.end) };
+        const list = found.get(row.ident);
+        if (list) list.push(silence);
+        else found.set(row.ident, [silence]);
+      }
+      return found;
     },
 
     /// The right edge is exclusive, so two adjacent windows never share a row.
@@ -174,5 +207,26 @@ export const jobContext: JobContext = {
           ),
       );
     },
+  },
+};
+
+/// A recompute's read of a unit's stored fixes, a chunk at a time and oldest first: from `from` on,
+/// or after it once a chunk has ended there, at most `most` of them. A unit has one fix per moment.
+export const storedFixes = {
+  async chunk(ident: string, from: Date, after: boolean, most: number): Promise<TelemetryRow[]> {
+    return (
+      await db
+        .select(columns(telemetry))
+        .from(telemetry)
+        .where(
+          and(
+            eq(telemetry.ident, ident),
+            eq(telemetry.valid, true),
+            after ? gt(telemetry.at, from) : gte(telemetry.at, from),
+          ),
+        )
+        .orderBy(asc(telemetry.at))
+        .limit(most)
+    ).map(toRow);
   },
 };

@@ -67,7 +67,7 @@ const trip = (vehicleId: string, begin: Date, end: Date, distance: number) => ({
   type: 'trip',
   begin,
   end,
-  metrics: { distance, maxSpeed: 80, avgSpeed: 40 },
+  metrics: { distance, maxSpeed: 80 },
 });
 const idle = (vehicleId: string, begin: Date, end: Date, partitionKey = '') => ({
   id: `idle-${vehicleId}-${begin.getTime()}-${partitionKey}`,
@@ -563,7 +563,7 @@ describe('trips', () => {
     expect(await tripsBetween('u-a', ...window)).toMatchInlineSnapshot(`
       [
         {
-          "avgSpeedKmh": 40,
+          "avgSpeedKmh": 20,
           "begin": "2026-05-05T23:00:00.000Z",
           "co2Kg": 7.2,
           "distanceKm": 40,
@@ -577,7 +577,7 @@ describe('trips', () => {
           "startAddress": "Street 59.3 18",
         },
         {
-          "avgSpeedKmh": 40,
+          "avgSpeedKmh": 30,
           "begin": "2026-05-06T07:00:00.000Z",
           "co2Kg": 5.4,
           "distanceKm": 30,
@@ -595,7 +595,7 @@ describe('trips', () => {
     expect(await tripsBetween('u-c', ...window)).toMatchInlineSnapshot(`
       [
         {
-          "avgSpeedKmh": 40,
+          "avgSpeedKmh": 22.2,
           "begin": "2026-05-06T08:00:00.000Z",
           "co2Kg": 3.996,
           "distanceKm": 22.2,

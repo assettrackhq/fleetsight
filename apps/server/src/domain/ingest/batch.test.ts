@@ -136,7 +136,9 @@ it('keeps a parameter change to the messages stored ahead of it, inside one batc
   ]);
 });
 
-it('reads the last valid fix of each unit, past a bad one', async () => {
+/// Connectivity reads this to tell a silent unit from one that talks without a fix, so a message
+/// with no fix is still the newest one.
+it('reads the newest message of each unit, a fix or not', async () => {
   await send({
     positions: [
       fix('b-last', 1),
@@ -146,7 +148,7 @@ it('reads the last valid fix of each unit, past a bad one', async () => {
   });
   const latest = await jobContext.telemetry.latestPositions(['b-last', 'b-nobody']);
   expect([...latest.keys()]).toEqual(['b-last']);
-  expect(latest.get('b-last')?.timestamp).toBe(new Date(START + 2 * MINUTE).toISOString());
+  expect(latest.get('b-last')?.timestamp).toBe(new Date(START + 3 * MINUTE).toISOString());
   expect(await jobContext.telemetry.latestPositions([])).toEqual(new Map());
 });
 

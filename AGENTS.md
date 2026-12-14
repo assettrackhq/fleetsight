@@ -113,6 +113,12 @@ Biome's `noRestrictedImports` (see `biome.json`) holds three boundaries; a viola
 
 - A number an install might want different goes in `apps/server/src/config/limits.ts` with its own
   `FS_*` variable, never inline in the file that uses it.
+- A number in `limits.ts` is there for one of two reasons, and its comment says which. Either it
+  protects the server: a page, a window, a size, and a request that reaches it is refused with an
+  error, never cut short without a word. Or it is a product threshold, and the comment gives the
+  reason for that value. No limit leaves stored data out of a result without saying so: a
+  recalculation, a history and a report cover everything the install keeps, and what it keeps is the
+  install's retention.
 - HTTP errors are `{ error }` with a status. MCP errors come from `fail(code, error, hint)` in
   `mcp/wire.ts`: the hint says what to do instead, because an agent reads it.
 - Every write by a person or a key leaves a row through `writeAudit`.

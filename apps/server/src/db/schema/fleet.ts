@@ -1,5 +1,5 @@
 import {
-  DEVICE_LOG_EVENTS,
+  DEVICE_LOG_LINES,
   DEVICE_LOG_REASONS,
   PURPOSES,
   SD_STATES,
@@ -235,8 +235,8 @@ export const interval = pgTable(
     createdAt: stamp('created_at').notNull().defaultNow(),
   },
   (t) => [
-    /// The engine writes state before intervals, so a crash between the two leaves the row
-    /// missing and the next run writes it again. Whoever writes here upserts on this index.
+    /// The engine writes intervals before state, so a crash between the two closes the same
+    /// interval again on the next run. Whoever writes here skips a conflict on this index.
     uniqueIndex('interval_once').on(t.vehicleId, t.type, t.partitionKey, t.begin),
     index('interval_vehicle_begin').on(t.vehicleId, t.begin),
     /// Covers the unit list's engine hours, a sum over every trip and idle a unit has.
@@ -297,7 +297,8 @@ export const unitGroupMember = pgTable(
 );
 
 /// What the gateway logged about a unit's camera: sessions opening and closing, commands and their
-/// outcome. Kept FS_DEVICE_LOG_DAYS; a unit that goes takes its log along.
+/// outcome; and a recompute of its trips the server gave up on. Kept as long as the install's
+/// retention; a unit that goes takes its log along.
 export const deviceLog = pgTable(
   'device_log',
   {
@@ -307,7 +308,7 @@ export const deviceLog = pgTable(
       .notNull()
       .references(() => vehicle.id, { onDelete: 'cascade' }),
     at: stamp('at').notNull(),
-    event: text('event', { enum: DEVICE_LOG_EVENTS }).notNull(),
+    event: text('event', { enum: DEVICE_LOG_LINES }).notNull(),
     reason: text('reason', { enum: DEVICE_LOG_REASONS }),
     detail: text('detail'),
     command: text('command'),

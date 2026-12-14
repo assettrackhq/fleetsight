@@ -61,7 +61,7 @@ await db.insert(interval).values([
     type: 'trip',
     begin: new Date('2026-05-04T08:00:00.000Z'),
     end: new Date('2026-05-04T09:00:00.000Z'),
-    metrics: { distance: 12.5, maxSpeed: 80, avgSpeed: 40 },
+    metrics: { distance: 12.5, maxSpeed: 80 },
   },
   {
     id: 'trip-b',
@@ -69,7 +69,7 @@ await db.insert(interval).values([
     type: 'trip',
     begin: new Date('2026-05-04T10:00:00.000Z'),
     end: new Date('2026-05-04T11:00:00.000Z'),
-    metrics: { distance: 6.5, maxSpeed: 60, avgSpeed: 30 },
+    metrics: { distance: 6.5, maxSpeed: 60 },
   },
   {
     id: 'trip-empty',
@@ -85,7 +85,7 @@ await db.insert(interval).values([
     type: 'trip',
     begin: new Date('2026-05-03T22:00:00.000Z'),
     end: new Date('2026-05-03T23:00:00.000Z'),
-    metrics: { distance: 99, maxSpeed: 120, avgSpeed: 100 },
+    metrics: { distance: 99, maxSpeed: 120 },
   },
   {
     id: 'idle-a1',
@@ -148,7 +148,8 @@ it('lists the day trips in begin order with their counters', async () => {
   const first = body.trips[0];
   expect(first?.distanceKm).toBe(12.5);
   expect(first?.maxSpeedKmh).toBe(80);
-  expect(first?.avgSpeedKmh).toBe(40);
+  /// 12.5 km over the hour from begin to end, whatever the speed samples averaged.
+  expect(first?.avgSpeedKmh).toBe(12.5);
   expect(first?.begin).toBe('2026-05-04T08:00:00.000Z');
   expect(first?.end).toBe('2026-05-04T09:00:00.000Z');
   expect(first?.startAddress).toBeNull();
