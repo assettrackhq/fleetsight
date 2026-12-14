@@ -23,7 +23,7 @@ import type { Job } from '../ports/index.js';
 /// The sweeper leaves a unit with a recompute pending alone: its states stand at the recompute's
 /// cursor, and closing what is open there would end a trip the next chunk continues. Each unit is
 /// swept its own gap behind the clock, so the units are swept a gap at a time.
-async function sweepByGap(now: Date): Promise<SweepResult> {
+async function sweepByGap(now: Date): Promise<Counts<SweepResult>> {
   const all = await jobContext.devices.tracked();
   const ids = all.map((one) => one.deviceId);
   const [pending, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
@@ -33,7 +33,7 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
     const gap = gapMs(trips.get(one.deviceId) ?? TRIP_DEFAULTS);
     byGap.set(gap, [...(byGap.get(gap) ?? []), one]);
   }
-  const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0 };
+  const total: Counts<SweepResult> = { vehiclesChecked: 0, intervalsWritten: 0 };
   for (const [gap, devices] of byGap) {
     const sweeper = new IntervalSweeper({
       ...jobContext,
@@ -49,9 +49,14 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
 /// The monitor is stateless between runs, so it is built once here rather than per tick.
 const monitor = new ConnectivityMonitor(jobContext);
 
-export async function runSweeps(
-  now = new Date(),
-): Promise<{ replayed: number; sweep: SweepResult; connectivity: ConnectivityResult }> {
+/// The engine's transitions feed alerts, and no job here alerts on them, so a run reports its counts.
+type Counts<T> = Omit<T, 'transitions'>;
+
+export async function runSweeps(now = new Date()): Promise<{
+  replayed: number;
+  sweep: Counts<SweepResult>;
+  connectivity: Counts<ConnectivityResult>;
+}> {
   /// One at a time, and behind any batch the engine is still on: all three write the same units'
   /// states and intervals. The sweep stands a silence behind the clock, so a batch that is merely
   /// late still lands in the trip it belongs to rather than after a trip the sweep has closed.
@@ -63,7 +68,7 @@ export async function runSweeps(
   });
   return serially(async () => {
     const sweep = await sweepByGap(now);
-    const connectivity = await monitor.run(now);
+    const { transitions: _, ...connectivity } = await monitor.run(now);
     return { replayed, sweep, connectivity };
   });
 }
