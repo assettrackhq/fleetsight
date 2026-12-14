@@ -150,7 +150,9 @@
                       "**/people/**",
                       "!**/people/index.js",
                       "**/dashboards/**",
-                      "!**/dashboards/index.js"
+                      "!**/dashboards/index.js",
+                      "**/zones/**",
+                      "!**/zones/index.js"
                     ],
                     "message": "A domain module is reached through its index.ts; what it does not export there is its own."
                   }
@@ -197,7 +199,9 @@
                       "**/people/**",
                       "!**/people/index.js",
                       "**/dashboards/**",
-                      "!**/dashboards/index.js"
+                      "!**/dashboards/index.js",
+                      "**/zones/**",
+                      "!**/zones/index.js"
                     ],
                     "message": "A domain module is reached through its index.ts; what it does not export there is its own."
                   }

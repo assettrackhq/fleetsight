@@ -47,12 +47,12 @@ export function toMessage(position: IngestPosition, vehicleId: string): Normaliz
 
 /**
  * A gateway batch as the engine takes it: grouped per vehicle, each group ascending by time.
- * Positions whose ident is not in `vehicleIdByIdent` are dropped.
+ * Positions whose ident is not in `vehicleIdByIdent` are dropped. Each unit is its own tenant: the
+ * engine asks for geofences by tenant, and the zones that apply differ from unit to unit.
  */
 export function toVehicleMessages(
   positions: IngestPosition[],
   vehicleIdByIdent: Map<string, string>,
-  organizationId: string,
 ): VehicleMessages[] {
   const byVehicle = new Map<string, NormalizedMessage[]>();
 
@@ -68,7 +68,7 @@ export function toVehicleMessages(
 
   return [...byVehicle].map(([vehicleId, messages]) => ({
     vehicleId,
-    organizationId,
+    organizationId: vehicleId,
     /// Every calculator is a state machine stepped in order, so a batch out of order walks one
     /// backwards and opens intervals that never close. Sorting a fresh array, never the caller's.
     messages: messages.sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime()),

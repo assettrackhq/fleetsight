@@ -11,6 +11,8 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | describe_schema     | the fields every other tool can answer with                                                                                                                                  |
 | list_units          | where each unit is, what moves, what is off the air                                                                                                                          |
 | list_unit_groups    | the named groups of units and their members; a unit may be in several                                                                                                        |
+| list_zones          | the places the fleet names: shape, groups covered, units inside now                                                                                                          |
+| zone_visits         | who was in one zone and for how long, newest first (`zoneId`, optional `from`, `to`)                                                                                         |
 | list_events         | the cards: harsh braking, a blocked lens, a speeding alert                                                                                                                   |
 | get_idling          | which units burn fuel standing still                                                                                                                                         |
 | find_nearest_units  | who is closest to a point (`lat`, `lon`, optional `withinKm`)                                                                                                                |
@@ -46,6 +48,8 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | remove_unit         | removes a unit; its events and clips stay, unclaimed (`unitId`)                                                                                                              |
 | save_unit_group     | makes a group, or renames one or replaces its members (`groupId`, `name`, `unitIds`)                                                                                         |
 | delete_unit_group   | drops a group; its units stay (`groupId`)                                                                                                                                    |
+| save_zone           | draws a zone or replaces one whole; its units are recomputed (`zoneId`, `name`, `shape`, `colour`, `groups`)                                                                 |
+| delete_zone         | drops a zone and its visits (`zoneId`)                                                                                                                                       |
 | update_settings     | changes name, zone, units, intake or sharing; retention is a console write                                                                                                   |
 
 Lists answer `{rows, total, nextCursor}` and take `cursor`, `limit` and `fields`. Dates are `YYYY-MM-DD` in the install's time zone. A refusal arrives as `{error, code, hint}` — read the hint.
@@ -55,7 +59,7 @@ Lists answer `{rows, total, nextCursor}` and take `cursor`, `limit` and `fields`
 A report is a template: what to ask, never when or about whom. `save_report` keeps one as a `spec`; `run_report` runs a saved one by `reportId`, or a `spec` of your own, over `from`–`to` and the units of `unitIds` and `groupIds` (none of either is every unit). Trips, Utilisation and Camera health are kept from the start, as ordinary templates anybody may change. A spec:
 
 ```
-source:   trips | events | media | units | health
+source:   trips | events | media | units | health | zoneVisits
 filter?:  [{ field, op, value }]      op: = != > >= < <= in contains
 groupBy?: [ { field, granularity? } ]   field: unitId | unitGroup | day | type | kind | …
           granularity (a time field): hour | day | week | month | weekday

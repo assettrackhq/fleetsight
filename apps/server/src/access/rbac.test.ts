@@ -11,6 +11,7 @@ const OWNER_ONLY: Action[] = [
   'users.write',
   'keys.write',
   'audit.read',
+  'zones.write',
 ];
 const VIEWER_MAY: Action[] = ['video.watch', 'report.run'];
 

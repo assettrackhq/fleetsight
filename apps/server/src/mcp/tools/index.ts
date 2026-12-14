@@ -6,11 +6,14 @@ import { REPORT_READS } from './reports.js';
 import { SENSOR_READS } from './sensors.js';
 import { SETTINGS_READS } from './settings.js';
 import { UNIT_READS } from './units.js';
+import { ZONE_READS } from './zones.js';
 
 export const READS: Record<string, ToolShape> = {
   describe_schema: SETTINGS_READS.describe_schema!,
   list_units: UNIT_READS.list_units!,
   list_unit_groups: UNIT_READS.list_unit_groups!,
+  list_zones: ZONE_READS.list_zones!,
+  zone_visits: ZONE_READS.zone_visits!,
   list_events: EVENT_READS.list_events!,
   get_idling: UNIT_READS.get_idling!,
   find_nearest_units: UNIT_READS.find_nearest_units!,

@@ -1,0 +1,190 @@
+// Zones: places the fleet names. A save replaces the whole zone, and every save or delete has the
+// units it covered or covers now recomputed, so their visits match the zones as they are drawn.
+import { randomUUID } from 'node:crypto';
+import { type Zone, zoneBody } from '@fleetsight-core/contract';
+import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { isPointInGeofence } from 'fleet-telematics-engine';
+import type { z } from 'zod';
+import {
+  covers,
+  geofenceOf,
+  groupIdsOf,
+  requestReplay,
+  serially,
+  zoneRows,
+} from '../../adapters/engine/index.js';
+import { limits } from '../../config/limits.js';
+import { columns, db } from '../../db/client.js';
+import {
+  interval,
+  unitGroup,
+  unitGroupMember,
+  vehicle,
+  type ZoneRow,
+  zone,
+} from '../../db/schema.js';
+import { shapeOf, toStored } from './shape.js';
+
+/// The engine's name for the calculator whose intervals are visits, partitioned by zone id.
+export const VISIT_TYPE = 'geofence-visit';
+
+type Refusal = { error: string };
+
+/// The first thing wrong with a body: a path and a sentence, not a zod tree.
+const firstIssue = (error: z.ZodError): string => {
+  const issue = error.issues[0];
+  if (!issue) return 'not a zone';
+  const path = issue.path.join('.');
+  return path === '' ? issue.message : `${path}: ${issue.message}`;
+};
+
+/// Each unit with a fix, where it last was and the groups it is in.
+async function lastFixes() {
+  const units = await db
+    .select({ id: vehicle.id, lat: vehicle.lat, lon: vehicle.lon })
+    .from(vehicle)
+    .where(isNotNull(vehicle.lastSeenAt));
+  const groups = await groupIdsOf(units.map((unit) => unit.id));
+  return units.map((unit) => ({ ...unit, groups: groups.get(unit.id) }));
+}
+
+function zoneOf(row: ZoneRow, fixes: Awaited<ReturnType<typeof lastFixes>>): Zone {
+  const shape = geofenceOf(row);
+  return {
+    id: row.id,
+    name: row.name,
+    shape: shapeOf(row),
+    colour: row.colour,
+    description: row.description,
+    groups: row.groups,
+    unitsInside: fixes.filter(
+      (fix) => covers(row, fix.groups) && isPointInGeofence(fix.lat, fix.lon, shape),
+    ).length,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/** Every zone by name, each with how many units are inside it now. */
+export async function listZones(): Promise<Zone[]> {
+  const rows = [...(await zoneRows())].sort((a, b) => a.name.localeCompare(b.name));
+  const fixes = rows.length > 0 ? await lastFixes() : [];
+  return rows.map((row) => zoneOf(row, fixes));
+}
+
+export async function getZone(id: string): Promise<Zone | undefined> {
+  const row = (await zoneRows()).find((one) => one.id === id);
+  return row && zoneOf(row, await lastFixes());
+}
+
+/// A body as the row it would save, or the first refusal.
+async function draftOf(body: unknown) {
+  const parsed = zoneBody.safeParse(body);
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  const name = parsed.data.name.trim();
+  if (name.length === 0 || name.length > limits.text.longestName)
+    return { error: `a zone's name is 1 to ${limits.text.longestName} characters` };
+  const description = parsed.data.description?.trim() || null;
+  if (description && description.length > limits.text.note)
+    return { error: `a zone's description is at most ${limits.text.note} characters` };
+  const stored = toStored(parsed.data.shape);
+  if ('error' in stored) return stored;
+  const groups = [...new Set(parsed.data.groups ?? [])];
+  if (groups.length > 0) {
+    const found = new Set(
+      (
+        await db.select({ id: unitGroup.id }).from(unitGroup).where(inArray(unitGroup.id, groups))
+      ).map((one) => one.id),
+    );
+    const missing = groups.find((id) => !found.has(id));
+    if (missing) return { error: `no unit group with id ${missing}` };
+  }
+  return { ...stored, name, description, colour: parsed.data.colour.toLowerCase(), groups };
+}
+
+/**
+ * Asks for every unit these group lists cover to be recomputed over all of its stored fixes: an
+ * empty list covers every unit. The recompute redoes every calculator of the unit, not only visits,
+ * since the engine's replay has no way to run one calculator alone.
+ */
+async function recompute(...groupLists: string[][]): Promise<void> {
+  const every = groupLists.some((groups) => groups.length === 0);
+  const named = [...new Set(groupLists.flat())];
+  const units = every
+    ? await db.select({ id: vehicle.id }).from(vehicle).where(ne(vehicle.ident, ''))
+    : named.length === 0
+      ? []
+      : await db
+          .selectDistinct({ id: unitGroupMember.unitId })
+          .from(unitGroupMember)
+          .where(inArray(unitGroupMember.groupId, named));
+  await serially(async () => {
+    for (const unit of units) await requestReplay(unit.id, new Date(0));
+  });
+}
+
+async function saved(id: string, groupLists: string[][]): Promise<Zone> {
+  await recompute(...groupLists);
+  return (await getZone(id)) as Zone;
+}
+
+export async function createZone(body: unknown, by: string | null): Promise<Zone | Refusal> {
+  const draft = await draftOf(body);
+  if ('error' in draft) return draft;
+  const id = randomUUID();
+  await db.insert(zone).values({ id, ...draft, createdBy: by });
+  return await saved(id, [draft.groups]);
+}
+
+/** The zone in place of the old one; undefined when there is no such zone. */
+export async function replaceZone(id: string, body: unknown): Promise<Zone | Refusal | undefined> {
+  const old = (await db.select(columns(zone)).from(zone).where(eq(zone.id, id)))[0];
+  if (!old) return undefined;
+  const draft = await draftOf(body);
+  if ('error' in draft) return draft;
+  await db
+    .update(zone)
+    .set({ ...draft, updatedAt: new Date() })
+    .where(eq(zone.id, id));
+  return await saved(id, [old.groups, draft.groups]);
+}
+
+/** The zone that went, with every visit recorded for it; undefined when there was none. */
+export async function deleteZone(id: string): Promise<Zone | undefined> {
+  const found = await getZone(id);
+  if (!found) return undefined;
+  await db.transaction(async (tx) => {
+    await tx.delete(zone).where(eq(zone.id, id));
+    /// The recompute keeps what lies before the install's retention, so those visits go here.
+    await tx
+      .delete(interval)
+      .where(and(eq(interval.type, VISIT_TYPE), eq(interval.partitionKey, id)));
+  });
+  /// A visit still open in the engine's state would close later and be written for a zone that is
+  /// gone, so the units it covered are recomputed too.
+  await recompute(found.groups);
+  return found;
+}
+
+/**
+ * For each spot, the name of the zone that covers the unit and contains it, the first by name when
+ * several do; null outside every zone and for a spot that is not one.
+ */
+export async function zoneNamesAt(
+  unitId: string,
+  spots: { lat: number; lon: number }[],
+): Promise<(string | null)[]> {
+  const rows = await zoneRows();
+  if (rows.length === 0) return spots.map(() => null);
+  const groups = (await groupIdsOf([unitId])).get(unitId);
+  const mine = rows
+    .filter((row) => covers(row, groups))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((row) => ({ name: row.name, shape: geofenceOf(row) }));
+  return spots.map(
+    ({ lat, lon }) =>
+      (Number.isFinite(lat) && Number.isFinite(lon)
+        ? mine.find((one) => isPointInGeofence(lat, lon, one.shape))?.name
+        : undefined) ?? null,
+  );
+}

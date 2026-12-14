@@ -14,6 +14,7 @@
         "report.run",
         "report.save",
         "settings.write",
+        "zones.write",
         "audit.read"
       ]
     },
@@ -34,6 +35,7 @@
         "report.run",
         "report.save",
         "settings.write",
+        "zones.write",
         "audit.read"
       ]
     },
@@ -3519,6 +3521,18 @@
               "kind": "measure",
               "label": "Events",
               "shape": "int"
+            },
+            {
+              "key": "startZone",
+              "kind": "dimension",
+              "label": "Start zone",
+              "shape": "text"
+            },
+            {
+              "key": "endZone",
+              "kind": "dimension",
+              "label": "End zone",
+              "shape": "text"
             }
           ],
           "source": "trips"
@@ -3856,6 +3870,67 @@
             }
           ],
           "source": "health"
+        },
+        {
+          "fields": [
+            {
+              "key": "unit",
+              "kind": "attr",
+              "label": "Unit",
+              "shape": "text"
+            },
+            {
+              "key": "unitId",
+              "kind": "dimension",
+              "label": "Unit id",
+              "shape": "text"
+            },
+            {
+              "key": "unitGroup",
+              "kind": "dimension",
+              "label": "Unit group",
+              "shape": "text"
+            },
+            {
+              "key": "day",
+              "kind": "dimension",
+              "label": "Day",
+              "shape": "text"
+            },
+            {
+              "key": "zone",
+              "kind": "dimension",
+              "label": "Zone",
+              "shape": "text"
+            },
+            {
+              "key": "entered",
+              "kind": "measure",
+              "label": "Entered",
+              "shape": "stamp"
+            },
+            {
+              "key": "left",
+              "kind": "measure",
+              "label": "Left",
+              "shape": "stamp"
+            },
+            {
+              "align": "right",
+              "key": "dwellMin",
+              "kind": "measure",
+              "label": "Dwell",
+              "shape": "min"
+            },
+            {
+              "align": "right",
+              "key": "visits",
+              "kind": "measure",
+              "label": "Visits",
+              "shape": "int"
+            }
+          ],
+          "source": "zoneVisits"
         }
       ],
       "views": [
@@ -4472,6 +4547,7 @@
         "report.save",
         "settings.write",
         "sensors.write",
+        "zones.write",
         "users.write",
         "keys.write",
         "audit.read"
@@ -4490,6 +4566,7 @@
         "report.save",
         "settings.write",
         "sensors.write",
+        "zones.write",
         "users.write",
         "keys.write",
         "audit.read"
@@ -27431,5 +27508,56 @@
       "error": "a window: from and to"
     },
     "status": 400
+  },
+  "/v1/zones": {
+    "body": {
+      "zones": [
+        {
+          "colour": "#336699",
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "description": null,
+          "groups": [],
+          "id": "00000000-0000-4000-8000-000000000001",
+          "name": "Far yard",
+          "shape": {
+            "kind": "circle",
+            "lat": -45,
+            "lon": 170,
+            "radiusM": 300
+          },
+          "unitsInside": 0,
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "/v1/zones/{id}": {
+    "body": {
+      "colour": "#336699",
+      "createdAt": "2026-06-15T15:30:00.000Z",
+      "description": null,
+      "groups": [],
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Far yard",
+      "shape": {
+        "kind": "circle",
+        "lat": -45,
+        "lon": 170,
+        "radiusM": 300
+      },
+      "unitsInside": 0,
+      "updatedAt": "2026-06-15T15:30:00.000Z"
+    },
+    "status": 200
+  },
+  "/v1/zones/{id}/visits": {
+    "body": {
+      "page": 1,
+      "pageSize": 100,
+      "total": 0,
+      "visits": []
+    },
+    "status": 200
   }
 }

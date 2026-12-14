@@ -47,6 +47,21 @@ export const schemas = {
   list_unit_groups: {
     ...listing,
   },
+  list_zones: {
+    ...listing,
+  },
+  zone_visits: {
+    zoneId: z.string().describe('The zone, from `list_zones`.'),
+    from: z
+      .string()
+      .optional()
+      .describe('ISO start: visits that end after it. No bound when absent.'),
+    to: z
+      .string()
+      .optional()
+      .describe('ISO end: visits that begin before it. No bound when absent.'),
+    ...paging,
+  },
   list_events: {
     from: DAY.describe('First day of the window. The first card stored when absent.'),
     to: DAY.describe('Last day of the window, inclusive. Today when absent.'),

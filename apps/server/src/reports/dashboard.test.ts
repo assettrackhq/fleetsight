@@ -69,6 +69,7 @@ describe('runDefinition', () => {
         events: async () => [],
         media: async () => [],
         health: async () => [],
+        zoneVisits: async () => [],
         units: async (scope: { units: unknown[] }) => scope.units.map(() => ({ unitId: 'a' })),
       } as never,
       units: { list: async () => [unit] },
@@ -125,6 +126,7 @@ describe('runDefinition', () => {
         events: async () => [],
         media: async () => [],
         health: async () => [],
+        zoneVisits: async () => [],
         units: async (scope: { units: { id: string }[] }) =>
           scope.units.map((unit) => ({ unitId: unit.id })),
       } as never,

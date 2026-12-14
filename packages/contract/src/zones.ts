@@ -16,7 +16,7 @@ export const zoneShape = z
       kind: z.literal('circle'),
       lat: z.number().min(-90).max(90),
       lon: z.number().min(-180).max(180),
-      radiusM: z.number().positive(),
+      radiusM: z.number().min(1).describe('Metres.'),
     }),
     answer({
       kind: z.literal('polygon'),

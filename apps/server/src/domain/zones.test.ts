@@ -1,0 +1,223 @@
+// Zones end to end: a save refused as drawn rather than repaired, a unit that drives into a zone
+// getting a visit from the engine, a zone change recomputing the units it covers, and the trip
+// address saying the zone's name.
+import type { IngestPosition } from '@fleetsight-core/contract';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const { db } = await import('../db/client.js');
+const { calcState, interval, unitGroup, unitGroupMember, vehicle } = await import(
+  '../db/schema.js'
+);
+const { ingestBatch } = await import('./ingest/ingest.js');
+const { tripsBetween } = await import('./ingest/trips.js');
+const { createZone, deleteZone, listZones, replaceZone, zoneVisits, selfIntersects } = await import(
+  './zones/index.js'
+);
+const { pendingReplays, runReplays, zonesFor } = await import('../adapters/engine/index.js');
+const { limits } = await import('../config/limits.js');
+const { runSweeps } = await import('../jobs/intervals.js');
+const { and, eq } = await import('drizzle-orm');
+const { parseSpec, runSpec } = await import('./dashboards/report.js');
+
+const report = async (spec: unknown) => {
+  const parsed = parseSpec(spec);
+  if ('error' in parsed) throw new Error(parsed.error);
+  return (await runSpec(parsed.spec)).rows;
+};
+const MAY = { from: '2026-05-04', to: '2026-05-04' };
+
+const START = Date.UTC(2026, 4, 4, 8, 0, 0);
+const MIN = 60_000;
+const at = (minute: number) => new Date(START + minute * MIN);
+/// A tenth of a kilometre north a minute; parked, it stands where minute 10 put it.
+const pos = (ident: string, minute: number, parked = false): IngestPosition => ({
+  ident,
+  timestamp: at(minute).toISOString(),
+  receivedAt: at(minute).toISOString(),
+  'position.latitude': 59.33 + (parked ? 10 : minute) / 1000,
+  'position.longitude': 18.06,
+  'position.speed': parked ? 0 : 50,
+  'position.direction': 0,
+  'position.altitude': 20,
+  params: { 'position.valid': true, 'engine.ignition.status': !parked },
+});
+const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+async function send(positions: IngestPosition[]) {
+  const newest = Math.max(...positions.map((p) => Date.parse(p.timestamp)));
+  vi.setSystemTime(newest + 5_000);
+  await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
+}
+const visitsOf = async (unitId: string, zoneId: string) =>
+  await db
+    .select()
+    .from(interval)
+    .where(
+      and(
+        eq(interval.vehicleId, unitId),
+        eq(interval.type, 'geofence-visit'),
+        eq(interval.partitionKey, zoneId),
+      ),
+    );
+
+const DEPOT = { lat: 59.34, lon: 18.06 };
+const circle = { kind: 'circle', ...DEPOT, radiusM: 200 } as const;
+/// A square of about 330 m round the depot.
+const square = [
+  { lat: 59.3385, lon: 18.057 },
+  { lat: 59.3385, lon: 18.063 },
+  { lat: 59.3415, lon: 18.063 },
+  { lat: 59.3415, lon: 18.057 },
+];
+const made = <T>(saved: T | { error: string } | undefined): T => {
+  if (!saved || (typeof saved === 'object' && 'error' in saved))
+    throw new Error(JSON.stringify(saved));
+  return saved as T;
+};
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+afterEach(() => vi.useRealTimers());
+
+it('refuses a polygon past the point limit, crossing itself or on one line, and saves none', async () => {
+  const many = range(0, limits.zones.points).map((i) => ({
+    lat: 59 + Math.sin((i / (limits.zones.points + 1)) * 2 * Math.PI),
+    lon: 18 + Math.cos((i / (limits.zones.points + 1)) * 2 * Math.PI),
+  }));
+  const base = { name: 'X', colour: '#336699' };
+  const tooMany = await createZone({ ...base, shape: { kind: 'polygon', points: many } }, null);
+  expect(tooMany).toEqual({
+    error: `a polygon may have at most ${limits.zones.points} points; this one has ${many.length}`,
+  });
+  const bowtie = [square[0], square[2], square[1], square[3]];
+  expect(
+    await createZone({ ...base, shape: { kind: 'polygon', points: bowtie } }, null),
+  ).toMatchObject({ error: expect.stringContaining('cross') });
+  const line = [
+    { lat: 1, lon: 1 },
+    { lat: 2, lon: 2 },
+    { lat: 3, lon: 3 },
+  ];
+  expect(
+    await createZone({ ...base, shape: { kind: 'polygon', points: line } }, null),
+  ).toMatchObject({ error: expect.stringContaining('area') });
+  expect(await createZone({ ...base, shape: { ...circle, radiusM: 0 } }, null)).toMatchObject({
+    error: expect.stringContaining('radiusM'),
+  });
+  expect(await createZone({ ...base, shape: circle, groups: ['nope'] }, null)).toEqual({
+    error: 'no unit group with id nope',
+  });
+  expect(selfIntersects(square)).toBe(false);
+  expect(await listZones()).toEqual([]);
+});
+
+let depot = '';
+
+it('gives a unit that drives into a zone a visit, open while it is inside and closed once it leaves', async () => {
+  depot = made(await createZone({ name: 'Depot', colour: '#336699', shape: circle }, 'u1')).id;
+  await db.insert(vehicle).values({ id: 'z1', ident: 'z1', name: 'Van' });
+  await send([
+    ...range(0, 10).map((m) => pos('z1', m)),
+    ...range(11, 25).map((m) => pos('z1', m, true)),
+  ]);
+
+  const open = await zoneVisits(depot, { offset: 0, limit: 10 });
+  expect(open.total).toBe(1);
+  expect(open.visits[0]).toMatchObject({ unitId: 'z1', zoneName: 'Depot', leftAt: null });
+  expect((await listZones())[0]?.unitsInside).toBe(1);
+
+  await send(range(26, 32).map((m) => pos('z1', m)));
+  const [visit] = await visitsOf('z1', depot);
+  expect(visit?.begin.getTime()).toBeGreaterThanOrEqual(at(8).getTime());
+  expect(visit?.begin.getTime()).toBeLessThanOrEqual(at(10).getTime());
+  expect(visit?.end.getTime()).toBeGreaterThanOrEqual(at(24).getTime());
+  expect(visit?.end.getTime()).toBeLessThanOrEqual(at(27).getTime());
+  const closed = await zoneVisits(depot, { offset: 0, limit: 10 });
+  expect(closed.visits).toHaveLength(1);
+  expect(closed.visits[0]?.leftAt).toBe(visit?.end.toISOString());
+  expect(closed.visits[0]?.dwellS).toBe(
+    Math.round((visit!.end.getTime() - visit!.begin.getTime()) / 1000),
+  );
+  expect((await zoneVisits(depot, { from: at(40), offset: 0, limit: 10 })).total).toBe(0);
+  expect((await listZones())[0]?.unitsInside).toBe(0);
+});
+
+it('says the zone before the street address where a trip ends inside one', async () => {
+  const [trip] = (await tripsBetween('z1', at(0).getTime(), at(60).getTime())) ?? [];
+  expect(trip?.endAddress).toBe('Depot');
+  expect(trip?.startAddress).toBeNull();
+});
+
+let yard = '';
+
+it('recomputes every unit a new zone covers over its stored fixes', async () => {
+  yard = made(
+    await createZone(
+      { name: 'Yard', colour: '#aa3300', shape: { kind: 'polygon', points: square } },
+      null,
+    ),
+  ).id;
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
+  expect(await visitsOf('z1', yard)).toEqual([]);
+
+  vi.setSystemTime(at(40));
+  while ((await pendingReplays(['z1'])).size > 0) await runReplays(at(40));
+  expect(await visitsOf('z1', yard)).toHaveLength(1);
+  expect(await visitsOf('z1', depot)).toHaveLength(1);
+});
+
+it('reports the visits, and the zone a trip ended in, first by name', async () => {
+  const visits = await report({
+    source: 'zoneVisits',
+    window: MAY,
+    columns: ['unit', 'zone', 'entered', 'left', 'dwellMin'],
+    sort: [{ by: 'zone', dir: 'asc' }],
+  });
+  expect(visits.map((row) => [row.unit, row.zone])).toEqual([
+    ['Van', 'Depot'],
+    ['Van', 'Yard'],
+  ]);
+  const [stay] = await visitsOf('z1', depot);
+  expect(visits[0]?.dwellMin).toBe((stay!.end.getTime() - stay!.begin.getTime()) / 60_000);
+
+  const trips = await report({
+    source: 'trips',
+    window: MAY,
+    filter: [{ field: 'kind', op: '=', value: 'trip' }],
+    columns: ['began', 'startZone', 'endZone'],
+    sort: [{ by: 'began', dir: 'asc' }],
+  });
+  expect(trips[0]?.endZone).toBe('Depot');
+  expect(trips[0]?.startZone ?? null).toBeNull();
+});
+
+it('covers only the units of the groups a zone names, and recomputes the old and the new', async () => {
+  await db.insert(unitGroup).values({ id: 'g1', name: 'Vans' });
+  const replaced = made(
+    await replaceZone(yard, {
+      name: 'Yard',
+      colour: '#aa3300',
+      shape: { kind: 'polygon', points: square },
+      groups: ['g1'],
+    }),
+  );
+  expect(replaced.groups).toEqual(['g1']);
+  expect(replaced.shape).toEqual({ kind: 'polygon', points: square });
+  /// The old zone covered every unit, so the replace asks for z1 although it is in no group.
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
+  expect((await zonesFor(['z1'])).get('z1')?.map((one) => one.id)).toEqual([depot]);
+
+  await db.insert(unitGroupMember).values({ groupId: 'g1', unitId: 'z1' });
+  expect((await zonesFor(['z1'])).get('z1')?.map((one) => one.id)).toEqual([depot, yard]);
+});
+
+it('takes the visits along when a zone goes', async () => {
+  vi.setSystemTime(at(41));
+  while ((await pendingReplays(['z1'])).size > 0) await runReplays(at(41));
+  expect(await visitsOf('z1', yard)).toHaveLength(1);
+  await db.delete(calcState).where(eq(calcState.name, 'replay'));
+
+  expect((await deleteZone(yard))?.name).toBe('Yard');
+  expect(await visitsOf('z1', yard)).toEqual([]);
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
+  expect((await listZones()).map((one) => one.name)).toEqual(['Depot']);
+  await runSweeps(at(42));
+});

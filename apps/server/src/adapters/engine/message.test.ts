@@ -131,11 +131,13 @@ describe('toMessage', () => {
 
 describe('toVehicleMessages', () => {
   it('groups an interleaved, out-of-order batch per vehicle and sorts each group by time', () => {
-    const result = toVehicleMessages(FIXTURE, VEHICLE_ID_BY_IDENT, 'org-1');
+    const result = toVehicleMessages(FIXTURE, VEHICLE_ID_BY_IDENT);
 
     expect(result).toHaveLength(2);
     expect(result.map((group) => group.vehicleId).sort()).toEqual(['veh-1', 'veh-2']);
-    expect(result.map((group) => group.organizationId)).toEqual(['org-1', 'org-1']);
+    expect(result.map((group) => group.organizationId)).toEqual(
+      result.map((group) => group.vehicleId),
+    );
 
     const veh1 = result.find((group) => group.vehicleId === 'veh-1');
     const veh2 = result.find((group) => group.vehicleId === 'veh-2');
@@ -151,6 +153,6 @@ describe('toVehicleMessages', () => {
   });
 
   it('drops positions whose ident has no vehicle, producing no group for it', () => {
-    expect(toVehicleMessages([UNKNOWN], VEHICLE_ID_BY_IDENT, 'org-1')).toEqual([]);
+    expect(toVehicleMessages([UNKNOWN], VEHICLE_ID_BY_IDENT)).toEqual([]);
   });
 });

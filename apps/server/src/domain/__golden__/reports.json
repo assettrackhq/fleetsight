@@ -1914,6 +1914,27 @@
     ],
     "totals": null
   },
+  "spec zoneVisits rows": {
+    "spec": {
+      "source": "zoneVisits",
+      "window": {
+        "from": "2026-03-01",
+        "to": "2026-03-03"
+      },
+      "columns": [
+        "unit"
+      ]
+    },
+    "columns": [
+      {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      }
+    ],
+    "rows": [],
+    "totals": null
+  },
   "spec events by type": {
     "spec": {
       "source": "events",
@@ -2884,7 +2905,7 @@
   },
   "refused": [
     {
-      "error": "a source: trips, events, media, units, health"
+      "error": "a source: trips, events, media, units, health, zoneVisits"
     },
     {
       "error": "window.to is before window.from"

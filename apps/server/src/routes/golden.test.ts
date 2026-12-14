@@ -18,7 +18,7 @@ const NOW = new Date('2026-06-15T15:30:00Z');
 vi.useFakeTimers({ toFake: ['Date'], now: NOW });
 
 const { db } = await import('../db/client.js');
-const { user } = await import('../db/schema.js');
+const { user, zone } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { fillDemo } = await import('../demo/index.js');
 const { deps } = await import('../ports/index.js');
@@ -52,6 +52,19 @@ const viewer: User = {
 
 await db.insert(user).values([owner, viewer]);
 await fillDemo({ units: 3, days: 2, seed: 7 });
+/// The demo draws no zone, as an install starts with none, so one is put far from its roads for the
+/// zone reads to have a row. Written past the route, whose id is a random UUID.
+await db.insert(zone).values({
+  id: '00000000-0000-4000-8000-000000000001',
+  name: 'Far yard',
+  kind: 'circle',
+  centerLat: -45,
+  centerLon: 170,
+  radiusM: 300,
+  colour: '#336699',
+  createdAt: NOW,
+  updatedAt: NOW,
+});
 const app = buildApp(deps());
 
 /// JSON reads only: an `opaque` route is answered by something else and a `file` route by bytes.
@@ -142,6 +155,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     events: firstId(bodyOf(answers['/v1/events'])),
     media: firstId(bodyOf(answers['/v1/media'])),
     dashboards: firstId(bodyOf(answers['/v1/dashboards'])),
+    zones: firstId(bodyOf(answers['/v1/zones'])),
     // A device code is random and lives minutes, so the file holds the answer to one nobody asked for.
     device: 'BCDF-GHJK',
   };

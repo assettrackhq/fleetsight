@@ -35,6 +35,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: false,
   },
   {
+    name: 'list_zones',
+    does: 'The places the fleet names, their shape, the groups they cover and how many units are inside each now.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'zone_visits',
+    does: 'Who was in one zone and for how long, newest first.',
+    action: null,
+    writes: false,
+  },
+  {
     name: 'list_events',
     does: 'Cards, filtered the way the board filters them.',
     action: null,
@@ -232,6 +244,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
     name: 'delete_unit_group',
     does: 'Drop a unit group; its units stay.',
     action: 'settings.write',
+    writes: true,
+  },
+  {
+    name: 'save_zone',
+    does: 'Draw a zone, or replace one whole; the units it covers have their visits recomputed.',
+    action: 'zones.write',
+    writes: true,
+  },
+  {
+    name: 'delete_zone',
+    does: 'Drop a zone and the visits recorded for it.',
+    action: 'zones.write',
     writes: true,
   },
   {

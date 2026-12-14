@@ -18,6 +18,8 @@ so a number you report is the number the owner sees on screen.
 | What fields do these tools answer with? | describe_schema |
 | Where is everything, what is moving, what is off the air? | list_units |
 | Which units are the vans, the trucks, the depot's? | list_unit_groups |
+| Which places does the fleet name, and who is in each now? | list_zones |
+| Who was at the depot, the customer's yard, and for how long? | zone_visits |
 | What happened — harsh braking, a blocked lens, a speeding alert? | list_events |
 | Which units are burning fuel standing still? | get_idling |
 | Who is closest to this address or incident? | find_nearest_units |
@@ -53,6 +55,8 @@ so a number you report is the number the owner sees on screen.
 | Remove a unit from the fleet | remove_unit |
 | Make a unit group, rename one, or change who is in it | save_unit_group |
 | Drop a unit group | delete_unit_group |
+| Draw a zone, or redraw one whole | save_zone |
+| Drop a zone and its visits | delete_zone |
 | Change the install itself — zone, units, retention, intake, sharing | update_settings |
 
 ## Rules

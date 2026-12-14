@@ -56,9 +56,9 @@ report's last-run time, the connectivity line on a unit. There are still no noti
 no per-person subscriptions and no mailed reports; empty variables switch the three letters off and
 leave the install exactly as it was. `docs/02-architecture.md` describes how.
 
-**Driver scoring, zones and alert rules.** Who is costing money, a geofence crossed, a rule that
-fires: these answer a question an owner with a handful of drivers already knows the answer to. A
-zone also wants a table this repository does not have, which is why no tool answers for one.
+**Driver scoring and alert rules.** Who is costing money, a rule that fires: these answer a
+question an owner with a handful of drivers already knows the answer to. Zones are in: the `zone`
+table, the engine's geofence visits, the `zone visits` report source and the zone tools over MCP.
 
 **Evidence holds, redaction, signed export bundles.** A clip locked past retention, faces blurred,
 an export an insurer can verify. This is what a works council or a claims department asks for, and

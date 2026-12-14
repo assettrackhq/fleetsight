@@ -3,13 +3,7 @@
 
 import type { IngestBatch, Shout } from '@fleetsight-core/contract';
 import { eq, inArray } from 'drizzle-orm';
-import {
-  feed,
-  requestReplay,
-  serially,
-  TENANT,
-  toVehicleMessages,
-} from '../../adapters/engine/index.js';
+import { feed, requestReplay, serially, toVehicleMessages } from '../../adapters/engine/index.js';
 import { db } from '../../db/client.js';
 import { batchQueue, media, vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
@@ -132,7 +126,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
         ...(alarms.count > 0 || clips.count > 0 ? (['events'] as const) : []),
       ],
       pulls: [...clips.pulled].map(([requestId, got]) => ({ requestId, ...got })),
-      replays: toVehicleMessages(written.fresh, known, TENANT).flatMap((entry) => {
+      replays: toVehicleMessages(written.fresh, known).flatMap((entry) => {
         const first = entry.messages[0];
         return first ? [{ vehicleId: entry.vehicleId, from: first.timestamp.toISOString() }] : [];
       }),
@@ -193,7 +187,7 @@ async function replay(owed: Owed): Promise<void> {
  * A redelivered fix is not among them, so the engine never counts the same road twice.
  */
 async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promise<void> {
-  const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent, TENANT);
+  const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent);
   if (perVehicle.length === 0) return;
 
   try {

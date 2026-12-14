@@ -7,15 +7,18 @@ import { daySpan } from '../../reports/day.js';
 import type { Actor } from '../core/index.js';
 import { addressesAt } from '../core/index.js';
 import { installZone } from '../settings/index.js';
+import { zoneNamesAt } from '../zones/index.js';
 import { counter } from './metrics.js';
 import { identOf } from './sensors.js';
 import { addTripLine } from './tripThread.js';
 
 /**
  * The addresses where each span began (first valid position at or after it) and ended (last at or
- * before it): one lookup of the positions for all of them, and one of the address cache.
+ * before it): one lookup of the positions for all of them, and one of the address cache. A spot in
+ * one of the unit's zones says the zone's name first.
  */
 async function placesAt(
+  unitId: string,
   ident: string,
   spans: { begin: Date; end: Date }[],
 ): Promise<{ from: string | null; to: string | null }[]> {
@@ -46,13 +49,14 @@ async function placesAt(
     lat: lat ?? Number.NaN,
     lon: lon ?? Number.NaN,
   });
-  const addresses = await addressesAt(
-    found.flatMap((row) => [spot(row.first_lat, row.first_lon), spot(row.last_lat, row.last_lon)]),
-  );
-  return found.map((_, i) => ({
-    from: addresses[2 * i] ?? null,
-    to: addresses[2 * i + 1] ?? null,
-  }));
+  const spots = found.flatMap((row) => [
+    spot(row.first_lat, row.first_lon),
+    spot(row.last_lat, row.last_lon),
+  ]);
+  const [addresses, zones] = await Promise.all([addressesAt(spots), zoneNamesAt(unitId, spots)]);
+  const named = (i: number) =>
+    [zones[i], addresses[i]].filter((part) => part != null && part !== '').join(', ') || null;
+  return found.map((_, i) => ({ from: named(2 * i), to: named(2 * i + 1) }));
 }
 
 /** The unit's trips beginning on `day` in the install's zone; `null` when no such unit. */
@@ -125,7 +129,7 @@ export async function tripsBetween(id: string, start: number, end: number) {
     ).map((n) => [n.begin.getTime(), n.body]),
   );
 
-  const places = await placesAt(ident, rows);
+  const places = await placesAt(id, ident, rows);
   return rows.map((row, i) => ({
     id: row.id,
     begin: row.begin.toISOString(),

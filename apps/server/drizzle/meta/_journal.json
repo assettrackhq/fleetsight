@@ -127,6 +127,13 @@
       "when": 1797251746202,
       "tag": "0017_event_type_names",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797255041032,
+      "tag": "0018_zones",
+      "breakpoints": true
     }
   ]
 }

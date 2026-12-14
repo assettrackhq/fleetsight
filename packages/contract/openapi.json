@@ -16381,7 +16381,8 @@
               },
               "radiusM": {
                 "type": "number",
-                "exclusiveMinimum": 0
+                "minimum": 1,
+                "description": "Metres."
               }
             },
             "required": ["kind", "lat", "lon", "radiusM"],

@@ -9,7 +9,6 @@ import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
 import { readSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
-import { TENANT } from './context.js';
 import {
   dropJumps,
   feedVehicle,
@@ -147,7 +146,7 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
   /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
   /// nothing of itself and the row still points at its start: the next turn feeds it again.
   await db.transaction(async () => {
-    await feedVehicle({ vehicleId, organizationId: TENANT, messages }, prior);
+    await feedVehicle({ vehicleId, organizationId: vehicleId, messages }, prior);
     await saved(vehicleId, {
       from: pending.from,
       ask: pending.ask,

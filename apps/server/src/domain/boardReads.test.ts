@@ -781,7 +781,8 @@ describe('statements per call', () => {
     );
     expect(one.value).toHaveLength(1);
     expect(several.statements).toBe(one.statements);
-    expect(several.statements).toBeLessThanOrEqual(7);
+    /// One of them asks whether the zones that may name a trip's ends have changed.
+    expect(several.statements).toBeLessThanOrEqual(8);
   });
 
   it('asks for a track in two statements, the unit and the fixes', async () => {
