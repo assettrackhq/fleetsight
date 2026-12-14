@@ -84,6 +84,7 @@ it("carries an alert's pop-up only down the streams of the people it names", asy
     const chunk = new TextDecoder().decode((await reader.read()).value);
     expect(chunk).toContain('"unit":"Yours"');
     expect(chunk).not.toContain('Not yours');
+    expect(chunk).not.toContain('"to"');
   } finally {
     await reader.cancel();
   }

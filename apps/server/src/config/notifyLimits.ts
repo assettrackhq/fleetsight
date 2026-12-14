@@ -49,7 +49,8 @@ export const notifyLimits = {
   firings: {
     /// How old a start or an end may be when it reaches the alert and still be news. A unit that
     /// comes back with a day of buffered fixes would otherwise wake people for every episode in it:
-    /// past this a firing is recorded `late` and runs no action.
+    /// past this a firing is recorded `late` and runs no action. An action still waiting when its
+    /// firing is older than this, as after the server was down, is skipped for the same reason.
     latest: num('FS_ALERT_LATEST_MINUTES', 60) * MINUTE_MS,
     /// How often the job runs the actions firings wait on. A pop-up is read by somebody watching
     /// the console, and seconds late is still now; ingest never waits on it either way.

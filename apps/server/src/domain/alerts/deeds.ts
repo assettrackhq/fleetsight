@@ -11,10 +11,8 @@ import {
   isQuiet,
   LEVEL_FLOOR,
   notifyingOf,
-  typeName,
 } from '@fleetsight-core/contract';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { env } from '../../config/env.js';
 import { columns, db } from '../../db/client.js';
 import {
   type AlertFiringRow,
@@ -29,10 +27,9 @@ import { newId } from '../../infra/id.js';
 import { mailConfigured, sendMail } from '../../infra/mail.js';
 import { push } from '../../infra/push.js';
 import { publish } from '../../infra/stream.js';
-import { localAt } from '../../reports/day.js';
-import { addressAt } from '../core/index.js';
 import { groupsOf } from '../fleet/index.js';
 import { brandOf, envelope, readSettings } from '../settings/index.js';
+import { num, valuesOf } from './values.js';
 
 type Result = Record<string, unknown>;
 
@@ -45,6 +42,9 @@ export class Unfinished extends Error {
     super(message);
   }
 }
+
+/// A try that can never succeed, so the action is recorded failed without waiting for more.
+export class Hopeless extends Error {}
 
 /// What a firing's actions share: the unit as it is now, the install's words, and the card an
 /// earlier action of the same firing put on the board.
@@ -60,64 +60,6 @@ export async function sceneOf(firing: AlertFiringRow, card: string | null): Prom
     ? ((await groupsOf([firing.vehicleId])).get(firing.vehicleId) ?? [])
     : [];
   return { firing, card, severity: LEVEL_FLOOR[firing.level], groups };
-}
-
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const KM_PER_MILE = 1.609344;
-
-function spoken(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const min = Math.floor((seconds % 3600) / 60);
-  const s = Math.round(seconds % 60);
-  if (h > 0) return min > 0 ? `${h} h ${min} min` : `${h} h`;
-  if (min > 0) return s > 0 ? `${min} min ${s} s` : `${min} min`;
-  return `${s} s`;
-}
-
-/// The values a template fills from the firing; a field the firing lacks is not there.
-async function valuesOf({ firing, card }: Scene): Promise<Record<string, string>> {
-  const settings = await readSettings();
-  const t = firing.trigger;
-  const unit = firing.vehicleId
-    ? (
-        await db
-          .select({ plate: vehicle.plate })
-          .from(vehicle)
-          .where(eq(vehicle.id, firing.vehicleId))
-      )[0]
-    : undefined;
-  const ms = firing.at.getTime();
-  const wall = new Date(ms + localAt(ms, settings.timezone).offset);
-  const values: Record<string, string> = {
-    unit: firing.unitName,
-    time: wall.toISOString().replace('T', ' ').slice(0, 16),
-    event:
-      typeof t.type === 'string'
-        ? typeName(t.type, settings.letters.names)
-        : typeof t.reason === 'string'
-          ? typeName(t.reason)
-          : firing.alertName,
-  };
-  if (unit?.plate) values.plate = unit.plate;
-  const speed = num(t.speed) ?? num(t.maxSpeed);
-  if (speed !== null)
-    values.speed =
-      settings.distance === 'mi'
-        ? `${Math.round(speed / KM_PER_MILE)} mph`
-        : `${Math.round(speed)} km/h`;
-  const duration = num(t.duration);
-  if (duration !== null) values.duration = spoken(duration);
-  const value = num(t.value);
-  if (value !== null) values.value = String(value);
-  const lat = num(t.lat);
-  const lon = num(t.lon);
-  const address = lat !== null && lon !== null ? await addressAt(lat, lon) : null;
-  if (address) values.address = address;
-  if (env.consoleUrl)
-    values.link = card
-      ? `${env.consoleUrl}/events/${card}`
-      : `${env.consoleUrl}/settings/alerts/firings`;
-  return values;
 }
 
 /**
@@ -146,7 +88,7 @@ async function task(
         })
         .where(eq(event.id, t.eventId))
         .returning({ id: event.id });
-      if (!id) throw new Error('the event is no longer stored');
+      if (!id) throw new Hopeless('the event is no longer stored');
     } else {
       const unit = firing.vehicleId
         ? (
@@ -183,7 +125,7 @@ async function task(
         .where(eq(event.key, firing.key));
     }
     if (!id) throw new Error('the card was not stored');
-    const note = fillAlert(action.note, await valuesOf({ ...scene, card: id })).trim();
+    const note = fillAlert(action.note, await valuesOf(firing, id)).trim();
     if (note)
       await db.insert(eventComment).values({
         id: newId(),
@@ -207,30 +149,34 @@ async function task(
 
 type To = Extract<AlertAction, { kind: 'push' }>['to'];
 
-/// The people an action names who want to hear this now: their own filters and mutes hold, and in
-/// quiet hours only a critical alert they let through reaches them.
+/// The people an action names who want to hear this, and the ids of those quiet hours hold back:
+/// their own filters and mutes hold, and in quiet hours only a critical alert they let through
+/// reaches them. A trigger with no event type is heard whatever types a person narrowed to.
 async function reached(to: To, scene: Scene, now: Date) {
   const people = await db
     .select({ id: user.id, email: user.email, role: user.role, notifying: user.notifying })
     .from(user);
+  const type = scene.firing.trigger.type;
   const heard = {
-    type: typeof scene.firing.trigger.type === 'string' ? scene.firing.trigger.type : 'alert',
+    type: typeof type === 'string' ? type : 'alert',
     severity: scene.severity,
     unitId: scene.firing.vehicleId,
     groups: scene.groups,
   };
-  return people.filter((one) => {
-    const wants = notifyingOf(one.notifying);
+  const held: string[] = [];
+  const hearing = people.filter((one) => {
+    const stored = notifyingOf(one.notifying);
+    const wants = typeof type === 'string' ? stored : { ...stored, types: [] };
     const named =
       to.userIds.includes(one.id) ||
       to.roles.includes(one.role) ||
       (to.groupPeople && wants.groups.some((id) => scene.groups.includes(id)));
-    return (
-      named &&
-      hears(wants, heard, now) &&
-      (!isQuiet(wants.quiet, now) || breaksQuiet(wants, scene.severity))
-    );
+    if (!named || !hears(wants, heard, now)) return false;
+    if (!isQuiet(wants.quiet, now) || breaksQuiet(wants, scene.severity)) return true;
+    held.push(one.id);
+    return false;
   });
+  return { people: hearing, held };
 }
 
 /// Hands each target to `send` once: those an earlier try reached are in `done` and passed over.
@@ -253,10 +199,14 @@ async function email(
   result: Result,
   now: Date,
 ): Promise<Result> {
-  const people = (await reached(action.to, scene, now)).map((one) => one.email);
-  const to = [...new Set([...people, ...action.addresses].map((a) => a.toLowerCase()))];
+  const { people, held } = await reached(action.to, scene, now);
+  const to = [
+    ...new Set(
+      [...people.map((one) => one.email), ...action.addresses].map((a) => a.toLowerCase()),
+    ),
+  ];
   const settings = await readSettings();
-  const values = await valuesOf(scene);
+  const values = await valuesOf(scene.firing, scene.card);
   const subject = fillAlert(action.subject, values).trim();
   const { letters } = settings;
   const { text, html } = dress(
@@ -275,7 +225,7 @@ async function email(
   const why = mailConfigured() ? 'the relay did not take the letter' : 'mail is not configured';
   return await each(
     to,
-    { ...result, to },
+    { ...result, to, held },
     (address) => sendMail({ to: address, subject, text, html, ...envelope(letters) }),
     why,
   );
@@ -296,8 +246,9 @@ function alarmOf({ firing, card, severity, groups }: Scene, to: string[]): Alarm
   };
 }
 
-async function wake(to: To, scene: Scene, result: Result, now: Date): Promise<Result> {
-  const people = (await reached(to, scene, now)).map((one) => one.id);
+/// The alarm is kept on the row before the first push: a woken browser asks `latest` at once.
+async function wake(to: To, scene: Scene, result: Result, now: Date, keep: Keep): Promise<Result> {
+  const people = (await reached(to, scene, now)).people.map((one) => one.id);
   const endpoints =
     people.length === 0
       ? []
@@ -306,9 +257,11 @@ async function wake(to: To, scene: Scene, result: Result, now: Date): Promise<Re
           .from(pushSubscription)
           .where(inArray(pushSubscription.userId, people));
   const gone: string[] = [];
+  const told = { ...result, alarm: alarmOf(scene, people), alarmAt: now.toISOString() };
+  await keep(told);
   const kept = await each(
     endpoints.map((one) => one.endpoint),
-    { ...result, alarm: alarmOf(scene, people) },
+    told,
     async (endpoint) => {
       const answer = await push(endpoint);
       if (answer === 'gone') gone.push(endpoint);
@@ -323,16 +276,20 @@ async function wake(to: To, scene: Scene, result: Result, now: Date): Promise<Re
 }
 
 async function popup(to: To, scene: Scene, now: Date): Promise<Result> {
-  const people = (await reached(to, scene, now)).map((one) => one.id);
+  const people = (await reached(to, scene, now)).people.map((one) => one.id);
   if (people.length > 0) publish(alarmOf(scene, people));
   return { to: people };
 }
+
+/// Writes a result to the action's row before the action is over.
+export type Keep = (result: Result) => Promise<void>;
 
 export async function perform(
   action: AlertAction,
   scene: Scene,
   result: Result,
   now: Date,
+  keep: Keep,
 ): Promise<Result> {
   switch (action.kind) {
     case 'task':
@@ -340,7 +297,7 @@ export async function perform(
     case 'email':
       return await email(action, scene, result, now);
     case 'push':
-      return await wake(action.to, scene, result, now);
+      return await wake(action.to, scene, result, now, keep);
     case 'popup':
       return await popup(action.to, scene, now);
   }

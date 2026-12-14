@@ -27,8 +27,12 @@ stream.get('/', signedIn, (c) => {
   const me = c.get('user');
   const off = subscribe(
     (shout) => {
-      if (shout.kind === 'alarm' && shout.to && !shout.to.includes(me?.id ?? '')) return;
-      waiting.push(shout);
+      if (shout.kind === 'alarm' && shout.to) {
+        if (!shout.to.includes(me?.id ?? '')) return;
+        /// Who else an alert's pop-up is for is not this person's to read.
+        const { to: _, ...mine } = shout;
+        waiting.push(mine);
+      } else waiting.push(shout);
       wake?.();
     },
     { org: currentOrg(), person: me?.id ?? null },

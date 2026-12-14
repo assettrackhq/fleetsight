@@ -6,19 +6,20 @@ import {
   asc,
   desc,
   eq,
-  gt,
   inArray,
   isNull,
   lt,
   lte,
+  notExists,
   or,
   type SQLWrapper,
   sql,
 } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { alert, alertAction, alertFiring } from '../../db/schema.js';
-import { perform, sceneOf, Unfinished } from './deeds.js';
+import { Hopeless, perform, sceneOf, Unfinished } from './deeds.js';
 
 const due = (now: Date) =>
   and(
@@ -49,10 +50,7 @@ async function settleUnwanted(now: Date): Promise<void> {
 }
 
 /// Cancels the waiting actions of these firings, so the job never sends one.
-export async function cancelOwed(
-  firings: SQLWrapper,
-  now = new Date(),
-): Promise<void> {
+export async function cancelOwed(firings: SQLWrapper, now = new Date()): Promise<void> {
   await db
     .update(alertAction)
     .set({ status: 'cancelled', retryAt: null, updatedAt: now })
@@ -82,6 +80,19 @@ async function cardOf(firingId: string): Promise<string | null> {
  * process that dies mid-send tries again after the wait.
  */
 async function runOne(id: string, now: Date): Promise<boolean> {
+  /// A task earlier in the list still owed: what comes after it links its card, so it waits.
+  const earlier = alias(alertAction, 'earlier');
+  const taskBefore = db
+    .select({ one: sql`1` })
+    .from(earlier)
+    .where(
+      and(
+        eq(earlier.firingId, alertAction.firingId),
+        eq(earlier.kind, 'task'),
+        eq(earlier.status, 'waiting'),
+        lt(earlier.index, alertAction.index),
+      ),
+    );
   const [claimed] = await db
     .update(alertAction)
     .set({
@@ -89,7 +100,7 @@ async function runOne(id: string, now: Date): Promise<boolean> {
       retryAt: sql`${now.toISOString()}::timestamptz + make_interval(secs => least(${limits.firings.longestWait / 1000}, ${limits.firings.every / 1000} * power(2, ${alertAction.tries})))`,
       updatedAt: now,
     })
-    .where(and(eq(alertAction.id, id), due(now)))
+    .where(and(eq(alertAction.id, id), due(now), notExists(taskBefore)))
     .returning(columns(alertAction));
   if (!claimed) return false;
   const [firing] = await db
@@ -100,18 +111,23 @@ async function runOne(id: string, now: Date): Promise<boolean> {
   const before = claimed.result ?? {};
   let result: Record<string, unknown>;
   let error: string | null = null;
+  let hopeless = false;
   try {
     result = await perform(
       claimed.action,
       await sceneOf(firing, await cardOf(firing.id)),
       before,
       now,
+      async (kept) => {
+        await db.update(alertAction).set({ result: kept }).where(eq(alertAction.id, id));
+      },
     );
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
     result = err instanceof Unfinished ? err.result : before;
+    hopeless = err instanceof Hopeless;
   }
-  const last = claimed.tries >= limits.firings.tries;
+  const last = hopeless || claimed.tries >= limits.firings.tries;
   await db
     .update(alertAction)
     .set(
@@ -143,19 +159,24 @@ export async function runFirings(now = new Date()): Promise<number> {
   return ran;
 }
 
-/** The newest alert push this person was woken for, within `FS_PUSH_LATEST_MINUTES`, or null. */
+/**
+ * The newest alert push this person was woken for, by when its alarm was kept, within
+ * `FS_PUSH_LATEST_MINUTES`; null when there is none.
+ */
 export async function latestAlertAlarm(userId: string, now = new Date()): Promise<Alarm | null> {
+  const keptAt = sql`(${alertAction.result} ->> 'alarmAt')::timestamptz`;
   const [row] = await db
     .select({ alarm: sql<Alarm>`${alertAction.result} -> 'alarm'` })
     .from(alertAction)
     .where(
       and(
         eq(alertAction.kind, 'push'),
-        gt(alertAction.updatedAt, new Date(now.getTime() - limits.push.latest)),
+        sql`${alertAction.result} ? 'alarmAt'`,
+        sql`${keptAt} > ${new Date(now.getTime() - limits.push.latest).toISOString()}::timestamptz`,
         sql`${alertAction.result} -> 'alarm' -> 'to' ? ${userId}`,
       ),
     )
-    .orderBy(desc(alertAction.updatedAt))
+    .orderBy(desc(keptAt))
     .limit(1);
   if (!row?.alarm) return null;
   /// Who else was woken is not this person's to read.
