@@ -5,7 +5,7 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { can } from '@/access';
-import type { Me, Unit } from '@/api';
+import type { Me, Unit, Zone } from '@/api';
 import { limits } from '@/app/limits';
 import { FleetMap } from '@/components/domain/maps';
 import {
@@ -32,11 +32,13 @@ export function LiveView({
   units,
   title,
   menu,
+  zones,
 }: {
   me: Me;
   units: Unit[] | null;
   title?: string;
   menu?: ReactNode;
+  zones?: Zone[];
 }) {
   const mayRecord = can(me, 'video.record');
   const recs = useRecordings();
@@ -140,7 +142,7 @@ export function LiveView({
 
   return (
     <>
-      <FleetMap units={live ?? []} onSelect={toggle} className="absolute inset-0" />
+      <FleetMap units={live ?? []} onSelect={toggle} zones={zones} className="absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 flex items-start gap-3 p-3">
         <Worklist
           units={live}

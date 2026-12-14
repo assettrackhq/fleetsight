@@ -1,5 +1,5 @@
 import { cameraHealthOf } from '@fleetsight-core/contract';
-import type { Unit, UnitGroup, Zone } from '@/api';
+import type { Unit, UnitGroup, Zone, ZoneVisit } from '@/api';
 import { contains } from '@/domain/geofence';
 import { scopeIds as scopeOf } from '@/domain/unitGroups';
 
@@ -164,6 +164,7 @@ export function unit(
     dataTotalBytes: (1800 + i * 320) * 1024 * 1024,
     openEvents: 0,
     fix: !offline,
+    zones: [],
     ...over,
   };
   /// The server's own rule.
@@ -175,7 +176,8 @@ export const zones: Omit<Zone, 'unitsInside'>[] = [
   {
     id: 'z1',
     name: 'North depot',
-    shape: { kind: 'circle', lat: 57.7412, lon: 12.0121, radiusM: 400 },
+    // Wider than the loop live.ts drives Car 7 round this spot, so it stays inside.
+    shape: { kind: 'circle', lat: 57.7412, lon: 12.0121, radiusM: 900 },
     colour: '#3f6fd8',
     description: null,
     groups: [],
@@ -207,11 +209,50 @@ export const zones: Omit<Zone, 'unitsInside'>[] = [
   },
 ];
 
+/** Whether a zone applies to a unit by its groups and the unit's last fix is inside it. */
+const covers = (z: Omit<Zone, 'unitsInside'>, u: Unit) =>
+  scopeIds([], z.groups)?.includes(u.id) !== false &&
+  contains(z.shape, { lat: u.position.latitude, lon: u.position.longitude });
+
 export const withInside = (z: Omit<Zone, 'unitsInside'>): Zone => ({
   ...z,
-  unitsInside: units.filter(
-    (u) =>
-      scopeIds([], z.groups)?.includes(u.id) !== false &&
-      contains(z.shape, { lat: u.position.latitude, lon: u.position.longitude }),
-  ).length,
+  unitsInside: units.filter((u) => covers(z, u)).length,
 });
+
+/** A unit as the server answers it: with the zones it stands in now, by name. */
+export const withZones = (u: Unit): Unit => ({
+  ...u,
+  zones: zones
+    .filter((z) => covers(z, u))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ id, name, colour }) => ({ id, name, colour })),
+});
+
+/** Days of visits the demo makes up for a zone. */
+const VISIT_DAYS = 10;
+
+/**
+ * A zone's visits, newest first: an open one for each unit inside it now, and a stay a day by each
+ * unit it applies to, at its own hour and for its own length.
+ */
+export function visitsOf(z: Omit<Zone, 'unitsInside'>): ZoneVisit[] {
+  const now = Date.now();
+  const applies = units.filter((u) => scopeIds([], z.groups)?.includes(u.id) !== false);
+  const row = (u: Unit, enteredAt: number, leftAt: number | null): ZoneVisit => ({
+    unitId: u.id,
+    unitName: u.name,
+    zoneId: z.id,
+    zoneName: z.name,
+    enteredAt: new Date(enteredAt).toISOString(),
+    leftAt: leftAt === null ? null : new Date(leftAt).toISOString(),
+    dwellS: Math.round(((leftAt ?? now) - enteredAt) / 1000),
+  });
+  const open = applies.filter((u) => covers(z, u)).map((u) => row(u, now - u.stateMs, null));
+  const past = applies.flatMap((u, i) =>
+    Array.from({ length: VISIT_DAYS }, (_, d) => {
+      const enteredAt = Date.parse(back((d + 1) * DAY)) + ((i * 97 + d * 53) % (14 * 60)) * MIN;
+      return row(u, enteredAt, enteredAt + (12 + ((i * 37 + d * 23) % 150)) * MIN);
+    }),
+  );
+  return [...open, ...past].sort((a, b) => b.enteredAt.localeCompare(a.enteredAt));
+}

@@ -143,7 +143,13 @@ export function Monitoring({ me }: { me: Me }) {
         {view === 'playback' ? (
           <PlaybackView me={me} units={units} url={url} />
         ) : view === 'live' ? (
-          <LiveView me={me} units={units ? shown : null} title={title} menu={stateMenu} />
+          <LiveView
+            me={me}
+            units={units ? shown : null}
+            title={title}
+            menu={stateMenu}
+            zones={zones}
+          />
         ) : (
           <>
             <FleetMap
