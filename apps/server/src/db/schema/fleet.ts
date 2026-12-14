@@ -209,8 +209,8 @@ export const interval = pgTable(
     createdAt: stamp('created_at').notNull().defaultNow(),
   },
   (t) => [
-    /// The engine writes state before intervals, so a crash between the two leaves the row
-    /// missing and the next run writes it again. Whoever writes here upserts on this index.
+    /// The engine writes intervals before state, so a crash between the two closes the same
+    /// interval again on the next run. Whoever writes here skips a conflict on this index.
     uniqueIndex('interval_once').on(t.vehicleId, t.type, t.partitionKey, t.begin),
     index('interval_vehicle_begin').on(t.vehicleId, t.begin),
     /// Covers the unit list's engine hours, a sum over every trip and idle a unit has.
