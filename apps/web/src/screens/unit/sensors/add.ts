@@ -41,11 +41,12 @@ export function addChoices(have: readonly SensorKind[]): AddChoice[] {
 export const choiceName = (c: AddChoice) =>
   c.preset ? PRESET_NAME[c.preset]() : TYPE_WORD[c.type]();
 
-/** A sensor not made yet: the formula is the person's to write. */
+/** A sensor not made yet: the formula is the person's to write; a lens covered one watches a channel. */
 export const draftOf = (c: AddChoice): SensorBody => ({
   name: choiceName(c),
   type: c.type,
   formula: '',
   unit: c.unit,
   icon: c.icon,
+  ...(c.type === 'lensCovered' ? { channel: 1 } : {}),
 });

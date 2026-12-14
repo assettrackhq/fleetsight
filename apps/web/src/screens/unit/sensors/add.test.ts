@@ -41,4 +41,9 @@ describe('draftOf', () => {
       icon: 'thermometer',
     });
   });
+
+  it('starts a lens covered sensor on the first channel, which the server requires', () => {
+    const lens = addChoices([]).find((c) => c.type === 'lensCovered');
+    expect(lens && draftOf(lens).channel).toBe(1);
+  });
 });

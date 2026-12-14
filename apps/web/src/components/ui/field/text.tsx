@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react';
+import type { ComponentProps, InputHTMLAttributes, ReactNode } from 'react';
 import { Search } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { base } from './shared.js';
@@ -37,6 +37,6 @@ export function Label({
   );
 }
 
-export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
   return <textarea className={cn(base, 'h-auto min-h-20 py-2 leading-5', className)} {...props} />;
 }

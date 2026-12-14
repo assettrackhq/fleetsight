@@ -4,6 +4,7 @@ import {
   DIGITAL_TYPES,
   type SensorDef,
   type SensorDefs,
+  type SensorPreview,
   type SensorType,
   TYPE_ICON,
 } from '@fleetsight-core/contract';
@@ -143,6 +144,7 @@ export function sensorConfigAnswer(
     mine.push(made);
     return made;
   }
+  if (id === 'preview' && method === 'POST') return previewAnswer(body as Partial<SensorDef>);
   if (id === 'order' && method === 'PUT') {
     const ids = body.ids as string[];
     mine.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
@@ -156,4 +158,28 @@ export function sensorConfigAnswer(
   }
   if (method === 'PATCH') Object.assign(found, body);
   return found;
+}
+
+/** Twenty readings half a minute apart up to now: a digital sensor flips, a number wanders. */
+function previewAnswer(body: Partial<SensorDef>): SensorPreview {
+  const now = Date.now();
+  const digital = DIGITAL_TYPES.includes(body.type as SensorType);
+  const words = body.digital ?? ON_OFF;
+  const unit = body.unit ? ` ${body.unit}` : '';
+  return {
+    points: Array.from({ length: 20 }, (_, i) => {
+      const at = new Date(now - (19 - i) * 30_000).toISOString();
+      if (digital) {
+        const on = Math.floor(i / 6) % 2 === 0;
+        return {
+          at,
+          value: on ? 1 : 0,
+          text: on ? '1' : '0',
+          state: (on ? words?.on : words?.off)?.word ?? null,
+        };
+      }
+      const value = Math.round((20 + 6 * Math.sin(i / 3) + (i % 4)) * 10) / 10;
+      return { at, value, text: `${value}${unit}`, state: null };
+    }),
+  };
 }

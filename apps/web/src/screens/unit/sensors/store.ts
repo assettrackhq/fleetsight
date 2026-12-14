@@ -45,6 +45,7 @@ export function sensorStore(
       stale = false;
       set(systemLast(got.sensors));
     } else stale = true;
+    return got;
   }
 
   async function write<T>(run: () => Promise<T>, done?: string) {

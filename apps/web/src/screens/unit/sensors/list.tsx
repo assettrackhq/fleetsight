@@ -35,6 +35,7 @@ export function SensorsSection({
   children: ReactNode;
 }) {
   const [defs, setDefs] = useState<SensorDef[] | null>(null);
+  const [parameters, setParameters] = useState<string[]>([]);
   const [failed, setFailed] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
@@ -43,7 +44,10 @@ export function SensorsSection({
 
   const load = useCallback(() => {
     setFailed(null);
-    store.load().catch((e: Error) => setFailed(e.message));
+    store
+      .load()
+      .then((got) => setParameters(got.parameters))
+      .catch((e: Error) => setFailed(e.message));
   }, [store]);
   useEffect(load, [load]);
 
@@ -58,11 +62,18 @@ export function SensorsSection({
   };
 
   const shown = open && 'id' in open ? defs?.find((s) => s.id === open.id) : undefined;
+  const context = {
+    unitId: unit.id,
+    others: (defs ?? []).filter((s) => s.id !== shown?.id),
+    parameters,
+    channels: unit.channels,
+    mayWrite,
+  };
   const panel = shown ? (
     <SensorPanel
       key={shown.id}
+      {...context}
       sensor={shown}
-      mayWrite={mayWrite}
       onClose={() => setOpen(null)}
       onPatch={(change) => void store.patch(shown.id, change)}
       onDelete={() => void remove(shown.id)}
@@ -70,8 +81,8 @@ export function SensorsSection({
   ) : open && 'draft' in open ? (
     <SensorPanel
       key={`new-${open.n}`}
+      {...context}
       sensor={open.draft}
-      mayWrite={mayWrite}
       busy={busy}
       onClose={() => setOpen(null)}
       onPatch={() => undefined}

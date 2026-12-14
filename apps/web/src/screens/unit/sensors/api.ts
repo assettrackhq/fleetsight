@@ -1,7 +1,14 @@
 // A unit's sensor definitions over the config routes. Writes go through one queue per unit, so the
 // list and the panel never cross: each waits for the one before it to answer.
 
-import type { SensorBody, SensorDef, SensorDefs, SensorPatch } from '@fleetsight-core/contract';
+import type {
+  SensorBody,
+  SensorDef,
+  SensorDefs,
+  SensorPatch,
+  SensorPreview,
+  SensorPreviewBody,
+} from '@fleetsight-core/contract';
 import { api } from '@/api';
 
 export type SensorApi = ReturnType<typeof sensorQueue>;
@@ -29,6 +36,8 @@ export function sensorQueue(
   };
   return {
     load: () => http.get<SensorDefs>(base),
+    /** A read, so it waits for no write. */
+    preview: (body: SensorPreviewBody) => http.post<SensorPreview>(`${base}/preview`, body),
     create: (body: SensorBody) => queue(() => http.post<SensorDef>(base, body)),
     patch: (id: string, patch: SensorPatch) =>
       queue(() => http.patch<SensorDef>(`${base}/${id}`, patch)),
