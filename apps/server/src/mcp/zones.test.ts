@@ -81,3 +81,32 @@ it('draws a zone once under one key, lists it with the units inside, replaces an
   ]);
   expect(rows.find((row) => row.action === 'zones.create')?.actorName).toBe('Planner');
 });
+
+it('draws a polygon of parts with holes, and says what a polygon is when one is refused', async () => {
+  const box = (lat: number, lon: number, size: number) => [
+    { lat, lon },
+    { lat, lon: lon + size },
+    { lat: lat + size, lon: lon + size },
+    { lat: lat + size, lon },
+  ];
+  const shape = {
+    kind: 'polygon',
+    parts: [
+      { points: box(59.33, 18.05, 0.02), holes: [box(59.335, 18.055, 0.01)] },
+      { points: box(60, 18, 0.01), holes: [] },
+    ],
+  };
+  const saved = await run('save_zone', { ...depot, name: 'Ring', shape, idempotencyKey: 'z-2' });
+  expect(saved.data).toMatchObject({ name: 'Ring', shape, unitsInside: 0 });
+
+  const crossing = {
+    ...shape,
+    parts: [shape.parts[0], { points: box(59.34, 18.06, 0.1), holes: [] }],
+  };
+  const refused = await run('save_zone', { ...depot, shape: crossing, idempotencyKey: 'z-3' });
+  expect(refused.err).toMatchObject({
+    code: 'bad_request',
+    error: 'parts 1 and 2 touch or overlap; draw them apart',
+    hint: expect.stringContaining('`holes`'),
+  });
+});

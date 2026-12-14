@@ -2,12 +2,15 @@ import { ZONE_KINDS } from '@fleetsight-core/contract';
 import { doublePrecision, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import { byOrg, orgId, type Row, stamp } from './shared.js';
 
-/// A GeoJSON polygon, one closed ring of `[lon, lat]`: what the engine's point test reads as it is.
-export type ZoneGeometry = { type: 'Polygon'; coordinates: [number, number][][] };
+/// GeoJSON, rings of `[lon, lat]` closed: a Polygon is one part, its outline then its holes; a
+/// MultiPolygon is several. What the engine's point test reads as it is.
+export type ZoneGeometry =
+  | { type: 'Polygon'; coordinates: [number, number][][] }
+  | { type: 'MultiPolygon'; coordinates: [number, number][][][] };
 
 /**
  * A place the fleet names. A circle keeps its centre and radius and no geometry; a polygon keeps
- * its ring, closed, and its centre for the map to label. `groups` empty means every unit.
+ * its rings, closed, and its centre for the map to label. `groups` empty means every unit.
  */
 export const zone = pgTable(
   'zone',

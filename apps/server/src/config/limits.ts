@@ -321,8 +321,8 @@ export const limits = {
     note: num('FS_LONGEST_NOTE', 2000),
   },
 
-  /// What a zone may be. Every point is tested against every fix of every unit it covers, so a
-  /// polygon past this is refused, never cut down to it.
+  /// What a zone may be: the points of a polygon's outlines and holes together. Every point is tested
+  /// against every fix of every unit it covers, so a polygon past this is refused, never cut down.
   zones: { points: num('FS_ZONE_POINTS', 500) },
 
   /// What an organisation may put in its brand.
