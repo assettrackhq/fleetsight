@@ -13,6 +13,7 @@ import type {
 } from '@/api';
 import { DAY, events, HOUR, MIN, pick, STREETS, scopeIds, users, ymd } from './fixtures';
 import { legOf, pointOn } from './roads';
+import { SERIES_SENSORS } from './sensors';
 
 export function page<T>(
   rows: T[],
@@ -70,17 +71,6 @@ export function matchEvents(query: URLSearchParams): EventRow[] {
   });
 }
 
-/** The same seven sensors, in the same order, as the server reads off a telemetry row. */
-const SERIES_SENSORS = [
-  { key: 'speed', label: 'Speed', unit: 'km/h' },
-  { key: 'ignition', label: 'Ignition', unit: '' },
-  { key: 'satellites', label: 'Satellites', unit: '' },
-  { key: 'signal', label: 'Signal', unit: '' },
-  { key: 'altitude', label: 'Altitude', unit: 'm' },
-  { key: 'heading', label: 'Heading', unit: '°' },
-  { key: 'odometer', label: 'Odometer', unit: 'km' },
-];
-
 export { sensorsFor } from './sensors';
 
 /** The chart's ~600 points, or with `every` each message a device sending every 30 s would have. */
@@ -106,17 +96,25 @@ export function seriesFor(u: Unit, from: string, to: string, every = false) {
         ? Math.max(0, Math.round(trip.avgSpeedKmh + 14 * Math.sin(k / 3 + seed)))
         : 0;
     odometer += (speed * step) / HOUR;
+    // Now and then a message without a fix, as messagesFor sends it, and a stretch the modem
+    // reports no signal level, so the charts show a gap where a value is missing.
+    const noFix = points.length % 37 === 5;
+    const quiet = Math.sin(k / 45 + seed) > 0.96;
     points.push({
       at: new Date(t).toISOString(),
-      position: {
-        latitude: u.position.latitude + 0.012 * Math.sin(k / 70 + seed),
-        longitude: u.position.longitude + 0.021 * Math.cos(k / 90 + seed),
-      },
+      position: noFix
+        ? null
+        : {
+            latitude: u.position.latitude + 0.012 * Math.sin(k / 70 + seed),
+            longitude: u.position.longitude + 0.021 * Math.cos(k / 90 + seed),
+          },
       values: {
         speed,
         ignition: trip || short ? 1 : 0,
         satellites: 9 + Math.round(2 * Math.sin(k / 50 + seed)),
-        signal: 22 + Math.round(5 * Math.sin((short ? t / 23_000 : k / 31) + seed)),
+        ...(quiet
+          ? {}
+          : { signal: 22 + Math.round(5 * Math.sin((short ? t / 23_000 : k / 31) + seed)) }),
         altitude: 35 + Math.round(18 * Math.sin((short ? t / 60_000 : k / 40) + seed)),
         heading: trip ? Math.round((k * 7 + seed * 40) % 360) : 0,
         odometer: Math.round(odometer * 10) / 10,
@@ -166,8 +164,8 @@ export function messagesFor(u: Unit, from: string, to: string) {
         ).toISOString(),
         kind: stored ? 'stored' : 'live',
         position: {
-          latitude: noFix ? 0 : (near(Date.parse(p.at)) ?? p).position.latitude,
-          longitude: noFix ? 0 : (near(Date.parse(p.at)) ?? p).position.longitude,
+          latitude: noFix ? 0 : ((near(Date.parse(p.at)) ?? p).position?.latitude ?? 0),
+          longitude: noFix ? 0 : ((near(Date.parse(p.at)) ?? p).position?.longitude ?? 0),
           altitude: p.values.altitude ?? 0,
           speed: noFix ? 0 : (p.values.speed ?? 0),
           direction: p.values.heading ?? 0,

@@ -19,6 +19,8 @@ export function TextRow({
   disabled,
   mono,
   type,
+  inputMode,
+  maxLength,
 }: {
   icon: Icon;
   label: string;
@@ -28,6 +30,9 @@ export function TextRow({
   disabled?: boolean;
   mono?: boolean;
   type?: 'text' | 'email';
+  /** The keyboard a touch screen shows: `decimal` for a number that may take a decimal comma. */
+  inputMode?: 'decimal';
+  maxLength?: number;
 }) {
   return (
     <MenuRow
@@ -46,6 +51,8 @@ export function TextRow({
           placeholder={placeholder}
           mono={mono}
           type={type}
+          inputMode={inputMode}
+          maxLength={maxLength}
         />
       )}
     </MenuRow>
@@ -61,6 +68,8 @@ export function TextEdit({
   placeholder,
   mono,
   type,
+  inputMode,
+  maxLength,
 }: {
   label: string;
   value: string;
@@ -69,6 +78,8 @@ export function TextEdit({
   placeholder?: string;
   mono?: boolean;
   type?: 'text' | 'email';
+  inputMode?: 'decimal';
+  maxLength?: number;
 }) {
   const [text, setText] = useState(value);
   // The menu unmounts on any way out (Enter, a click outside), so the edit is kept on the way out.
@@ -91,6 +102,8 @@ export function TextEdit({
     <Input
       aria-label={label}
       type={type}
+      inputMode={inputMode}
+      maxLength={maxLength}
       autoFocus
       value={text}
       placeholder={placeholder}

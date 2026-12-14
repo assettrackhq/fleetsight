@@ -22,12 +22,15 @@ const decided = (run: Run) => run.undecided.every((u) => u.size === 0);
  * Every sensor of `set` on each of `inputs`, contiguous and oldest first. A span whose values read
  * nothing before it costs no statement more. Otherwise what they read is looked for further back as
  * the latest read looks (`lookBack.ts`), and when that cannot decide them the history before the
- * span is run from the unit's first message, one page of `lookBackPageMost` at a time.
+ * span is run from the unit's first message, one page of `lookBackPageMost` at a time. `bounded`
+ * stops short of that run: a value still undecided reads null, so a reader who has not signed in
+ * cannot start a walk over the unit's whole history.
  */
 export async function evaluateSpan(
   ident: string,
   set: CompiledSet,
   inputs: Input[],
+  { bounded = false } = {},
 ): Promise<Map<string, SensorValue>[]> {
   const start = inputs[0]?.at;
   if (!start || !usesPrev(set)) return evaluateAlong(set, inputs);
@@ -39,8 +42,15 @@ export async function evaluateSpan(
     run = evaluateFrom(set, inputs, seed);
     if (decided(run)) return run.values;
   }
+  if (bounded) return withoutUndecided(run);
   return evaluateFrom(set, inputs, await replayTo(ident, set, start)).values;
 }
+
+const withoutUndecided = (run: Run) =>
+  run.values.map((now, i) => {
+    for (const id of run.undecided[i] ?? []) now.set(id, null);
+    return now;
+  });
 
 /**
  * The memory just before `before`, holding each need (`s:<sensor id>`, `p:<parameter>`), from pages

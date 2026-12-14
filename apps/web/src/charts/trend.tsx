@@ -30,7 +30,8 @@ export type TrendLine = {
   key: string;
   label: string;
   tone: string;
-  values: number[];
+  /** Null where a message has no value for it: a gap in the line, `—` in the readout. */
+  values: (number | null)[];
   unit: string;
   step: boolean;
 };
@@ -55,8 +56,8 @@ const EDGE =
   'tabular-nums pointer-events-none absolute right-0 rounded-sm bg-card/80 px-0.5 text-micro leading-3 text-muted-foreground';
 
 /** A reading as the lanes print it: on/off for a switch, one decimal otherwise. */
-export function readout(value: number | undefined, unit: string, step: boolean): string {
-  if (value === undefined) return '—';
+export function readout(value: number | null | undefined, unit: string, step: boolean): string {
+  if (value === undefined || value === null) return '—';
   if (step) return value ? m.common_badge_on() : m.common_badge_off();
   return `${Math.round(value * 10) / 10}${unit ? ` ${unit}` : ''}`;
 }
@@ -116,8 +117,9 @@ export function TrendLanes({
   const pct = (t: number) => `${(x(t) / PLOT_W) * 100}%`;
   const lanes = lines.map((l) => {
     const range = ownRange(l.values, PLOT_H, l.step);
-    // Where the ring sits down the lane, in percent.
-    const y = l.step ? 50 : (range.y(l.values[i] ?? 0) / PLOT_H) * 100;
+    // Where the ring sits down the lane, in percent; none in a gap, where there is nothing to ring.
+    const v = l.values[i];
+    const y = v === undefined || v === null ? null : l.step ? 50 : (range.y(v) / PLOT_H) * 100;
     return { ...l, range, y, reading: readout(l.values[i], l.unit, l.step) };
   });
   const plot = useRef<HTMLDivElement>(null);
@@ -257,22 +259,23 @@ export function TrendLanes({
                     fill="none"
                     stroke={l.tone}
                     strokeWidth="1.5"
+                    strokeLinecap="round"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                   />
                 )}
               </svg>
-              {l.step || (nearEdge && y < 42) ? null : (
+              {l.step || (nearEdge && y !== null && y < 42) ? null : (
                 <span aria-hidden="true" className={cn(EDGE, 'top-0')}>
                   {edge(l.range.hi, l.range)}
                 </span>
               )}
-              {l.step || l.range.hi === l.range.lo || (nearEdge && y > 58) ? null : (
+              {l.step || l.range.hi === l.range.lo || (nearEdge && y !== null && y > 58) ? null : (
                 <span aria-hidden="true" className={cn(EDGE, 'bottom-0')}>
                   {edge(l.range.lo, l.range)}
                 </span>
               )}
-              {cursor === undefined ? null : (
+              {cursor === undefined || y === null ? null : (
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute z-1 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-card"
@@ -320,7 +323,7 @@ export function TrendLanes({
                 label={l.label}
                 tone={l.tone}
                 reading={l.reading}
-                y={l.y}
+                y={l.y ?? 50}
                 left={cursor === undefined ? undefined : pct(cursor)}
                 flip={flip}
                 crowded={cursorPx < measure(l.label, 'caption') + CHROME.name}

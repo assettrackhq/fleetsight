@@ -12,7 +12,24 @@ const point = (params: Record<string, number | string | boolean>) => ({
 describe('withParams', () => {
   it('charts number and on/off parameters as sensors of their own, and only reads text ones', () => {
     const out = withParams({
-      sensors: [{ key: 'satellites', label: 'Satellites', unit: '' }],
+      sensors: [
+        {
+          key: 'satellites',
+          label: 'Satellites',
+          unit: '',
+          type: 'custom' as const,
+          icon: 'dot' as const,
+          digital: false,
+        },
+        {
+          key: 's_q7w2',
+          label: 'Cargo door',
+          unit: '',
+          type: 'customDigital' as const,
+          icon: 'door' as const,
+          digital: true,
+        },
+      ],
       points: [
         point({ satellites: 7, door: true, operator: '24001' }),
         point({ satellites: 8, door: false }),
@@ -25,13 +42,15 @@ describe('withParams', () => {
     ]);
     expect(out.items.map((i) => [i.key, i.param, i.text])).toEqual([
       ['satellites', false, false],
+      ['s_q7w2', false, false],
       [`${PARAM}door`, true, false],
       [`${PARAM}operator`, true, true],
       [`${PARAM}satellites`, true, false],
     ]);
-    expect(out.steps).toEqual(['ignition', `${PARAM}door`]);
+    expect(out.steps).toEqual(['s_q7w2', `${PARAM}door`]);
     expect(out.series.sensors.map((s) => s.key)).toEqual([
       'satellites',
+      's_q7w2',
       `${PARAM}door`,
       `${PARAM}satellites`,
     ]);

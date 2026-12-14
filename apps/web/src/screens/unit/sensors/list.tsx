@@ -1,0 +1,208 @@
+// A unit's sensors on its Settings tab, beside the unit's own rows: dragged into the order every
+// reading shows in, added from a menu, each opened in the panel beside. System sensors come last,
+// fixed in place, and open read-only.
+
+import type { SensorBody, SensorDef } from '@fleetsight-core/contract';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { say, type Unit } from '@/api';
+import { sensorGlyph } from '@/components/domain/sensors/look';
+import { GripVertical, Plus } from '@/components/icons';
+import { SplitView } from '@/components/layout/SplitView';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { FailedState } from '@/components/ui/feedback';
+import { MoreMenu } from '@/components/ui/menu';
+import { RowSection } from '@/components/ui/setting-rows';
+import { useRowClass } from '@/components/ui/setting-rows/base';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+import { addChoices, choiceName, draftOf } from './add';
+import { sensorApi } from './api';
+import { SensorPanel } from './panel';
+import { sensorStore } from './store';
+import { TYPE_WORD } from './words';
+
+type Open = { id: string } | { draft: SensorBody; n: number } | null;
+
+export function SensorsSection({
+  unit,
+  mayWrite,
+  children,
+}: {
+  unit: Unit;
+  mayWrite: boolean;
+  /** What sits before the sensors on the tab: the unit's own rows. */
+  children: ReactNode;
+}) {
+  const [defs, setDefs] = useState<SensorDef[] | null>(null);
+  const [parameters, setParameters] = useState<string[]>([]);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [open, setOpen] = useState<Open>(null);
+  const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const store = useMemo(() => sensorStore(sensorApi(unit.id), setDefs, say), [unit.id]);
+
+  const load = useCallback(() => {
+    setFailed(null);
+    store
+      .load()
+      .then((got) => setParameters(got.parameters))
+      .catch((e: Error) => setFailed(e.message));
+  }, [store]);
+  useEffect(load, [load]);
+
+  const create = async (draft: SensorBody) => {
+    setBusy(true);
+    const made = await store.create(draft, m.unit_receipt_sensor_added());
+    setBusy(false);
+    if (made) setOpen({ id: made.id });
+  };
+  const remove = async (id: string) => {
+    const gone = await store.remove(id, m.unit_receipt_sensor_deleted());
+    if (gone) setOpen(null);
+    return gone;
+  };
+
+  const shown = open && 'id' in open ? defs?.find((s) => s.id === open.id) : undefined;
+  const context = {
+    unitId: unit.id,
+    others: (defs ?? []).filter((s) => s.id !== shown?.id),
+    parameters,
+    channels: unit.channels,
+    mayWrite,
+  };
+  const panel = shown ? (
+    <SensorPanel
+      key={shown.id}
+      {...context}
+      sensor={shown}
+      onClose={() => setOpen(null)}
+      onPatch={(change) => store.patch(shown.id, change)}
+      onDelete={() => remove(shown.id)}
+    />
+  ) : open && 'draft' in open ? (
+    <SensorPanel
+      key={`new-${open.n}`}
+      {...context}
+      sensor={open.draft}
+      busy={busy}
+      onClose={() => setOpen(null)}
+      onPatch={async () => true}
+      onDelete={async () => false}
+      onCreate={(draft) => void create(draft)}
+    />
+  ) : null;
+
+  // Offered once the list is read: the choices depend on the sensors the unit already has.
+  const add =
+    mayWrite && defs && !failed ? (
+      <MoreMenu
+        trigger={
+          <Button variant="outline" size="sm">
+            <Plus className="size-4" />
+            {m.unit_button_add_sensor()}
+          </Button>
+        }
+        items={addChoices(defs?.map((s) => s.type) ?? []).map((c) => {
+          const Glyph = sensorGlyph(c.icon);
+          return {
+            label: choiceName(c),
+            icon: <Glyph />,
+            disabled: c.disabled,
+            group: c.preset ? m.unit_select_group_presets() : m.unit_select_group_types(),
+            onSelect: () => setOpen({ draft: draftOf(c), n: Date.now() }),
+          };
+        })}
+      />
+    ) : null;
+
+  return (
+    <SplitView editor aside={panel}>
+      <div className="flex flex-col items-start gap-3 lg:flex-row">
+        <div className="w-full min-w-0 lg:max-w-md lg:flex-1">{children}</div>
+        <div className="w-full min-w-0 lg:max-w-xl lg:flex-[1.3]">
+          <RowSection title={m.common_term_sensors()} action={add}>
+            {failed ? (
+              <FailedState title={m.common_error_unreachable()} error={failed} onRetry={load} />
+            ) : null}
+            <ul className="contents">
+              {(defs ?? []).map((s) => (
+                <SensorRow
+                  key={s.id}
+                  sensor={s}
+                  active={shown?.id === s.id}
+                  movable={mayWrite && s.type !== 'system'}
+                  onOpen={() => setOpen({ id: s.id })}
+                  onDragStart={() => setDragging(s.id)}
+                  onDragEnd={() => setDragging(null)}
+                  onDrop={() => {
+                    if (dragging && s.type !== 'system') void store.reorder(dragging, s.id);
+                  }}
+                />
+              ))}
+            </ul>
+          </RowSection>
+        </div>
+      </div>
+    </SplitView>
+  );
+}
+
+function SensorRow({
+  sensor,
+  active,
+  movable,
+  onOpen,
+  onDragStart,
+  onDragEnd,
+  onDrop,
+}: {
+  sensor: SensorDef;
+  active: boolean;
+  movable: boolean;
+  onOpen: () => void;
+  onDragStart: () => void;
+  onDragEnd: () => void;
+  onDrop: () => void;
+}) {
+  const Glyph = sensorGlyph(sensor.icon);
+  return (
+    <li
+      draggable={movable}
+      onDragStart={onDragStart}
+      onDragEnd={onDragEnd}
+      onDragOver={(e) => {
+        if (movable) e.preventDefault();
+      }}
+      onDrop={onDrop}
+      aria-current={active || undefined}
+      className={cn(useRowClass(), 'gap-2 pl-2', active && 'bg-muted even:bg-muted')}
+    >
+      <GripVertical
+        className={cn(
+          'size-3.5 shrink-0 text-muted-foreground',
+          movable ? 'cursor-grab' : 'opacity-0',
+        )}
+        aria-hidden
+      />
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left outline-none"
+      >
+        <Glyph className="size-4 shrink-0 text-muted-foreground" />
+        <span className={cn('min-w-0 truncate', !sensor.shown && 'text-muted-foreground')}>
+          {sensor.name}
+        </span>
+        {sensor.shown ? null : <Badge>{m.unit_badge_hidden()}</Badge>}
+        <span className="shrink-0 text-muted-foreground">{TYPE_WORD[sensor.type]()}</span>
+        <span
+          className="ml-auto min-w-0 max-w-[45%] truncate font-mono text-caption text-muted-foreground"
+          title={sensor.formula}
+        >
+          {sensor.formula}
+        </span>
+      </button>
+    </li>
+  );
+}

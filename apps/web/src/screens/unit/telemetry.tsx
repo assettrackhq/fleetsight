@@ -104,7 +104,6 @@ function Telemetry({ unit, when }: { unit: Unit; when: When }) {
             <SensorPanel
               bare
               series={read.series}
-              steps={read.steps}
               picked={chart}
               onPicked={pick}
               window={view}

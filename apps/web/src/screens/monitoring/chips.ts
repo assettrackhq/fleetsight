@@ -1,10 +1,12 @@
 // The values a unit's card can show as label chips: every one a person may pick, how it
 // reads a unit, and the one set and order they picked, kept in this browser for every unit.
 
+import type { SensorIcon, SensorTone } from '@fleetsight-core/contract';
 import { useState } from 'react';
 import type { Sensor, Trip, Unit } from '@/api';
 import { moveTo } from '@/components/domain/arrange';
 import { daySums } from '@/components/domain/modules/parts.js';
+import { sensorGlyph } from '@/components/domain/sensors/look';
 import {
   ClipStack,
   Compass,
@@ -34,10 +36,13 @@ export type Chip = {
   key: string;
   group: ChipGroup;
   label: string;
-  /** A line icon, as every chip draws one; absent for a sensor, whose label stands in its place. */
+  /** A line icon, as every chip draws one; absent for a sensor this unit does not report, whose
+   * label stands in its place. */
   icon?: Icon;
   /** The value as the card shows it, or null where this unit has none, and the chip is left out. */
   read: (d: ChipData) => string | null;
+  /** A sensor's tone at its reading; undefined is no colour. */
+  tone?: (d: ChipData) => SensorTone | undefined;
 };
 
 const tripValue =
@@ -155,16 +160,26 @@ const AS_STATUS = ['speed', 'satellites', 'odometer'];
 /** The chip that shows a sensor. */
 const chipOfSensor = (key: string) => (AS_STATUS.includes(key) ? key : `sensor:${key}`);
 
-/** A sensor as a chip: its own label, its formatted reading, left out where a unit lacks it. */
-const sensorChip = (sensor: { key: string; label: string }): Chip => ({
-  key: `sensor:${sensor.key}`,
-  group: 'sensors',
-  label: sensor.label,
-  read: (d) => d.sensors?.find((s) => s.key === sensor.key)?.value ?? null,
-});
+type Named = { key: string; label: string; icon?: SensorIcon };
+
+/** A sensor as a chip: its glyph, its reading in its tone, left out where a unit lacks it. */
+const sensorChip = (sensor: Named): Chip => {
+  const of = (d: ChipData) => d.sensors?.find((s) => s.key === sensor.key);
+  return {
+    key: `sensor:${sensor.key}`,
+    group: 'sensors',
+    label: sensor.label,
+    icon: sensor.icon ? sensorGlyph(sensor.icon) : undefined,
+    read: (d) => {
+      const reading = of(d);
+      return reading ? (reading.state ?? reading.value) : null;
+    },
+    tone: (d) => of(d)?.tone,
+  };
+};
 
 /** Every chip there is to pick, with the sensors that the status chips do not already cover. */
-export const catalogue = (sensors: { key: string; label: string }[]) => [
+export const catalogue = (sensors: Named[]) => [
   ...CHIPS,
   ...sensors.filter((s) => !AS_STATUS.includes(s.key)).map(sensorChip),
 ];
@@ -202,7 +217,7 @@ export function tidy<T>(items: T[], line: (item: T) => boolean): T[] {
 
 /** The picked keys as chips, in order. A key no chip names, such as a sensor this unit does not
  * report, stands by its name and reads nothing, so the card leaves it out and editing can take it off. */
-export function chipsOf(keys: string[], sensors: { key: string; label: string }[]) {
+export function chipsOf(keys: string[], sensors: Named[]) {
   const all = catalogue(sensors);
   return keys.map((key) => {
     if (isSeparator(key)) return separator(key);

@@ -3,13 +3,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { type SensorSeries, type TrackPoint, type Unit, useLoad } from '@/api';
-import { TONES } from '@/charts/tones';
 import { TrendLanes } from '@/charts/trend';
 import { drawn, type Nav, type Span, useFollow } from '@/charts/zoom';
 import { DayStrip } from '@/components/domain/DayStrip';
 import type { EventClock } from '@/components/domain/event';
 import { fixOfPoint } from '@/components/domain/event/series';
-import { usePicked } from '@/components/domain/timeline';
+import { lanesOf, usePicked } from '@/components/domain/timeline';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { Panel } from '@/components/ui/panel';
 import type { When } from '@/domain/period';
@@ -61,7 +60,7 @@ export function SensorPane({
   const label =
     shown.length === 1 ? (shown[0]?.label ?? m.common_term_sensors()) : m.common_term_sensors();
 
-  const track = useMemo<TrackPoint[]>(() => (data?.points ?? []).map(fixOfPoint), [data]);
+  const track = useMemo<TrackPoint[]>(() => (data?.points ?? []).flatMap(fixOfPoint), [data]);
   useEffect(() => {
     onTrack(track);
     return () => onTrack([]);
@@ -98,14 +97,7 @@ export function SensorPane({
           <TrendLanes
             label={m.monitoring_tip_chart({ label })}
             times={times}
-            lines={shown.map((sensor) => ({
-              key: sensor.key,
-              label: sensor.label,
-              tone: TONES[sensor.slot] ?? '',
-              values: points.map((p) => p.values[sensor.key] ?? 0),
-              unit: sensor.unit,
-              step: sensor.key === 'ignition',
-            }))}
+            lines={lanesOf(data, picked, points)}
             span={view}
             at={hover ?? times.filter((t) => t <= view.to).pop() ?? view.to}
             hovering={hover !== null}

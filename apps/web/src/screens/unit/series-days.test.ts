@@ -12,13 +12,36 @@ const point = (at: string, speed: number) => ({
 describe('merged', () => {
   it('puts days in time order, one reading per moment, every sensor once', () => {
     const today = {
-      sensors: [{ key: 'speed', label: 'Speed', unit: 'km/h' }],
+      sensors: [
+        {
+          key: 'speed',
+          label: 'Speed',
+          unit: 'km/h',
+          type: 'custom' as const,
+          icon: 'dot' as const,
+          digital: false,
+        },
+      ],
       points: [point('2026-12-09T00:00:00.000Z', 1), point('2026-12-09T01:00:00.000Z', 2)],
     };
     const yesterday = {
       sensors: [
-        { key: 'speed', label: 'Speed', unit: 'km/h' },
-        { key: 'fuel', label: 'Fuel', unit: 'l' },
+        {
+          key: 'speed',
+          label: 'Speed',
+          unit: 'km/h',
+          type: 'custom' as const,
+          icon: 'dot' as const,
+          digital: false,
+        },
+        {
+          key: 'fuel',
+          label: 'Fuel',
+          unit: 'l',
+          type: 'custom' as const,
+          icon: 'dot' as const,
+          digital: false,
+        },
       ],
       points: [point('2026-12-08T23:00:00.000Z', 3), point('2026-12-09T00:00:00.000Z', 1)],
     };

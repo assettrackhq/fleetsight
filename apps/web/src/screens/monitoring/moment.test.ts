@@ -5,12 +5,14 @@ import { readings } from './moment';
 
 const series = {
   sensors: [
-    { key: 'speed', label: 'Speed', unit: 'km/h' },
-    { key: 'ignition', label: 'Ignition', unit: '' },
+    { key: 'speed', label: 'Speed', unit: 'km/h', digital: false },
+    { key: 'ignition', label: 'Ignition', unit: '', digital: true },
+    { key: 's_d00r', label: 'Door', unit: '', digital: true },
+    { key: 'fuel', label: 'Fuel', unit: 'L', digital: false },
   ],
   points: [
-    { at: '2026-12-05T10:00:00.000Z', lat: 0, lon: 0, values: { speed: 40, ignition: 1 } },
-    { at: '2026-12-05T10:01:00.000Z', lat: 0, lon: 0, values: { speed: 54.26, ignition: 0 } },
+    { at: '2026-12-05T10:00:00.000Z', values: { speed: 40, ignition: 1, s_d00r: 0, fuel: 60 } },
+    { at: '2026-12-05T10:01:00.000Z', values: { speed: 54.26, ignition: 0, s_d00r: 1 } },
   ],
 } as unknown as SensorSeries;
 const times = series.points.map((p) => Date.parse(p.at));
@@ -21,10 +23,14 @@ describe('readings', () => {
       { key: 'speed', slot: 0 },
       { key: 'ignition', slot: 1 },
       { key: 'gone', slot: 2 },
+      { key: 's_d00r', slot: 3 },
+      { key: 'fuel', slot: 4 },
     ];
     expect(readings(series, times, picked, Date.parse('2026-12-05T10:00:50.000Z'))).toEqual([
       { name: 'Speed', value: '54.3 km/h', tone: 'var(--chart-1)' },
       { name: 'Ignition', value: 'Off', tone: 'var(--chart-2)' },
+      { name: 'Door', value: 'On', tone: 'var(--chart-4)' },
+      { name: 'Fuel', value: '—', tone: 'var(--chart-5)' },
     ]);
     expect(readings(series, [], picked, 0)).toEqual([]);
   });

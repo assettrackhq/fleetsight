@@ -139,7 +139,8 @@ export async function sharedSeries(
   const pad = limits.shares.context;
   const from = Math.min(...rows.map((r) => +r.startedAt)) - pad;
   const to = Math.max(...rows.map((r) => +r.startedAt + r.durationMs)) + pad;
-  const raw = await sensorSeries(vehicleId, from, to);
+  // A public link may not start an unbounded walk over the unit's history.
+  const raw = await sensorSeries(vehicleId, from, to, false, { bounded: true });
   if (!raw) return null;
   // A clip's window is minutes long and cannot reach the limit; if it ever does, a logged 500.
   if ('error' in raw) throw new Error(raw.error);
@@ -147,7 +148,7 @@ export async function sharedSeries(
     sensors: link.withSensors ? raw.sensors : [],
     points: raw.points.map((p) => ({
       at: p.at,
-      position: link.withMap ? p.position : { latitude: 0, longitude: 0 },
+      position: link.withMap ? p.position : null,
       values: link.withSensors ? p.values : {},
       params: {},
       alarms: [],

@@ -12,6 +12,7 @@ import {
   useLoad,
   type Widget,
 } from '@/api';
+import { SensorValue } from '@/components/domain/sensors/look';
 import { Dial, Sigma } from '@/components/icons';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { PickRow } from '@/components/ui/setting-rows';
@@ -219,7 +220,7 @@ function Body(props: BodyProps) {
   const items = picked(sensors.sensors, props.config.fields).map((s) => ({
     key: s.key,
     label: s.label,
-    value: s.value,
+    value: <SensorValue reading={s} />,
   }));
   return <Items items={items} />;
 }

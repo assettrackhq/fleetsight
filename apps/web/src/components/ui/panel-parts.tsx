@@ -1,6 +1,6 @@
 // The parts of a panel's frame: the folded strip, the title line and the buttons at its end.
 
-import { Fragment, type ReactNode, type RefObject, useEffect } from 'react';
+import { Fragment, type ReactNode, type RefObject, useEffect, useId } from 'react';
 import {
   ArrowUpRight,
   ChevronRight,
@@ -52,9 +52,11 @@ export function FoldedStrip({
   onUnfold: () => void;
   onClose?: () => void;
 }) {
+  const titleId = useId();
   return (
     <section
       ref={self}
+      aria-labelledby={titleId}
       className={cn(
         'pointer-events-auto flex max-h-full w-11 shrink-0 snap-start flex-col items-center gap-1',
         'overflow-hidden rounded-lg border border-border bg-card py-1.5 shadow-pop',
@@ -74,6 +76,7 @@ export function FoldedStrip({
       {/* Its own padding matches the icon button's, so the name ends as far from the foot as the
           icon sits from the head. */}
       <button
+        id={titleId}
         type="button"
         onClick={onUnfold}
         className="min-h-0 truncate px-1 py-2 text-body font-semibold [writing-mode:vertical-rl] hover:text-accent"
@@ -87,15 +90,18 @@ export function FoldedStrip({
 
 /** The title alone, or after the steps that led to it. */
 export function PaneTitle({
+  id,
   title,
   path,
   to,
 }: {
+  /** What the pane points `aria-labelledby` at, so it is named by its title. */
+  id?: string;
   title: ReactNode;
   path?: { label: string; onSelect: () => void }[];
   to?: string;
 }) {
-  if (!path?.length) return <Heading title={title} to={to} className="flex-1 text-body" />;
+  if (!path?.length) return <Heading id={id} title={title} to={to} className="flex-1 text-body" />;
   return (
     <nav aria-label={m.kit_nav_path()} className="flex min-w-0 flex-1 items-center gap-1 text-body">
       {path.map((step) => (
@@ -110,7 +116,7 @@ export function PaneTitle({
           <ChevronRight aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         </Fragment>
       ))}
-      <Heading title={title} to={to} current />
+      <Heading id={id} title={title} to={to} current />
     </nav>
   );
 }
@@ -151,11 +157,13 @@ export function FullButton({ full, onToggle }: { full: boolean; onToggle: () => 
 
 /** The pane's name, or a link to the page it opens in full; the way back to here is kept. */
 function Heading({
+  id,
   title,
   to,
   current = false,
   className,
 }: {
+  id?: string;
   title: ReactNode;
   to?: string;
   current?: boolean;
@@ -164,6 +172,7 @@ function Heading({
   if (!to)
     return (
       <p
+        id={id}
         aria-current={current ? 'page' : undefined}
         className={cn('min-w-0 truncate font-semibold', className)}
       >
@@ -172,6 +181,7 @@ function Heading({
     );
   return (
     <Link
+      id={id}
       to={to}
       onClick={rememberReturn}
       aria-current={current ? 'page' : undefined}

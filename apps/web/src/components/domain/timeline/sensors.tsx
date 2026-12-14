@@ -14,6 +14,7 @@ import { iso } from '@/domain/time';
 import { clockExact } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
+import { lanesOf } from './lanes.js';
 import { MARK_BG, MARK_STROKE, type Mark, type Picked, type Span } from './shared.js';
 
 /**
@@ -36,7 +37,6 @@ export function SensorPanel({
   nav,
   bare,
   untitled = false,
-  steps = ['ignition'],
 }: {
   series: SensorSeries;
   picked: Picked[];
@@ -57,8 +57,6 @@ export function SensorPanel({
   bare?: boolean;
   /** No heading of its own, for a section whose heading carries the picker (`SensorAdd`). */
   untitled?: boolean;
-  /** The keys drawn as on/off bands. */
-  steps?: string[];
 }) {
   const [own, setOwn] = useState<number | null>(null);
   const hover = held === undefined ? own : held;
@@ -101,14 +99,7 @@ export function SensorPanel({
         <TrendLanes
           label={m.events_tip_sensors_chart()}
           times={times}
-          lines={lines.map((p) => ({
-            key: p.key,
-            label: known.get(p.key)?.label ?? '',
-            tone: TONES[p.slot] ?? '',
-            values: points.map((pt) => pt.values[p.key] ?? 0),
-            unit: known.get(p.key)?.unit ?? '',
-            step: steps.includes(p.key),
-          }))}
+          lines={lanesOf(series, lines, points)}
           span={span}
           at={at}
           hovering={hover !== null}

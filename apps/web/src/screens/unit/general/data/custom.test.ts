@@ -95,7 +95,16 @@ describe('a sensor chart', () => {
     alarms: [],
   });
   const series = {
-    sensors: [{ key: 'fuel', label: 'Fuel', unit: 'l' }],
+    sensors: [
+      {
+        key: 'fuel',
+        label: 'Fuel',
+        unit: 'l',
+        type: 'custom' as const,
+        icon: 'dot' as const,
+        digital: false,
+      },
+    ],
     points: [point(at(1, 8), 40), point(at(1, 9), 30), point(at(2, 8), 20)],
   };
   const ask = (agg: string, groupBy?: { field: string; granularity?: string }[]) => ({

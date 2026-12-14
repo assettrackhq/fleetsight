@@ -1,7 +1,7 @@
 // The shell every panel that floats over the map wears: one head, one close button, a body that scrolls.
 // Every panel is the same width, bar a detail beside a list, and folds sideways to a strip.
 
-import { type ComponentProps, type ReactNode, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useId, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, Maximize2, Minimize2, PanelLeft } from '@/components/icons';
 import { Button, CloseButton } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -70,6 +70,7 @@ export function Panel({
 }) {
   const [folded, setFolded] = useState(false);
   const self = useRef<HTMLElement>(null);
+  const titleId = useId();
   const [full, setFull] = useFull(pane, self);
   const fullItem: MenuItem = {
     label: full ? m.kit_tip_exit_full_screen() : m.common_button_full_screen(),
@@ -100,6 +101,7 @@ export function Panel({
         full && 'fixed z-30 max-h-none',
       )}
       data-full={full || undefined}
+      aria-labelledby={titleId}
     >
       <header
         className={cn(
@@ -118,7 +120,7 @@ export function Panel({
             <ArrowLeft className="size-4" />
           </Button>
         ) : null}
-        <PaneTitle title={title} path={path} to={titleTo} />
+        <PaneTitle id={titleId} title={title} path={path} to={titleTo} />
         {actions}
         {typeof menu === 'function' ? menu(fullItem) : menu}
         {focus ? <UnitPageMenu to={focus} /> : null}

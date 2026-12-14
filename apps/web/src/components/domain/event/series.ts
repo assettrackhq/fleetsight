@@ -23,11 +23,14 @@ export function useSeries(source: FootageSource) {
   return { series, outer, home, span, setSpan };
 }
 
-/** A series point as a track fix: where, when, and the speed there. */
-export const fixOfPoint = (p: SensorSeries['points'][number]) => ({
-  at: p.at,
-  position: { ...p.position, speed: p.values.speed ?? 0 },
-});
+/**
+ * A series point as a track fix: where, when, and the speed there; none without a fix, nor at 0,0,
+ * where a camera that lost its fix used to report one.
+ */
+export const fixOfPoint = (p: SensorSeries['points'][number]) =>
+  p.position && (p.position.latitude !== 0 || p.position.longitude !== 0)
+    ? [{ at: p.at, position: { ...p.position, speed: p.values.speed ?? 0 } }]
+    : [];
 
 /** The path drawn is the window's, from the series once it is in; the messages until then. */
 export function trackOf(
@@ -44,7 +47,7 @@ export function trackOf(
       const t = Date.parse(p.at);
       return t >= span.from && t <= span.to;
     })
-    .map(fixOfPoint);
+    .flatMap(fixOfPoint);
 }
 
 /** A camera recorded twice is still one camera: one chip, one tile, its clips in turn. */

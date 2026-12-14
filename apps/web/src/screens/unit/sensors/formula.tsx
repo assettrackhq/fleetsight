@@ -1,0 +1,163 @@
+// A sensor's formula as the person types it: the word at the caret suggests the parameters the
+// camera has sent and the unit's other sensors as `$[Name]`, and a pick takes the word's place.
+
+import * as Popover from '@radix-ui/react-popover';
+import { useRef, useState } from 'react';
+import { Sigma } from '@/components/icons';
+import { Textarea } from '@/components/ui/field';
+import { MENU_ROW } from '@/components/ui/menu';
+import { Head } from '@/components/ui/setting-rows/base';
+import { cn } from '@/lib/cn';
+
+export type Word = { start: number; end: number; query: string };
+
+const NAME = /[A-Za-z0-9_.]/;
+
+/** The word the caret is in or after; a `$[` opens a sensor's name, which runs to its `]`. */
+export function wordAt(text: string, caret: number): Word | null {
+  const before = text.slice(0, caret);
+  const ref = /\$\[[^\]]*$/.exec(before);
+  if (ref) {
+    const close = text.indexOf(']', caret);
+    const open = text.slice(caret, close === -1 ? undefined : close);
+    const end = close === -1 || /[[$]/.test(open) ? caret : close + 1;
+    return { start: ref.index, end, query: ref[0] };
+  }
+  const name = /[A-Za-z0-9_.]+$/.exec(before);
+  if (!name) return null;
+  let end = caret;
+  while (end < text.length && NAME.test(text.charAt(end))) end += 1;
+  return { start: name.index, end, query: name[0] };
+}
+
+/** Parameters, then sensors, whose name holds the word; nothing for a word already whole. */
+export function suggest(query: string, parameters: string[], names: string[]): string[] {
+  const ref = query.startsWith('$[');
+  const q = (ref ? query.slice(2) : query).toLowerCase();
+  if (!ref && !q) return [];
+  const found = [
+    ...(ref ? [] : parameters.filter((p) => p.toLowerCase().includes(q))),
+    ...names.filter((n) => n.toLowerCase().includes(q)).map((n) => `$[${n}]`),
+  ];
+  return found.includes(query) ? [] : found;
+}
+
+export function insertAt(text: string, word: Word, choice: string) {
+  return {
+    text: text.slice(0, word.start) + choice + text.slice(word.end),
+    caret: word.start + choice.length,
+  };
+}
+
+export function FormulaField({
+  label,
+  value,
+  onChange,
+  parameters,
+  names,
+  error,
+  disabled,
+}: {
+  label: string;
+  value: string;
+  onChange: (formula: string) => void;
+  parameters: string[];
+  /** The unit's other sensors, by name. */
+  names: string[];
+  /** Why the server could not read it. */
+  error?: string | null;
+  disabled?: boolean;
+}) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [word, setWord] = useState<Word | null>(null);
+  const [lit, setLit] = useState(0);
+  const shown = word ? suggest(word.query, parameters, names) : [];
+  const open = shown.length > 0;
+
+  const look = (el: HTMLTextAreaElement) => {
+    setWord(el.selectionStart === el.selectionEnd ? wordAt(el.value, el.selectionStart) : null);
+    setLit(0);
+  };
+  const choose = (choice: string) => {
+    if (!word) return;
+    const next = insertAt(value, word, choice);
+    onChange(next.text);
+    setWord(null);
+    requestAnimationFrame(() => {
+      field.current?.focus();
+      field.current?.setSelectionRange(next.caret, next.caret);
+    });
+  };
+
+  return (
+    <div className="grid gap-1 pb-1">
+      <div
+        className={cn('flex h-row items-center gap-2.5 px-2 text-body', disabled && 'opacity-50')}
+      >
+        <Head icon={Sigma} label={label} />
+      </div>
+      <Popover.Root open={open} onOpenChange={(next) => next || setWord(null)}>
+        <Popover.Anchor asChild>
+          <Textarea
+            ref={field}
+            aria-label={label}
+            aria-invalid={error ? true : undefined}
+            aria-autocomplete="list"
+            aria-expanded={open}
+            rows={2}
+            spellCheck={false}
+            disabled={disabled}
+            value={value}
+            className={cn(
+              'mx-2 w-auto min-h-0 resize-none font-mono text-label disabled:opacity-50',
+              error && 'border-danger',
+            )}
+            onChange={(e) => {
+              onChange(e.currentTarget.value);
+              look(e.currentTarget);
+            }}
+            onClick={(e) => look(e.currentTarget)}
+            onBlur={() => setWord(null)}
+            onKeyDown={(e) => {
+              if (!open) return;
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                const step = e.key === 'ArrowDown' ? 1 : -1;
+                setLit((lit + step + shown.length) % shown.length);
+              } else if (e.key === 'Enter' || e.key === 'Tab') {
+                e.preventDefault();
+                choose(shown[lit] ?? '');
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setWord(null);
+              }
+            }}
+          />
+        </Popover.Anchor>
+        <Popover.Portal>
+          <Popover.Content
+            align="start"
+            sideOffset={4}
+            collisionPadding={8}
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            className="z-50 max-h-64 w-(--radix-popover-trigger-width) min-w-56 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
+          >
+            {shown.map((s, i) => (
+              <button
+                key={s}
+                type="button"
+                // Kept from taking focus, so the field keeps its caret and does not blur shut.
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => choose(s)}
+                className={cn(MENU_ROW, 'font-mono text-label', i === lit && 'bg-muted')}
+              >
+                <span className="truncate">{s}</span>
+              </button>
+            ))}
+          </Popover.Content>
+        </Popover.Portal>
+      </Popover.Root>
+      {error ? <p className="px-2 text-caption text-danger">{error}</p> : null}
+    </div>
+  );
+}

@@ -9,6 +9,7 @@ import {
 } from '@fleetsight-core/contract';
 import { calibrate, type Value } from 'fleet-telematics-engine';
 import type { CompiledSet } from './compile.js';
+import { ON_OFF } from './defaults.js';
 
 /** `null` is "not available". */
 export type SensorValue = number | string | null;
@@ -197,7 +198,8 @@ export function readingOf(def: SensorDef, value: SensorValue, at: Date | null): 
   if (value === null) return { ...base, value: 'N/A', at: null, state: null, raw: null };
   const when = at?.toISOString() ?? null;
   if (typeof value === 'string') return { ...base, value, at: when, state: null, raw: null };
-  const digital = def.digital && isDigital(def.type) ? def.digital[value ? 'on' : 'off'] : null;
+  // A digital sensor whose words were cleared, or saved before it had any, still reads On or Off.
+  const digital = isDigital(def.type) ? (def.digital ?? ON_OFF)[value ? 'on' : 'off'] : null;
   const word =
     digital ??
     def.intervals.find(

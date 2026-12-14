@@ -22,9 +22,10 @@ export function nearest(times: number[], t: number): number {
  * on/off sensor is 0 to 1 whatever it happens to do in this window, or a day without a start reads
  * as if the ignition were never off.
  */
-export function ownRange(values: number[], height: number, step = false) {
-  const lo = step ? 0 : Math.min(...values);
-  const hi = step ? 1 : Math.max(...values);
+export function ownRange(values: (number | null)[], height: number, step = false) {
+  const known = values.filter((v) => v !== null);
+  const lo = step || known.length === 0 ? 0 : Math.min(...known);
+  const hi = step ? 1 : known.length === 0 ? 0 : Math.max(...known);
   const pad = hi === lo ? 1 : (hi - lo) * HEADROOM;
   return {
     lo,
@@ -33,24 +34,34 @@ export function ownRange(values: number[], height: number, step = false) {
   };
 }
 
-/** A path through the values; an on/off sensor steps, it is never half on between two messages. */
+/**
+ * A path through the values; an on/off sensor steps, it is never half on between two messages. A
+ * missing value breaks the line: the next one starts a new piece, so a gap never reads as a slope.
+ * Drawn with a round cap, so a piece of one value is seen.
+ */
 export function linePath(
-  values: number[],
+  values: (number | null)[],
   x: (i: number) => number,
   y: (v: number) => number,
   step = false,
 ) {
   return values
-    .map((v, i) => {
+    .flatMap((v, i) => {
+      if (v === null) return [];
       const px = x(i).toFixed(1);
-      if (step && i > 0) return `H${px} V${y(v).toFixed(1)}`;
-      return `${i === 0 ? 'M' : 'L'}${px} ${y(v).toFixed(1)}`;
+      const start = i === 0 || values[i - 1] === null;
+      if (step && !start) return [`H${px} V${y(v).toFixed(1)}`];
+      const at = `${start ? 'M' : 'L'}${px} ${y(v).toFixed(1)}`;
+      // A value alone between gaps: a bare move draws nothing, a hair of a line shows as a dot.
+      const alone = start && (values[i + 1] ?? null) === null;
+      return [alone ? `${at} h0.1` : at];
     })
     .join(' ');
 }
 
-/** Where a switch is on, as [first, past-last) index pairs: one rect a run, or seams show between. */
-export function onRuns(values: number[]): [number, number][] {
+/** Where a switch is on, as [first, past-last) index pairs: one rect a run, or seams show between.
+ * A missing value is not on. */
+export function onRuns(values: (number | null)[]): [number, number][] {
   const runs: [number, number][] = [];
   values.forEach((v, k) => {
     if (!v) return;

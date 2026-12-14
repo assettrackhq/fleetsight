@@ -3,6 +3,7 @@
 // the chart itself, inside a wider stretch.
 
 export { nearest } from '@/charts/svg';
+export { lanesOf } from './lanes.js';
 export { setPicked, toggled, usePicked } from './picks.js';
 export * from './sensors.js';
 export type { Mark, Picked, Span } from './shared.js';

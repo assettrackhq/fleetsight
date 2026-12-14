@@ -83,7 +83,7 @@ type Series = {
   sensors: { key: string }[];
   points: {
     at: string;
-    position: { latitude: number; longitude: number };
+    position: { latitude: number; longitude: number } | null;
     values: Record<string, number>;
   }[];
 };
@@ -122,7 +122,7 @@ it('thins a long window to at most MAX_POINTS, keeping both ends', async () => {
   expect(body.points[0]?.at).toBe(from);
   expect(body.points.at(-1)?.at).toBe(new Date(T0 + 2499 * 1000).toISOString());
   expect(body.points[0]?.values.ignition).toBe(1);
-  expect(typeof body.points[0]?.position.latitude).toBe('number');
+  expect(typeof body.points[0]?.position?.latitude).toBe('number');
   expect(body.sensors.map((s) => s.key)).toContain('altitude');
 });
 
@@ -634,8 +634,9 @@ it('reads prev() across a message without a fix alike in the chart and the table
   const table = (await (await app.request(`/veh-gap/messages?${q}`)).json()) as {
     messages: { sensors: Record<string, unknown> }[];
   };
-  // Two points: the message without a fix is read, but has no position to draw.
-  expect(chart.points.map((p) => p.values[step.id])).toEqual([undefined, 2]);
+  // The message without a fix is a point too, with no position to draw.
+  expect(chart.points.map((p) => p.values[step.id])).toEqual([undefined, 1, 2]);
+  expect(chart.points[1]?.position).toBeNull();
   expect(table.messages.map((m) => m.sensors[step.id])).toEqual([2, 1, undefined]);
 });
 
@@ -855,9 +856,9 @@ it('draws a window past the evaluated limit when no sensor reads prev(), as eval
   const { sensorSeries } = await import('../domain/ingest/series.js');
   const all = await sensorSeries('veh-thin', t(0).getTime(), t(299).getTime(), true);
   const every = new Map((all && 'points' in all ? all.points : []).map((p) => [p.at, p]));
-  expect(every.size).toBe(200);
+  expect(every.size).toBe(300);
   expect(chart.points.length).toBeLessThanOrEqual(21);
-  expect(chart.points[0]?.at).toBe(t(1).toISOString());
+  expect(chart.points[0]?.at).toBe(t(0).toISOString());
   expect(chart.points.at(-1)?.at).toBe(t(299).toISOString());
   for (const p of chart.points) expect(p).toEqual(every.get(p.at));
   expect(
@@ -865,13 +866,13 @@ it('draws a window past the evaluated limit when no sensor reads prev(), as eval
       (p) => p.values[twice.id] === ((Date.parse(p.at) - t(0).getTime()) / 1000) * 2,
     ),
   ).toBe(true);
-  // The export still lists every message with a fix, and says when the window held more.
+  // The export lists every message, with a fix or without, and says when the window held more.
   const exportCap = limits.sensors.exportPoints;
   (limits.sensors as { exportPoints: number }).exportPoints = 50;
   try {
     const out = await sensorSeries('veh-thin', t(0).getTime(), t(299).getTime(), true);
     expect(out && 'points' in out && out.truncated).toBe(true);
-    expect(out && 'points' in out && out.points.length).toBe(33);
+    expect(out && 'points' in out && out.points.length).toBe(50);
   } finally {
     (limits.sensors as { exportPoints: number }).exportPoints = exportCap;
   }
@@ -887,4 +888,48 @@ it('draws a window past the evaluated limit when no sensor reads prev(), as eval
   } finally {
     (limits.sensors as { evaluateMessages: number }).evaluateMessages = cap;
   }
+});
+
+it('draws a message without a fix as a point with no position, thinned or every one', async () => {
+  const at = Date.UTC(2026, 4, 11, 9);
+  const ident = 'ident-sky';
+  await db.insert(vehicle).values({ id: 'veh-sky', name: 'Garage', ident });
+  await db.insert(telemetry).values(
+    [true, false, false].map((valid, i) => ({
+      ident,
+      at: new Date(at + i * 60_000),
+      valid,
+      speedKmh: 10 + i,
+      acc: true,
+    })),
+  );
+  const q = `from=${new Date(at).toISOString()}&to=${new Date(at + 120_000).toISOString()}`;
+  for (const every of ['', '&every=1']) {
+    const chart = (await (
+      await app.request(`/veh-sky/sensors/series?${q}${every}`)
+    ).json()) as Series;
+    expect(chart.points.map((p) => p.position === null)).toEqual([false, true, true]);
+    expect(chart.points[2]?.values).toMatchObject({ ignition: 1 });
+  }
+  // A window with no fix at all still draws its values.
+  const blind = `from=${new Date(at + 60_000).toISOString()}&to=${new Date(at + 120_000).toISOString()}`;
+  const none = (await (await app.request(`/veh-sky/sensors/series?${blind}`)).json()) as Series;
+  expect(none.points).toHaveLength(2);
+});
+
+it("says each charted sensor's type, icon and whether it reads on or off", async () => {
+  const q = `from=${new Date(T0).toISOString()}&to=${new Date(T0 + 60_000).toISOString()}`;
+  const chart = (await (await app.request(`/veh-1/sensors/series?${q}`)).json()) as {
+    sensors: { key: string; type: string; icon: string; digital: boolean }[];
+  };
+  expect(chart.sensors.find((s) => s.key === 'ignition')).toMatchObject({
+    type: 'ignition',
+    icon: 'key',
+    digital: true,
+  });
+  expect(chart.sensors.find((s) => s.key === 'speed')).toMatchObject({
+    type: 'system',
+    icon: 'gauge',
+    digital: false,
+  });
 });

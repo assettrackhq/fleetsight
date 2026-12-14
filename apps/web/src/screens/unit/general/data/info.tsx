@@ -5,6 +5,8 @@ import { useMemo, useState } from 'react';
 import {
   type EventPage,
   type Reach,
+  type Sensor,
+  type Sensors,
   type Track,
   type TrackPoint,
   type Unit,
@@ -13,6 +15,7 @@ import {
 } from '@/api';
 import { MetaBadge } from '@/components/domain/MetaBadge';
 import { FleetMap, type Mark, TrackMap } from '@/components/domain/maps';
+import { SensorValue } from '@/components/domain/sensors/look';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { MapPin } from '@/components/icons';
 import { useGo } from '@/components/nav';
@@ -151,6 +154,7 @@ function valuesOf(
   unit: Unit,
   v?: VinInfo['vehicle'],
   reach: Reach | null = null,
+  ignition?: Sensor,
 ): Record<string, Item['value']> {
   const meta = UNIT_META[unit.status];
   const value: Record<string, Item['value']> = {
@@ -162,7 +166,13 @@ function valuesOf(
     ),
     speed: speed(unit.position.speed),
     heading: `${COMPASS[Math.round(unit.position.direction / 45) % 8]} · ${Math.round(unit.position.direction)}°`,
-    ignition: unit.acc ? m.common_badge_on() : m.common_badge_off(),
+    ignition: ignition ? (
+      <SensorValue reading={ignition} />
+    ) : unit.acc ? (
+      m.common_badge_on()
+    ) : (
+      m.common_badge_off()
+    ),
     since: span(unit.stateMs),
     seen: ago(unit.lastSeenAt),
     address: unit.address ?? '—',
@@ -205,7 +215,12 @@ function useValues({ scope, config }: BodyProps): Item[] {
     unit,
     shown.some((f) => f.key === 'link'),
   );
-  const value = valuesOf(unit, v, reach);
+  // The unit's own ignition sensor, in its words and tone, where it has one.
+  const ignition = useLoad<Sensors>(
+    shown.some((f) => f.key === 'ignition') ? `/vehicles/${unit.id}/sensors` : null,
+    30_000,
+  ).data?.sensors.find((s) => s.type === 'ignition');
+  const value = valuesOf(unit, v, reach, ignition);
   return shown.map((f) => ({ ...f, value: value[f.key] }));
 }
 

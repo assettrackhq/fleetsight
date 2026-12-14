@@ -1,5 +1,6 @@
 // A unit's own settings, on the unit's page: the same rows as the unit's panel in Settings, each
-// kept the moment it changes. A channel off is a privacy switch: it is neither watched nor pulled.
+// kept the moment it changes, and its sensors beside them. A channel off is a privacy switch: it is
+// neither watched nor pulled.
 
 import { can } from '@/access';
 import { api, type Me, type Unit, type UnitPatch, useSend } from '@/api';
@@ -8,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { Problem } from '@/components/ui/notice';
 import { groupsOf, useUnitGroups } from '@/domain/unitGroups';
 import { m } from '@/paraglide/messages.js';
+import { SensorsSection } from './sensors/list';
 
 export function UnitSettings({ unit, me, onSaved }: { unit: Unit; me: Me; onSaved: () => void }) {
   const may = can(me, 'settings.write');
@@ -22,15 +24,17 @@ export function UnitSettings({ unit, me, onSaved }: { unit: Unit; me: Me; onSave
   return (
     <>
       <Problem error={error} />
-      <Card className="w-full max-w-md self-start">
-        <UnitRows
-          unit={unit}
-          groups={mine}
-          mayWrite={may}
-          named
-          onUpdate={(patch) => void update(patch)}
-        />
-      </Card>
+      <SensorsSection unit={unit} mayWrite={can(me, 'sensors.write')}>
+        <Card>
+          <UnitRows
+            unit={unit}
+            groups={mine}
+            mayWrite={may}
+            named
+            onUpdate={(patch) => void update(patch)}
+          />
+        </Card>
+      </SensorsSection>
     </>
   );
 }
