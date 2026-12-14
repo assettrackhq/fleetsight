@@ -2,7 +2,20 @@
 // often its fixes are fed again, so the firing key made from it is written once: a recompute or a
 // re-paid batch finds it there and fires nothing twice.
 import type { AlertEdge } from '@fleetsight-core/contract';
-import { and, count, desc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
+import {
+  type AnyColumn,
+  and,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  lte,
+  notExists,
+  sql,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import {
   alertSlug,
   alertsFor,
@@ -28,8 +41,9 @@ export type Firing = {
   edge: AlertEdge;
   trigger?: Record<string, unknown>;
   heard?: Date;
-  /// The id an end's own start was written under, where the moment knows it.
-  startId?: string;
+  /// What pairs a camera end with its start: the same reason and channel. Not the onset, which an
+  /// offline notice moves while the unit stays offline.
+  pairs?: { reason: string; channel: number | null };
 };
 
 /// The connectivity monitor's silences, which every connection alert covering the unit hears.
@@ -67,15 +81,40 @@ const beganAt = (f: Firing) => {
   return duration === null ? null : new Date(f.t.timestamp.getTime() - duration * 1000);
 };
 
-/// The start firing of an end's episode, if one was written.
+/**
+ * The start firing of an end's episode, if one was written. A camera end's is the newest start of
+ * its reason and channel with no end of theirs written since; an engine end's is the newest start
+ * inside its duration.
+ */
 async function startOf(row: AlertRow, f: Firing) {
   const began = beganAt(f);
+  const ends = alias(alertFiring, 'ends');
+  const same = (pairs: NonNullable<Firing['pairs']>, trigger: AnyColumn) =>
+    sql`${trigger} ->> 'reason' = ${pairs.reason} and ${trigger} -> 'channel' = ${JSON.stringify(pairs.channel)}::jsonb`;
   const [start] = await db
-    .select({ status: alertFiring.status })
+    .select({ status: alertFiring.status, key: alertFiring.key, at: alertFiring.at })
     .from(alertFiring)
     .where(
-      f.startId
-        ? eq(alertFiring.key, `alert:${row.id}:${f.startId}`)
+      f.pairs
+        ? and(
+            before(row, f, 'start'),
+            same(f.pairs, alertFiring.trigger),
+            notExists(
+              db
+                .select({ one: sql`1` })
+                .from(ends)
+                .where(
+                  and(
+                    eq(ends.alertId, row.id),
+                    eq(ends.vehicleId, f.t.vehicleId),
+                    eq(ends.edge, 'end'),
+                    same(f.pairs, ends.trigger),
+                    gte(ends.at, alertFiring.at),
+                    lte(ends.at, f.t.timestamp),
+                  ),
+                ),
+            ),
+          )
         : and(before(row, f, 'start'), began ? gte(alertFiring.at, began) : undefined),
     )
     .orderBy(desc(alertFiring.at))
@@ -101,7 +140,8 @@ const listens = (row: AlertRow, at: Date) =>
 async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: string) {
   const at = f.t.timestamp;
   const counted: AlertEdge = row.edges.includes('start') ? 'start' : 'end';
-  let start: { status: string } | undefined;
+  let start: Awaited<ReturnType<typeof startOf>>;
+  const done = (status: 'fired' | 'late' | 'cooled' | 'capped') => ({ status, start });
   if (f.edge === 'start' || counted === 'end') {
     const began = f.edge === 'start' ? at : (beganAt(f) ?? at);
     if (!listens(row, began)) return null;
@@ -109,7 +149,7 @@ async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: 
     start = await startOf(row, f);
     if (!start) return null;
   }
-  if (now.getTime() - heard.getTime() > limits.firings.latest) return 'late' as const;
+  if (now.getTime() - heard.getTime() > limits.firings.latest) return done('late');
   const fired = (edge: AlertEdge) => and(before(row, f, edge), eq(alertFiring.status, 'fired'));
   const { cooldownMin, capPerDay } = row.timing;
   if (cooldownMin > 0) {
@@ -119,10 +159,10 @@ async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: 
       .from(alertFiring)
       .where(and(fired(f.edge), gt(alertFiring.at, since)))
       .limit(1);
-    if (hit) return 'cooled' as const;
+    if (hit) return done('cooled');
   }
-  if (capPerDay === null) return 'fired' as const;
-  if (start) return start.status === 'capped' ? ('capped' as const) : ('fired' as const);
+  if (capPerDay === null) return done('fired');
+  if (start) return done(start.status === 'capped' ? 'capped' : 'fired');
   const day = (stamp: unknown) => sql`(${stamp} at time zone ${zone})::date`;
   const [today] = await db
     .select({ n: count() })
@@ -133,7 +173,7 @@ async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: 
         sql`${day(alertFiring.at)} = ${day(sql`${at.toISOString()}::timestamptz`)}`,
       ),
     );
-  return (today?.n ?? 0) >= capPerDay ? ('capped' as const) : ('fired' as const);
+  return done((today?.n ?? 0) >= capPerDay ? 'capped' : 'fired');
 }
 
 /// How long each alert calculator on each unit bridges a break, as the unit resolves it.
@@ -217,8 +257,19 @@ export async function writeFirings(
     if (row.activeTo && at >= row.activeTo) continue;
     const quiet = f.edge === 'end' ? bridge(f) * 1000 : 0;
     const heard = f.heard ?? new Date(Math.max(at.getTime() + quiet, closedSince?.getTime() ?? 0));
-    const status = await statusOf(row, f, heard, now, zone);
-    if (!status) continue;
+    const outcome = await statusOf(row, f, heard, now, zone);
+    if (!outcome) continue;
+    const { status, start } = outcome;
+    /// A camera end takes the key and the onset of the start it pairs with.
+    const paired = f.pairs && start;
+    const key = paired ? `${start.key}:end` : `alert:${row.id}:${f.t.id}`;
+    const trigger = paired
+      ? {
+          ...triggerOf(f),
+          since: start.at.toISOString(),
+          duration: Math.round((at.getTime() - start.at.getTime()) / 1000),
+        }
+      : triggerOf(f);
     const made = await db.transaction(async (tx) => {
       const [firing] = await tx
         .insert(alertFiring)
@@ -228,10 +279,10 @@ export async function writeFirings(
           alertName: row.name,
           vehicleId: f.t.vehicleId,
           unitName,
-          key: `alert:${row.id}:${f.t.id}`,
+          key,
           at,
           edge: f.edge,
-          trigger: triggerOf(f),
+          trigger,
           status,
         })
         .onConflictDoNothing()

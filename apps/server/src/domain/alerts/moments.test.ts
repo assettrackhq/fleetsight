@@ -373,3 +373,29 @@ it('fires a sensor reason on the repay when its firing failed after the write', 
   await jobs().run('intake');
   expect(await seen(id)).toEqual([['start', 10, 'fired']]);
 });
+
+it('pairs an offline end with its start when a notice moved the onset in between', async () => {
+  await unit('moved');
+  await db
+    .update(vehicle)
+    .set({ lastActiveAt: at(0) })
+    .where(eq(vehicle.id, 'moved'));
+  const id = await made({
+    trigger: { kind: 'camera', reasons: ['offline'] },
+    units: only('moved'),
+    edges: ['start', 'end'],
+  });
+  const quiet = (limits.connection.sessionIdle + limits.connection.reportGrace) / S;
+  vi.setSystemTime(at(quiet + 60));
+  await connectionJob.run(new AbortController().signal);
+  /// Still offline, but it says it was last active later than the sweep took it to be.
+  await send(health('moved', quiet + 70, { online: false, lastActiveAt: iso(30) }), quiet + 70);
+  await send({ positions: [fix('moved', quiet + 120)] }, quiet + 120);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', quiet + 120, 'fired'],
+  ]);
+  const [start, end] = await firings(id);
+  expect(end?.key).toBe(`${start?.key}:end`);
+  expect(end?.trigger).toMatchObject({ since: iso(0), duration: quiet + 120 });
+});

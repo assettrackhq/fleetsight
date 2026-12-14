@@ -175,7 +175,7 @@ function firingOf(row: AlertRow, moment: Moment): Firing {
       ...(moment.edge === 'end' ? { duration } : {}),
     },
     ...(moment.heard ? { heard: new Date(moment.heard) } : {}),
-    ...(moment.edge === 'end' ? { startId: idOf({ ...moment, edge: 'start' }) } : {}),
+    ...(moment.edge === 'end' ? { pairs: { reason: moment.reason, channel: moment.channel } } : {}),
   };
 }
 
