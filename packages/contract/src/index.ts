@@ -16,6 +16,7 @@ export * from './notifying.js';
 export * from './people.js';
 export * from './plain/access.js';
 export * from './plain/alerting.js';
+export * from './plain/eventTypes.js';
 export * from './plain/appearance.js';
 export * from './plain/camera.js';
 export * from './plain/cards.js';
