@@ -176,6 +176,18 @@ it('refuses an alert that names what is not there, or what the engine cannot rea
     }),
   ).toContain('no outside');
   expect(
+    await refusal({
+      filters: [{ kind: 'schedule', days: [1], from: '08:00', to: '08:00', inside: true }],
+    }),
+  ).toContain('ends after it starts');
+  expect(
+    await refusal({
+      filters: [
+        { kind: 'schedule', days: [1, 2, 3, 4, 5], from: '22:00', to: '06:00', inside: true },
+      ],
+    }),
+  ).toContain('past midnight goes with every day');
+  expect(
     await refusal({ trigger: { kind: 'event', types: ['fatigue'] }, edges: ['start', 'end'] }),
   ).toContain('no end');
   expect(

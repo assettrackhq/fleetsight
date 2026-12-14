@@ -131,9 +131,10 @@ export function statesOf(vehicleId: string) {
 export type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
 
 /**
- * Closes what a silence ends, and answers the ends that closing made. The sweeper closes every open interval whose last activity is further
- * back than its calculator allows, as if one more message had come just before `at`; what is left
- * pending is dropped, since a condition that began before the silence does not continue after it.
+ * Closes what a silence ends, and answers the ends that closing made. The sweeper closes every
+ * open interval whose last activity is further back than its calculator allows, as if one more
+ * message had come just before `at`; what is left pending is dropped, since a condition that
+ * began before the silence does not continue after it.
  * A unit may stand still inside a trip for longer than its gap, so the sweep goes at least that
  * long past the last fix before the silence: the gap ends the trip whatever the still time.
  */
@@ -254,9 +255,10 @@ export async function requestReplay(vehicleId: string, from: Date): Promise<void
 }
 
 /**
- * The fixes a batch brought, through the engine, and the transitions they made. A unit's fixes that are older than its last stored
- * one, or old enough that the sweeper may have closed what they continue, are not fed on top of the
- * state that came after them: the unit is recomputed instead, on the next sweep.
+ * The fixes a batch brought, through the engine, and the transitions they made. A unit's fixes
+ * that are older than its last stored one, or old enough that the sweeper may have closed what
+ * they continue, are not fed on top of the state that came after them: the unit is recomputed
+ * instead, on the next sweep.
  *
  * The caller runs it inside `serially`, in the same turn as the write that produced `prior`.
  */

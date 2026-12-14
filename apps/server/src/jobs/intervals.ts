@@ -1,5 +1,7 @@
 // The engine's timer jobs over our database: recomputes, stale interval sweeps and silence
 // detection.
+
+import { and, eq } from 'drizzle-orm';
 import {
   ConnectivityMonitor,
   type ConnectivityResult,
@@ -17,6 +19,8 @@ import {
   tripsOf,
 } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
+import { db } from '../db/client.js';
+import { calcState } from '../db/schema.js';
 import { fireTransitions } from '../domain/alerts/index.js';
 import { failed, log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
@@ -48,6 +52,19 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
   return total;
 }
 
+/// When the sweeps last ran, kept beside the engine's states so a restart still knows how long the
+/// server was away; what the clock closes was found no earlier than that.
+const LAST_SWEEP = { deviceKey: '', name: 'sweep' };
+
+async function lastSweep(now: Date): Promise<Date> {
+  const [row] = await db
+    .select({ state: calcState.state })
+    .from(calcState)
+    .where(and(eq(calcState.deviceKey, LAST_SWEEP.deviceKey), eq(calcState.name, LAST_SWEEP.name)));
+  const at = (row?.state as { at?: string } | undefined)?.at;
+  return at ? new Date(at) : new Date(now.getTime() - limits.units.sweepEvery);
+}
+
 /// The monitor is stateless between runs, so it is built once here rather than per tick.
 const monitor = new ConnectivityMonitor(jobContext);
 
@@ -66,8 +83,18 @@ export async function runSweeps(
   return serially(async () => {
     const sweep = await sweepByGap(now);
     const connectivity = await monitor.run(now);
-    /// Closed by the clock rather than by a fix, so none of them is late.
-    await fireTransitions([...sweep.transitions, ...connectivity.transitions], now, true);
+    await fireTransitions(
+      [...sweep.transitions, ...connectivity.transitions],
+      now,
+      await lastSweep(now),
+    );
+    await db
+      .insert(calcState)
+      .values({ ...LAST_SWEEP, state: { at: now.toISOString() } })
+      .onConflictDoUpdate({
+        target: [calcState.deviceKey, calcState.name],
+        set: { state: { at: now.toISOString() }, updatedAt: new Date() },
+      });
     return { replayed, sweep, connectivity };
   });
 }

@@ -50,7 +50,9 @@ const sensorCondition = answer({
 });
 
 /// Weekdays 1 (Monday) to 7 and a window of the day in the install's time zone, `HH:MM`, its end
-/// exclusive; `inside: false` holds outside it, and needs every day.
+/// exclusive and never its start. A window past midnight (from later than to) is read on each
+/// moment's own weekday, so its early hours belong to the day they fall on: it needs every day, as
+/// does `inside: false`, which holds outside the window.
 const scheduleFilter = answer({
   kind: z.literal('schedule'),
   days: z.array(z.number().int().min(1).max(7)).min(1),

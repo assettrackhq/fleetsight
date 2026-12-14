@@ -141,12 +141,14 @@ async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
  *
  * Each is late by when the server could first have heard it: a start at its moment, an end only
  * once its calculator stopped bridging the break, which a long `ignoreUnderS` makes an hour after
- * the episode's last moment. `byClock` transitions were closed by the server's clock, which is now.
+ * the episode's last moment. `closedSince` says the server's clock closed these, in a sweep that
+ * looked back to then: a moment before it was found by this sweep, not heard when it happened, and
+ * a server that was down finds days-old ones late.
  */
 export async function fireTransitions(
   transitions: Transition[],
   now = new Date(),
-  byClock = false,
+  closedSince?: Date,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -176,7 +178,7 @@ export async function fireTransitions(
   const byId = new Map(alerts.map((row) => [row.id, row]));
   const names = new Map(units.map((unit) => [unit.id, unit.name]));
   const zone = await installZone();
-  const bridge = byClock ? () => 0 : await bridging(mine);
+  const bridge = await bridging(mine);
   let written = 0;
   for (const f of mine) {
     const row = byId.get(f.alertId);
@@ -184,7 +186,8 @@ export async function fireTransitions(
     const at = f.t.timestamp;
     if (!row?.enabled || unitName === undefined || !row.edges.includes(f.edge)) continue;
     if (row.activeTo && at >= row.activeTo) continue;
-    const heard = byClock ? now : new Date(at.getTime() + bridge(f) * 1000);
+    const quiet = f.edge === 'end' ? bridge(f) * 1000 : 0;
+    const heard = new Date(Math.max(at.getTime() + quiet, closedSince?.getTime() ?? 0));
     const status = await statusOf(row, f, heard, now, zone);
     if (!status) continue;
     const made = await db.transaction(async (tx) => {

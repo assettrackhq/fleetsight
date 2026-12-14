@@ -78,9 +78,15 @@ function rangeError(
 
 /// The engine reads a window and has no "not", so outside one is the window the other way round,
 /// which only every day can say.
+/// A window past midnight is read on each moment's own weekday, so Monday 22:00 to 06:00 would
+/// hold early Monday, not early Tuesday: only every day reads it as meant.
 function scheduleError(where: string, one: AlertCondition | AlertFilter): string | undefined {
-  if (one.kind !== 'schedule' || one.inside) return undefined;
-  if (new Set(one.days).size < 7) return `${where}: outside a window goes with every day`;
+  if (one.kind !== 'schedule') return undefined;
+  if (one.from === one.to) return `${where}: a window ends after it starts`;
+  const everyDay = new Set(one.days).size === 7;
+  if (one.from > one.to && !everyDay) return `${where}: a window past midnight goes with every day`;
+  if (one.inside) return undefined;
+  if (!everyDay) return `${where}: outside a window goes with every day`;
   if (one.from === '00:00' && one.to === '24:00') return `${where}: the whole day has no outside`;
   return undefined;
 }

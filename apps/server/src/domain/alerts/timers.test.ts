@@ -126,3 +126,71 @@ it('holds a schedule in the install time zone across its local hours', async () 
     ['end', 69 * 60, 'fired'],
   ]);
 });
+
+const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
+
+it('holds outside a window when the schedule says so', async () => {
+  await updateSettings({ timezone: 'Europe/Stockholm' });
+  await unit('outside');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['outside'], groupIds: [] },
+    filters: [{ kind: 'schedule', days: EVERY_DAY, from: '08:00', to: '09:00', inside: false }],
+  });
+  const all = fixes('outside', 0, 80 * 60, 100, 60);
+  for (let i = 0; i < all.length; i += 10) await send(all.slice(i, i + 10));
+  /// Local 07:50 to 07:59, then from 09:00 on.
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 9 * 60, 'fired'],
+    ['start', 70 * 60, 'fired'],
+  ]);
+});
+
+it('reads a changed install time zone from the next batch', async () => {
+  await updateSettings({ timezone: 'UTC' });
+  await unit('moved');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['moved'], groupIds: [] },
+    filters: [{ kind: 'schedule', days: EVERY_DAY, from: '08:00', to: '09:00', inside: true }],
+  });
+  /// UTC 05:50 to 06:00 is outside 08:00 in UTC.
+  await send(fixes('moved', 0, 600, 100, 60));
+  expect(await seen(id)).toEqual([]);
+  await updateSettings({ timezone: 'Europe/Stockholm' });
+  /// Local 08:01 onwards.
+  await send(fixes('moved', 660, 1_200, 100, 60));
+  expect(await seen(id)).toEqual([['start', 660, 'fired']]);
+});
+
+it('passes over a connection restored whose loss it never heard, unless it acts on ends only', async () => {
+  await unit('unheard');
+  await send(fixes('unheard', 0, 50, 0));
+  await sweep(60);
+  /// Lost before either alert existed.
+  await sweep(50 + 16 * 60);
+  const scope = { unitIds: ['unheard'], groupIds: [] };
+  const both = await made({ trigger: { kind: 'connection' }, units: scope });
+  const ends = await made({ trigger: { kind: 'connection' }, units: scope, edges: ['end'] });
+  await send(fixes('unheard', 3_000, 3_050, 0));
+  await sweep(3_100);
+  expect(await seen(both)).toEqual([]);
+  expect(await seen(ends)).toEqual([['end', 3_000, 'fired']]);
+});
+
+it('finds the ends a sweep closes after the server was down late', async () => {
+  await unit('stranded');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['stranded'], groupIds: [] },
+  });
+  await send(fixes('stranded', 10_000, 10_050, 100));
+  await sweep(10_060);
+  /// Six hours without a sweep, then one closes the episode.
+  await sweep(10_060 + 6 * 3_600);
+  expect(await seen(id)).toEqual([
+    ['start', 10_000, 'fired'],
+    ['end', 10_050, 'late'],
+  ]);
+});
