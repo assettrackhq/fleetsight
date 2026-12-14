@@ -348,3 +348,57 @@ it("answers 404 for another organisation's template, by its id", async () => {
   ).toBeNull();
   expect(await db.select().from(sensor).where(eq(sensor.vehicleId, 'iso'))).toHaveLength(7);
 });
+
+it('compiles a template with the system sensors every unit has', async () => {
+  const t = await template('Moving');
+  const path = `/v1/sensor-templates/${t.id}/entries`;
+  await json('POST', path, entry('Moving', ['$[Speed] > 5'], 'customDigital'), 201);
+  expect(await (await send('POST', path, entry('Speed', ['din.0']))).json()).toEqual({
+    error: 'Speed: another sensor has this name',
+  });
+  await unit('sys');
+  await json(
+    'POST',
+    '/v1/vehicles/sys/sensors/config',
+    { name: 'Fast', type: 'customDigital', formula: '$[Speed] > 90' },
+    201,
+  );
+  const copied = await template('From sys', { fromUnit: 'sys' });
+  expect(copied.entries.map((e) => e.formulas)).toContainEqual(['$[Speed] > 90']);
+});
+
+it('gives a lens covered entry of one formula the channel it names', async () => {
+  const t = await template('Channels');
+  const path = `/v1/sensor-templates/${t.id}/entries`;
+  const lens = await json<SensorTemplateEntry>(
+    'POST',
+    path,
+    { ...entry('Rear lens', ['bit(video.obstructed.bitmask, 2)'], 'lensCovered'), channel: 3 },
+    201,
+  );
+  expect(lens.channel).toBe(3);
+  const several = { ...entry('Lenses', LENSES, 'lensCovered'), channel: 2 };
+  expect(await (await send('POST', path, several)).json()).toEqual({
+    error: 'Lenses: an entry of several formulas watches channels 1 to 3',
+  });
+  expect((await send('POST', path, { ...entry('Door', ['din.0']), channel: 2 })).status).toBe(400);
+  expect((await send('PATCH', `${path}/${lens.id}`, { formulas: LENSES })).status).toBe(400);
+  await unit('ch');
+  const on = (await (await follow('ch', t.id)).json()) as SensorDefs;
+  expect(on.sensors.find((s) => s.name === 'Rear lens')?.channel).toBe(3);
+
+  await unit('chsrc');
+  await json(
+    'POST',
+    '/v1/vehicles/chsrc/sensors/config',
+    {
+      name: 'Cab lens',
+      type: 'lensCovered',
+      formula: 'bit(video.obstructed.bitmask, 1)',
+      channel: 2,
+    },
+    201,
+  );
+  const copied = await template('From chsrc', { fromUnit: 'chsrc' });
+  expect(copied.entries.find((e) => e.name === 'Cab lens')?.channel).toBe(2);
+});

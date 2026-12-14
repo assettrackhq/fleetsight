@@ -39,7 +39,7 @@ export const sensorTemplate = pgTable(
 );
 
 /// One entry of a template, in `position` order: a sensor's fields with a formula per sensor it
-/// gives a unit. A lens covered entry's channels follow its formulas, so it names none.
+/// gives a unit. A lens covered entry of several formulas watches channels 1..n.
 export const sensorTemplateEntry = pgTable(
   'sensor_template_entry',
   {
@@ -60,6 +60,9 @@ export const sensorTemplateEntry = pgTable(
     intervals: jsonb('intervals').$type<SensorInterval[]>().notNull().default([]),
     shown: boolean('shown').notNull().default(true),
     unavailable: doublePrecision('unavailable'),
+    /// The channel a lens covered entry of one formula watches; null means channel 1, and an entry
+    /// of several formulas watches channels 1..n.
+    channel: integer('channel'),
     createdAt: stamp('created_at').notNull().defaultNow(),
   },
   // As above, the primary key serves as the organisation's index.

@@ -15,8 +15,8 @@ export interface TemplateOf {
 /**
  * The sensors a unit on this template reads, in template order. An entry with one formula is one
  * sensor named as the entry, with n formulas n sensors named `<name> 1..n`; the i-th is
- * `t.<entry>.<i>`, so a chart or a chip keeps pointing at it across edits, and a lens covered one
- * watches channel i.
+ * `t.<entry>.<i>`, so a chart or a chip keeps pointing at it across edits. A lens covered entry of
+ * one formula watches the channel it names, 1 when none; of several, the i-th watches channel i.
  */
 export function templateSensors(
   template: TemplateOf,
@@ -31,7 +31,12 @@ export function templateSensors(
         id: `t.${id}.${i + 1}`,
         name: formulas.length === 1 ? fields.name : `${fields.name} ${i + 1}`,
         formula,
-        channel: fields.type === 'lensCovered' ? i + 1 : null,
+        channel:
+          fields.type !== 'lensCovered'
+            ? null
+            : formulas.length === 1
+              ? (fields.channel ?? 1)
+              : i + 1,
         template: ref,
       })),
     );

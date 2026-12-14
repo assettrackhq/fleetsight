@@ -156,13 +156,17 @@ export type SensorDefs = z.infer<typeof sensorDefs>;
 
 /// One entry of a template: a sensor's fields with one formula per sensor it gives a unit. One
 /// formula gives one sensor named as the entry; n give `<name> 1..n`, a lens covered one watching
-/// channels 1..n, so an entry names no channel.
+/// channels 1..n. A lens covered entry of one formula may name its channel.
 const { formula: _formula, channel: _channel, ...entryFields } = fields;
 export const sensorTemplateEntry = answer({
   id: z.string(),
   type: z.enum(SENSOR_TYPES),
   ...entryFields,
   formulas: z.array(fields.formula).min(1),
+  channel: fields.channel.describe(
+    'The channel a lens covered entry of one formula watches; null means channel 1, and an ' +
+      'entry of several formulas watches channels 1..n.',
+  ),
 }).meta({ id: 'SensorTemplateEntry' });
 export type SensorTemplateEntry = z.infer<typeof sensorTemplateEntry>;
 

@@ -24,6 +24,7 @@ CREATE TABLE "sensor_template_entry" (
 	"intervals" jsonb DEFAULT '[]'::jsonb NOT NULL,
 	"shown" boolean DEFAULT true NOT NULL,
 	"unavailable" double precision,
+	"channel" integer,
 	"created_at" timestamp (3) with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "sensor_template_entry_org_id_template_id_id_pk" PRIMARY KEY("org_id","template_id","id")
 );
@@ -45,6 +46,27 @@ ALTER TABLE "sensor_template_entry" ENABLE ROW LEVEL SECURITY;--> statement-brea
 ALTER TABLE "sensor_template_entry" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 CREATE POLICY org ON "sensor_template_entry" USING (org_id = ANY (ARRAY(SELECT app.org_ids()))) WITH CHECK (org_id = ANY (ARRAY(SELECT app.org_ids())));--> statement-breakpoint
 CREATE POLICY system ON "sensor_template_entry" FOR ALL TO fs_system USING (true) WITH CHECK (true);--> statement-breakpoint
+-- The seven sensors a unit starts with, now in one place: the seed inserts them and a template is
+-- compiled with the system ones among them, so an entry may read $[Speed] as a unit's sensor may.
+CREATE FUNCTION app.default_sensors() RETURNS TABLE (id text, "position" integer, name text, type text, formula text, unit text, icon text, digital jsonb)
+LANGUAGE sql IMMUTABLE AS $$
+  VALUES
+    ('speed', 0, 'Speed', 'system', 'position.speed', 'km/h', 'gauge', NULL::jsonb),
+    ('ignition', 1, 'Ignition', 'ignition', 'engine.ignition.status', '', 'key',
+      '{"on":{"word":"On","tone":"neutral"},"off":{"word":"Off","tone":"neutral"}}'::jsonb),
+    ('satellites', 2, 'Satellites', 'system', 'position.satellites', '', 'signal', NULL),
+    ('signal', 3, 'Signal', 'custom', 'gsm.signal.level', '', 'signal', NULL),
+    ('altitude', 4, 'Altitude', 'system', 'position.altitude', 'm', 'dot', NULL),
+    ('heading', 5, 'Heading', 'system', 'position.direction', '°', 'dot', NULL),
+    ('odometer', 6, 'Odometer', 'mileage', 'vehicle.mileage', 'km', 'milestone', NULL)
+$$;--> statement-breakpoint
+CREATE OR REPLACE FUNCTION app.seed_sensors(org text, unit text) RETURNS void LANGUAGE sql AS $$
+  INSERT INTO sensor (org_id, vehicle_id, id, position, name, type, formula, unit, icon, digital)
+  -- Positional: a bare `unit` would name the column of app.default_sensors(), not the argument.
+  SELECT $1, $2, d.id, d.position, d.name, d.type, d.formula, d.unit, d.icon, d.digital
+  FROM app.default_sensors() d
+  ON CONFLICT DO NOTHING
+$$;--> statement-breakpoint
 -- The JT/T 808 EH26 template every organisation has; no unit is put on it. Organisations are only
 -- written as fs_system (0004), so the trigger's inserts pass that role's policy.
 CREATE FUNCTION app.seed_sensor_templates(org text) RETURNS void LANGUAGE sql AS $$

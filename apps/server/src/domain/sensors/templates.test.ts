@@ -22,6 +22,7 @@ const entry = (
   intervals: [],
   shown: true,
   unavailable: null,
+  channel: null,
 });
 
 const TEMPLATE = {
@@ -57,4 +58,23 @@ it('gives one sensor per formula, in template order, with ids that name the entr
 it('leaves out an entry the unit detached', () => {
   const got = templateSensors(TEMPLATE, { detached: ['belt'] });
   expect(got.map((s) => s.id)).toEqual(['t.door.1', 't.lens.1', 't.lens.2', 't.lens.3']);
+});
+
+it('gives a lens covered entry of one formula the channel it names, and channel 1 without one', () => {
+  const one = (channel: number | null) =>
+    templateSensors(
+      {
+        id: 't',
+        name: 'T',
+        entries: [
+          {
+            ...entry('rear', 'Rear', ['bit(video.obstructed.bitmask, 2)'], 'lensCovered'),
+            channel,
+          },
+        ],
+      },
+      { detached: [] },
+    ).map((s) => s.channel);
+  expect(one(3)).toEqual([3]);
+  expect(one(null)).toEqual([1]);
 });

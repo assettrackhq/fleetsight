@@ -28,10 +28,10 @@ export const sensorTemplatePatch = z
   .meta({ id: 'SensorTemplatePatch' });
 export type SensorTemplatePatch = z.infer<typeof sensorTemplatePatch>;
 
-/// A sensor's body with a formula per sensor the entry gives a unit; a lens covered entry's channels
-/// follow its formulas, so it names none.
+/// A sensor's body with a formula per sensor the entry gives a unit. A lens covered entry of one
+/// formula may name its channel; one of several watches channels 1..n and names none.
 export const sensorTemplateEntryBody = sensorBody
-  .omit({ formula: true, channel: true })
+  .omit({ formula: true })
   .extend({ formulas: z.array(sensorBody.shape.formula).min(1) })
   .meta({ id: 'SensorTemplateEntryBody' });
 export type SensorTemplateEntryBody = z.infer<typeof sensorTemplateEntryBody>;

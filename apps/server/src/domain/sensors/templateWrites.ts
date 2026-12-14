@@ -13,7 +13,7 @@ import {
 } from '@fleetsight-core/contract';
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { db, type Tx } from '../../db/client.js';
+import { db, type Tx, violatedUnique } from '../../db/client.js';
 import { sensor, sensorTemplate, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { defOf, firstIssue, type Refusal } from './rows.js';
@@ -90,7 +90,7 @@ async function entriesFrom(tx: Tx, vehicleId: string): Promise<SensorTemplateEnt
       .orderBy(asc(sensor.position))
   ).map(defOf);
   const entryIds = new Map(own.map((d) => [d.id, newId()]));
-  return own.map(({ id, formula, channel: _, template: __, type, validator, ...fields }) => {
+  return own.map(({ id, formula, template: _, type, validator, ...fields }) => {
     const target = validator && entryIds.get(validator.sensorId);
     return {
       ...fields,
@@ -102,23 +102,47 @@ async function entriesFrom(tx: Tx, vehicleId: string): Promise<SensorTemplateEnt
   });
 }
 
+/** What a unique index refused, as the pre-check would have: a write that raced another with the
+ * same name. Null for any other error. */
+export function takenRefusal(error: unknown, name: string): Refusal | null {
+  const index = violatedUnique(error);
+  if (index === 'sensor_template_name') return { error: `${name}: another template has this name` };
+  if (index === 'sensor_template_entry_name')
+    return { error: `${name}: another sensor has this name` };
+  return null;
+}
+
+/// The write, with a unique violation on the name it sets answered as `takenRefusal` says.
+async function named<T>(body: unknown, work: () => Promise<T>): Promise<T | Refusal> {
+  try {
+    return await work();
+  } catch (error) {
+    const name = (body as { name?: unknown } | null)?.name;
+    const refused = takenRefusal(error, typeof name === 'string' ? name.trim() : '');
+    if (refused) return refused;
+    throw error;
+  }
+}
+
 /** The template made, or the first refusal; null when `fromUnit` names no unit. */
 export async function createTemplate(body: unknown): Promise<SensorTemplate | Refusal | null> {
   const parsed = sensorTemplateBody.safeParse(body);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
-  return await db.transaction(async (tx) => {
-    const name = await nameOf(tx, parsed.data.name);
-    if (typeof name !== 'string') return name;
-    const entries = parsed.data.fromUnit ? await entriesFrom(tx, parsed.data.fromUnit) : [];
-    if (!entries) return null;
-    const made: TemplateOf = { id: newId(), name, entries };
-    const refused = await checkTemplate(tx, made);
-    if (refused) return refused;
-    await tx.insert(sensorTemplate).values({ id: made.id, name });
-    if (entries.length > 0)
-      await tx.insert(sensorTemplateEntry).values(entries.map((e, i) => entryRow(made.id, e, i)));
-    return { ...made, units: 0 };
-  });
+  return await named(body, () =>
+    db.transaction(async (tx) => {
+      const name = await nameOf(tx, parsed.data.name);
+      if (typeof name !== 'string') return name;
+      const entries = parsed.data.fromUnit ? await entriesFrom(tx, parsed.data.fromUnit) : [];
+      if (!entries) return null;
+      const made: TemplateOf = { id: newId(), name, entries };
+      const refused = await checkTemplate(tx, made);
+      if (refused) return refused;
+      await tx.insert(sensorTemplate).values({ id: made.id, name });
+      if (entries.length > 0)
+        await tx.insert(sensorTemplateEntry).values(entries.map((e, i) => entryRow(made.id, e, i)));
+      return { ...made, units: 0 };
+    }),
+  );
 }
 
 /// The template under a lock, the write, and the template as it answers afterwards; null when the
@@ -138,14 +162,16 @@ export async function renameTemplate(
   id: string,
   body: unknown,
 ): Promise<{ before: string; after: SensorTemplate } | Refusal | null> {
-  return await onTemplate(id, async (tx, t) => {
-    const parsed = sensorTemplatePatch.safeParse(body);
-    if (!parsed.success) return { error: firstIssue(parsed.error) };
-    const name = await nameOf(tx, parsed.data.name, id);
-    if (typeof name !== 'string') return name;
-    await tx.update(sensorTemplate).set({ name }).where(eq(sensorTemplate.id, id));
-    return { before: t.name, after: await answerOf(tx, { ...t, name }) };
-  });
+  return await named(body, () =>
+    onTemplate(id, async (tx, t) => {
+      const parsed = sensorTemplatePatch.safeParse(body);
+      if (!parsed.success) return { error: firstIssue(parsed.error) };
+      const name = await nameOf(tx, parsed.data.name, id);
+      if (typeof name !== 'string') return name;
+      await tx.update(sensorTemplate).set({ name }).where(eq(sensorTemplate.id, id));
+      return { before: t.name, after: await answerOf(tx, { ...t, name }) };
+    }),
+  );
 }
 
 /** The template that went; refused while a unit follows it. */
@@ -162,18 +188,22 @@ export async function createEntry(
   id: string,
   body: unknown,
 ): Promise<SensorTemplateEntry | Refusal | null> {
-  return await onTemplate(id, async (tx, t) => {
-    const draft = entryDraft(body);
-    if ('error' in draft) return draft;
-    const refused = await checkTemplate(tx, { ...t, entries: [...t.entries, draft] });
-    if (refused) return refused;
-    const position = await tx
-      .select({ last: sql<number | null>`max(${sensorTemplateEntry.position})` })
-      .from(sensorTemplateEntry)
-      .where(eq(sensorTemplateEntry.templateId, id));
-    await tx.insert(sensorTemplateEntry).values(entryRow(id, draft, (position[0]?.last ?? -1) + 1));
-    return draft;
-  });
+  return await named(body, () =>
+    onTemplate(id, async (tx, t) => {
+      const draft = entryDraft(body);
+      if ('error' in draft) return draft;
+      const refused = await checkTemplate(tx, { ...t, entries: [...t.entries, draft] });
+      if (refused) return refused;
+      const position = await tx
+        .select({ last: sql<number | null>`max(${sensorTemplateEntry.position})` })
+        .from(sensorTemplateEntry)
+        .where(eq(sensorTemplateEntry.templateId, id));
+      await tx
+        .insert(sensorTemplateEntry)
+        .values(entryRow(id, draft, (position[0]?.last ?? -1) + 1));
+      return draft;
+    }),
+  );
 }
 
 /** The entry before and after; `after` is `before` itself when the body changes nothing. */
@@ -182,19 +212,21 @@ export async function changeEntry(
   entryId: string,
   body: unknown,
 ): Promise<{ before: SensorTemplateEntry; after: SensorTemplateEntry } | Refusal | null> {
-  return await onTemplate(id, async (tx, t) => {
-    const before = t.entries.find((e) => e.id === entryId);
-    if (!before) return null;
-    const after = entryDraft(body, before);
-    if ('error' in after) return after;
-    if (same(after, before)) return { before, after: before };
-    const entries = t.entries.map((e) => (e.id === entryId ? after : e));
-    const refused = await checkTemplate(tx, { ...t, entries });
-    if (refused) return refused;
-    const { id: _, ...fields } = after;
-    await tx.update(sensorTemplateEntry).set(fields).where(oneEntry(id, entryId));
-    return { before, after };
-  });
+  return await named(body, () =>
+    onTemplate(id, async (tx, t) => {
+      const before = t.entries.find((e) => e.id === entryId);
+      if (!before) return null;
+      const after = entryDraft(body, before);
+      if ('error' in after) return after;
+      if (same(after, before)) return { before, after: before };
+      const entries = t.entries.map((e) => (e.id === entryId ? after : e));
+      const refused = await checkTemplate(tx, { ...t, entries });
+      if (refused) return refused;
+      const { id: _, ...fields } = after;
+      await tx.update(sensorTemplateEntry).set(fields).where(oneEntry(id, entryId));
+      return { before, after };
+    }),
+  );
 }
 
 /** The entry that went, or why it cannot: a unit's own sensor may read it. */

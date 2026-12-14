@@ -9,11 +9,12 @@ import {
   sensorTemplateEntryBody,
   sensorTemplateEntryPatch,
 } from '@fleetsight-core/contract';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import type { Tx } from '../../db/client.js';
+import { rowsOf, type Tx } from '../../db/client.js';
 import { sensor, sensorTemplate, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { draftOf } from './config.js';
+import { withDefaults } from './defaults.js';
 import { defOf, firstIssue, type Refusal, refusalOf } from './rows.js';
 import { type TemplateOf, templateSensors } from './templates.js';
 
@@ -46,7 +47,7 @@ export async function loadTemplate(
 const asSensor = ({ formulas, ...fields }: SensorTemplateEntry): SensorDef => ({
   ...fields,
   formula: formulas[0] ?? '',
-  channel: fields.type === 'lensCovered' ? 1 : null,
+  channel: fields.type === 'lensCovered' ? (fields.channel ?? 1) : fields.channel,
   template: null,
 });
 
@@ -61,33 +62,49 @@ export function entryDraft(
 ): SensorTemplateEntry | Refusal {
   const parsed = (base ? sensorTemplateEntryPatch : sensorTemplateEntryBody).safeParse(body);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
-  const { formulas, ...rest } = parsed.data;
+  const { formulas, channel: asked, ...rest } = parsed.data;
   const all = formulas ?? base?.formulas ?? [];
   if (all.length > limits.sensors.templateFormulas)
     return { error: `an entry holds at most ${limits.sensors.templateFormulas} formulas` };
   const type = rest.type ?? base?.type;
+  const channel = asked === undefined ? (base?.channel ?? null) : asked;
   const draft = draftOf(
     {
       ...rest,
       ...(formulas ? { formula: formulas[0] } : {}),
-      channel: type === 'lensCovered' ? 1 : null,
+      channel: type === 'lensCovered' ? (channel ?? 1) : channel,
     },
     base && asSensor(base),
   );
   if ('error' in draft) return draft;
+  if (channel !== null && all.length > 1)
+    return {
+      error: `${draft.name}: an entry of several formulas watches channels 1 to ${all.length}`,
+    };
   const { formula: _, channel: __, template: ___, ...fields } = draft;
-  return { ...fields, type: draft.type as SensorType, formulas: all };
+  return { ...fields, type: draft.type as SensorType, formulas: all, channel };
+}
+
+/// The system sensors every unit is seeded with, from the function the seed reads them from.
+async function systemSensors(): Promise<SensorDef[]> {
+  const rows = await rowsOf<
+    Pick<SensorDef, 'id' | 'name' | 'formula' | 'unit' | 'icon' | 'digital'>
+  >(
+    sql`SELECT id, name, formula, unit, icon, digital FROM app.default_sensors() WHERE type = 'system' ORDER BY position`,
+  );
+  return rows.map((r) => withDefaults({ ...r, type: 'system' }));
 }
 
 const tooMany = { error: `a unit holds at most ${limits.sensors.perUnit} sensors` };
 
 /**
- * Null when the template would compile on its own and on every unit on it, else the first refusal,
+ * Null when the template would compile beside the system sensors and on every unit on it, else the first refusal,
  * naming the unit. The units are locked, so a write to one of their own sensors waits for this one
  * and compiles with the template it leaves.
  */
 export async function checkTemplate(tx: Tx, template: TemplateOf): Promise<Refusal | null> {
-  const all = templateSensors(template, { detached: [] });
+  // On its own, but beside the system sensors every unit has, so an entry may read $[Speed].
+  const all = [...templateSensors(template, { detached: [] }), ...(await systemSensors())];
   if (all.length > limits.sensors.perUnit) return tooMany;
   const alone = refusalOf(all);
   if (alone) return alone;

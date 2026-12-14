@@ -14641,6 +14641,19 @@
               "minLength": 1,
               "maxLength": 1000
             }
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The channel a lens covered entry of one formula watches; null means channel 1, and an entry of several formulas watches channels 1..n."
           }
         },
         "required": [
@@ -14657,7 +14670,8 @@
           "intervals",
           "shown",
           "unavailable",
-          "formulas"
+          "formulas",
+          "channel"
         ],
         "additionalProperties": false
       },
@@ -14767,6 +14781,19 @@
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
             "type": ["number", "null"]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The camera channel a lens covered sensor watches; null for every other type."
           },
           "formulas": {
             "minItems": 1,
@@ -14887,6 +14914,19 @@
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
             "type": ["number", "null"]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The camera channel a lens covered sensor watches; null for every other type."
           },
           "formulas": {
             "minItems": 1,

@@ -4180,6 +4180,7 @@
           "entries": [
             {
               "calibration": [],
+              "channel": null,
               "digital": {
                 "off": {
                   "tone": "neutral",
@@ -4207,6 +4208,7 @@
             },
             {
               "calibration": [],
+              "channel": null,
               "digital": null,
               "formulas": [
                 "vehicle.mileage"
@@ -4225,6 +4227,7 @@
             },
             {
               "calibration": [],
+              "channel": null,
               "digital": {
                 "off": {
                   "tone": "neutral",
@@ -4252,6 +4255,7 @@
             },
             {
               "calibration": [],
+              "channel": null,
               "digital": null,
               "formulas": [
                 "gsm.signal.level"
