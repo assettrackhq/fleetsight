@@ -3,7 +3,7 @@
 // grid of their cameras live.
 
 import { useSearchParams } from 'react-router-dom';
-import { type Media, type MediaPage, type SdRequests, useLoad } from '@/api';
+import { LoadMore, type Media, type MediaPage, type SdRequest, useInfinite, useLoad } from '@/api';
 import { CARD_GRID } from '@/components/domain/IssueCard';
 import { MediaCard } from '@/components/domain/media/card';
 import { Beat } from '@/components/domain/modules/feed.js';
@@ -101,15 +101,13 @@ function Library({ scope, me, config, period }: BodyProps) {
 function Requests({ scope, config }: BodyProps) {
   const open = useOpen(scope);
   const units = useScopeUnits(scope);
-  const { data } = useLoad<SdRequests>('/sd/requests', 5_000);
-  if (!data || !units) return <Skeletons n={3} className={ROW_SKELETON} />;
-  const mine = data.requests
-    .filter(
-      (r) =>
-        units.some((u) => u.id === r.vehicleId) &&
-        r.channels.some((n) => keeps(config, 'camera', String(n))),
-    )
-    .sort((a, b) => b.askedAt.localeCompare(a.askedAt));
+  const { items, total, more } = useInfinite<SdRequest>(
+    `/sd/requests?${unitsQuery(scope)}`,
+    'requests',
+    5_000,
+  );
+  if (!items || !units) return <Skeletons n={3} className={ROW_SKELETON} />;
+  const mine = items.filter((r) => r.channels.some((n) => keeps(config, 'camera', String(n))));
   if (mine.length === 0)
     return <EmptyState icon={<SdCard />} title={m.common_empty_no_requests()} />;
   const lineOf = (id: string, channels: number[]) => {
@@ -132,6 +130,7 @@ function Requests({ scope, config }: BodyProps) {
           />
         ))}
       </ol>
+      <LoadMore key={items.length} onMore={more} done={items.length >= total} />
     </ScrollArea>
   );
 }

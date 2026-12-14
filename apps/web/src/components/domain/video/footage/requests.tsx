@@ -11,15 +11,12 @@ import { m } from '@/paraglide/messages.js';
 
 /** This unit's latest pulls off the card, newest first, with how each one stands. */
 export function RecentRequests({ unit, asked }: { unit: Unit; asked: number }) {
-  const { data, reload } = useLoad<SdRequests>('/sd/requests', 5_000);
+  const { data, reload } = useLoad<SdRequests>(`/sd/requests?units=${unit.id}&pageSize=10`, 5_000);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new request is the reload trigger
   useEffect(() => {
     if (asked) reload();
   }, [asked]);
-  const mine = (data?.requests ?? [])
-    .filter((r) => r.vehicleId === unit.id)
-    .sort((a, b) => b.askedAt.localeCompare(a.askedAt))
-    .slice(0, 10);
+  const mine = data?.requests ?? [];
   if (data && mine.length === 0) return null;
   const columns: Column<SdRequest>[] = [
     {

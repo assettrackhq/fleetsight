@@ -74,3 +74,16 @@ export const bytes = z.unknown().meta({
 /// A comment as it is written: on an event, or on a story of the library.
 export const commentBody = z.object({ body: z.string().min(1) }).meta({ id: 'CommentBody' });
 export type CommentBody = z.infer<typeof commentBody>;
+
+/// The pager of a listing that pages and filters nothing else.
+export const pageQuery = z.object({
+  page: z.string().optional().describe('1-based. Anything unreadable means the first page.'),
+  pageSize: z.string().optional().describe('Capped by the install; 100 by default.'),
+});
+
+/// What a paged answer says beside its rows: `total` counts every row that matches, not the page.
+export const paged = {
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
+};

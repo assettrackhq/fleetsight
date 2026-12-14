@@ -144,6 +144,23 @@ it('answers idling per unit and leaves out a unit that only drove', async () => 
   ]);
 });
 
+/// No `from` is every day the install keeps, not a week: ten years kept reaches back to these
+/// intervals of 2020.
+it('reads idling over every day kept when no window is given', async () => {
+  const { updateSettings } = await import('../domain/settings/index.js');
+  const was = (await HANDLERS.get_settings!.run({}, NOBODY)).structuredContent as {
+    retentionDays: number;
+  };
+  await updateSettings({ retentionDays: 3650 });
+  try {
+    const answer = await HANDLERS.get_idling!.run({}, NOBODY);
+    const data = answer.structuredContent as { rows: { unit: string }[] };
+    expect(data.rows.map((row) => row.unit).sort()).toEqual(['Van A', 'Van B']);
+  } finally {
+    await updateSettings({ retentionDays: was.retentionDays });
+  }
+});
+
 /// A tool that answers a `nextCursor` has to take it back: the server's own instructions tell a
 /// model to pass it unread, and a cursor the schema drops hands back the first page for ever.
 it('walks the units it pages, both by distance and by idling', async () => {

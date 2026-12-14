@@ -627,7 +627,11 @@
   },
   "/v1/dashboards/shares": {
     "body": {
-      "links": []
+      "active": 0,
+      "links": [],
+      "page": 1,
+      "pageSize": 100,
+      "total": 0
     },
     "status": 200
   },
@@ -3139,7 +3143,11 @@
   },
   "/v1/media/shares": {
     "body": {
-      "links": []
+      "active": 0,
+      "links": [],
+      "page": 1,
+      "pageSize": 100,
+      "total": 0
     },
     "status": 200
   },
@@ -4083,7 +4091,10 @@
   },
   "/v1/sd/requests": {
     "body": {
-      "requests": []
+      "page": 1,
+      "pageSize": 100,
+      "requests": [],
+      "total": 0
     },
     "status": 200
   },

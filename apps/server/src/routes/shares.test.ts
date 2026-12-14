@@ -195,6 +195,24 @@ it('counts the opens and lists the link with who gave it out', async () => {
   expect(mine?.createdBy).toBe('Owner');
   expect(mine?.mediaName).toContain('Van 4');
   expect(mine?.revokedAt).toBeNull();
+
+  /// Every link stays reachable a page at a time, newest first, with the count of all of them.
+  type Page = {
+    links: { id: string }[];
+    total: number;
+    page: number;
+    pageSize: number;
+    active: number;
+  };
+  const pageOf = async (n: number) =>
+    (await (await asOwner.request(`/media/shares?pageSize=1&page=${n}`)).json()) as Page;
+  const one = await pageOf(1);
+  expect(one.links.map((link) => link.id)).toEqual([made.id]);
+  expect([one.page, one.pageSize, one.total]).toEqual([1, 1, links.length]);
+  expect((await pageOf(links.length + 1)).links).toEqual([]);
+  /// The active count spans every page, not the one row this page holds.
+  expect(one.active).toBeGreaterThan(one.links.length - 1);
+  expect(one.active).toBe((await pageOf(2)).active);
 });
 
 it('marks a clip shared in the library, and unshared again once the link is pulled', async () => {

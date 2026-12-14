@@ -1,7 +1,7 @@
 // A link to a clip for somebody with no account: what asking for one says, what the sharer is
 // handed once, and what the recipient's page gets.
 import { z } from 'zod';
-import { answer, isoDate } from '../primitives.js';
+import { answer, isoDate, paged } from '../primitives.js';
 import { sensorSeries } from '../telemetry.js';
 import { mediaRow } from './shapes.js';
 
@@ -46,7 +46,11 @@ export const shareLink = answer({
 }).meta({ id: 'ShareLink' });
 export type ShareLink = z.infer<typeof shareLink>;
 
-export const shares = answer({ links: z.array(shareLink) }).meta({ id: 'Shares' });
+export const shares = answer({
+  links: z.array(shareLink),
+  ...paged,
+  active: z.number().int().describe('Links neither revoked nor expired, over every page.'),
+}).meta({ id: 'Shares' });
 export type Shares = z.infer<typeof shares>;
 
 export const openBody = z.object({ password: z.string() }).meta({ id: 'OpenBody' });

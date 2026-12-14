@@ -117,7 +117,7 @@ function spans(fleet: Unit[], from: string, to: string): ReportResult {
       key,
       label: labelOf('trips', key),
     })),
-    rows: rows.slice(0, catalog.limits.widgetRows),
+    rows,
     totals: null,
     ranAt: new Date().toISOString(),
   };
@@ -196,7 +196,7 @@ export function answer(spec: ReportSpec, unitIds: string[] | null = null): Repor
 
   return {
     columns,
-    rows: rows.slice(0, catalog.limits.widgetRows),
+    rows,
     totals: metrics.length > 0 && rows.length > 1 ? totals : null,
     ranAt: new Date().toISOString(),
   };

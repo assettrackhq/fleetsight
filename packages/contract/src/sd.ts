@@ -1,7 +1,16 @@
 // Footage still on the camera's card: what the card holds, and the queue of pulls off it. Every
 // read here goes through the gateway, which is why these are the only routes that answer 502 or 503.
 import { z } from 'zod';
-import { answer, apiError, bytes, isoDate, okAnswer } from './primitives.js';
+import {
+  answer,
+  apiError,
+  bytes,
+  groupsParam,
+  isoDate,
+  okAnswer,
+  paged,
+  pageQuery,
+} from './primitives.js';
 import type { Route } from './route.js';
 
 export const PULL_STATES = ['queued', 'waiting', 'running', 'done', 'failed'] as const;
@@ -60,7 +69,9 @@ export const sdRequest = answer({
 }).meta({ id: 'SdRequest' });
 export type SdRequest = z.infer<typeof sdRequest>;
 
-export const sdRequests = answer({ requests: z.array(sdRequest) }).meta({ id: 'SdRequests' });
+export const sdRequests = answer({ requests: z.array(sdRequest), ...paged }).meta({
+  id: 'SdRequests',
+});
 export type SdRequests = z.infer<typeof sdRequests>;
 
 /// `when_online` waits for a camera that is not there; `now` fails instead of waiting.
@@ -122,8 +133,15 @@ export const SD_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/sd/requests',
-    summary: 'The queue of pulls, newest first.',
+    summary: 'A page of the queue of pulls, newest first.',
     action: null,
+    query: pageQuery.extend({
+      units: z
+        .string()
+        .optional()
+        .describe('Vehicle ids, comma-separated or repeated; narrows to their pulls.'),
+      groups: groupsParam,
+    }),
     answers: { 200: sdRequests, 401: apiError },
   },
   {

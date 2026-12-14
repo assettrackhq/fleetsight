@@ -133,5 +133,15 @@
   "dashboards_term_online_part_day": "Part of the day",
   "dashboards_term_not_online": "Not online",
   "dashboards_tip_uptime": "Uptime is the hours online against a normal day of this fleet",
-  "dashboards_empty_no_camera_days": "No camera reported in this window"
+  "dashboards_empty_no_camera_days": "No camera reported in this window",
+  "dashboards_text_rows_cut": [
+    {
+      "declarations": ["input shown", "input all", "input count", "local countPlural = count: plural"],
+      "selectors": ["countPlural"],
+      "match": {
+        "countPlural=one": "{shown} of {all} row",
+        "countPlural=*": "{shown} of {all} rows"
+      }
+    }
+  ]
 }

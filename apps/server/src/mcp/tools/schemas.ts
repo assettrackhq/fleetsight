@@ -61,7 +61,7 @@ export const schemas = {
     ...listing,
   },
   get_idling: {
-    from: DAY.describe('First day of the window. Seven days back when absent.'),
+    from: DAY.describe('First day of the window. The first day the install keeps when absent.'),
     to: DAY.describe('Last day of the window, inclusive. Today when absent.'),
     unit: z.string().optional().describe('A unit id from list_units.'),
     ...paging,

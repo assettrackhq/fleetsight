@@ -4,9 +4,8 @@ import { expect, it } from 'vitest';
 const { db } = await import('../../db/client.js');
 const { acrossOrgs, asOwner, withOrg } = await import('../../db/org.js');
 const { organization, unitGroup, vehicle } = await import('../../db/schema.js');
-const { addUnit, createUnitGroup, importUnits, listUnitGroups, updateUnitGroup } = await import(
-  './index.js'
-);
+const { addUnit, createUnitGroup, importUnits, listUnitGroups, unitsOf, updateUnitGroup } =
+  await import('./index.js');
 
 await acrossOrgs(() => db.insert(organization).values({ id: 'beta', name: 'Beta' }));
 await withOrg('beta', () =>
@@ -67,4 +66,10 @@ it('never answers a state entered in the future, which a receiver clock running 
     .values({ ident: 'cam-ahead', at: ahead, acc: true, speedKmh: 40, valid: true });
   const [unit] = await listUnits(['v-ahead']);
   expect(unit).toMatchObject({ status: 'idle', stateMs: 0 });
+});
+
+it('reads a unit list whole, however long, trimmed and without repeats', () => {
+  const many = Array.from({ length: 600 }, (_, i) => `u-${i}`);
+  expect(unitsOf([...many, ' u-0 ', ''].join(','))).toEqual(many);
+  expect(unitsOf(undefined)).toEqual([]);
 });

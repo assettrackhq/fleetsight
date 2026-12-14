@@ -2,7 +2,7 @@
 // thing shared is a clip or a screen. The dialogs keep their own state and their own endpoint.
 
 import { type ReactNode, useState } from 'react';
-import { api, useLoad, useSend } from '@/api';
+import { api, LoadMore, useInfinite, useLoad, useSend } from '@/api';
 import { limits } from '@/app/limits';
 import { byColumn, stateColumn } from '@/components/domain/columns';
 import { Check, Copy, Trash2 } from '@/components/icons';
@@ -178,16 +178,18 @@ export function SharedLinksSection<T extends Given>({
   /** What kind of link it is, when the link has more to say than who made it. */
   lead?: (link: T) => string;
 }) {
-  const { data, reload } = useLoad<{ links: T[] }>(path);
+  const { items, total, more, reload } = useInfinite<T>(path, 'links');
   const { send, busy, error } = useSend();
-  const links = data?.links ?? [];
-  const live = links.filter((l) => !l.revokedAt && Date.parse(l.expiresAt) > Date.now());
+  const links = items ?? [];
+  // The count spans every page, so it comes from the server, not from the pages loaded so far.
+  const counted = useLoad<{ active: number }>(`${path}?pageSize=1`);
 
-  if (title && data && links.length === 0) return null;
+  if (title && items && links.length === 0) return null;
 
   async function revoke(id: string) {
     await send(() => api.del(`${path}/${id}`), m.parts_receipt_link_dead());
     reload();
+    counted.reload();
   }
 
   const when = (iso: string) => (
@@ -251,9 +253,17 @@ export function SharedLinksSection<T extends Given>({
       <Card className="overflow-hidden p-0">
         <CardHead
           title={m.parts_title_links()}
-          hint={data ? m.parts_text_active_count({ count: live.length }) : undefined}
+          hint={
+            counted.data ? m.parts_text_active_count({ count: counted.data.active }) : undefined
+          }
         />
-        <DataTable dense rows={data?.links} loading={!data} columns={columns} />
+        <DataTable
+          dense
+          rows={items ?? undefined}
+          loading={!items}
+          columns={columns}
+          after={<LoadMore key={links.length} onMore={more} done={links.length >= total} />}
+        />
       </Card>
     </>
   );

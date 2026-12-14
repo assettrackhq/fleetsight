@@ -1,8 +1,7 @@
 // A dashboard handed out as a link: live, or the answer as it stood when somebody shared it.
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, getTableColumns, isNull, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, getTableColumns, gt, isNull, ne, or, sql } from 'drizzle-orm';
 import { hashPassword } from '../../../auth/password.js';
-import { limits } from '../../../config/limits.js';
 import { DAY_MS } from '../../../config/time.js';
 import { columns, db } from '../../../db/client.js';
 import { acrossOrgs } from '../../../db/org.js';
@@ -122,25 +121,44 @@ export async function countScreenOpen(linkId: string): Promise<void> {
 }
 
 /**
- * Every link this person may know about, newest first. A link to somebody's private screen carries
+ * A page of the links this person may know about, newest first, and how many there are. A link to somebody's private screen carries
  * that screen's name and its token, so the visibility rule is asked here and not after the limit:
  * a page filtered once it is cut would hide links the viewer is entitled to see. A link whose
  * screen has since been removed has no visibility left to guard, so it stays.
  */
-export const listScreenLinks = async (viewer: string | null) =>
-  await db
+export async function listScreenLinks(
+  viewer: string | null,
+  asked: { offset: number; limit: number },
+) {
+  const where = or(
+    isNull(dashboard.id),
+    ne(dashboard.visibility, 'private'),
+    viewer === null ? undefined : eq(dashboard.createdBy, viewer),
+  );
+  const rows = await db
     .select(getTableColumns(dashboardShare))
     .from(dashboardShare)
     .leftJoin(dashboard, eq(dashboard.id, dashboardShare.dashboardId))
-    .where(
-      or(
-        isNull(dashboard.id),
-        ne(dashboard.visibility, 'private'),
-        viewer === null ? undefined : eq(dashboard.createdBy, viewer),
-      ),
-    )
-    .orderBy(desc(dashboardShare.createdAt))
-    .limit(limits.pages.listing);
+    .where(where)
+    .orderBy(desc(dashboardShare.createdAt), desc(dashboardShare.id))
+    .limit(asked.limit)
+    .offset(asked.offset);
+  const total = (
+    await db
+      .select({ n: count() })
+      .from(dashboardShare)
+      .leftJoin(dashboard, eq(dashboard.id, dashboardShare.dashboardId))
+      .where(where)
+  )[0]?.n;
+  const active = (
+    await db
+      .select({ n: count() })
+      .from(dashboardShare)
+      .leftJoin(dashboard, eq(dashboard.id, dashboardShare.dashboardId))
+      .where(and(where, isNull(dashboardShare.revokedAt), gt(dashboardShare.expiresAt, new Date())))
+  )[0]?.n;
+  return { rows, total: total ?? 0, active: active ?? 0 };
+}
 
 /** The link as it stands, so a caller can ask who may touch it before it touches it. */
 export const screenLink = async (id: string) =>
