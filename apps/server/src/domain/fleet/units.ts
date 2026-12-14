@@ -292,8 +292,9 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
   });
 }
 
-/** A `units` list param, comma-separated (repeats arrive joined): trimmed, deduped and capped. */
-export const unitsOf = (raw: string | undefined, most = limits.scope.units): string[] =>
-  [...new Set((raw ?? '').split(',').map((one) => one.trim()))]
-    .filter((one) => one !== '')
-    .slice(0, most);
+/**
+ * A `units` list param, comma-separated (repeats arrive joined): trimmed and deduped, never cut. On
+ * a GET the HTTP server already refuses a request line past its header limit, with a 431.
+ */
+export const unitsOf = (raw: string | undefined): string[] =>
+  [...new Set((raw ?? '').split(',').map((one) => one.trim()))].filter((one) => one !== '');

@@ -76,9 +76,6 @@ export const limits = {
     sweepEvery: num('FS_CONNECTION_SWEEP_SECONDS', 60) * SECOND_MS,
   },
 
-  /// The most units one list read narrows to (`units=a,b`); the rest of a longer list is dropped.
-  scope: { units: num('FS_SCOPE_UNITS', 500) },
-
   /// What the gateway may hand over in one batch. The whole body is held in memory before its
   /// signature can be checked, so this is the only thing standing between an unauthenticated
   /// caller and the heap of a single-process install.
@@ -175,8 +172,8 @@ export const limits = {
     most: num('FS_PAGE_MOST_NUMBER', 100_000),
     events: { size: num('FS_PAGE_EVENTS', 50), most: num('FS_PAGE_EVENTS_MOST', 200) },
     media: { size: num('FS_PAGE_MEDIA', 24), most: num('FS_PAGE_MEDIA_MOST', 100) },
-    /// The listings with no pager of their own: share links, SD requests.
-    listing: num('FS_PAGE_LISTING', 100),
+    /// The pull queue and the share links: what a person made, so a page holds a screen of it.
+    listing: { size: num('FS_PAGE_LISTING', 100), most: num('FS_PAGE_LISTING_MOST', 200) },
     audit: { size: num('FS_PAGE_AUDIT', 50), most: num('FS_PAGE_AUDIT_MOST', 200) },
     deviceLog: { size: num('FS_PAGE_DEVICE_LOG', 50), most: num('FS_PAGE_DEVICE_LOG_MOST', 200) },
     /// A window a model can walk without being handed a fleet's worth of rows in one answer.

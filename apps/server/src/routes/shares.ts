@@ -1,6 +1,7 @@
 // A clip handed to somebody with no account, over HTTP: making, listing and pulling links, and
 // the far end where a password opens one.
 import { Hono } from 'hono';
+import { limits } from '../config/limits.js';
 import { withOrg } from '../db/org.js';
 import type { ClipShare } from '../domain/core/index.js';
 import {
@@ -20,7 +21,7 @@ import {
   watchGrant,
 } from '../domain/media/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
-import { audited, bodyOf, may, passwordAtLink, type Vars } from './kit.js';
+import { audited, bodyOf, may, pageOf, passwordAtLink, type Vars } from './kit.js';
 import { sendFile } from './media.js';
 
 export const shares = new Hono<Vars>();
@@ -55,9 +56,15 @@ shares.post('/:id/share', may('media.share'), async (c) => {
 });
 
 shares.get('/shares', may('media.share'), async (c) => {
-  const rows = await listClipLinks();
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const asked = { offset: (page - 1) * pageSize, limit: pageSize };
+  const { rows, total, active } = await listClipLinks(asked);
 
   return c.json({
+    total,
+    active,
+    page,
+    pageSize,
     links: rows.map((r) => ({
       id: r.link.id,
       token: r.link.token,

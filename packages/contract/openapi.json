@@ -5426,8 +5426,27 @@
     },
     "/v1/media/shares": {
       "get": {
-        "summary": "Every link ever made, with how often it has been opened.",
-        "parameters": [],
+        "summary": "A page of every link ever made, newest first, with how often each was opened.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "1-based. Anything unreadable means the first page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Capped by the install; 100 by default.",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -5844,8 +5863,45 @@
     },
     "/v1/sd/requests": {
       "get": {
-        "summary": "The queue of pulls, newest first.",
-        "parameters": [],
+        "summary": "A page of the queue of pulls, newest first.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "1-based. Anything unreadable means the first page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Capped by the install; 100 by default.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "units",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Vehicle ids, comma-separated or repeated; narrows to their pulls.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "groups",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Unit group ids, comma-separated or repeated; their members join `units`.",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -6588,8 +6644,27 @@
     },
     "/v1/dashboards/shares": {
       "get": {
-        "summary": "The links somebody made onto a screen.",
-        "parameters": [],
+        "summary": "A page of the links somebody made onto a screen, newest first.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "1-based. Anything unreadable means the first page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Capped by the install; 100 by default.",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -11720,6 +11795,12 @@
           "answer": {
             "$ref": "#/components/schemas/ReportResult"
           },
+          "rowsTotal": {
+            "description": "Present only when `answer.rows` was cut to what one card shows.",
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
           "error": {
             "type": "string"
           }
@@ -12382,9 +12463,30 @@
             "items": {
               "$ref": "#/components/schemas/ScreenShareLink"
             }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Links neither revoked nor expired, over every page."
           }
         },
-        "required": ["links"],
+        "required": ["links", "total", "page", "pageSize", "active"],
         "additionalProperties": false
       },
       "SdClip": {
@@ -12564,9 +12666,24 @@
             "items": {
               "$ref": "#/components/schemas/SdRequest"
             }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
-        "required": ["requests"],
+        "required": ["requests", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "Sensor": {
@@ -13825,9 +13942,30 @@
             "items": {
               "$ref": "#/components/schemas/ShareLink"
             }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "active": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Links neither revoked nor expired, over every page."
           }
         },
-        "required": ["links"],
+        "required": ["links", "total", "page", "pageSize", "active"],
         "additionalProperties": false
       },
       "SharingRules": {

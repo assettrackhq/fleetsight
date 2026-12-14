@@ -9,6 +9,7 @@ import type {
   DashboardDefinitionIn,
   RanScreen,
   RanWidget,
+  ReportResult,
   ScreenShareLink,
 } from '@/api';
 import { catalog } from '../fields';
@@ -81,7 +82,7 @@ export function runScreen(
     const kept = saved.find((one) => one.id === id);
     if (!kept) return [{ ...head, error: 'This report is gone.' }];
     const ran = runTemplate(kept.spec, from.slice(0, 10), to.slice(0, 10), unitIds);
-    return [{ ...head, answer: { ...ran, rows: ran.rows.slice(0, catalog.limits.widgetRows) } }];
+    return [{ ...head, ...cut(ran) }];
   });
   const widgets = asked.map((widget, index): RanWidget => {
     const head = {
@@ -95,10 +96,17 @@ export function runScreen(
     const to = over.to ?? screen.to ?? widget.query.window.to;
     return {
       ...head,
-      answer: answer({ ...regrouped(widget, time), window: { from, to } }, unitIds),
+      ...cut(answer({ ...regrouped(widget, time), window: { from, to } }, unitIds)),
     };
   });
   return { ...(name === undefined ? {} : { name }), widgets: [...widgets, ...shown] };
+}
+
+/** An answer cut to what one card shows, saying how many rows it had, as the server does. */
+function cut(ran: ReportResult): Pick<RanWidget, 'answer' | 'rowsTotal'> {
+  const most = catalog.limits.widgetRows;
+  if (ran.rows.length <= most) return { answer: ran };
+  return { answer: { ...ran, rows: ran.rows.slice(0, most) }, rowsTotal: ran.rows.length };
 }
 
 const WIDE = 12;

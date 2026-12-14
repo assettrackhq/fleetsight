@@ -8,6 +8,7 @@ import type {
 import { readIn, runScreen, screenShares, screens } from '../dashboards';
 import { catalog } from '../fields';
 import { back, DAY, me, saved, ymd } from '../fixtures';
+import { page } from '../query';
 import { runReport } from '../reports';
 import { catalogue, templates } from '../templates';
 import type { Body } from './index.js';
@@ -18,7 +19,7 @@ export function handleBoards(
   method: string,
   one: string | undefined,
   two: string | undefined,
-  _query: URLSearchParams,
+  query: URLSearchParams,
   body: Body,
   _seg: string[],
 ): unknown {
@@ -85,7 +86,12 @@ export function handleBoards(
     if (one === 'run' && method === 'POST')
       return runScreen(body.definition as DashboardDefinitionIn, over);
     if (one === 'shares' && two) return {};
-    if (one === 'shares') return { links: screenShares };
+    if (one === 'shares') {
+      const active = screenShares.filter(
+        (l) => !l.revokedAt && Date.parse(l.expiresAt) > Date.now(),
+      );
+      return { ...page(screenShares, query, 'links', 100), active: active.length };
+    }
     if (two === 'share') {
       const days = Number(body.days ?? settings.sharing.defaultExpiryDays);
       const mode = body.mode === 'snapshot' ? 'snapshot' : 'live';

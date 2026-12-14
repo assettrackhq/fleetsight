@@ -3,7 +3,9 @@
 
 import { Hono } from 'hono';
 import { can } from '../access/rbac.js';
+import { limits } from '../config/limits.js';
 import { fromCamera, onCamera } from '../domain/core/index.js';
+import { scopeIds, unitsOf } from '../domain/fleet/index.js';
 import {
   asDate,
   askCamera,
@@ -16,7 +18,7 @@ import {
   requestFootage,
   retryPull,
 } from '../domain/media/index.js';
-import { audited, bodyOf, may, refused, signedIn, type Vars } from './kit.js';
+import { audited, bodyOf, may, pageOf, refused, signedIn, type Vars, withUnits } from './kit.js';
 
 type SdClip = { channel: number; begin: string; end: string; sizeBytes: number };
 
@@ -93,7 +95,15 @@ sdCard.get('/:vehicleId/frame', signedIn, async (c) => {
 
 export const sdQueue = new Hono<Vars>();
 
-sdQueue.get('/requests', signedIn, async (c) => c.json({ requests: await listPulls() }));
+/// A page of the queue: `units` and `groups` as on /v1/events narrow it to those units' pulls.
+sdQueue.get('/requests', signedIn, async (c) => {
+  const q = withUnits(c);
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const named = q.units !== undefined || q.groups !== undefined;
+  const units = named ? await scopeIds(unitsOf(q.units), unitsOf(q.groups)) : undefined;
+  const found = await listPulls({ units, offset: (page - 1) * pageSize, limit: pageSize });
+  return c.json({ requests: found.rows, total: found.total, page, pageSize });
+});
 
 sdQueue.post('/requests', may('sd.request'), async (c) => {
   const me = c.get('user');

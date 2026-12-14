@@ -113,4 +113,53 @@ describe('runDefinition', () => {
     expect(good?.error).toBeUndefined();
     expect(good?.answer?.rows).toHaveLength(1);
   });
+
+  /// A card shows at most `widgetRows`, and says how many there were: a cut nobody is told about
+  /// reads as the whole fleet.
+  it('cuts a card to its rows and says how many the answer held', async () => {
+    const fleet = ['a', 'b', 'c', 'd', 'e'].map((id) => ({ id, name: id, attrs: {} }));
+    const reports = createReports({
+      catalog: FLEET_CATALOG,
+      loaders: {
+        trips: async () => [],
+        events: async () => [],
+        media: async () => [],
+        health: async () => [],
+        units: async (scope: { units: { id: string }[] }) =>
+          scope.units.map((unit) => ({ unitId: unit.id })),
+      } as never,
+      units: { list: async () => fleet },
+      groupLevels: 2,
+      mostBuckets: 20000,
+      mostDays: 7320,
+    });
+    const run = async (widgetRows: number) => {
+      const dashboards = createDashboards(reports, {
+        widgets: 24,
+        widgetRows,
+        longestName: 80,
+        newId: () => 'id',
+        today: async () => '2026-03-02',
+        unitsOf: async () => undefined,
+        templateOf: async () => undefined,
+      });
+      const widget = {
+        layout: { x: 0, y: 0, w: 4, h: 3 },
+        query: { source: 'units', window: { from: '2026-03-01', to: '2026-03-02' } },
+        view: { kind: 'table' },
+      };
+      const config = { data: 'report', show: 'table', fields: [], only: {}, widget };
+      const ran = await dashboards.runDefinition({
+        cards: [{ key: 'all', x: 0, y: 0, w: 4, h: 3, config }] as never,
+      });
+      if ('error' in ran) throw new Error(ran.error);
+      return ran.widgets[0];
+    };
+    const cut = await run(3);
+    expect(cut?.answer?.rows).toHaveLength(3);
+    expect(cut?.rowsTotal).toBe(5);
+    const whole = await run(5);
+    expect(whole?.answer?.rows).toHaveLength(5);
+    expect(whole).not.toHaveProperty('rowsTotal');
+  });
 });

@@ -169,3 +169,38 @@ it('refuses a card without its moment, and a pull alone makes no card', async ()
   const plain = (await (await ask(undefined)).json()) as { eventId: string | null };
   expect(plain.eventId).toBeNull();
 });
+
+/// The queue pages and narrows on the server: a unit's pulls never fall off behind a hundred newer
+/// ones of the rest of the fleet, which is what the console filtering a first page used to do.
+it("pages the queue and narrows it to a unit's own pulls", async () => {
+  await db.insert(vehicle).values({ id: 'veh-busy', ident: 'cam-busy', name: 'Van Busy' });
+  const base = Date.parse('2026-12-01T00:00:00Z');
+  const pull = (id: string, vehicleId: string, minute: number) => ({
+    id,
+    vehicleId,
+    channels: [1],
+    from: new Date(base + minute * 60_000),
+    to: new Date(base + (minute + 1) * 60_000),
+    mediaIds: [],
+    askedAt: new Date(base + minute * 60_000),
+  });
+  await db
+    .insert(sdRequest)
+    .values([
+      pull('pull-old', 'veh1', 0),
+      ...Array.from({ length: 5 }, (_, i) => pull(`pull-busy-${i}`, 'veh-busy', 10 + i)),
+    ]);
+  type Queue = { requests: { id: string }[]; total: number; page: number; pageSize: number };
+  const read = async (query: string) =>
+    (await (await appFor(owner).request(`/sd/requests${query}`)).json()) as Queue;
+
+  const first = await read('?units=veh-busy&pageSize=2');
+  expect(first.requests.map((r) => r.id)).toEqual(['pull-busy-4', 'pull-busy-3']);
+  expect([first.total, first.page, first.pageSize]).toEqual([5, 1, 2]);
+  const last = await read('?units=veh-busy&pageSize=2&page=3');
+  expect(last.requests.map((r) => r.id)).toEqual(['pull-busy-0']);
+  const own = await read('?units=veh1');
+  expect(own.requests.map((r) => r.id)).toContain('pull-old');
+  expect(own.requests.every((r) => !r.id.startsWith('pull-busy'))).toBe(true);
+  expect((await read('')).total).toBe(own.total + 5);
+});

@@ -275,6 +275,14 @@ it('hands out a live link and a snapshot, and only the live one moves', async ()
   const mine = listed.links.find((one) => one.id === frozen.id);
   expect(mine?.opens).toBe(2);
   expect(listed.links.map((one) => one.mode).sort()).toEqual(['live', 'snapshot']);
+  const paged = (await (
+    await send(asOwner, 'GET', '/dashboards/shares?pageSize=1&page=2')
+  ).json()) as {
+    links: { id: string }[];
+    total: number;
+  };
+  expect(paged.total).toBe(listed.links.length);
+  expect(paged.links.map((one) => one.id)).toEqual([listed.links[1]?.id]);
 });
 
 it('refuses a link to a screen that is not yours, and a revoked one looks like no link at all', async () => {

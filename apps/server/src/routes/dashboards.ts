@@ -2,6 +2,7 @@
 // guarded by the same two report actions rather than by a pair of its own, and a private
 // one is simply not there for anybody but the person who made it.
 import { Hono } from 'hono';
+import { limits } from '../config/limits.js';
 import { withOrg } from '../db/org.js';
 import {
   type Dashboard,
@@ -34,7 +35,7 @@ import {
   shareScreen,
 } from '../domain/media/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
-import { audited, bodyOf, may, passwordAtLink, type Vars } from './kit.js';
+import { audited, bodyOf, may, pageOf, passwordAtLink, type Vars } from './kit.js';
 
 export const dashboards = new Hono<Vars>();
 
@@ -101,9 +102,15 @@ dashboards.post('/templates/:id', may('report.save'), async (c) => {
  * it again; the password is not, because the install does not have it either.
  */
 dashboards.get('/shares', may('report.save'), async (c) => {
-  const rows = await listScreenLinks(viewerOf(c));
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const asked = { offset: (page - 1) * pageSize, limit: pageSize };
+  const { rows, total, active } = await listScreenLinks(viewerOf(c), asked);
 
   return c.json({
+    total,
+    active,
+    page,
+    pageSize,
     links: rows.map((row) => ({
       id: row.id,
       token: row.token,

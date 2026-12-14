@@ -1,4 +1,4 @@
-import { apiError, bytes, commentBody, okAnswer } from '../primitives.js';
+import { apiError, bytes, commentBody, okAnswer, pageQuery } from '../primitives.js';
 import type { Route } from '../route.js';
 import {
   deletedAnswer,
@@ -133,8 +133,9 @@ export const MEDIA_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/media/shares',
-    summary: 'Every link ever made, with how often it has been opened.',
+    summary: 'A page of every link ever made, newest first, with how often each was opened.',
     action: null,
+    query: pageQuery,
     answers: { 200: shares, 401: apiError },
   },
   {

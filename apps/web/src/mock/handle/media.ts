@@ -49,7 +49,10 @@ export function handleMedia(
       return held ? { held: touched } : { released: touched };
     }
     if (one === 'shares' && two) return {};
-    if (one === 'shares') return { links: shares };
+    if (one === 'shares') {
+      const active = shares.filter((l) => !l.revokedAt && Date.parse(l.expiresAt) > Date.now());
+      return { ...page(shares, query, 'links', 100), active: active.length };
+    }
     if (two === 'share') {
       const days = Number(body.days ?? settings.sharing.defaultExpiryDays);
       return {
@@ -212,7 +215,9 @@ export function handleMedia(
       sdRequests.unshift(made);
       return made;
     }
-    return { requests: sdRequests };
+    const many = unitsOf(query);
+    const asked = sdRequests.filter((r) => !many || many.includes(r.vehicleId));
+    return page(asked, query, 'requests', 100);
   }
 
   return undefined;

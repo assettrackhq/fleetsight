@@ -1,7 +1,7 @@
 // A clip or a story's files handed to somebody with no account: making the link, opening it, and
 // what the charts beside it are allowed to carry.
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { hashPassword } from '../../../auth/password.js';
 import { limits } from '../../../config/limits.js';
 import { DAY_MS } from '../../../config/time.js';
@@ -155,9 +155,10 @@ export async function sharedSeries(
   };
 }
 
-/// Every clip link, newest first, with what a list row names the clip by.
-export const listClipLinks = async () =>
-  await db
+/// A page of clip links, newest first, with what a list row names the clip by, and how many there
+/// are in all.
+export const listClipLinks = async (asked: { offset: number; limit: number }) => ({
+  rows: await db
     .select({
       link: shareLink,
       ident: media.ident,
@@ -168,8 +169,18 @@ export const listClipLinks = async () =>
     .from(shareLink)
     .leftJoin(media, eq(media.id, shareLink.mediaId))
     .leftJoin(vehicle, eq(vehicle.id, media.vehicleId))
-    .orderBy(desc(shareLink.createdAt))
-    .limit(limits.pages.listing);
+    .orderBy(desc(shareLink.createdAt), desc(shareLink.id))
+    .limit(asked.limit)
+    .offset(asked.offset),
+  total: (await db.select({ n: count() }).from(shareLink))[0]?.n ?? 0,
+  active:
+    (
+      await db
+        .select({ n: count() })
+        .from(shareLink)
+        .where(and(isNull(shareLink.revokedAt), gt(shareLink.expiresAt, new Date())))
+    )[0]?.n ?? 0,
+});
 
 /// The revoked row, or undefined when there was no such link still standing.
 export const revokeClipLink = async (id: string) =>

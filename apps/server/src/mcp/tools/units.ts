@@ -1,3 +1,4 @@
+import { limits } from '../../config/limits.js';
 import { type ReportSpec, runSpec } from '../../domain/dashboards/index.js';
 import {
   findUnit,
@@ -10,22 +11,21 @@ import {
   vehicleAnswer,
 } from '../../domain/fleet/index.js';
 import { tripsOfDay, tripThread } from '../../domain/ingest/index.js';
-import { installZone } from '../../domain/settings/index.js';
+import { installZone, readSettings } from '../../domain/settings/index.js';
 import { dayIn, shiftDay } from '../../reports/day.js';
 import { noUnit } from '../common.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
 import { schemas } from './schemas.js';
 
-/// The days a tool means, in the install's zone: `to` is today when absent, `from` is `days` back from `to` otherwise.
-export async function spanOf(
-  from?: string,
-  to?: string,
-  days = 7,
-): Promise<{ from: string; to: string }> {
-  const end = to ?? dayIn(Date.now(), await installZone());
-  const start = from ?? shiftDay(end, -(days - 1));
-  return { from: start, to: end };
+/// The days a window covers: `to` defaults to today in the install's zone, and `from` to the first
+/// day the install keeps, so a window nobody gave leaves no stored day out. A retention that reads
+/// as nothing keeps everything, and the window then reaches as far as a report may.
+export async function spanOf(from?: string, to?: string): Promise<{ from: string; to: string }> {
+  const settings = await readSettings();
+  const end = to ?? dayIn(Date.now(), settings.timezone);
+  const kept = settings.retentionDays >= 1 ? settings.retentionDays : limits.reports.mostDays;
+  return { from: from ?? shiftDay(end, -(kept - 1)), to: end };
 }
 
 export const UNIT_READS: Record<string, ToolShape> = {

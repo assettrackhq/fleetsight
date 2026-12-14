@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { unitCard, widget, widgetLayout, widgetView } from './cards.js';
 import { openBody } from './media/index.js';
 import { SCREEN_RANGES } from './plain/dashboards.js';
-import { answer, apiError, isoDate, okAnswer } from './primitives.js';
+import { answer, apiError, isoDate, okAnswer, paged, pageQuery } from './primitives.js';
 import { reportResult, viewKind } from './reports.js';
 import type { Route } from './route.js';
 
@@ -118,6 +118,12 @@ export const ranWidget = answer({
   layout: widgetLayout.optional(),
   view: widgetView,
   answer: reportResult.optional(),
+  /// How many rows the answer held in all, when it held more than one card shows.
+  rowsTotal: z
+    .number()
+    .int()
+    .optional()
+    .describe('Present only when `answer.rows` was cut to what one card shows.'),
   error: z.string().optional(),
 }).meta({ id: 'RanWidget' });
 export type RanWidget = z.infer<typeof ranWidget>;
@@ -187,7 +193,11 @@ export const screenShareLink = answer({
 }).meta({ id: 'ScreenShareLink' });
 export type ScreenShareLink = z.infer<typeof screenShareLink>;
 
-export const screenShares = answer({ links: z.array(screenShareLink) }).meta({
+export const screenShares = answer({
+  links: z.array(screenShareLink),
+  ...paged,
+  active: z.number().int().describe('Links neither revoked nor expired, over every page.'),
+}).meta({
   id: 'ScreenShares',
 });
 export type ScreenShares = z.infer<typeof screenShares>;
@@ -243,8 +253,9 @@ export const DASHBOARD_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/dashboards/shares',
-    summary: 'The links somebody made onto a screen.',
+    summary: 'A page of the links somebody made onto a screen, newest first.',
     action: 'report.save',
+    query: pageQuery,
     answers: { 200: screenShares, 401: apiError, 403: apiError },
   },
   {

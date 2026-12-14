@@ -58,6 +58,8 @@ export type RanWidget = {
   layout: { x: number; y: number; w: number; h: number };
   view: { kind: View; field?: string; text?: string };
   answer?: Answer;
+  /// The rows the answer held before it was cut to `widgetRows`; absent when nothing was cut.
+  rowsTotal?: number;
   error?: string;
 };
 
@@ -327,7 +329,9 @@ export function createDashboards<C = undefined>(reports: Reports<C>, options: Da
         if ('error' in parsed) return { ...head, error: parsed.error };
         try {
           const answer = await reports.runSpec(parsed.spec, memo, ctx);
-          return { ...head, answer: { ...answer, rows: answer.rows.slice(0, options.widgetRows) } };
+          const rows = answer.rows.slice(0, options.widgetRows);
+          const cut = rows.length < answer.rows.length ? { rowsTotal: answer.rows.length } : {};
+          return { ...head, answer: { ...answer, rows }, ...cut };
         } catch (error) {
           options.onError?.(error, head.id);
           return { ...head, error: 'This card could not be answered.' };

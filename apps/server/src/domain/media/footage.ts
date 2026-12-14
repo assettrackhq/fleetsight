@@ -7,7 +7,7 @@ import {
   QUALITIES,
   type Quality,
 } from '@fleetsight-core/contract';
-import { and, desc, eq, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { event, eventComment, sdRequest, vehicle } from '../../db/schema.js';
@@ -264,16 +264,24 @@ async function find(id: string) {
   )[0];
 }
 
-/// The newest pulls first, as the console lists them.
-export async function listPulls(): Promise<SdRequest[]> {
-  return (
-    await db
-      .select({ ...pullColumns, vehicleName: vehicle.name })
-      .from(sdRequest)
-      .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
-      .orderBy(desc(sdRequest.askedAt))
-      .limit(limits.pages.listing)
-  ).map((row) => out(row, row.vehicleName));
+/// A page of pulls, the newest first, as the console lists them; `units` narrows to theirs, and
+/// `total` counts every pull that matches.
+export async function listPulls(asked: {
+  units?: string[];
+  offset: number;
+  limit: number;
+}): Promise<{ rows: SdRequest[]; total: number }> {
+  const where = asked.units ? inArray(sdRequest.vehicleId, asked.units) : undefined;
+  const rows = await db
+    .select({ ...pullColumns, vehicleName: vehicle.name })
+    .from(sdRequest)
+    .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
+    .where(where)
+    .orderBy(desc(sdRequest.askedAt), desc(sdRequest.id))
+    .limit(asked.limit)
+    .offset(asked.offset);
+  const total = (await db.select({ n: count() }).from(sdRequest).where(where))[0]?.n ?? 0;
+  return { rows: rows.map((row) => out(row, row.vehicleName)), total };
 }
 
 /// A failed pull put back in the queue, or why it was not.

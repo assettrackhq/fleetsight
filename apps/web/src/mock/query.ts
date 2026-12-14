@@ -14,8 +14,13 @@ import type {
 import { DAY, events, HOUR, MIN, pick, STREETS, scopeIds, users, ymd } from './fixtures';
 import { legOf, pointOn } from './roads';
 
-export function page<T>(rows: T[], query: URLSearchParams, key: string): Record<string, unknown> {
-  const size = Number(query.get('pageSize') ?? '25');
+export function page<T>(
+  rows: T[],
+  query: URLSearchParams,
+  key: string,
+  fallback = 25,
+): Record<string, unknown> {
+  const size = Number(query.get('pageSize') ?? fallback);
   const at = Number(query.get('page') ?? '1');
   return {
     [key]: rows.slice((at - 1) * size, at * size),

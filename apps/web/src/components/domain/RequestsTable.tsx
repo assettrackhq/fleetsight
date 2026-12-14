@@ -1,5 +1,14 @@
 import { can } from '@/access';
-import { api, type Me, type Media, type SdRequest, type SdRequests, useLoad, useSend } from '@/api';
+import {
+  api,
+  LoadMore,
+  type Me,
+  type Media,
+  type SdRequest,
+  useInfinite,
+  useLoad,
+  useSend,
+} from '@/api';
 import {
   byColumn,
   detailsColumn,
@@ -65,7 +74,13 @@ export function RequestsTable({
 }) {
   const navigate = useGo();
   const { send, busy, error: failed } = useSend();
-  const { data: queue, error, reload } = useLoad<SdRequests>('/sd/requests', 5_000);
+  const {
+    items: queue,
+    total,
+    error,
+    more,
+    reload,
+  } = useInfinite<SdRequest>(`/sd/requests${unit ? `?units=${unit}` : ''}`, 'requests', 5_000);
   // Pulls are in the queue with their progress; the library adds what came any other way.
   const { data: library } = useLoad<{ media: Media[] }>(
     `/media?pageSize=${OTHER_REQUESTS}${unit ? `&unit=${unit}` : ''}`,
@@ -74,7 +89,7 @@ export function RequestsTable({
   const mayAsk = can(me, 'sd.request');
 
   const lines: Line[] = [
-    ...(queue?.requests ?? []).map((r) => ({
+    ...(queue ?? []).map((r) => ({
       id: r.id,
       at: r.askedAt,
       unitId: r.vehicleId,
@@ -92,9 +107,7 @@ export function RequestsTable({
         request: null,
         item,
       })),
-  ]
-    .filter((l) => !unit || l.unitId === unit)
-    .sort((a, b) => b.at.localeCompare(a.at));
+  ].sort((a, b) => b.at.localeCompare(a.at));
 
   const act = async (path: string, del = false) => {
     await send(() => (del ? api.del(path) : api.post(path)));
@@ -224,6 +237,9 @@ export function RequestsTable({
                 : undefined
           }
           empty={<EmptyState icon={<SdCard />} title={m.common_empty_no_requests()} />}
+          after={
+            <LoadMore key={queue?.length} onMore={more} done={(queue?.length ?? 0) >= total} />
+          }
         />
       </Card>
     </>
