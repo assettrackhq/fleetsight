@@ -122,7 +122,11 @@ vehicles.patch('/:id', may('settings.write'), async (c) => {
 
   const updated = await changeUnit(c.req.param('id'), patch);
   if (!updated) return c.json({ error: 'no such vehicle' }, 404);
-  await audited(c, 'settings.write', updated.id, { unit: 'changed', fields: Object.keys(patch) });
+  await audited(c, 'settings.write', updated.id, {
+    unit: 'changed',
+    fields: Object.keys(patch),
+    trip: patch.trip,
+  });
   return c.json({ ...vehicleAnswer(updated), channels: channelsOf(updated) });
 });
 

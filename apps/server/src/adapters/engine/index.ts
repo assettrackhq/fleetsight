@@ -6,4 +6,5 @@ export * from './feed.js';
 export * from './jobContext.js';
 export * from './message.js';
 export * from './replay.js';
+export * from './tripSettings.js';
 export * from './zones.js';

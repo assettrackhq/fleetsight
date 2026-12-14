@@ -224,7 +224,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'update_unit',
-    does: "Change a unit's name, plate, VIN, map icon, colour or channels.",
+    does: "Change a unit's name, plate, VIN, map icon, colour, channels or trip detection settings.",
     action: 'settings.write',
     writes: true,
   },

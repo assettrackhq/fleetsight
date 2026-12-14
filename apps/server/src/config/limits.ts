@@ -21,7 +21,9 @@ export const limits = {
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
-    /// The floor the trip and stop calculators use too, so the list and the trips never disagree.
+    /// From here to `silenceEnds`, and `idleShortest`, the trip settings a unit starts with; each
+    /// unit may set its own. The moving speed is the trip and stop calculators' floor too, so the
+    /// list and the trips never disagree.
     movingKmh: num('FS_MOVING_KMH', 3),
     /// How long a unit may stand still and still be on its trip: a light, a gate, a drop-off. The
     /// trip calculator closes the trip after it, and a unit's status turns from stopped to parked
@@ -32,6 +34,8 @@ export const limits = {
     tripMinMoving: num('FS_TRIP_MIN_MOVING_SECONDS', 60) * 1000,
     tripShortest: num('FS_TRIP_SHORTEST_SECONDS', 120) * 1000,
     tripLeastKm: num('FS_TRIP_LEAST_KM', 0.3),
+    /// The shortest idle that counts: the engine's own idle minimum, so a wait at a light is none.
+    idleShortest: num('FS_IDLE_SHORTEST_SECONDS', 300) * SECOND_MS,
     /// How long an idling engine may read as moving and still be the same idle: a GPS speed spike on
     /// a standing vehicle, or a pull-forward in a queue. The window runs from the last idle message
     /// to the next one, so it has to cover one reporting interval past the blip itself.

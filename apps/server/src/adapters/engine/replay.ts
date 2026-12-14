@@ -24,11 +24,12 @@ import {
   turnedAt,
 } from './feed.js';
 import { storedFixes } from './jobContext.js';
+import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
 
 /// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
 /// closed so shortly before it that a fix at `at` would have kept it going: a trip a silence closed
 /// while the batches inside it were still on their way rejoins them.
-async function reachBack(vehicleId: string, at: Date): Promise<Date> {
+async function reachBack(vehicleId: string, at: Date, still: number): Promise<Date> {
   let from = at;
   for (;;) {
     const spans = (
@@ -40,7 +41,7 @@ async function reachBack(vehicleId: string, at: Date): Promise<Date> {
             eq(interval.vehicleId, vehicleId),
             ne(interval.type, MONITOR_TYPE),
             lt(interval.begin, from),
-            gte(interval.end, new Date(from.getTime() - limits.units.stillInTrip)),
+            gte(interval.end, new Date(from.getTime() - still)),
           ),
         )
     )[0]?.begin;
@@ -104,13 +105,17 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   turn.ask = pending?.ask;
   const unit = (
-    await db.select({ ident: vehicle.ident }).from(vehicle).where(eq(vehicle.id, vehicleId))
+    await db
+      .select({ ident: vehicle.ident, trip: vehicle.trip })
+      .from(vehicle)
+      .where(eq(vehicle.id, vehicleId))
   )[0];
   if (!pending || !unit?.ident) {
     if (pending) await saved(vehicleId, null);
     return false;
   }
   const ident = unit.ident;
+  const settings = tripSettingsOf(unit);
   const fixAt = async (at: string) => {
     const [stored] = rowsToMessages(await storedFixes.chunk(ident, new Date(at), false, 1));
     return stored && fixOf(stored);
@@ -120,7 +125,9 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
-    const start = new Date(Math.max((await reachBack(vehicleId, from)).getTime(), floor.getTime()));
+    const start = new Date(
+      Math.max((await reachBack(vehicleId, from, stillMs(settings))).getTime(), floor.getTime()),
+    );
     await db.transaction((tx) => dropSince(tx, vehicleId, start));
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
@@ -137,7 +144,7 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
     return false;
   }
   const messages = rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId }));
-  const kept = dropJumps(messages, prior).at(-1);
+  const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
   const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
   const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
   const carry = tail !== undefined && tail !== kept;
@@ -146,7 +153,7 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
   /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
   /// nothing of itself and the row still points at its start: the next turn feeds it again.
   await db.transaction(async () => {
-    await feedVehicle({ vehicleId, organizationId: vehicleId, messages }, prior);
+    await feedVehicle({ vehicleId, organizationId: vehicleId, messages }, prior, settings);
     await saved(vehicleId, {
       from: pending.from,
       ask: pending.ask,

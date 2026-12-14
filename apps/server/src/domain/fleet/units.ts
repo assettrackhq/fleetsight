@@ -8,7 +8,15 @@ import {
   type Unit as UnitWire,
 } from '@fleetsight-core/contract';
 import { and, asc, eq, gte, inArray, type SQL, sql } from 'drizzle-orm';
-import { TRIP_TYPE } from '../../adapters/engine/index.js';
+import {
+  ignitionSensor,
+  stillMs,
+  TRIP_DEFAULTS,
+  TRIP_TYPE,
+  type TripSettings,
+  tripAnswer,
+  tripSettingsOf,
+} from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { HOUR_MS } from '../../config/time.js';
 import { columns, db, rowsOf } from '../../db/client.js';
@@ -44,23 +52,33 @@ export type Unit = Vehicle & {
   satellites: number;
   cameraHealth: CameraHealth;
   zones: UnitWire['zones'];
+  ignitionSensor: boolean;
 };
 
 /// A unit as the contract answers it: `vehicleAnswer`, with the satellites of its last message.
-export function unitAnswer({ satellites, ...unit }: Unit) {
+export function unitAnswer({ satellites, ignitionSensor, ...unit }: Unit) {
   const row = vehicleAnswer(unit);
-  return { ...row, position: { ...row.position, satellites } };
+  return {
+    ...row,
+    position: { ...row.position, satellites },
+    trip: tripAnswer(unit, ignitionSensor),
+  };
 }
 
-function statusOf(unit: Vehicle, now: number, moved: number | undefined): UnitStatus {
+function statusOf(
+  unit: Vehicle,
+  now: number,
+  moved: number | undefined,
+  trip: TripSettings,
+): UnitStatus {
   const seen = unit.lastSeenAt?.getTime();
   // An open camera line is the unit reachable, however long a parked one goes without a position.
   if (!unit.connected && (seen === undefined || now - seen > limits.units.offlineAfter))
     return 'offline';
-  if (unit.acc && unit.speedKmh > limits.units.movingKmh) return 'moving';
+  if (unit.acc && unit.speedKmh > trip.movingKmh) return 'moving';
   // Standing still is a stop inside the trip until the trip calculator would close it, whether the
   // engine runs or not; past that the trip has ended and the unit is parked.
-  return moved !== undefined && now - moved <= limits.units.stillInTrip ? 'idle' : 'stopped';
+  return moved !== undefined && now - moved <= stillMs(trip) ? 'idle' : 'stopped';
 }
 
 /// The engine's state for the trip a unit is on, read for how far it has gone so far.
@@ -82,15 +100,18 @@ function mapBy<T, K, V>(rows: T[], key: (row: T) => K, value: (row: T) => V): Ma
 /// a fleet with a week behind it as for one with years; a max() grouped by ident read every message
 /// the install ever kept.
 /// The outer ident is spelled with its table: drizzle leaves a column bare in a one-table select,
-/// and a bare "ident" inside the subquery would name telemetry's own.
+/// and a bare "ident" inside the subquery would name telemetry's own. The moving speed is each
+/// unit's own, read off the outer row the same way.
 function historyEdges() {
   const outerIdent = sql`${vehicle}.${sql.identifier(vehicle.ident.name)}`;
+  const outerTrip = sql`${vehicle}.${sql.identifier(vehicle.trip.name)}`;
+  const movingKmh = sql`coalesce((${outerTrip} ->> 'movingKmh')::float8, ${TRIP_DEFAULTS.movingKmh})`;
   const edge = <T>(column: SQL, where: SQL, order: 'asc' | 'desc' = 'desc') =>
     sql<T | null>`(select ${column} from ${telemetry} where ${telemetry.ident} = ${outerIdent} and ${where} order by ${telemetry.at} ${sql.raw(order)} limit 1)`;
   /// `valid and acc` is spelled out ahead of the speed so the query matches `telemetry_driving`, a
   /// partial index that leaves out the messages of an engine that is off: a unit parked for weeks
   /// walks its ignition-on messages back to its last trip, not every heartbeat it sent since.
-  const moving = sql`${telemetry.acc} and ${telemetry.speedKmh} > ${limits.units.movingKmh}`;
+  const moving = sql`${telemetry.acc} and ${telemetry.speedKmh} > ${movingKmh}`;
   // Epoch ms, not a Date: the column's mapping does not reach into a subquery.
   const ms = sql`(extract(epoch from ${telemetry.at}) * 1000)::float8`;
   return {
@@ -114,7 +135,10 @@ export async function listStatuses(): Promise<{ unit: Vehicle; status: UnitStatu
       .select({ unit: columns(vehicle), moved })
       .from(vehicle)
       .orderBy(asc(vehicle.name), asc(vehicle.id))
-  ).map(({ unit, moved }) => ({ unit, status: statusOf(unit, now, moved ?? undefined) }));
+  ).map(({ unit, moved }) => ({
+    unit,
+    status: statusOf(unit, now, moved ?? undefined, tripSettingsOf(unit)),
+  }));
 }
 
 /// Every unit with the figures the board and the agent both ask for, or, given ids, just those
@@ -124,7 +148,7 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
   if (ids?.length === 0) return [];
   const now = Date.now();
   const found = await db
-    .select({ row: columns(vehicle), history: historyEdges() })
+    .select({ row: columns(vehicle), history: historyEdges(), ignition: ignitionSensor() })
     .from(vehicle)
     .where(ids === undefined ? undefined : inArray(vehicle.id, ids))
     .orderBy(asc(vehicle.name), asc(vehicle.id));
@@ -259,9 +283,9 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
 
   const addresses = await addressesAt(rows);
   const zones = await zonesNow(rows);
-  return found.map(({ row, history }, i) => {
+  return found.map(({ row, history, ignition }, i) => {
     const moved = history.moved ?? undefined;
-    const status = statusOf(row, now, moved);
+    const status = statusOf(row, now, moved, tripSettingsOf(row));
     const seen = row.lastSeenAt?.getTime();
     const oldest = history.oldest ?? undefined;
 
@@ -293,6 +317,7 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
       satellites: history.satellites ?? 0,
       cameraHealth: cameraHealthOf(row),
       zones: zones.get(row.id) ?? [],
+      ignitionSensor: ignition === true,
     };
   });
 }

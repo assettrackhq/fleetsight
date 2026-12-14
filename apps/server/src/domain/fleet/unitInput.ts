@@ -1,4 +1,10 @@
 // What a request to register or change a unit may say, read once for the console and an agent.
+import {
+  TRIP_DETECTION,
+  TRIP_RANGES,
+  type TripNumber,
+  type TripPatch,
+} from '@fleetsight-core/contract';
 import { CHANNELS_MAX, parseChannels } from './channels.js';
 import {
   isUnitColor,
@@ -12,7 +18,7 @@ import {
 /// Which part of the request was wrong, so a caller can say what to send instead.
 export type UnitRefusal = {
   error: string;
-  field: 'name' | 'channels' | 'icon' | 'color' | 'patch';
+  field: 'name' | 'channels' | 'icon' | 'color' | 'trip' | 'patch';
 };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -54,6 +60,7 @@ export function unitPatchOf(raw: {
   icon?: unknown;
   color?: unknown;
   channels?: unknown;
+  trip?: unknown;
 }): UnitPatch | UnitRefusal {
   const patch: UnitPatch = {};
   if (typeof raw.name === 'string') patch.name = raw.name;
@@ -75,6 +82,33 @@ export function unitPatchOf(raw: {
     if ('error' in parsed) return { error: parsed.error, field: 'channels' };
     patch.channels = parsed;
   }
+  if (raw.trip !== undefined) {
+    const trip = tripPatchOf(raw.trip);
+    if (typeof trip === 'string') return { error: trip, field: 'trip' };
+    patch.trip = trip;
+  }
   if (Object.keys(patch).length === 0) return { error: 'nothing to change', field: 'patch' };
   return patch;
+}
+
+/// The trip settings a patch sets, null for one going back to the install default; or what is wrong.
+function tripPatchOf(raw: unknown): TripPatch | string {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw))
+    return 'trip is an object of trip settings';
+  for (const [key, value] of Object.entries(raw)) {
+    if (key === 'detection') {
+      if (value !== null && !TRIP_DETECTION.includes(value))
+        return `trip.detection is one of ${TRIP_DETECTION.join(', ')}`;
+    } else if (key in TRIP_RANGES) {
+      const { min, max, whole } = TRIP_RANGES[key as TripNumber];
+      const ok =
+        typeof value === 'number' &&
+        (whole ? Number.isInteger(value) : Number.isFinite(value)) &&
+        value >= min &&
+        value <= max;
+      if (value !== null && !ok)
+        return `trip.${key} is a ${whole ? 'whole ' : ''}number from ${min} to ${max}`;
+    } else return `trip.${key} is not a trip setting`;
+  }
+  return { ...raw } as TripPatch;
 }

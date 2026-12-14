@@ -5,26 +5,48 @@ import {
   type ConnectivityResult,
   IntervalSweeper,
   type SweepResult,
+  type TrackedDevice,
 } from 'fleet-telematics-engine';
-import { jobContext, pendingReplays, runReplays, serially } from '../adapters/engine/index.js';
+import {
+  gapMs,
+  jobContext,
+  pendingReplays,
+  runReplays,
+  serially,
+  TRIP_DEFAULTS,
+  tripsOf,
+} from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
 import { failed, log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
 
-/// Both jobs are stateless between runs, so they are built once here rather than per tick. The
-/// sweeper leaves a unit with a recompute pending alone: its states stand at the recompute's cursor,
-/// and closing what is open there would end a trip the next chunk continues.
-const sweeper = new IntervalSweeper({
-  ...jobContext,
-  devices: {
-    ...jobContext.devices,
-    tracked: async () => {
-      const all = await jobContext.devices.tracked();
-      const pending = await pendingReplays(all.map((one) => one.deviceId));
-      return all.filter((one) => !pending.has(one.deviceId));
-    },
-  },
-});
+/// The sweeper leaves a unit with a recompute pending alone: its states stand at the recompute's
+/// cursor, and closing what is open there would end a trip the next chunk continues. Each unit is
+/// swept its own gap behind the clock, so the units are swept a gap at a time.
+async function sweepByGap(now: Date): Promise<SweepResult> {
+  const all = await jobContext.devices.tracked();
+  const ids = all.map((one) => one.deviceId);
+  const [pending, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
+  const byGap = new Map<number, TrackedDevice[]>();
+  for (const one of all) {
+    if (pending.has(one.deviceId)) continue;
+    const gap = gapMs(trips.get(one.deviceId) ?? TRIP_DEFAULTS);
+    byGap.set(gap, [...(byGap.get(gap) ?? []), one]);
+  }
+  const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0 };
+  for (const [gap, devices] of byGap) {
+    const sweeper = new IntervalSweeper({
+      ...jobContext,
+      devices: { ...jobContext.devices, tracked: async () => devices },
+    });
+    const done = await sweeper.sweep(new Date(now.getTime() - gap));
+    total.vehiclesChecked += done.vehiclesChecked;
+    total.intervalsWritten += done.intervalsWritten;
+  }
+  return total;
+}
+
+/// The monitor is stateless between runs, so it is built once here rather than per tick.
 const monitor = new ConnectivityMonitor(jobContext);
 
 export async function runSweeps(
@@ -40,7 +62,7 @@ export async function runSweeps(
     return 0;
   });
   return serially(async () => {
-    const sweep = await sweeper.sweep(new Date(now.getTime() - limits.units.silenceEnds));
+    const sweep = await sweepByGap(now);
     const connectivity = await monitor.run(now);
     return { replayed, sweep, connectivity };
   });

@@ -44,7 +44,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | delete_dashboard    | drops a saved screen (`dashboardId`)                                                                                                                                         |
 | add_unit            | registers a unit against its ident (`name`, `ident`, optional `plate`, `model`, `cameraChannels`)                                                                            |
 | import_units        | adds and updates units from a list by ident; `dryRun` first, an empty cell changes nothing (`rows` of `ident`, optional `name`, `plate`, `model`, `cameraChannels`, `group`) |
-| update_unit         | changes a unit's name, plate, VIN, map icon, colour or channels (`unitId`, plus what changes)                                                                                |
+| update_unit         | changes a unit's name, plate, VIN, map icon, colour, channels or trip settings (`unitId`, plus what changes; a trip change recomputes the unit)                              |
 | remove_unit         | removes a unit; its events and clips stay, unclaimed (`unitId`)                                                                                                              |
 | save_unit_group     | makes a group, or renames one or replaces its members (`groupId`, `name`, `unitIds`)                                                                                         |
 | delete_unit_group   | drops a group; its units stay (`groupId`)                                                                                                                                    |

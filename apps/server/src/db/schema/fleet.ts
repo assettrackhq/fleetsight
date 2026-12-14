@@ -4,6 +4,7 @@ import {
   PURPOSES,
   SD_STATES,
   TRIP_COMMENT_KINDS,
+  type TripSettings,
   UNIT_COLORS,
   UNIT_ICONS,
 } from '@fleetsight-core/contract';
@@ -79,6 +80,9 @@ export const vehicle = pgTable(
     /// detached: those it reads as its own sensors instead. Leave and Apply clear the list.
     sensorTemplateId: text('sensor_template_id'),
     sensorDetached: text('sensor_detached').array().notNull().default(sql`'{}'::text[]`),
+    /// The trip settings the unit set itself; a missing key is the install default, so a changed
+    /// default reaches every unit that never set it.
+    trip: jsonb('trip').$type<Partial<TripSettings>>().notNull().default({}),
 
     createdAt: stamp('created_at').notNull().defaultNow(),
   },

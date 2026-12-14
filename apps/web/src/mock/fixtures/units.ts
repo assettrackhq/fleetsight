@@ -165,6 +165,20 @@ export function unit(
     openEvents: 0,
     fix: !offline,
     zones: [],
+    trip: {
+      settings: {
+        detection: 'ignition',
+        movingKmh: 3,
+        stillSeconds: 120,
+        minMovingSeconds: 60,
+        shortestSeconds: 120,
+        leastKm: 0.3,
+        idleShortestSeconds: 300,
+        gapMinutes: 15,
+      },
+      own: [],
+      ignitionSensor: true,
+    },
     ...over,
   };
   /// The server's own rule.

@@ -1,4 +1,5 @@
-import { expect, it, vi } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { describe, expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
@@ -422,4 +423,142 @@ it('calls a stop a stop while the trip holds it and parked once the trip has end
   expect(find(list, 'dropoff').status).toBe('idle');
   expect(find(list, 'kerb').status).toBe('stopped');
   expect(find(list, 'never').status).toBe('stopped');
+});
+
+describe("a unit's trip settings", () => {
+  const trip = (id: string, body: unknown) =>
+    app.request(`/${id}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ trip: body }),
+    });
+  type TripAnswer = {
+    trip: { settings: Record<string, unknown>; own: string[]; ignitionSensor: boolean };
+  };
+  const answered = async (id: string) =>
+    ((await (await app.request(`/${id}`)).json()) as TripAnswer).trip;
+  const replay = async (id: string) =>
+    (
+      await db
+        .select()
+        .from(calcState)
+        .where(and(eq(calcState.deviceKey, id), eq(calcState.name, 'replay')))
+    )[0]?.state as { from: string } | undefined;
+
+  it('starts at the install defaults, its own Ignition sensor detecting', async () => {
+    await addVehicle('trip-new');
+    expect(await answered('trip-new')).toEqual({
+      settings: {
+        detection: 'ignition',
+        movingKmh: 3,
+        stillSeconds: 120,
+        minMovingSeconds: 60,
+        shortestSeconds: 120,
+        leastKm: 0.3,
+        idleShortestSeconds: 300,
+        gapMinutes: 15,
+      },
+      own: [],
+      ignitionSensor: true,
+    });
+  });
+
+  it('refuses a setting out of its range or unknown, naming it, and changes nothing', async () => {
+    await addVehicle('trip-bad');
+    for (const [body, error] of [
+      [{ movingKmh: 0 }, 'trip.movingKmh is a number from 1 to 50'],
+      [{ gapMinutes: 1441 }, 'trip.gapMinutes is a whole number from 1 to 1440'],
+      [{ stillSeconds: 90.5 }, 'trip.stillSeconds is a whole number from 0 to 86400'],
+      [{ leastKm: '2' }, 'trip.leastKm is a number from 0 to 100'],
+      [{ detection: 'gps' }, 'trip.detection is one of ignition, speed'],
+      [{ wheels: 4 }, 'trip.wheels is not a trip setting'],
+      [[3], 'trip is an object of trip settings'],
+    ] as const) {
+      const res = await trip('trip-bad', body);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(await res.json()).toEqual({ error });
+    }
+    expect((await answered('trip-bad')).own).toEqual([]);
+    expect(await replay('trip-bad')).toBeUndefined();
+  });
+
+  it('keeps a setting as its own, audits it, recomputes, and goes back to the default on null', async () => {
+    const { audit } = await import('../db/schema.js');
+    await addVehicle('trip-own');
+    expect((await trip('trip-own', { movingKmh: 8, stillSeconds: 300 })).status).toBe(200);
+    expect(await answered('trip-own')).toMatchObject({
+      settings: { movingKmh: 8, stillSeconds: 300, gapMinutes: 15 },
+      own: ['movingKmh', 'stillSeconds'],
+    });
+    expect((await db.select().from(audit)).at(-1)).toMatchObject({
+      action: 'settings.write',
+      target: 'trip-own',
+      detail: { unit: 'changed', fields: ['trip'], trip: { movingKmh: 8, stillSeconds: 300 } },
+    });
+    expect(await replay('trip-own')).toMatchObject({ from: new Date(0).toISOString() });
+
+    expect((await trip('trip-own', { movingKmh: null })).status).toBe(200);
+    expect(await answered('trip-own')).toMatchObject({
+      settings: { movingKmh: 3, stillSeconds: 300 },
+      own: ['stillSeconds'],
+    });
+  });
+
+  it('recomputes only when a setting it detects with changes', async () => {
+    await addVehicle('trip-same', { trip: { leastKm: 1 } });
+    expect((await trip('trip-same', { leastKm: 1, movingKmh: 3 })).status).toBe(200);
+    expect(await replay('trip-same')).toBeUndefined();
+    expect((await answered('trip-same')).own).toEqual(['leastKm', 'movingKmh']);
+  });
+
+  it('detects by speed without an Ignition sensor, and says so', async () => {
+    const { sensor } = await import('../db/schema.js');
+    await addVehicle('trip-bare');
+    await db
+      .delete(sensor)
+      .where(and(eq(sensor.vehicleId, 'trip-bare'), eq(sensor.type, 'ignition')));
+    expect(await answered('trip-bare')).toMatchObject({
+      settings: { detection: 'speed' },
+      ignitionSensor: false,
+    });
+  });
+
+  it('reads its own moving speed and still time for its status', async () => {
+    const now = Date.now();
+    /// 40 km/h is moving at the default 3 and not at a floor of 50.
+    await addVehicle('trip-slow', { acc: true, speedKmh: 40, lastSeenAt: new Date(now) });
+    await addVehicle('trip-fast', {
+      acc: true,
+      speedKmh: 40,
+      lastSeenAt: new Date(now),
+      trip: { movingKmh: 50 },
+    });
+    expect(find(await units(), 'trip-slow').status).toBe('moving');
+    expect(find(await units(), 'trip-fast').status).toBe('stopped');
+    /// Five minutes after driving: past the default two of still, inside a unit's ten.
+    await addVehicle('trip-wait', { acc: false, speedKmh: 0, lastSeenAt: new Date(now) });
+    await addTelemetry('trip-wait-ident', now - 5 * MINUTE, true, 30);
+    await addVehicle('trip-long', {
+      acc: false,
+      speedKmh: 0,
+      lastSeenAt: new Date(now),
+      trip: { stillSeconds: 600 },
+    });
+    await addTelemetry('trip-long-ident', now - 5 * MINUTE, true, 30);
+    expect(find(await units(), 'trip-wait').status).toBe('stopped');
+    expect(find(await units(), 'trip-long').status).toBe('idle');
+  });
+
+  it('answers the moving speed per unit in the history it reads, not the install one', async () => {
+    const now = Date.now();
+    await addVehicle('trip-crawl', {
+      acc: false,
+      speedKmh: 0,
+      lastSeenAt: new Date(now),
+      trip: { movingKmh: 50 },
+    });
+    /// At 30 km/h a minute ago: moving at the default floor, not at this unit's 50.
+    await addTelemetry('trip-crawl-ident', now - MINUTE, true, 30);
+    expect(find(await units(), 'trip-crawl').status).toBe('stopped');
+  });
 });
