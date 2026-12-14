@@ -6,7 +6,7 @@ import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { dataUsage, event, media, sensorChange, telemetry, vehicle } = await import(
+const { dataUsage, event, media, paramKeys, sensorChange, telemetry, vehicle } = await import(
   '../../db/schema.js'
 );
 const { apply } = await import('./ingest.js');
@@ -273,4 +273,78 @@ it('writes the same whatever the size of a statement', async () => {
   for (const ident of ['a', 'b', 'c'])
     expect(await changesOf(`s-${ident}`)).toEqual(await changesOf(`m-${ident}`));
   expect(await db.$count(telemetry, eq(telemetry.ident, 's-a'))).toBe(3);
+});
+
+it('records the set of keys each message carried, one row per distinct set', async () => {
+  await db.insert(vehicle).values({ id: 'b-keys', ident: 'b-keys', name: 'Keys' });
+  await send({
+    positions: [
+      fix('b-keys', 1, { params: { 'ain.0': 1 } }),
+      fix('b-keys', 2, { params: { 'ain.0': 2 } }),
+      fix('b-keys', 3, { params: { 'ain.1': 5 } }),
+    ],
+  });
+  const sets = async () =>
+    (
+      await db
+        .select({ keys: paramKeys.keys })
+        .from(telemetry)
+        .leftJoin(paramKeys, eq(paramKeys.id, telemetry.keysId))
+        .where(eq(telemetry.ident, 'b-keys'))
+        .orderBy(telemetry.at)
+    ).map((r) => r.keys);
+  expect(await sets()).toEqual([
+    ['ain.0', 'engine.ignition.status', 'position.valid'],
+    ['ain.0', 'engine.ignition.status', 'position.valid'],
+    ['ain.1', 'engine.ignition.status', 'position.valid'],
+  ]);
+  const before = await db.$count(paramKeys);
+  await send({ positions: [fix('b-keys', 4, { params: { 'ain.0': 3 } })] });
+  expect(await db.$count(paramKeys)).toBe(before);
+});
+
+it('counts satellites as carried only when the message had them', async () => {
+  await db.insert(vehicle).values({ id: 'b-sats', ident: 'b-sats', name: 'Sats' });
+  await send({ positions: [fix('b-sats', 1, { 'position.satellites': 7 }), fix('b-sats', 2)] });
+  const sets = (
+    await db
+      .select({ keys: paramKeys.keys })
+      .from(telemetry)
+      .leftJoin(paramKeys, eq(paramKeys.id, telemetry.keysId))
+      .where(eq(telemetry.ident, 'b-sats'))
+      .orderBy(telemetry.at)
+  ).map((r) => r.keys);
+  expect(sets).toEqual([
+    ['engine.ignition.status', 'position.satellites', 'position.valid'],
+    ['engine.ignition.status', 'position.valid'],
+  ]);
+});
+
+it('counts a named key as not carried when its value is one its column cannot hold', async () => {
+  await db.insert(vehicle).values({ id: 'b-wrongtype', ident: 'b-wrongtype', name: 'Typed' });
+  await send({
+    positions: [
+      fix('b-wrongtype', 1, {
+        params: {
+          'engine.ignition.status': 1,
+          'vehicle.mileage': 'far',
+          'gsm.signal.level': 2.5,
+          'ain.0': 4,
+        },
+      }),
+      fix('b-wrongtype', 2, { params: { 'vehicle.mileage': 12.5, 'gsm.signal.level': 20 } }),
+    ],
+  });
+  const sets = (
+    await db
+      .select({ keys: paramKeys.keys })
+      .from(telemetry)
+      .leftJoin(paramKeys, eq(paramKeys.id, telemetry.keysId))
+      .where(eq(telemetry.ident, 'b-wrongtype'))
+      .orderBy(telemetry.at)
+  ).map((r) => r.keys);
+  expect(sets).toEqual([
+    ['ain.0', 'position.valid'],
+    ['engine.ignition.status', 'gsm.signal.level', 'position.valid', 'vehicle.mileage'],
+  ]);
 });

@@ -1,8 +1,10 @@
 // What the messages behind a unit add up to: trips, the track under them, the day strip, the
 // sensors, and the raw messages themselves.
 import { z } from 'zod';
+import { SENSOR_ICONS, SENSOR_TONES } from './plain/sensors.js';
 import { answer, apiError, groupsParam, isoDate, position } from './primitives.js';
 import type { Route } from './route.js';
+import { SENSOR_KINDS } from './sensors.js';
 
 export const PURPOSES = ['business', 'private'] as const;
 export type TripPurpose = (typeof PURPOSES)[number];
@@ -83,22 +85,38 @@ export type DayCounts = z.infer<typeof dayCounts>;
 /// One reading as the unit page lists it: already formatted, because what a sensor means is the
 /// install's business and not a client's.
 export const sensor = answer({
-  key: z.string(),
-  label: z.string(),
-  value: z.string(),
-  at: isoDate.nullable(),
-  tone: z.string().optional().describe('A hint at how to show it; absent means ordinary.'),
+  key: z.string().describe("The sensor's id on its unit."),
+  label: z.string().describe("The sensor's name."),
+  value: z
+    .string()
+    .describe('The last valid value as text, with its unit or its word; N/A when none.'),
+  at: isoDate
+    .nullable()
+    .describe('When the message that gave the last valid value was taken; null when none did.'),
+  type: z.enum(SENSOR_KINDS).describe("The sensor's type."),
+  unit: z.string().describe('The unit its numbers are in; empty when it has none.'),
+  icon: z.enum(SENSOR_ICONS).describe('The icon the console shows beside it.'),
+  tone: z
+    .enum(SENSOR_TONES)
+    .optional()
+    .describe("The colour of the value's word; absent means ordinary."),
+  state: z.string().nullable().describe('The word the value reads as; null when it reads none.'),
+  raw: z.number().nullable().describe('The number behind the text; null for text or no value.'),
 }).meta({ id: 'Sensor' });
 export type Sensor = z.infer<typeof sensor>;
 
 export const sensors = answer({ sensors: z.array(sensor) }).meta({ id: 'Sensors' });
 export type Sensors = z.infer<typeof sensors>;
 
-/// The latest readings of many units, in the fleet's order; an id that is no unit is left out.
+/// A page of the latest readings of many units, in the fleet's order; an id that is no unit is left
+/// out. `total` counts the units asked for, not the ones this page holds.
 export const unitSensors = answer({
   units: z.array(
     answer({ unitId: z.string(), sensors: z.array(sensor) }).meta({ id: 'UnitReadings' }),
   ),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
 }).meta({ id: 'UnitSensors' });
 export type UnitSensors = z.infer<typeof unitSensors>;
 
@@ -138,6 +156,9 @@ export const message = answer({
     .describe(
       "The device's own parameters by name. `position.valid`, `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level` are always among them.",
     ),
+  sensors: z
+    .record(z.string(), z.union([z.number(), z.string()]))
+    .describe("The unit's shown sensors available at this message, by key."),
   address: z.string().nullable().optional().describe('Only on a message asked for by its time.'),
 }).meta({ id: 'Message' });
 export type Message = z.infer<typeof message>;
@@ -211,14 +232,18 @@ export const TELEMETRY_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/sensors',
-    summary: 'The latest readings of many units at once, or of every unit when none are named.',
+    summary: 'A page of the latest readings of many units, or of every unit when none are named.',
     action: null,
     query: z.object({
       units: z
         .string()
         .optional()
-        .describe('Vehicle ids, comma-separated or repeated; none means every unit, up to a cap.'),
+        .describe('Vehicle ids, comma-separated or repeated; none means every unit.'),
       groups: groupsParam,
+      page: z
+        .string()
+        .optional()
+        .describe('1-based; a page holds as many units as the install reads at once.'),
     }),
     answers: { 200: unitSensors, 401: apiError },
   },

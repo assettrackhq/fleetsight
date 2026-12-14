@@ -3205,14 +3205,14 @@
     },
     "/v1/sensors": {
       "get": {
-        "summary": "The latest readings of many units at once, or of every unit when none are named.",
+        "summary": "A page of the latest readings of many units, or of every unit when none are named.",
         "parameters": [
           {
             "name": "units",
             "in": "query",
             "required": false,
             "schema": {
-              "description": "Vehicle ids, comma-separated or repeated; none means every unit, up to a cap.",
+              "description": "Vehicle ids, comma-separated or repeated; none means every unit.",
               "type": "string"
             }
           },
@@ -3222,6 +3222,15 @@
             "required": false,
             "schema": {
               "description": "Unit group ids, comma-separated or repeated; their members join `units`.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "1-based; a page holds as many units as the install reads at once.",
               "type": "string"
             }
           }
@@ -3404,6 +3413,445 @@
             }
           }
         }
+      }
+    },
+    "/v1/vehicles/{id}/sensors/config": {
+      "get": {
+        "summary": "The unit's sensor definitions, in the order the panel shows them.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorDefs"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Add a sensor at the end; the whole set is checked with it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorDef"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/vehicles/{id}/sensors/config/{sensorId}": {
+      "patch": {
+        "summary": "Change a sensor; a system sensor is fixed.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sensorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorDef"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorPatch"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      },
+      "delete": {
+        "summary": "Remove a sensor no other sensor reads; a system sensor is fixed.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sensorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/vehicles/{id}/sensors/config/order": {
+      "put": {
+        "summary": "Put the unit's sensors in a new order, naming every one once.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorDefs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorOrder"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/vehicles/{id}/sensors/config/preview": {
+      "post": {
+        "summary": "Run a sensor not yet saved beside the unit's others over its newest messages.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorPreviewBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
       }
     },
     "/v1/vehicles/{id}/trips/thread": {
@@ -7564,6 +8012,7 @@
           "report.run",
           "report.save",
           "settings.write",
+          "sensors.write",
           "users.write",
           "keys.write",
           "audit.read"
@@ -8016,6 +8465,19 @@
       },
       "Bytes": {
         "description": "Not described here: see the route's `kind` and what it serves."
+      },
+      "CalibrationPoint": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          }
+        },
+        "required": ["x", "y"],
+        "additionalProperties": false
       },
       "CameraHealth": {
         "type": "object",
@@ -10464,12 +10926,22 @@
             },
             "description": "The device's own parameters by name. `position.valid`, `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level` are always among them."
           },
+          "sensors": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": ["number", "string"]
+            },
+            "description": "The unit's shown sensors available at this message, by key."
+          },
           "address": {
             "description": "Only on a message asked for by its time.",
             "type": ["string", "null"]
           }
         },
-        "required": ["timestamp", "receivedAt", "kind", "position", "alarms", "params"],
+        "required": ["timestamp", "receivedAt", "kind", "position", "alarms", "params", "sensors"],
         "additionalProperties": false
       },
       "MessagePosition": {
@@ -12101,13 +12573,16 @@
         "type": "object",
         "properties": {
           "key": {
-            "type": "string"
+            "type": "string",
+            "description": "The sensor's id on its unit."
           },
           "label": {
-            "type": "string"
+            "type": "string",
+            "description": "The sensor's name."
           },
           "value": {
-            "type": "string"
+            "type": "string",
+            "description": "The last valid value as text, with its unit or its word; N/A when none."
           },
           "at": {
             "anyOf": [
@@ -12119,14 +12594,693 @@
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "When the message that gave the last valid value was taken; null when none did."
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital",
+              "system"
+            ],
+            "description": "The sensor's type."
+          },
+          "unit": {
+            "type": "string",
+            "description": "The unit its numbers are in; empty when it has none."
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ],
+            "description": "The icon the console shows beside it."
           },
           "tone": {
-            "description": "A hint at how to show it; absent means ordinary.",
+            "description": "The colour of the value's word; absent means ordinary.",
+            "type": "string",
+            "enum": ["neutral", "blue", "green", "yellow", "orange", "red", "purple"]
+          },
+          "state": {
+            "description": "The word the value reads as; null when it reads none.",
+            "type": ["string", "null"]
+          },
+          "raw": {
+            "description": "The number behind the text; null for text or no value.",
+            "type": ["number", "null"]
+          }
+        },
+        "required": ["key", "label", "value", "at", "type", "unit", "icon", "state", "raw"],
+        "additionalProperties": false
+      },
+      "SensorBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital"
+            ]
+          },
+          "formula": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "calibration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationPoint"
+            }
+          },
+          "min": {
+            "type": ["number", "null"]
+          },
+          "max": {
+            "type": ["number", "null"]
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  },
+                  "off": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  }
+                },
+                "required": ["on", "off"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorInterval"
+            }
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "The value logic uses when the sensor has none.",
+            "type": ["number", "null"]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The camera channel a lens covered sensor watches; null for every other type."
+          }
+        },
+        "required": ["name", "type", "formula"],
+        "additionalProperties": false
+      },
+      "SensorDef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital",
+              "system"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "formula": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "calibration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationPoint"
+            }
+          },
+          "min": {
+            "type": ["number", "null"]
+          },
+          "max": {
+            "type": ["number", "null"]
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  },
+                  "off": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  }
+                },
+                "required": ["on", "off"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorInterval"
+            }
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "The value logic uses when the sensor has none.",
+            "type": ["number", "null"]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The camera channel a lens covered sensor watches; null for every other type."
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name",
+          "formula",
+          "unit",
+          "calibration",
+          "min",
+          "max",
+          "validator",
+          "icon",
+          "digital",
+          "intervals",
+          "shown",
+          "unavailable",
+          "channel"
+        ],
+        "additionalProperties": false
+      },
+      "SensorDefs": {
+        "type": "object",
+        "properties": {
+          "sensors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorDef"
+            }
+          }
+        },
+        "required": ["sensors"],
+        "additionalProperties": false
+      },
+      "SensorInterval": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "Inclusive; null is unbounded.",
+            "type": ["number", "null"]
+          },
+          "to": {
+            "description": "Exclusive; null is unbounded.",
+            "type": ["number", "null"]
+          },
+          "word": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "tone": {
+            "type": "string",
+            "enum": ["neutral", "blue", "green", "yellow", "orange", "red", "purple"]
+          }
+        },
+        "required": ["from", "to", "word", "tone"],
+        "additionalProperties": false,
+        "description": "A range of values and the word it reads as; the first interval that matches wins."
+      },
+      "SensorOrder": {
+        "type": "object",
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["ids"],
+        "additionalProperties": false
+      },
+      "SensorPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital"
+            ]
+          },
+          "formula": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "calibration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationPoint"
+            }
+          },
+          "min": {
+            "type": ["number", "null"]
+          },
+          "max": {
+            "type": ["number", "null"]
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  },
+                  "off": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  }
+                },
+                "required": ["on", "off"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorInterval"
+            }
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "The value logic uses when the sensor has none.",
+            "type": ["number", "null"]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The camera channel a lens covered sensor watches; null for every other type."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SensorPreview": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "value": {
+                  "type": ["number", "string", "null"]
+                },
+                "text": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": ["string", "null"]
+                }
+              },
+              "required": ["at", "value", "text", "state"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["points"],
+        "additionalProperties": false
+      },
+      "SensorPreviewBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital"
+            ]
+          },
+          "formula": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "calibration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationPoint"
+            }
+          },
+          "min": {
+            "type": ["number", "null"]
+          },
+          "max": {
+            "type": ["number", "null"]
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  },
+                  "off": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  }
+                },
+                "required": ["on", "off"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorInterval"
+            }
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "The value logic uses when the sensor has none.",
+            "type": ["number", "null"]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The camera channel a lens covered sensor watches; null for every other type."
+          },
+          "id": {
             "type": "string"
           }
         },
-        "required": ["key", "label", "value", "at"],
+        "required": ["name", "type", "formula"],
         "additionalProperties": false
       },
       "SensorSeries": {
@@ -12150,6 +13304,49 @@
           }
         },
         "required": ["sensors", "points"],
+        "additionalProperties": false
+      },
+      "SensorValidation": {
+        "type": "object",
+        "properties": {
+          "sensorId": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "and",
+              "or",
+              "gate",
+              "bitAnd",
+              "bitOr",
+              "add",
+              "sub",
+              "subFrom",
+              "mul",
+              "div",
+              "divInto",
+              "fallback"
+            ]
+          }
+        },
+        "required": ["sensorId", "mode"],
+        "additionalProperties": false
+      },
+      "SensorWord": {
+        "type": "object",
+        "properties": {
+          "word": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "tone": {
+            "type": "string",
+            "enum": ["neutral", "blue", "green", "yellow", "orange", "red", "purple"]
+          }
+        },
+        "required": ["word", "tone"],
         "additionalProperties": false
       },
       "Sensors": {
@@ -14108,9 +15305,24 @@
             "items": {
               "$ref": "#/components/schemas/UnitReadings"
             }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
           }
         },
-        "required": ["units"],
+        "required": ["units", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "UnitView": {

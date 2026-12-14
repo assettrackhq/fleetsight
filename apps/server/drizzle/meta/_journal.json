@@ -99,6 +99,27 @@
       "when": 1797077363192,
       "tag": "0013_camera_not_working",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797080000933,
+      "tag": "0014_sensors",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797185311724,
+      "tag": "0015_telemetry_fixed",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797186607775,
+      "tag": "0016_telemetry_legacy",
+      "breakpoints": true
     }
   ]
 }

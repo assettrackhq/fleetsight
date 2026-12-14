@@ -2,11 +2,13 @@
 // card's span as a number, a line or bars. Across many units, the latest readings a row a unit.
 
 import {
+  LoadMore,
   type ReportResult,
   type SensorSeries,
   type Sensors,
   type UnitSensors,
   type Units,
+  useInfinite,
   useLoad,
   type Widget,
 } from '@/api';
@@ -171,7 +173,11 @@ type Latest = UnitSensors['units'][number];
 
 /** The latest readings a row a unit, the picked sensors across. */
 function ManyBody({ scope, config }: BodyProps) {
-  const { many } = useSensors(scope);
+  const {
+    items: many,
+    total,
+    more,
+  } = useInfinite<Latest>(`/sensors?${unitsQuery(scope)}`, 'units', 30_000);
   const fields = useFields(scope);
   const { data: fleet } = useLoad<Units>('/vehicles', 30_000);
   if (!many) return <Skeletons n={3} className={ROW_SKELETON} />;
@@ -195,8 +201,9 @@ function ManyBody({ scope, config }: BodyProps) {
     <DataTable
       dense
       height="h-full"
-      rows={many.units.map((u) => ({ ...u, id: u.unitId }))}
+      rows={many.map((u) => ({ ...u, id: u.unitId }))}
       columns={columns}
+      after={<LoadMore key={many.length} onMore={more} done={many.length >= total} />}
     />
   );
 }

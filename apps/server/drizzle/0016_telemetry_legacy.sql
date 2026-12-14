@@ -1,0 +1,1 @@
+CREATE INDEX "telemetry_legacy" ON "telemetry" USING btree ("ident","at") WHERE "telemetry"."keys_id" is null;

@@ -6,7 +6,6 @@ import type {
   DataUsage,
   EventRow,
   SdClip,
-  Sensor,
   SensorSeries,
   TrackPoint,
   Trip,
@@ -77,18 +76,7 @@ const SERIES_SENSORS = [
   { key: 'odometer', label: 'Odometer', unit: 'km' },
 ];
 
-export function sensorsFor(u: Unit): Sensor[] {
-  const at = u.lastSeenAt;
-  return [
-    { key: 'speed', label: 'Speed', value: `${u.position.speed} km/h`, at },
-    { key: 'ignition', label: 'Ignition', value: u.acc ? 'On' : 'Off', at },
-    { key: 'satellites', label: 'Satellites', value: u.connected ? '11' : '0', at },
-    { key: 'signal', label: 'Signal', value: u.connected ? '24' : '0', at },
-    { key: 'altitude', label: 'Altitude', value: '38 m', at },
-    { key: 'heading', label: 'Heading', value: `${u.position.direction}°`, at },
-    { key: 'odometer', label: 'Odometer', value: `${Math.round(u.odometerKm)} km`, at },
-  ];
-}
+export { sensorsFor } from './sensors';
 
 /** The chart's ~600 points, or with `every` each message a device sending every 30 s would have. */
 export function seriesFor(u: Unit, from: string, to: string, every = false) {

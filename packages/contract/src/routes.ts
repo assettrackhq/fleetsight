@@ -14,6 +14,7 @@ import { PUSH_ROUTES } from './push.js';
 import { REPORT_ROUTES } from './reports.js';
 import type { Route } from './route.js';
 import { SD_ROUTES } from './sd.js';
+import { SENSOR_ROUTES } from './sensors.js';
 import { SETTINGS_ROUTES } from './settings.js';
 import { STREAM_ROUTES } from './stream.js';
 import { SYSTEM_ROUTES } from './system.js';
@@ -38,6 +39,7 @@ export const ROUTES: Route[] = [
   ...UNIT_IMPORT_ROUTES,
   ...FLEET_ROUTES,
   ...TELEMETRY_ROUTES,
+  ...SENSOR_ROUTES,
   ...TRIP_ROUTES,
   ...EVENT_ROUTES,
   ...MEDIA_ROUTES,

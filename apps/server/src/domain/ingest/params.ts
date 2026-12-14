@@ -1,14 +1,13 @@
-// The device's own parameters: written at intake as changes only, read back as the values in force
-// at each message.
+// The device's own parameters, written at intake as changes only; paramsRead.ts reads them back.
 import { and, asc, desc, eq, gt, inArray, lt, lte, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { db } from '../../db/client.js';
+import type { db } from '../../db/client.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
 import { NAMED } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
+import type { Params } from '../sensors/index.js';
 
-type Value = number | string | boolean;
-export type Params = Record<string, Value>;
+type Value = Params[string];
 
 /// What telemetry's own columns hold for every message: the odometer and the signal, which change
 /// with nearly each one, and the fix's validity, which the server judges itself (the device's word
@@ -243,34 +242,4 @@ function firstAfter(times: number[], at: number): number {
     else high = mid;
   }
   return low;
-}
-
-/** The parameters in force at each of `times`, which run oldest first. */
-export async function paramsAlong(ident: string, times: Date[]): Promise<Params[]> {
-  if (times.length === 0) return [];
-  const first = times[0] as Date;
-  const state = new Map(
-    [...((await latestPerKey(db, [ident], first)).get(ident) ?? [])].map(([k, c]) => [k, c.value]),
-  );
-  const changes = await db
-    .select({ key: sensorChange.key, value: sensorChange.value, at: sensorChange.at })
-    .from(sensorChange)
-    .where(
-      and(
-        eq(sensorChange.ident, ident),
-        gt(sensorChange.at, first),
-        lte(sensorChange.at, times[times.length - 1] as Date),
-      ),
-    )
-    .orderBy(asc(sensorChange.at));
-  let i = 0;
-  return times.map((t) => {
-    for (; i < changes.length && (changes[i]?.at.getTime() ?? 0) <= t.getTime(); i += 1) {
-      const c = changes[i] as (typeof changes)[number];
-      state.set(c.key, c.value ?? null);
-    }
-    const out: Params = {};
-    for (const [k, v] of state) if (v !== null) out[k] = v;
-    return out;
-  });
 }

@@ -3,6 +3,7 @@ import type { ToolShape } from '../shapes.js';
 import { DASHBOARD_READS } from './dashboards.js';
 import { EVENT_READS } from './events.js';
 import { REPORT_READS } from './reports.js';
+import { SENSOR_READS } from './sensors.js';
 import { SETTINGS_READS } from './settings.js';
 import { UNIT_READS } from './units.js';
 
@@ -18,7 +19,8 @@ export const READS: Record<string, ToolShape> = {
   get_unit: UNIT_READS.get_unit!,
   list_trips: UNIT_READS.list_trips!,
   get_trip_thread: UNIT_READS.get_trip_thread!,
-  read_sensors: UNIT_READS.read_sensors!,
+  read_sensors: SENSOR_READS.read_sensors!,
+  list_sensor_config: SENSOR_READS.list_sensor_config!,
   read_device_log: UNIT_READS.read_device_log!,
   list_people: SETTINGS_READS.list_people!,
   get_settings: SETTINGS_READS.get_settings!,

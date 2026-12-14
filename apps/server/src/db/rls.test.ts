@@ -9,7 +9,7 @@ ports.install({ ...ports.deps(), org: undefined });
 
 const { db, rowsOf } = await import('./client.js');
 const { acrossOrgs, withOrg } = await import('./org.js');
-const { event, organization, user, vehicle } = await import('./schema.js');
+const { event, organization, paramKeys, user, vehicle } = await import('./schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
 const { makeInvite } = await import('../access/invite.js');
@@ -172,4 +172,23 @@ it('lets a person join the organisation that invited them, from a request that n
     db.select({ org: user.orgId }).from(user).where(sql`${user.email} = 'new@beta.example'`),
   );
   expect(joined).toEqual([{ org: 'beta' }]);
+});
+
+it("keeps one organisation's key sets from another's", async () => {
+  const { keySetIds, digestOf } = await import('../domain/ingest/keySets.js');
+  const key = `cam-x\u0000${digestOf(['a', 'b'])}`;
+  const ids = [];
+  for (const org of ORGS)
+    ids.push(
+      await withOrg(org, () =>
+        db.transaction((tx) => keySetIds(tx, [{ ident: 'cam-x', keys: ['b', 'a'] }])),
+      ),
+    );
+  expect(ids[0]?.get(key)).toBeDefined();
+  expect(ids[0]?.get(key)).not.toBe(ids[1]?.get(key));
+  expect(
+    await withOrg('acme', async () =>
+      (await db.select().from(paramKeys)).filter((r) => r.keys.join() === 'a,b'),
+    ),
+  ).toHaveLength(1);
 });

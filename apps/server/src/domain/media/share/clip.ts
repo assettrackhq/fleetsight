@@ -141,6 +141,8 @@ export async function sharedSeries(
   const to = Math.max(...rows.map((r) => +r.startedAt + r.durationMs)) + pad;
   const raw = await sensorSeries(vehicleId, from, to);
   if (!raw) return null;
+  // A clip's window is minutes long and cannot reach the limit; if it ever does, a logged 500.
+  if ('error' in raw) throw new Error(raw.error);
   return {
     sensors: link.withSensors ? raw.sensors : [],
     points: raw.points.map((p) => ({

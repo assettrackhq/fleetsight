@@ -1,63 +1,26 @@
-// What a unit's sensors read now, and how each moved over a window, both off the telemetry rows.
-// Every reading here is a column the tracker already sends; there is no sensor calibration yet.
-import { and, asc, desc, eq, getTableColumns, gte, inArray, lte, type SQL, sql } from 'drizzle-orm';
+// What a unit's sensors read now: each shown sensor of the unit at its last valid value, with the
+// time of the message that gave it.
+import type { Sensor, SensorDef, SensorPreview } from '@fleetsight-core/contract';
+import { asc, count, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { columns, db } from '../../db/client.js';
-import type { Row as TableRow } from '../../db/schema/shared.js';
-import { telemetry, vehicle } from '../../db/schema.js';
-import { addressAt, NAMED } from '../core/index.js';
-import { paramsAlong } from './params.js';
-
-type Row = TableRow<typeof telemetry>;
-
-/** The sensors a telemetry row carries, in the order the console lists them. */
-export const SENSORS: {
-  key: string;
-  label: string;
-  unit: string;
-  read: (row: Row) => number;
-  show: (n: number) => string;
-}[] = [
-  {
-    key: 'speed',
-    label: 'Speed',
-    unit: 'km/h',
-    read: (r) => r.speedKmh,
-    show: (n) => `${Math.round(n)} km/h`,
-  },
-  {
-    key: 'ignition',
-    label: 'Ignition',
-    unit: '',
-    read: (r) => (r.acc ? 1 : 0),
-    show: (n) => (n ? 'On' : 'Off'),
-  },
-  { key: 'satellites', label: 'Satellites', unit: '', read: (r) => r.satellites, show: String },
-  { key: 'signal', label: 'Signal', unit: '', read: (r) => r.rssi, show: String },
-  {
-    key: 'altitude',
-    label: 'Altitude',
-    unit: 'm',
-    read: (r) => r.altitudeM,
-    show: (n) => `${Math.round(n)} m`,
-  },
-  {
-    key: 'heading',
-    label: 'Heading',
-    unit: '°',
-    read: (r) => r.headingDeg,
-    show: (n) => `${Math.round(n)}°`,
-  },
-  {
-    key: 'odometer',
-    label: 'Odometer',
-    unit: 'km',
-    read: (r) => r.odometerKm,
-    show: (n) => `${Math.round(n)} km`,
-  },
-];
-
-/** A chart is a few hundred pixels wide; more points than this only cost the wire. */
+import { db } from '../../db/client.js';
+import { vehicle } from '../../db/schema.js';
+import { compileSet, draftOf, midHistory, readingOf, sensorsOf } from '../sensors/index.js';
+import { carriedBy } from './carried.js';
+import {
+  answered,
+  evaluatePages,
+  inputsFor,
+  needs,
+  nullBare,
+  type PageReader,
+  readPage,
+  readsNoPrev,
+  type Walk,
+  walkBack,
+} from './lookBack.js';
+import { replayForward } from './replay.js';
+import { evaluateSpan } from './seed.js';
 
 /** Telemetry is keyed by ident, not vehicle id, so every read here starts from the vehicle row. */
 export async function identOf(id: string): Promise<string | null> {
@@ -67,179 +30,181 @@ export async function identOf(id: string): Promise<string | null> {
   );
 }
 
-/** `null` when the unit does not exist; no valid fix yet is an empty list. */
-export async function latestReadings(id: string) {
-  const ident = await identOf(id);
-  return ident ? await readingsOf(ident) : null;
-}
-
-/**
- * The latest readings of many units, in the fleet's order (by name); an id that is no unit is left
- * out. No ids means every unit, up to the cap.
- */
-export async function fleetReadings(ids: string[] | undefined) {
-  const units = db
-    .select({ id: vehicle.id, ident: vehicle.ident, name: vehicle.name })
+/** `null` when the unit does not exist; no message yet is an empty list. */
+export async function latestReadings(id: string): Promise<Sensor[] | null> {
+  const units = await db
+    .select({ id: vehicle.id, ident: vehicle.ident })
     .from(vehicle)
-    .where(ids ? inArray(vehicle.id, ids) : undefined)
+    .where(eq(vehicle.id, id));
+  if (units.length === 0) return null;
+  return (await readingsOf(units)).get(id) ?? [];
+}
+
+/**
+ * A page of the latest readings of many units, in the fleet's order (by name); an id that is no
+ * unit is left out. No ids means every unit. A page holds `FS_SENSOR_UNITS`, which bounds the
+ * sensors evaluated per call, and `total` says how many units there are to page through.
+ */
+export async function fleetReadings(
+  ids: string[] | undefined,
+  page = 1,
+): Promise<{
+  units: { unitId: string; sensors: Sensor[] }[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  const pageSize = limits.sensors.units;
+  const where = ids ? inArray(vehicle.id, ids) : undefined;
+  const units = await db
+    .select({ id: vehicle.id, ident: vehicle.ident })
+    .from(vehicle)
+    .where(where)
     .orderBy(asc(vehicle.name), asc(vehicle.id))
-    .limit(limits.sensors.units)
-    .as('units');
-  const newest = db
-    .select(columns(telemetry))
-    .from(telemetry)
-    .where(and(eq(telemetry.ident, units.ident), eq(telemetry.valid, true)))
-    .orderBy(desc(telemetry.at))
-    .limit(1)
-    .as('newest');
-  return (
-    await db
-      .select({ unitId: units.id, last: newest._.selectedFields })
-      .from(units)
-      .leftJoinLateral(newest, sql`true`)
-      .orderBy(asc(units.name), asc(units.id))
-  ).map((one) => ({
-    unitId: one.unitId,
-    sensors: readingsFrom(one.last?.at ? one.last : undefined),
-  }));
-}
-
-async function readingsOf(ident: string) {
-  const last = (
-    await db
-      .select(columns(telemetry))
-      .from(telemetry)
-      .where(and(eq(telemetry.ident, ident), eq(telemetry.valid, true)))
-      .orderBy(desc(telemetry.at))
-      .limit(1)
-  )[0];
-  return readingsFrom(last);
-}
-
-function readingsFrom(last: Omit<Row, 'orgId'> | null | undefined) {
-  if (!last) return [];
-  const at = last.at.toISOString();
-  return SENSORS.map((s) => ({ key: s.key, label: s.label, value: s.show(s.read(last)), at }));
-}
-
-/**
- * Every nth row of the window by time, keeping the last, so a month of messages still draws its
- * shape. Numbered in SQL, so a month is never read whole into memory.
- */
-async function thinned(window: SQL | undefined) {
-  const numbered = db
-    .select({
-      ...getTableColumns(telemetry),
-      n: sql<number>`row_number() over (order by ${telemetry.at})`.as('n'),
-      found: sql<number>`count(*) over ()`.as('found'),
-    })
-    .from(telemetry)
-    .where(window)
-    .as('numbered');
-  const { n: _, found: __, ...columns } = numbered._.selectedFields;
-  const step = sql`greatest(1, (${numbered.found} + ${limits.sensors.chartPoints} - 1) / ${limits.sensors.chartPoints})`;
-  return await db
-    .select(columns)
-    .from(numbered)
-    .where(sql`(${numbered.n} - 1) % ${step} = 0 or ${numbered.n} = ${numbered.found}`)
-    .orderBy(asc(numbered.at));
-}
-
-/**
- * The window thinned for a chart, or with `every` each message up to `limits.sensors.exportPoints`,
- * the oldest first, and `truncated` saying whether the window held more.
- */
-export async function sensorSeries(id: string, from: number, to: number, every = false) {
-  const ident = await identOf(id);
-  if (!ident) return null;
-  const cap = limits.sensors.exportPoints;
-
-  const window = and(
-    eq(telemetry.ident, ident),
-    eq(telemetry.valid, true),
-    gte(telemetry.at, new Date(from)),
-    lte(telemetry.at, new Date(to)),
-  );
-  // One past the cap, to know the window held more.
-  const rows = every
-    ? await db
-        .select(columns(telemetry))
-        .from(telemetry)
-        .where(window)
-        .orderBy(asc(telemetry.at))
-        .limit(cap + 1)
-    : await thinned(window);
-  const kept = every ? rows.slice(0, cap) : rows;
-  const params = await paramsAlong(
-    ident,
-    kept.map((row) => row.at),
-  );
-
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  const total = (await db.select({ n: count() }).from(vehicle).where(where))[0]?.n ?? 0;
+  const read = await readingsOf(units);
   return {
-    sensors: SENSORS.map((s) => ({ key: s.key, label: s.label, unit: s.unit })),
-    points: kept.map((row, i) => ({
-      at: row.at.toISOString(),
-      position: { latitude: row.lat, longitude: row.lon },
-      values: Object.fromEntries(SENSORS.map((s) => [s.key, s.read(row)])),
-      // Everything else the device reports, as in force at this point: what custom sensors read.
-      params: params[i] ?? {},
-      alarms: row.alarms,
-    })),
-    ...(every ? { truncated: rows.length > cap } : {}),
+    units: units.map((u) => ({ unitId: u.id, sensors: read.get(u.id) ?? [] })),
+    total,
+    page,
+    pageSize,
   };
 }
 
 /**
- * Every message in a window, newest first, as it arrived: messages without a fix included, since
- * a device that reports but cannot see the sky is something to see, not to hide.
+ * Each unit's shown sensors, keyed by unit id. When every sensor resolves in the newest page this
+ * is two statements after the caller's one for the units: the page and the sensors; the parameters
+ * beyond the columns come third only when a formula reads one. What is still open after it either
+ * was never carried by the unit and reads N/A at once, or walks back (`lookBack.ts`); a sensor
+ * whose newest value reads back past its page through `prev()` is replayed from the first message.
  */
-export async function messagesBetween(id: string, from: number, to: number) {
-  const ident = await identOf(id);
-  if (!ident) return null;
+export async function readingsOf(
+  units: { id: string; ident: string }[],
+  read: PageReader = readPage,
+): Promise<Map<string, Sensor[]>> {
+  const out = new Map<string, Sensor[]>();
+  if (units.length === 0) return out;
+  const size = limits.sensors.latestPage;
+  const first = await read(
+    units.map((u) => ({ ident: u.ident, before: null })),
+    size,
+  );
+  const defs = await sensorsOf(units.map((u) => u.id));
 
-  const rows = await db
-    .select(columns(telemetry))
-    .from(telemetry)
-    .where(
-      and(
-        eq(telemetry.ident, ident),
-        gte(telemetry.at, new Date(from)),
-        lte(telemetry.at, new Date(to)),
-      ),
-    )
-    .orderBy(desc(telemetry.at))
-    .limit(limits.sensors.messages + 1);
-  // One message asked by its own time gets its address: a whole day would flood the geocoder.
-  const one = from === to;
-  const shown = rows.slice(0, limits.sensors.messages);
-  const params = (await paramsAlong(ident, shown.map((r) => r.at).reverse())).reverse();
+  const walks: { id: string; shown: SensorDef[]; walk: Walk }[] = [];
+  for (const u of units) {
+    const all = defs.get(u.id) ?? [];
+    const shown = all.filter((d) => d.shown);
+    const set = compileSet(all);
+    if (!first.get(u.ident)?.length) out.set(u.id, []);
+    // A stored set that does not compile cannot come through the API; every sensor reads N/A.
+    else if ('error' in set)
+      out.set(
+        u.id,
+        shown.map((d) => readingOf(d, null, null)),
+      );
+    else {
+      const walk = {
+        ident: u.ident,
+        set,
+        open: shown,
+        blocked: [],
+        found: new Map(),
+        needs: new Set<string>(),
+        from: null,
+        seed: midHistory(),
+        fromFirst: false,
+        fixedOnly: false,
+        before: null,
+        done: false,
+      };
+      walks.push({ id: u.id, shown, walk });
+    }
+  }
+  await evaluatePages(
+    walks.map((w) => w.walk),
+    first,
+    size,
+  );
+
+  const open = walks.map((w) => w.walk).filter((w) => !w.done);
+  if (open.length > 0) {
+    const wanted = open.flatMap((w) => w.open.flatMap((d) => needs(w.set, d)));
+    const carried = await carriedBy(
+      open.map((w) => w.ident),
+      wanted,
+    );
+    for (const w of open) {
+      const c = carried.get(w.ident);
+      // Only a sensor that is null without its parameters reads N/A for never having carried
+      // one: a constant, or `x ?? 0`, is evaluated as a single pass would.
+      w.open = w.open.filter((d) => {
+        const p = needs(w.set, d);
+        return p.length === 0 || p.some((k) => c?.has(k)) || !nullBare(w.set, d);
+      });
+      // Null on every keyed row, and reading no earlier one, so only a legacy row can give it.
+      if (c?.aboveLegacy)
+        w.legacy = {
+          above: c.aboveLegacy,
+          keyless: new Set(
+            w.open
+              .filter((d) => {
+                const p = needs(w.set, d);
+                return (
+                  p.length > 0 && !p.some(c.keyed) && readsNoPrev(w.set, d) && nullBare(w.set, d)
+                );
+              })
+              .map((d) => d.id),
+          ),
+        };
+      w.done = answered(w);
+    }
+    await walkBack(open, read);
+  }
+  await replayForward(walks.map((w) => w.walk));
+
+  for (const { id, shown, walk } of walks)
+    out.set(
+      id,
+      shown.map((d) => walk.found.get(d.id) ?? readingOf(d, null, null)),
+    );
+  return out;
+}
+
+/**
+ * A sensor not yet saved, compiled with the unit's others (replacing the one `id` names) and run
+ * over the newest `limits.sensors.previewMessages` messages, oldest first. Null when there is
+ * no such unit. prev() at the first message reads the message before it, as the chart does.
+ */
+export async function previewSensor(
+  vehicleId: string,
+  body: unknown,
+): Promise<SensorPreview | { error: string } | null> {
+  const ident = await identOf(vehicleId);
+  if (!ident) return null;
+  // The body is a sensor's and the id of the one it replaces; the sensor's part admits no other field.
+  const { id: named, ...fields } = (body ?? {}) as { id?: unknown };
+  const draft = draftOf(fields);
+  if ('error' in draft) return draft;
+  if (named !== undefined && typeof named !== 'string') return { error: 'id: a sensor id is text' };
+  const def = { ...draft, id: named ?? 'draft' };
+  const others = (await sensorsOf([vehicleId])).get(vehicleId) ?? [];
+  const set = compileSet([...others.filter((d) => d.id !== def.id), def]);
+  if ('error' in set) return set;
+  const rows = [
+    ...((await readPage([{ ident, before: null }], limits.sensors.previewMessages)).get(ident) ??
+      []),
+  ];
+  rows.reverse();
+  const [inputs = []] = await inputsFor([{ ident, set, rows }]);
+  const values = await evaluateSpan(ident, set, inputs);
   return {
-    more: rows.length > limits.sensors.messages,
-    messages: await Promise.all(
-      shown.map(async (r, i) => ({
-        timestamp: r.at.toISOString(),
-        receivedAt: r.receivedAt?.toISOString() ?? null,
-        kind: r.kind,
-        position: {
-          latitude: r.lat,
-          longitude: r.lon,
-          altitude: r.altitudeM,
-          speed: r.speedKmh,
-          direction: r.headingDeg,
-          satellites: r.satellites,
-        },
-        alarms: r.alarms,
-        /// The four the server keeps columns for are read from them: what each message said,
-        /// with the server's own word on whether its fix counts.
-        params: {
-          ...params[i],
-          [NAMED.valid]: r.valid,
-          [NAMED.ignition]: r.acc,
-          [NAMED.mileage]: r.odometerKm,
-          [NAMED.signal]: r.rssi,
-        },
-        ...(one ? { address: r.valid ? await addressAt(r.lat, r.lon) : null } : {}),
-      })),
-    ),
+    points: inputs.map((m, i) => {
+      const value = values[i]?.get(def.id) ?? null;
+      const reading = readingOf(def, value, m.at);
+      return { at: m.at.toISOString(), value, text: reading.value, state: reading.state };
+    }),
   };
 }

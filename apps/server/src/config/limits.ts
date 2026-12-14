@@ -4,6 +4,7 @@
 import { accessLimits } from './accessLimits.js';
 import { env, num } from './env.js';
 import { notifyLimits } from './notifyLimits.js';
+import { sensorLimits } from './sensorLimits.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 
 /**
@@ -16,6 +17,7 @@ import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 export const limits = {
   ...notifyLimits,
   ...accessLimits,
+  ...sensorLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
@@ -204,19 +206,6 @@ export const limits = {
   passes: {
     widestM: num('FS_PASSES_RADIUS_M', 2000),
     longestWindow: num('FS_PASSES_WINDOW_HOURS', 24) * HOUR_MS,
-  },
-
-  /// Reading one unit's raw messages: how far back one ask reaches and how much it carries.
-  sensors: {
-    longestWindow: num('FS_SENSOR_WINDOW_DAYS', 31) * DAY_MS,
-    /// A day of one unit is a few thousand messages; this keeps a stuck device from sending a million.
-    messages: num('FS_SENSOR_MESSAGES', 5000),
-    /// Units one fleet-wide latest read answers: one query each, so this bounds the work.
-    units: num('FS_SENSOR_UNITS', 200),
-    /// Points one sensor's chart is thinned to: more than a chart is wide is ink nobody can read.
-    chartPoints: num('FS_SENSOR_CHART_POINTS', 1000),
-    /// Messages one unthinned series (a CSV export) answers: a month of a chatty device stays in memory.
-    exportPoints: num('FS_SENSOR_EXPORT_POINTS', 100_000),
   },
 
   /// The connection pool to Postgres. Every statement of a request waits for one, so a pool that is

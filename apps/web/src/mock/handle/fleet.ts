@@ -33,10 +33,14 @@ export function handleFleet(
   if (root === 'unit-groups') return unitGroupsAnswer(method, one, body);
   if (root === 'sensors') {
     const many = unitsOf(query);
+    const asked = units.filter((u) => !many || many.includes(u.id));
+    // The demo fleet fits one page; a later page is empty, as the server answers past the last.
+    const page = Math.max(1, Number(query.get('page')) || 1);
     return {
-      units: units
-        .filter((u) => !many || many.includes(u.id))
-        .map((u) => ({ unitId: u.id, sensors: sensorsFor(u) })),
+      units: page === 1 ? asked.map((u) => ({ unitId: u.id, sensors: sensorsFor(u) })) : [],
+      total: asked.length,
+      page,
+      pageSize: asked.length,
     };
   }
   if (root === 'vehicles') {
