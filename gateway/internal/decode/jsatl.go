@@ -1,4 +1,4 @@
-// T/JSATL12 alarms mapped onto product events: which ones we have a type for, and what we drop.
+// T/JSATL12 alarms mapped onto product events: which ones we have a type for, and what the rest become.
 // Reading the extensions is the library's job; deciding what they mean to a fleet manager is ours.
 package decode
 
@@ -8,9 +8,9 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 )
 
-// The four maps below are the whole translation from the standard's alarm codes to the
-// contract's types. A code that is absent is dropped on purpose — gateway/README.md lists
-// every one of them and why. Inventing a near-enough type would put a lie in a review queue.
+// The four maps below, with unnamed, are the whole translation from the standard's alarm codes
+// to the contract's types. A code that is absent takes its extension's generic type from unnamed
+// rather than a near-enough name, which would put a lie in a review queue.
 var (
 	adasTypes = map[uint8]string{
 		jsatl.ADASForwardCollision: "forward_collision",

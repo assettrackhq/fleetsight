@@ -50,16 +50,25 @@ is closed on its first message.
 | Source | Code | Event type |
 |---|---|---|
 | 苏标 `0x64` (ADAS) | 0x01 / 0x02 / 0x03 / 0x04 | `forward_collision`, `lane_departure`, `tailgating`, `pedestrian` |
-| 苏标 `0x65` (DMS) | 0x01 / 0x02 / 0x03 / 0x04 | `fatigue`, `phone_use`, `smoking`, `distraction` |
+| 苏标 `0x65` (DMS) | 0x01 / 0x02 / 0x03 / 0x04 / 0x05 / 0x13 | `fatigue`, `phone_use`, `smoking`, `distraction`, `no_driver`, `lens_blocked` (0x13 is outside the standard; field cameras raise it for a covered cab lens) |
 | 苏标 `0x67` (BSD) | 0x01–0x03 | `blind_spot` |
 | 苏标 `0x70` (harsh driving) | 0x01 / 0x02 / 0x03 | `harsh_accel`, `harsh_brake`, `harsh_corner` |
+| 苏标, any other code | by extension | `road_alert` (0x64), `cabin_alert` (0x65), `blind_spot` (0x67), `harsh_driving` (0x70), with the raw code in `detail.code` |
 | JT/T 1078 `0x16` | channel mask | `camera_obstructed` (one event per channel, at most once a minute) |
 | JT/T 808 alarm bit | 0 / 29 | `sos`, `collision`, on the rising edge only, so a held button does not flood the queue |
+| Streamax bus `0x15` | fatigue level above 0 | `fatigue`; any other behaviour goes to the journal |
+| Jimi `0xE8` | alarm code | `sos`, `harsh_accel`, `harsh_brake`, `harsh_corner`, `collision`, `lane_departure`, `overspeed`, `tow`, `geofence_enter`, `geofence_exit`, `door`, `power_cut`, `low_battery`, `low_power`, `device_fault`, `vibration`, `ignition_on`, `ignition_off`; a code with no meaning goes to the journal |
+| Vendor dialect file | per `gateway/dialects/*.json` | the `type` or `codes` the file names |
 
-Codes the contract has no type for are dropped rather than mapped to a guess: frequent lane changes
-(0x64/0x05), speeding by sign (0x06), obstacle (0x07), ADAS/DMS failure (0x08/0x07), sign
-recognition (0x10), driver not detected (0x65/0x05), hands off the wheel (0x06), driver change
-(0x11), tyre pressure (0x66).
+A 苏标 code with no type of its own is not dropped: dropping it would also drop the files the camera
+keeps for it, which it sends only when the alarm is answered. It becomes the extension's generic
+type above, for example frequent lane changes (0x64/0x05), hands off the wheel (0x65/0x06) or
+driver change (0x65/0x11). Tyre pressure (0x66) has no type and is dropped. The end marker of an
+alarm that lasts is not a second event.
+
+Every type name above is one in the contract's catalog (`packages/contract/fixtures/event-types.json`):
+`internal/decode/event_types_test.go` reads the decoders' own tables and every dialect file under
+`gateway/dialects/` and fails on a name the catalog lacks.
 
 Neither JT/T 808 nor 苏标 carries a confidence score, so `confidence` is always `null`. Base 苏标 has
 no seatbelt alarm; it comes from a vendor dialect.

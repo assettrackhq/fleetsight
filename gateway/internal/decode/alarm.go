@@ -30,14 +30,19 @@ func alarmNames(word uint32) []string {
 // event every few seconds for as long as a finger is on it.
 func (d *Decoder) edgeEvents(word, prev uint32, f Frame, out []contract.Event) []contract.Event {
 	rising := word &^ prev
-	if rising&(1<<jt808.AlarmEmergency) != 0 {
-		out = append(out, f.event(edgeKey(f, "sos"), "sos", sourceAlarmBit, baseSeverity["sos"]))
-	}
-	if rising&(1<<jt808.AlarmCollision) != 0 {
-		out = append(out, f.event(edgeKey(f, "collision"), "collision", sourceAlarmBit, baseSeverity["collision"]))
+	for _, a := range alarmBitTypes {
+		if rising&(1<<a.bit) != 0 {
+			out = append(out, f.event(edgeKey(f, a.kind), a.kind, sourceAlarmBit, baseSeverity[a.kind]))
+		}
 	}
 	return out
 }
+
+// alarmBitTypes are raised in this order when both bits rise in one report.
+var alarmBitTypes = [...]struct {
+	bit  int
+	kind string
+}{{jt808.AlarmEmergency, "sos"}, {jt808.AlarmCollision, "collision"}}
 
 const sourceAlarmBit = "jt808/alarm-bit"
 

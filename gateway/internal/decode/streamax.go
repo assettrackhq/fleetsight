@@ -28,13 +28,16 @@ func (busProfile) Claims(id uint8) bool {
 	return false
 }
 
+// busFatigue is the one type the bus profile raises.
+const busFatigue = "fatigue"
+
 // Read takes what a bus-dispatch terminal adds to a position report.
 func (busProfile) Read(d *Decoder, l *jt808.Location, res *Result, f Frame) {
 	if raw, sent := l.Addition(streamax.AddException); sent {
 		behaviour, fatigue, ok := streamax.Exception(l)
 		switch {
 		case ok && fatigue > 0:
-			e := f.event(edgeKey(f, "fatigue"), "fatigue", sourceException, baseSeverity["fatigue"])
+			e := f.event(edgeKey(f, busFatigue), busFatigue, sourceException, baseSeverity[busFatigue])
 			e.Detail = map[string]any{"behaviour": behaviour, "fatigueLevel": fatigue}
 			res.Events = append(res.Events, e)
 		case d.Unknown != nil:
