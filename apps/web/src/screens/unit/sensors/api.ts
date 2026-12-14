@@ -4,9 +4,13 @@
 import type { SensorBody, SensorDef, SensorDefs, SensorPatch } from '@fleetsight-core/contract';
 import { api } from '@/api';
 
-export type SensorApi = ReturnType<typeof make>;
+export type SensorApi = ReturnType<typeof sensorQueue>;
 
-function make(unitId: string) {
+/** The queue over `http`; the console's own client unless a test hands one in. */
+export function sensorQueue(
+  unitId: string,
+  http: Pick<typeof api, 'get' | 'post' | 'patch' | 'del' | 'put'> = api,
+) {
   const base = `/vehicles/${unitId}/sensors/config`;
   let tail: Promise<unknown> = Promise.resolve();
   let waiting = 0;
@@ -24,12 +28,12 @@ function make(unitId: string) {
     return next;
   };
   return {
-    load: () => api.get<SensorDefs>(base),
-    create: (body: SensorBody) => queue(() => api.post<SensorDef>(base, body)),
+    load: () => http.get<SensorDefs>(base),
+    create: (body: SensorBody) => queue(() => http.post<SensorDef>(base, body)),
     patch: (id: string, patch: SensorPatch) =>
-      queue(() => api.patch<SensorDef>(`${base}/${id}`, patch)),
-    remove: (id: string) => queue(() => api.del<{ ok: true }>(`${base}/${id}`)),
-    order: (ids: string[]) => queue(() => api.put<SensorDefs>(`${base}/order`, { ids })),
+      queue(() => http.patch<SensorDef>(`${base}/${id}`, patch)),
+    remove: (id: string) => queue(() => http.del<{ ok: true }>(`${base}/${id}`)),
+    order: (ids: string[]) => queue(() => http.put<SensorDefs>(`${base}/order`, { ids })),
     /** No write waits in the queue: an answer that holds the whole list is the newest there is. */
     idle: () => waiting === 0,
   };
@@ -40,7 +44,7 @@ const byUnit = new Map<string, SensorApi>();
 export function sensorApi(unitId: string): SensorApi {
   let one = byUnit.get(unitId);
   if (!one) {
-    one = make(unitId);
+    one = sensorQueue(unitId);
     byUnit.set(unitId, one);
   }
   return one;

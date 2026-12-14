@@ -139,11 +139,31 @@ const MENU: MenuItem[] = [
   { label: m.common_button_duplicate(), icon: <Copy />, onSelect: () => {} },
   { label: m.common_button_delete(), icon: <Trash2 />, onSelect: () => {}, danger: true },
 ];
+/** Rows under captions, one disabled: the Add sensor menu's shape. */
+const GROUPED: MenuItem[] = [
+  { label: m.common_term_ignition(), onSelect: () => {}, disabled: true },
+  { label: m.unit_select_sensor_fuel_level(), onSelect: () => {} },
+  { label: m.unit_select_sensor_custom(), onSelect: () => {} },
+  { label: m.unit_select_preset_temperature(), onSelect: () => {} },
+  { label: m.unit_select_preset_door(), onSelect: () => {} },
+].map((item, i) => ({
+  ...item,
+  group: i < 3 ? m.unit_select_group_types() : m.unit_select_group_presets(),
+}));
 export const Menus: Story = {
   render: () => (
     <Row title="GearMenu and MoreMenu">
       <GearMenu items={MENU} />
       <MoreMenu items={MENU} />
+      <MoreMenu
+        items={GROUPED}
+        trigger={
+          <Button size="sm">
+            <Plus className="size-4" />
+            {m.unit_button_add_sensor()}
+          </Button>
+        }
+      />
     </Row>
   ),
 };
