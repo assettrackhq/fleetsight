@@ -9,7 +9,18 @@ export const ZONE_KINDS = ['circle', 'polygon'] as const;
 
 const point = answer({ lat: z.number().min(-90).max(90), lon: z.number().min(-180).max(180) });
 
-/// A polygon's corners in order, not repeated at the end: the ring is closed on save.
+/// Corners in order, not repeated at the end: each ring is closed on save.
+const ring = z.array(point).min(3);
+
+/// One part of a polygon zone: its outline and the holes cut out of it.
+export const zonePart = answer({
+  points: ring.describe('The outline, corners in order.'),
+  holes: z.array(ring).describe('Areas inside the outline that are not part of the zone.'),
+}).meta({ id: 'ZonePart' });
+export type ZonePart = z.infer<typeof zonePart>;
+
+/// A polygon zone is one part or several (a multi-polygon), each with or without holes. Refused when
+/// a ring's edges cross, a hole leaves its outline, parts overlap, or past the install's point limit.
 export const zoneShape = z
   .discriminatedUnion('kind', [
     answer({
@@ -20,10 +31,7 @@ export const zoneShape = z
     }),
     answer({
       kind: z.literal('polygon'),
-      points: z
-        .array(point)
-        .min(3)
-        .describe('Corners in order. Refused when the edges cross or past the install limit.'),
+      parts: z.array(zonePart).min(1),
     }),
   ])
   .meta({ id: 'ZoneShape' });

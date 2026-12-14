@@ -1,6 +1,6 @@
 // Settings → Zones: the places the fleet names. The list opens a zone into the editor, the map in
 // the list's place and its settings beside it; an existing zone is saved whole on every change,
-// a new one on Add.
+// a new one on Add. Zones can also come in from a KML or KMZ file.
 
 import { useState } from 'react';
 import { can } from '@/access';
@@ -14,11 +14,12 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
-import { toDraft, toShape } from '@/domain/geofence';
+import { emptyDraft, toDraft, toShape } from '@/domain/geofence';
 import { useUnitGroups } from '@/domain/unitGroups';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
+import { ImportZones } from './import';
 import { type Edit, ZonePanel } from './panel';
 
 const blank = (): Edit => ({
@@ -27,7 +28,7 @@ const blank = (): Edit => ({
   colour: PAINT.blue,
   description: '',
   groups: [],
-  draft: { kind: 'circle', points: [], radiusM: 0 },
+  draft: emptyDraft('circle'),
 });
 
 const editOf = (zone: Zone): Edit => ({
@@ -71,7 +72,8 @@ export function ZonesSettings() {
     const next = { ...edit, ...patch };
     setEdit(next);
     const body = next.id && mayWrite ? bodyOf(next) : null;
-    if (next.id && body)
+    // Picking a ring or starting an empty one changes the draft, not the zone.
+    if (next.id && body && JSON.stringify(body) !== JSON.stringify(bodyOf(edit)))
       void send(() => api.put<Zone>(`/zones/${next.id}`, body)).then(() => reload());
   };
 
@@ -153,20 +155,25 @@ export function ZonesSettings() {
           </Card>
         ) : (
           <div className="grid gap-3">
-            <FindBar
-              placeholder={m.settings_field_search_zones()}
-              chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
-              picks={[]}
-              onText={(text) => set('q', text)}
-              {...(mayWrite
-                ? {
-                    create: {
-                      label: m.settings_button_new_zone(),
-                      onSelect: () => setEdit(blank()),
-                    },
-                  }
-                : {})}
-            />
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <FindBar
+                  placeholder={m.settings_field_search_zones()}
+                  chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
+                  picks={[]}
+                  onText={(text) => set('q', text)}
+                  {...(mayWrite
+                    ? {
+                        create: {
+                          label: m.settings_button_new_zone(),
+                          onSelect: () => setEdit(blank()),
+                        },
+                      }
+                    : {})}
+                />
+              </div>
+              {mayWrite ? <ImportZones onDone={reload} /> : null}
+            </div>
             <Card className="overflow-hidden p-0">
               <DataTable
                 dense

@@ -187,11 +187,16 @@ export const zones: Omit<Zone, 'unitsInside'>[] = [
     name: 'Harbour yard',
     shape: {
       kind: 'polygon',
-      points: [
-        { lat: 57.6935, lon: 11.9642 },
-        { lat: 57.6941, lon: 11.9768 },
-        { lat: 57.6874, lon: 11.9795 },
-        { lat: 57.6861, lon: 11.9668 },
+      parts: [
+        {
+          points: [
+            { lat: 57.6935, lon: 11.9642 },
+            { lat: 57.6941, lon: 11.9768 },
+            { lat: 57.6874, lon: 11.9795 },
+            { lat: 57.6861, lon: 11.9668 },
+          ],
+          holes: [],
+        },
       ],
     },
     colour: '#f0782f',

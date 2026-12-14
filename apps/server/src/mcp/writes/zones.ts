@@ -38,7 +38,7 @@ export const ZONE_WRITES: Record<string, ToolShape> = {
           return fail(
             'bad_request',
             saved.error,
-            'A zone is a name, a circle or a polygon whose edges do not cross, a colour and group ids from `list_unit_groups`; to replace one, send its `zoneId`.',
+            'A zone is a name, a circle or a polygon, a colour and group ids from `list_unit_groups`; to replace one, send its `zoneId`. A polygon is `parts`, each an outline `points` and `holes` inside it: no ring crosses itself, a hole lies inside its outline touching nothing, parts lie apart, and all rings together stay within the point limit.',
           );
         await audited(caller, id ? 'zones.replace' : 'zones.create', saved.id, {
           name: saved.name,

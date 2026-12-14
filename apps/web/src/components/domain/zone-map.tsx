@@ -1,20 +1,24 @@
 // The zone editor's map: the other zones as the fleet map draws them, and the one being drawn with
-// a handle on each point. A click on the map places a polygon's next corner or a circle's centre;
-// a handle is dragged to move its point, and a polygon's corner is clicked to drop it. The outline
+// a handle on each point. A click on the map places the next corner of the polygon's ring being
+// drawn, or a circle's centre; a handle is dragged to move its point, and a polygon's corner is
+// clicked to drop it, in any ring. The other rings' handles are faint. The outline
 // follows a drag as it goes; the draft is handed back once the point is let go.
 
 import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import {
   addPoint,
+  cornersOf,
   type Draft,
   dropPoint,
   metresBetween,
   movePoint,
   offset,
   type Point,
-  ringOf,
+  ringAt,
+  ringsOf,
   roundRadius,
+  sketchOf,
   toShape,
 } from '@/domain/geofence';
 import { cn } from '@/lib/cn';
@@ -28,6 +32,8 @@ const DRAFT = 'zone-draft';
 const NEW_CIRCLE_SHARE = 1 / 8;
 /** The radius handle sits east of the centre. */
 const EAST = 90;
+/** A corner of a ring other than the one being drawn; a filter, as the marker sets its own opacity. */
+const FAINT = 'opacity(0.45)';
 
 export interface ZoneMapProps {
   draft: Draft;
@@ -51,18 +57,7 @@ function handle(colour: string, filled: boolean, title?: string) {
   return el;
 }
 
-/** What a draft draws: its shape, or while it is not one yet, a polygon's first corners. */
-const outlineOf = (draft: Draft, colour: string) =>
-  outlines([
-    {
-      colour,
-      shape:
-        toShape(draft) ??
-        (draft.kind === 'polygon' && draft.points.length > 1
-          ? { kind: 'polygon', points: draft.points }
-          : null),
-    },
-  ]);
+const outlineOf = (draft: Draft, colour: string) => outlines([{ colour, shape: sketchOf(draft) }]);
 
 export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -74,16 +69,18 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
   useRedraw(map, () => map && drawOutlines(map, DRAFT, outlineOf(draft, colour)), [draft, colour]);
 
   // The frame is set once, on what the editor opened with.
-  const opened = useRef({ draft: draft.points.length > 0 ? draft : null, zones });
+  const opened = useRef({ shape: toShape(draft), zones });
   useEffect(() => {
     if (!map) return;
-    const shape = opened.current.draft && toShape(opened.current.draft);
-    const seats = shape ? ringOf(shape) : opened.current.zones.flatMap((z) => ringOf(z.shape));
+    const { shape } = opened.current;
+    const seats = shape
+      ? cornersOf(shape)
+      : opened.current.zones.flatMap((z) => cornersOf(z.shape));
     frame(map, seats, { padding: 72, maxZoom: 16 });
   }, [map]);
 
   const editable = Boolean(onChange);
-  const drawing = editable && (draft.kind === 'polygon' || draft.points.length === 0);
+  const drawing = editable && (draft.kind === 'polygon' || ringAt(draft).length === 0);
   useEffect(() => {
     if (!map) return;
     map.getCanvas().style.cursor = drawing ? 'crosshair' : '';
@@ -125,12 +122,12 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
       made.push(mk);
       return mk;
     };
-    const [centre] = draft.points;
+    const [centre] = ringAt(draft);
     if (draft.kind === 'circle' && centre) {
       const edgeAt = (c: Point, r: number) => offset(c, r, EAST);
       const middle = put(handle(colour, true), centre);
       const rim = put(handle(colour, false), edgeAt(centre, draft.radiusM));
-      const moved = () => ({ ...draft, points: [at(middle)] });
+      const moved = () => ({ ...draft, parts: [{ points: [at(middle)], holes: [] }] });
       const sized = () => ({ ...draft, radiusM: roundRadius(metresBetween(centre, at(rim))) });
       middle.on('drag', () => {
         rim.setLngLat([
@@ -144,21 +141,25 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
       rim.on('dragend', () => onChange(sized()));
     }
     if (draft.kind === 'polygon')
-      draft.points.forEach((p, i) => {
-        const el = handle(colour, false, m.parts_button_remove_point());
-        const mk = put(el, p);
-        let dragged = false;
-        mk.on('dragstart', () => {
-          dragged = true;
+      for (const ring of ringsOf(draft)) {
+        const drawn = ring.part === draft.at.part && ring.hole === draft.at.hole;
+        ringAt(draft, ring).forEach((p, i) => {
+          const el = handle(colour, false, m.parts_button_remove_point());
+          if (!drawn) el.style.filter = FAINT;
+          const mk = put(el, p);
+          let dragged = false;
+          mk.on('dragstart', () => {
+            dragged = true;
+          });
+          mk.on('drag', () => live(movePoint(draft, ring, i, at(mk))));
+          mk.on('dragend', () => onChange(movePoint(draft, ring, i, at(mk))));
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!dragged) onChange(dropPoint(draft, ring, i));
+            dragged = false;
+          });
         });
-        mk.on('drag', () => live(movePoint(draft, i, at(mk))));
-        mk.on('dragend', () => onChange(movePoint(draft, i, at(mk))));
-        el.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (!dragged) onChange(dropPoint(draft, i));
-          dragged = false;
-        });
-      });
+      }
     return () => {
       for (const mk of made) mk.remove();
     };

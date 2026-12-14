@@ -1,12 +1,15 @@
 // A zone's shape between the contract and the table: a polygon is refused rather than repaired, so
-// what is stored is exactly what was drawn, closed into a GeoJSON ring.
-import type { ZoneShape } from '@fleetsight-core/contract';
+// what is stored is exactly what was drawn, each ring closed, as a GeoJSON Polygon or MultiPolygon.
+import type { ZonePart, ZoneShape } from '@fleetsight-core/contract';
+import { isPointInPolygon } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import type { ZoneGeometry, ZoneRow } from '../../db/schema.js';
 
 export type Stored = Pick<ZoneRow, 'kind' | 'geometry' | 'centerLat' | 'centerLon' | 'radiusM'>;
 
 type Point = { lat: number; lon: number };
+type Ring = Point[];
+type LonLat = [number, number];
 
 const same = (a: Point, b: Point) => a.lat === b.lat && a.lon === b.lon;
 
@@ -57,6 +60,72 @@ const area = (points: Point[]) =>
     return sum + p.lon * q.lat - q.lon * p.lat;
   }, 0);
 
+/// Repeated corners dropped, and a ring sent already closed is the same ring.
+function tidy(ring: Ring): Ring {
+  const points = ring.filter((p, i) => i === 0 || !same(p, ring[i - 1] as Point));
+  return points.length > 1 && same(points[0] as Point, points.at(-1) as Point)
+    ? points.slice(0, -1)
+    : points;
+}
+
+const lonLat = (ring: Ring) => ring.map((p): LonLat => [p.lon, p.lat]);
+
+/// Whether any edge of one ring touches any edge of the other.
+function touch(a: Ring, b: Ring): boolean {
+  const edge = (ring: Ring, i: number) => [ring[i], ring[(i + 1) % ring.length]] as [Point, Point];
+  for (let i = 0; i < a.length; i += 1)
+    for (let j = 0; j < b.length; j += 1) if (cross(...edge(a, i), ...edge(b, j))) return true;
+  return false;
+}
+
+/// Whether ring a lies inside ring b. Asked only once the two do not touch, so one corner decides.
+const inside = (a: Ring, b: Ring) => isPointInPolygon(a[0]!.lat, a[0]!.lon, lonLat(b));
+
+/// Whether a ring lies in a part's area: inside its outline and in none of its holes.
+const inPart = (ring: Ring, part: ZonePart) =>
+  inside(ring, part.points) && !part.holes.some((hole) => inside(ring, hole));
+
+/// The first thing wrong with a polygon's parts, as a person reads it; undefined when nothing is.
+function refusal(parts: ZonePart[]): string | undefined {
+  const most = limits.zones.points;
+  const count = parts.reduce(
+    (sum, part) => sum + part.points.length + part.holes.reduce((n, hole) => n + hole.length, 0),
+    0,
+  );
+  if (count > most)
+    return `a polygon may have at most ${most} points, outlines and holes together; this one has ${count}`;
+  const whose = (p: number) => (parts.length > 1 ? `part ${p + 1}’s ` : '');
+  for (const [p, part] of parts.entries()) {
+    const outline = parts.length > 1 ? `part ${p + 1}’s outline` : 'the outline';
+    const rings = [part.points, ...part.holes];
+    for (const [r, ring] of rings.entries()) {
+      const name = r === 0 ? outline : `${whose(p)}hole ${r}`;
+      if (ring.length < 3) return `${name} needs at least three different points`;
+      if (selfIntersects(ring)) return `${name}’s edges cross; draw it without crossings`;
+      if (area(ring) === 0) return `${name} needs an area: its points lie on one line`;
+    }
+    for (const [h, hole] of part.holes.entries()) {
+      const name = `${whose(p)}hole ${h + 1}`;
+      if (touch(hole, part.points) || !inside(hole, part.points))
+        return `${name} is not wholly inside ${outline}; a hole lies inside its outline without touching it`;
+      for (const [g, other] of part.holes.slice(0, h).entries())
+        if (touch(hole, other) || inside(hole, other) || inside(other, hole))
+          return `${whose(p)}holes ${g + 1} and ${h + 1} touch or overlap; draw them apart`;
+    }
+  }
+  for (const [b, later] of parts.entries())
+    for (const [a, part] of parts.slice(0, b).entries()) {
+      const rings = (one: ZonePart) => [one.points, ...one.holes];
+      const touching = rings(part).some((ring) => rings(later).some((other) => touch(ring, other)));
+      if (touching || inPart(later.points, part) || inPart(part.points, later))
+        return `parts ${a + 1} and ${b + 1} touch or overlap; draw them apart`;
+    }
+  return undefined;
+}
+
+const closed = (ring: Ring): LonLat[] => lonLat([...ring, ring[0] as Point]);
+const opened = (ring: LonLat[]): Ring => ring.slice(0, -1).map(([lon, lat]) => ({ lat, lon }));
+
 /** The shape as the table keeps it, or why it is refused. */
 export function toStored(shape: ZoneShape): Stored | { error: string } {
   if (shape.kind === 'circle')
@@ -67,33 +136,47 @@ export function toStored(shape: ZoneShape): Stored | { error: string } {
       centerLon: shape.lon,
       radiusM: shape.radiusM,
     };
-  let points = shape.points.filter((p, i) => i === 0 || !same(p, shape.points[i - 1] as Point));
-  /// A ring sent already closed is the same ring.
-  if (points.length > 1 && same(points[0] as Point, points.at(-1) as Point))
-    points = points.slice(0, -1);
-  const most = limits.zones.points;
-  if (points.length > most)
-    return { error: `a polygon may have at most ${most} points; this one has ${points.length}` };
-  if (points.length < 3) return { error: 'a polygon needs at least three different points' };
-  if (selfIntersects(points))
-    return { error: 'the polygon’s edges cross; draw it without crossings' };
-  if (area(points) === 0) return { error: 'a polygon needs an area: its points lie on one line' };
-  const ring = [...points, points[0] as Point].map((p): [number, number] => [p.lon, p.lat]);
-  const geometry: ZoneGeometry = { type: 'Polygon', coordinates: [ring] };
+  const parts = shape.parts.map((part) => ({
+    points: tidy(part.points),
+    holes: part.holes.map(tidy),
+  }));
+  const error = refusal(parts);
+  if (error) return { error };
+  const polygons = parts.map((part) => [part.points, ...part.holes].map(closed));
+  const geometry: ZoneGeometry =
+    polygons.length === 1
+      ? { type: 'Polygon', coordinates: polygons[0] as LonLat[][] }
+      : { type: 'MultiPolygon', coordinates: polygons };
+  const corners = parts.flatMap((part) => part.points);
   return {
     kind: 'polygon',
     geometry,
-    /// The mean of the corners: where the map writes the name, not a centroid anything measures by.
-    centerLat: points.reduce((sum, p) => sum + p.lat, 0) / points.length,
-    centerLon: points.reduce((sum, p) => sum + p.lon, 0) / points.length,
+    /// The mean of the outlines' corners: where the map writes the name, not a centroid anything
+    /// measures by.
+    centerLat: corners.reduce((sum, p) => sum + p.lat, 0) / corners.length,
+    centerLon: corners.reduce((sum, p) => sum + p.lon, 0) / corners.length,
     radiusM: null,
   };
 }
 
-/** The shape as the contract reads it: a polygon's ring without its closing point. */
+/**
+ * The shape as the contract reads it: each ring without its closing point. A Polygon, which every
+ * row saved before parts existed is, reads as one part.
+ */
 export function shapeOf(row: Stored): ZoneShape {
   if (row.kind === 'circle')
     return { kind: 'circle', lat: row.centerLat, lon: row.centerLon, radiusM: row.radiusM ?? 0 };
-  const ring = row.geometry?.coordinates[0] ?? [];
-  return { kind: 'polygon', points: ring.slice(0, -1).map(([lon, lat]) => ({ lat, lon })) };
+  const geometry = row.geometry;
+  const polygons = !geometry
+    ? []
+    : geometry.type === 'Polygon'
+      ? [geometry.coordinates]
+      : geometry.coordinates;
+  return {
+    kind: 'polygon',
+    parts: polygons.map(([outline = [], ...holes]) => ({
+      points: opened(outline),
+      holes: holes.map(opened),
+    })),
+  };
 }

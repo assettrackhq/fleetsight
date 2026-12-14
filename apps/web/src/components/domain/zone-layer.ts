@@ -1,12 +1,12 @@
-// Zones on a map: each shape filled faintly and outlined in its own colour, its name on a tag of
-// that colour at its centre. The tags are DOM markers, as the units' names are, so no glyphs need
+// Zones on a map: each part filled faintly and outlined in its own colour, holes left open, its
+// name on one tag of that colour in its largest part. The tags are DOM markers, as the units' names are, so no glyphs need
 // to come from the basemap's font server.
 
 import { inkOn } from '@fleetsight-core/contract';
 import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { ZoneShape } from '@/api';
-import { centreOf, ringOf } from '@/domain/geofence';
+import { centreOf, polygonsOf } from '@/domain/geofence';
 import { useRedraw } from './map';
 
 export type ZoneLook = { id: string; name: string; colour: string; shape: ZoneShape };
@@ -24,7 +24,7 @@ export function outlines(zones: { colour: string; shape: ZoneShape | null }[]) {
             {
               type: 'Feature' as const,
               properties: { colour },
-              geometry: { type: 'Polygon' as const, coordinates: [ringOf(shape)] },
+              geometry: { type: 'MultiPolygon' as const, coordinates: polygonsOf(shape) },
             },
           ]
         : [],

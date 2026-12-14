@@ -38,6 +38,7 @@ export type {
   VinInfo,
   Zone,
   ZoneBody,
+  ZonePart,
   ZoneShape,
   Zones,
   ZoneVisit,

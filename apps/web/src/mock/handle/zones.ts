@@ -1,8 +1,9 @@
 // The zone routes over the demo's fixtures. A body is checked the way the server checks one, bar
-// the install's limit on corners, so the editor shows a refusal as it would against a server.
+// overlapping parts and the install's limit on corners, so the editor shows a refusal as it would
+// against a server.
 
 import { zoneBody } from '@fleetsight-core/contract';
-import { crosses } from '@/domain/geofence';
+import { problemOf } from '@/domain/geofence';
 import { withInside, zones } from '../fixtures/units.js';
 import type { Body } from './index.js';
 
@@ -26,8 +27,11 @@ export function handleZones(
     const parsed = zoneBody.safeParse(body);
     if (!parsed.success) return refuse(parsed.error.issues[0]?.message ?? 'Not a zone.');
     const { shape } = parsed.data;
-    if (shape.kind === 'polygon' && crosses(shape.points))
+    const problem = shape.kind === 'polygon' ? problemOf(shape) : null;
+    if (problem === 'crosses')
       return refuse('The edges of the zone cross. Move a corner so they do not.');
+    if (problem === 'hole_outside')
+      return refuse('A hole of the zone leaves its outline. Move its corners inside.');
     return parsed.data;
   };
   if (!one && method === 'POST') {

@@ -248,7 +248,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'save_zone',
-    does: 'Draw a zone, or replace one whole; the units it covers have their visits recomputed.',
+    does: 'Draw a zone, a circle or a polygon of one or more parts with holes, or replace one whole; the units it covers have their visits recomputed.',
     action: 'zones.write',
     writes: true,
   },

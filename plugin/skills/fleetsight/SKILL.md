@@ -48,7 +48,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | remove_unit         | removes a unit; its events and clips stay, unclaimed (`unitId`)                                                                                                              |
 | save_unit_group     | makes a group, or renames one or replaces its members (`groupId`, `name`, `unitIds`)                                                                                         |
 | delete_unit_group   | drops a group; its units stay (`groupId`)                                                                                                                                    |
-| save_zone           | draws a zone or replaces one whole; its units are recomputed (`zoneId`, `name`, `shape`, `colour`, `groups`)                                                                 |
+| save_zone           | draws a zone or replaces one whole; its units are recomputed (`zoneId`, `name`, `shape`: a circle or a polygon of `parts`, each `points` and `holes`, `colour`, `groups`)    |
 | delete_zone         | drops a zone and its visits (`zoneId`)                                                                                                                                       |
 | update_settings     | changes name, zone, units, intake or sharing; retention is a console write                                                                                                   |
 
