@@ -6,11 +6,14 @@ import {
   type AlertCondition,
   type AlertFilter,
   alertBody,
+  DIGITAL_TYPES,
   type SensorType,
   SINGLE_TYPES,
 } from '@fleetsight-core/contract';
 import { and, inArray, ne, type SQL } from 'drizzle-orm';
+import { compile } from 'fleet-telematics-engine';
 import type { z } from 'zod';
+import { alertExpression } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, unitGroup, user, vehicle } from '../../db/schema.js';
@@ -82,8 +85,9 @@ function heldBack(where: string, kind: string): string | undefined {
   return undefined;
 }
 
-/// The sensor names the covered units have, read only when a condition names one.
-async function sensorNamesOf(units: AlertBody['units']): Promise<Set<string>> {
+/// The sensor names the covered units have, each with whether every sensor of that name is on or
+/// off; read only when a condition names one.
+async function sensorNamesOf(units: AlertBody['units']): Promise<Map<string, boolean>> {
   const scope = await scopeIds(units?.unitIds, units?.groupIds);
   const ids = (
     await db
@@ -91,15 +95,20 @@ async function sensorNamesOf(units: AlertBody['units']): Promise<Set<string>> {
       .from(vehicle)
       .where(and(IS_UNIT, scope && inArray(vehicle.id, scope)))
   ).map((r) => r.id);
-  const names = new Set<string>();
-  for (const defs of (await sensorsOf(ids)).values()) for (const def of defs) names.add(def.name);
+  const names = new Map<string, boolean>();
+  for (const defs of (await sensorsOf(ids)).values())
+    for (const def of defs)
+      names.set(
+        def.name,
+        (names.get(def.name) ?? true) && DIGITAL_TYPES.includes(def.type as SensorType),
+      );
   return names;
 }
 
 async function conditionError(
   where: string,
   one: AlertCondition | AlertFilter,
-  sensorNames: () => Promise<Set<string>>,
+  sensorNames: () => Promise<Map<string, boolean>>,
 ): Promise<string | undefined> {
   const held = heldBack(where, one.kind);
   if (held) return held;
@@ -110,10 +119,24 @@ async function conditionError(
     if (range) return range;
   }
   if (one.kind === 'sensor') {
-    if (SINGLE_TYPES.includes(one.sensor as SensorType)) return undefined;
-    if (!(await sensorNames()).has(one.sensor))
+    if (one.sensor.includes(']')) return `${where}: a sensor name with ] cannot be read`;
+    const single = SINGLE_TYPES.includes(one.sensor as SensorType);
+    const digital = single
+      ? DIGITAL_TYPES.includes(one.sensor as SensorType)
+      : (await sensorNames()).get(one.sensor);
+    if (digital === undefined)
       return `${where}: no unit it covers has a sensor named ${one.sensor}`;
+    if ((one.test === 'on' || one.test === 'off') && !digital)
+      return `${where}: on and off read a digital sensor, and ${one.sensor} is not one`;
   }
+  /// The engine is handed what the condition holds on; one it cannot read would never fire.
+  const expr = one.kind === 'speed' || one.kind === 'sensor' ? alertExpression(one) : undefined;
+  if (expr)
+    try {
+      compile(expr, 'selector');
+    } catch (err) {
+      return `${where}: ${err instanceof Error ? err.message : 'cannot be read'}`;
+    }
   return undefined;
 }
 
@@ -156,7 +179,7 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
   const noGroup = await missingOf(unitGroup, units.groupIds);
   if (noGroup) return { error: `units.groupIds: no unit group with id ${noGroup}` };
 
-  let names: Promise<Set<string>> | undefined;
+  let names: Promise<Map<string, boolean>> | undefined;
   const sensorNames = () => {
     names ??= sensorNamesOf(units);
     return names;

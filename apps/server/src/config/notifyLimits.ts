@@ -45,6 +45,14 @@ export const notifyLimits = {
     longestSignature: num('FS_LETTER_LONGEST_SIGNATURE', 600),
   },
 
+  /// What an alert does with what its units report.
+  firings: {
+    /// How old a start or an end may be when it reaches the alert and still be news. A unit that
+    /// comes back with a day of buffered fixes would otherwise wake people for every episode in it:
+    /// past this a firing is recorded `late` and runs no action.
+    latest: num('FS_ALERT_LATEST_MINUTES', 60) * MINUTE_MS,
+  },
+
   /// Notifications pushed to a browser with no tab open.
   push: {
     /// The push services this install posts to. The endpoint is whatever a browser handed over, so

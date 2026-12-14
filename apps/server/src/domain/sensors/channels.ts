@@ -15,11 +15,15 @@ export const ENGINE_TYPES = ['ignition', 'mileage'] as const;
 /// The types camera status reads, kept on the unit by the live feed.
 export const CAMERA_TYPES = ['storage', 'lensCovered'] as const;
 
-/** The sensors of these types and every sensor they read, directly or through others. */
-export function feeding(defs: SensorDef[], types: readonly string[]): SensorDef[] {
+/** The sensors of these types or ids and every sensor they read, directly or through others. */
+export function feeding(
+  defs: SensorDef[],
+  types: readonly string[],
+  ids: readonly string[] = [],
+): SensorDef[] {
   const reads = readsOf(defs);
   const seen = new Set<string>();
-  const stack = defs.filter((d) => types.includes(d.type)).map((d) => d.id);
+  const stack = defs.filter((d) => types.includes(d.type) || ids.includes(d.id)).map((d) => d.id);
   for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
     if (seen.has(id)) continue;
     seen.add(id);

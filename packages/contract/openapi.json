@@ -10102,13 +10102,13 @@
               "forAtLeastS": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991,
+                "maximum": 86399,
                 "description": "Seconds a state holds before the alert starts: \"longer than\". Zero for an event."
               },
               "ignoreUnderS": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 9007199254740991,
+                "maximum": 86400,
                 "description": "A break in a state shorter than this keeps one episode. Zero for an event."
               },
               "cooldownMin": {
@@ -10558,13 +10558,13 @@
           "forAtLeastS": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991,
+            "maximum": 86399,
             "description": "Seconds a state holds before the alert starts: \"longer than\". Zero for an event."
           },
           "ignoreUnderS": {
             "type": "integer",
             "minimum": 0,
-            "maximum": 9007199254740991,
+            "maximum": 86400,
             "description": "A break in a state shorter than this keeps one episode. Zero for an event."
           },
           "cooldownMin": {

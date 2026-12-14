@@ -101,16 +101,19 @@ export const alertUnits = answer({
   .meta({ id: 'AlertUnits' });
 export type AlertUnits = z.infer<typeof alertUnits>;
 
+/// The engine waits on a state and bridges a break for at most a day.
 export const alertTiming = answer({
   forAtLeastS: z
     .number()
     .int()
     .min(0)
+    .max(86_399)
     .describe('Seconds a state holds before the alert starts: "longer than". Zero for an event.'),
   ignoreUnderS: z
     .number()
     .int()
     .min(0)
+    .max(86_400)
     .describe('A break in a state shorter than this keeps one episode. Zero for an event.'),
   cooldownMin: z.number().int().min(0).describe('No second firing for a unit within this.'),
   capPerDay: z

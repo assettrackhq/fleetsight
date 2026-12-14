@@ -9,6 +9,7 @@ import { batchQueue, media, vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
 import { publish } from '../../infra/stream.js';
 import { media as storage } from '../../ports/index.js';
+import { fireTransitions } from '../alerts/index.js';
 import { toUtc } from '../core/index.js';
 import { groupsOf } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
@@ -198,7 +199,9 @@ async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promis
     await keepReadings(heard, written.heardBefore);
     if (perVehicle.length === 0) return;
     const read = await engineInputs(perVehicle);
-    await feed(read, written.prior);
+    /// Inside the try: a firing not written is written by the recompute, whose transitions carry
+    /// the same ids, so none is lost and none doubled.
+    await fireTransitions(await feed(read, written.prior));
   } catch (err) {
     /// The positions are stored and the next sweep recomputes the units from them, so a failed run
     /// must not answer the gateway with an error and have it resend a batch it delivered correctly.

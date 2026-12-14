@@ -18,6 +18,7 @@ import {
 import { columns, db } from '../../db/client.js';
 import { calcState, interval, sensor, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { alertsFor, alertsLayer } from './alerts.js';
 import { CALCULATORS_LAYER, calculatorsFor } from './calculators.js';
 import { countedKm } from './counter.js';
 import { TRIP_DEFAULTS, type TripSettings, tripSettingsOf } from './tripSettings.js';
@@ -93,11 +94,20 @@ export const engineContext: EngineContext = {
       const profile = resolveProfile(kind, []);
       return new Map(deviceIds.map((deviceId) => [deviceId, profile] as const));
     }
-    const [trips, ignition] = await Promise.all([tripsOf(deviceIds), withIgnition(deviceIds)]);
+    const [trips, ignition, alerts] = await Promise.all([
+      tripsOf(deviceIds),
+      withIgnition(deviceIds),
+      alertsFor(deviceIds),
+    ]);
     return new Map(
       deviceIds.map((deviceId) => {
         const unit = calculatorsFor(trips.get(deviceId) ?? TRIP_DEFAULTS, ignition.has(deviceId));
-        return [deviceId, resolveProfile(kind, [CALCULATORS_LAYER, unit])] as const;
+        const layers = [CALCULATORS_LAYER, unit];
+        const covering = alerts.get(deviceId);
+        /// An alert that follows the unit's trip, idling or stop copies it as the unit resolves it.
+        if (covering)
+          layers.push(alertsLayer(covering, resolveProfile('calculators', layers).config));
+        return [deviceId, resolveProfile(kind, layers)] as const;
       }),
     );
   },
