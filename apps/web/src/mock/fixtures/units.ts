@@ -1,9 +1,21 @@
-import { cameraHealthOf } from '@fleetsight-core/contract';
+import { cameraHealthOf, type TripSettings } from '@fleetsight-core/contract';
 import type { Unit, UnitGroup, Zone, ZoneVisit } from '@/api';
 import { contains } from '@/domain/geofence';
 import { scopeIds as scopeOf } from '@/domain/unitGroups';
 
 import { back, DAY, HOUR, MIN, pick } from './time.js';
+
+/** The install's trip detection defaults, the server's shipped limits. */
+export const TRIP_DEFAULTS: TripSettings = {
+  detection: 'ignition',
+  movingKmh: 3,
+  stillSeconds: 120,
+  minMovingSeconds: 60,
+  shortestSeconds: 120,
+  leastKm: 0.3,
+  idleShortestSeconds: 300,
+  gapMinutes: 15,
+};
 
 export const STREETS = [
   'Hisingsleden 42, Göteborg',
@@ -166,16 +178,7 @@ export function unit(
     fix: !offline,
     zones: [],
     trip: {
-      settings: {
-        detection: 'ignition',
-        movingKmh: 3,
-        stillSeconds: 120,
-        minMovingSeconds: 60,
-        shortestSeconds: 120,
-        leastKm: 0.3,
-        idleShortestSeconds: 300,
-        gapMinutes: 15,
-      },
+      settings: { ...TRIP_DEFAULTS },
       own: [],
       ignitionSensor: true,
     },

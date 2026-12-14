@@ -214,10 +214,12 @@
   "settings_select_digest": "Digest",
   "settings_select_everything": "Everything",
   "settings_select_everything_on_board": "Everything on the board",
+  "settings_select_ignition_and_speed": "Ignition and speed",
   "settings_select_kilometres": "Kilometres",
   "settings_select_level_and_up": "{level} and up",
   "settings_select_miles": "Miles",
   "settings_select_severity_and_up": "Severity {level} and up",
+  "settings_select_speed_only": "Speed only",
   "settings_select_three_months": "Three months",
   "settings_tab_letter_digest": "Digest",
   "settings_tab_letter_single": "One alarm",
@@ -243,6 +245,14 @@
   "settings_term_item": "Item",
   "settings_term_key": "Key",
   "settings_term_last_used": "Last used",
+  "settings_term_longest_gap": "Longest gap between messages",
+  "settings_term_min_idling_time": "Minimum idling time",
+  "settings_term_min_moving_speed": "Minimum moving speed",
+  "settings_term_min_moving_time": "Minimum moving time",
+  "settings_term_min_parking_time": "Minimum parking time",
+  "settings_term_min_trip_distance": "Minimum trip distance",
+  "settings_term_min_trip_time": "Minimum trip time",
+  "settings_term_movement_detection": "Movement detection",
   "settings_term_paint_black": "Black",
   "settings_term_paint_blue": "Blue",
   "settings_term_paint_brown": "Brown",
@@ -347,6 +357,8 @@
   "settings_text_insert": "Insert",
   "settings_text_install_settings": "Install settings",
   "settings_text_intake_lead": "Events outside this still arrive and stay searchable; they only skip the board.",
+  "settings_text_km": "{value} km",
+  "settings_text_kmh": "{value} km/h",
   "settings_text_let_critical_hint": "A critical alarm still notifies and mails during quiet hours.",
   "settings_text_letter_frame": "Letter preview",
   "settings_text_letter_off": "This letter is switched off, so nothing is sent. The preview shows what it would say.",
@@ -355,6 +367,7 @@
   "settings_text_mail_lead": "The relay is set on the server: FS_SMTP_URL and FS_MAIL_FROM turn mail on, FS_CONSOLE_URL gives letters their links.",
   "settings_text_mail_not_set_up": "This install has no mail relay yet, so nothing is mailed until one is set up.",
   "settings_text_mail_reply": "Reply-to",
+  "settings_text_minutes": "{value} min",
   "settings_text_mute_everything": "Everything",
   "settings_text_mute_for_good": "Until you unmute",
   "settings_text_mute_type": "{type} everywhere",
@@ -372,6 +385,7 @@
   "settings_text_quiet_zone": "In {zone}",
   "settings_text_sample_unit_a": "Van 3",
   "settings_text_sample_unit_b": "Truck 12",
+  "settings_text_seconds": "{value} s",
   "settings_text_target": "{kind} {id}",
   "settings_text_target_short": "{kind} {id}…",
   "settings_text_type_names_lead": "How each kind is named in mail. Leave a name blank to use the usual one.",
@@ -548,5 +562,6 @@
         "countPlural=*": "{count} zones imported."
       }
     }
-  ]
+  ],
+  "settings_title_trip_detection": "Trip detection"
 }

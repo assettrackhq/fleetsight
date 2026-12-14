@@ -27,6 +27,7 @@ import {
 import type { Body } from './index.js';
 import { handleTrip } from './trips.js';
 import { importAnswer } from './unitImport.js';
+import { patchTrip } from './unitTrip.js';
 
 export function handleFleet(
   root: string | undefined,
@@ -63,6 +64,10 @@ export function handleFleet(
       if (UNIT_ICONS.includes(body.icon as UnitIcon)) u.icon = body.icon as UnitIcon;
       if (UNIT_COLORS.includes(body.color as UnitColor)) u.color = body.color as UnitColor;
       if (Array.isArray(body.channels)) u.channels = body.channels as typeof u.channels;
+      if (body.trip !== undefined) {
+        const refused = patchTrip(u, body.trip);
+        if (refused) return refused;
+      }
       return withZones(u);
     }
     if (two === 'vin')

@@ -1,0 +1,56 @@
+import type { UnitTrip } from '@fleetsight-core/contract';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { TripRows, typedTrip } from './TripRows';
+
+const trip: UnitTrip = {
+  settings: {
+    detection: 'ignition',
+    movingKmh: 3,
+    stillSeconds: 120,
+    minMovingSeconds: 60,
+    shortestSeconds: 120,
+    leastKm: 0.3,
+    idleShortestSeconds: 300,
+    gapMinutes: 15,
+  },
+  own: ['movingKmh'],
+  ignitionSensor: true,
+};
+
+const html = (t: UnitTrip, mayWrite = true) =>
+  renderToStaticMarkup(<TripRows trip={t} mayWrite={mayWrite} onUpdate={() => {}} />);
+
+describe('TripRows', () => {
+  it('sends a typed number, a decimal comma read as a point', () => {
+    expect(typedTrip('stillSeconds', '90', trip.settings)).toEqual({ trip: { stillSeconds: 90 } });
+    expect(typedTrip('leastKm', '0,5', trip.settings)).toEqual({ trip: { leastKm: 0.5 } });
+  });
+
+  it('sends null when a row is cleared, which returns it to the default', () => {
+    expect(typedTrip('movingKmh', '', trip.settings)).toEqual({ trip: { movingKmh: null } });
+  });
+
+  it('sends nothing for text that is no number or the value already set', () => {
+    expect(typedTrip('gapMinutes', 'soon', trip.settings)).toBeNull();
+    expect(typedTrip('gapMinutes', '15', trip.settings)).toBeNull();
+  });
+
+  it('shows every setting with its unit, a default the same as a set one', () => {
+    const out = html(trip);
+    for (const shown of ['3 km/h', '120 s', '60 s', '0.3 km', '300 s', '15 min'])
+      expect(out).toContain(shown);
+    expect(out).toContain('Ignition and speed');
+  });
+
+  it('shows speed only and holds it without an Ignition sensor', () => {
+    const out = html({
+      ...trip,
+      settings: { ...trip.settings, detection: 'speed' },
+      ignitionSensor: false,
+    });
+    expect(out).toContain('Speed only');
+    expect(out.match(/<button[^>]*disabled=""[^>]*>/g)).toHaveLength(1);
+    expect(html(trip).match(/<button[^>]*disabled=""[^>]*>/g)).toBeNull();
+  });
+});
