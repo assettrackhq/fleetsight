@@ -5,14 +5,21 @@ import type { IngestPosition } from '@fleetsight-core/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../db/client.js');
-const { calcState, interval, unitGroup, unitGroupMember, vehicle } = await import(
+const { calcState, interval, unitGroup, unitGroupMember, vehicle, zone } = await import(
   '../db/schema.js'
 );
 const { ingestBatch } = await import('./ingest/ingest.js');
 const { tripsBetween } = await import('./ingest/trips.js');
-const { createZone, deleteZone, listZones, replaceZone, zoneVisits, selfIntersects } = await import(
-  './zones/index.js'
-);
+const {
+  createZone,
+  deleteZone,
+  getZone,
+  listZones,
+  replaceZone,
+  selfIntersects,
+  zoneNamesAt,
+  zoneVisits,
+} = await import('./zones/index.js');
 const { pendingReplays, runReplays, zonesFor } = await import('../adapters/engine/index.js');
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
@@ -68,6 +75,10 @@ const square = [
   { lat: 59.3415, lon: 18.063 },
   { lat: 59.3415, lon: 18.057 },
 ];
+const polygon = (...rings: (typeof square)[][]) => ({
+  kind: 'polygon' as const,
+  parts: rings.map(([points = [], ...holes]) => ({ points, holes })),
+});
 const made = <T>(saved: T | { error: string } | undefined): T => {
   if (!saved || (typeof saved === 'object' && 'error' in saved))
     throw new Error(JSON.stringify(saved));
@@ -83,22 +94,22 @@ it('refuses a polygon past the point limit, crossing itself or on one line, and 
     lon: 18 + Math.cos((i / (limits.zones.points + 1)) * 2 * Math.PI),
   }));
   const base = { name: 'X', colour: '#336699' };
-  const tooMany = await createZone({ ...base, shape: { kind: 'polygon', points: many } }, null);
+  const tooMany = await createZone({ ...base, shape: polygon([many]) }, null);
   expect(tooMany).toEqual({
-    error: `a polygon may have at most ${limits.zones.points} points; this one has ${many.length}`,
+    error: `a polygon may have at most ${limits.zones.points} points, outlines and holes together; this one has ${many.length}`,
   });
   const bowtie = [square[0], square[2], square[1], square[3]];
   expect(
-    await createZone({ ...base, shape: { kind: 'polygon', points: bowtie } }, null),
+    await createZone({ ...base, shape: polygon([bowtie as typeof square]) }, null),
   ).toMatchObject({ error: expect.stringContaining('cross') });
   const line = [
     { lat: 1, lon: 1 },
     { lat: 2, lon: 2 },
     { lat: 3, lon: 3 },
   ];
-  expect(
-    await createZone({ ...base, shape: { kind: 'polygon', points: line } }, null),
-  ).toMatchObject({ error: expect.stringContaining('area') });
+  expect(await createZone({ ...base, shape: polygon([line]) }, null)).toMatchObject({
+    error: expect.stringContaining('area'),
+  });
   expect(await createZone({ ...base, shape: { ...circle, radiusM: 0 } }, null)).toMatchObject({
     error: expect.stringContaining('radiusM'),
   });
@@ -150,10 +161,7 @@ let yard = '';
 
 it('recomputes every unit a new zone covers over its stored fixes', async () => {
   yard = made(
-    await createZone(
-      { name: 'Yard', colour: '#aa3300', shape: { kind: 'polygon', points: square } },
-      null,
-    ),
+    await createZone({ name: 'Yard', colour: '#aa3300', shape: polygon([square]) }, null),
   ).id;
   expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
   expect(await visitsOf('z1', yard)).toEqual([]);
@@ -195,12 +203,12 @@ it('covers only the units of the groups a zone names, and recomputes the old and
     await replaceZone(yard, {
       name: 'Yard',
       colour: '#aa3300',
-      shape: { kind: 'polygon', points: square },
+      shape: polygon([square]),
       groups: ['g1'],
     }),
   );
   expect(replaced.groups).toEqual(['g1']);
-  expect(replaced.shape).toEqual({ kind: 'polygon', points: square });
+  expect(replaced.shape).toEqual(polygon([square]));
   /// The old zone covered every unit, so the replace asks for z1 although it is in no group.
   expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
   expect((await zonesFor(['z1'])).get('z1')?.map((one) => one.id)).toEqual([depot]);
@@ -220,4 +228,78 @@ it('takes the visits along when a zone goes', async () => {
   expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
   expect((await listZones()).map((one) => one.name)).toEqual(['Depot']);
   await runSweeps(at(42));
+});
+
+/// A square of side `size` degrees with its south-west corner at lat, lon.
+const box = (lat: number, lon: number, size: number) => [
+  { lat, lon },
+  { lat, lon: lon + size },
+  { lat: lat + size, lon: lon + size },
+  { lat: lat + size, lon },
+];
+const FAR = { lat: 59.4, lon: 18.2 };
+
+it('counts no unit standing in a hole, and a unit in either part of a zone once', async () => {
+  const band = made(
+    await createZone(
+      { name: 'Band', colour: '#aa3300', shape: polygon([box(59.336, 18.054, 0.012), square]) },
+      null,
+    ),
+  ).id;
+  const pair = made(
+    await createZone(
+      {
+        name: 'Pair',
+        colour: '#aa3300',
+        shape: polygon([square], [box(FAR.lat - 0.001, FAR.lon - 0.001, 0.002)]),
+      },
+      null,
+    ),
+  ).id;
+  await db.insert(vehicle).values([
+    { id: 'h1', ident: 'h1', name: 'In the hole' },
+    { id: 'h2', ident: 'h2', name: 'Far' },
+  ]);
+  const far = (minute: number): IngestPosition => ({
+    ...pos('h2', minute, true),
+    'position.latitude': FAR.lat,
+    'position.longitude': FAR.lon,
+  });
+  await send(range(50, 70).flatMap((m) => [pos('h1', m, true), far(m)]));
+
+  const inside = new Map((await listZones()).map((one) => [one.name, one.unitsInside]));
+  expect(inside.get('Band')).toBe(0);
+  expect(inside.get('Pair')).toBe(2);
+  const visitors = async (id: string) =>
+    (await zoneVisits(id, { offset: 0, limit: 10 })).visits
+      .map((visit) => visit.unitId)
+      .filter((unit) => unit.startsWith('h'))
+      .sort();
+  expect(await visitors(band)).toEqual([]);
+  expect(await visitors(pair)).toEqual(['h1', 'h2']);
+  /// First by name: Band would answer for the depot if its hole were not one.
+  expect(await zoneNamesAt('h1', [DEPOT, FAR, { lat: 59.337, lon: 18.06 }])).toEqual([
+    'Depot',
+    'Pair',
+    'Band',
+  ]);
+});
+
+it('reads a polygon saved as one ring before zones had parts', async () => {
+  const id = 'old-ring';
+  await db.insert(zone).values({
+    id,
+    name: 'Old',
+    kind: 'polygon',
+    geometry: {
+      type: 'Polygon',
+      coordinates: [[...square, square[0]!].map((p): [number, number] => [p.lon, p.lat])],
+    },
+    centerLat: DEPOT.lat,
+    centerLon: DEPOT.lon,
+    colour: '#336699',
+  });
+  const old = await getZone(id);
+  expect(old?.shape).toEqual(polygon([square]));
+  expect(old?.unitsInside).toBe(1);
 });

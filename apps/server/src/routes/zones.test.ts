@@ -69,15 +69,27 @@ it('draws, reads, replaces and drops a zone, auditing each write', async () => {
     { lat: 59.01, lon: 18.01 },
     { lat: 59.01, lon: 18 },
   ];
-  const put = await call('PUT', `/v1/zones/${zone.id}`, asOwner, {
-    ...depot,
-    shape: { kind: 'polygon', points: square },
-  });
-  expect(put.status).toBe(200);
-  expect(((await put.json()) as { shape: unknown }).shape).toEqual({
+  const hole = [
+    { lat: 59.004, lon: 18.004 },
+    { lat: 59.004, lon: 18.006 },
+    { lat: 59.006, lon: 18.006 },
+  ];
+  const apart = square.map(({ lat, lon }) => ({ lat: lat + 1, lon }));
+  /// Two parts, the first with a hole, come back as they were sent.
+  const shape = {
     kind: 'polygon',
-    points: square,
-  });
+    parts: [
+      { points: square, holes: [hole] },
+      { points: apart, holes: [] },
+    ],
+  };
+  const put = await call('PUT', `/v1/zones/${zone.id}`, asOwner, { ...depot, shape });
+  expect(put.status).toBe(200);
+  expect(((await put.json()) as { shape: unknown }).shape).toEqual(shape);
+  const read = (await (await call('GET', `/v1/zones/${zone.id}`, asViewer)).json()) as {
+    shape: unknown;
+  };
+  expect(read.shape).toEqual(shape);
 
   const visits = await call(
     'GET',
@@ -114,11 +126,11 @@ it('refuses a polygon past the install limit, saying the limit, rather than cutt
   }));
   const res = await call('POST', '/v1/zones', asOwner, {
     ...depot,
-    shape: { kind: 'polygon', points },
+    shape: { kind: 'polygon', parts: [{ points, holes: [] }] },
   });
   expect(res.status).toBe(400);
   expect(await res.json()).toEqual({
-    error: `a polygon may have at most ${limits.zones.points} points; this one has ${n}`,
+    error: `a polygon may have at most ${limits.zones.points} points, outlines and holes together; this one has ${n}`,
   });
   expect((await call('POST', '/v1/zones', asOwner, { ...depot, colour: 'blue' })).status).toBe(400);
 });

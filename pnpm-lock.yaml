@@ -213,8 +213,8 @@ importers:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.28.20)(pg@8.23.1)
       fleet-telematics-engine:
-        specifier: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.6.0/fleet-telematics-engine-0.6.0.tgz
-        version: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.6.0/fleet-telematics-engine-0.6.0.tgz
+        specifier: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.8.0/fleet-telematics-engine-0.8.0.tgz
+        version: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.8.0/fleet-telematics-engine-0.8.0.tgz
       hono:
         specifier: ^4.13.23
         version: 4.13.23
@@ -2792,9 +2792,9 @@ packages:
     resolution: {integrity: sha512-S8KoZgRZN+a5rNwqTxlZZePjT/4cnm0ROV70LedRHZ0p8u9fRID0hJUZQpkKLzro8LfmC8sx23bY6tVNxv8pQA==}
     engines: {node: '>= 18.0.0'}
 
-  fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.6.0/fleet-telematics-engine-0.6.0.tgz:
-    resolution: {integrity: sha512-cqe8oi/53otGkJSCe9tA9WG/fTe5rWD3oHJ0IsrL5PX55t7hzZPwig5WekC77KX/ALPVvVsSFtKaYmDN/T8nEQ==, tarball: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.6.0/fleet-telematics-engine-0.6.0.tgz}
-    version: 0.6.0
+  fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.8.0/fleet-telematics-engine-0.8.0.tgz:
+    resolution: {integrity: sha512-PrgQcsQluSVTfobXzeGEiBz+I82w7dJCW0Cp8vXojS/ArSkaH1w8FXcg1zWvq5o0j/sWH2sm4eKgZ7Dyx+2z7w==, tarball: https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.8.0/fleet-telematics-engine-0.8.0.tgz}
+    version: 0.8.0
     peerDependencies:
       '@clickhouse/client': ^1.23.1
     peerDependenciesMeta:
@@ -5615,7 +5615,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.6.0/fleet-telematics-engine-0.6.0.tgz:
+  fleet-telematics-engine@https://github.com/assettrackhq/fleet-telematics-engine/releases/download/v0.8.0/fleet-telematics-engine-0.8.0.tgz:
     dependencies:
       zod: 4.6.7
 

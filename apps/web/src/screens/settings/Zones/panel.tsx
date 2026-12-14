@@ -1,15 +1,33 @@
 // One zone beside its map, as a unit group is edited: its name in the head, its shape first, then
-// how it looks and what it applies to; clearing the shape and deletion under the ⋯.
+// how it looks and what it applies to. Clearing the shape, a polygon's parts and holes, and deletion
+// are under the ⋯; the ring being drawn is picked in the Shape group.
 
 import { useState } from 'react';
 import type { UnitGroup } from '@/api';
-import { Boxes, Circle, FileText, MapPin, Palette, VehicleFront } from '@/components/icons';
+import { Boxes, Circle, FileText, Layers, MapPin, Palette, VehicleFront } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, TitleInput } from '@/components/ui/panel';
-import { PickManyRow, RowGroup, SegmentRow, TextRow, ValueRow } from '@/components/ui/setting-rows';
-import type { Draft, ZoneKind } from '@/domain/geofence';
+import {
+  PickManyRow,
+  PickRow,
+  RowGroup,
+  SegmentRow,
+  TextRow,
+  ValueRow,
+} from '@/components/ui/setting-rows';
+import {
+  type At,
+  addHole,
+  addPart,
+  type Draft,
+  dropRing,
+  emptyDraft,
+  ringAt,
+  ringsOf,
+  type ZoneKind,
+} from '@/domain/geofence';
 import { m } from '@/paraglide/messages.js';
 import { ColourRow } from '../Brand/rows';
 
@@ -52,7 +70,15 @@ export function ZonePanel({
   const [name, setName] = useState(edit.name);
   const [dropping, setDropping] = useState(false);
   const { draft } = edit;
-  const clear = (kind: ZoneKind) => onChange({ draft: { kind, points: [], radiusM: 0 } });
+  const clear = (kind: ZoneKind) => onChange({ draft: emptyDraft(kind) });
+  const polygon = draft.kind === 'polygon';
+  const drawn = ringAt(draft);
+  const key = (at: At) => `${at.part}:${at.hole ?? ''}`;
+  const ringName = (at: At) =>
+    at.hole === null
+      ? m.settings_term_zone_part({ part: at.part + 1 })
+      : m.settings_term_zone_hole({ part: at.part + 1, hole: at.hole + 1 });
+  const unfinished = draft.parts.some((p) => p.points.length < 3);
   const rename = () => {
     const next = name.trim();
     if (!onAdd && !next) return setName(edit.name);
@@ -103,8 +129,30 @@ export function ZonePanel({
               {
                 label: m.settings_button_clear_shape(),
                 onSelect: () => clear(draft.kind),
-                disabled: draft.points.length === 0,
+                disabled: draft.parts.every((p) => p.points.length === 0),
               },
+              ...(polygon
+                ? [
+                    {
+                      label: m.settings_button_add_part(),
+                      onSelect: () => onChange({ draft: addPart(draft) }),
+                      disabled: unfinished,
+                    },
+                    {
+                      label: m.settings_button_add_hole(),
+                      onSelect: () => onChange({ draft: addHole(draft) }),
+                      disabled: (draft.parts[draft.at.part]?.points.length ?? 0) < 3,
+                    },
+                    {
+                      label:
+                        draft.at.hole === null
+                          ? m.settings_button_remove_part()
+                          : m.settings_button_remove_hole(),
+                      onSelect: () => onChange({ draft: dropRing(draft) }),
+                      disabled: draft.at.hole === null && draft.parts.length === 1,
+                    },
+                  ]
+                : []),
               ...(onAdd ? [] : [deleteItem(() => setDropping(true))]),
             ]}
           />
@@ -123,19 +171,32 @@ export function ZonePanel({
             { value: 'polygon', label: m.settings_term_polygon() },
           ]}
         />
-        {draft.kind === 'circle' ? (
+        {!polygon ? (
           <TextRow
             icon={Circle}
             label={m.settings_field_zone_radius()}
-            disabled={!mayWrite || draft.points.length === 0}
-            value={draft.points.length ? String(draft.radiusM) : ''}
+            disabled={!mayWrite || drawn.length === 0}
+            value={drawn.length ? String(draft.radiusM) : ''}
             onChange={(text) => {
               const radiusM = Number(text);
               if (radiusM > 0) onChange({ draft: { ...draft, radiusM } });
             }}
           />
         ) : (
-          <ValueRow icon={Circle} label={m.settings_term_points()} value={draft.points.length} />
+          <>
+            <PickRow
+              icon={Layers}
+              label={m.settings_field_zone_drawing()}
+              disabled={!mayWrite}
+              value={key(draft.at)}
+              options={ringsOf(draft).map((at) => ({ value: key(at), label: ringName(at) }))}
+              onChange={(picked) => {
+                const at = ringsOf(draft).find((r) => key(r) === picked);
+                if (at) onChange({ draft: { ...draft, at } });
+              }}
+            />
+            <ValueRow icon={Circle} label={m.settings_term_points()} value={drawn.length} />
+          </>
         )}
       </RowGroup>
       <RowGroup title={m.settings_panel_zone_details()}>

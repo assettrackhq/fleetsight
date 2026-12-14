@@ -11,7 +11,7 @@ import { FleetMap, type Mark, TrackMap, ZoneMap } from '@/components/domain/maps
 import { type VehicleKind, type VehicleLook, vehicle } from '@/components/domain/vehicle';
 import { VehicleIcon } from '@/components/domain/vehicle-icon';
 import { PAINT } from '@/components/domain/vehicle-paint';
-import { centreOf, type Draft, toDraft } from '@/domain/geofence';
+import { centreOf, type Draft, emptyDraft, toDraft } from '@/domain/geofence';
 import { DAY, units, ymd, zones } from '@/mock/fixtures';
 import { withInside } from '@/mock/fixtures/units';
 import { trackFor } from '@/mock/query';
@@ -112,9 +112,7 @@ type ZoneArgs = { zone: string; colour: string };
 
 function ZoneDemo({ zone, colour }: ZoneArgs) {
   const opened = zones.find((z) => z.id === zone);
-  const [draft, setDraft] = useState<Draft>(
-    opened ? toDraft(opened.shape) : { kind: 'polygon', points: [], radiusM: 0 },
-  );
+  const [draft, setDraft] = useState<Draft>(opened ? toDraft(opened.shape) : emptyDraft('polygon'));
   return (
     <div className={BOX}>
       <ZoneMap

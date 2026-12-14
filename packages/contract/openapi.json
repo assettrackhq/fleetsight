@@ -17657,6 +17657,60 @@
         "required": ["name", "shape", "colour"],
         "additionalProperties": false
       },
+      "ZonePart": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "minItems": 3,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "lat": {
+                  "type": "number",
+                  "minimum": -90,
+                  "maximum": 90
+                },
+                "lon": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                }
+              },
+              "required": ["lat", "lon"],
+              "additionalProperties": false
+            },
+            "description": "The outline, corners in order."
+          },
+          "holes": {
+            "type": "array",
+            "items": {
+              "minItems": 3,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "lat": {
+                    "type": "number",
+                    "minimum": -90,
+                    "maximum": 90
+                  },
+                  "lon": {
+                    "type": "number",
+                    "minimum": -180,
+                    "maximum": 180
+                  }
+                },
+                "required": ["lat", "lon"],
+                "additionalProperties": false
+              }
+            },
+            "description": "Areas inside the outline that are not part of the zone."
+          }
+        },
+        "required": ["points", "holes"],
+        "additionalProperties": false
+      },
       "ZoneShape": {
         "oneOf": [
           {
@@ -17692,30 +17746,15 @@
                 "type": "string",
                 "const": "polygon"
               },
-              "points": {
-                "minItems": 3,
+              "parts": {
+                "minItems": 1,
                 "type": "array",
                 "items": {
-                  "type": "object",
-                  "properties": {
-                    "lat": {
-                      "type": "number",
-                      "minimum": -90,
-                      "maximum": 90
-                    },
-                    "lon": {
-                      "type": "number",
-                      "minimum": -180,
-                      "maximum": 180
-                    }
-                  },
-                  "required": ["lat", "lon"],
-                  "additionalProperties": false
-                },
-                "description": "Corners in order. Refused when the edges cross or past the install limit."
+                  "$ref": "#/components/schemas/ZonePart"
+                }
               }
             },
-            "required": ["kind", "points"],
+            "required": ["kind", "parts"],
             "additionalProperties": false
           }
         ]
