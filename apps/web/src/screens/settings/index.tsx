@@ -4,7 +4,8 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { Me } from '@/api';
 import { UnitViewsSettings } from '../unit/general/settings';
-import { AlertsSettings } from './Alerts.tsx';
+import { AlertsSettings } from './Alerts';
+import { AlertFiringsPage } from './Alerts/firings';
 import { AppearanceSettings } from './Appearance.tsx';
 import { AuditSettings } from './Audit.tsx';
 import { BrandSettings } from './Brand';
@@ -27,6 +28,7 @@ export function SettingsRoutes({ me }: { me: Me }) {
         <Route path="appearance" element={<AppearanceSettings />} />
         <Route path="notifications" element={<NotificationSettings />} />
         <Route path="alerts" element={<AlertsSettings />} />
+        <Route path="alerts/firings" element={<AlertFiringsPage />} />
         <Route path="email" element={<EmailSettings />} />
         <Route path="units" element={<UnitsSettings />} />
         <Route path="unit-groups" element={<Moved to="/objects/unit-groups" />} />

@@ -1,0 +1,98 @@
+import { alertBody } from '@fleetsight-core/contract';
+import { describe, expect, it } from 'vitest';
+import { blank, bodyOf, conditionText, type Draft, filterText } from './model';
+
+const zero = { forAtLeastS: 0 };
+
+describe('conditionText', () => {
+  it('reads a speed test with its unit and how long it must hold', () => {
+    expect(conditionText({ kind: 'speed', test: 'above', above: 90 }, zero, ['start'])).toBe(
+      'Speed above 90 km/h',
+    );
+    expect(
+      conditionText({ kind: 'speed', test: 'between', above: 60, below: 90 }, { forAtLeastS: 30 }, [
+        'start',
+      ]),
+    ).toBe('Speed between 60 and 90 km/h longer than 30s');
+  });
+
+  it('says which edge acts when it is not the start', () => {
+    expect(conditionText({ kind: 'idle' }, { forAtLeastS: 600 }, ['end'])).toBe(
+      'Idling longer than 10m, at the end',
+    );
+    expect(conditionText({ kind: 'trip' }, zero, ['start', 'end'])).toBe('Trip, start and end');
+  });
+
+  it('names a few event types and counts the rest, and ignores timing for a moment', () => {
+    expect(
+      conditionText(
+        { kind: 'event', types: ['fatigue', 'phone_use', 'smoking'] },
+        { forAtLeastS: 30 },
+        ['start'],
+      ),
+    ).toBe('Fatigue, Phone use +1 more');
+  });
+
+  it('reads a sensor by its name and a schedule by its window', () => {
+    expect(conditionText({ kind: 'sensor', sensor: 'Door', test: 'on' }, zero, ['start'])).toBe(
+      'Door on',
+    );
+    expect(
+      filterText({ kind: 'schedule', days: [1, 2], from: '08:00', to: '17:00', inside: false }),
+    ).toBe('Outside Mon, Tue 08:00–17:00');
+  });
+});
+
+const draft = (patch: Partial<Draft>): Draft => ({ ...blank(), name: 'Speeding', ...patch });
+
+describe('bodyOf', () => {
+  it('waits for a name and an action', () => {
+    expect(bodyOf(draft({ name: '  ' }))).toBeNull();
+    expect(bodyOf(draft({ actions: [] }))).toBeNull();
+  });
+
+  it('sends a body the contract accepts, with only the bounds its test reads', () => {
+    const body = bodyOf(
+      draft({ name: ' Fast ', trigger: { kind: 'speed', test: 'above', above: 90, below: 50 } }),
+    );
+    expect(body?.name).toBe('Fast');
+    expect(body?.trigger).toEqual({ kind: 'speed', test: 'above', above: 90 });
+    expect(alertBody.safeParse(body).success).toBe(true);
+  });
+
+  it('gives a moment its start only and no hold, and keeps a speed filter beside it', () => {
+    const body = bodyOf(
+      draft({
+        trigger: { kind: 'event', types: ['fatigue'] },
+        edges: ['start', 'end'],
+        timing: { forAtLeastS: 30, ignoreUnderS: 5, cooldownMin: 10, capPerDay: 3 },
+        filters: [{ kind: 'speed', test: 'above', above: 50 }],
+      }),
+    );
+    expect(body?.edges).toEqual(['start']);
+    expect(body?.timing).toEqual({
+      forAtLeastS: 0,
+      ignoreUnderS: 0,
+      cooldownMin: 10,
+      capPerDay: 3,
+    });
+    expect(body?.filters).toHaveLength(1);
+  });
+
+  it('drops a speed or sensor filter a state trigger cannot take, and keeps a schedule', () => {
+    const schedule = {
+      kind: 'schedule' as const,
+      days: [1],
+      from: '08:00',
+      to: '17:00',
+      inside: true,
+    };
+    const body = bodyOf(
+      draft({
+        trigger: { kind: 'idle' },
+        filters: [{ kind: 'sensor', sensor: 'Door', test: 'on' }, schedule],
+      }),
+    );
+    expect(body?.filters).toEqual([schedule]);
+  });
+});

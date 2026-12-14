@@ -1,0 +1,289 @@
+// One action or one filter of an alert, in the panel its row opens one step down.
+
+import { ALERT_SUBJECT_MAX, type AlertAction, type AlertFilter } from '@fleetsight-core/contract';
+import type { ReactNode } from 'react';
+import type { People } from '@/api';
+import {
+  ArrowDown,
+  ArrowUp,
+  CalendarClock,
+  ClipboardList,
+  Dial,
+  Gauge,
+  Mail,
+  MessageSquare,
+  Send,
+  UserRound,
+} from '@/components/icons';
+import { deleteItem, MoreMenu } from '@/components/ui/menu';
+import { Panel } from '@/components/ui/panel';
+import { PickRow, TextRow } from '@/components/ui/setting-rows';
+import type { Icon } from '@/components/ui/setting-rows/base';
+import { ROLE_META } from '@/domain/meta';
+import { m } from '@/paraglide/messages.js';
+import { TemplateField } from '../letters/template';
+import { MeasuredRows, ScheduleRows } from './condition';
+import { ACTION_NAME, type Draft } from './model';
+import { RecipientRows } from './rows';
+
+/** What a template may name; a field the firing lacks is left empty. */
+export const ALERT_FIELDS = [
+  'unit',
+  'plate',
+  'time',
+  'address',
+  'speed',
+  'value',
+  'duration',
+  'event',
+  'link',
+] as const;
+
+const Rows = ({ children }: { children: ReactNode }) => (
+  <div className="grid px-2 py-2">{children}</div>
+);
+
+export function ActionRows({
+  action,
+  people,
+  onChange,
+  disabled,
+}: {
+  action: AlertAction;
+  people: People['users'];
+  onChange: (next: AlertAction) => void;
+  disabled: boolean;
+}) {
+  if (action.kind === 'task')
+    return (
+      <>
+        <Rows>
+          <PickRow
+            icon={UserRound}
+            label={m.common_term_assignee()}
+            options={[
+              { value: '', label: m.common_badge_none() },
+              ...people.map((p) => ({ value: p.id, label: p.name })),
+            ]}
+            value={action.assignee ?? ''}
+            onChange={(id) => onChange({ ...action, assignee: id || null })}
+            disabled={disabled}
+          />
+        </Rows>
+        <TemplateField
+          label={m.common_term_note()}
+          value={action.note}
+          fields={ALERT_FIELDS}
+          rows={4}
+          blank
+          onDraft={(note) => onChange({ ...action, note })}
+          onKeep={(note) => onChange({ ...action, note })}
+          disabled={disabled}
+        />
+      </>
+    );
+  const recipients = (
+    <RecipientRows
+      value={action.to}
+      people={people}
+      onChange={(to) => onChange({ ...action, to })}
+      disabled={disabled}
+    />
+  );
+  if (action.kind !== 'email') return <Rows>{recipients}</Rows>;
+  return (
+    <>
+      <Rows>
+        {recipients}
+        <TextRow
+          icon={Mail}
+          label={m.settings_field_addresses()}
+          type="email"
+          value={action.addresses.join(', ')}
+          onChange={(text) =>
+            onChange({
+              ...action,
+              addresses: text
+                .split(/[,;\s]+/)
+                .map((a) => a.trim())
+                .filter(Boolean),
+            })
+          }
+          disabled={disabled}
+        />
+      </Rows>
+      <TemplateField
+        label={m.settings_field_subject()}
+        value={action.subject}
+        fields={ALERT_FIELDS}
+        onDraft={(subject) => onChange({ ...action, subject: subject.slice(0, ALERT_SUBJECT_MAX) })}
+        onKeep={(subject) => onChange({ ...action, subject })}
+        disabled={disabled}
+      />
+      <TemplateField
+        label={m.settings_field_body()}
+        value={action.body}
+        fields={ALERT_FIELDS}
+        rows={6}
+        blank
+        onDraft={(body) => onChange({ ...action, body })}
+        onKeep={(body) => onChange({ ...action, body })}
+        disabled={disabled}
+      />
+    </>
+  );
+}
+
+export function FilterRows({
+  filter,
+  onChange,
+  disabled,
+}: {
+  filter: AlertFilter;
+  onChange: (next: AlertFilter) => void;
+  disabled: boolean;
+}) {
+  return (
+    <Rows>
+      {filter.kind === 'schedule' ? (
+        <ScheduleRows value={filter} onChange={onChange} disabled={disabled} />
+      ) : (
+        <MeasuredRows value={filter} onChange={onChange} disabled={disabled} />
+      )}
+    </Rows>
+  );
+}
+
+type Named = { id: string; name: string };
+export type Open = { list: 'actions' | 'filters'; index: number };
+
+export const ACTION_ICON: Record<AlertAction['kind'], Icon> = {
+  task: ClipboardList,
+  email: Mail,
+  push: Send,
+  popup: MessageSquare,
+};
+export const FILTER_ICON: Record<AlertFilter['kind'], Icon> = {
+  speed: Gauge,
+  sensor: Dial,
+  schedule: CalendarClock,
+};
+export const FILTER_NAME: Record<AlertFilter['kind'], () => string> = {
+  speed: m.common_term_speed,
+  sensor: m.common_term_sensor,
+  schedule: m.settings_select_filter_schedule,
+};
+
+/** The list with one item moved by `by`, or as it was at either end. */
+const moved = <T,>(list: T[], at: number, by: -1 | 1): T[] => {
+  const to = at + by;
+  if (to < 0 || to >= list.length) return list;
+  const next = [...list];
+  [next[at], next[to]] = [next[to] as T, next[at] as T];
+  return next;
+};
+
+/** Who an action reaches, in the row's value. */
+export function actionValue(a: AlertAction, people: Named[]): string {
+  if (a.kind === 'task')
+    return people.find((p) => p.id === a.assignee)?.name ?? m.common_badge_none();
+  const names = [
+    ...a.to.roles.map((r) => ROLE_META[r].label),
+    ...people.filter((p) => a.to.userIds.includes(p.id)).map((p) => p.name),
+    ...(a.kind === 'email' ? a.addresses : []),
+  ];
+  return names.length ? names.join(', ') : m.common_badge_none();
+}
+
+/** One action or filter, one step down from the alert, its order and removal under the ⋯. */
+export function PartPanel({
+  open,
+  onOpen,
+  edit,
+  name,
+  people,
+  mayWrite,
+  footer,
+  onChange,
+  onClose,
+}: {
+  open: Open;
+  onOpen: (next: Open | null) => void;
+  edit: Draft;
+  /** The alert's name, the way back. */
+  name: string;
+  people: People['users'];
+  mayWrite: boolean;
+  footer: ReactNode;
+  onChange: (patch: Partial<Draft>) => void;
+  onClose: () => void;
+}) {
+  const off = !mayWrite;
+  const setOpen = onOpen;
+  const part = edit[open.list][open.index];
+  const list = edit[open.list] as (AlertAction | AlertFilter)[];
+  const put = (next: (AlertAction | AlertFilter)[]) => onChange({ [open.list]: next });
+  const step = (by: -1 | 1) => {
+    put(moved(list, open.index, by));
+    setOpen({ ...open, index: open.index + by });
+  };
+  const isAction = open.list === 'actions';
+  return (
+    <Panel
+      title={
+        isAction
+          ? ACTION_NAME[(part as AlertAction).kind]()
+          : FILTER_NAME[(part as AlertFilter).kind]()
+      }
+      onBack={() => setOpen(null)}
+      path={[{ label: name, onSelect: () => setOpen(null) }]}
+      foldable={false}
+      expandable={false}
+      onClose={onClose}
+      footer={footer}
+      menu={
+        mayWrite ? (
+          <MoreMenu
+            items={[
+              ...(isAction
+                ? [
+                    {
+                      label: m.settings_menu_move_up(),
+                      icon: <ArrowUp />,
+                      disabled: open.index === 0,
+                      onSelect: () => step(-1),
+                    },
+                    {
+                      label: m.settings_menu_move_down(),
+                      icon: <ArrowDown />,
+                      disabled: open.index === list.length - 1,
+                      onSelect: () => step(1),
+                    },
+                  ]
+                : []),
+              deleteItem(() => {
+                put(list.filter((_, i) => i !== open.index));
+                setOpen(null);
+              }, m.common_button_remove()),
+            ]}
+          />
+        ) : null
+      }
+    >
+      {isAction ? (
+        <ActionRows
+          action={part as AlertAction}
+          people={people}
+          disabled={off}
+          onChange={(next) => put(list.map((x, i) => (i === open.index ? next : x)))}
+        />
+      ) : (
+        <FilterRows
+          filter={part as AlertFilter}
+          disabled={off}
+          onChange={(next) => put(list.map((x, i) => (i === open.index ? next : x)))}
+        />
+      )}
+    </Panel>
+  );
+}

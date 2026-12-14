@@ -5,17 +5,35 @@ import type { Me } from '@/api';
 import { SETTINGS } from '@/app/nav';
 import { Sliders } from '@/components/icons';
 import { Page } from '@/components/layout/Page';
+import { useGo } from '@/components/nav';
+import { Segmented } from '@/components/ui/tabs';
 import { m } from '@/paraglide/messages.js';
+
+const ALERTS = '/settings/alerts';
+const FIRINGS = '/settings/alerts/firings';
 
 export function SettingsShell({ me }: { me: Me }) {
   const { pathname } = useLocation();
+  const go = useGo();
   // The sidebar picks the section; the heading names it.
   const title =
     SETTINGS.pages?.find((p) => (p.end ? pathname === p.to : pathname.startsWith(p.to)))?.label ??
     m.common_term_settings();
 
+  // Alerts holds its firings as a second tab, its own address.
+  const tabs = pathname.startsWith(ALERTS) ? (
+    <Segmented<string>
+      value={pathname.startsWith(FIRINGS) ? FIRINGS : ALERTS}
+      onChange={(to) => go(to)}
+      options={[
+        { value: ALERTS, label: m.shell_nav_alerts() },
+        { value: FIRINGS, label: m.settings_tab_firings() },
+      ]}
+    />
+  ) : undefined;
+
   return (
-    <Page icon={Sliders} title={title}>
+    <Page icon={Sliders} title={title} tabs={tabs}>
       <Outlet context={{ me } satisfies SettingsContext} />
     </Page>
   );
