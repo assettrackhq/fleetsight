@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { onRuns, timeTicks } from './svg';
+import { linePath, onRuns, ownRange, timeTicks } from './svg';
 
 describe('timeTicks', () => {
   it('lands on a round step and stays inside the span', () => {
@@ -24,4 +24,21 @@ it('joins the readings a switch is on into runs', () => {
     [4, 5],
   ]);
   expect(onRuns([0, 0])).toEqual([]);
+});
+
+describe('gaps', () => {
+  it('breaks the line where a value is missing', () => {
+    expect(
+      linePath(
+        [1, null, 3],
+        (i) => i * 10,
+        (v) => v,
+      ),
+    ).toBe('M0.0 1.0 M20.0 3.0');
+  });
+  it('reads the range off the values there are', () => {
+    const r = ownRange([null, 2, 6], 100);
+    expect([r.lo, r.hi]).toEqual([2, 6]);
+    expect(ownRange([null], 100).lo).toBe(0);
+  });
 });

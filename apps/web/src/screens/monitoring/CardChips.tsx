@@ -4,10 +4,12 @@
 // the first place adds more, and stays put as chips are added. Each change is saved as it is made,
 // so Done, or Escape, only leaves.
 
+import type { SensorTone } from '@fleetsight-core/contract';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type Sensors, type Trips, type Unit, useLoad } from '@/api';
 import { moveTo } from '@/components/domain/arrange';
+import { TONE_TEXT } from '@/components/domain/sensors/look';
 import { PlusStill, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { CopyField, CopyHint } from '@/components/ui/copy';
@@ -24,10 +26,12 @@ const CELL = 'flex min-w-0 items-center gap-1 rounded-md bg-muted/60 px-2 py-1 t
 // An icon keeps its size and its value gives way; a sensor's name gives way to its value.
 const term = (chip: Chip) => cn('min-w-0 truncate text-muted-foreground', chip.icon && 'shrink-0');
 const reading = (chip: Chip) => cn('tabular-nums min-w-0 truncate', !chip.icon && 'shrink-0');
+/** A sensor's tone colours its value; no tone leaves the value as every other chip's. */
+const inTone = (tone: SensorTone | undefined) => (tone ? TONE_TEXT[tone] : undefined);
 /** Alt with an arrow moves the focused chip a place along, or a row up or down. */
 const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 };
 
-function Face({ chip, value }: { chip: Chip; value: string }) {
+function Face({ chip, value, tone }: { chip: Chip; value: string; tone?: SensorTone }) {
   if (isSeparator(chip.key))
     return <span aria-hidden className="h-px flex-1 bg-muted-foreground/40" />;
   return (
@@ -35,7 +39,7 @@ function Face({ chip, value }: { chip: Chip; value: string }) {
       <span className={term(chip)}>
         {chip.icon ? <chip.icon className="size-3.5" /> : chip.label}
       </span>
-      <span className={reading(chip)}>{value}</span>
+      <span className={cn(reading(chip), inTone(tone))}>{value}</span>
     </>
   );
 }
@@ -70,6 +74,7 @@ export function CardChips({
   const cells = picked.map((chip) => ({
     chip,
     value: chip.read({ unit, sensors: sensors?.sensors, trips: day?.trips }),
+    tone: chip.tone?.({ unit, sensors: sensors?.sensors }),
   }));
 
   const { drag, start } = useDrag<number>(
@@ -141,7 +146,7 @@ export function CardChips({
           ? tidy(
               cells.filter((cell) => cell.value !== null),
               (cell) => isSeparator(cell.chip.key),
-            ).map(({ chip, value }) =>
+            ).map(({ chip, value, tone }) =>
               isSeparator(chip.key) ? (
                 <hr key={chip.key} className="col-span-2 my-1 border-border" />
               ) : (
@@ -156,14 +161,16 @@ export function CardChips({
                       chip.label
                     )}
                   </dt>
-                  <dd className={cn('tabular-nums min-w-0', !chip.icon && 'shrink-0')}>
+                  <dd
+                    className={cn('tabular-nums min-w-0', !chip.icon && 'shrink-0', inTone(tone))}
+                  >
                     <Marquee text={value ?? ''} />
                   </dd>
                   <CopyHint className="absolute top-1/2 right-2 -translate-y-1/2" />
                 </CopyField>
               ),
             )
-          : order.map(({ chip, value }, i) => (
+          : order.map(({ chip, value, tone }, i) => (
               <div
                 key={chip.key}
                 data-slot={i}
@@ -184,7 +191,7 @@ export function CardChips({
                   onKeyDown={(e) => shift(e, chip.key)}
                   className="flex min-h-5 min-w-0 flex-1 cursor-grab items-center gap-1.5 py-0.5 outline-none"
                 >
-                  <Face chip={chip} value={value ?? '—'} />
+                  <Face chip={chip} value={value ?? '—'} tone={tone} />
                 </button>
                 <Button
                   variant="ghost"
@@ -210,7 +217,7 @@ export function CardChips({
                 transform: `translate(${drag.x - drag.ox}px, ${drag.y - drag.oy}px)`,
               }}
             >
-              <Face chip={dragged.chip} value={dragged.value ?? '—'} />
+              <Face chip={dragged.chip} value={dragged.value ?? '—'} tone={dragged.tone} />
             </div>,
             document.body,
           )

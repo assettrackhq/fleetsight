@@ -90,13 +90,7 @@ export function UnitFootage({
 
   const clips = card?.clips ?? [];
   const lanes = usableChannels(unit).map(({ n, name }) => ({ n, name }));
-  const track = useMemo(
-    () =>
-      (series?.points ?? [])
-        .filter((p) => p.position?.latitude !== 0 || p.position?.longitude !== 0)
-        .flatMap(fixOfPoint),
-    [series],
-  );
+  const track = useMemo(() => (series?.points ?? []).flatMap(fixOfPoint), [series]);
   const speed = track.map((p) => ({ at: Date.parse(p.at), kmh: p.position.speed }));
   const marks = (events?.events ?? []).map(({ event }) => ({
     at: Date.parse(event.occurredAt),

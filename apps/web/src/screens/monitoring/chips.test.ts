@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Sensor, Trip, Unit } from '@/api';
+import { sensorGlyph } from '@/components/domain/sensors/look';
 import { commaList } from '@/lib/persist';
 import {
   addSeparator,
@@ -22,7 +23,8 @@ const unit = {
 } as Unit;
 const sensors = [
   { key: 'satellites', label: 'Satellites', value: '11', at: null },
-  { key: 'ignition', label: 'Ignition', value: 'on', at: null },
+  { key: 'ignition', label: 'Ignition', value: 'on', at: null, icon: 'key' },
+  { key: 's_t3mp', label: 'Freezer', value: '-21 °C', at: null, icon: 'snowflake', tone: 'blue' },
 ] as Sensor[];
 const trip = (begin: string, end: string, km: number, top: number) =>
   ({ begin, end, distanceKm: km, maxSpeedKmh: top }) as Trip;
@@ -112,4 +114,16 @@ it('each unit keeps its own chips, and a unit not yet arranged starts from the s
   const get = (key: string) => store.get(key) ?? null;
   expect(storedChips('v1', get)).toBe('satellites');
   expect(storedChips('v2', get)).toBe('speed,odometer');
+});
+
+it('draws a sensor chip with its glyph and its value in its tone', () => {
+  const [freezer, ignition, speed] = chipsOf(
+    ['sensor:s_t3mp', 'sensor:ignition', 'speed'],
+    sensors,
+  );
+  expect(freezer?.icon).toBe(sensorGlyph('snowflake'));
+  expect(freezer?.tone?.({ unit, sensors })).toBe('blue');
+  expect(ignition?.icon).toBe(sensorGlyph('key'));
+  expect(ignition?.tone?.({ unit, sensors })).toBeUndefined();
+  expect(speed?.tone).toBeUndefined();
 });

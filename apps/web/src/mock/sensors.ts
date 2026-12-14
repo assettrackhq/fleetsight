@@ -1,4 +1,6 @@
-// A unit's latest readings as the server reads its seven seeded sensors.
+// A unit's latest readings as the server reads its seven seeded sensors, and those seven as the
+// editor reads them.
+import type { SensorDef, SensorDefs } from '@fleetsight-core/contract';
 import type { Sensor, SensorSeries, Unit } from '@/api';
 
 export function sensorsFor(u: Unit): Sensor[] {
@@ -54,3 +56,54 @@ export const SERIES_SENSORS: SensorSeries['sensors'] = [
     digital: false,
   },
 ];
+
+const def = (
+  id: string,
+  name: string,
+  type: SensorDef['type'],
+  formula: string,
+  unit: string,
+  icon: SensorDef['icon'],
+): SensorDef => ({
+  id,
+  name,
+  type,
+  formula,
+  unit,
+  icon,
+  calibration: [],
+  min: null,
+  max: null,
+  validator: null,
+  digital: null,
+  intervals: [],
+  shown: true,
+  unavailable: null,
+  channel: null,
+});
+
+/** The seeded seven as drizzle/0014_sensors.sql writes them, and the parameters the demo sends. */
+export const SENSOR_CONFIG: SensorDefs = {
+  sensors: [
+    def('speed', 'Speed', 'system', 'position.speed', 'km/h', 'gauge'),
+    {
+      ...def('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key'),
+      digital: { on: { word: 'On', tone: 'neutral' }, off: { word: 'Off', tone: 'neutral' } },
+    },
+    def('satellites', 'Satellites', 'system', 'position.satellites', '', 'signal'),
+    def('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
+    def('altitude', 'Altitude', 'system', 'position.altitude', 'm', 'dot'),
+    def('heading', 'Heading', 'system', 'position.direction', '°', 'dot'),
+    def('odometer', 'Odometer', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
+  ],
+  parameters: [
+    'door.lock.status',
+    'engine.ignition.status',
+    'external.powersource.voltage',
+    'fuel.volume',
+    'gnss.constellation.enum',
+    'gsm.signal.level',
+    'position.valid',
+    'vehicle.mileage',
+  ],
+};

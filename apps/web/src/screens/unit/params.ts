@@ -19,6 +19,17 @@ export function withParams(series: SensorSeries) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, kind]) => ({ name, text: kind === 'string', step: kind === 'boolean' }));
   const charted = params.filter((p) => !p.text);
+  const sensors = [
+    ...series.sensors,
+    ...charted.map((p) => ({
+      key: PARAM + p.name,
+      label: p.name,
+      unit: '',
+      type: 'custom' as const,
+      icon: 'dot' as const,
+      digital: p.step,
+    })),
+  ];
   return {
     params,
     items: [
@@ -31,19 +42,9 @@ export function withParams(series: SensorSeries) {
         text: p.text,
       })),
     ] satisfies Item[],
-    steps: ['ignition', ...charted.filter((p) => p.step).map((p) => PARAM + p.name)],
+    steps: sensors.filter((s) => s.digital).map((s) => s.key),
     series: {
-      sensors: [
-        ...series.sensors,
-        ...charted.map((p) => ({
-          key: PARAM + p.name,
-          label: p.name,
-          unit: '',
-          type: 'custom' as const,
-          icon: 'dot' as const,
-          digital: p.step,
-        })),
-      ],
+      sensors,
       points: series.points.map((point) => {
         const values = { ...point.values };
         for (const p of charted) {

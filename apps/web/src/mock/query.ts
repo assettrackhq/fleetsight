@@ -96,17 +96,25 @@ export function seriesFor(u: Unit, from: string, to: string, every = false) {
         ? Math.max(0, Math.round(trip.avgSpeedKmh + 14 * Math.sin(k / 3 + seed)))
         : 0;
     odometer += (speed * step) / HOUR;
+    // Now and then a message without a fix, as messagesFor sends it, and a stretch the modem
+    // reports no signal level, so the charts show a gap where a value is missing.
+    const noFix = points.length % 37 === 5;
+    const quiet = Math.sin(k / 45 + seed) > 0.96;
     points.push({
       at: new Date(t).toISOString(),
-      position: {
-        latitude: u.position.latitude + 0.012 * Math.sin(k / 70 + seed),
-        longitude: u.position.longitude + 0.021 * Math.cos(k / 90 + seed),
-      },
+      position: noFix
+        ? null
+        : {
+            latitude: u.position.latitude + 0.012 * Math.sin(k / 70 + seed),
+            longitude: u.position.longitude + 0.021 * Math.cos(k / 90 + seed),
+          },
       values: {
         speed,
         ignition: trip || short ? 1 : 0,
         satellites: 9 + Math.round(2 * Math.sin(k / 50 + seed)),
-        signal: 22 + Math.round(5 * Math.sin((short ? t / 23_000 : k / 31) + seed)),
+        ...(quiet
+          ? {}
+          : { signal: 22 + Math.round(5 * Math.sin((short ? t / 23_000 : k / 31) + seed)) }),
         altitude: 35 + Math.round(18 * Math.sin((short ? t / 60_000 : k / 40) + seed)),
         heading: trip ? Math.round((k * 7 + seed * 40) % 360) : 0,
         odometer: Math.round(odometer * 10) / 10,

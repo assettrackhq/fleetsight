@@ -17,6 +17,7 @@ import {
   unitsOf,
   usageFor,
 } from '../query';
+import { SENSOR_CONFIG } from '../sensors';
 import type { Body } from './index.js';
 import { handleTrip } from './trips.js';
 import { importAnswer } from './unitImport.js';
@@ -80,6 +81,7 @@ export function handleFleet(
         query.get('to') ?? '',
         query.get('every') === '1',
       );
+    if (two === 'sensors' && seg[3] === 'config' && method === 'GET') return SENSOR_CONFIG;
     if (two === 'sensors') return { sensors: sensorsFor(u) };
     if (two === 'trips' && seg[3]) return handleTrip(u, method, seg[3], query, body ?? {});
     if (two === 'days') {

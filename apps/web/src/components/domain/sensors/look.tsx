@@ -26,6 +26,7 @@ import {
   Weight,
 } from '@/components/icons';
 import { ago, at } from '@/format';
+import { cn } from '@/lib/cn';
 
 export const SENSOR_GLYPH: Record<SensorIcon, Icon> = {
   thermometer: Thermometer,
@@ -71,15 +72,18 @@ export const TONE_DOT: Record<SensorTone, string> = {
   purple: 'bg-[var(--accent-swatch-violet)]',
 };
 
-/** The word a reading says (the server's `value` already carries the unit), the glyph, the time in a hover. */
+/**
+ * The word a reading says (the server's `value` already carries the unit), the glyph, the time in a
+ * hover. A tone colours both; without one the value reads as any other and the glyph stays quiet.
+ */
 export function SensorValue({ reading }: { reading: Sensor }) {
   const Glyph = sensorGlyph(reading.icon);
-  const tone = TONE_TEXT[reading.tone ?? 'neutral'];
+  const tone = reading.tone ? TONE_TEXT[reading.tone] : undefined;
   const when = reading.at ? `${at(reading.at)}, ${ago(reading.at)}` : undefined;
   return (
-    <span className={`inline-flex items-center gap-1.5 ${tone}`} title={when}>
-      <Glyph className="size-4 shrink-0" />
-      <span className="tabular-nums">{reading.state ?? reading.value}</span>
+    <span className={cn('inline-flex min-w-0 items-center gap-1.5 align-top', tone)} title={when}>
+      <Glyph className={cn('size-3.5 shrink-0', !tone && 'text-muted-foreground')} />
+      <span className="tabular-nums truncate">{reading.state ?? reading.value}</span>
     </span>
   );
 }

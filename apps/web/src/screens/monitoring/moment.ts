@@ -29,7 +29,7 @@ export function readings(
   return picked.flatMap((p) => {
     const sensor = known.get(p.key);
     if (!sensor) return [];
-    const value = readout(point.values[p.key], sensor.unit, p.key === 'ignition');
+    const value = readout(point.values[p.key], sensor.unit, sensor.digital);
     return [{ name: sensor.label, value, tone: TONES[p.slot] }];
   });
 }

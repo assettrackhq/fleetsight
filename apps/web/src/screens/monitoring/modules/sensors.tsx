@@ -1,5 +1,6 @@
 import { type Sensors, type Unit, useLoad, type VinInfo } from '@/api';
 import { Loading } from '@/components/domain/modules/parts.js';
+import { SensorValue } from '@/components/domain/sensors/look';
 import { Fact } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { dist, hours } from '@/format';
@@ -33,7 +34,7 @@ export function SensorsModule({
             type="button"
             onClick={() => onSensor(sensor.key)}
             aria-pressed={picked.includes(sensor.key)}
-            className="flex min-w-0 flex-1 items-baseline justify-between gap-3 px-4 py-2 text-left"
+            className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-2 text-left"
           >
             <span
               className={cn(
@@ -45,7 +46,7 @@ export function SensorsModule({
             >
               {sensor.label}
             </span>
-            <span className="tabular-nums min-w-0 truncate text-right">{sensor.value}</span>
+            <SensorValue reading={sensor} />
           </button>
         </li>
       ))}
@@ -61,7 +62,12 @@ export function SensorFacts({ unit }: { unit: Unit }) {
   return (
     <dl className="text-body">
       {data.sensors.map((sensor) => (
-        <Fact key={sensor.key} label={sensor.label} value={sensor.value} copy={sensor.value} />
+        <Fact
+          key={sensor.key}
+          label={sensor.label}
+          value={<SensorValue reading={sensor} />}
+          copy={sensor.state ?? sensor.value}
+        />
       ))}
     </dl>
   );
