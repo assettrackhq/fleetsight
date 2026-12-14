@@ -7,10 +7,13 @@ import type { Vars } from '../routes/kit.js';
 
 const { PLAIN_NOTIFYING } = await import('@fleetsight-core/contract');
 const { db } = await import('../db/client.js');
-const { event, pushSubscription, user, vehicle } = await import('../db/schema.js');
+const { alertAction, alertFiring, event, pushSubscription, user, vehicle } = await import(
+  '../db/schema.js'
+);
 const { push } = await import('../routes/push.js');
 const { pushAlarm } = await import('./push.js');
 const { Hono } = await import('hono');
+const { eq } = await import('drizzle-orm');
 
 const owner: User = {
   id: 'u-owner',
@@ -142,4 +145,55 @@ it('tells the woken browser the newest alarm its person wants', async () => {
     alarm: { id: string } | null;
   };
   expect(alarm?.id).toBe('e-loud');
+});
+
+it('tells the woken browser an alert push kept after the card landed, however old its firing', async () => {
+  const hourAgo = new Date(Date.now() - 3600_000);
+  await db.insert(alertFiring).values({
+    id: 'f-late',
+    alertName: 'Late one',
+    level: 'high',
+    vehicleId: 'v1',
+    unitName: 'Van 1',
+    key: 'alert:x:late',
+    at: hourAgo,
+    edge: 'start',
+    trigger: {},
+    status: 'fired',
+  });
+  const kept = (alarmAt: Date) => ({
+    alarm: {
+      kind: 'alarm',
+      id: null,
+      unit: 'Van 1',
+      unitId: 'v1',
+      groups: [],
+      type: 'alert',
+      severity: 5,
+      at: hourAgo.toISOString(),
+      to: ['u-owner'],
+    },
+    alarmAt: alarmAt.toISOString(),
+  });
+  await db.insert(alertAction).values({
+    id: 'a-late',
+    firingId: 'f-late',
+    index: 0,
+    kind: 'push',
+    action: { kind: 'push', to: { userIds: ['u-owner'], roles: [], groupPeople: false } },
+    status: 'done',
+    result: kept(new Date()),
+  });
+  const latest = async () =>
+    ((await (await app.request('/push/latest')).json()) as { alarm: { id: string | null } | null })
+      .alarm;
+  expect(await latest()).toMatchObject({ id: null, at: hourAgo.toISOString() });
+
+  const [card] = await db.select().from(event).where(eq(event.id, 'e-loud'));
+  const before = new Date((card?.ingestedAt?.getTime() ?? 0) - 1000);
+  await db
+    .update(alertAction)
+    .set({ result: kept(before) })
+    .where(eq(alertAction.id, 'a-late'));
+  expect((await latest())?.id).toBe('e-loud');
 });
