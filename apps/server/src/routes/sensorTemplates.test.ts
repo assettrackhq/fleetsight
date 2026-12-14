@@ -80,6 +80,8 @@ const opsOf = async (op: string) =>
   (await db.select().from(audit)).filter(
     (r) => r.action === 'sensors.write' && (r.detail as { op?: string }).op === op,
   );
+/// A lens covered entry a person writes for a camera of three channels; none is seeded.
+const LENSES = [0, 1, 2].map((c) => `bit(video.obstructed.bitmask, ${c})`);
 const entry = (name: string, formulas: string[], type = 'custom') => ({ name, type, formulas });
 const template = (name: string, body: object = {}) =>
   json<SensorTemplate>('POST', '/v1/sensor-templates', { name, ...body }, 201);
@@ -87,7 +89,7 @@ const template = (name: string, body: object = {}) =>
 it('lists the seeded EH26 template and refuses every write to a viewer', async () => {
   const { templates } = await json<SensorTemplates>('GET', '/v1/sensor-templates');
   expect(templates.map((t) => [t.id, t.name, t.entries.length, t.units])).toEqual([
-    ['eh26', 'JT/T 808 EH26', 5, 0],
+    ['eh26', 'JT/T 808 EH26', 4, 0],
   ]);
   expect((await send('POST', '/v1/sensor-templates', { name: 'X' }, asViewer)).status).toBe(403);
   expect(
@@ -133,11 +135,7 @@ it('keeps entries: formulas capped, a lens covered one without a channel, order 
   const lens = await json<SensorTemplateEntry>(
     'POST',
     path,
-    entry(
-      'Lens',
-      ['bit(video.obstructed.bitmask, 0)', 'bit(video.obstructed.bitmask, 1)'],
-      'lensCovered',
-    ),
+    entry('Lens', LENSES, 'lensCovered'),
     201,
   );
   expect(lens).toMatchObject({ icon: 'cameraOff', digital: { on: { word: 'On' } } });
@@ -180,8 +178,6 @@ it('applies EH26, removing only the own sensors that clash, and refuses to delet
     'Ignition',
     'Mileage',
     'Storage',
-    'Lens covered 1',
-    'Lens covered 2',
     'Signal',
     'Speed',
     'Satellites',
@@ -206,7 +202,7 @@ it('applies EH26, removing only the own sensors that clash, and refuses to delet
   const ids = after.sensors.map((s) => s.id).reverse();
   const ordered = await json<SensorDefs>('PUT', '/v1/vehicles/ap/sensors/config/order', { ids });
   expect(ordered.template?.id).toBe('eh26');
-  expect(ordered.sensors.slice(6).map((s) => s.name)).toEqual([
+  expect(ordered.sensors.slice(4).map((s) => s.name)).toEqual([
     'Fuel',
     'Heading',
     'Altitude',
@@ -302,11 +298,7 @@ it('detaches an entry: the copy reads the same and keeps its formula when the te
   const lens = await json<SensorTemplateEntry>(
     'POST',
     `/v1/sensor-templates/${t.id}/entries`,
-    entry(
-      'Lens',
-      ['bit(video.obstructed.bitmask, 0)', 'bit(video.obstructed.bitmask, 1)'],
-      'lensCovered',
-    ),
+    entry('Lens', LENSES, 'lensCovered'),
     201,
   );
   const door = await json<SensorTemplateEntry>(
@@ -326,21 +318,19 @@ it('detaches an entry: the copy reads the same and keeps its formula when the te
   expect(copies.map((s) => [s.name, s.formula, s.channel, s.template])).toEqual([
     ['Lens 1', 'bit(video.obstructed.bitmask, 0)', 1, null],
     ['Lens 2', 'bit(video.obstructed.bitmask, 1)', 2, null],
+    ['Lens 3', 'bit(video.obstructed.bitmask, 2)', 3, null],
   ]);
   expect(after.sensors[0]?.id).toBe(`t.${door.id}.1`);
   await json('PATCH', `/v1/sensor-templates/${t.id}/entries/${lens.id}`, { formulas: ['din.7'] });
   const dt = (await config('dt')).sensors.filter((s) => s.name.startsWith('Lens'));
-  expect(dt.map((s) => s.formula)).toEqual([
-    'bit(video.obstructed.bitmask, 0)',
-    'bit(video.obstructed.bitmask, 1)',
-  ]);
+  expect(dt.map((s) => s.formula)).toEqual([...LENSES]);
   expect((await config('dt2')).sensors.find((s) => s.id === `t.${lens.id}.1`)?.formula).toBe(
     'din.7',
   );
   expect((await send('POST', '/v1/vehicles/dt/sensors/config/speed/detach')).status).toBe(404);
   expect((await opsOf('detach')).at(-1)?.detail).toMatchObject({
     entryId: lens.id,
-    names: ['Lens 1', 'Lens 2'],
+    names: ['Lens 1', 'Lens 2', 'Lens 3'],
   });
 });
 

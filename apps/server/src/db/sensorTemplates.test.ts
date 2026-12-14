@@ -18,8 +18,6 @@ const EH26 = [
   ['Ignition', 'ignition', 'engine.ignition.status', '', 'key', null],
   ['Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone', null],
   ['Storage', 'storage', 'storage.fault.bitmask != 0', '', 'hardDrive', null],
-  ['Lens covered 1', 'lensCovered', 'bit(video.obstructed.bitmask, 0)', '', 'cameraOff', 1],
-  ['Lens covered 2', 'lensCovered', 'bit(video.obstructed.bitmask, 1)', '', 'cameraOff', 2],
   ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
 ];
 

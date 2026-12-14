@@ -33,7 +33,7 @@ const TEMPLATE = {
     entry(
       'lens',
       'Lens covered',
-      ['bit(video.obstructed.bitmask, 0)', 'bit(video.obstructed.bitmask, 1)'],
+      [0, 1, 2].map((c) => `bit(video.obstructed.bitmask, ${c})`),
       'lensCovered',
     ),
   ],
@@ -47,6 +47,7 @@ it('gives one sensor per formula, in template order, with ids that name the entr
     ['t.belt.2', 'Seat 2', 'bit(din.1, 1)', null],
     ['t.lens.1', 'Lens covered 1', 'bit(video.obstructed.bitmask, 0)', 1],
     ['t.lens.2', 'Lens covered 2', 'bit(video.obstructed.bitmask, 1)', 2],
+    ['t.lens.3', 'Lens covered 3', 'bit(video.obstructed.bitmask, 2)', 3],
   ]);
   expect(new Set(got.map((s) => JSON.stringify(s.template)))).toEqual(
     new Set([JSON.stringify({ id: 'tpl', name: 'Bus' })]),
@@ -55,5 +56,5 @@ it('gives one sensor per formula, in template order, with ids that name the entr
 
 it('leaves out an entry the unit detached', () => {
   const got = templateSensors(TEMPLATE, { detached: ['belt'] });
-  expect(got.map((s) => s.id)).toEqual(['t.door.1', 't.lens.1', 't.lens.2']);
+  expect(got.map((s) => s.id)).toEqual(['t.door.1', 't.lens.1', 't.lens.2', 't.lens.3']);
 });

@@ -56,10 +56,7 @@ CREATE FUNCTION app.seed_sensor_templates(org text) RETURNS void LANGUAGE sql AS
     (org, 'eh26', 'mileage', 1, 'Mileage', 'mileage', ARRAY['vehicle.mileage'], 'km', 'milestone', NULL),
     (org, 'eh26', 'storage', 2, 'Storage', 'storage', ARRAY['storage.fault.bitmask != 0'], '', 'hardDrive',
       '{"on":{"word":"Fault","tone":"red"},"off":{"word":"OK","tone":"neutral"}}'::jsonb),
-    (org, 'eh26', 'lens', 3, 'Lens covered', 'lensCovered',
-      ARRAY['bit(video.obstructed.bitmask, 0)', 'bit(video.obstructed.bitmask, 1)'], '', 'cameraOff',
-      '{"on":{"word":"On","tone":"neutral"},"off":{"word":"Off","tone":"neutral"}}'::jsonb),
-    (org, 'eh26', 'signal', 4, 'Signal', 'custom', ARRAY['gsm.signal.level'], '', 'signal', NULL)
+    (org, 'eh26', 'signal', 3, 'Signal', 'custom', ARRAY['gsm.signal.level'], '', 'signal', NULL)
   ON CONFLICT (org_id, template_id, id) DO NOTHING
 $$;--> statement-breakpoint
 CREATE FUNCTION app.organization_sensor_templates() RETURNS trigger LANGUAGE plpgsql AS $$

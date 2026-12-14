@@ -4252,34 +4252,6 @@
             },
             {
               "calibration": [],
-              "digital": {
-                "off": {
-                  "tone": "neutral",
-                  "word": "Off"
-                },
-                "on": {
-                  "tone": "neutral",
-                  "word": "On"
-                }
-              },
-              "formulas": [
-                "bit(video.obstructed.bitmask, 0)",
-                "bit(video.obstructed.bitmask, 1)"
-              ],
-              "icon": "cameraOff",
-              "id": "lens",
-              "intervals": [],
-              "max": null,
-              "min": null,
-              "name": "Lens covered",
-              "shown": true,
-              "type": "lensCovered",
-              "unavailable": null,
-              "unit": "",
-              "validator": null
-            },
-            {
-              "calibration": [],
               "digital": null,
               "formulas": [
                 "gsm.signal.level"
