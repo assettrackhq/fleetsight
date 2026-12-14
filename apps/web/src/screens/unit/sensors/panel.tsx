@@ -11,14 +11,14 @@ import {
   type SensorType,
   TYPE_ICON,
 } from '@fleetsight-core/contract';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, PaneSection, TitleInput } from '@/components/ui/panel';
 import { m } from '@/paraglide/messages.js';
 import { FormulaField } from './formula';
-import { PreviewList, previewOf, usePreview } from './preview';
+import { keepsFormula, PreviewList, previewOf, usePreview } from './preview';
 import { IntervalsSection, LimitsSection } from './ranges';
 import { isDigital, LogicSection, ReadsAsSection, ValueSection } from './sections';
 
@@ -47,7 +47,8 @@ export function SensorPanel({
   /** A write is in flight: Add waits for it, or a second click would make a second sensor. */
   busy?: boolean;
   onClose: () => void;
-  onPatch: (patch: SensorPatch) => void;
+  /** Resolves false when the server refused the change. */
+  onPatch: (patch: SensorPatch) => Promise<boolean>;
   onDelete: () => void;
   /** Given for a sensor not made yet: nothing is kept until Add. */
   onCreate?: (sensor: SensorBody) => void;
@@ -61,12 +62,12 @@ export function SensorPanel({
   const [dropping, setDropping] = useState(false);
 
   const change = (patch: SensorPatch) =>
-    fresh ? setDraft((d) => ({ ...d, ...patch })) : onPatch(patch);
+    fresh ? setDraft((d) => ({ ...d, ...patch })) : void onPatch(patch);
   const retype = (type: SensorType) => {
     if (type === shown.type) return;
     const channel = type === 'lensCovered' ? (shown.channel ?? 1) : null;
     // The server swaps what still holds the old type's defaults; a draft does the same here.
-    if (!fresh) return onPatch({ type, channel });
+    if (!fresh) return void onPatch({ type, channel });
     setDraft((d) => ({
       ...d,
       type,
@@ -77,7 +78,7 @@ export function SensorPanel({
   const rename = () => {
     const next = name.trim();
     if (fresh) return;
-    if (next && next !== sensor.name) onPatch({ name: next });
+    if (next && next !== sensor.name) void onPatch({ name: next });
     else setName(sensor.name);
   };
 
@@ -88,12 +89,19 @@ export function SensorPanel({
   };
   const preview = usePreview(unitId, previewOf(editable, body) as SensorBody | null);
   const answered = preview?.formula === body.formula ? preview : null;
-  // A formula is kept once the server has read it: one it refuses stays on screen with its error.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new answer sends
+  // A formula is sent once the preview has answered for it, unless the server refused it, which
+  // stays on screen with its reason. A PATCH refused all the same goes back to the saved formula.
+  const keep = useRef(() => {});
+  keep.current = () => {
+    if (fresh || !editable || !keepsFormula(formula, sensor.formula, preview)) return;
+    const saved = sensor.formula;
+    void onPatch({ formula: formula.trim() }).then((ok) => ok || setFormula(saved));
+  };
   useEffect(() => {
-    if (fresh || !answered?.points || answered.formula === sensor.formula) return;
-    onPatch({ formula: answered.formula });
+    if (answered) keep.current();
   }, [answered]);
+  // Closing the panel or opening another before the answer keeps what is on screen, as Brand does.
+  useEffect(() => () => keep.current(), []);
 
   const props = { sensor: shown, others, change, disabled: !editable };
   return (

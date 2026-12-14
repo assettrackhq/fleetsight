@@ -19,6 +19,7 @@ export function TextRow({
   disabled,
   mono,
   type,
+  maxLength,
 }: {
   icon: Icon;
   label: string;
@@ -27,7 +28,9 @@ export function TextRow({
   placeholder?: string;
   disabled?: boolean;
   mono?: boolean;
-  type?: 'text' | 'email';
+  /** `number` takes only a number: anything else reads as empty. */
+  type?: 'text' | 'email' | 'number';
+  maxLength?: number;
 }) {
   return (
     <MenuRow
@@ -46,6 +49,7 @@ export function TextRow({
           placeholder={placeholder}
           mono={mono}
           type={type}
+          maxLength={maxLength}
         />
       )}
     </MenuRow>
@@ -61,6 +65,7 @@ export function TextEdit({
   placeholder,
   mono,
   type,
+  maxLength,
 }: {
   label: string;
   value: string;
@@ -68,7 +73,8 @@ export function TextEdit({
   close: () => void;
   placeholder?: string;
   mono?: boolean;
-  type?: 'text' | 'email';
+  type?: 'text' | 'email' | 'number';
+  maxLength?: number;
 }) {
   const [text, setText] = useState(value);
   // The menu unmounts on any way out (Enter, a click outside), so the edit is kept on the way out.
@@ -91,6 +97,7 @@ export function TextEdit({
     <Input
       aria-label={label}
       type={type}
+      maxLength={maxLength}
       autoFocus
       value={text}
       placeholder={placeholder}

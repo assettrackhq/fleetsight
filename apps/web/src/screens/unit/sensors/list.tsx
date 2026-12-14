@@ -75,7 +75,7 @@ export function SensorsSection({
       {...context}
       sensor={shown}
       onClose={() => setOpen(null)}
-      onPatch={(change) => void store.patch(shown.id, change)}
+      onPatch={(change) => store.patch(shown.id, change)}
       onDelete={() => void remove(shown.id)}
     />
   ) : open && 'draft' in open ? (
@@ -85,7 +85,7 @@ export function SensorsSection({
       sensor={open.draft}
       busy={busy}
       onClose={() => setOpen(null)}
-      onPatch={() => undefined}
+      onPatch={async () => true}
       onDelete={() => undefined}
       onCreate={(draft) => void create(draft)}
     />

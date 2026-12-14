@@ -45,6 +45,9 @@ export const TONE_NAME: Record<SensorTone, () => string> = {
   purple: m.settings_term_paint_purple,
 };
 
+/** The contract's `sensorWord.word` limit (packages/contract/src/sensors.ts). */
+const WORD_MAX = 32;
+
 const PICK =
   'grid place-items-center rounded-md outline-none hover:bg-muted focus-visible:bg-muted aria-pressed:bg-muted';
 
@@ -168,6 +171,7 @@ export function WordRow({
           <TextEdit
             label={label}
             value={value.word}
+            maxLength={WORD_MAX}
             close={close}
             onChange={(word) => {
               if (word) onChange({ ...value, word });

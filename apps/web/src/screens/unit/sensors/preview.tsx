@@ -8,6 +8,7 @@ import type {
   SensorTone,
 } from '@fleetsight-core/contract';
 import { useEffect, useMemo, useState } from 'react';
+import { ApiError } from '@/api/client';
 import { SETTLE_MS } from '@/app/settle';
 import { TONE_DOT, TONE_TEXT } from '@/components/domain/sensors/look';
 import { EmptyState } from '@/components/ui/feedback';
@@ -16,7 +17,8 @@ import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { sensorApi } from './api';
 
-type Answer<T> = { value: T } | { error: string };
+/** A refusal is the server reading the draft and saying why not (400); anything else is a failure. */
+type Answer<T> = { value: T } | { refused: string } | { failed: true };
 
 /** `ask`, answering null for every question a later one has overtaken. */
 export function latestWins<A, T>(ask: (question: A) => Promise<T>) {
@@ -28,7 +30,8 @@ export function latestWins<A, T>(ask: (question: A) => Promise<T>) {
       const value = await ask(question);
       return mine === newest ? { value } : null;
     } catch (e) {
-      return mine === newest ? { error: (e as Error).message } : null;
+      if (mine !== newest) return null;
+      return e instanceof ApiError && e.status === 400 ? { refused: e.message } : { failed: true };
     }
   };
 }
@@ -45,8 +48,16 @@ export type PreviewState = {
   /** The formula the answer is for; the field may have moved on since. */
   formula: string;
   points: SensorPreview['points'] | null;
+  /** The server's reason for refusing that formula; a failure to ask is no refusal. */
   error: string | null;
 };
+
+/** Whether the formula on screen is to be sent: changed, and not refused as it stands. */
+export function keepsFormula(formula: string, saved: string, preview: PreviewState | null) {
+  const next = formula.trim();
+  if (!next || next === saved) return false;
+  return !(preview?.formula === next && preview.error !== null);
+}
 
 export function usePreview(unitId: string, body: SensorPreviewBody | null): PreviewState | null {
   const ask = useMemo(() => latestWins(sensorApi(unitId).preview), [unitId]);
@@ -59,11 +70,9 @@ export function usePreview(unitId: string, body: SensorPreviewBody | null): Prev
     const later = setTimeout(() => {
       void ask(body).then((got) => {
         if (!got || gone) return;
-        setState(
-          'value' in got
-            ? { formula: body.formula, points: got.value.points, error: null }
-            : { formula: body.formula, points: null, error: got.error },
-        );
+        const { formula } = body;
+        if ('value' in got) setState({ formula, points: got.value.points, error: null });
+        else setState({ formula, points: null, error: 'refused' in got ? got.refused : null });
       });
     }, SETTLE_MS);
     return () => {
@@ -98,11 +107,13 @@ export function PreviewList({
   if (points.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
   return (
     <ol className="grid px-2 py-2">
-      {[...points].reverse().map((p) => {
+      {[...points].reverse().map((p, i) => {
         const tone = toneOf(sensor, p.state);
         return (
           <li
-            key={p.at}
+            // Two messages may share a second, so the time alone is no key; the list is never reordered.
+            // biome-ignore lint/suspicious/noArrayIndexKey: see above
+            key={`${i}-${p.at}`}
             className="flex h-row items-center gap-2.5 rounded-md px-2 text-body"
             title={atExact(p.at)}
           >
@@ -119,6 +130,7 @@ export function PreviewList({
                 'ml-auto min-w-0 truncate tabular-nums',
                 tone !== 'neutral' && TONE_TEXT[tone],
               )}
+              title={p.state === null ? undefined : p.text}
             >
               {p.state ?? p.text}
             </span>

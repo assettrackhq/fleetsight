@@ -112,10 +112,10 @@ describe('sensorStore', () => {
     const refused = store.patch('a', { name: 'Taken' });
     const kept = store.patch('b', { name: 'B2' });
     (await next()).refuse(new Error('name taken'));
-    await refused;
+    expect(await refused).toBe(false);
     expect(shown()[0]?.name).toBe('Taken');
     (await next()).answer({ ...B, name: 'B2' });
-    await kept;
+    expect(await kept).toBe(true);
     const reload = await next();
     expect(reload.method).toBe('GET');
     reload.answer({ sensors: [A, { ...B, name: 'B2' }], parameters: [] });

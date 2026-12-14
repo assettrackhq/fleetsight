@@ -68,11 +68,13 @@ export function sensorStore(
 
   return {
     load,
+    /** False when refused: the receipt said why, and the list reloads once the queue is idle. */
     async patch(id: string, change: SensorPatch) {
       map(id, (s) => ({ ...s, ...change }));
       const got = await write(() => queue.patch(id, change));
       if (got && fresh()) map(id, () => got);
       settle();
+      return got !== undefined;
     },
     async reorder(moved: string, target: string) {
       if (!defs) return;

@@ -34,6 +34,9 @@ export type SectionProps = {
 
 export const isDigital = (type: Shown['type']) => DIGITAL_TYPES.includes(type as SensorType);
 
+/** The contract's limit on a sensor's `unit` (packages/contract/src/sensors.ts). */
+const UNIT_MAX = 16;
+
 const Rows = ({ children }: { children: React.ReactNode }) => (
   <div className="grid px-2 py-2">{children}</div>
 );
@@ -77,6 +80,7 @@ export function ValueSection({
           icon={Ruler}
           label={m.unit_field_measure_unit()}
           value={sensor.unit ?? ''}
+          maxLength={UNIT_MAX}
           onChange={(unit) => change({ unit })}
           disabled={disabled}
         />
@@ -200,6 +204,7 @@ export function LogicSection({
             icon={Hash}
             label={m.unit_field_value()}
             value={String(unavailable)}
+            type="number"
             mono
             onChange={(text) => {
               const n = Number(text);
