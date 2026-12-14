@@ -42,7 +42,7 @@ export const media: Media[] = Array.from({ length: 26 }, (_, i) => {
               at: back(i * 7 * HOUR - HOUR),
             }
           : { kind: 'file' as const, id: `m${i + 1}`, by: null, at: null },
-    eventType: i % 3 === 0 ? pick(['harsh_braking', 'speeding', 'collision'], i) : null,
+    eventType: i % 3 === 0 ? pick(['harsh_brake', 'overspeed', 'collision'], i) : null,
   };
 });
 // Each item is its own only part, the way the server hands a story of one file.

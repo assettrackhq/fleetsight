@@ -49,7 +49,7 @@ const card = (id: string, vehicleId: string, at: string, assigneeId: string | nu
   key: id,
   ident: vehicleId === 'v1' ? 'c1' : 'c2',
   vehicleId,
-  type: 'harsh_braking',
+  type: 'harsh_brake',
   occurredAt: new Date(at),
   receivedAt: new Date(at),
   assigneeId,

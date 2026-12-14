@@ -1,44 +1,9 @@
-// What an event is called and how much it matters, and the words a letter about it is written from.
+// How much an event matters, and the words a letter about it is written from.
 // The server writes the letters and the console previews them, so both fill the same templates here.
 // No zod in here: the console reads the levels before it has parsed anything.
 import type { Letters } from '../letters.js';
+import { typeName } from './eventTypes.js';
 import { dress, type LetterBrand, type Written } from './letter-html.js';
-
-/** The types the cameras this install speaks to send. Any other still lands, and is still listed. */
-export const EVENT_TYPES = [
-  'harsh_braking',
-  'harsh_acceleration',
-  'harsh_cornering',
-  'speeding',
-  'fatigue',
-  'distraction',
-  'phone_use',
-  'no_seatbelt',
-  'forward_collision',
-  'lens_blocked',
-] as const;
-
-/// What a letter calls a type when the install named it nothing. The console shows its own
-/// translations; a letter is written on the server, which does not know its reader's language.
-const TYPE_NAMES: Record<string, string> = {
-  harsh_braking: 'Harsh braking',
-  harsh_acceleration: 'Harsh acceleration',
-  harsh_cornering: 'Harsh cornering',
-  speeding: 'Speeding',
-  fatigue: 'Fatigue',
-  distraction: 'Distraction',
-  phone_use: 'Phone use',
-  no_seatbelt: 'No seatbelt',
-  forward_collision: 'Forward collision',
-  lens_blocked: 'Lens blocked',
-};
-
-export function typeName(type: string, names: Record<string, string> = {}): string {
-  const named = names[type]?.trim() || TYPE_NAMES[type];
-  if (named) return named;
-  const words = type.replace(/_/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
 
 /**
  * Four words for the camera's 0–10. A camera's number means what its maker decided, so an install

@@ -131,7 +131,7 @@ it('tells the woken browser the newest alarm its person wants', async () => {
       key: 'k2',
       ident: 'dev-1',
       vehicleId: 'v1',
-      type: 'speeding',
+      type: 'overspeed',
       severity: 2,
       occurredAt: at,
       receivedAt: at,

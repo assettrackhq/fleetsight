@@ -62,7 +62,7 @@ it('stores the reports of a camera on a local clock in UTC, and only its own cli
       {
         key: 'e',
         ident: 'cam-1',
-        type: 'harsh_braking',
+        type: 'harsh_brake',
         severity: 1,
         occurredAt: '2026-12-06T13:30:00.000Z',
         receivedAt: '2026-12-06T11:30:01.000Z',

@@ -91,7 +91,7 @@ it('answers an incident with its clips hashed and a digest over the manifest', a
     key: 'gw-e9',
     ident: 'dev-9',
     vehicleId: 'v9',
-    type: 'harsh_braking',
+    type: 'harsh_brake',
     severity: 2,
     occurredAt: at,
     receivedAt: at,

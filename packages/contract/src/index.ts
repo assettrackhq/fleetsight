@@ -21,6 +21,7 @@ export * from './plain/camera.js';
 export * from './plain/cards.js';
 export * from './plain/colour.js';
 export * from './plain/dashboards.js';
+export * from './plain/eventTypes.js';
 export * from './plain/fleet.js';
 export * from './plain/letter-html.js';
 export * from './plain/notifying.js';

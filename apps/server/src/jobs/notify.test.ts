@@ -193,7 +193,7 @@ it('lets only a critical alarm through quiet hours, and sends the rest when they
     letCritical: true,
   };
   await person('sleeper', { quiet });
-  await card({ severity: 4, type: 'speeding' });
+  await card({ severity: 4, type: 'overspeed' });
   await card({ severity: 8, type: 'rollover' });
 
   let before = letters.length;

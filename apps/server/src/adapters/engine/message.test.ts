@@ -31,7 +31,7 @@ const FULL: IngestPosition = {
     'vehicle.mileage': 1234.5,
     'gsm.signal.level': -71,
   },
-  alarms: ['speeding'],
+  alarms: ['overspeed'],
 };
 
 const SPARSE: IngestPosition = {
@@ -87,7 +87,7 @@ describe('toMessage', () => {
       externalVoltage: null,
       fuelLevel: null,
       mileage: 1234.5,
-      rawData: { alarms: ['speeding'] },
+      rawData: { alarms: ['overspeed'] },
     });
   });
 

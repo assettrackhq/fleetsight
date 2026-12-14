@@ -120,6 +120,13 @@
       "when": 1797186607775,
       "tag": "0016_telemetry_legacy",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797251746202,
+      "tag": "0017_event_type_names",
+      "breakpoints": true
     }
   ]
 }

@@ -221,7 +221,7 @@ it('filters by type, severity floor, unit, assignee and case-insensitive text', 
   });
   const speeding = await addCard({
     occurredAt: at(day, 9),
-    type: 'speeding',
+    type: 'overspeed',
     severity: 1,
     vehicleId: 'veh-2',
   });
@@ -234,7 +234,7 @@ it('filters by type, severity floor, unit, assignee and case-insensitive text', 
   const ids = async (query: string) =>
     (await page(`from=${day}&to=${day}&${query}`)).events.map((row) => row.event.id);
 
-  expect(await ids('type=speeding')).toEqual([speeding]);
+  expect(await ids('type=overspeed')).toEqual([speeding]);
   expect(await ids('severity=2')).toEqual([braking]);
   expect(await ids('unit=veh-2')).toEqual([speeding]);
   // `units` is a list, comma-separated or repeated, and narrows beside `unit` rather than instead.
@@ -243,7 +243,7 @@ it('filters by type, severity floor, unit, assignee and case-insensitive text', 
   expect((await ids('units=veh-1&units=veh-2')).sort()).toEqual(
     [braking, speeding, lightBrake].sort(),
   );
-  expect(await ids('units=veh-1,%20,veh-1&type=speeding')).toEqual([]);
+  expect(await ids('units=veh-1,%20,veh-1&type=overspeed')).toEqual([]);
   expect(await ids('unit=veh-2&units=veh-1')).toEqual([]);
   expect(await ids('assignee=u-owner')).toEqual([braking]);
   // `q` reaches the type, the vehicle's name and its plate, whatever the case.

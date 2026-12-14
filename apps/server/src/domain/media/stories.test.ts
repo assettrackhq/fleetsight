@@ -59,7 +59,7 @@ async function pull(id: string, mediaIds: string[]) {
     await db.update(media).set({ storyKey: id }).where(inArray(media.id, mediaIds));
 }
 
-async function happening(id: string, type = 'harsh_braking') {
+async function happening(id: string, type = 'harsh_brake') {
   await db.insert(event).values({
     id,
     key: id,
@@ -114,7 +114,7 @@ it('lists the clips of one event as one story named by its type', async () => {
 
   const [item] = (await searchMedia({})).media;
   expect(item?.story).toMatchObject({ kind: 'event', id: 'e1' });
-  expect(item?.eventType).toBe('harsh_braking');
+  expect(item?.eventType).toBe('harsh_brake');
   expect(item?.parts).toHaveLength(2);
 });
 

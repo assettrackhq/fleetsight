@@ -1923,7 +1923,7 @@
             "reviewStatus": "new",
             "severity": 7,
             "source": "camera",
-            "type": "speeding",
+            "type": "overspeed",
             "vehicleId": "id000005"
           },
           "vehicleName": "Kraków 02",
@@ -1989,7 +1989,7 @@
             "reviewStatus": "new",
             "severity": 4,
             "source": "camera",
-            "type": "harsh_braking",
+            "type": "harsh_brake",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2022,7 +2022,7 @@
             "reviewStatus": "new",
             "severity": 6,
             "source": "camera",
-            "type": "speeding",
+            "type": "overspeed",
             "vehicleId": "id000005"
           },
           "vehicleName": "Kraków 02",
@@ -2055,7 +2055,7 @@
             "reviewStatus": "new",
             "severity": 2,
             "source": "camera",
-            "type": "harsh_cornering",
+            "type": "harsh_corner",
             "vehicleId": "id000005"
           },
           "vehicleName": "Kraków 02",
@@ -2088,7 +2088,7 @@
             "reviewStatus": "new",
             "severity": 5,
             "source": "camera",
-            "type": "harsh_cornering",
+            "type": "harsh_corner",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2121,7 +2121,7 @@
             "reviewStatus": "new",
             "severity": 4,
             "source": "camera",
-            "type": "speeding",
+            "type": "overspeed",
             "vehicleId": "id000005"
           },
           "vehicleName": "Kraków 02",
@@ -2154,7 +2154,7 @@
             "reviewStatus": "new",
             "severity": 7,
             "source": "camera",
-            "type": "speeding",
+            "type": "overspeed",
             "vehicleId": "id000005"
           },
           "vehicleName": "Kraków 02",
@@ -2187,7 +2187,7 @@
             "reviewStatus": "new",
             "severity": 3,
             "source": "camera",
-            "type": "harsh_braking",
+            "type": "harsh_brake",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2220,7 +2220,7 @@
             "reviewStatus": "new",
             "severity": 4,
             "source": "camera",
-            "type": "harsh_braking",
+            "type": "harsh_brake",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2286,7 +2286,7 @@
             "reviewStatus": "new",
             "severity": 2,
             "source": "camera",
-            "type": "harsh_cornering",
+            "type": "harsh_corner",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2319,7 +2319,7 @@
             "reviewStatus": "new",
             "severity": 4,
             "source": "camera",
-            "type": "harsh_acceleration",
+            "type": "harsh_accel",
             "vehicleId": "id000005"
           },
           "vehicleName": "Kraków 02",
@@ -2352,7 +2352,7 @@
             "reviewStatus": "new",
             "severity": 2,
             "source": "camera",
-            "type": "harsh_braking",
+            "type": "harsh_brake",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2385,7 +2385,7 @@
             "reviewStatus": "new",
             "severity": 3,
             "source": "camera",
-            "type": "harsh_braking",
+            "type": "harsh_brake",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2418,7 +2418,7 @@
             "reviewStatus": "new",
             "severity": 4,
             "source": "camera",
-            "type": "speeding",
+            "type": "overspeed",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2484,7 +2484,7 @@
             "reviewStatus": "new",
             "severity": 5,
             "source": "camera",
-            "type": "harsh_braking",
+            "type": "harsh_brake",
             "vehicleId": "id000004"
           },
           "vehicleName": "Warszawa 01",
@@ -2579,7 +2579,7 @@
           "id": "id000040",
           "occurredAt": "2026-06-15T13:18:30.000Z",
           "reviewStatus": "new",
-          "type": "speeding"
+          "type": "overspeed"
         }
       ],
       "thread": [],
@@ -2676,7 +2676,7 @@
           "contentType": "video/mp4",
           "durationMs": 12000,
           "eventId": "id000040",
-          "eventType": "speeding",
+          "eventType": "overspeed",
           "expiresAt": "2026-09-13T13:18:30.000Z",
           "fileName": "01_01_DEMO_1_demo-002-1781481600000-7.mp4",
           "heldAt": null,
@@ -2790,7 +2790,7 @@
           "contentType": "video/mp4",
           "durationMs": 27000,
           "eventId": "id000038",
-          "eventType": "speeding",
+          "eventType": "overspeed",
           "expiresAt": "2026-09-13T09:54:30.000Z",
           "fileName": "01_01_DEMO_1_demo-002-1781481600000-5.mp4",
           "heldAt": null,
@@ -2847,7 +2847,7 @@
           "contentType": "video/mp4",
           "durationMs": 21000,
           "eventId": "id000024",
-          "eventType": "harsh_cornering",
+          "eventType": "harsh_corner",
           "expiresAt": "2026-09-13T09:06:30.000Z",
           "fileName": "01_03_DEMO_1_demo-001-1781481600000-5.mp4",
           "heldAt": null,
@@ -2904,7 +2904,7 @@
           "contentType": "video/mp4",
           "durationMs": 26000,
           "eventId": "id000035",
-          "eventType": "speeding",
+          "eventType": "overspeed",
           "expiresAt": "2026-09-13T08:57:00.000Z",
           "fileName": "01_02_DEMO_1_demo-002-1781481600000-2.mp4",
           "heldAt": null,
@@ -3075,7 +3075,7 @@
           "contentType": "video/mp4",
           "durationMs": 21000,
           "eventId": "id000007",
-          "eventType": "harsh_braking",
+          "eventType": "harsh_brake",
           "expiresAt": "2026-09-12T07:36:30.000Z",
           "fileName": "01_01_DEMO_1_demo-001-1781395200000-1.mp4",
           "heldAt": null,
@@ -3222,15 +3222,15 @@
       "byType": [
         {
           "n": 6,
-          "type": "harsh_braking"
+          "type": "harsh_brake"
         },
         {
           "n": 5,
-          "type": "speeding"
+          "type": "overspeed"
         },
         {
           "n": 3,
-          "type": "harsh_cornering"
+          "type": "harsh_corner"
         },
         {
           "n": 2,
@@ -3242,7 +3242,7 @@
         },
         {
           "n": 1,
-          "type": "harsh_acceleration"
+          "type": "harsh_accel"
         },
         {
           "n": 1,
@@ -4306,16 +4306,41 @@
       },
       "distance": "km",
       "eventTypes": [
-        "harsh_braking",
-        "harsh_acceleration",
-        "harsh_cornering",
-        "speeding",
+        "forward_collision",
+        "lane_departure",
+        "tailgating",
+        "pedestrian",
+        "road_alert",
         "fatigue",
         "distraction",
         "phone_use",
+        "smoking",
         "no_seatbelt",
-        "forward_collision",
-        "lens_blocked"
+        "no_driver",
+        "lens_blocked",
+        "cabin_alert",
+        "blind_spot",
+        "harsh_brake",
+        "harsh_accel",
+        "harsh_corner",
+        "harsh_driving",
+        "overspeed",
+        "sos",
+        "collision",
+        "tow",
+        "vibration",
+        "door",
+        "camera_obstructed",
+        "power_cut",
+        "low_battery",
+        "low_power",
+        "device_fault",
+        "ignition_on",
+        "ignition_off",
+        "geofence_enter",
+        "geofence_exit",
+        "live_recording",
+        "footage_request"
       ],
       "fleetName": "FleetSight Core",
       "installName": "FleetSight Core",
@@ -27382,7 +27407,7 @@
           "id": "id000034",
           "occurredAt": "2026-06-15T06:26:30.000Z",
           "reviewStatus": "new",
-          "type": "harsh_acceleration"
+          "type": "harsh_accel"
         }
       ],
       "thread": [],

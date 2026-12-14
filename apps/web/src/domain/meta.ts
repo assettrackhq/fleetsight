@@ -1,6 +1,6 @@
 // Presentation metadata: the tones every chip, tile and status in the console reads from.
 // Same values as the platform console, so a status is the same colour in both products.
-import { type Action, type Level, levelOf } from '@fleetsight-core/contract';
+import { type Action, type EventType, type Level, levelOf } from '@fleetsight-core/contract';
 import type { CardStatus, MediaSource, Role, SdRequestStatus, UnitStatus } from '@/api';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
@@ -70,19 +70,42 @@ export const SOURCE_META: Record<MediaSource, Meta> = {
 };
 
 const EVENT_NAMES: Record<string, string> = {
-  harsh_braking: m.labels_term_harsh_braking(),
-  harsh_acceleration: m.labels_term_harsh_acceleration(),
-  harsh_cornering: m.labels_term_harsh_cornering(),
-  speeding: m.labels_term_speeding(),
+  forward_collision: m.labels_term_forward_collision(),
+  lane_departure: m.labels_term_lane_departure(),
+  tailgating: m.labels_term_tailgating(),
+  pedestrian: m.labels_term_pedestrian(),
+  road_alert: m.labels_term_road_alert(),
   fatigue: m.labels_term_fatigue(),
   distraction: m.labels_term_distraction(),
   phone_use: m.labels_term_phone_use(),
+  smoking: m.labels_term_smoking(),
   no_seatbelt: m.labels_term_no_seatbelt(),
-  forward_collision: m.labels_term_forward_collision(),
+  no_driver: m.labels_term_no_driver(),
   lens_blocked: m.labels_term_lens_blocked(),
+  cabin_alert: m.labels_term_cabin_alert(),
+  blind_spot: m.labels_term_blind_spot(),
+  harsh_brake: m.labels_term_harsh_brake(),
+  harsh_accel: m.labels_term_harsh_accel(),
+  harsh_corner: m.labels_term_harsh_corner(),
+  harsh_driving: m.labels_term_harsh_driving(),
+  overspeed: m.labels_term_overspeed(),
+  sos: m.labels_term_sos(),
+  collision: m.labels_term_collision(),
+  tow: m.labels_term_tow(),
+  vibration: m.labels_term_vibration(),
+  door: m.labels_term_door(),
+  camera_obstructed: m.labels_term_camera_obstructed(),
+  power_cut: m.labels_term_power_cut(),
+  low_battery: m.labels_term_low_battery(),
+  low_power: m.labels_term_low_power(),
+  device_fault: m.labels_term_device_fault(),
+  ignition_on: m.labels_term_ignition_on(),
+  ignition_off: m.labels_term_ignition_off(),
+  geofence_enter: m.labels_term_geofence_enter(),
+  geofence_exit: m.labels_term_geofence_exit(),
   live_recording: m.labels_term_live_recording(),
   footage_request: m.labels_term_footage_request(),
-};
+} satisfies Record<EventType, string>;
 
 /** What a key may do, in the words the Keys page lists it by. */
 const PERMISSION_NAMES: Partial<Record<Action, string>> = {

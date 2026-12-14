@@ -38,7 +38,8 @@ export const SHAPES = {
       'One card on the board. `event` holds the row; the rest is what the board shows beside it.',
     fields: {
       'event.id': 'The card id review_event and request_footage take.',
-      'event.type': 'harsh_braking, speeding, lens_obstructed and the rest.',
+      'event.type':
+        "The catalog's types (harsh_brake, fatigue, overspeed and the rest), or any other a camera sends.",
       'event.severity': 'Higher is worse.',
       'event.occurredAt': 'When it happened, which is what the window filters on.',
       'event.reviewStatus': 'new, in_review, action_needed or done.',

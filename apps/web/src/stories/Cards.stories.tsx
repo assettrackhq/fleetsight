@@ -32,7 +32,7 @@ type CardArgs = {
 export const Issue: StoryObj<CardArgs> = {
   name: 'IssueCard',
   args: {
-    title: eventName(event?.type ?? 'speeding'),
+    title: eventName(event?.type ?? 'overspeed'),
     selected: false,
     dimmed: false,
     board: false,
