@@ -57,9 +57,17 @@ export function EntryPanel({
 
   // Set once deletion is confirmed: the panel then unmounts over an entry the server no longer has.
   const deleting = useRef(false);
+  // The formulas of a PATCH still unanswered: leaving the row and closing the panel send once.
+  const sending = useRef<string | null>(null);
   const keep = (rows: string[]) => {
     const patch = fresh || !mayWrite || deleting.current ? null : formulasPatch(entry, rows);
-    if (patch) void onPatch(patch).then((ok) => ok || setFormulas(entry.formulas));
+    const key = patch && JSON.stringify(patch.formulas);
+    if (!patch || key === sending.current) return;
+    sending.current = key;
+    void onPatch(patch).then((ok) => {
+      sending.current = null;
+      if (!ok) setFormulas(entry.formulas);
+    });
   };
   const onLeave = useRef(() => {});
   onLeave.current = () => keep(formulas);

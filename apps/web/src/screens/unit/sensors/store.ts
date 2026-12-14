@@ -30,6 +30,8 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
   show: (defs: T[]) => void,
   /** A receipt: what a write did, or why it was refused. */
   say: (text: string) => void,
+  /** Each whole answer the list is set from, for what it holds beside the sensors. */
+  heard: (answer: L) => void = () => {},
 ) {
   let defs: T[] | null = null;
   let stale = false;
@@ -49,6 +51,7 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
     if (queue.idle() && writes === began) {
       stale = false;
       set(systemLast(got.sensors));
+      heard(got);
     } else {
       stale = true;
       settle();
@@ -103,7 +106,11 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
     /** A write answered with the whole list: a template applied or left, a sensor detached. */
     async replace(run: () => Promise<L>, done: string) {
       const got = await write(run, done);
-      if (got && fresh()) set(systemLast(got.sensors));
+      // Nothing was shown ahead of the answer, so one a write overtook is read again once idle.
+      if (got && fresh()) {
+        set(systemLast(got.sensors));
+        heard(got);
+      } else if (got) stale = true;
       settle();
       return got;
     },

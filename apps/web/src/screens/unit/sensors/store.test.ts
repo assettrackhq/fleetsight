@@ -71,6 +71,7 @@ async function loaded(all: SensorDef[]) {
   const { http, next } = heldHttp();
   let shown: SensorDef[] = [];
   const said: string[] = [];
+  const answers: unknown[] = [];
   const queue = sensorQueue({ kind: 'unit', id: 'u' }, http);
   const store = sensorStore(
     queue,
@@ -78,11 +79,12 @@ async function loaded(all: SensorDef[]) {
       shown = d;
     },
     (t) => said.push(t),
+    (l) => answers.push(l),
   );
   const loading = store.load();
   (await next()).answer({ sensors: all, parameters: [] });
   await loading;
-  return { store, queue, next, said, shown: () => shown };
+  return { store, queue, next, said, answers, shown: () => shown };
 }
 
 describe('sensorStore', () => {
@@ -176,5 +178,23 @@ describe('sensorStore', () => {
     post.refuse(new Error('Fuel reads it'));
     expect(await detaching).toBeUndefined();
     expect(said).toEqual(['Applied.', 'Fuel reads it']);
+  });
+
+  it('ends on the server list when a write waited behind a template write', async () => {
+    const { store, queue, next, shown, answers } = await loaded([A, SYS]);
+    const ref = { id: 't', name: 'T' };
+    const T = { ...B, id: 't.e.1', template: ref };
+    const following = store.replace(() => queue.follow('t'), 'Applied.');
+    const renamed = store.patch('a', { name: 'A2' });
+    (await next()).answer({ sensors: [T, A, SYS], template: ref, parameters: [] });
+    await following;
+    (await next()).answer({ ...A, name: 'A2' });
+    await renamed;
+    const reload = await next();
+    expect(reload.method).toBe('GET');
+    reload.answer({ sensors: [T, { ...A, name: 'A2' }, SYS], template: ref, parameters: [] });
+    await vi.waitFor(() => expect(ids(shown())).toEqual(['t.e.1', 'a', 's']));
+    expect(shown()[1]?.name).toBe('A2');
+    expect(answers.at(-1)).toMatchObject({ template: ref });
   });
 });

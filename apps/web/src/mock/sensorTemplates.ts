@@ -8,10 +8,10 @@ import {
   type SensorTemplate,
   type SensorTemplateEntry,
   type SensorType,
+  SINGLE_TYPES,
   TYPE_ICON,
   templateSensors,
 } from '@fleetsight-core/contract';
-import { clashes } from '@/screens/unit/sensors/follow';
 import { ownSensors, SENSOR_CONFIG, sensorConfigAnswer } from './sensors';
 
 const entry = (
@@ -189,8 +189,16 @@ export function followAnswer(unitId: string, body: Record<string, unknown>): unk
   handOver(unitId, followed(unitId)?.sensors ?? []);
   follows.delete(unitId);
   if (to) {
-    const gone = new Set(clashes(mine, to));
-    const kept = mine.filter((s) => s.type === 'system' || !gone.has(s.name));
+    // The server's rule: an own sensor goes for a template one of its name, case aside, or of the
+    // single type it has; system sensors stay.
+    const incoming = templateSensors(to, { detached: [] });
+    const clashes = (o: SensorDef) =>
+      incoming.some(
+        (t) =>
+          t.name.toLowerCase() === o.name.toLowerCase() ||
+          (SINGLE_TYPES.includes(o.type as SensorType) && t.type === o.type),
+      );
+    const kept = mine.filter((s) => s.type === 'system' || !clashes(s));
     mine.splice(0, mine.length, ...kept);
     follows.set(unitId, { id: to.id, detached: [] });
   }

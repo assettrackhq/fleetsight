@@ -49,17 +49,18 @@ export function SensorsSection({
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const api = useMemo(() => sensorApi({ kind: 'unit', id: unit.id }), [unit.id]);
-  const store = useMemo(() => sensorStore(api, setDefs, say), [api]);
+  const store = useMemo(
+    () =>
+      sensorStore(api, setDefs, say, (got) => {
+        setParameters(got.parameters);
+        setFollowing(got.template);
+      }),
+    [api],
+  );
 
   const load = useCallback(() => {
     setFailed(null);
-    store
-      .load()
-      .then((got) => {
-        setParameters(got.parameters);
-        setFollowing(got.template);
-      })
-      .catch((e: Error) => setFailed(e.message));
+    store.load().catch((e: Error) => setFailed(e.message));
   }, [store]);
   useEffect(load, [load]);
 
@@ -71,8 +72,7 @@ export function SensorsSection({
   };
   const follow = async (templateId: string | null) => {
     const done = templateId ? m.unit_receipt_template_applied() : m.unit_receipt_template_left();
-    const got = await store.replace(() => api.follow(templateId), done);
-    if (got) setFollowing(got.template);
+    await store.replace(() => api.follow(templateId), done);
   };
   // The entry becomes the unit's own under new ids: the panel moves to the copy of the one open.
   const detach = async (s: SensorDef) => {

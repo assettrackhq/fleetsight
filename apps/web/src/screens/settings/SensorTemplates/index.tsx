@@ -43,8 +43,9 @@ export function SensorTemplatesSettings() {
   );
   const { send, busy, error } = useSend();
   const { params, set } = useUrlFilters();
-  // A unit's template sensor links here with the template to open.
-  const [open, setOpen] = useState<string | null>(() => params.get('open'));
+  // The template open lives in the address, so a unit's template sensor can link to it.
+  const open = params.get('open');
+  const setOpen = (id: string | null) => set('open', id);
   const [making, setMaking] = useState(false);
   const q = params.get('q')?.toLowerCase();
   const templates = data?.templates;

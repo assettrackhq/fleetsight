@@ -10,6 +10,8 @@ import { PickRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { clashes } from './follow';
 
+const LIST = new Intl.ListFormat('en', { type: 'conjunction' });
+
 export function TemplateRow({
   defs,
   following,
@@ -60,7 +62,9 @@ export function TemplateRow({
             : m.unit_dialog_leave_template({ name: following?.name ?? '' })
         }
         body={
-          removed.length ? m.unit_dialog_template_removes({ names: removed.join(', ') }) : undefined
+          removed.length
+            ? m.unit_dialog_template_removes({ names: LIST.format(removed) })
+            : undefined
         }
         verb={target ? m.unit_dialog_apply_confirm() : m.unit_dialog_leave_confirm()}
         danger={removed.length > 0}
