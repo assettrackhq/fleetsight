@@ -212,12 +212,22 @@ it('keeps a line as a LineString with half its width as the radius, and reads it
   expect(shapeOf(stored as Parameters<typeof shapeOf>[0])).toEqual(shape);
 });
 
-it('refuses a line with no length, a point twice in a row, a wrap or too many points', () => {
+it('keeps a point a track repeats only once', () => {
+  const stored = toStored(route([1, 1], [2, 2], [2, 2], [3, 3]));
+  expect(stored).toMatchObject({
+    geometry: {
+      coordinates: [
+        [1, 1],
+        [2, 2],
+        [3, 3],
+      ],
+    },
+  });
+});
+
+it('refuses a line with no length, a wrap or too many points', () => {
   expect(why(route([1, 1], [1, 1]))).toBe(
     'the line needs a length: its points are all the same place',
-  );
-  expect(why(route([1, 1], [2, 2], [2, 2], [3, 3]))).toBe(
-    'points 2 and 3 of the line are the same place; drop one',
   );
   expect(why(route([0, 170], [0, -170]))).toBe(
     'the line crosses the 180° meridian; draw it as two zones',
