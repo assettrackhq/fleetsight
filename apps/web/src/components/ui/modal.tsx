@@ -104,7 +104,7 @@ export function Confirm({
         </>
       }
     >
-      {body ? <p className="text-body text-muted-foreground">{body}</p> : null}
+      {body ? <p className="whitespace-pre-line text-body text-muted-foreground">{body}</p> : null}
     </Modal>
   );
 }

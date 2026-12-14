@@ -14,21 +14,34 @@ import {
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db, type Tx, violatedUnique } from '../../db/client.js';
+import { currentOrg } from '../../db/org.js';
 import { sensor, sensorTemplate, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { readsOf } from './compile.js';
 import { defOf, firstIssue, type Refusal } from './rows.js';
-import { checkTemplate, entryDraft, entryRow, loadTemplate, oneEntry } from './templateCheck.js';
-import type { TemplateOf } from './templates.js';
+import {
+  checkTemplate,
+  entryDraft,
+  entryRow,
+  inTemplate,
+  loadTemplate,
+  oneEntry,
+} from './templateCheck.js';
+import { type TemplateOf, templateSensorsOf } from './templates.js';
 
 const unitsOn = async (q: typeof db | Tx, ids: string[]) => {
   if (ids.length === 0) return new Map<string, number>();
   const rows = await q
     .select({ id: vehicle.sensorTemplateId, n: count() })
     .from(vehicle)
-    .where(inArray(vehicle.sensorTemplateId, ids))
+    .where(and(eq(vehicle.orgId, currentOrg()), inArray(vehicle.sensorTemplateId, ids)))
     .groupBy(vehicle.sensorTemplateId);
   return new Map(rows.map((r) => [r.id ?? '', r.n]));
 };
+
+/// Every organisation holds an `eh26`, so a template query names the organisation beside the id.
+const mine = () => eq(sensorTemplate.orgId, currentOrg());
+const oneTemplate = (id: string) => and(mine(), eq(sensorTemplate.id, id));
 
 const answerOf = async (q: typeof db | Tx, t: TemplateOf): Promise<SensorTemplate> => ({
   ...t,
@@ -40,6 +53,7 @@ export async function listTemplates(): Promise<SensorTemplate[]> {
   const templates = await db
     .select({ id: sensorTemplate.id, name: sensorTemplate.name })
     .from(sensorTemplate)
+    .where(mine())
     .orderBy(asc(sql`lower(${sensorTemplate.name})`));
   const ids = templates.map((t) => t.id);
   const rows =
@@ -48,7 +62,12 @@ export async function listTemplates(): Promise<SensorTemplate[]> {
       : await db
           .select()
           .from(sensorTemplateEntry)
-          .where(inArray(sensorTemplateEntry.templateId, ids))
+          .where(
+            and(
+              eq(sensorTemplateEntry.orgId, currentOrg()),
+              inArray(sensorTemplateEntry.templateId, ids),
+            ),
+          )
           .orderBy(asc(sensorTemplateEntry.position));
   const units = await unitsOn(db, ids);
   return templates.map((t) => ({
@@ -70,6 +89,7 @@ async function nameOf(tx: Tx, raw: string, self?: string): Promise<string | Refu
     .from(sensorTemplate)
     .where(
       and(
+        mine(),
         eq(sql`lower(${sensorTemplate.name})`, name.toLowerCase()),
         self === undefined ? undefined : ne(sensorTemplate.id, self),
       ),
@@ -78,17 +98,29 @@ async function nameOf(tx: Tx, raw: string, self?: string): Promise<string | Refu
 }
 
 /// A unit's own sensors, system ones aside, as entries of one formula each. A validator that reads
-/// another of them now reads that one's template sensor.
-async function entriesFrom(tx: Tx, vehicleId: string): Promise<SensorTemplateEntry[] | null> {
+/// another of them now reads that one's template sensor. Refused when one reads a sensor of the
+/// unit's template, which the new template would not hold.
+async function entriesFrom(
+  tx: Tx,
+  vehicleId: string,
+): Promise<SensorTemplateEntry[] | Refusal | null> {
   const unit = await tx.select({ id: vehicle.id }).from(vehicle).where(eq(vehicle.id, vehicleId));
   if (!unit[0]) return null;
-  const own = (
+  const rows = (
     await tx
       .select()
       .from(sensor)
-      .where(and(eq(sensor.vehicleId, vehicleId), ne(sensor.type, 'system')))
+      .where(eq(sensor.vehicleId, vehicleId))
       .orderBy(asc(sensor.position))
   ).map(defOf);
+  const own = rows.filter((d) => d.type !== 'system');
+  const fromTemplate = (await templateSensorsOf(tx, [vehicleId])).get(vehicleId) ?? [];
+  const reading = readsOf([...fromTemplate, ...rows]);
+  for (const d of own) {
+    const read = fromTemplate.find((t) => reading.get(d.id)?.has(t.id));
+    if (read)
+      return { error: `${d.name} reads ${read.name}; detach it first or leave the template` };
+  }
   const entryIds = new Map(own.map((d) => [d.id, newId()]));
   return own.map(({ id, formula, template: _, type, validator, ...fields }) => {
     const target = validator && entryIds.get(validator.sensorId);
@@ -134,6 +166,7 @@ export async function createTemplate(body: unknown): Promise<SensorTemplate | Re
       if (typeof name !== 'string') return name;
       const entries = parsed.data.fromUnit ? await entriesFrom(tx, parsed.data.fromUnit) : [];
       if (!entries) return null;
+      if (!Array.isArray(entries)) return entries;
       const made: TemplateOf = { id: newId(), name, entries };
       const refused = await checkTemplate(tx, made);
       if (refused) return refused;
@@ -168,7 +201,7 @@ export async function renameTemplate(
       if (!parsed.success) return { error: firstIssue(parsed.error) };
       const name = await nameOf(tx, parsed.data.name, id);
       if (typeof name !== 'string') return name;
-      await tx.update(sensorTemplate).set({ name }).where(eq(sensorTemplate.id, id));
+      await tx.update(sensorTemplate).set({ name }).where(oneTemplate(id));
       return { before: t.name, after: await answerOf(tx, { ...t, name }) };
     }),
   );
@@ -179,7 +212,7 @@ export async function deleteTemplate(id: string): Promise<TemplateOf | Refusal |
   return await onTemplate(id, async (tx, t) => {
     const n = (await unitsOn(tx, [id])).get(id) ?? 0;
     if (n > 0) return { error: `${t.name}: units follow this template` };
-    await tx.delete(sensorTemplate).where(eq(sensorTemplate.id, id));
+    await tx.delete(sensorTemplate).where(oneTemplate(id));
     return t;
   });
 }
@@ -197,7 +230,7 @@ export async function createEntry(
       const position = await tx
         .select({ last: sql<number | null>`max(${sensorTemplateEntry.position})` })
         .from(sensorTemplateEntry)
-        .where(eq(sensorTemplateEntry.templateId, id));
+        .where(inTemplate(id));
       await tx
         .insert(sensorTemplateEntry)
         .values(entryRow(id, draft, (position[0]?.last ?? -1) + 1));

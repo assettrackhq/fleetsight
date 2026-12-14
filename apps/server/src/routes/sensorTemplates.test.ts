@@ -129,6 +129,22 @@ it("copies a unit's own sensors, system ones aside, into a new template", async 
   );
 });
 
+it('refuses to copy a unit whose own sensor reads a sensor of its template', async () => {
+  await unit('rdc');
+  expect((await follow('rdc', 'eh26')).status).toBe(200);
+  await json(
+    'POST',
+    '/v1/vehicles/rdc/sensors/config',
+    { name: 'Key on', type: 'customDigital', formula: '$[Ignition] == 1' },
+    201,
+  );
+  const res = await send('POST', '/v1/sensor-templates', { name: 'From rdc', fromUnit: 'rdc' });
+  expect([res.status, await res.json()]).toEqual([
+    400,
+    { error: 'Key on reads Ignition; detach it first or leave the template' },
+  ]);
+});
+
 it('keeps entries: formulas capped, a lens covered one without a channel, order and removal', async () => {
   const t = await template('Entries');
   const path = `/v1/sensor-templates/${t.id}/entries`;

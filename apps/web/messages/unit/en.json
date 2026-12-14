@@ -17,6 +17,7 @@
   "unit_dialog_apply_template": "Apply {name}?",
   "unit_dialog_leave_confirm": "Leave",
   "unit_dialog_leave_template": "Leave {name}?",
+  "unit_dialog_template_keeps": "Keeps {names} from {name} as the unit's own.",
   "unit_dialog_template_removes": "Removes {names}.",
   "unit_empty_no_camera_online": "No camera is online",
   "unit_empty_no_clips": "No clips in this period",

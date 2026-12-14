@@ -1,5 +1,6 @@
 // The template a unit follows, the first row of its Sensors card. Applying one and leaving it are
-// each confirmed: applying names the own sensors the template's take the place of.
+// each confirmed: applying names the own sensors the template's take the place of, and on a switch
+// the sensors of the one left that stay as the unit's own.
 
 import type { SensorDef, SensorTemplateRef, SensorTemplates } from '@fleetsight-core/contract';
 import { useState } from 'react';
@@ -8,7 +9,7 @@ import { LayoutTemplate } from '@/components/icons';
 import { Confirm } from '@/components/ui/modal';
 import { PickRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
-import { clashes } from './follow';
+import { clashes, kept } from './follow';
 
 const LIST = new Intl.ListFormat('en', { type: 'conjunction' });
 
@@ -29,6 +30,7 @@ export function TemplateRow({
   const templates = data?.templates ?? [];
   const target = templates.find((t) => t.id === asked);
   const removed = target ? clashes(defs, target) : [];
+  const stays = target && following ? kept(defs, target) : [];
   const options = [
     { value: '', label: m.common_badge_none() },
     // The one followed shows while the list is still on its way.
@@ -62,9 +64,17 @@ export function TemplateRow({
             : m.unit_dialog_leave_template({ name: following?.name ?? '' })
         }
         body={
-          removed.length
-            ? m.unit_dialog_template_removes({ names: LIST.format(removed) })
-            : undefined
+          [
+            removed.length ? m.unit_dialog_template_removes({ names: LIST.format(removed) }) : '',
+            stays.length
+              ? m.unit_dialog_template_keeps({
+                  names: LIST.format(stays),
+                  name: following?.name ?? '',
+                })
+              : '',
+          ]
+            .filter(Boolean)
+            .join('\n') || undefined
         }
         verb={target ? m.unit_dialog_apply_confirm() : m.unit_dialog_leave_confirm()}
         danger={removed.length > 0}

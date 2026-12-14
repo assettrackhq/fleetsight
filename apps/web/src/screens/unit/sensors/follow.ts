@@ -16,12 +16,22 @@ const single = (s: Pick<SensorDef, 'type'>) => SINGLE_TYPES.includes(s.type as S
  * name, case aside, or by a type a unit holds one of. The template followed now is left anyway.
  */
 export function clashes(defs: SensorDef[], template: SensorTemplate): string[] {
+  const clash = clashOf(template);
+  return defs.filter((o) => o.type !== 'system' && !o.template && clash(o)).map((o) => o.name);
+}
+
+/**
+ * The names of the sensors of the template followed now that stay as the unit's own on moving to
+ * this one: the server makes every one own first, then removes those this template's clash with.
+ */
+export function kept(defs: SensorDef[], template: SensorTemplate): string[] {
+  const clash = clashOf(template);
+  return defs.filter((o) => o.template && !clash(o)).map((o) => o.name);
+}
+
+function clashOf(template: SensorTemplate) {
   const incoming = templateSensors(template, { detached: [] });
   const folded = (s: SensorDef) => s.name.toLowerCase();
-  return defs
-    .filter((o) => o.type !== 'system' && !o.template)
-    .filter((o) =>
-      incoming.some((t) => folded(t) === folded(o) || (single(o) && t.type === o.type)),
-    )
-    .map((o) => o.name);
+  return (o: SensorDef) =>
+    incoming.some((t) => folded(t) === folded(o) || (single(o) && t.type === o.type));
 }

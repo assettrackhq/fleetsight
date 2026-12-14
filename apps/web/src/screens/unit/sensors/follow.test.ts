@@ -1,7 +1,7 @@
 import type { SensorDef, SensorTemplate } from '@fleetsight-core/contract';
 import { describe, expect, it } from 'vitest';
 import { SENSOR_CONFIG } from '@/mock/sensors';
-import { clashes } from './follow';
+import { clashes, kept } from './follow';
 
 const template = (entries: [string, SensorDef['type']][]): SensorTemplate => ({
   id: 't',
@@ -43,5 +43,21 @@ describe('clashes', () => {
       ['Ignition', 'ignition'],
     ]);
     expect(clashes([...own, followed as SensorDef], t)).toEqual([]);
+  });
+});
+
+describe('kept', () => {
+  it('names the sensors of the template followed now that stay as own, not those the next replaces', () => {
+    const from = { id: 'old', name: 'Old' };
+    const followed = [
+      { ...SENSOR_CONFIG.sensors[1], name: 'Door', type: 'customDigital', template: from },
+      { ...SENSOR_CONFIG.sensors[1], name: 'Trip', type: 'mileage', template: from },
+      { ...SENSOR_CONFIG.sensors[1], name: 'Fuel', type: 'custom', template: from },
+    ] as SensorDef[];
+    const t = template([
+      ['door', 'custom'],
+      ['Distance', 'mileage'],
+    ]);
+    expect(kept([...SENSOR_CONFIG.sensors, ...followed], t)).toEqual(['Fuel']);
   });
 });

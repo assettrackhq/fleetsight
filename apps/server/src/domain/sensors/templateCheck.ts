@@ -12,6 +12,7 @@ import {
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { rowsOf, type Tx } from '../../db/client.js';
+import { currentOrg } from '../../db/org.js';
 import { sensor, sensorTemplate, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { draftOf } from './config.js';
 import { withDefaults } from './defaults.js';
@@ -19,8 +20,9 @@ import { defOf, firstIssue, type Refusal, refusalOf } from './rows.js';
 import { type TemplateOf, templateSensors } from './templates.js';
 
 /// The template and its entries in order, locked so template writes and applies to it go one after
-/// another; null when the caller's organisation has none by that id. Looked up under RLS, so another
-/// organisation's id is simply not found.
+/// another; null when the caller's organisation has none by that id. Every organisation holds an
+/// `eh26`, so each query names the organisation as well as the id: RLS alone holds only while the view
+/// is one organisation's.
 export async function loadTemplate(
   tx: Tx,
   id: string,
@@ -29,13 +31,13 @@ export async function loadTemplate(
   const found = await tx
     .select({ id: sensorTemplate.id, name: sensorTemplate.name })
     .from(sensorTemplate)
-    .where(eq(sensorTemplate.id, id))
+    .where(and(eq(sensorTemplate.orgId, currentOrg()), eq(sensorTemplate.id, id)))
     .for(strength);
   if (!found[0]) return null;
   const rows = await tx
     .select()
     .from(sensorTemplateEntry)
-    .where(eq(sensorTemplateEntry.templateId, id))
+    .where(inTemplate(id))
     .orderBy(asc(sensorTemplateEntry.position));
   const entries = rows.map(
     ({ orgId: _, templateId: __, position: ___, createdAt: ____, ...e }) => e,
@@ -111,7 +113,7 @@ export async function checkTemplate(tx: Tx, template: TemplateOf): Promise<Refus
   const units = await tx
     .select({ id: vehicle.id, name: vehicle.name, detached: vehicle.sensorDetached })
     .from(vehicle)
-    .where(eq(vehicle.sensorTemplateId, template.id))
+    .where(and(eq(vehicle.orgId, currentOrg()), eq(vehicle.sensorTemplateId, template.id)))
     .orderBy(asc(vehicle.name), asc(vehicle.id))
     .for('update');
   if (units.length === 0) return null;
@@ -141,5 +143,9 @@ export const entryRow = (templateId: string, e: SensorTemplateEntry, position: n
   position,
 });
 
+/// The entries of the caller's organisation's template by that id.
+export const inTemplate = (templateId: string) =>
+  and(eq(sensorTemplateEntry.orgId, currentOrg()), eq(sensorTemplateEntry.templateId, templateId));
+
 export const oneEntry = (templateId: string, id: string) =>
-  and(eq(sensorTemplateEntry.templateId, templateId), eq(sensorTemplateEntry.id, id));
+  and(inTemplate(templateId), eq(sensorTemplateEntry.id, id));
