@@ -1,6 +1,8 @@
 // A unit's own row: finding, registering, changing and removing it, and the SIM usage and
 // unclaimed cameras read beside it. The list with live status is in units.ts.
 import {
+  type CameraFacts,
+  sensedCamera,
   type TripPatch,
   UNIT_COLORS,
   UNIT_ICONS,
@@ -58,8 +60,13 @@ export const isUnitColor = (v: unknown): v is UnitColor => UNIT_COLORS.includes(
 
 /// A stored unit as the contract answers it: the fix columns under `position`, by the standard names.
 /// Its sensor template is the sensors config's to answer, its trip settings the unit list's.
+/// Its card and lens are the Storage and Lens covered sensors' where it has them.
 export function vehicleAnswer<
-  V extends Pick<Vehicle, 'lat' | 'lon' | 'speedKmh' | 'headingDeg'> &
+  V extends Pick<
+    Vehicle,
+    'lat' | 'lon' | 'speedKmh' | 'headingDeg' | 'sensorSd' | 'sensorSdSince' | 'sensorCovered'
+  > &
+    CameraFacts &
     Partial<Pick<Vehicle, 'sensorTemplateId' | 'sensorDetached' | 'trip' | 'mileageKm'>>,
 >({
   lat,
@@ -70,10 +77,20 @@ export function vehicleAnswer<
   sensorDetached: __,
   trip: ___,
   mileageKm,
+  sensorSd,
+  sensorSdSince,
+  sensorCovered,
   ...rest
 }: V) {
+  const { covered: ____, ...camera } = sensedCamera({
+    ...rest,
+    sensorSd,
+    sensorSdSince,
+    sensorCovered,
+  });
   return {
     ...rest,
+    ...camera,
     /// The Mileage sensor's reading, ahead of the odometer the unit stored.
     ...(mileageKm == null ? {} : { odometerKm: mileageKm }),
     position: { latitude: lat, longitude: lon, speed: speedKmh, direction: headingDeg },

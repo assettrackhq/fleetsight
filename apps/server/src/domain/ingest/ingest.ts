@@ -13,6 +13,7 @@ import { toUtc } from '../core/index.js';
 import { groupsOf } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { readSettings } from '../settings/index.js';
+import { keepCamera } from './cameraSensors.js';
 import { writeLog } from './deviceLog.js';
 import { engineInputs, keepMileage } from './engineInputs.js';
 import { writeHealth, writeUsage } from './health.js';
@@ -194,6 +195,7 @@ async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promis
   try {
     const read = await engineInputs(perVehicle);
     await keepMileage(read, written.prior);
+    await keepCamera(perVehicle, written.prior);
     await feed(read, written.prior);
   } catch (err) {
     /// The positions are stored and the next sweep recomputes the units from them, so a failed run

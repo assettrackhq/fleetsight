@@ -74,6 +74,12 @@ export const vehicle = pgTable(
       .$type<Record<string, string>>()
       .notNull()
       .default({}),
+    /// What the unit's Storage sensor and Lens covered sensors read, kept by the live feed ahead of
+    /// the camera's notices: null without such a sensor, `unknown` and {} until one reads anything.
+    sensorSd: text('sensor_sd', { enum: SD_STATES }),
+    sensorSdSince: stamp('sensor_sd_since'),
+    /// Each covered channel, by its 1-based number: when its sensor first read it covered.
+    sensorCovered: jsonb('sensor_covered').$type<Record<string, string>>(),
 
     /// Per channel, in order: the name people call it and whether it may be used at all. Shorter
     /// than camera_channels is fine; domain/channels fills the rest with defaults.
@@ -266,21 +272,6 @@ export const interval = pgTable(
   ],
 );
 
-/**
- * Street addresses looked up for a spot, so each spot is asked of the geocoder once. The key is
- * the position rounded to four decimals (about 11 m); an empty address means "asked, none found".
- */
-export const place = pgTable(
-  'place',
-  {
-    orgId: orgId(),
-    key: text('key').notNull(),
-    address: text('address').notNull(),
-    at: stamp('at').notNull().defaultNow(),
-  },
-  (t) => [primaryKey({ columns: [t.orgId, t.key] })],
-);
-
 /// A named set of units, kept in Settings. A unit may be in many, and the name is what a report
 /// grouped by `unitGroup` prints, so the domain keeps names unique.
 export const unitGroup = pgTable(
@@ -346,5 +337,3 @@ export const deviceLog = pgTable(
 );
 
 export type Vehicle = Row<typeof vehicle>;
-
-export type Place = Row<typeof place>;

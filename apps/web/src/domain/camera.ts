@@ -22,14 +22,16 @@ export function reasonText(unit: Unit, reason: CameraHealthReason): string {
     case 'storage':
       return m.labels_text_camera_storage();
     case 'lens_covered':
-      return m.labels_text_camera_lens();
-    case 'channel_lost': {
-      const n = reason.channel ?? 0;
-      const channel = unit.channels[n - 1]?.name || m.labels_term_camera_n({ n });
-      return m.labels_text_camera_channel({ channel });
-    }
+      return reason.channel === null
+        ? m.labels_text_camera_lens()
+        : m.labels_text_camera_lens_channel({ channel: cameraName(unit, reason.channel) });
+    case 'channel_lost':
+      return m.labels_text_camera_channel({ channel: cameraName(unit, reason.channel ?? 0) });
   }
 }
+
+const cameraName = (unit: Unit, n: number) =>
+  unit.channels[n - 1]?.name || m.labels_term_camera_n({ n });
 
 /** The worst reason in words, and how many more there are; null for a camera with none. */
 export function reasonsText(unit: Unit): string | null {

@@ -28,7 +28,7 @@ const { keysId: _, ...fields } = columns(telemetry);
 
 /// Each window's stored messages from `from` to `to`, oldest first, in one statement; with `fixed`,
 /// only those with a fix.
-async function windowRows(
+export async function windowRows(
   windows: { from: Date; to: Date; ident: string; fixed: boolean }[],
 ): Promise<MessageRow[][]> {
   if (windows.length === 0) return [];

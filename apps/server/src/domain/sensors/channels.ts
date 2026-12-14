@@ -1,5 +1,6 @@
-// What of a unit's sensors the interval engine reads: the Ignition and Mileage sensors and every
-// sensor their values come from. A write that changes one of them is what reaches the engine.
+// What of a unit's sensors the interval engine and camera status read: the Ignition, Mileage,
+// Storage and Lens covered sensors and every sensor their values come from. A write that changes
+// one of them is what reaches the engine and the unit's row.
 
 import type { SensorDef } from '@fleetsight-core/contract';
 import { eq } from 'drizzle-orm';
@@ -10,6 +11,9 @@ import { readsOf } from './compile.js';
 
 /// The types the engine reads, each a single type a unit holds one of.
 export const ENGINE_TYPES = ['ignition', 'mileage'] as const;
+
+/// The types camera status reads, kept on the unit by the live feed.
+export const CAMERA_TYPES = ['storage', 'lensCovered'] as const;
 
 /** The sensors of these types and every sensor they read, directly or through others. */
 export function feeding(defs: SensorDef[], types: readonly string[]): SensorDef[] {
@@ -41,6 +45,9 @@ function readOf(defs: SensorDef[], type: string): string {
         min: d.min,
         max: d.max,
         unavailable: d.unavailable,
+        channel: d.channel,
+        /// A Storage sensor's words are its card state.
+        digital: d.type === 'storage' ? d.digital : null,
         validator: d.validator && {
           mode: d.validator.mode,
           of: nameOf(byId.get(d.validator.sensorId)),
@@ -63,7 +70,8 @@ export interface SetChange {
 /**
  * What a committed sensor write owes the engine. A changed Ignition sensor recomputes the unit from
  * every stored message; a changed Mileage sensor drops the reading the unit showed, so its odometer
- * reads the new one from its next message on, and stored counters stay as they were. In the
+ * reads the new one from its next message on, and stored counters stay as they were. A changed
+ * Storage or Lens covered sensor drops what camera status read the same way. In the
  * engine's queue, which a write's transaction cannot wait on: a recompute under way rewrites its
  * row from what it read. A failure leaves the write saved, so it is logged, not answered.
  */
@@ -71,12 +79,22 @@ export async function afterSensors(changes: SetChange[]): Promise<void> {
   for (const { vehicleId, before, after } of changes) {
     const ignition = sensorsChanged(before, after, 'ignition');
     const mileage = sensorsChanged(before, after, 'mileage');
-    if (!ignition && !mileage) continue;
+    const storage = sensorsChanged(before, after, 'storage');
+    const lens = sensorsChanged(before, after, 'lensCovered');
+    if (!ignition && !mileage && !storage && !lens) continue;
+    const has = (type: string) => after.some((d) => d.type === type);
+    const dropped = {
+      ...(mileage ? { mileageKm: null } : {}),
+      ...(storage
+        ? { sensorSd: has('storage') ? ('unknown' as const) : null, sensorSdSince: null }
+        : {}),
+      ...(lens ? { sensorCovered: has('lensCovered') ? {} : null } : {}),
+    };
     // Loaded here: the adapter reads sensors through the ingest module, which reads this one.
     const { requestReplay, serially } = await import('../../adapters/engine/index.js');
     await serially(async () => {
-      if (mileage)
-        await db.update(vehicle).set({ mileageKm: null }).where(eq(vehicle.id, vehicleId));
+      if (Object.keys(dropped).length > 0)
+        await db.update(vehicle).set(dropped).where(eq(vehicle.id, vehicleId));
       if (ignition) await requestReplay(vehicleId, new Date(0));
     }).catch((err: unknown) =>
       failed('a sensor change not passed to the engine', err, { vehicleId }),

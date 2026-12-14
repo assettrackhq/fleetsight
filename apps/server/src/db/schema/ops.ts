@@ -161,3 +161,20 @@ export const batchQueue = pgTable(
 );
 
 export type Layout = Row<typeof layout>;
+
+/**
+ * Street addresses looked up for a spot, so each spot is asked of the geocoder once. The key is
+ * the position rounded to four decimals (about 11 m); an empty address means "asked, none found".
+ */
+export const place = pgTable(
+  'place',
+  {
+    orgId: orgId(),
+    key: text('key').notNull(),
+    address: text('address').notNull(),
+    at: stamp('at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.key] })],
+);
+
+export type Place = Row<typeof place>;

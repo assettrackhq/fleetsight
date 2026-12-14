@@ -1,6 +1,6 @@
 // The fleet's sources over this install's Postgres tables, written as plain SQL through an executor
 // the install hands in, so nothing here opens a database or knows which driver runs it.
-import { cameraHealthOf } from '@fleetsight-core/contract';
+import { cameraHealthOf, sensedCamera } from '@fleetsight-core/contract';
 import { dayIn, daySpan, HOUR_MS, shiftDay } from '../day.js';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';
@@ -280,7 +280,8 @@ export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Uni
           `select id, name, plate, model, camera_sd, camera_obstructed, camera_online, speed_kmh,
               coalesce(mileage_km, odometer_km) as odometer_km, ${ms('last_seen_at')} as last_seen_at, camera_lost_channels,
               ${ms('camera_last_active_at')} as last_active_at, ${ms('camera_sd_since')} as sd_since,
-              ${ms('camera_obstructed_since')} as obstructed_since, camera_lost_since
+              ${ms('camera_obstructed_since')} as obstructed_since, camera_lost_since,
+              sensor_sd, ${ms('sensor_sd_since')} as sensor_sd_since, sensor_covered
             from vehicle ${only}
             order by name`,
           ids,
@@ -300,7 +301,7 @@ export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Uni
       );
       const stamp = (at: unknown) => (at == null ? null : Number(at));
       return rows.map((row) => {
-        const camera = cameraHealthOf({
+        const facts = {
           connected: row.camera_online === true,
           lastActiveAt: stamp(row.last_active_at),
           lastSeenAt: stamp(row.last_seen_at),
@@ -310,15 +311,20 @@ export function fleetUnits(query: Query): { list: (ids: string[]) => Promise<Uni
           cameraSdSince: stamp(row.sd_since),
           cameraObstructedSince: stamp(row.obstructed_since),
           cameraLostSince: (row.camera_lost_since as Record<string, string> | null) ?? {},
-        });
+          sensorSd: row.sensor_sd == null ? null : String(row.sensor_sd),
+          sensorSdSince: stamp(row.sensor_sd_since),
+          sensorCovered: (row.sensor_covered as Record<string, string> | null) ?? null,
+        };
+        const camera = cameraHealthOf(facts);
+        const sensed = sensedCamera(facts);
         return {
           id: String(row.id),
           name: String(row.name),
           attrs: {
             plate: row.plate,
             type: row.model,
-            sd: row.camera_sd,
-            obstructed: row.camera_obstructed ? 'yes' : 'no',
+            sd: sensed.cameraSd,
+            obstructed: sensed.cameraObstructed ? 'yes' : 'no',
             online: row.camera_online ? 'yes' : 'no',
             speedKmh: row.speed_kmh,
             odometerKm: row.odometer_km,

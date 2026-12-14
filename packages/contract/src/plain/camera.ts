@@ -34,9 +34,34 @@ export type CameraFacts = {
 
 const iso = (at: Stamp) => (at === null ? null : new Date(at).toISOString());
 
+/// What a unit's Storage and Lens covered sensors read, as the server keeps it on the unit: null
+/// for a unit without such a sensor, whose camera's own notices then stand.
+export type CameraSensors = {
+  sensorSd?: string | null;
+  sensorSdSince?: Stamp;
+  /// The covered channels, by their 1-based number, each with when it was covered.
+  sensorCovered?: Readonly<Record<string, string>> | null;
+};
+
+/// The card and the lens a unit answers with: its sensors' where it has them.
+export function sensedCamera(unit: CameraFacts & CameraSensors) {
+  const covered = unit.sensorCovered ?? null;
+  const onsets = Object.values(covered ?? {}).sort();
+  const sd = unit.sensorSd ?? null;
+  return {
+    cameraSd: sd ?? unit.cameraSd,
+    cameraSdSince: sd === null ? unit.cameraSdSince : (unit.sensorSdSince ?? null),
+    cameraObstructed: covered ? onsets.length > 0 : unit.cameraObstructed,
+    cameraObstructedSince: covered ? (onsets[0] ?? null) : unit.cameraObstructedSince,
+    covered,
+  };
+}
+
 /// A camera off the air is offline since it was last heard, however long ago: how long is for the
 /// reader to weigh, not a threshold to turn it into another status.
-export function cameraHealthOf(unit: CameraFacts): CameraHealth {
+export function cameraHealthOf(facts: CameraFacts & CameraSensors): CameraHealth {
+  const { covered, ...sensed } = sensedCamera(facts);
+  const unit = { ...facts, ...sensed };
   const heard = unit.lastActiveAt ?? unit.lastSeenAt;
   if (heard === null && !unit.connected) return { status: 'no_data', reasons: [] };
   const reasons: CameraHealthReason[] = [];
@@ -50,7 +75,12 @@ export function cameraHealthOf(unit: CameraFacts): CameraHealth {
   // unknown is the default of a camera that never reported its card, not a fault.
   if (unit.cameraSd === 'missing' || unit.cameraSd === 'failing')
     reasons.push({ code: 'storage', since: iso(unit.cameraSdSince), channel: null });
-  if (unit.cameraObstructed)
+  if (covered)
+    for (const [channel, since] of Object.entries(covered).sort(
+      ([a], [b]) => Number(a) - Number(b),
+    ))
+      reasons.push({ code: 'lens_covered', since, channel: Number(channel) });
+  else if (unit.cameraObstructed)
     reasons.push({ code: 'lens_covered', since: iso(unit.cameraObstructedSince), channel: null });
   return { status: reasons.length > 0 ? 'attention' : 'working', reasons };
 }
