@@ -4,8 +4,23 @@
 import type { IngestPosition, SensorDef } from '@fleetsight-core/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+/// Every row the look back reads, by ident, so a test can hold how far a batch walks.
+const looked = new Map<string, number>();
+vi.mock('./ingest/lookBack.js', async (original) => {
+  const real = await original<typeof import('./ingest/lookBack.js')>();
+  const counted =
+    <A extends unknown[]>(read: (...a: A) => Promise<Map<string, unknown[]>>) =>
+    async (...a: A) => {
+      const out = await read(...a);
+      for (const [ident, rows] of out) looked.set(ident, (looked.get(ident) ?? 0) + rows.length);
+      return out;
+    };
+  return { ...real, readRows: counted(real.readRows), readPage: counted(real.readPage) };
+});
+
 const { db, rawQuery } = await import('../db/client.js');
-const { sensor, vehicle } = await import('../db/schema.js');
+const { sensor, telemetry, vehicle } = await import('../db/schema.js');
+const { limits } = await import('../config/limits.js');
 const { ingestBatch } = await import('./ingest/ingest.js');
 const { listUnits, unitAnswer } = await import('./fleet/index.js');
 const { needsAttention } = await import('./events/attention.js');
@@ -292,4 +307,33 @@ it('leaves the card as it is when an unrelated sensor is renamed', async () => {
   ).not.toHaveProperty('error');
   const [row] = await db.select().from(vehicle).where(eq(vehicle.id, 'rename'));
   expect([row?.sensorSd, row?.sensorSdSince]).toEqual(['failing', at(1)]);
+});
+
+it('reads a bounded number of rows for a prev() Storage sensor however long the history', async () => {
+  const most = limits.sensors.lookBackPageMost;
+  await unit('long');
+  await sensors.createSensor('long', {
+    name: 'Card',
+    type: 'storage',
+    formula: 'io.card ?? prev($[Card])',
+  });
+  /// A history that never said io.card, stored without the feed.
+  await db.insert(telemetry).values(
+    Array.from({ length: 60 }, (_, i) => ({
+      ident: 'long',
+      at: at(i),
+      lat: 59.33,
+      lon: 18.06,
+      speedKmh: 0,
+    })),
+  );
+  looked.clear();
+  try {
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 4;
+    await send([pos('long', 61)]);
+  } finally {
+    (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = most;
+  }
+  expect(looked.get('long') ?? 0).toBeLessThanOrEqual(2 * 4);
+  expect((await camera('long')).sd).toBe('unknown');
 });

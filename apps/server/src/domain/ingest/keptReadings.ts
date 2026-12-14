@@ -102,7 +102,9 @@ export async function keepReadings(
   for (const [i, u] of units.entries()) {
     const span = inputs[i] ?? [];
     const ats = span.map((m) => m.at);
-    const { values } = await runSpan(u.ident, u.set, span);
+    /// Bounded: a value the look back cannot decide reads nothing and keeps the stored state, which
+    /// already holds what the history before the batch read.
+    const { values } = await runSpan(u.ident, u.set, span, { bounded: true });
     const was = stored.get(u.id);
     const of = (type: string) => u.fed.find((d) => d.type === type);
 

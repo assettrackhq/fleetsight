@@ -7,6 +7,10 @@ vi.mock('./ingest/lookBack.js', async (original) => {
   const real = await original<typeof import('./ingest/lookBack.js')>();
   return { ...real, readRows: vi.fn(real.readRows) };
 });
+vi.mock('./sensors/index.js', async (original) => {
+  const real = await original<typeof import('./sensors/index.js')>();
+  return { ...real, evaluateFrom: vi.fn(real.evaluateFrom) };
+});
 
 const { db } = await import('../db/client.js');
 const { calcState, interval, sensor, telemetry, vehicle } = await import('../db/schema.js');
@@ -314,4 +318,31 @@ it('reads a span far behind its memory in pages', async () => {
   expect(forward.every(([, size]) => size === 4)).toBe(true);
   for (let m = 21; m <= 26; m += 1) await send([pos('far', m, 0, { 'io.ign': 0 })]);
   expect(await trips('far')).toHaveLength(1);
+});
+
+it('leaves the memory as it was when a run from it throws', async () => {
+  await unit('throws');
+  await setFormula('throws', 'ignition', 'io.ign ?? prev($[Ignition])');
+  await forget();
+  await send(drive('throws', (m): Record<string, number> => (m === 0 ? { 'io.ign': 1 } : {})));
+  const key = spanKey('throws', 'live');
+  const before = structuredClone(spans.get(key));
+  expect(before?.state.lastSensor.size).toBeGreaterThan(0);
+  const run = vi.mocked(sensors.evaluateFrom);
+  const real = run.getMockImplementation();
+  /// Only the run from the memory breaks, after it has read the span; the feed reports it and goes on.
+  let broke = 0;
+  run.mockImplementation((set, inputs, state) => {
+    const out = real?.(set, inputs, state);
+    if (state.lastSensor.size === 0) return out as ReturnType<typeof sensors.evaluateFrom>;
+    broke += 1;
+    throw new Error('the run broke');
+  });
+  try {
+    await send([pos('throws', 41, 50, { 'io.ign': 1 })]);
+  } finally {
+    if (real) run.mockImplementation(real);
+  }
+  expect(broke).toBeGreaterThan(0);
+  expect(spans.get(key)).toEqual(before);
 });

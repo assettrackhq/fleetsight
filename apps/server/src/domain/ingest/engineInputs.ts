@@ -151,8 +151,10 @@ export async function engineInputs(
     let values: Values[] | undefined;
     let state: EvalState | undefined;
     if (unit.from) {
-      const run = evaluateFrom(unit.set, span, unit.from.state);
-      if (run.undecided.every((u) => u.size === 0)) [values, state] = [run.values, unit.from.state];
+      /// On a copy: the memory moves only with a run that ends, and is stored below.
+      const from = structuredClone(unit.from.state);
+      const run = evaluateFrom(unit.set, span, from);
+      if (run.undecided.every((u) => u.size === 0)) [values, state] = [run.values, from];
     }
     if (!values || !state) ({ values, state } = await runSpan(unit.ident, unit.set, span));
     const byTime = new Map(span.map((m, j) => [m.at.getTime(), values[j]]));

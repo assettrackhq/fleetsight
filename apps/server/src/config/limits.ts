@@ -23,8 +23,9 @@ export const limits = {
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
     /// From here to `silenceEnds`, and `idleShortest`, the trip settings a unit starts with; each
-    /// unit may set its own, and an install's value outside what a unit may set stops the start. The moving speed is the trip and stop calculators' floor too, so the
-    /// list and the trips never disagree.
+    /// unit may set its own, and an install's value outside what a unit may set stops the start.
+    /// The moving speed is the trip and stop calculators' floor too, so the list and the trips
+    /// never disagree.
     movingKmh: within('FS_MOVING_KMH', 3, TRIP_RANGES.movingKmh),
     /// How long a unit may stand still and still be on its trip: a light, a gate, a drop-off. The
     /// trip calculator closes the trip after it, and a unit's status turns from stopped to parked
