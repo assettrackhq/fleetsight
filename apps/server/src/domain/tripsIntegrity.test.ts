@@ -482,6 +482,44 @@ async function engineSideOf(id: string) {
 }
 const pendingOf = async (id: string) => (await pendingReplays([id])).get(id);
 
+/// The engine writes a chunk in one transaction with its cursor, so a chunk that fails while
+/// feeding leaves the engine as the chunk before left it, and the next turn feeds that chunk again.
+it('feeds a chunk again that failed part way, never the recompute from its start', async () => {
+  await unit('refed');
+  await send([...moving('refed', 0, 15), ...moving('refed', 40, 50)]);
+  await send(parked('refed', 51, 60));
+  await sweep(90);
+  const whole = await recompute('refed', 3);
+  expect(whole).toHaveLength(2);
+
+  const starts: number[] = [];
+  vi.spyOn(storedFixes, 'chunk').mockImplementation(async (...args) => {
+    if (args[3] > 1) starts.push(args[1].getTime());
+    return read(...args);
+  });
+  const { engineContext } = await import('../adapters/engine/index.js');
+  const write = engineContext.states.setBatch;
+  let broke = false;
+  vi.spyOn(engineContext.states, 'setBatch').mockImplementation(async (writes) => {
+    if (!broke && (starts.at(-1) ?? 0) >= at(5).getTime()) {
+      broke = true;
+      throw new Error('the database went away');
+    }
+    return write.call(engineContext.states, writes);
+  });
+  await requestReplay('refed', at(0));
+  units.replayChunksPerSweep = 3;
+  await runReplays(at(90));
+  expect((await pendingOf('refed'))?.failures).toBe(1);
+  const before = await engineSideOf('refed');
+  await finish();
+  const failedAt = starts.findIndex((start) => start >= at(5).getTime());
+  expect(starts[failedAt + 1]).toBe(starts[failedAt]);
+  expect(starts.slice(failedAt + 1).every((start) => start >= at(5).getTime())).toBe(true);
+  expect(before.states.length).toBeGreaterThan(0);
+  expect(await trips('refed')).toEqual(whole);
+});
+
 it('clears the failure count once a chunk gets further than any before it', async () => {
   await unit('onward');
   await send(moving('onward', 0, 20));

@@ -48,6 +48,8 @@ export const limits = {
     replayChunk: Math.max(1, num('FS_REPLAY_CHUNK_MESSAGES', 5000)),
     /// Chunks one sweep recomputes before it closes trips and checks connections; the rest waits
     /// for the next sweep at its cursor. Bounds how long a backlog holds those up, never the reach.
+    /// A unit's live fixes wait behind its own recompute, so its status and open trip stand still
+    /// until it ends: a fix a second over 90 days kept is about sixteen sweeps, some 80 minutes.
     replayChunksPerSweep: Math.max(1, num('FS_REPLAY_CHUNKS_PER_SWEEP', 100)),
     /// A recompute that fails this many sweeps in a row is failing on the data, not on a passing
     /// fault: five sweeps is twenty-five minutes, longer than a database restart takes.

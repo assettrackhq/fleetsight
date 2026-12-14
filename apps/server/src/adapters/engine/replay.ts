@@ -138,29 +138,26 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
     return false;
   }
   const messages = rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId }));
-  try {
-    await feedVehicle({ vehicleId, organizationId: TENANT, messages }, prior);
-  } catch (err) {
-    /// Part of the chunk may be in the engine's states already, so it cannot be fed again on top.
-    const { from, ask, reached, failures } = pending;
-    await saved(vehicleId, { from, ask, failedAt: next, reached, failures });
-    throw err;
-  }
   const kept = dropJumps(messages, prior).at(-1);
   const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
   const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
   const carry = tail !== undefined && tail !== kept;
   const cursor = carry ? tail.timestamp.toISOString() : (rows.at(-1)?.timestamp ?? next);
   const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
-  await saved(vehicleId, {
-    from: pending.from,
-    ask: pending.ask,
-    next: cursor,
-    after: !carry,
-    held: carry,
-    prior: keptAt ?? priorAt,
-    reached: further ? cursor : pending.reached,
-    failures: further ? undefined : pending.failures,
+  /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
+  /// nothing of itself and the row still points at its start: the next turn feeds it again.
+  await db.transaction(async () => {
+    await feedVehicle({ vehicleId, organizationId: TENANT, messages }, prior);
+    await saved(vehicleId, {
+      from: pending.from,
+      ask: pending.ask,
+      next: cursor,
+      after: !carry,
+      held: carry,
+      prior: keptAt ?? priorAt,
+      reached: further ? cursor : pending.reached,
+      failures: further ? undefined : pending.failures,
+    });
   });
   return true;
 }
@@ -169,10 +166,9 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
  * A unit's turn that failed, counted on the ask it ran for; one made since the turn began is left
  * alone. `replayMostFailures` failures with no chunk getting further is the data, not a passing
  * fault: the recompute is given up, said in the unit's log and the server's, and its row goes so the
- * sweeper and the live feed take the unit again. The chunk that failed starts at the row's `next`,
- * or at `failedAt` when it failed while feeding: the intervals that began there or later go, every
- * state the engine holds goes, since a chunk fed in part may have left half of itself there, and the
- * trips the chunks before it wrote stay. All of it and the row go in one transaction. The fixes stay
+ * sweeper and the live feed take the unit again. The chunk that failed starts at the row's `next`:
+ * the intervals that began there or later go, every state the engine holds goes, and the trips the
+ * chunks before it wrote stay. All of it and the row go in one transaction. The fixes stay
  * stored, so a later ask recomputes them.
  */
 async function failedTurn(vehicleId: string, ask: string | undefined, err: unknown, now: Date) {
@@ -188,7 +184,7 @@ async function failedTurn(vehicleId: string, ask: string | undefined, err: unkno
     0,
     limits.text.errorExcerpt,
   );
-  const cut = pending.next ?? pending.failedAt;
+  const cut = pending.next;
   await db.transaction(async (tx) => {
     await dropSince(tx, vehicleId, cut ? new Date(cut) : null);
     await tx

@@ -32,8 +32,7 @@ export const REPLAY = 'replay';
  * possible jump and is read again, with one fix more so the chunk always moves on. `prior` is the
  * last fix kept before the chunk, read back by its time.
  *
- * `ask` names the ask, so a failure recorded late never lands on a newer one. `failedAt` is where
- * the chunk began that failed while feeding, which the row's `next` no longer says once it is reset.
+ * `ask` names the ask, so a failure recorded late never lands on a newer one.
  * `reached` is the furthest cursor any recompute of the unit got to, and `failures` counts the turns
  * that failed since: a chunk that goes past `reached` clears it, while chunks run again behind it,
  * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
@@ -42,7 +41,6 @@ export const REPLAY = 'replay';
 export type Pending = {
   from: string;
   ask?: string;
-  failedAt?: string;
   next?: string;
   after?: boolean;
   held?: boolean;

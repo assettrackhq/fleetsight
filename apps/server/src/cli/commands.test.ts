@@ -7,7 +7,10 @@ import { expect, it } from 'vitest';
 
 const folder = mkdtempSync(join(tmpdir(), 'fleetsight-'));
 
-const { backupTo, issueKey, parse, roleOf, seedOwner, setPassword } = await import('./commands.js');
+const { askRecompute, backupTo, issueKey, parse, roleOf, seedOwner, setPassword } = await import(
+  './commands.js'
+);
+const { pendingReplays } = await import('../adapters/engine/index.js');
 const { checkPassword } = await import('../auth/password.js');
 const { readApiKey } = await import('../access/apikey.js');
 const { db } = await import('../db/client.js');
@@ -120,4 +123,23 @@ it("resets a password from the box and ends that person's sessions", async () =>
   /// Made up when not given, and long enough to pass its own rule.
   const made = await setPassword('reset@example.com');
   expect(made.ok && made.password.length >= 12).toBe(true);
+});
+
+/// A recompute given up stays given up until somebody asks again: the unit by any name it goes by,
+/// a name two units share refused rather than guessed.
+it('asks a recompute of a unit by its id, ident or name, and refuses a shared name', async () => {
+  await db.insert(vehicle).values([
+    { id: 'v-recompute', name: 'Van 12', ident: 'cam-recompute' },
+    { id: 'v-twin-a', name: 'Twin', ident: 'cam-twin-a' },
+    { id: 'v-twin-b', name: 'twin', ident: 'cam-twin-b' },
+  ]);
+  for (const word of ['v-recompute', 'cam-recompute', 'van 12']) {
+    expect(await askRecompute(word)).toEqual({ ok: true, name: 'Van 12' });
+  }
+  const asked = await pendingReplays(['v-recompute']);
+  expect(asked.get('v-recompute')?.from).toBe(new Date(0).toISOString());
+  expect(await askRecompute('nobody')).toMatchObject({ ok: false });
+  const shared = await askRecompute('TWIN');
+  expect(shared).toMatchObject({ ok: false, why: expect.stringContaining('2 units') });
+  expect(await pendingReplays(['v-twin-a', 'v-twin-b'])).toEqual(new Map());
 });

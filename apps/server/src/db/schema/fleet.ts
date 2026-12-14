@@ -271,7 +271,8 @@ export const unitGroupMember = pgTable(
 );
 
 /// What the gateway logged about a unit's camera: sessions opening and closing, commands and their
-/// outcome; and a recompute of its trips the server gave up on. Kept as long as the install's retention; a unit that goes takes its log along.
+/// outcome; and a recompute of its trips the server gave up on. Kept as long as the install's
+/// retention; a unit that goes takes its log along.
 export const deviceLog = pgTable(
   'device_log',
   {
