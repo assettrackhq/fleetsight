@@ -1,6 +1,12 @@
 // A unit's latest readings as the server reads its seven seeded sensors, and those seven as the
 // editor reads them.
-import type { SensorDef, SensorDefs } from '@fleetsight-core/contract';
+import {
+  DIGITAL_TYPES,
+  type SensorDef,
+  type SensorDefs,
+  type SensorType,
+  TYPE_ICON,
+} from '@fleetsight-core/contract';
 import type { Sensor, SensorSeries, Unit } from '@/api';
 
 export function sensorsFor(u: Unit): Sensor[] {
@@ -82,13 +88,18 @@ const def = (
   channel: null,
 });
 
+const ON_OFF: SensorDef['digital'] = {
+  on: { word: 'On', tone: 'neutral' },
+  off: { word: 'Off', tone: 'neutral' },
+};
+
 /** The seeded seven as drizzle/0014_sensors.sql writes them, and the parameters the demo sends. */
 export const SENSOR_CONFIG: SensorDefs = {
   sensors: [
     def('speed', 'Speed', 'system', 'position.speed', 'km/h', 'gauge'),
     {
       ...def('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key'),
-      digital: { on: { word: 'On', tone: 'neutral' }, off: { word: 'Off', tone: 'neutral' } },
+      digital: ON_OFF,
     },
     def('satellites', 'Satellites', 'system', 'position.satellites', '', 'signal'),
     def('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
@@ -107,3 +118,42 @@ export const SENSOR_CONFIG: SensorDefs = {
     'vehicle.mileage',
   ],
 };
+
+const configs = new Map<string, SensorDef[]>();
+
+/** The editor's writes on one unit, kept in memory as the rest of the demo is; nothing is refused. */
+export function sensorConfigAnswer(
+  unitId: string,
+  method: string,
+  id: string | undefined,
+  body: Record<string, unknown>,
+): unknown {
+  const mine = configs.get(unitId) ?? SENSOR_CONFIG.sensors.map((s) => ({ ...s }));
+  configs.set(unitId, mine);
+  const all = () => ({ sensors: mine, parameters: SENSOR_CONFIG.parameters });
+  if (!id && method === 'GET') return all();
+  if (!id && method === 'POST') {
+    const type = body.type as SensorType;
+    const made: SensorDef = {
+      ...def(`s${Date.now().toString(36)}`, '', type, '', '', TYPE_ICON[type]),
+      // As the server does: a digital type sent without words reads On and Off.
+      ...(DIGITAL_TYPES.includes(type) ? { digital: ON_OFF } : {}),
+      ...(body as Partial<SensorDef>),
+    };
+    mine.push(made);
+    return made;
+  }
+  if (id === 'order' && method === 'PUT') {
+    const ids = body.ids as string[];
+    mine.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    return all();
+  }
+  const found = mine.find((s) => s.id === id);
+  if (!found) return undefined;
+  if (method === 'DELETE') {
+    mine.splice(mine.indexOf(found), 1);
+    return { ok: true };
+  }
+  if (method === 'PATCH') Object.assign(found, body);
+  return found;
+}

@@ -1,6 +1,6 @@
 // The "more" button: actions a pane needs now and then, kept out of its main row.
 import * as Popover from '@radix-ui/react-popover';
-import { type ComponentProps, type ReactNode, useState } from 'react';
+import { type ComponentProps, Fragment, type ReactNode, useState } from 'react';
 import { Copy, Ellipsis, Sliders, Trash2 } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -31,6 +31,8 @@ export type MenuItem = {
   onSelect: () => void;
   danger?: boolean;
   disabled?: boolean;
+  /** Captions a run of rows, as `Options` does: Types over the types, Presets over the presets. */
+  group?: string;
 };
 
 export const duplicateItem = (onSelect: () => void): MenuItem => ({
@@ -72,7 +74,8 @@ export function MoreMenu({
         <Popover.Content
           align="end"
           sideOffset={4}
-          className="z-50 w-48 rounded-md border border-border bg-card p-1 shadow-pop"
+          collisionPadding={8}
+          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-48 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
         >
           <MenuRows items={items} onPicked={() => setOpen(false)} />
         </Popover.Content>
@@ -83,20 +86,24 @@ export function MoreMenu({
 
 /** The rows of a menu: a pick closes it, then does what the row says. */
 function MenuRows({ items, onPicked }: { items: MenuItem[]; onPicked: () => void }) {
-  return items.map((item) => (
-    <button
-      type="button"
-      key={item.label}
-      disabled={item.disabled}
-      onClick={() => {
-        onPicked();
-        item.onSelect();
-      }}
-      className={cn(MENU_ROW, item.danger ? 'text-danger' : '[&_svg]:text-muted-foreground')}
-    >
-      {item.icon}
-      {item.label}
-    </button>
+  return items.map((item, i) => (
+    <Fragment key={item.label}>
+      {item.group && item.group !== items[i - 1]?.group ? (
+        <h3 className="px-2.5 pt-2 pb-1 text-label text-muted-foreground">{item.group}</h3>
+      ) : null}
+      <button
+        type="button"
+        disabled={item.disabled}
+        onClick={() => {
+          onPicked();
+          item.onSelect();
+        }}
+        className={cn(MENU_ROW, item.danger ? 'text-danger' : '[&_svg]:text-muted-foreground')}
+      >
+        {item.icon}
+        {item.label}
+      </button>
+    </Fragment>
   ));
 }
 
