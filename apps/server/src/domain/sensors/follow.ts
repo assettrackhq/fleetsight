@@ -12,6 +12,7 @@ import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { afterSensors, type SetChange } from './channels.js';
 import { defOf, firstIssue, lockUnit, onUnit, type Refusal, refusalOf, rewrite } from './rows.js';
 import { loadTemplate } from './templateCheck.js';
 import { templateSensors } from './templates.js';
@@ -58,7 +59,8 @@ export async function followTemplate(
   const parsed = unitTemplateBody.safeParse(body);
   if (!parsed.success) return { error: firstIssue(parsed.error) };
   const { templateId } = parsed.data;
-  return await db.transaction(async (tx) => {
+  const changes: SetChange[] = [];
+  const followed = await db.transaction(async (tx): Promise<Followed | Refusal | null> => {
     // The template before the unit, the order a template write takes them in.
     const target = templateId === null ? null : await loadTemplate(tx, templateId, 'share');
     if (templateId !== null && !target) return NO_TEMPLATE;
@@ -91,6 +93,11 @@ export async function followTemplate(
       .update(vehicle)
       .set({ sensorTemplateId: target?.id ?? null, sensorDetached: [] })
       .where(eq(vehicle.id, vehicleId));
+    changes.push({
+      vehicleId,
+      before: [...locked.fromTemplate, ...locked.rows.map(defOf)],
+      after: set,
+    });
     const copiedIds = new Set(to.values());
     return {
       left,
@@ -98,6 +105,8 @@ export async function followTemplate(
       removed: removed.filter((o) => !copiedIds.has(o.id)).map((o) => o.name),
     };
   });
+  await afterSensors(changes);
+  return followed;
 }
 
 /** Detaches the entry a template sensor comes from: every sensor of that entry becomes the unit's
@@ -107,7 +116,8 @@ export async function detachSensor(
   vehicleId: string,
   sensorId: string,
 ): Promise<{ entryId: string; names: string[] } | Refusal | null> {
-  return await onUnit(vehicleId, async (tx, { unit, rows, fromTemplate }) => {
+  const changes: SetChange[] = [];
+  const result = await onUnit(vehicleId, async (tx, { unit, rows, fromTemplate }) => {
     if (!fromTemplate.some((s) => s.id === sensorId)) return null;
     const entryOf = (id: string) => id.slice(2, id.lastIndexOf('.'));
     const entryId = entryOf(sensorId);
@@ -122,6 +132,13 @@ export async function detachSensor(
       .update(vehicle)
       .set({ sensorDetached: [...unit.detached, entryId] })
       .where(eq(vehicle.id, vehicleId));
+    changes.push({
+      vehicleId,
+      before: [...fromTemplate, ...rows.map(defOf)],
+      after: [...kept, ...own],
+    });
     return { entryId, names: copies.map((c) => c.name) };
   });
+  await afterSensors(changes);
+  return result;
 }

@@ -14,6 +14,7 @@ import { groupsOf } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { readSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
+import { engineInputs, keepMileage } from './engineInputs.js';
 import { writeHealth, writeUsage } from './health.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
 import { type Written, writePositions } from './positions.js';
@@ -191,7 +192,9 @@ async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promis
   if (perVehicle.length === 0) return;
 
   try {
-    await feed(perVehicle, written.prior);
+    const read = await engineInputs(perVehicle);
+    await keepMileage(read, written.prior);
+    await feed(read, written.prior);
   } catch (err) {
     /// The positions are stored and the next sweep recomputes the units from them, so a failed run
     /// must not answer the gateway with an error and have it resend a batch it delivered correctly.

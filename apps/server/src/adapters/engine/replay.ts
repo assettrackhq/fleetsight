@@ -143,7 +143,15 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
     await saved(vehicleId, null);
     return false;
   }
-  const messages = rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId }));
+  const entry = {
+    vehicleId,
+    organizationId: vehicleId,
+    messages: rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId })),
+  };
+
+  // Loaded here: the ingest module feeds the engine through this adapter.
+  const { engineInputs } = await import('../../domain/ingest/index.js');
+  const messages = (await engineInputs([entry], pending.ask ?? pending.from))[0]?.messages ?? [];
   const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
   const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
   const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
@@ -153,7 +161,7 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
   /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
   /// nothing of itself and the row still points at its start: the next turn feeds it again.
   await db.transaction(async () => {
-    await feedVehicle({ vehicleId, organizationId: vehicleId, messages }, prior, settings);
+    await feedVehicle({ ...entry, messages }, prior, settings);
     await saved(vehicleId, {
       from: pending.from,
       ask: pending.ask,

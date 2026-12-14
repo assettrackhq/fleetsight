@@ -70,6 +70,17 @@ export async function withIgnition(vehicleIds: string[]): Promise<Set<string>> {
   return new Set(rows.map((row) => row.id));
 }
 
+/// A trip's distance by the Mileage counter, when the unit has a Mileage sensor that read at both
+/// ends; GPS distance otherwise, and when the counter went back, as a replaced or reset one does.
+/// To the metre, as the GPS distance is. The engine judges the trip's least distance by GPS
+/// before this.
+function counted(metrics: IntervalRecord['metrics']): IntervalRecord['metrics'] {
+  const { odometerStart: start, odometerEnd: end } = metrics;
+  return typeof start === 'number' && typeof end === 'number' && end >= start
+    ? { ...metrics, distance: Math.round((end - start) * 1000) / 1000 }
+    : metrics;
+}
+
 const log: EngineLogger = {
   warn: (context, message) => console.warn(message, context),
 };
@@ -191,7 +202,7 @@ export const engineContext: EngineContext = {
             end: record.end,
             partitionKey: record.partition ?? '',
             calculatorVersion: record.calculatorVersion ?? null,
-            metrics: record.metrics,
+            metrics: record.type === 'trip' ? counted(record.metrics) : record.metrics,
           })),
         )
         /// The engine stores intervals before state, so a crash may replay this record.

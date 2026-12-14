@@ -14,6 +14,7 @@ import { limits } from '../../config/limits.js';
 import { rowsOf, type Tx } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { sensor, sensorTemplate, sensorTemplateEntry, vehicle } from '../../db/schema.js';
+import type { SetChange } from './channels.js';
 import { draftOf } from './config.js';
 import { withDefaults } from './defaults.js';
 import { defOf, firstIssue, type Refusal, refusalOf } from './rows.js';
@@ -100,11 +101,16 @@ async function systemSensors(): Promise<SensorDef[]> {
 const tooMany = { error: `a unit holds at most ${limits.sensors.perUnit} sensors` };
 
 /**
- * Null when the template would compile beside the system sensors and on every unit on it, else the first refusal,
- * naming the unit. The units are locked, so a write to one of their own sensors waits for this one
- * and compiles with the template it leaves.
+ * Each unit on the template with its set under `before` and under the template, when the template
+ * would compile beside the system sensors and on every unit on it, else the first refusal, naming
+ * the unit. The units are locked, so a write to one of their own sensors waits for this one and
+ * compiles with the template it leaves.
  */
-export async function checkTemplate(tx: Tx, template: TemplateOf): Promise<Refusal | null> {
+export async function checkTemplate(
+  tx: Tx,
+  template: TemplateOf,
+  before: TemplateOf = template,
+): Promise<Refusal | SetChange[]> {
   // On its own, but beside the system sensors every unit has, so an entry may read $[Speed].
   const all = [...templateSensors(template, { detached: [] }), ...(await systemSensors())];
   if (all.length > limits.sensors.perUnit) return tooMany;
@@ -116,7 +122,7 @@ export async function checkTemplate(tx: Tx, template: TemplateOf): Promise<Refus
     .where(and(eq(vehicle.orgId, currentOrg()), eq(vehicle.sensorTemplateId, template.id)))
     .orderBy(asc(vehicle.name), asc(vehicle.id))
     .for('update');
-  if (units.length === 0) return null;
+  if (units.length === 0) return [];
   const rows = await tx
     .select()
     .from(sensor)
@@ -127,13 +133,19 @@ export async function checkTemplate(tx: Tx, template: TemplateOf): Promise<Refus
       ),
     )
     .orderBy(asc(sensor.position));
+  const changes: SetChange[] = [];
   for (const unit of units) {
     const own = rows.filter((r) => r.vehicleId === unit.id).map(defOf);
     const set = [...templateSensors(template, unit), ...own];
     const refused = set.length > limits.sensors.perUnit ? tooMany : refusalOf(set);
     if (refused) return { error: `${unit.name}: ${refused.error}` };
+    changes.push({
+      vehicleId: unit.id,
+      before: [...templateSensors(before, unit), ...own],
+      after: set,
+    });
   }
-  return null;
+  return changes;
 }
 
 /// An entry's row from the entry and its place.

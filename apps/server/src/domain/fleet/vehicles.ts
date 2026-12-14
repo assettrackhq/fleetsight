@@ -55,7 +55,7 @@ export const isUnitColor = (v: unknown): v is UnitColor => UNIT_COLORS.includes(
 /// Its sensor template is the sensors config's to answer, its trip settings the unit list's.
 export function vehicleAnswer<
   V extends Pick<Vehicle, 'lat' | 'lon' | 'speedKmh' | 'headingDeg'> &
-    Partial<Pick<Vehicle, 'sensorTemplateId' | 'sensorDetached' | 'trip'>>,
+    Partial<Pick<Vehicle, 'sensorTemplateId' | 'sensorDetached' | 'trip' | 'mileageKm'>>,
 >({
   lat,
   lon,
@@ -64,10 +64,13 @@ export function vehicleAnswer<
   sensorTemplateId: _,
   sensorDetached: __,
   trip: ___,
+  mileageKm,
   ...rest
 }: V) {
   return {
     ...rest,
+    /// The Mileage sensor's reading, ahead of the odometer the unit stored.
+    ...(mileageKm == null ? {} : { odometerKm: mileageKm }),
     position: { latitude: lat, longitude: lon, speed: speedKmh, direction: headingDeg },
   };
 }

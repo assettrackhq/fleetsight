@@ -47,6 +47,9 @@ export const vehicle = pgTable(
     speedKmh: doublePrecision('speed_kmh').notNull().default(0),
     headingDeg: integer('heading_deg').notNull().default(0),
     odometerKm: doublePrecision('odometer_km').notNull().default(0),
+    /// The Mileage sensor's newest reading the live feed found; null until it finds one, and again
+    /// once the sensor changes. The odometer shown, ahead of `odometer_km`.
+    mileageKm: doublePrecision('mileage_km'),
     acc: boolean('acc').notNull().default(false),
     lastSeenAt: stamp('last_seen_at'),
 
