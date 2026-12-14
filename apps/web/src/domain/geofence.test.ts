@@ -1,20 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addHole,
+  addPart,
   addPoint,
   contains,
   crosses,
   type Draft,
   dropPoint,
+  dropRing,
+  emptyDraft,
   metresBetween,
   movePoint,
   offset,
-  ringOf,
+  polygonsOf,
+  problemOf,
   roundRadius,
   toDraft,
   toShape,
 } from './geofence';
 
 const yard = { lat: 57.7183, lon: 11.9402 };
+const box = (at: number, size: number) => [
+  { lat: at, lon: at },
+  { lat: at, lon: at + size },
+  { lat: at + size, lon: at + size },
+  { lat: at + size, lon: at },
+];
+const square = box(0, 1);
+const inner = box(0.25, 0.5);
+const far = box(5, 1);
 
 describe('geometry', () => {
   it('offsets a point by the distance it then measures', () => {
@@ -25,7 +39,7 @@ describe('geometry', () => {
   });
 
   it('draws a circle as a closed ring at its radius', () => {
-    const ring = ringOf({ kind: 'circle', ...yard, radiusM: 180 });
+    const [[ring = []] = []] = polygonsOf({ kind: 'circle', ...yard, radiusM: 180 });
     expect(ring[0]).toEqual(ring.at(-1));
     const [lon, lat] = ring[10] as [number, number];
     expect(metresBetween(yard, { lat, lon })).toBeCloseTo(180, 3);
@@ -33,11 +47,21 @@ describe('geometry', () => {
 
   it('closes a polygon by repeating its first corner', () => {
     const points = [yard, { lat: 57.72, lon: 11.94 }, { lat: 57.72, lon: 11.95 }];
-    expect(ringOf({ kind: 'polygon', points })).toEqual([
-      [11.9402, 57.7183],
-      [11.94, 57.72],
-      [11.95, 57.72],
-      [11.9402, 57.7183],
+    expect(polygonsOf({ kind: 'polygon', parts: [{ points, holes: [points] }] })).toEqual([
+      [
+        [
+          [11.9402, 57.7183],
+          [11.94, 57.72],
+          [11.95, 57.72],
+          [11.9402, 57.7183],
+        ],
+        [
+          [11.9402, 57.7183],
+          [11.94, 57.72],
+          [11.95, 57.72],
+          [11.9402, 57.7183],
+        ],
+      ],
     ]);
   });
 
@@ -53,18 +77,30 @@ describe('geometry', () => {
     expect(crosses(bow)).toBe(true);
   });
 
-  it('tells inside from outside', () => {
-    const square = [
-      { lat: 0, lon: 0 },
-      { lat: 0, lon: 1 },
-      { lat: 1, lon: 1 },
-      { lat: 1, lon: 0 },
-    ];
-    expect(contains({ kind: 'polygon', points: square }, { lat: 0.5, lon: 0.5 })).toBe(true);
-    expect(contains({ kind: 'polygon', points: square }, { lat: 0.5, lon: 1.5 })).toBe(false);
+  it('tells inside from outside, holes being outside', () => {
+    const one = { kind: 'polygon' as const, parts: [{ points: square, holes: [] }] };
+    expect(contains(one, { lat: 0.5, lon: 0.5 })).toBe(true);
+    expect(contains(one, { lat: 0.5, lon: 1.5 })).toBe(false);
+    const holed = { kind: 'polygon' as const, parts: [{ points: square, holes: [inner] }] };
+    expect(contains(holed, { lat: 0.5, lon: 0.5 })).toBe(false);
+    expect(contains(holed, { lat: 0.1, lon: 0.1 })).toBe(true);
+    const two = { kind: 'polygon' as const, parts: [...one.parts, { points: far, holes: [] }] };
+    expect(contains(two, { lat: 5.5, lon: 5.5 })).toBe(true);
     const circle = { kind: 'circle' as const, ...yard, radiusM: 100 };
     expect(contains(circle, offset(yard, 99, 45))).toBe(true);
     expect(contains(circle, offset(yard, 101, 45))).toBe(false);
+  });
+
+  it('refuses a hole that leaves its outline, and crossing edges in any ring', () => {
+    const shape = (holes: (typeof square)[]) => ({
+      kind: 'polygon' as const,
+      parts: [{ points: square, holes }],
+    });
+    expect(problemOf(shape([inner]))).toBeNull();
+    expect(problemOf(shape([box(0.5, 1)]))).toBe('hole_outside');
+    expect(problemOf(shape([far]))).toBe('hole_outside');
+    const bow = [inner[0], inner[2], inner[1], inner[3]] as typeof square;
+    expect(problemOf(shape([bow]))).toBe('crosses');
   });
 
   it('rounds a radius the way a person types one', () => {
@@ -75,24 +111,43 @@ describe('geometry', () => {
 });
 
 describe('editing a draft', () => {
-  const polygon: Draft = { kind: 'polygon', points: [], radiusM: 0 };
+  const polygon = emptyDraft('polygon');
 
   it('adds corners in order and is a shape from the third', () => {
     let d = addPoint(polygon, { lat: 0, lon: 0 }, 0);
     d = addPoint(d, { lat: 0, lon: 1 }, 0);
     expect(toShape(d)).toBeNull();
     d = addPoint(d, { lat: 1, lon: 1 }, 0);
-    expect(toShape(d)).toEqual({ kind: 'polygon', points: d.points });
+    expect(toShape(d)).toEqual({ kind: 'polygon', parts: d.parts });
   });
 
-  it('moves and drops a corner by its index', () => {
-    const d: Draft = { ...polygon, points: [yard, yard, yard] };
-    expect(movePoint(d, 1, { lat: 1, lon: 2 }).points[1]).toEqual({ lat: 1, lon: 2 });
-    expect(dropPoint(d, 0).points).toHaveLength(2);
+  it('moves and drops a corner of the ring it names', () => {
+    const d: Draft = { ...polygon, parts: [{ points: [yard, yard, yard], holes: [square] }] };
+    const hole = { part: 0, hole: 0 };
+    expect(movePoint(d, hole, 1, yard).parts[0]?.holes[0]?.[1]).toEqual(yard);
+    expect(dropPoint(d, hole, 0).parts[0]?.holes[0]).toHaveLength(3);
+    expect(dropPoint(d, d.at, 0).parts[0]?.points).toHaveLength(2);
+  });
+
+  it('draws parts and holes, leaving unfinished rings out of the shape', () => {
+    const click = (d: Draft, ring: typeof square) => ring.reduce((n, p) => addPoint(n, p, 0), d);
+    let d = click(polygon, square);
+    d = click(addHole(d), inner);
+    d = addPart(d);
+    expect(d.at).toEqual({ part: 1, hole: null });
+    d = click(d, far.slice(0, 2));
+    expect(toShape(d)).toEqual({ kind: 'polygon', parts: [{ points: square, holes: [inner] }] });
+    d = click(d, far.slice(2));
+    expect(toShape(d)?.kind === 'polygon' && toShape(d)).toMatchObject({ parts: [{}, {}] });
+    d = dropRing({ ...d, at: { part: 0, hole: 0 } });
+    expect(d.parts[0]?.holes).toEqual([]);
+    d = dropRing({ ...d, at: { part: 0, hole: null } });
+    expect(d.parts).toEqual([{ points: far, holes: [] }]);
+    expect(dropRing(d).parts).toEqual([{ points: [], holes: [] }]);
   });
 
   it('takes a circle centre once, with the radius given', () => {
-    const empty: Draft = { kind: 'circle', points: [], radiusM: 0 };
+    const empty = emptyDraft('circle');
     const placed = addPoint(empty, yard, 300);
     expect(toShape(placed)).toEqual({ kind: 'circle', ...yard, radiusM: 300 });
     expect(addPoint(placed, { lat: 1, lon: 1 }, 50)).toBe(placed);

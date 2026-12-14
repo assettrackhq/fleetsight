@@ -1,12 +1,17 @@
-// A zone's shape as the editor holds it and the map draws it. The editor keeps one list of points
-// for both kinds, the circle's centre being its first, so a half-drawn shape has somewhere to live
-// before the contract's ZoneShape can describe it.
+// A zone's shape as the editor holds it and the map draws it. The editor keeps parts of rings for
+// both kinds, a circle's centre being the first corner of its first part, so a half-drawn shape has
+// somewhere to live before the contract's ZoneShape can describe it.
 
 import type { ZoneShape } from '@/api';
 
 export type Point = { lat: number; lon: number };
 export type ZoneKind = ZoneShape['kind'];
-export type Draft = { kind: ZoneKind; points: Point[]; radiusM: number };
+export type Part = { points: Point[]; holes: Point[][] };
+/** A ring of a draft: a part's outline when `hole` is null, else one of that part's holes. */
+export type At = { part: number; hole: number | null };
+/** `at` is the ring a click on the map adds a corner to. */
+export type Draft = { kind: ZoneKind; parts: Part[]; radiusM: number; at: At };
+type Polygon = Extract<ZoneShape, { kind: 'polygon' }>;
 
 /** Metres per radian of latitude: the mean Earth radius, as the engine's point tests take it. */
 const EARTH_M = 6_371_008.8;
@@ -39,34 +44,63 @@ export function offset(from: Point, metres: number, bearing: number): Point {
   return { lat: deg(lat), lon: deg(lon) };
 }
 
-/** The outline as GeoJSON wants it: longitude first, the first corner repeated at the end. */
-export function ringOf(shape: ZoneShape): [number, number][] {
-  const corners =
-    shape.kind === 'circle'
-      ? Array.from({ length: CIRCLE_STEPS }, (_, i) =>
-          offset(shape, shape.radiusM, (360 * i) / CIRCLE_STEPS),
-        )
-      : shape.points;
-  const ring = corners.map((p) => [p.lon, p.lat] as [number, number]);
-  return ring[0] ? [...ring, ring[0]] : ring;
+/** A ring of corners has a shape from its third. */
+const MIN_RING = 3;
+const NO_PART: Part = { points: [], holes: [] };
+
+export const emptyDraft = (kind: ZoneKind): Draft => ({
+  kind,
+  parts: [NO_PART],
+  radiusM: 0,
+  at: { part: 0, hole: null },
+});
+
+/** GeoJSON polygons, one per part: longitude first, each ring closed by repeating its first corner. */
+export function polygonsOf(shape: ZoneShape): [number, number][][][] {
+  const close = (corners: Point[]) => {
+    const ring = corners.map((p) => [p.lon, p.lat] as [number, number]);
+    return ring[0] ? [...ring, ring[0]] : ring;
+  };
+  if (shape.kind === 'circle')
+    return [
+      [
+        close(
+          Array.from({ length: CIRCLE_STEPS }, (_, i) =>
+            offset(shape, shape.radiusM, (360 * i) / CIRCLE_STEPS),
+          ),
+        ),
+      ],
+    ];
+  return shape.parts.map((part) => [close(part.points), ...part.holes.map(close)]);
 }
 
-/** Where a zone's name goes. shortcut: a polygon's corner average, which can fall outside a
- * concave one; a pole of inaccessibility is the upgrade when a real zone shows it. */
+/** Every corner of a shape, for framing a map on it. */
+export const cornersOf = (shape: ZoneShape) => polygonsOf(shape).flat(2);
+
+const area = (ring: Point[]) =>
+  Math.abs(
+    ring.reduce((s, a, i) => {
+      const b = ring[(i + 1) % ring.length] as Point;
+      return s + a.lon * b.lat - b.lon * a.lat;
+    }, 0),
+  );
+
+/** Where a zone's name goes: in its largest part. shortcut: that part's corner average, which can
+ * fall outside a concave one or in a hole; a pole of inaccessibility is the upgrade when a real
+ * zone shows it. */
 export function centreOf(shape: ZoneShape): Point {
   if (shape.kind === 'circle') return shape;
-  const n = shape.points.length;
+  const ring = shape.parts.reduce((a, b) => (area(b.points) > area(a.points) ? b : a)).points;
+  const n = ring.length;
   return {
-    lat: shape.points.reduce((s, p) => s + p.lat, 0) / n,
-    lon: shape.points.reduce((s, p) => s + p.lon, 0) / n,
+    lat: ring.reduce((s, p) => s + p.lat, 0) / n,
+    lon: ring.reduce((s, p) => s + p.lon, 0) / n,
   };
 }
 
-/** Whether a point is inside: within the radius, or an odd number of edges east of it. */
-export function contains(shape: ZoneShape, p: Point): boolean {
-  if (shape.kind === 'circle') return metresBetween(shape, p) <= shape.radiusM;
+/** Whether a point is an odd number of the ring's edges east of it. */
+function inRing(ring: Point[], p: Point): boolean {
   let inside = false;
-  const ring = shape.points;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const a = ring[i] as Point;
     const b = ring[j] as Point;
@@ -79,50 +113,155 @@ export function contains(shape: ZoneShape, p: Point): boolean {
   return inside;
 }
 
+/** Whether a point is inside: within the radius, or in a part's outline and none of its holes. */
+export function contains(shape: ZoneShape, p: Point): boolean {
+  if (shape.kind === 'circle') return metresBetween(shape, p) <= shape.radiusM;
+  return shape.parts.some(
+    (part) => inRing(part.points, p) && !part.holes.some((h) => inRing(h, p)),
+  );
+}
+
 const side = (a: Point, b: Point, c: Point) =>
   Math.sign((b.lon - a.lon) * (c.lat - a.lat) - (b.lat - a.lat) * (c.lon - a.lon));
 
+const edgesOf = (ring: Point[]) =>
+  ring.map((a, i) => [a, ring[(i + 1) % ring.length] as Point] as const);
+
+const cut = ([a, b]: readonly [Point, Point], [c, d]: readonly [Point, Point]) =>
+  side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+
 /** Whether two edges of the closed ring cross; neighbours share a corner and do not count. */
 export function crosses(points: Point[]): boolean {
-  const n = points.length;
-  const at = (i: number) => points[i % n] as Point;
+  const edges = edgesOf(points);
+  const n = edges.length;
   for (let i = 0; i < n; i += 1)
     for (let j = i + 2; j < n; j += 1) {
       if (i === 0 && j === n - 1) continue;
-      const [a, b, c, d] = [at(i), at(i + 1), at(j), at(j + 1)];
-      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+      if (cut(edges[i] as (typeof edges)[0], edges[j] as (typeof edges)[0])) return true;
     }
   return false;
 }
 
-export function toDraft(shape: ZoneShape): Draft {
-  return shape.kind === 'circle'
-    ? { kind: 'circle', points: [{ lat: shape.lat, lon: shape.lon }], radiusM: shape.radiusM }
-    : { kind: 'polygon', points: shape.points, radiusM: 0 };
+/** Whether a hole lies wholly inside its outline: every corner in, no edge across. */
+export function holeInside(outline: Point[], hole: Point[]): boolean {
+  const rim = edgesOf(outline);
+  return (
+    hole.every((p) => inRing(outline, p)) && !edgesOf(hole).some((e) => rim.some((r) => cut(e, r)))
+  );
 }
 
-/** The shape a save sends, or null while the draft is not one yet. */
+/** What is wrong with a polygon as the server sees it, bar overlapping parts and the point limit. */
+export function problemOf(shape: Polygon): 'crosses' | 'hole_outside' | null {
+  for (const part of shape.parts) {
+    if ([part.points, ...part.holes].some(crosses)) return 'crosses';
+    if (!part.holes.every((h) => holeInside(part.points, h))) return 'hole_outside';
+  }
+  return null;
+}
+
+export function toDraft(shape: ZoneShape): Draft {
+  return shape.kind === 'circle'
+    ? {
+        kind: 'circle',
+        parts: [{ points: [{ lat: shape.lat, lon: shape.lon }], holes: [] }],
+        radiusM: shape.radiusM,
+        at: { part: 0, hole: null },
+      }
+    : { kind: 'polygon', parts: shape.parts, radiusM: 0, at: { part: 0, hole: null } };
+}
+
+/** The parts with rings of at least `least` corners; a part whose outline is shorter goes. */
+function partsFrom(draft: Draft, least: number): Part[] {
+  return draft.parts
+    .filter((p) => p.points.length >= least)
+    .map((p) => ({ points: p.points, holes: p.holes.filter((h) => h.length >= least) }));
+}
+
+/** The shape a save sends, or null while the draft is not one yet. Rings still being drawn are
+ * left out of it. */
 export function toShape(draft: Draft): ZoneShape | null {
-  const [centre] = draft.points;
+  const centre = draft.parts[0]?.points[0];
   if (draft.kind === 'circle')
     return centre && draft.radiusM > 0
       ? { kind: 'circle', lat: centre.lat, lon: centre.lon, radiusM: draft.radiusM }
       : null;
-  return draft.points.length >= 3 ? { kind: 'polygon', points: draft.points } : null;
+  const parts = partsFrom(draft, MIN_RING);
+  return parts.length ? { kind: 'polygon', parts } : null;
 }
 
-/** A click on the map: a polygon's next corner, or a circle's centre when it has none. */
+/** What the map draws while drawing: the shape, with its rings from their second corner. */
+export function sketchOf(draft: Draft): ZoneShape | null {
+  if (draft.kind === 'circle') return toShape(draft);
+  const parts = partsFrom(draft, 2);
+  return parts.length ? { kind: 'polygon', parts } : null;
+}
+
+export const ringAt = (draft: Draft, at: At = draft.at): Point[] => {
+  const part = draft.parts[at.part] ?? NO_PART;
+  return (at.hole === null ? part.points : part.holes[at.hole]) ?? [];
+};
+
+/** Every ring of a polygon draft, outline then holes, part by part. */
+export const ringsOf = (draft: Draft): At[] =>
+  draft.parts.flatMap((p, part) => [
+    { part, hole: null },
+    ...p.holes.map((_, hole) => ({ part, hole })),
+  ]);
+
+function withRing(draft: Draft, at: At, edit: (ring: Point[]) => Point[]): Draft {
+  const parts = draft.parts.map((p, i) =>
+    i !== at.part
+      ? p
+      : at.hole === null
+        ? { ...p, points: edit(p.points) }
+        : { ...p, holes: p.holes.map((h, j) => (j === at.hole ? edit(h) : h)) },
+  );
+  return { ...draft, parts };
+}
+
+/** A click on the map: the next corner of the ring being drawn, or a circle's centre when it has none. */
 export function addPoint(draft: Draft, point: Point, radiusM: number): Draft {
-  if (draft.kind === 'polygon') return { ...draft, points: [...draft.points, point] };
-  return draft.points.length ? draft : { ...draft, points: [point], radiusM };
+  if (draft.kind === 'polygon') return withRing(draft, draft.at, (r) => [...r, point]);
+  return draft.parts[0]?.points.length
+    ? draft
+    : { ...draft, parts: [{ points: [point], holes: [] }], radiusM };
 }
 
-export function movePoint(draft: Draft, index: number, point: Point): Draft {
-  return { ...draft, points: draft.points.map((p, i) => (i === index ? point : p)) };
+export const movePoint = (draft: Draft, at: At, index: number, point: Point): Draft =>
+  withRing(draft, at, (r) => r.map((p, i) => (i === index ? point : p)));
+
+export const dropPoint = (draft: Draft, at: At, index: number): Draft =>
+  withRing(draft, at, (r) => r.filter((_, i) => i !== index));
+
+const withHoles = (draft: Draft, part: number, edit: (holes: Point[][]) => Point[][]): Draft => ({
+  ...draft,
+  parts: draft.parts.map((p, i) => (i === part ? { ...p, holes: edit(p.holes) } : p)),
+});
+
+/** A new part, drawn next. */
+export const addPart = (draft: Draft): Draft => ({
+  ...draft,
+  parts: [...draft.parts, NO_PART],
+  at: { part: draft.parts.length, hole: null },
+});
+
+/** A new hole in the part being drawn, drawn next. */
+export function addHole(draft: Draft): Draft {
+  const part = draft.at.part;
+  const hole = draft.parts[part]?.holes.length ?? 0;
+  return { ...withHoles(draft, part, (hs) => [...hs, []]), at: { part, hole } };
 }
 
-export function dropPoint(draft: Draft, index: number): Draft {
-  return { ...draft, points: draft.points.filter((_, i) => i !== index) };
+/** The ring being drawn goes, a part with its holes; drawing moves to the part's or the first outline. */
+export function dropRing(draft: Draft): Draft {
+  const { part, hole } = draft.at;
+  if (hole !== null)
+    return {
+      ...withHoles(draft, part, (hs) => hs.filter((_, j) => j !== hole)),
+      at: { part, hole: null },
+    };
+  const parts = draft.parts.filter((_, i) => i !== part);
+  return { ...draft, parts: parts.length ? parts : [NO_PART], at: { part: 0, hole: null } };
 }
 
 /** A radius a person would type: whole metres, tens past a hundred. */

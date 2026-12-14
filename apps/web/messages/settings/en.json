@@ -489,5 +489,53 @@
   "settings_table_inside_now": "Inside now",
   "settings_term_circle": "Circle",
   "settings_term_polygon": "Polygon",
-  "settings_term_points": "Points"
+  "settings_term_points": "Points",
+  "settings_button_add_part": "Add part",
+  "settings_button_add_hole": "Add hole",
+  "settings_button_remove_part": "Remove part",
+  "settings_button_remove_hole": "Remove hole",
+  "settings_field_zone_drawing": "Drawing",
+  "settings_term_zone_part": "Part {part}",
+  "settings_term_zone_hole": "Part {part}, hole {hole}",
+  "settings_term_parts": "Parts",
+  "settings_term_holes": "Holes",
+  "settings_button_import_zones": "Import KML",
+  "settings_dialog_import_zones_title": "Import zones from {file}",
+  "settings_button_import_zones_apply": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Import 1 zone",
+        "countPlural=*": "Import {count} zones"
+      }
+    }
+  ],
+  "settings_badge_import_added": "Added",
+  "settings_text_import_zone_name": "Zone {n}",
+  "settings_error_kml_not_xml": "The file is not KML or KMZ.",
+  "settings_error_kml_not_zip": "The KMZ file cannot be opened.",
+  "settings_error_kml_no_kml": "The KMZ file holds no KML document.",
+  "settings_error_kml_zip_method": "The KMZ file is packed in a way the console cannot read. Save it again as KML.",
+  "settings_error_kml_no_polygons": "The file has no polygons.",
+  "settings_receipt_zones_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "1 zone imported.",
+        "countPlural=*": "{count} zones imported."
+      }
+    }
+  ]
 }
