@@ -36,7 +36,7 @@ export async function stopRows(
     [...ids, start, end],
   );
   const placed = rows.filter((row) => row.lat != null && row.lon != null);
-  if (placed.length === 0) return rows.map((row) => rowOf(row, start, zone));
+  if (placed.length === 0) return rows.map((row) => rowOf(row, { start, end, zone }));
   const spots = placed.map((row) => ({ lat: Number(row.lat), lon: Number(row.lon) }));
   const named = await zoneNamer(query, ids);
   const streets = await addresses(spots);
@@ -46,24 +46,25 @@ export async function stopRows(
       { address: streets[i] ?? undefined, zone: named(String(row.unitId), spots[i]!) },
     ]),
   );
-  return rows.map((row) => rowOf(row, start, zone, where.get(row)));
+  return rows.map((row) => rowOf(row, { start, end, zone }, where.get(row)));
 }
 
+/// A stop that sticks out of the window counts for its time inside, as a trip does.
 function rowOf(
   row: Raw,
-  start: number,
-  zone: string,
+  { start, end, zone }: Pick<Scope, 'start' | 'end' | 'zone'>,
   place?: { address: string | undefined; zone: string | undefined },
 ): Raw {
   const began = Number(row.began);
   const ended = Number(row.ended);
+  const from = Math.max(began, start);
   return {
     unitId: String(row.unitId),
-    day: dayIn(Math.max(began, start), zone),
+    day: dayIn(from, zone),
     kind: row.kind,
     began,
     ended,
-    durationMin: ended - began,
+    durationMin: Math.max(0, Math.min(ended, end) - from),
     ...(place?.address ? { address: place.address } : {}),
     ...(place?.zone ? { zone: place.zone } : {}),
   };

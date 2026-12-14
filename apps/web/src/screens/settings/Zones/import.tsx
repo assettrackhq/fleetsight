@@ -16,12 +16,16 @@ import { m } from '@/paraglide/messages.js';
 /** Waiting, added, or the server's refusal. */
 type Line = KmlZone & { id: string; outcome: 'waiting' | 'added' | { refused: string } };
 
-const PROBLEMS: Record<FileProblem, () => string> = {
-  not_xml: m.settings_error_kml_not_xml,
-  not_zip: m.settings_error_kml_not_zip,
-  no_kml: m.settings_error_kml_no_kml,
-  zip_method: m.settings_error_kml_zip_method,
-  no_polygons: m.settings_error_kml_no_polygons,
+const PROBLEMS: Record<FileProblem, (problem: ImportProblem) => string> = {
+  not_xml: () => m.settings_error_kml_not_xml(),
+  not_zip: () => m.settings_error_kml_not_zip(),
+  no_kml: () => m.settings_error_kml_no_kml(),
+  zip_method: () => m.settings_error_kml_zip_method(),
+  no_polygons: () => m.settings_error_kml_no_polygons(),
+  bad_ring: ({ zone }) =>
+    m.settings_error_kml_bad_ring({
+      zone: zone?.name || m.settings_text_import_zone_name({ n: zone?.n ?? 1 }),
+    }),
 };
 
 export function ImportZones({ onDone }: { onDone: () => void }) {
@@ -48,7 +52,9 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
       );
     } catch (failed) {
       setProblem(
-        failed instanceof ImportProblem ? PROBLEMS[failed.code]() : m.settings_error_kml_not_xml(),
+        failed instanceof ImportProblem
+          ? PROBLEMS[failed.code](failed)
+          : m.settings_error_kml_not_xml(),
       );
     }
   };

@@ -23,6 +23,7 @@ const {
 const { pendingReplays, runReplays, zonesFor } = await import('../adapters/engine/index.js');
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
+const { deleteUnitGroup, updateUnitGroup } = await import('./fleet/index.js');
 const { and, eq } = await import('drizzle-orm');
 const { parseSpec, runSpec } = await import('./dashboards/report.js');
 
@@ -322,4 +323,24 @@ it('reads a polygon saved as one ring before zones had parts', async () => {
   const old = await getZone(id);
   expect(old?.shape).toEqual(polygon([square]));
   expect(old?.unitsInside).toBe(1);
+});
+
+it('recomputes a unit that joins or leaves a group a zone names, and strikes a group that goes', async () => {
+  const replays = () => db.delete(calcState).where(eq(calcState.name, 'replay'));
+  await db.insert(unitGroup).values({ id: 'g-lot', name: 'Lot' });
+  const lot = made(
+    await createZone(
+      { name: 'Lot', colour: '#aa3300', shape: polygon([square]), groups: ['g-lot'] },
+      null,
+    ),
+  ).id;
+  await replays();
+  made(await updateUnitGroup('g-lot', { unitIds: ['z1'] }));
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
+
+  await replays();
+  expect((await deleteUnitGroup('g-lot'))?.name).toBe('Lot');
+  expect((await getZone(lot))?.groups).toEqual([]);
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
+  await deleteZone(lot);
 });
