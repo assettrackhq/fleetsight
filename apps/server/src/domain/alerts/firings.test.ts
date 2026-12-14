@@ -218,8 +218,9 @@ it('fires sensor conditions live and in a full recompute alike', async () => {
     'io.door': s >= 50 && s < 120 ? 1 : 0,
     ...(s === 150 ? {} : { 'io.temp': temp(s) }),
   });
-  /// One fix per batch, as a camera sends them, so `prev` has to reach back across batches.
-  for (const one of fixes('fridge', 0, 400, () => 0, params)) await send([one]);
+  /// Five fixes a batch, so each jump is the first fix of its batch and `prev` reaches back.
+  const all = fixes('fridge', 0, 400, () => 0, params);
+  for (let i = 0; i < all.length; i += 5) await send(all.slice(i, i + 5));
 
   const live = {
     door: await seen(door),
@@ -247,7 +248,7 @@ it('fires sensor conditions live and in a full recompute alike', async () => {
   await db.delete(alertFiring);
   await replayAll('fridge');
   expect({ door: await seen(door), warm: await seen(warm), jump: await seen(jump) }).toEqual(live);
-}, 60_000);
+});
 
 it('never fires on a unit outside the alert, and reads a group as its members now', async () => {
   await unit('inside');
@@ -333,6 +334,26 @@ it('refuses on and off for a sensor that is not digital', async () => {
   expect(await saveAlert(body('above'), { id: null, name: 'Tester' })).toMatchObject({
     trigger: { sensor: 'Level' },
   });
+});
+
+it('fires the current episode of a batch and leaves its day-old one late', async () => {
+  await unit('returning');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['returning'], groupIds: [] },
+  });
+  const DAY = 86_400;
+  /// Yesterday's episode buffered on the card, then today's fixes in the same batch.
+  await send([
+    ...fixes('returning', 0, 100, (s) => (s <= 50 ? 100 : 40)),
+    ...fixes('returning', DAY, DAY + 100, (s) => (s <= DAY + 50 ? 100 : 40)),
+  ]);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'late'],
+    ['end', 50, 'late'],
+    ['start', DAY, 'fired'],
+    ['end', DAY + 50, 'fired'],
+  ]);
 });
 
 it('measures lateness from the fix that closed an end, not from the end itself', async () => {
@@ -464,4 +485,18 @@ it('drops the engine state of an alert switched off, and its episodes when delet
   expect([await state(), await episodesOf()]).toEqual([0, 1]);
   await deleteAlert(id);
   expect(await episodesOf()).toBe(0);
+});
+
+it('passes over the end of an episode whose start it passed over', async () => {
+  await unit('halfway');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['halfway'], groupIds: [] },
+    activeFrom: at(10).toISOString(),
+  });
+  await send(episodes('halfway', [0, 200], 300));
+  expect(await seen(id)).toEqual([
+    ['start', 200, 'fired'],
+    ['end', 220, 'fired'],
+  ]);
 });

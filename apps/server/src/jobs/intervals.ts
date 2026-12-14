@@ -67,7 +67,7 @@ export async function runSweeps(
     const sweep = await sweepByGap(now);
     const connectivity = await monitor.run(now);
     /// Closed by the clock rather than by a fix, so none of them is late.
-    await fireTransitions([...sweep.transitions, ...connectivity.transitions], now);
+    await fireTransitions([...sweep.transitions, ...connectivity.transitions], now, true);
     return { replayed, sweep, connectivity };
   });
 }

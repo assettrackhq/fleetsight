@@ -4,7 +4,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import type { Alert, AlertFiring } from '@fleetsight-core/contract';
 import { and, asc, count, desc, eq, inArray, max } from 'drizzle-orm';
-import { alertSlug } from '../../adapters/engine/index.js';
+import { alertSlug, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
 import {
   type AlertRow,
@@ -83,14 +83,18 @@ export async function saveAlert(
     const held = (['trigger', 'timing', 'units', 'filters'] as const).every((k) =>
       isDeepStrictEqual(before[k], draft[k]),
     );
-    await db.transaction(async () => {
-      await db
-        .update(alert)
-        .set({ ...draft, updatedAt: now, ...(held ? {} : { triggerEditedAt: now }) })
-        .where(eq(alert.id, id));
-      /// An episode open under the old condition is not one of the new, nor of an alert switched off.
-      if (!held || !draft.enabled) await dropEngine(id, false);
-    });
+    /// In the engine's line: a turn under way would write back the state this drops.
+    await serially(() =>
+      db.transaction(async () => {
+        await db
+          .update(alert)
+          .set({ ...draft, updatedAt: now, ...(held ? {} : { triggerEditedAt: now }) })
+          .where(eq(alert.id, id));
+        /// An episode open under the old condition is not one of the new, nor of an alert
+        /// switched off.
+        if (!held || !draft.enabled) await dropEngine(id, false);
+      }),
+    );
     return (await getAlert(id)) as Alert;
   }
   /// The engine names the alert's calculator `alert-<id>` and takes no capitals.
@@ -106,18 +110,20 @@ export async function saveAlert(
 export async function deleteAlert(id: string): Promise<Alert | undefined> {
   const found = await getAlert(id);
   if (!found) return undefined;
-  await db.transaction(async (tx) => {
-    const owed = tx
-      .select({ id: alertFiring.id })
-      .from(alertFiring)
-      .where(eq(alertFiring.alertId, id));
-    await tx
-      .update(alertAction)
-      .set({ status: 'cancelled', retryAt: null, updatedAt: new Date() })
-      .where(and(eq(alertAction.status, 'waiting'), inArray(alertAction.firingId, owed)));
-    await tx.delete(alert).where(eq(alert.id, id));
-    await dropEngine(id, true);
-  });
+  await serially(() =>
+    db.transaction(async (tx) => {
+      const owed = tx
+        .select({ id: alertFiring.id })
+        .from(alertFiring)
+        .where(eq(alertFiring.alertId, id));
+      await tx
+        .update(alertAction)
+        .set({ status: 'cancelled', retryAt: null, updatedAt: new Date() })
+        .where(and(eq(alertAction.status, 'waiting'), inArray(alertAction.firingId, owed)));
+      await tx.delete(alert).where(eq(alert.id, id));
+      await dropEngine(id, true);
+    }),
+  );
   return found;
 }
 

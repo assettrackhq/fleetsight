@@ -119,7 +119,8 @@ it('holds a schedule in the install time zone across its local hours', async () 
     ],
   });
   /// Local 07:50 to 09:10 at 100 km/h: the alert holds from 08:00 to the last fix before 09:00.
-  await send(fixes('morning', 0, 80 * 60, 100, 60));
+  const all = fixes('morning', 0, 80 * 60, 100, 60);
+  for (let i = 0; i < all.length; i += 10) await send(all.slice(i, i + 10));
   expect(await seen(id)).toEqual([
     ['start', 10 * 60, 'fired'],
     ['end', 69 * 60, 'fired'],

@@ -2,8 +2,14 @@
 // often its fixes are fed again, so the firing key made from it is written once: a recompute or a
 // re-paid batch finds it there and fires nothing twice.
 import type { AlertEdge } from '@fleetsight-core/contract';
-import { and, count, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
-import { alertsFor, alertTransition, type Transition } from '../../adapters/engine/index.js';
+import { and, count, desc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
+import {
+  alertSlug,
+  alertsFor,
+  alertTransition,
+  engineContext,
+  type Transition,
+} from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { MINUTE_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
@@ -41,15 +47,50 @@ const before = (row: AlertRow, f: Firing, edge: AlertEdge) =>
     lte(alertFiring.at, f.t.timestamp),
   );
 
+/// When an end's episode began: its duration back from its end.
+const beganAt = (f: Firing) => {
+  const duration = num(f.t.data.duration);
+  return duration === null ? null : new Date(f.t.timestamp.getTime() - duration * 1000);
+};
+
+/// The start firing of an end's episode, if one was written.
+async function startOf(row: AlertRow, f: Firing) {
+  const began = beganAt(f);
+  const [start] = await db
+    .select({ status: alertFiring.status })
+    .from(alertFiring)
+    .where(and(before(row, f, 'start'), began ? gte(alertFiring.at, began) : undefined))
+    .orderBy(desc(alertFiring.at))
+    .limit(1);
+  return start;
+}
+
+/// Whether a moment is one the alert listens at: after what it holds on last changed, inside its
+/// dates.
+const listens = (row: AlertRow, at: Date) =>
+  at >= row.triggerEditedAt &&
+  (!row.activeFrom || at >= row.activeFrom) &&
+  (!row.activeTo || at < row.activeTo);
+
 /**
- * What a firing comes to: `late` when the fix that made it was heard past
- * `FS_ALERT_LATEST_MINUTES` before now, `cooled` inside the cooldown of the unit's last fired one of
- * the same edge, `capped` once the unit's day has as many episodes as the alert allows; `fired`
- * otherwise. An episode counts by its start, or by its end when the alert acts on the end only,
- * and an end goes as its start went. Only `fired` ones count towards the next.
+ * What a firing comes to, or null when it is passed over: an end whose start was passed over goes
+ * too. `late` when `heard` is past `FS_ALERT_LATEST_MINUTES` before now, `cooled` inside the
+ * cooldown of the unit's last fired one of the same edge, `capped` once the unit's day has as many
+ * episodes as the alert allows; `fired` otherwise. An episode counts by its start, or by its end
+ * when the alert acts on the end only, and an end goes as its start went. Only `fired` ones count
+ * towards the next.
  */
 async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: string) {
   const at = f.t.timestamp;
+  const counted: AlertEdge = row.edges.includes('start') ? 'start' : 'end';
+  let start: { status: string } | undefined;
+  if (f.edge === 'start' || counted === 'end') {
+    const began = f.edge === 'start' ? at : (beganAt(f) ?? at);
+    if (!listens(row, began)) return null;
+  } else {
+    start = await startOf(row, f);
+    if (!start) return null;
+  }
   if (now.getTime() - heard.getTime() > limits.firings.latest) return 'late' as const;
   const fired = (edge: AlertEdge) => and(before(row, f, edge), eq(alertFiring.status, 'fired'));
   const { cooldownMin, capPerDay } = row.timing;
@@ -63,16 +104,7 @@ async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: 
     if (hit) return 'cooled' as const;
   }
   if (capPerDay === null) return 'fired' as const;
-  const counted: AlertEdge = row.edges.includes('start') ? 'start' : 'end';
-  if (f.edge !== counted) {
-    const [start] = await db
-      .select({ status: alertFiring.status })
-      .from(alertFiring)
-      .where(before(row, f, 'start'))
-      .orderBy(desc(alertFiring.at))
-      .limit(1);
-    return start?.status === 'capped' ? ('capped' as const) : ('fired' as const);
-  }
+  if (start) return start.status === 'capped' ? ('capped' as const) : ('fired' as const);
   const day = (stamp: unknown) => sql`(${stamp} at time zone ${zone})::date`;
   const [today] = await db
     .select({ n: count() })
@@ -86,20 +118,35 @@ async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: 
   return (today?.n ?? 0) >= capPerDay ? ('capped' as const) : ('fired' as const);
 }
 
+/// How long each alert calculator on each unit bridges a break, as the unit resolves it.
+async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
+  const ends = mine.filter((f) => f.edge === 'end' && alertTransition(f.t.type));
+  if (ends.length === 0) return () => 0;
+  const profiles = await engineContext.profiles('calculators', [
+    ...new Set(ends.map((f) => f.t.vehicleId)),
+  ]);
+  return (f) => {
+    const config = profiles.get(f.t.vehicleId)?.config as
+      | Record<string, { behavior?: { maxInactiveS?: number } }>
+      | undefined;
+    return config?.[alertSlug(f.alertId)]?.behavior?.maxInactiveS ?? 0;
+  };
+}
+
 /**
  * Writes the firing each alert transition makes, oldest first, with one waiting action per action
  * the alert held then; answers how many were new. A transition is passed over when its alert is
- * gone or off, does not act on its edge, or the moment is outside the alert's dates or before what
- * it holds on last changed.
+ * gone or off, does not act on its edge, or its episode began outside the alert's dates or before
+ * what it holds on last changed.
  *
- * `heard` is each unit's newest fix in the batch or chunk that made the transitions: an end held
- * open by a long `ignoreUnderS` is dated long before the fix that closed it. A unit absent from it
- * was closed by the server's clock, which is `now`.
+ * Each is late by when the server could first have heard it: a start at its moment, an end only
+ * once its calculator stopped bridging the break, which a long `ignoreUnderS` makes an hour after
+ * the episode's last moment. `byClock` transitions were closed by the server's clock, which is now.
  */
 export async function fireTransitions(
   transitions: Transition[],
   now = new Date(),
-  heard = new Map<string, Date>(),
+  byClock = false,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -129,15 +176,17 @@ export async function fireTransitions(
   const byId = new Map(alerts.map((row) => [row.id, row]));
   const names = new Map(units.map((unit) => [unit.id, unit.name]));
   const zone = await installZone();
+  const bridge = byClock ? () => 0 : await bridging(mine);
   let written = 0;
   for (const f of mine) {
     const row = byId.get(f.alertId);
     const unitName = names.get(f.t.vehicleId);
     const at = f.t.timestamp;
     if (!row?.enabled || unitName === undefined || !row.edges.includes(f.edge)) continue;
-    if (at < row.triggerEditedAt || (row.activeFrom && at < row.activeFrom)) continue;
     if (row.activeTo && at >= row.activeTo) continue;
-    const status = await statusOf(row, f, heard.get(f.t.vehicleId) ?? now, now, zone);
+    const heard = byClock ? now : new Date(at.getTime() + bridge(f) * 1000);
+    const status = await statusOf(row, f, heard, now, zone);
+    if (!status) continue;
     const made = await db.transaction(async (tx) => {
       const [firing] = await tx
         .insert(alertFiring)
