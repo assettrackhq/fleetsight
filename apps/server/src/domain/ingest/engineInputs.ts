@@ -6,7 +6,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { type Span, spanKey, spans, type VehicleMessages } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
-import { paramKeys, telemetry, vehicle } from '../../db/schema.js';
+import { paramKeys, telemetry } from '../../db/schema.js';
 import {
   type CompiledSet,
   compileSet,
@@ -186,26 +186,4 @@ export async function engineInputs(
       }),
     };
   });
-}
-
-/**
- * Each unit's newest Mileage reading among these fixes, kept on the unit when it is newer than every
- * fix stored before them: the odometer the unit shows. One statement for the batch.
- */
-export async function keepMileage(
-  entries: VehicleMessages[],
-  prior: Map<string, { at: Date }>,
-): Promise<void> {
-  const newest = entries.flatMap((entry) => {
-    const m = entry.messages.findLast((one) => typeof one.mileage === 'number');
-    const before = m && prior.get(m.ident ?? '');
-    return m && typeof m.mileage === 'number' && (!before || m.timestamp > before.at)
-      ? [{ id: entry.vehicleId, km: m.mileage }]
-      : [];
-  });
-  if (newest.length === 0) return;
-  await db.execute(sql`
-    update ${vehicle} set mileage_km = n.km
-    from jsonb_to_recordset(${JSON.stringify(newest)}::jsonb) as n(id text, km float8)
-    where ${vehicle.id} = n.id`);
 }

@@ -222,3 +222,74 @@ it('keeps the camera notices for a unit without those sensors', async () => {
     reasons: ['storage', 'lens_covered'],
   });
 });
+
+it('reads a Storage sensor saved without words of its own as plain On and Off', async () => {
+  await unit('plain-words');
+  await sensors.createSensor('plain-words', { name: 'Card', type: 'storage', formula: 'io.card' });
+  await send([pos('plain-words', 1, { 'io.card': 1 })]);
+  expect((await camera('plain-words')).sd).toBe('failing');
+  await send([pos('plain-words', 2, { 'io.card': 0 })]);
+  expect((await camera('plain-words')).sd).toBe('ok');
+});
+
+it('reads messages without a fix, and judges a late one against every stored message', async () => {
+  const noFix = (minute: number, params: Record<string, number>) => {
+    const p = pos('no-fix', minute, params);
+    return { ...p, params: { ...p.params, 'position.valid': false } } as IngestPosition;
+  };
+  await unit('no-fix');
+  await sensors.followTemplate('no-fix', { templateId: 'eh26' });
+  await send([noFix(1, { 'storage.fault.bitmask': 4 })]);
+  expect((await camera('no-fix')).sd).toBe('failing');
+  await send([noFix(5, { 'storage.fault.bitmask': 0 })]);
+  expect((await camera('no-fix')).sd).toBe('ok');
+  /// Older than the newest stored message, though newer than any fix: it changes nothing.
+  await send([noFix(3, { 'storage.fault.bitmask': 4 })]);
+  expect((await camera('no-fix')).sd).toBe('ok');
+});
+
+it('dates a state from the oldest message of its newest run', async () => {
+  await unit('onset');
+  await sensors.followTemplate('onset', { templateId: 'eh26' });
+  await send([
+    pos('onset', 1, { 'storage.fault.bitmask': 0 }),
+    pos('onset', 2, { 'storage.fault.bitmask': 4 }),
+    pos('onset', 3),
+    pos('onset', 4, { 'storage.fault.bitmask': 4 }),
+  ]);
+  const since = async () =>
+    (await db.select().from(vehicle).where(eq(vehicle.id, 'onset')))[0]?.sensorSdSince;
+  expect(await since()).toEqual(at(2));
+  await send([pos('onset', 5, { 'storage.fault.bitmask': 2 })]);
+  expect(await since()).toEqual(at(2));
+});
+
+it('covers a channel when any of its Lens covered sensors reads on', async () => {
+  await unit('two-lens');
+  for (const name of ['A', 'B'])
+    await sensors.createSensor('two-lens', {
+      name,
+      type: 'lensCovered',
+      formula: `io.${name}`,
+      channel: 1,
+    });
+  await send([pos('two-lens', 1, { 'io.A': 0, 'io.B': 1 })]);
+  expect((await camera('two-lens')).reasons).toEqual(['lens_covered1']);
+  await send([pos('two-lens', 2, { 'io.A': 0, 'io.B': 0 })]);
+  expect((await camera('two-lens')).reasons).toEqual([]);
+});
+
+it('leaves the card as it is when an unrelated sensor is renamed', async () => {
+  await unit('rename');
+  await sensors.createSensor('rename', { name: 'Card', type: 'storage', formula: 'io.card' });
+  await send([pos('rename', 1, { 'io.card': 1 })]);
+  const [signal] = await db
+    .select({ id: sensor.id })
+    .from(sensor)
+    .where(and(eq(sensor.vehicleId, 'rename'), eq(sensor.type, 'custom')));
+  expect(
+    await sensors.changeSensor('rename', signal?.id ?? '', { name: 'Bars' }),
+  ).not.toHaveProperty('error');
+  const [row] = await db.select().from(vehicle).where(eq(vehicle.id, 'rename'));
+  expect([row?.sensorSd, row?.sensorSdSince]).toEqual(['failing', at(1)]);
+});

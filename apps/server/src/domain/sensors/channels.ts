@@ -46,8 +46,12 @@ function readOf(defs: SensorDef[], type: string): string {
         max: d.max,
         unavailable: d.unavailable,
         channel: d.channel,
-        /// A Storage sensor's words are its card state.
-        digital: d.type === 'storage' ? d.digital : null,
+        /// A Storage sensor's words are its card state. Rebuilt, so the key order jsonb reads them
+        /// back in cannot make two equal sets differ.
+        digital:
+          d.type === 'storage' && d.digital
+            ? (['on', 'off'] as const).map((k) => [d.digital?.[k].word, d.digital?.[k].tone])
+            : null,
         validator: d.validator && {
           mode: d.validator.mode,
           of: nameOf(byId.get(d.validator.sensorId)),

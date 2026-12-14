@@ -237,6 +237,14 @@ it('recomputes every unit on a template whose Ignition entry changes', async () 
   await db.delete(vehicle).where(inArray(vehicle.id, ['tpl-a', 'tpl-b', 'tpl-off']));
 });
 
+it('keeps a Mileage reading that came without a fix', async () => {
+  await unit('odo-nofix');
+  await send([pos('odo-nofix', 0, 0, { 'vehicle.mileage': 100 })]);
+  await send([pos('odo-nofix', 1, 0, { 'vehicle.mileage': 300, 'position.valid': false })]);
+  const [one] = await listUnits(['odo-nofix']);
+  expect(one && unitAnswer(one).odometerKm).toBe(300);
+});
+
 it('never shows a counter that read 0 as the odometer', async () => {
   await unit('odo-zero');
   await send([pos('odo-zero', 0, 0, { 'vehicle.mileage': 0 })]);
