@@ -1,5 +1,7 @@
 // The alert routes through buildApp(), so the drift check holds every answer to the contract: who
 // may read and write, what a refusal says, the audit row every write leaves, and the firings list.
+
+import type { AlertAction } from '@fleetsight-core/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
@@ -10,6 +12,7 @@ const { alertAction, alertFiring, audit, sensor, unitGroup, user, vehicle } = aw
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
+const { limits } = await import('../config/limits.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -160,6 +163,26 @@ it('refuses an alert that names what is not there, or what waits for the engine'
   expect(
     await refusal({ trigger: { kind: 'event', types: ['fatigue'] }, edges: ['start', 'end'] }),
   ).toContain('no end');
+  expect(
+    await refusal({
+      trigger: { kind: 'event', types: ['fatigue'] },
+      edges: ['start'],
+      timing: { ignoreUnderS: 5 },
+    }),
+  ).toContain('does not hold');
+  /// A speed or sensor state is read at a moment's time, so it filters moments only.
+  const slow = { kind: 'speed', test: 'below', below: 10 };
+  expect(await refusal({ filters: [slow] })).toContain('event or camera');
+  const filtered = await call('POST', '/v1/alerts', asOwner, {
+    ...speeding,
+    trigger: { kind: 'camera', reasons: ['lens_covered'] },
+    filters: [slow],
+  });
+  expect(filtered.status).toBe(201);
+  const many = Array(limits.alertParts.actions + 1).fill(speeding.actions[0]);
+  expect(await refusal({ actions: many })).toContain('at most');
+  const anyChannel = { kind: 'event', types: ['fatigue'], channel: null };
+  expect(await refusal({ trigger: anyChannel, edges: ['start'] })).toContain('channel');
   expect(await refusal({ actions: [{ kind: 'task', assignee: 'nobody', note: '' }] })).toContain(
     'nobody',
   );
@@ -189,7 +212,9 @@ it('lists firings newest first with each action in its order', async () => {
     {
       id: 'f-1',
       alertId: made.id,
+      alertName: 'Speeding then',
       vehicleId: 'van',
+      unitName: 'Van then',
       key: `alert:${made.id}:t-1`,
       at: new Date('2026-12-01T10:00:00Z'),
       edge: 'start',
@@ -199,7 +224,9 @@ it('lists firings newest first with each action in its order', async () => {
     {
       id: 'f-2',
       alertId: made.id,
+      alertName: 'Speeding then',
       vehicleId: 'bus',
+      unitName: 'Bus then',
       key: `alert:${made.id}:t-2`,
       at: new Date('2026-12-01T11:00:00Z'),
       edge: 'end',
@@ -208,12 +235,20 @@ it('lists firings newest first with each action in its order', async () => {
     },
   ]);
   await db.insert(alertAction).values([
-    { id: 'a-2', firingId: 'f-1', index: 1, kind: 'popup', status: 'waiting' },
+    {
+      id: 'a-2',
+      firingId: 'f-1',
+      index: 1,
+      kind: 'popup',
+      action: speeding.actions[1] as AlertAction,
+      status: 'waiting',
+    },
     {
       id: 'a-1',
       firingId: 'f-1',
       index: 0,
       kind: 'task',
+      action: speeding.actions[0] as AlertAction,
       status: 'done',
       tries: 1,
       result: { cardId: 'ev-1' },
@@ -241,8 +276,15 @@ it('lists firings newest first with each action in its order', async () => {
   ).toMatchObject({ lastFiredAt: '2026-12-01T11:00:00.000Z' });
   expect((await call('GET', '/v1/alerts/nope/firings', asViewer)).status).toBe(404);
 
-  /// The firings go with their alert.
+  /// The firings outlive their alert under the names they had, and what they still owed is
+  /// cancelled rather than sent; what was done stays done.
   await call('DELETE', `/v1/alerts/${made.id}`, asOwner);
-  expect(await db.select({ id: alertFiring.id }).from(alertFiring)).toEqual([]);
-  expect(await db.select({ id: alertAction.id }).from(alertAction)).toEqual([]);
+  const kept = (await (await call('GET', '/v1/firings', asViewer)).json()) as {
+    firings: { alertId: string | null; alertName: string; actions: { status: string }[] }[];
+  };
+  expect(kept.firings.map((one) => [one.alertId, one.alertName])).toEqual([
+    [null, 'Speeding then'],
+    [null, 'Speeding then'],
+  ]);
+  expect(kept.firings[1]?.actions.map((one) => one.status)).toEqual(['done', 'cancelled']);
 });

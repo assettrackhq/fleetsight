@@ -1,7 +1,8 @@
 // Alerts: what turns device input into action. An alert covers some units, waits for one trigger
 // condition (with optional state filters checked beside it), holds for as long as its timing says,
 // and on its start, its end or both runs an ordered list of actions. Each time it does is a firing,
-// and each action of a firing keeps its own result.
+// which records the actions it will run; each keeps its own result. Firings outlive their alert and
+// go by the install's retention.
 import { z } from 'zod';
 import { ROLES } from './plain/access.js';
 import { LEVELS } from './plain/alerting.js';
@@ -19,6 +20,12 @@ export const SENSOR_TESTS = ['on', 'off', 'above', 'below', 'between', 'changed'
 /// would have fired and run none.
 export const FIRING_STATUS = ['fired', 'late', 'cooled', 'capped'] as const;
 export const ALERT_ACTION_STATUS = ['waiting', 'done', 'failed', 'skipped', 'cancelled'] as const;
+export const ALERT_ACTION_KINDS = ['task', 'email', 'push', 'popup'] as const;
+
+/// Text a person types into an alert: a sensor's name, a letter's subject, a body or a note.
+export const ALERT_SENSOR_MAX = 80;
+export const ALERT_SUBJECT_MAX = 200;
+export const ALERT_TEMPLATE_MAX = 2000;
 
 const kmh = z.number().min(0).describe('km/h.');
 
@@ -35,7 +42,7 @@ const speedCondition = answer({
 /// the value moved by more than `by` since the message before.
 const sensorCondition = answer({
   kind: z.literal('sensor'),
-  sensor: z.string().min(1),
+  sensor: z.string().min(1).max(ALERT_SENSOR_MAX),
   test: z.enum(SENSOR_TESTS),
   above: z.number().optional(),
   below: z.number().optional(),
@@ -52,9 +59,11 @@ const scheduleFilter = answer({
   inside: z.boolean(),
 });
 
-const longerThanS = z.number().int().min(0).describe('Seconds.');
-
-/// The one condition whose start and end an alert acts on.
+/**
+ * The one condition whose start and end an alert acts on. A state starts once it has held for
+ * `timing.forAtLeastS` (so "idling longer than 10 minutes" is idle with 600) and ends when it no
+ * longer holds; an event is a moment, which only starts.
+ */
 export const alertCondition = z
   .discriminatedUnion('kind', [
     speedCondition,
@@ -62,20 +71,23 @@ export const alertCondition = z
     answer({
       kind: z.literal('event'),
       types: z.array(z.string().min(1)).min(1).describe('Event types, as a card carries them.'),
-      channel: z.number().int().min(1).nullable().optional().describe('1-based; any when absent.'),
+      channel: z.number().int().min(1).optional().describe('1-based; any when absent.'),
     }),
-    answer({ kind: z.literal('trip') }),
-    answer({ kind: z.literal('idle'), longerThanS }),
-    answer({ kind: z.literal('stopped'), longerThanS }),
+    answer({ kind: z.literal('trip') }).describe('Start is the trip started, end is it ended.'),
+    answer({ kind: z.literal('idle') }).describe('Start is idling begun, end is it over.'),
+    answer({ kind: z.literal('stopped') }).describe('Start is the stop begun, end is it over.'),
     answer({ kind: z.literal('connection') }).describe(
       'Start is the connection lost, end is it restored. Refused until the engine reports silence.',
     ),
-    answer({ kind: z.literal('camera'), reasons: z.array(z.enum(CAMERA_REASONS)).min(1) }),
+    answer({ kind: z.literal('camera'), reasons: z.array(z.enum(CAMERA_REASONS)).min(1) }).describe(
+      'Start is one of the reasons beginning, end is it clearing.',
+    ),
   ])
   .meta({ id: 'AlertCondition' });
 export type AlertCondition = z.infer<typeof alertCondition>;
 
-/// A state that must hold beside the trigger: for a moment, at the moment's time.
+/// A state that must hold beside the trigger. A schedule goes with any trigger; a speed or a sensor
+/// only with an event or a camera trigger, read at that moment's time.
 export const alertFilter = z
   .discriminatedUnion('kind', [speedCondition, sensorCondition, scheduleFilter])
   .meta({ id: 'AlertFilter' });
@@ -90,8 +102,16 @@ export const alertUnits = answer({
 export type AlertUnits = z.infer<typeof alertUnits>;
 
 export const alertTiming = answer({
-  forAtLeastS: z.number().int().min(0).describe('The condition holds this long before it starts.'),
-  ignoreUnderS: z.number().int().min(0).describe('A break shorter than this keeps one episode.'),
+  forAtLeastS: z
+    .number()
+    .int()
+    .min(0)
+    .describe('Seconds a state holds before the alert starts: "longer than". Zero for an event.'),
+  ignoreUnderS: z
+    .number()
+    .int()
+    .min(0)
+    .describe('A break in a state shorter than this keeps one episode. Zero for an event.'),
   cooldownMin: z.number().int().min(0).describe('No second firing for a unit within this.'),
   capPerDay: z
     .number()
@@ -117,14 +137,14 @@ export const alertAction = z
     answer({
       kind: z.literal('task'),
       assignee: z.string().nullable().describe('A user id; nobody when null.'),
-      note: z.string(),
+      note: z.string().max(ALERT_TEMPLATE_MAX),
     }),
     answer({
       kind: z.literal('email'),
       to: recipients,
       addresses: z.array(z.email()),
-      subject: z.string().min(1),
-      body: z.string(),
+      subject: z.string().min(1).max(ALERT_SUBJECT_MAX),
+      body: z.string().max(ALERT_TEMPLATE_MAX),
     }),
     answer({ kind: z.literal('push'), to: recipients }),
     answer({ kind: z.literal('popup'), to: recipients }),
@@ -140,7 +160,9 @@ const alertFields = {
   trigger: alertCondition,
   filters: z.array(alertFilter),
   timing: alertTiming,
-  edges: z.array(z.enum(ALERT_EDGES)).describe('Acts on the start, the end, or both.'),
+  edges: z
+    .array(z.enum(ALERT_EDGES))
+    .describe('Acts on the start, the end, or both; an event trigger has only a start.'),
   actions: z.array(alertAction).describe('In the order they run.'),
   activeFrom: isoDate.nullable(),
   activeTo: isoDate.nullable(),
@@ -177,11 +199,12 @@ export const alertBody = z
   .meta({ id: 'AlertBody' });
 export type AlertBody = z.infer<typeof alertBody>;
 
+/// The alert and the unit by the names they had when it fired; the ids are null once either went.
 export const alertFiring = answer({
   id: z.string(),
-  alertId: z.string(),
+  alertId: z.string().nullable(),
   alertName: z.string(),
-  unitId: z.string(),
+  unitId: z.string().nullable(),
   unitName: z.string(),
   at: isoDate,
   edge: z.enum(ALERT_EDGES),
@@ -190,7 +213,7 @@ export const alertFiring = answer({
   actions: z.array(
     answer({
       index: z.number().int(),
-      kind: z.string(),
+      kind: z.enum(ALERT_ACTION_KINDS),
       status: z.enum(ALERT_ACTION_STATUS),
       tries: z.number().int(),
       result: z.record(z.string(), z.unknown()).nullable(),
@@ -240,7 +263,7 @@ export const ALERT_ROUTES: Route[] = [
   {
     method: 'delete',
     path: '/v1/alerts/{id}',
-    summary: 'The alert goes, with its firings.',
+    summary: 'The alert goes; its firings stay, and the actions they still owe are cancelled.',
     action: 'alerts.write',
     answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
   },

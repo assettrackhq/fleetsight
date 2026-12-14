@@ -1,4 +1,5 @@
 import {
+  ALERT_ACTION_KINDS,
   ALERT_ACTION_STATUS,
   ALERT_EDGES,
   type AlertAction,
@@ -46,19 +47,18 @@ export type AlertRow = Row<typeof alert>;
 /**
  * One start or end of an alert on one unit. `key` is `alert:<alert id>:<transition or source row
  * id>`, written with on-conflict-do-nothing, so a replay or a re-paid batch finds it there and fires
- * nothing twice. `trigger` is what was measured, kept as it was then.
+ * nothing twice. `trigger` is what was measured, kept as it was then. Retention removes a firing,
+ * not its alert or unit going: the names they had stay for the log to read.
  */
 export const alertFiring = pgTable(
   'alert_firing',
   {
     orgId: orgId(),
     id: text('id').primaryKey(),
-    alertId: text('alert_id')
-      .notNull()
-      .references(() => alert.id, { onDelete: 'cascade' }),
-    vehicleId: text('vehicle_id')
-      .notNull()
-      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    alertId: text('alert_id').references(() => alert.id, { onDelete: 'set null' }),
+    alertName: text('alert_name').notNull(),
+    vehicleId: text('vehicle_id').references(() => vehicle.id, { onDelete: 'set null' }),
+    unitName: text('unit_name').notNull(),
     key: text('key').notNull(),
     at: stamp('at').notNull(),
     edge: text('edge', { enum: ALERT_EDGES }).notNull(),
@@ -75,7 +75,8 @@ export const alertFiring = pgTable(
 );
 export type AlertFiringRow = Row<typeof alertFiring>;
 
-/// One action of a firing, as the job runs it: `index` is its place in the alert's list then.
+/// One action of a firing, written `waiting` with the firing: `action` is the alert's action as it
+/// stood then and `index` its place in the list, so an edit later never changes what a firing runs.
 export const alertAction = pgTable(
   'alert_action',
   {
@@ -85,7 +86,8 @@ export const alertAction = pgTable(
       .notNull()
       .references(() => alertFiring.id, { onDelete: 'cascade' }),
     index: integer('index').notNull(),
-    kind: text('kind').notNull(),
+    kind: text('kind', { enum: ALERT_ACTION_KINDS }).notNull(),
+    action: jsonb('action').$type<AlertAction>().notNull(),
     status: text('status', { enum: ALERT_ACTION_STATUS }).notNull(),
     tries: integer('tries').notNull().default(0),
     retryAt: stamp('retry_at'),

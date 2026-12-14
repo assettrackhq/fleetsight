@@ -9,7 +9,7 @@ import {
   type SensorType,
   SINGLE_TYPES,
 } from '@fleetsight-core/contract';
-import { inArray, ne } from 'drizzle-orm';
+import { and, inArray, ne, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
@@ -31,15 +31,24 @@ const firstIssue = (error: z.ZodError): string => {
   return path === '' ? issue.message : `${path}: ${issue.message}`;
 };
 
+/// A unit is a vehicle with a camera's ident; a row without one is not in the fleet.
+const IS_UNIT = ne(vehicle.ident, '');
+
 /// The ids of `wanted` missing from `table`, first one only.
 async function missingOf(
   table: typeof vehicle | typeof unitGroup | typeof user,
   wanted: string[],
+  also?: SQL,
 ): Promise<string | undefined> {
   const ids = [...new Set(wanted)];
   if (ids.length === 0) return undefined;
   const found = new Set(
-    (await db.select({ id: table.id }).from(table).where(inArray(table.id, ids))).map((r) => r.id),
+    (
+      await db
+        .select({ id: table.id })
+        .from(table)
+        .where(and(inArray(table.id, ids), also))
+    ).map((r) => r.id),
   );
   return ids.find((id) => !found.has(id));
 }
@@ -76,11 +85,12 @@ function heldBack(where: string, kind: string): string | undefined {
 /// The sensor names the covered units have, read only when a condition names one.
 async function sensorNamesOf(units: AlertBody['units']): Promise<Set<string>> {
   const scope = await scopeIds(units?.unitIds, units?.groupIds);
-  const ids =
-    scope ??
-    (await db.select({ id: vehicle.id }).from(vehicle).where(ne(vehicle.ident, ''))).map(
-      (r) => r.id,
-    );
+  const ids = (
+    await db
+      .select({ id: vehicle.id })
+      .from(vehicle)
+      .where(and(IS_UNIT, scope && inArray(vehicle.id, scope)))
+  ).map((r) => r.id);
   const names = new Set<string>();
   for (const defs of (await sensorsOf(ids)).values()) for (const def of defs) names.add(def.name);
   return names;
@@ -93,6 +103,8 @@ async function conditionError(
 ): Promise<string | undefined> {
   const held = heldBack(where, one.kind);
   if (held) return held;
+  if (one.kind === 'event' && one.types.length > limits.alertParts.types)
+    return `${where}: at most ${limits.alertParts.types} event types`;
   if (one.kind === 'speed' || one.kind === 'sensor') {
     const range = rangeError(where, one);
     if (range) return range;
@@ -106,10 +118,8 @@ async function conditionError(
 }
 
 async function actionError(where: string, one: AlertAction): Promise<string | undefined> {
-  const texts =
-    one.kind === 'task' ? [one.note] : one.kind === 'email' ? [one.subject, one.body] : [];
-  if (texts.some((text) => text.length > limits.text.note))
-    return `${where}: a template is at most ${limits.text.note} characters`;
+  if (one.kind === 'email' && one.addresses.length > limits.alertParts.addresses)
+    return `${where}: at most ${limits.alertParts.addresses} addresses`;
   const people = one.kind === 'task' ? (one.assignee ? [one.assignee] : []) : one.to.userIds;
   const missing = await missingOf(user, people);
   if (missing) return `${where}: no person with id ${missing}`;
@@ -135,7 +145,13 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
     unitIds: [...new Set(data.units?.unitIds ?? [])],
     groupIds: [...new Set(data.units?.groupIds ?? [])],
   };
-  const noUnit = await missingOf(vehicle, units.unitIds);
+  const most = limits.alertParts;
+  if (units.unitIds.length > most.units || units.groupIds.length > most.units)
+    return { error: `units: at most ${most.units} unit ids and ${most.units} group ids` };
+  const filters = data.filters ?? [];
+  if (filters.length > most.filters) return { error: `filters: at most ${most.filters}` };
+  if (data.actions.length > most.actions) return { error: `actions: at most ${most.actions}` };
+  const noUnit = await missingOf(vehicle, units.unitIds, IS_UNIT);
   if (noUnit) return { error: `units.unitIds: no unit with id ${noUnit}` };
   const noGroup = await missingOf(unitGroup, units.groupIds);
   if (noGroup) return { error: `units.groupIds: no unit group with id ${noGroup}` };
@@ -145,7 +161,6 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
     names ??= sensorNamesOf(units);
     return names;
   };
-  const filters = data.filters ?? [];
   const checks: [string, AlertCondition | AlertFilter][] = [
     ['trigger', data.trigger],
     ...filters.map((one, i): [string, AlertFilter] => [`filters.${i}`, one]),
@@ -154,10 +169,19 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
     const wrong = await conditionError(where, one, sensorNames);
     if (wrong) return { error: wrong };
   }
+  const moment = data.trigger.kind === 'event' || data.trigger.kind === 'camera';
+  const unread = filters.findIndex((one) => one.kind !== 'schedule' && !moment);
+  if (unread >= 0)
+    return {
+      error: `filters.${unread}: a speed or sensor filter goes with an event or camera trigger only`,
+    };
 
   const edges = [...new Set(data.edges ?? (['start'] as const))];
-  if (data.trigger.kind === 'event' && edges.includes('end'))
+  const event = data.trigger.kind === 'event';
+  if (event && edges.includes('end'))
     return { error: 'edges: an event is a moment and has no end' };
+  if (event && ((data.timing?.forAtLeastS ?? 0) > 0 || (data.timing?.ignoreUnderS ?? 0) > 0))
+    return { error: 'timing: an event is a moment and does not hold or break' };
   for (const [i, one] of data.actions.entries()) {
     const wrong = await actionError(`actions.${i}`, one);
     if (wrong) return { error: wrong };

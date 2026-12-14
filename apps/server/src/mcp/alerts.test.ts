@@ -1,11 +1,15 @@
 // The alert tools: an agent makes, lists, replaces and drops an alert as a person does in Settings,
 // a retry under one key makes one alert, and every write is audited under the key's name.
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { expect, it } from 'vitest';
 
 const { db } = await import('../db/client.js');
 const { alert, audit, vehicle } = await import('../db/schema.js');
 const { WRITES } = await import('./writes/index.js');
 const { READS } = await import('./tools/index.js');
+const { createFleetMcpServer } = await import('./server.js');
+const { keyCeiling } = await import('../access/apikey.js');
 
 const CALLER = {
   key: {
@@ -65,6 +69,9 @@ it('makes an alert once under one key, lists, replaces and drops it', async () =
   expect(refused.err.code).toBe('bad_request');
   expect(refused.err.error).toContain('not available yet');
 
+  const timed = await run('save_alert', { ...fatigue, timing: { forAtLeastS: 30 } });
+  expect(timed.err.error).toContain('does not hold');
+
   expect((await run('delete_alert', { alertId: id })).data).toEqual({ id, name: 'Fatigue' });
   expect((await run('delete_alert', { alertId: id })).err.code).toBe('not_found');
 
@@ -77,4 +84,22 @@ it('makes an alert once under one key, lists, replaces and drops it', async () =
     { action: 'alerts.replace', actor: 'Planner' },
     { action: 'alerts.delete', actor: 'Planner' },
   ]);
+});
+
+it("refuses save_alert to an operator's key, which may still read alerts", async () => {
+  const key = { ...CALLER.key, id: 'key-op', role: 'operator', actions: keyCeiling('operator') };
+  const client = new Client({ name: 'test', version: '0' });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([
+    client.connect(clientSide),
+    createFleetMcpServer({ key: key as typeof CALLER.key }).connect(serverSide),
+  ]);
+  const saved = (await client.callTool({ name: 'save_alert', arguments: fatigue })) as {
+    structuredContent?: { code?: string };
+  };
+  expect(saved.structuredContent?.code).toBe('not_allowed');
+  const listed = (await client.callTool({ name: 'list_alerts', arguments: {} })) as {
+    isError?: boolean;
+  };
+  expect(listed.isError).toBeFalsy();
 });

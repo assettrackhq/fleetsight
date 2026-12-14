@@ -1,8 +1,17 @@
 // Alerts over HTTP: every role reads them and their firings, whoever may change alerts writes them,
 // and every write leaves an audit row.
+
+import type { Alert } from '@fleetsight-core/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
-import { deleteAlert, firingsOf, getAlert, listAlerts, saveAlert } from '../domain/alerts/index.js';
+import {
+  deleteAlert,
+  firingsOf,
+  getAlert,
+  listAlerts,
+  type Refusal,
+  saveAlert,
+} from '../domain/alerts/index.js';
 import { audited, bodyOf, may, pageOf, type Vars } from './kit.js';
 
 export const alerts = new Hono<Vars>();
@@ -18,8 +27,7 @@ const byOf = (c: { get: (key: 'user') => Vars['Variables']['user'] }) => {
 alerts.get('/', may('alerts.read'), async (c) => c.json({ alerts: await listAlerts() }));
 
 alerts.post('/', may('alerts.write'), async (c) => {
-  const made = await saveAlert(await bodyOf<object>(c), byOf(c));
-  if (!made) return c.json(NONE, 404);
+  const made = (await saveAlert(await bodyOf<object>(c), byOf(c))) as Alert | Refusal;
   if ('error' in made) return c.json({ error: made.error }, 400);
   await audited(c, 'alerts.create', made.id, { name: made.name, trigger: made.trigger.kind });
   return c.json(made, 201);

@@ -1,5 +1,5 @@
 {
-  "id": "735d0876-ac6d-4e4e-a1ab-f2de789d2ec3",
+  "id": "bff21e97-484a-436c-bc8a-30f24437bf9f",
   "prevId": "e33b6301-cf31-40ef-aebc-2e779fb811f0",
   "version": "7",
   "dialect": "postgresql",
@@ -1044,6 +1044,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "action": {
+          "name": "action",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
         "status": {
           "name": "status",
           "type": "text",
@@ -1196,10 +1202,22 @@
           "name": "alert_id",
           "type": "text",
           "primaryKey": false,
+          "notNull": false
+        },
+        "alert_name": {
+          "name": "alert_name",
+          "type": "text",
+          "primaryKey": false,
           "notNull": true
         },
         "vehicle_id": {
           "name": "vehicle_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unit_name": {
+          "name": "unit_name",
           "type": "text",
           "primaryKey": false,
           "notNull": true
@@ -1340,7 +1358,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "alert_firing_vehicle_id_vehicle_id_fk": {
@@ -1353,7 +1371,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

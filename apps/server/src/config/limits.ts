@@ -6,6 +6,7 @@ import { accessLimits } from './accessLimits.js';
 import { env, num, within } from './env.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
+import { shapeLimits } from './shapeLimits.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 
 /**
@@ -19,6 +20,7 @@ export const limits = {
   ...notifyLimits,
   ...accessLimits,
   ...sensorLimits,
+  ...shapeLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
@@ -334,11 +336,6 @@ export const limits = {
     /// What an operator writes on a moment of footage.
     note: num('FS_LONGEST_NOTE', 2000),
   },
-
-  /// What a zone may be: the points of a polygon's outlines and holes together, or of a line's route.
-  /// Every point is tested against every fix of every unit it covers, so a shape past this is
-  /// refused, never cut down.
-  zones: { points: num('FS_ZONE_POINTS', 500) },
 
   /// What an organisation may put in its brand.
   brand: {

@@ -17,7 +17,7 @@ export const ALERT_READS: Record<string, ToolShape> = {
         .slice(offset, offset + limit)
         .map((one) => pick(one, input.fields as string[]));
       return ok(
-        `${all.length} alert${all.length === 1 ? '' : 's'}. One with no units and no groups covers every unit.`,
+        `Alerts kept: ${all.length}. One with no units and no groups covers every unit.`,
         page(rows, all.length, offset),
       );
     },
@@ -33,7 +33,7 @@ export const ALERT_READS: Record<string, ToolShape> = {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       const found = await firingsOf(id, { offset, limit });
       return ok(
-        `${found.total} firing${found.total === 1 ? '' : 's'}, newest first; only a fired one runs its actions.`,
+        `Firings: ${found.total}, newest first; only a fired one runs its actions.`,
         page(found.firings, found.total, offset),
       );
     },

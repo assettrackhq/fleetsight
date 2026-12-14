@@ -1,7 +1,7 @@
 // Alerts as a fleet keeps them, and the firings they leave. A save replaces the whole alert and acts
 // from the next batch on: nothing already stored fires because an alert changed.
 import type { Alert, AlertFiring } from '@fleetsight-core/contract';
-import { asc, count, desc, eq, inArray, max } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, max } from 'drizzle-orm';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newLowerId } from '../../infra/id.js';
@@ -39,7 +39,7 @@ async function lastFired(ids: string[]): Promise<Map<string, Date>> {
     .from(alertFiring)
     .where(inArray(alertFiring.alertId, ids))
     .groupBy(alertFiring.alertId);
-  return new Map(rows.flatMap((r) => (r.at ? [[r.id, r.at] as const] : [])));
+  return new Map(rows.flatMap((r) => (r.at && r.id ? [[r.id, r.at] as const] : [])));
 }
 
 /** Every alert by name, each with when it last fired. */
@@ -79,16 +79,30 @@ export async function saveAlert(
   return (await getAlert(made)) as Alert;
 }
 
-/** The alert that went, its firings and their actions with it; undefined when there was none. */
+/**
+ * The alert that went; undefined when there was none. Its firings stay for retention to take, and
+ * the actions they still owe are cancelled in the same transaction, so the job never sends one.
+ */
 export async function deleteAlert(id: string): Promise<Alert | undefined> {
   const found = await getAlert(id);
-  if (found) await db.delete(alert).where(eq(alert.id, id));
+  if (!found) return undefined;
+  await db.transaction(async (tx) => {
+    const owed = tx
+      .select({ id: alertFiring.id })
+      .from(alertFiring)
+      .where(eq(alertFiring.alertId, id));
+    await tx
+      .update(alertAction)
+      .set({ status: 'cancelled', retryAt: null, updatedAt: new Date() })
+      .where(and(eq(alertAction.status, 'waiting'), inArray(alertAction.firingId, owed)));
+    await tx.delete(alert).where(eq(alert.id, id));
+  });
   return found;
 }
 
 /**
- * Firings newest first, of one alert or of all, each with its actions in their order. An action
- * row is written by the job that runs it, so a firing it has not reached yet lists none.
+ * Firings newest first, of one alert or of all, each with its actions in their order. The alert
+ * and the unit are named as they are now, or as they were when it fired once either is gone.
  */
 export async function firingsOf(
   alertIdOrAll: string | null,
@@ -99,12 +113,12 @@ export async function firingsOf(
     db
       .select({
         ...columns(alertFiring),
-        alertName: alert.name,
-        unitName: vehicle.name,
+        alertNow: alert.name,
+        unitNow: vehicle.name,
       })
       .from(alertFiring)
-      .innerJoin(alert, eq(alert.id, alertFiring.alertId))
-      .innerJoin(vehicle, eq(vehicle.id, alertFiring.vehicleId))
+      .leftJoin(alert, eq(alert.id, alertFiring.alertId))
+      .leftJoin(vehicle, eq(vehicle.id, alertFiring.vehicleId))
       .where(where)
       .orderBy(desc(alertFiring.at), desc(alertFiring.id))
       .offset(offset)
@@ -129,9 +143,9 @@ export async function firingsOf(
     firings: rows.map((row) => ({
       id: row.id,
       alertId: row.alertId,
-      alertName: row.alertName,
+      alertName: row.alertNow ?? row.alertName,
       unitId: row.vehicleId,
-      unitName: row.unitName,
+      unitName: row.unitNow ?? row.unitName,
       at: row.at.toISOString(),
       edge: row.edge,
       status: row.status,

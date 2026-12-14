@@ -31,7 +31,7 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
           return fail(
             'bad_request',
             saved.error,
-            'An alert is a name, a level, one trigger, optional filters, timing and at least one action. Units and groups come from `list_units` and `list_unit_groups`, people from `list_people`, a sensor by its name in `list_sensor_config` or by a single type such as ignition. A schedule and a connection condition are not available yet. To replace an alert, send its `alertId` and the whole alert.',
+            'An alert is a name, a level, one trigger, optional filters, timing and at least one action. Units and groups come from `list_units` and `list_unit_groups`, people from `list_people`, a sensor by its name in `list_sensor_config` or by a single type such as ignition. A speed or sensor filter goes with an event or camera trigger only, and an event takes no end, no forAtLeastS and no ignoreUnderS. A schedule and a connection condition are not available yet. To replace an alert, send its `alertId` and the whole alert.',
           );
         await audited(caller, id ? 'alerts.replace' : 'alerts.create', saved.id, {
           name: saved.name,
@@ -50,7 +50,10 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
       const gone = await deleteAlert(id);
       if (!gone) return noAlert(id, true);
       await audited(caller, 'alerts.delete', gone.id, { name: gone.name });
-      return ok(`${gone.name} is gone, with its firings.`, { id: gone.id, name: gone.name });
+      return ok(`${gone.name} is gone; its firings stay, and what they still owed is cancelled.`, {
+        id: gone.id,
+        name: gone.name,
+      });
     },
   },
 };

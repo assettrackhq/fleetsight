@@ -296,7 +296,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'delete_alert',
-    does: 'Drop an alert and its firings.',
+    does: 'Drop an alert; its firings stay and the actions they still owe are cancelled.',
     action: 'alerts.write',
     writes: true,
   },

@@ -56,7 +56,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | save_zone_group     | makes a zone group, or renames one or replaces its zones (`groupId`, `name`, `zoneIds`)                                                                                                                                        |
 | delete_zone_group   | drops a zone group; its zones stay (`groupId`)                                                                                                                                                                                 |
 | save_alert          | makes an alert or replaces one whole (`alertId`, `name`, `level`, `units`, `trigger`, `filters`, `timing`, `edges`, `actions`)                                                                                                 |
-| delete_alert        | drops an alert and its firings (`alertId`)                                                                                                                                                                                     |
+| delete_alert        | drops an alert; its firings stay and what they still owe is cancelled (`alertId`)                                                                                                                                              |
 | update_settings     | changes name, zone, units, intake or sharing; retention is a console write                                                                                                                                                     |
 
 Lists answer `{rows, total, nextCursor}` and take `cursor`, `limit` and `fields`. Dates are `YYYY-MM-DD` in the install's time zone. A refusal arrives as `{error, code, hint}` — read the hint.

@@ -2916,7 +2916,7 @@
         "x-fleetsight-action": "alerts.write"
       },
       "delete": {
-        "summary": "The alert goes, with its firings.",
+        "summary": "The alert goes; its firings stay, and the actions they still owe are cancelled.",
         "parameters": [
           {
             "name": "id",
@@ -9843,7 +9843,7 @@
               "type": "string",
               "enum": ["start", "end"]
             },
-            "description": "Acts on the start, the end, or both."
+            "description": "Acts on the start, the end, or both; an event trigger has only a start."
           },
           "actions": {
             "type": "array",
@@ -9940,7 +9940,8 @@
                 "type": ["string", "null"]
               },
               "note": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2000
               }
             },
             "required": ["kind", "assignee", "note"],
@@ -9986,10 +9987,12 @@
               },
               "subject": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 200
               },
               "body": {
-                "type": "string"
+                "type": "string",
+                "maxLength": 2000
               }
             },
             "required": ["kind", "to", "addresses", "subject", "body"],
@@ -10100,13 +10103,13 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "The condition holds this long before it starts."
+                "description": "Seconds a state holds before the alert starts: \"longer than\". Zero for an event."
               },
               "ignoreUnderS": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 9007199254740991,
-                "description": "A break shorter than this keeps one episode."
+                "description": "A break in a state shorter than this keeps one episode. Zero for an event."
               },
               "cooldownMin": {
                 "type": "integer",
@@ -10210,7 +10213,8 @@
               },
               "sensor": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 80
               },
               "test": {
                 "type": "string",
@@ -10248,16 +10252,9 @@
               },
               "channel": {
                 "description": "1-based; any when absent.",
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
               }
             },
             "required": ["kind", "types"],
@@ -10272,7 +10269,8 @@
               }
             },
             "required": ["kind"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Start is the trip started, end is it ended."
           },
           {
             "type": "object",
@@ -10280,16 +10278,11 @@
               "kind": {
                 "type": "string",
                 "const": "idle"
-              },
-              "longerThanS": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991,
-                "description": "Seconds."
               }
             },
-            "required": ["kind", "longerThanS"],
-            "additionalProperties": false
+            "required": ["kind"],
+            "additionalProperties": false,
+            "description": "Start is idling begun, end is it over."
           },
           {
             "type": "object",
@@ -10297,16 +10290,11 @@
               "kind": {
                 "type": "string",
                 "const": "stopped"
-              },
-              "longerThanS": {
-                "type": "integer",
-                "minimum": 0,
-                "maximum": 9007199254740991,
-                "description": "Seconds."
               }
             },
-            "required": ["kind", "longerThanS"],
-            "additionalProperties": false
+            "required": ["kind"],
+            "additionalProperties": false,
+            "description": "Start is the stop begun, end is it over."
           },
           {
             "type": "object",
@@ -10337,7 +10325,8 @@
               }
             },
             "required": ["kind", "reasons"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "Start is one of the reasons beginning, end is it clearing."
           }
         ]
       },
@@ -10377,7 +10366,8 @@
               },
               "sensor": {
                 "type": "string",
-                "minLength": 1
+                "minLength": 1,
+                "maxLength": 80
               },
               "test": {
                 "type": "string",
@@ -10437,13 +10427,13 @@
             "type": "string"
           },
           "alertId": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "alertName": {
             "type": "string"
           },
           "unitId": {
-            "type": "string"
+            "type": ["string", "null"]
           },
           "unitName": {
             "type": "string"
@@ -10480,7 +10470,8 @@
                   "maximum": 9007199254740991
                 },
                 "kind": {
-                  "type": "string"
+                  "type": "string",
+                  "enum": ["task", "email", "push", "popup"]
                 },
                 "status": {
                   "type": "string",
@@ -10568,13 +10559,13 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "The condition holds this long before it starts."
+            "description": "Seconds a state holds before the alert starts: \"longer than\". Zero for an event."
           },
           "ignoreUnderS": {
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991,
-            "description": "A break shorter than this keeps one episode."
+            "description": "A break in a state shorter than this keeps one episode. Zero for an event."
           },
           "cooldownMin": {
             "type": "integer",
