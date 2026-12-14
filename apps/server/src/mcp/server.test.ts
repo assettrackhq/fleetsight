@@ -127,6 +127,8 @@ const WRITING = new Set([
   'remove_unit',
   'save_unit_group',
   'delete_unit_group',
+  'save_zone',
+  'delete_zone',
   'update_settings',
 ]);
 
@@ -137,6 +139,7 @@ const DESTROYING = new Set([
   'delete_dashboard',
   'remove_unit',
   'delete_unit_group',
+  'delete_zone',
 ]);
 
 it('answers the tool list and the skill without a key', async () => {
@@ -196,6 +199,13 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   update_unit: { unitId: 'veh-1', name: 'nope' },
   remove_unit: { unitId: 'veh-1' },
   delete_unit_group: { groupId: 'grp-1' },
+  zone_visits: { zoneId: 'zone-1' },
+  save_zone: {
+    name: 'nope',
+    colour: '#336699',
+    shape: { kind: 'circle', lat: 10, lon: 20, radiusM: 100 },
+  },
+  delete_zone: { zoneId: 'zone-1' },
   update_settings: { fleetName: 'nope' },
 };
 
@@ -419,6 +429,7 @@ it('names the fields the reports really use', async () => {
     'media',
     'units',
     'health',
+    'zoneVisits',
   ]);
   expect(Object.keys(shapes.unit?.fields ?? {})).toContain('dataMonthBytes');
 

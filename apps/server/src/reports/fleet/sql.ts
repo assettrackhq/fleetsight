@@ -4,6 +4,7 @@ import { cameraHealthOf } from '@fleetsight-core/contract';
 import { dayIn, daySpan, HOUR_MS, shiftDay } from '../day.js';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';
+import { withTripZones, zoneVisitRows } from './zones.js';
 
 export type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
 
@@ -94,7 +95,8 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
     idleRuns.set(unitId, { starts, prefix });
   }
 
-  return spans.map((span): Raw => {
+  const routes = new Map<Raw, string>();
+  const rows = spans.map((span): Raw => {
     const unitId = String(span.unitId);
     const began = Number(span.begin);
     const ended = Number(span.end);
@@ -122,8 +124,12 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
       : 0;
     const times = timesBy.get(unitId) ?? [];
     row.events = lowerBound(times, to) - lowerBound(times, from);
+    const parsed = typeof span.metrics === 'string' ? JSON.parse(span.metrics) : span.metrics;
+    if (typeof parsed?.route === 'string') routes.set(row, parsed.route);
     return row;
   });
+  await withTripZones(query, ids, routes);
+  return rows;
 }
 
 async function events(query: Query, { ids, start, end, zone }: Scope): Promise<Raw[]> {
@@ -253,6 +259,7 @@ export function fleetLoaders(query: Query): Record<FleetSource, Loader<unknown>>
     media: (scope) => media(query, scope),
     units: async (scope) => unitRows(scope),
     health: (scope) => health(query, scope),
+    zoneVisits: (scope) => zoneVisitRows(query, scope),
   };
 }
 

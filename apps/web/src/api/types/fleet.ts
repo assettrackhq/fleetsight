@@ -36,18 +36,10 @@ export type {
   UnitView,
   UnitViews,
   VinInfo,
+  Zone,
+  ZoneBody,
+  ZoneShape,
+  Zones,
+  ZoneVisit,
+  ZoneVisits,
 } from '@fleetsight-core/contract';
-
-/// A zone is the console's alone: the settings screen edits one, and no route serves them yet, so
-/// there is nothing for the contract to describe.
-export type Zone = {
-  id: string;
-  name: string;
-  kind: 'circle';
-  lat: number;
-  lon: number;
-  radiusM: number;
-  alertOn: 'enter' | 'exit' | 'both';
-};
-
-export type Zones = { zones: Zone[] };

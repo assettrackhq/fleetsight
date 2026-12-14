@@ -1,4 +1,5 @@
-// The two maps on the demo fleet: every unit where it stands, and one unit's day driven. maplibre
+// The maps on the demo fleet: every unit where it stands over the zones, one unit's day driven,
+// and the zone editor. maplibre
 // fills its box, so each story gives it a fixed height.
 
 import { UNIT_COLORS, UNIT_ICONS } from '@fleetsight-core/contract';
@@ -6,11 +7,13 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useRef, useState } from 'react';
 import type { UnitColor } from '@/api';
 import { MapLoading } from '@/components/domain/map-controls';
-import { FleetMap, type Mark, TrackMap } from '@/components/domain/maps';
+import { FleetMap, type Mark, TrackMap, ZoneMap } from '@/components/domain/maps';
 import { type VehicleKind, type VehicleLook, vehicle } from '@/components/domain/vehicle';
 import { VehicleIcon } from '@/components/domain/vehicle-icon';
 import { PAINT } from '@/components/domain/vehicle-paint';
+import { centreOf, type Draft, toDraft } from '@/domain/geofence';
 import { DAY, units, ymd, zones } from '@/mock/fixtures';
+import { withInside } from '@/mock/fixtures/units';
 import { trackFor } from '@/mock/query';
 
 const meta: Meta = { title: 'Parts/Maps', parameters: { layout: 'fullscreen' } };
@@ -36,6 +39,7 @@ function FleetDemo({ selected, withTrack, covered }: FleetArgs) {
         onSelect={setId}
         track={withTrack && id ? track(id) : undefined}
         covered={covered}
+        zones={zones.map(withInside)}
         className="absolute inset-0"
       />
     </div>
@@ -65,7 +69,7 @@ export const Track: StoryObj<TrackArgs> = {
       ? [
           ...zones
             .slice(0, 2)
-            .map((z) => ({ lat: z.lat, lon: z.lon, tone: 'info' as const, title: z.name })),
+            .map((z) => ({ ...centreOf(z.shape), tone: 'info' as const, title: z.name })),
           ...(points[0]
             ? [
                 {
@@ -102,6 +106,36 @@ export const Track: StoryObj<TrackArgs> = {
       </div>
     );
   },
+};
+
+type ZoneArgs = { zone: string; colour: string };
+
+function ZoneDemo({ zone, colour }: ZoneArgs) {
+  const opened = zones.find((z) => z.id === zone);
+  const [draft, setDraft] = useState<Draft>(
+    opened ? toDraft(opened.shape) : { kind: 'polygon', points: [], radiusM: 0 },
+  );
+  return (
+    <div className={BOX}>
+      <ZoneMap
+        draft={draft}
+        colour={colour}
+        zones={zones.filter((z) => z.id !== zone)}
+        onChange={setDraft}
+        className="absolute inset-0"
+      />
+    </div>
+  );
+}
+
+export const Zone: StoryObj<ZoneArgs> = {
+  name: 'ZoneMap',
+  args: { zone: 'z2', colour: '#7b55c7' },
+  argTypes: {
+    zone: { control: 'select', options: ['', ...zones.map((z) => z.id)] },
+    colour: { control: 'color' },
+  },
+  render: (args) => <ZoneDemo key={args.zone} {...args} />,
 };
 
 export const Loading: StoryObj = {

@@ -41,3 +41,4 @@ export * from './trips.js';
 export * from './unitGroups.js';
 export * from './unitImport.js';
 export * from './unitViews.js';
+export * from './zones.js';

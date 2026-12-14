@@ -178,7 +178,10 @@ it('measures one source filtered two ways in one row', async () => {
 
 it('refuses a spec it cannot answer honestly', async () => {
   const refusals: [unknown, string][] = [
-    [{ source: 'flights', window: DAY }, 'a source: trips, events, media, units, health'],
+    [
+      { source: 'flights', window: DAY },
+      'a source: trips, events, media, units, health, zoneVisits',
+    ],
     [
       { source: 'trips', window: { from: '2026-02-30', to: '2026-03-01' } },
       'window.from and window.to must be YYYY-MM-DD',

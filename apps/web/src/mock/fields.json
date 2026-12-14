@@ -86,6 +86,18 @@
           "kind": "measure",
           "shape": "int",
           "align": "right"
+        },
+        {
+          "key": "startZone",
+          "label": "Start zone",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "endZone",
+          "label": "End zone",
+          "kind": "dimension",
+          "shape": "text"
         }
       ]
     },
@@ -422,6 +434,67 @@
           "shape": "stamp"
         }
       ]
+    },
+    {
+      "source": "zoneVisits",
+      "fields": [
+        {
+          "key": "unit",
+          "label": "Unit",
+          "kind": "attr",
+          "shape": "text"
+        },
+        {
+          "key": "unitId",
+          "label": "Unit id",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "unitGroup",
+          "label": "Unit group",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "day",
+          "label": "Day",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "zone",
+          "label": "Zone",
+          "kind": "dimension",
+          "shape": "text"
+        },
+        {
+          "key": "entered",
+          "label": "Entered",
+          "kind": "measure",
+          "shape": "stamp"
+        },
+        {
+          "key": "left",
+          "label": "Left",
+          "kind": "measure",
+          "shape": "stamp"
+        },
+        {
+          "key": "dwellMin",
+          "label": "Dwell",
+          "kind": "measure",
+          "shape": "min",
+          "align": "right"
+        },
+        {
+          "key": "visits",
+          "label": "Visits",
+          "kind": "measure",
+          "shape": "int",
+          "align": "right"
+        }
+      ]
     }
   ],
   "aggs": [
@@ -548,6 +621,16 @@
         "label": "Events",
         "align": "right",
         "shape": "int"
+      },
+      "startZone": {
+        "key": "startZone",
+        "label": "Start zone",
+        "shape": "text"
+      },
+      "endZone": {
+        "key": "endZone",
+        "label": "End zone",
+        "shape": "text"
       },
       "idleShare": {
         "key": "idleShare",
@@ -889,6 +972,73 @@
         "key": "lastSeen",
         "label": "Last seen",
         "shape": "stamp"
+      },
+      "idleShare": {
+        "key": "idleShare",
+        "label": "Idle share",
+        "align": "right",
+        "shape": "text"
+      },
+      "onlineShare": {
+        "key": "onlineShare",
+        "label": "Online",
+        "align": "right",
+        "shape": "text"
+      },
+      "quietHours": {
+        "key": "quietHours",
+        "label": "Quiet",
+        "align": "right",
+        "shape": "hours"
+      }
+    },
+    "zoneVisits": {
+      "unit": {
+        "key": "unit",
+        "label": "Unit",
+        "shape": "text"
+      },
+      "unitId": {
+        "key": "unitId",
+        "label": "Unit id",
+        "shape": "text"
+      },
+      "unitGroup": {
+        "key": "unitGroup",
+        "label": "Unit group",
+        "shape": "text"
+      },
+      "day": {
+        "key": "day",
+        "label": "Day",
+        "shape": "text"
+      },
+      "zone": {
+        "key": "zone",
+        "label": "Zone",
+        "shape": "text"
+      },
+      "entered": {
+        "key": "entered",
+        "label": "Entered",
+        "shape": "stamp"
+      },
+      "left": {
+        "key": "left",
+        "label": "Left",
+        "shape": "stamp"
+      },
+      "dwellMin": {
+        "key": "dwellMin",
+        "label": "Dwell",
+        "align": "right",
+        "shape": "min"
+      },
+      "visits": {
+        "key": "visits",
+        "label": "Visits",
+        "align": "right",
+        "shape": "int"
       },
       "idleShare": {
         "key": "idleShare",

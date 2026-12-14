@@ -477,5 +477,17 @@
   "settings_title_device_approved": "Terminal connected",
   "settings_title_device_denied": "Request refused",
   "settings_text_device_signed_in": "Signed in as {email}.",
-  "settings_button_device_not_you": "Not you?"
+  "settings_button_device_not_you": "Not you?",
+  "settings_button_new_zone": "New zone",
+  "settings_button_clear_shape": "Clear shape",
+  "settings_field_search_zones": "Search zones",
+  "settings_field_zone_radius": "Radius, m",
+  "settings_empty_no_zones": "No zones yet",
+  "settings_panel_zone_shape": "Shape",
+  "settings_panel_zone_details": "Details",
+  "settings_panel_zone_applies": "Applies to",
+  "settings_table_inside_now": "Inside now",
+  "settings_term_circle": "Circle",
+  "settings_term_polygon": "Polygon",
+  "settings_term_points": "Points"
 }

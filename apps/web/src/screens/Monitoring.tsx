@@ -2,7 +2,7 @@
 // Map or table, the same filters and the same selection, all of it kept in the URL so a view is a link.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Me, Media, SensorSeries, TrackPoint, Units } from '@/api';
+import type { Me, Media, SensorSeries, TrackPoint, Units, Zones } from '@/api';
 import { useLoad } from '@/api';
 import { useEventClock } from '@/components/domain/event';
 import { FleetMap, type Mark } from '@/components/domain/maps';
@@ -42,6 +42,7 @@ export function Monitoring({ me }: { me: Me }) {
   const [media, setMedia] = useState<Media | null>(null);
 
   const { data } = useLoad<Units>('/vehicles', 15_000, 'units');
+  const zones = useLoad<Zones>('/zones').data?.zones;
   const units = data?.vehicles ?? null;
 
   const looking = useMemo(() => camerasToLook(units ?? []), [units]);
@@ -155,6 +156,7 @@ export function Monitoring({ me }: { me: Me }) {
               onTrackHover={clock.setHover}
               onTrackPick={clock.seek}
               covered={covered}
+              zones={zones}
               className="absolute inset-0"
             />
             {/* The panels float: the map keeps every pixel they are not covering. */}

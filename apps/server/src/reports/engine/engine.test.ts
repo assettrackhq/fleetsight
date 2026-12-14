@@ -11,6 +11,7 @@ const reports = createReports({
     media: async () => [],
     health: async () => [],
     units: async () => [],
+    zoneVisits: async () => [],
   } as never,
   units: { list: async () => names.map((id) => ({ id, name: id, attrs: {} })) },
   groupLevels: 2,

@@ -3,7 +3,7 @@
 
 import * as maplibregl from 'maplibre-gl';
 import { useCallback, useEffect, useRef } from 'react';
-import type { TrackPoint, Unit, UnitStatus } from '@/api';
+import type { TrackPoint, Unit, UnitStatus, Zone } from '@/api';
 import { cameraTone, UNIT_META } from '@/domain/meta';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -12,6 +12,7 @@ import { memory, oncePerFrame } from './fleet-repaint';
 import { glide } from './glide';
 import { type Cursor, frame, LAYER_COLOR, useMap } from './map';
 import { MapControls, MapLoading } from './map-controls';
+import { useMapLook } from './map-views';
 import { groupNear } from './overlap';
 import { NO_TRACK, useTrackLine } from './track';
 import { type Mark, useMarks, useTrackPointer } from './track-marks';
@@ -27,6 +28,7 @@ import {
   whenVehicle,
 } from './vehicle';
 import { statusCue } from './vehicle-cue';
+import { useZoneLayer } from './zone-layer';
 
 /** A fix as the map takes one: longitude first. */
 const seat = (p: { position: { longitude: number; latitude: number } }): [number, number] => [
@@ -90,6 +92,7 @@ function cueKey(status: UnitStatus, seen: VehicleLook) {
 
 const VIEW_KEY = 'fleet-map-view';
 const NO_MARKS: Mark[] = [];
+const NO_ZONES: Zone[] = [];
 type View = { center: [number, number]; zoom: number };
 
 export interface FleetMapProps {
@@ -107,6 +110,8 @@ export interface FleetMapProps {
   onTrackPick?: (at: number) => void;
   /** Pixels at the left edge that panels float over: scale bar, credits and buttons keep clear of them. */
   covered?: number;
+  /** Drawn under the units, unless the layers menu has them hidden. */
+  zones?: Zone[];
   className?: string;
 }
 
@@ -120,6 +125,7 @@ export function FleetMap({
   onTrackHover,
   onTrackPick,
   covered = 0,
+  zones = NO_ZONES,
   className,
 }: FleetMapProps) {
   const box = useRef<HTMLDivElement>(null);
@@ -292,6 +298,7 @@ export function FleetMap({
     if (unit) map.easeTo({ center: seat(unit), duration: 400 });
   }, [map, selectedId]);
 
+  useZoneLayer(map, useMapLook().zones ? zones : NO_ZONES);
   useTrackLine(map, theme, track);
   useMarks(map, marks, covered);
   useTrackPointer(map, track, onTrackHover, onTrackPick);
@@ -329,6 +336,7 @@ export function FleetMap({
         onFit={fitFleet}
         fitLabel={m.parts_tip_fit_to_view()}
         covered={covered}
+        zones={zones.length > 0}
       />
     </div>
   );

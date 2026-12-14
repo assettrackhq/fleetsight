@@ -224,18 +224,21 @@ export function PickManyRow({
   options,
   value,
   onChange,
+  disabled,
 }: {
   icon: Icon;
   label: string;
   options: Option[];
   value: string[];
   onChange: (value: string[]) => void;
+  disabled?: boolean;
 }) {
   const shown = options.filter((o) => value.includes(o.value)).map((o) => o.label);
   return (
     <MenuRow
       icon={icon}
       label={label}
+      disabled={disabled}
       value={shown.length === 0 ? m.common_select_all() : shown.join(', ')}
     >
       {() => (

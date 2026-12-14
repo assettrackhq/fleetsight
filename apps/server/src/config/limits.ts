@@ -321,6 +321,10 @@ export const limits = {
     note: num('FS_LONGEST_NOTE', 2000),
   },
 
+  /// What a zone may be. Every point is tested against every fix of every unit it covers, so a
+  /// polygon past this is refused, never cut down to it.
+  zones: { points: num('FS_ZONE_POINTS', 500) },
+
   /// What an organisation may put in its brand.
   brand: {
     // note: one logo as uploaded rides on every settings read as a data URL; a CDN file is the upgrade path.

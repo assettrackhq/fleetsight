@@ -122,6 +122,7 @@ export const SETTINGS: NavItem = {
       label: m.shell_nav_unit_groups(),
       note: m.shell_nav_unit_groups_note(),
     },
+    { to: '/settings/zones', label: m.shell_nav_zones(), note: m.shell_nav_zones_note() },
     {
       to: '/settings/unit-views',
       label: m.shell_nav_unit_views(),

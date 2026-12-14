@@ -72,6 +72,7 @@ export function installDemo(): void {
     }
     advance(units, Date.now());
     const answer = handle(method, parsed.pathname.slice(3), parsed.searchParams, body);
+    if (answer instanceof Response) return answer;
     const found = answer !== undefined;
     return new Response(
       JSON.stringify(found ? answer : { error: 'Not found in the demo fleet.' }),

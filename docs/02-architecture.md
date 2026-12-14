@@ -55,13 +55,17 @@ As a library the engine asks the host for a handful of ports, `EngineContext`, i
 | ------------------------------- | ----------------------------------------------------------- |
 | `log`                           | the server log                                              |
 | `profiles(kind, deviceIds)`     | one calculator profile for the whole fleet                  |
-| `geofences(tenantIds)`          | the `zone` table                                            |
+| `geofences(tenantIds)`          | the `zone` table, the zones that cover each unit            |
 | `driverSpans(deviceIds, since)` | empty: there are no drivers                                 |
 | `sensorDefinitions(deviceIds)`  | the unit's named sensors, otherwise the built-in ones       |
 | `states`                        | `calc_state`, read and written in batches                   |
 | `intervals.write(records)`      | `interval`, idempotent on device, type, partition and start |
 
-`tenantId` is the constant `'fleet'`: the engine's signatures are multi-tenant and carry one value.
+The engine asks for geofences by tenant, and a zone covers the units of the groups it names, so a
+batch names each unit as its own tenant (`toVehicleMessages`). The sweeper's devices carry the
+constant `TENANT`, which only lands on interval records the writer drops. A zone saved or deleted
+asks for every unit it covered or covers to be recomputed over all its stored fixes, through the
+same replay a late batch uses; the zones are cached per organisation and dropped on every change.
 
 Each ingest batch is grouped by unit, sorted by time and handed to `IntervalEngine.process`. The
 engine reads profiles, zones, sensors and state through the context, closes intervals and writes

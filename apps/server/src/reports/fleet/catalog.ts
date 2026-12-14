@@ -1,4 +1,4 @@
-// The fleet's catalog: the five sources a telematics install reports on, every field each one
+// The fleet's catalog: the six sources a telematics install reports on, every field each one
 // answers with, the columns worked out from their neighbours and the short names for grouping.
 import { defineCatalog, type FieldDef } from '../catalog.js';
 
@@ -67,6 +67,9 @@ export const FLEET_CATALOG = defineCatalog({
           additive: false,
         },
         events: { label: 'Events', kind: 'measure', shape: 'int', align: 'right' },
+        /// Of the zones covering the unit, the first by name holding the trip's first or last fix.
+        startZone: { label: 'Start zone', kind: 'dimension', shape: 'text' },
+        endZone: { label: 'End zone', kind: 'dimension', shape: 'text' },
       },
     },
     events: {
@@ -167,6 +170,21 @@ export const FLEET_CATALOG = defineCatalog({
         cameraStatus: CAMERA.cameraStatus,
         cameraReason: CAMERA.cameraReason,
         lastSeen: CAMERA.lastSeen,
+      },
+    },
+    zoneVisits: {
+      grain:
+        'one stay of one unit in one zone, closed by the engine; one still open is not a row yet',
+      fields: {
+        unit: UNIT.unit,
+        unitId: UNIT.unitId,
+        unitGroup: UNIT.unitGroup,
+        day: DAY,
+        zone: { label: 'Zone', kind: 'dimension', shape: 'text' },
+        entered: { label: 'Entered', kind: 'measure', shape: 'stamp' },
+        left: { label: 'Left', kind: 'measure', shape: 'stamp' },
+        dwellMin: { label: 'Dwell', kind: 'measure', shape: 'min', align: 'right' },
+        visits: { label: 'Visits', kind: 'measure', shape: 'int', align: 'right' },
       },
     },
   },

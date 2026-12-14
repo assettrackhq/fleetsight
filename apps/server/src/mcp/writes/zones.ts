@@ -1,0 +1,66 @@
+import { zoneShape } from '@fleetsight-core/contract';
+import { z } from 'zod';
+import { createZone, deleteZone, replaceZone } from '../../domain/zones/index.js';
+import { audited } from '../caller.js';
+import { noZone } from '../common.js';
+import { type ToolShape, WRITE } from '../shapes.js';
+import { fail, ok } from '../wire.js';
+import { idempotencyKey, once } from './shared.js';
+
+export const ZONE_WRITES: Record<string, ToolShape> = {
+  save_zone: {
+    title: 'Draw or replace a zone',
+    /// A new zone under a name already used is a second zone, so the key is what keeps a retry from
+    /// drawing two. Replacing one sets it whole, which is idempotent on its own.
+    annotations: { ...WRITE, destructiveHint: false, idempotentHint: false },
+    input: {
+      zoneId: z
+        .string()
+        .optional()
+        .describe('The zone to replace, from `list_zones`. A new zone when absent.'),
+      name: z.string().describe('What the fleet calls the place.'),
+      shape: zoneShape,
+      colour: z.string().describe('#rrggbb, as the map draws it.'),
+      description: z.string().nullable().optional(),
+      groups: z
+        .array(z.string())
+        .optional()
+        .describe('Unit group ids from `list_unit_groups`; every unit when absent or empty.'),
+      idempotencyKey,
+    },
+    run: (input, caller) =>
+      once('save_zone', caller, input, async () => {
+        const id = typeof input.zoneId === 'string' ? input.zoneId : '';
+        const { zoneId: _, idempotencyKey: __, ...body } = input;
+        const saved = id ? await replaceZone(id, body) : await createZone(body, null);
+        if (!saved) return noZone(id);
+        if ('error' in saved)
+          return fail(
+            'bad_request',
+            saved.error,
+            'A zone is a name, a circle or a polygon whose edges do not cross, a colour and group ids from `list_unit_groups`; to replace one, send its `zoneId`.',
+          );
+        await audited(caller, id ? 'zones.replace' : 'zones.create', saved.id, {
+          name: saved.name,
+          kind: saved.shape.kind,
+        });
+        return ok(
+          `${saved.name} is saved; the units it covers are recomputed over their stored history.`,
+          saved,
+        );
+      }),
+  },
+
+  delete_zone: {
+    title: 'Drop a zone',
+    annotations: { ...WRITE, destructiveHint: true, idempotentHint: true },
+    input: { zoneId: z.string().describe('The zone, from `list_zones`.') },
+    run: async (input, caller) => {
+      const id = String(input.zoneId ?? '');
+      const gone = await deleteZone(id);
+      if (!gone) return noZone(id, true);
+      await audited(caller, 'zones.delete', gone.id, { name: gone.name });
+      return ok(`${gone.name} is gone, with its visits.`, { id: gone.id, name: gone.name });
+    },
+  },
+};

@@ -16,6 +16,7 @@ import { PeopleSettings } from './People';
 import { SettingsShell } from './Shell.tsx';
 import { UnitGroupsSettings } from './UnitGroups';
 import { UnitsSettings } from './Units';
+import { ZonesSettings } from './Zones';
 
 /** The sections share a header and a sub-nav, so they are children of one shell, not a page each. */
 export function SettingsRoutes({ me }: { me: Me }) {
@@ -30,6 +31,7 @@ export function SettingsRoutes({ me }: { me: Me }) {
         <Route path="email" element={<EmailSettings />} />
         <Route path="units" element={<UnitsSettings />} />
         <Route path="unit-groups" element={<UnitGroupsSettings />} />
+        <Route path="zones" element={<ZonesSettings />} />
         <Route path="unit-views" element={<UnitViewsSettings me={me} />} />
         <Route path="people" element={<PeopleSettings />} />
         <Route path="sharing" element={<Navigate to="/video/library" replace />} />

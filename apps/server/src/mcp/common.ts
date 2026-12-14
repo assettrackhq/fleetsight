@@ -40,3 +40,11 @@ export const noUnit = (id: string, removing = false) =>
       ? 'It may already be removed, by an earlier call of yours that lost its reply: if so there is nothing left to do. Otherwise unit ids come from `list_units`, never from a name or a plate.'
       : 'Unit ids come from `list_units`, never from a name or a plate.',
   );
+
+/// `removing` is for the delete, as with dashboards.
+export const noZone = (id: string, removing = false) =>
+  fail(
+    'not_found',
+    `no zone with id ${id}`,
+    `${removing ? 'It may already be dropped, by an earlier call of yours that lost its reply: if so there is nothing left to do. ' : ''}Zone ids come from \`list_zones\`, never from a name.`,
+  );

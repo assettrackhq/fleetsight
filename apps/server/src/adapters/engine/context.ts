@@ -19,10 +19,12 @@ import { columns, db } from '../../db/client.js';
 import { calcState, interval } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { CALCULATORS_LAYER } from './calculators.js';
+import { zonesFor } from './zones.js';
 
 /**
- * The engine groups everything by tenant, and a self-hosted install is one tenant. Whoever calls the
- * engine passes this, so the ingest route and the sweep job cannot drift onto different names.
+ * The tenant the sweeper's devices carry. The engine writes it onto intervals, which drop it, and
+ * asks nothing by it: a batch fed to the engine names each unit as its own tenant instead (see
+ * `toVehicleMessages`), because the engine asks for geofences by tenant and a zone covers units.
  */
 export const TENANT = 'fleetsight-core';
 
@@ -42,9 +44,9 @@ export const engineContext: EngineContext = {
     return new Map(deviceIds.map((deviceId) => [deviceId, profile] as const));
   },
 
-  async geofences(): Promise<Map<string, EngineGeofenceShape[]>> {
-    // No geofences in this install.
-    return new Map();
+  /// Asked by tenant, and every batch names each unit as its own: the zones that cover each unit.
+  async geofences(unitIds: string[]): Promise<Map<string, EngineGeofenceShape[]>> {
+    return await zonesFor(unitIds);
   },
 
   async driverSpans(): Promise<Map<string, DriverSpan[]>> {

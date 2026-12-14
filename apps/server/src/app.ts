@@ -41,6 +41,7 @@ import { unitGroups } from './routes/unitGroups.js';
 import { unitViewsRoute } from './routes/unitViews.js';
 import { users } from './routes/users.js';
 import { cameras, vehicles } from './routes/vehicles.js';
+import { zones } from './routes/zones.js';
 
 /// A share link's token is the whole of its secret, so it never reaches a log line.
 /// The one place a key works: `/v1/mcp` and what is under it, not `/v1/mcpfoo`.
@@ -170,6 +171,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/brand', brandPublic);
   app.route('/v1/unit-views', unitViewsRoute);
   app.route('/v1/unit-groups', unitGroups);
+  app.route('/v1/zones', zones);
   app.route('/v1/users', users);
   app.route('/v1/keys', keys);
   app.route('/v1/device', device);

@@ -81,8 +81,11 @@ export function MapControls({
   onFit,
   fitLabel = m.parts_tip_fit_to_view(),
   covered = 0,
+  zones = false,
 }: {
   map: GlMap | null;
+  /** The map draws zones: the layers menu offers to hide them. */
+  zones?: boolean;
   /** Puts the map back on what it is about; without one the button is not drawn. */
   onFit?: () => void;
   fitLabel?: string;
@@ -101,6 +104,7 @@ export function MapControls({
       )}
       <MapViewMenu
         map={map}
+        zones={zones}
         trigger={
           <Ctrl label={m.parts_tip_map_view()}>
             <Layers />

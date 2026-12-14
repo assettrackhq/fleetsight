@@ -13,7 +13,7 @@ apps/server/src/
               caller.ts, shapes.ts and common.ts sit under both tools/ and writes/, handlers.ts joins them:
               tools/ and writes/ import upward from those, never from each other
   domain/     every query and what an answer means; the only layer routes and mcp call for data.
-              Nine modules: core, settings, fleet, ingest, sensors, media, events, people, dashboards
+              Ten modules: core, settings, fleet, ingest, sensors, media, events, people, dashboards, zones
   access/     the guard and the key store; the action table itself is in packages/contract
   reports/    the reports engine: spec, catalog, run, render; knows nothing about storage
   adapters/   the telematics engine's ports onto this database
