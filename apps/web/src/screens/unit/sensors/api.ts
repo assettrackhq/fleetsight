@@ -35,6 +35,10 @@ export interface SensorQueue<T, B, P, L extends { sensors: T[] } = { sensors: T[
 export type SensorApi = SensorQueue<SensorDef, SensorBody, SensorPatch, SensorDefs> & {
   /** A read, so it waits for no write. */
   preview: (body: SensorPreviewBody) => Promise<SensorPreview>;
+  /** Puts the unit on a template, or with null takes it off. */
+  follow: (templateId: string | null) => Promise<SensorDefs>;
+  /** Makes a template sensor's entry the unit's own. */
+  detach: (id: string) => Promise<SensorDefs>;
 };
 
 export type EntryApi = SensorQueue<
@@ -98,6 +102,9 @@ export function sensorQueue(target: SensorTarget, http: Http = api): SensorApi |
     patch: (id, patch) => queue(() => http.patch<SensorDef>(`${base}/${id}`, patch)),
     remove: (id) => queue(() => http.del<{ ok: true }>(`${base}/${id}`)),
     order: (ids) => queue(() => http.put<SensorDefs>(`${base}/order`, { ids })),
+    follow: (templateId) =>
+      queue(() => http.put<SensorDefs>(`/vehicles/${target.id}/sensors/template`, { templateId })),
+    detach: (id) => queue(() => http.post<SensorDefs>(`${base}/${id}/detach`)),
     idle,
   } satisfies SensorApi;
 }

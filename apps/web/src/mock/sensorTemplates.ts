@@ -1,15 +1,18 @@
 // The organisation's sensor templates as the demo keeps them in memory, starting from the EH26 one
-// drizzle/0019_sensor_templates.sql seeds. No unit follows one here, so no write is refused for a unit.
+// drizzle/0019_sensor_templates.sql seeds, and the units put on one. No write is refused for a unit.
 
 import {
   DIGITAL_TYPES,
   type SensorDef,
+  type SensorDefs,
   type SensorTemplate,
   type SensorTemplateEntry,
   type SensorType,
   TYPE_ICON,
+  templateSensors,
 } from '@fleetsight-core/contract';
-import { sensorConfigAnswer } from './sensors';
+import { clashes } from '@/screens/unit/sensors/follow';
+import { ownSensors, SENSOR_CONFIG, sensorConfigAnswer } from './sensors';
 
 const entry = (
   id: string,
@@ -89,7 +92,13 @@ export function sensorTemplatesAnswer(
   entryId: string | undefined,
   body: Record<string, unknown>,
 ): unknown {
-  if (!id && method === 'GET') return { templates };
+  if (!id && method === 'GET')
+    return {
+      templates: templates.map((t) => ({
+        ...t,
+        units: [...follows.values()].filter((f) => f.id === t.id).length,
+      })),
+    };
   if (!id && method === 'POST') {
     const name = String(body.name ?? '').trim();
     if (templates.some((t) => t.name.toLowerCase() === name.toLowerCase()))
@@ -138,4 +147,62 @@ export function sensorTemplatesAnswer(
   }
   if (method === 'PATCH') Object.assign(found, body);
   return found;
+}
+
+/** Each unit on a template: which one, and the entries it has detached. */
+const follows = new Map<string, { id: string; detached: string[] }>();
+
+const followed = (unitId: string) => {
+  const f = follows.get(unitId);
+  const t = f && templates.find((one) => one.id === f.id);
+  return f && t ? { t, sensors: templateSensors(t, f) } : null;
+};
+
+/** A sensors answer of the unit's own with the template's ahead of them, as the server reads them. */
+export function withTemplate(unitId: string, answer: unknown): unknown {
+  const on = followed(unitId);
+  if (!on || !answer || typeof answer !== 'object' || !('parameters' in answer)) return answer;
+  const own = (answer as SensorDefs).sensors;
+  return {
+    ...answer,
+    sensors: [...on.sensors, ...own],
+    template: { id: on.t.id, name: on.t.name },
+  };
+}
+
+const answerFor = (unitId: string) =>
+  withTemplate(unitId, {
+    sensors: ownSensors(unitId),
+    template: null,
+    parameters: SENSOR_CONFIG.parameters,
+  });
+
+/** The sensors handed over as the unit's own, ahead of the rest, with new ids. */
+const handOver = (unitId: string, sensors: SensorDef[]) =>
+  ownSensors(unitId).unshift(...sensors.map((s) => ({ ...s, id: newId('s'), template: null })));
+
+/** Leaves the template followed now keeping its sensors, then applies the one named, if any. */
+export function followAnswer(unitId: string, body: Record<string, unknown>): unknown {
+  const to = body.templateId ? templates.find((t) => t.id === body.templateId) : null;
+  if (body.templateId && !to) return undefined;
+  const mine = ownSensors(unitId);
+  handOver(unitId, followed(unitId)?.sensors ?? []);
+  follows.delete(unitId);
+  if (to) {
+    const gone = new Set(clashes(mine, to));
+    const kept = mine.filter((s) => s.type === 'system' || !gone.has(s.name));
+    mine.splice(0, mine.length, ...kept);
+    follows.set(unitId, { id: to.id, detached: [] });
+  }
+  return answerFor(unitId);
+}
+
+/** Hands the entry a template sensor comes from over to the unit; undefined for no such sensor. */
+export function detachAnswer(unitId: string, sensorId: string): unknown {
+  const entryId = sensorId.slice(2, sensorId.lastIndexOf('.'));
+  const of = followed(unitId)?.sensors.filter((s) => s.id.startsWith(`t.${entryId}.`)) ?? [];
+  if (!of.some((s) => s.id === sensorId)) return undefined;
+  handOver(unitId, of);
+  follows.get(unitId)?.detached.push(entryId);
+  return answerFor(unitId);
 }

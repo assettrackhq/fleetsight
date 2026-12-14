@@ -124,6 +124,13 @@ export const SENSOR_CONFIG: SensorDefs = {
 
 const configs = new Map<string, SensorDef[]>();
 
+/** A unit's own and system sensors, kept in place: a write changes this array. */
+export function ownSensors(unitId: string): SensorDef[] {
+  const mine = configs.get(unitId) ?? SENSOR_CONFIG.sensors.map((s) => ({ ...s }));
+  configs.set(unitId, mine);
+  return mine;
+}
+
 /** The editor's writes on one unit, kept in memory as the rest of the demo is; nothing is refused. */
 export function sensorConfigAnswer(
   unitId: string,
@@ -131,8 +138,7 @@ export function sensorConfigAnswer(
   id: string | undefined,
   body: Record<string, unknown>,
 ): unknown {
-  const mine = configs.get(unitId) ?? SENSOR_CONFIG.sensors.map((s) => ({ ...s }));
-  configs.set(unitId, mine);
+  const mine = ownSensors(unitId);
   const all = () => ({ sensors: mine, template: null, parameters: SENSOR_CONFIG.parameters });
   if (!id && method === 'GET') return all();
   if (!id && method === 'POST') {

@@ -28,6 +28,7 @@ type Open = { id: string } | { draft: SensorTemplateEntryBody; n: number } | nul
 export function TemplatePanel({
   template,
   system,
+  parameters,
   channels,
   mayWrite,
   onClose,
@@ -37,6 +38,8 @@ export function TemplatePanel({
   template: SensorTemplate;
   /** The system sensors every unit has, which an entry may read. */
   system: SensorDef[];
+  /** The parameters a unit of the fleet has sent: what a formula is offered. */
+  parameters: string[];
   /** The most camera channels a unit of the fleet has: what a lens covered entry may watch. */
   channels: Channel[];
   mayWrite: boolean;
@@ -83,7 +86,7 @@ export function TemplatePanel({
   ];
   const context = {
     template: template.name,
-    parameters: [],
+    parameters,
     channels,
     mayWrite,
     onBack: () => setOpen(null),

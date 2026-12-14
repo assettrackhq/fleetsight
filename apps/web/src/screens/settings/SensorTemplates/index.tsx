@@ -32,7 +32,8 @@ export function SensorTemplatesSettings() {
   const { data, error: failed, reload } = useLoad<SensorTemplates>(PATH);
   const { data: units } = useLoad<Units>('/vehicles');
   const fleet = units?.vehicles ?? [];
-  // Every unit has the same system sensors: any one unit's list names them.
+  // Every unit has the same system sensors: any one unit's list names them, and its parameters are
+  // what a formula is offered.
   const first = fleet[0]?.id;
   const { data: config } = useLoad<SensorDefs>(first ? `/vehicles/${first}/sensors/config` : null);
   const system = (config?.sensors ?? []).filter((s) => s.type === 'system');
@@ -41,9 +42,10 @@ export function SensorTemplatesSettings() {
     [],
   );
   const { send, busy, error } = useSend();
-  const [open, setOpen] = useState<string | null>(null);
-  const [making, setMaking] = useState(false);
   const { params, set } = useUrlFilters();
+  // A unit's template sensor links here with the template to open.
+  const [open, setOpen] = useState<string | null>(() => params.get('open'));
+  const [making, setMaking] = useState(false);
   const q = params.get('q')?.toLowerCase();
   const templates = data?.templates;
   const shown = templates?.filter((t) => !q || t.name.toLowerCase().includes(q));
@@ -96,6 +98,7 @@ export function SensorTemplatesSettings() {
               key={template.id}
               template={template}
               system={system}
+              parameters={config?.parameters ?? []}
               channels={channels}
               mayWrite={mayWrite}
               onClose={() => setOpen(null)}

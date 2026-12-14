@@ -1,11 +1,16 @@
 // One sensor beside the list, as a group is: its name in the head, deletion under the ⋯, then its
 // sections, and what it would read over the unit's newest messages. An existing sensor keeps each
-// change as it is made; a sensor not made yet is the same panel, kept on Add. A system sensor, or a
-// role that may not write, reads, and is never previewed.
+// change as it is made; a sensor not made yet is the same panel, kept on Add. A system sensor, a
+// template's sensor, or a role that may not write, reads, and is never previewed; a template's
+// sensor has Detach and the way to its template under the ⋯ instead.
 
 import type { Channel, SensorBody, SensorDef, SensorPatch } from '@fleetsight-core/contract';
 import { useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Split } from '@/components/icons';
+import { useGo } from '@/components/nav';
+import type { MenuItem } from '@/components/ui/menu';
 import { PaneSection } from '@/components/ui/panel';
+import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { FormulaField } from './formula';
 import { keepsFormula, PreviewList, previewOf, usePreview } from './preview';
@@ -23,6 +28,7 @@ export function SensorPanel({
   onPatch,
   onDelete,
   onCreate,
+  onDetach,
 }: {
   unitId: string;
   sensor: SensorDef | SensorBody;
@@ -42,9 +48,28 @@ export function SensorPanel({
   onDelete: () => Promise<boolean>;
   /** Given for a sensor not made yet: nothing is kept until Add. */
   onCreate?: (sensor: SensorBody) => void;
+  /** Makes a template's sensor the unit's own. */
+  onDetach?: () => void;
 }) {
+  const go = useGo();
   const fresh = onCreate !== undefined;
-  const editable = mayWrite && sensor.type !== 'system';
+  const template = 'template' in sensor ? sensor.template : null;
+  const editable = mayWrite && sensor.type !== 'system' && !template;
+  const items: MenuItem[] = template
+    ? [
+        ...(mayWrite && onDetach
+          ? [{ label: m.unit_menu_detach(), icon: <Split />, onSelect: onDetach }]
+          : []),
+        {
+          label: m.unit_menu_open_template(),
+          icon: <ArrowUpRight />,
+          onSelect: () => {
+            rememberReturn();
+            void go(`/settings/sensor-templates?open=${encodeURIComponent(template.id)}`);
+          },
+        },
+      ]
+    : [];
   const edit = useSensorEdit(sensor as SensorBody, fresh, onPatch);
   const { draft, shown, name } = edit;
   const [formula, setFormula] = useState(sensor.formula);
@@ -80,6 +105,7 @@ export function SensorPanel({
       others={others}
       channels={channels}
       editable={editable}
+      items={items}
       onClose={onClose}
       add={
         onCreate

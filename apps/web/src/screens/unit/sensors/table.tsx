@@ -32,6 +32,7 @@ export function EditTable({
   onRemove,
   onSettle,
   onPaste,
+  min = 0,
   disabled,
 }: {
   label: string;
@@ -44,6 +45,8 @@ export function EditTable({
   /** A field lost focus: the edit is kept. */
   onSettle?: () => void;
   onPaste?: (e: ClipboardEvent<HTMLElement>) => void;
+  /** The fewest rows: at this many none is removed. */
+  min?: number;
   disabled?: boolean;
 }) {
   const body = useRef<HTMLDivElement>(null);
@@ -123,6 +126,7 @@ export function EditTable({
                     size="icon"
                     aria-label={m.common_button_remove()}
                     title={m.common_button_remove()}
+                    disabled={rows.length <= min}
                     onClick={() => onRemove(i)}
                   >
                     <X className="size-3.5" />

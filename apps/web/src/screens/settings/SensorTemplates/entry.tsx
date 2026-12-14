@@ -8,17 +8,11 @@ import type {
   SensorTemplateEntryBody,
   SensorTemplateEntryPatch,
 } from '@fleetsight-core/contract';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SensorShell, useSensorEdit } from '@/screens/unit/sensors/shell';
-import { FormulasField, keptFormulas } from './formulas';
+import { channelFor, FormulasField, formulasPatch, keptFormulas } from './formulas';
 
 type Entry = SensorTemplateEntry | SensorTemplateEntryBody;
-
-/** A lens covered entry of several formulas watches channels 1..n and names none. */
-const channelFor = (entry: Entry, formulas: string[]) =>
-  entry.type === 'lensCovered' && formulas.length > 1 ? null : (entry.channel ?? null);
-
-const same = (a: string[], b: string[]) => a.length === b.length && a.every((f, i) => f === b[i]);
 
 export function EntryPanel({
   entry,
@@ -61,15 +55,16 @@ export function EntryPanel({
   // One formula's lens covered entry with no channel named watches channel 1, and shows it.
   const lens = shown.type === 'lensCovered' && !many ? (shown.channel ?? 1) : null;
 
+  // Set once deletion is confirmed: the panel then unmounts over an entry the server no longer has.
+  const deleting = useRef(false);
   const keep = (rows: string[]) => {
-    const next = keptFormulas(rows);
-    if (fresh || !mayWrite || next.length === 0 || same(next, entry.formulas)) return;
-    const channel = channelFor(entry, next);
-    void onPatch({
-      formulas: next,
-      ...(channel === (entry.channel ?? null) ? {} : { channel }),
-    }).then((ok) => ok || setFormulas(entry.formulas));
+    const patch = fresh || !mayWrite || deleting.current ? null : formulasPatch(entry, rows);
+    if (patch) void onPatch(patch).then((ok) => ok || setFormulas(entry.formulas));
   };
+  const onLeave = useRef(() => {});
+  onLeave.current = () => keep(formulas);
+  // Closing the panel or stepping back before a row is left keeps what is on screen, as a sensor does.
+  useEffect(() => () => onLeave.current(), []);
 
   return (
     <SensorShell
@@ -97,7 +92,16 @@ export function EntryPanel({
             }
           : undefined
       }
-      onDelete={fresh ? undefined : () => void onDelete()}
+      onDelete={
+        fresh
+          ? undefined
+          : () => {
+              deleting.current = true;
+              void onDelete().then((ok) => {
+                deleting.current = ok;
+              });
+            }
+      }
       formula={
         <FormulasField
           name={name.trim() || entry.name}

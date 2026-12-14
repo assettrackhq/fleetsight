@@ -10,7 +10,7 @@ import {
 } from '@fleetsight-core/contract';
 import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { deleteItem, MoreMenu } from '@/components/ui/menu';
+import { deleteItem, type MenuItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, TitleInput } from '@/components/ui/panel';
 import { m } from '@/paraglide/messages.js';
@@ -68,6 +68,7 @@ export function SensorShell({
   onBack,
   path,
   onDelete,
+  items = [],
   children,
 }: {
   edit: ReturnType<typeof useSensorEdit>;
@@ -84,12 +85,15 @@ export function SensorShell({
   path?: { label: string; onSelect: () => void }[];
   /** Absent for one not made yet. */
   onDelete?: () => void;
+  /** The ⋯ menu's rows ahead of Delete. */
+  items?: MenuItem[];
   /** Under the sections: what it would read. */
   children?: ReactNode;
 }) {
   const { shown, name, setName, change, retype, rename } = edit;
   const [dropping, setDropping] = useState(false);
   const props = { sensor: shown, others, change, disabled: !editable };
+  const menu = [...items, ...(editable && onDelete ? [deleteItem(() => setDropping(true))] : [])];
   return (
     <Panel
       title={
@@ -126,9 +130,7 @@ export function SensorShell({
           </div>
         ) : null
       }
-      menu={
-        editable && onDelete ? <MoreMenu items={[deleteItem(() => setDropping(true))]} /> : null
-      }
+      menu={menu.length ? <MoreMenu items={menu} /> : null}
     >
       <ValueSection {...props} onRetype={retype} formula={formula} />
       {isDigital(shown.type) ? <ReadsAsSection {...props} /> : <IntervalsSection {...props} />}

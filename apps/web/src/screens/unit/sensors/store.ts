@@ -100,6 +100,13 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
       settle();
       return made;
     },
+    /** A write answered with the whole list: a template applied or left, a sensor detached. */
+    async replace(run: () => Promise<L>, done: string) {
+      const got = await write(run, done);
+      if (got && fresh()) set(systemLast(got.sensors));
+      settle();
+      return got;
+    },
     async remove(id: string, done: string) {
       const gone = await write(() => queue.remove(id), done);
       if (gone && defs) set(defs.filter((s) => s.id !== id));
