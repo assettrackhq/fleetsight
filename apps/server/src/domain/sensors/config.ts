@@ -12,26 +12,12 @@ import {
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import { limits } from '../../config/limits.js';
-import { db, type Tx } from '../../db/client.js';
+import { db } from '../../db/client.js';
 import { sensor, sensorTemplate, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { compileSet } from './compile.js';
 import { withDefaults } from './defaults.js';
+import { defOf, firstIssue, onUnit, type Refusal, type Row, refusalOf, rowOf } from './rows.js';
 import { templateSensorsOf } from './templates.js';
-
-type Refusal = { error: string };
-type Row = typeof sensor.$inferSelect;
-
-const defOf = ({
-  orgId: _,
-  vehicleId: __,
-  position: ___,
-  createdAt: ____,
-  ...d
-}: Row): SensorDef => ({ ...d, template: null });
-
-/// A definition as its row stores it: a unit's own sensor follows no template.
-const rowOf = ({ template: _, ...d }: SensorDef) => d;
 
 /**
  * Every sensor of each of these units: its template's first, in template order, then its own in
@@ -70,14 +56,6 @@ export async function listSensors(
     template: id !== null && name !== null ? { id, name } : null,
   };
 }
-
-/// The first thing wrong with a body: a path and a sentence, not a zod tree.
-const firstIssue = (error: z.ZodError): string => {
-  const issue = error.issues[0];
-  if (!issue) return 'not a sensor';
-  const path = issue.path.join('.');
-  return path === '' ? issue.message : `${path}: ${issue.message}`;
-};
 
 /**
  * A body as the definition it would save, or the first refusal. Without `base` it is a new sensor
@@ -124,36 +102,6 @@ function retyped(base: SensorDef, type: SensorDef['type'] | undefined): SensorDe
 /// Only what withDefaults requires, so every other field comes back as its default.
 const pick = ({ id, name, formula }: SensorDef) => ({ id, name, formula });
 
-/// The unit's own rows under a lock on the unit, so two writes to one unit are checked one after the
-/// other and the set each compiles is the set it leaves. Only own rows are written here; the
-/// template's sensors come along because every set a write leaves is compiled with them. Null when
-/// there is no such unit.
-async function onUnit<T>(
-  vehicleId: string,
-  work: (tx: Tx, rows: Row[], fromTemplate: SensorDef[]) => Promise<T>,
-): Promise<T | null> {
-  return await db.transaction(async (tx) => {
-    const unit = await tx
-      .select({ id: vehicle.id })
-      .from(vehicle)
-      .where(eq(vehicle.id, vehicleId))
-      .for('update');
-    if (!unit[0]) return null;
-    const rows = await tx
-      .select()
-      .from(sensor)
-      .where(eq(sensor.vehicleId, vehicleId))
-      .orderBy(asc(sensor.position));
-    const fromTemplate = (await templateSensorsOf(tx, [vehicleId])).get(vehicleId) ?? [];
-    return await work(tx, rows, fromTemplate);
-  });
-}
-
-const refusalOf = (defs: SensorDef[]): Refusal | null => {
-  const set = compileSet(defs);
-  return 'error' in set ? set : null;
-};
-
 const one = (vehicleId: string, id: string) =>
   and(eq(sensor.vehicleId, vehicleId), eq(sensor.id, id));
 
@@ -163,7 +111,7 @@ export async function createSensor(
   vehicleId: string,
   body: unknown,
 ): Promise<SensorDef | Refusal | null> {
-  return await onUnit(vehicleId, async (tx, rows, fromTemplate) => {
+  return await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
     if (rows.length + fromTemplate.length >= limits.sensors.perUnit)
       return { error: `a unit holds at most ${limits.sensors.perUnit} sensors` };
     const draft = draftOf(body);
@@ -183,7 +131,7 @@ export async function changeSensor(
   sensorId: string,
   body: unknown,
 ): Promise<{ before: SensorDef; after: SensorDef } | Refusal | null> {
-  return await onUnit(vehicleId, async (tx, rows, fromTemplate) => {
+  return await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
     const row = rows.find((r) => r.id === sensorId);
     if (!row) return null;
     if (row.type === 'system') return FIXED;
@@ -207,7 +155,7 @@ export async function deleteSensor(
   vehicleId: string,
   sensorId: string,
 ): Promise<SensorDef | Refusal | null> {
-  return await onUnit(vehicleId, async (tx, rows, fromTemplate) => {
+  return await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
     const row = rows.find((r) => r.id === sensorId);
     if (!row) return null;
     if (row.type === 'system') return FIXED;
@@ -222,15 +170,16 @@ export async function deleteSensor(
 }
 
 /** The unit's own sensors in the order asked, which names every one of them once; a template's
- * sensors keep the template's order, ahead of them. */
+ * sensors keep the template's order, ahead of them, and an id of one in the list is passed over. */
 export async function reorderSensors(
   vehicleId: string,
   body: unknown,
-): Promise<SensorDef[] | Refusal | null> {
-  return await onUnit(vehicleId, async (tx, rows, fromTemplate) => {
+): Promise<{ sensors: SensorDef[]; template: SensorTemplateRef | null } | Refusal | null> {
+  return await onUnit(vehicleId, async (tx, { rows, fromTemplate, unit }) => {
     const parsed = sensorOrder.safeParse(body);
     if (!parsed.success) return { error: firstIssue(parsed.error) };
-    const ids = parsed.data.ids;
+    // Own ids never start with `t.`: those are the template's, whose order is the template's.
+    const ids = parsed.data.ids.filter((id) => !id.startsWith('t.'));
     const byId = new Map(rows.map((r) => [r.id, r]));
     if (
       ids.length !== rows.length ||
@@ -243,6 +192,6 @@ export async function reorderSensors(
     if (refused) return refused;
     for (const [position, id] of ids.entries())
       await tx.update(sensor).set({ position }).where(one(vehicleId, id));
-    return [...fromTemplate, ...ordered];
+    return { sensors: [...fromTemplate, ...ordered], template: unit.template };
   });
 }

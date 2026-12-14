@@ -33,6 +33,7 @@ ALTER TABLE "vehicle" ADD COLUMN "sensor_detached" text[] DEFAULT '{}'::text[] N
 ALTER TABLE "sensor_template" ADD CONSTRAINT "sensor_template_org_id_organization_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sensor_template_entry" ADD CONSTRAINT "sensor_template_entry_org_id_organization_id_fk" FOREIGN KEY ("org_id") REFERENCES "public"."organization"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "sensor_template_entry" ADD CONSTRAINT "sensor_template_entry_template_fk" FOREIGN KEY ("org_id","template_id") REFERENCES "public"."sensor_template"("org_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "sensor_template_entry" ADD CONSTRAINT "sensor_template_entry_formulas" CHECK (cardinality("sensor_template_entry"."formulas") >= 1);--> statement-breakpoint
 CREATE UNIQUE INDEX "sensor_template_name" ON "sensor_template" USING btree ("org_id",lower("name"));--> statement-breakpoint
 CREATE UNIQUE INDEX "sensor_template_entry_name" ON "sensor_template_entry" USING btree ("org_id","template_id",lower("name"));--> statement-breakpoint
 ALTER TABLE "vehicle" ADD CONSTRAINT "vehicle_sensor_template_fk" FOREIGN KEY ("org_id","sensor_template_id") REFERENCES "public"."sensor_template"("org_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
@@ -48,7 +49,7 @@ CREATE POLICY system ON "sensor_template_entry" FOR ALL TO fs_system USING (true
 -- written as fs_system (0004), so the trigger's inserts pass that role's policy.
 CREATE FUNCTION app.seed_sensor_templates(org text) RETURNS void LANGUAGE sql AS $$
   INSERT INTO sensor_template (org_id, id, name) VALUES (org, 'eh26', 'JT/T 808 EH26')
-  ON CONFLICT DO NOTHING;
+  ON CONFLICT (org_id, id) DO NOTHING;
   INSERT INTO sensor_template_entry (org_id, template_id, id, position, name, type, formulas, unit, icon, digital) VALUES
     (org, 'eh26', 'ignition', 0, 'Ignition', 'ignition', ARRAY['engine.ignition.status'], '', 'key',
       '{"on":{"word":"On","tone":"neutral"},"off":{"word":"Off","tone":"neutral"}}'::jsonb),
@@ -59,7 +60,7 @@ CREATE FUNCTION app.seed_sensor_templates(org text) RETURNS void LANGUAGE sql AS
       ARRAY['bit(video.obstructed.bitmask, 0)', 'bit(video.obstructed.bitmask, 1)'], '', 'cameraOff',
       '{"on":{"word":"On","tone":"neutral"},"off":{"word":"Off","tone":"neutral"}}'::jsonb),
     (org, 'eh26', 'signal', 4, 'Signal', 'custom', ARRAY['gsm.signal.level'], '', 'signal', NULL)
-  ON CONFLICT DO NOTHING
+  ON CONFLICT (org_id, template_id, id) DO NOTHING
 $$;--> statement-breakpoint
 CREATE FUNCTION app.organization_sensor_templates() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN PERFORM app.seed_sensor_templates(NEW.id); RETURN NEW; END $$;--> statement-breakpoint

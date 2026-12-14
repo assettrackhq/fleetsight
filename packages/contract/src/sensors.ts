@@ -170,7 +170,7 @@ export const sensorTemplate = answer({
   id: z.string(),
   name: z.string(),
   entries: z.array(sensorTemplateEntry),
-  units: z.number().int().describe('How many units follow it.'),
+  units: z.number().int().nonnegative().describe('How many units follow it.'),
 }).meta({ id: 'SensorTemplate' });
 export type SensorTemplate = z.infer<typeof sensorTemplate>;
 
@@ -261,7 +261,9 @@ export const SENSOR_ROUTES: Route[] = [
   {
     method: 'put',
     path: '/v1/vehicles/{id}/sensors/config/order',
-    summary: "Put the unit's sensors in a new order, naming every one once.",
+    summary:
+      "Put the unit's own sensors in a new order, naming every one once; a template sensor's id " +
+      "is passed over, since a template's sensors keep the template's order, ahead of the unit's.",
     action: 'sensors.write',
     body: sensorOrder,
     answers: { 200: sensorDefs, ...refusals },

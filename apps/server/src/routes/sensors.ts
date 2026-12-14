@@ -15,7 +15,10 @@ import {
   changeSensor,
   createSensor,
   deleteSensor,
+  detachSensor,
+  followTemplate,
   listSensors,
+  NO_TEMPLATE,
   reorderSensors,
 } from '../domain/sensors/index.js';
 import { audited, bodyOf, may, signedIn, type Vars, windowOf, withUnits } from './kit.js';
@@ -60,7 +63,41 @@ sensors.put('/:id/sensors/config/order', may('sensors.write'), async (c) => {
   if (!ordered) return c.json(NO_UNIT, 404);
   if ('error' in ordered) return c.json({ error: ordered.error }, 400);
   await audited(c, 'sensors.write', id, { op: 'reorder' });
-  return c.json({ ...(await listSensors(id)), parameters: await parametersOf(id) });
+  return c.json({ ...ordered, parameters: await parametersOf(id) });
+});
+
+const listed = async (id: string) => ({
+  ...(await listSensors(id)),
+  parameters: await parametersOf(id),
+});
+
+sensors.put('/:id/sensors/template', may('sensors.write'), async (c) => {
+  const id = c.req.param('id');
+  const followed = await followTemplate(id, await bodyOf(c));
+  if (!followed) return c.json(NO_UNIT, 404);
+  if (followed === NO_TEMPLATE) return c.json(NO_TEMPLATE, 404);
+  if ('error' in followed) return c.json({ error: followed.error }, 400);
+  const { left, to, removed } = followed;
+  if (left !== null || to !== null)
+    await audited(
+      c,
+      'sensors.write',
+      id,
+      to === null
+        ? { op: 'template.leave', templateId: left }
+        : { op: 'template.apply', templateId: to, left, removed },
+    );
+  return c.json(await listed(id));
+});
+
+sensors.post('/:id/sensors/config/:sensorId/detach', may('sensors.write'), async (c) => {
+  const id = c.req.param('id');
+  const sensorId = c.req.param('sensorId');
+  const detached = await detachSensor(id, sensorId);
+  if (!detached) return c.json(NO_SENSOR, 404);
+  if ('error' in detached) return c.json({ error: detached.error }, 400);
+  await audited(c, 'sensors.write', id, { op: 'detach', sensorId, ...detached });
+  return c.json(await listed(id));
 });
 
 sensors.patch('/:id/sensors/config/:sensorId', may('sensors.write'), async (c) => {

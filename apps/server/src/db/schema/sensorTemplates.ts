@@ -9,6 +9,7 @@ import {
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   doublePrecision,
   foreignKey,
   integer,
@@ -30,6 +31,7 @@ export const sensorTemplate = pgTable(
     name: text('name').notNull(),
     createdAt: stamp('created_at').notNull().defaultNow(),
   },
+  // The primary key leads with org_id, so it is the organisation's index and no `byOrg` is needed.
   (t) => [
     primaryKey({ columns: [t.orgId, t.id] }),
     uniqueIndex('sensor_template_name').on(t.orgId, sql`lower(${t.name})`),
@@ -60,8 +62,10 @@ export const sensorTemplateEntry = pgTable(
     unavailable: doublePrecision('unavailable'),
     createdAt: stamp('created_at').notNull().defaultNow(),
   },
+  // As above, the primary key serves as the organisation's index.
   (t) => [
     primaryKey({ columns: [t.orgId, t.templateId, t.id] }),
+    check('sensor_template_entry_formulas', sql`cardinality(${t.formulas}) >= 1`),
     foreignKey({
       name: 'sensor_template_entry_template_fk',
       columns: [t.orgId, t.templateId],

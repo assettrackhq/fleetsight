@@ -1,0 +1,138 @@
+// What a person sends to keep an organisation's sensor templates, and the routes that write them and
+// put a unit on one. The shapes a template answers with live in sensors.ts beside SensorDef.
+import { z } from 'zod';
+import { apiError, okAnswer } from './primitives.js';
+import type { Route } from './route.js';
+import {
+  sensorBody,
+  sensorDefs,
+  sensorOrder,
+  sensorTemplate,
+  sensorTemplateEntry,
+  sensorTemplates,
+} from './sensors.js';
+
+export const sensorTemplateBody = z
+  .strictObject({
+    name: z.string(),
+    fromUnit: z
+      .string()
+      .optional()
+      .describe("A unit whose own sensors, system ones aside, become the template's entries."),
+  })
+  .meta({ id: 'SensorTemplateBody' });
+export type SensorTemplateBody = z.infer<typeof sensorTemplateBody>;
+
+export const sensorTemplatePatch = z
+  .strictObject({ name: z.string() })
+  .meta({ id: 'SensorTemplatePatch' });
+export type SensorTemplatePatch = z.infer<typeof sensorTemplatePatch>;
+
+/// A sensor's body with a formula per sensor the entry gives a unit; a lens covered entry's channels
+/// follow its formulas, so it names none.
+export const sensorTemplateEntryBody = sensorBody
+  .omit({ formula: true, channel: true })
+  .extend({ formulas: z.array(sensorBody.shape.formula).min(1) })
+  .meta({ id: 'SensorTemplateEntryBody' });
+export type SensorTemplateEntryBody = z.infer<typeof sensorTemplateEntryBody>;
+
+export const sensorTemplateEntryPatch = sensorTemplateEntryBody
+  .partial()
+  .meta({ id: 'SensorTemplateEntryPatch' });
+export type SensorTemplateEntryPatch = z.infer<typeof sensorTemplateEntryPatch>;
+
+export const unitTemplateBody = z
+  .strictObject({
+    templateId: z.string().nullable().describe('The template to follow; null leaves the current.'),
+  })
+  .meta({ id: 'UnitTemplateBody' });
+export type UnitTemplateBody = z.infer<typeof unitTemplateBody>;
+
+const refusals = { 400: apiError, 401: apiError, 403: apiError, 404: apiError };
+const CHECKED =
+  'Every unit on the template is checked with it; the first that would break is named.';
+
+export const SENSOR_TEMPLATE_ROUTES: Route[] = [
+  {
+    method: 'get',
+    path: '/v1/sensor-templates',
+    summary:
+      "The organisation's sensor templates, each with its entries and how many units follow it.",
+    action: null,
+    answers: { 200: sensorTemplates, 401: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/sensor-templates',
+    summary: "Create a template, empty or from a unit's own sensors.",
+    action: 'sensors.write',
+    body: sensorTemplateBody,
+    answers: { 201: sensorTemplate, ...refusals },
+  },
+  {
+    method: 'patch',
+    path: '/v1/sensor-templates/{id}',
+    summary: 'Rename a template.',
+    action: 'sensors.write',
+    body: sensorTemplatePatch,
+    answers: { 200: sensorTemplate, ...refusals },
+  },
+  {
+    method: 'delete',
+    path: '/v1/sensor-templates/{id}',
+    summary: 'Remove a template no unit follows.',
+    action: 'sensors.write',
+    answers: { 200: okAnswer, ...refusals },
+  },
+  {
+    method: 'post',
+    path: '/v1/sensor-templates/{id}/entries',
+    summary: `Add an entry at the end. ${CHECKED}`,
+    action: 'sensors.write',
+    body: sensorTemplateEntryBody,
+    answers: { 201: sensorTemplateEntry, ...refusals },
+  },
+  {
+    method: 'put',
+    path: '/v1/sensor-templates/{id}/entries/order',
+    summary: "Put the template's entries in a new order, naming every one once.",
+    action: 'sensors.write',
+    body: sensorOrder,
+    answers: { 200: sensorTemplate, ...refusals },
+  },
+  {
+    method: 'patch',
+    path: '/v1/sensor-templates/{id}/entries/{entryId}',
+    summary: `Change an entry. ${CHECKED}`,
+    action: 'sensors.write',
+    body: sensorTemplateEntryPatch,
+    answers: { 200: sensorTemplateEntry, ...refusals },
+  },
+  {
+    method: 'delete',
+    path: '/v1/sensor-templates/{id}/entries/{entryId}',
+    summary: `Remove an entry. ${CHECKED}`,
+    action: 'sensors.write',
+    answers: { 200: okAnswer, ...refusals },
+  },
+  {
+    method: 'put',
+    path: '/v1/vehicles/{id}/sensors/template',
+    summary:
+      'Put the unit on a template, or take it off with null. Leaving keeps every template sensor as ' +
+      "the unit's own; applying first removes own sensors that clash with the template's by name " +
+      'or by a type a unit holds one of.',
+    action: 'sensors.write',
+    body: unitTemplateBody,
+    answers: { 200: sensorDefs, ...refusals },
+  },
+  {
+    method: 'post',
+    path: '/v1/vehicles/{id}/sensors/config/{sensorId}/detach',
+    summary:
+      "Copy a template sensor's entry into the unit's own sensors, with new ids, and stop " +
+      'following that entry on this unit.',
+    action: 'sensors.write',
+    answers: { 200: sensorDefs, ...refusals },
+  },
+];

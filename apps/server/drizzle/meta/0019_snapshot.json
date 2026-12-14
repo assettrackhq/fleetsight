@@ -5562,7 +5562,12 @@
       },
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "sensor_template_entry_formulas": {
+          "name": "sensor_template_entry_formulas",
+          "value": "cardinality(\"sensor_template_entry\".\"formulas\") >= 1"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.organization": {

@@ -97,12 +97,53 @@ it("keeps one organisation's templates from another's", async () => {
   await withOrg('tpl-a', () => db.insert(sensorTemplate).values({ id: 'mine', name: 'Mine' }));
   const seen = await withOrg('tpl-b', () => db.select().from(sensorTemplate));
   expect(seen.map((t) => t.id)).toEqual(['eh26']);
-  // A unit in B cannot follow A's template, even naming its id.
+  // A unit in B cannot follow A's template, even naming its id; B's own is fine.
   await expect(
     withOrg('tpl-b', () =>
       db.insert(vehicle).values({ id: 'tb-1', ident: 'tb-1', name: 'B', sensorTemplateId: 'mine' }),
     ),
-  ).rejects.toThrow();
+  ).rejects.toMatchObject({ cause: { constraint: 'vehicle_sensor_template_fk' } });
+  await withOrg('tpl-b', () =>
+    db.insert(vehicle).values({ id: 'tb-2', ident: 'tb-2', name: 'B', sensorTemplateId: 'eh26' }),
+  );
+  // Entries too: each organisation sees its own EH26 entries, and a read across them keeps both.
+  await withOrg('tpl-a', () =>
+    db.insert(sensorTemplateEntry).values({
+      templateId: 'mine',
+      id: 'x',
+      position: 0,
+      name: 'X',
+      type: 'custom',
+      icon: 'dot',
+      formulas: ['din.0'],
+    }),
+  );
+  const orgsOf = (rows: { orgId: string }[]) => [...new Set(rows.map((r) => r.orgId))].sort();
+  expect(orgsOf(await withOrg('tpl-b', () => db.select().from(sensorTemplateEntry)))).toEqual([
+    'tpl-b',
+  ]);
+  const across = await acrossOrgs(() =>
+    db
+      .select()
+      .from(sensorTemplateEntry)
+      .where(inArray(sensorTemplateEntry.orgId, ['tpl-a', 'tpl-b'])),
+  );
+  expect(across.filter((e) => e.orgId === 'tpl-a').map((e) => e.id)).toContain('x');
+  expect(across.filter((e) => e.orgId === 'tpl-b').map((e) => e.id)).not.toContain('x');
+  // An entry gives at least one sensor.
+  await expect(
+    withOrg('tpl-a', () =>
+      db.insert(sensorTemplateEntry).values({
+        templateId: 'mine',
+        id: 'y',
+        position: 1,
+        name: 'Y',
+        type: 'custom',
+        icon: 'dot',
+        formulas: [],
+      }),
+    ),
+  ).rejects.toMatchObject({ cause: { constraint: 'sensor_template_entry_formulas' } });
 });
 
 it("lists a unit's template sensors first, leaves a detached entry out, and keeps names unique", async () => {

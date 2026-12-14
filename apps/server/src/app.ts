@@ -33,6 +33,7 @@ import { push } from './routes/push.js';
 import { reports } from './routes/reports.js';
 import { sdCard, sdQueue } from './routes/sd.js';
 import { fleetSensors, sensors } from './routes/sensors.js';
+import { sensorTemplates } from './routes/sensorTemplates.js';
 import { brandPublic, settings } from './routes/settings.js';
 import { sharePublic, shares } from './routes/shares.js';
 import { stream } from './routes/stream.js';
@@ -149,6 +150,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/vehicles', sensors);
   app.route('/v1/vehicles', sdCard);
   app.route('/v1/sensors', fleetSensors);
+  app.route('/v1/sensor-templates', sensorTemplates);
   app.route('/v1/passes', passes);
   app.route('/v1/cameras', cameras);
   app.route('/v1/audit', auditLog);

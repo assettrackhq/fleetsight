@@ -4173,6 +4173,138 @@
     },
     "status": 200
   },
+  "/v1/sensor-templates": {
+    "body": {
+      "templates": [
+        {
+          "entries": [
+            {
+              "calibration": [],
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
+                "engine.ignition.status"
+              ],
+              "icon": "key",
+              "id": "ignition",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Ignition",
+              "shown": true,
+              "type": "ignition",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "digital": null,
+              "formulas": [
+                "vehicle.mileage"
+              ],
+              "icon": "milestone",
+              "id": "mileage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Mileage",
+              "shown": true,
+              "type": "mileage",
+              "unavailable": null,
+              "unit": "km",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "OK"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Fault"
+                }
+              },
+              "formulas": [
+                "storage.fault.bitmask != 0"
+              ],
+              "icon": "hardDrive",
+              "id": "storage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Storage",
+              "shown": true,
+              "type": "storage",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
+                "bit(video.obstructed.bitmask, 0)",
+                "bit(video.obstructed.bitmask, 1)"
+              ],
+              "icon": "cameraOff",
+              "id": "lens",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Lens covered",
+              "shown": true,
+              "type": "lensCovered",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "digital": null,
+              "formulas": [
+                "gsm.signal.level"
+              ],
+              "icon": "signal",
+              "id": "signal",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Signal",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            }
+          ],
+          "id": "eh26",
+          "name": "JT/T 808 EH26",
+          "units": 0
+        }
+      ]
+    },
+    "status": 200
+  },
   "/v1/sensors": {
     "body": {
       "page": 1,
