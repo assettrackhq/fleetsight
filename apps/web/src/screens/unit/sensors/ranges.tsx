@@ -3,7 +3,7 @@
 // sends the whole of it once an edit settles; a refused write reloads the sensor, and the rows
 // follow what the server kept.
 
-import type { SensorTone } from '@fleetsight-core/contract';
+import { SENSOR_WORD_MAX, type SensorTone } from '@fleetsight-core/contract';
 import * as Popover from '@radix-ui/react-popover';
 import { useState } from 'react';
 import { say } from '@/api';
@@ -16,6 +16,7 @@ import { Head } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import {
+  boundOf,
   type IntervalRow,
   intervalRow,
   intervalsOf,
@@ -23,15 +24,14 @@ import {
   pastedPoints,
   pointRow,
   pointsOf,
+  rowsAfter,
+  sendOf,
 } from './calibration';
 import { isDigital, type SectionProps, type Shown } from './sections';
 import { CellInput, EditTable } from './table';
 
 /** A driver reads a card, not a number; a digital sensor reads its two words. */
 const numeric = (type: Shown['type']) => !isDigital(type) && type !== 'driver';
-
-/** The contract's `sensorInterval.word` limit (packages/contract/src/sensors.ts). */
-const WORD_MAX = 32;
 
 /** Rows as typed over what the sensor holds; they start again from it when it changes to differ. */
 function useRows<T, R>(
@@ -45,11 +45,12 @@ function useRows<T, R>(
   const [seen, setSeen] = useState(key);
   if (key !== seen) {
     setSeen(key);
-    if (JSON.stringify(wire(rows)) !== key) setRows(saved.map(toRow));
+    setRows(rowsAfter(rows, saved, toRow, wire));
   }
   const settle = (next = rows) => {
     setRows(next);
-    if (JSON.stringify(wire(next)) !== key) send(wire(next));
+    const out = sendOf(next, saved, wire);
+    if (out) send(out);
   };
   const edit = (i: number, patch: Partial<R>) =>
     setRows(rows.map((r, at) => (at === i ? { ...r, ...patch } : r)));
@@ -57,12 +58,21 @@ function useRows<T, R>(
   return { rows, setRows, settle, edit, drop };
 }
 
-function ToneCell({ tone, onChange }: { tone: SensorTone; onChange: (tone: SensorTone) => void }) {
+function ToneCell({
+  tone,
+  onChange,
+  disabled,
+}: {
+  tone: SensorTone;
+  onChange: (tone: SensorTone) => void;
+  disabled?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger
         data-cell
+        disabled={disabled}
         aria-label={TONE_NAME[tone]()}
         title={TONE_NAME[tone]()}
         className="grid size-control shrink-0 place-items-center rounded-md outline-none hover:bg-muted focus-visible:bg-muted data-[state=open]:bg-muted"
@@ -105,12 +115,13 @@ export function IntervalsSection({ sensor, change, disabled }: SectionProps) {
           columns={[
             { label: m.common_term_from(), width: '1fr' },
             { label: m.common_term_to(), width: '1fr' },
+            { label: '', width: 'auto' },
             { label: m.unit_table_word(), width: '2fr' },
           ]}
           rows={t.rows.map((r, i) => [
             <CellInput
               key="from"
-              type="number"
+              inputMode="decimal"
               aria-label={m.common_term_from()}
               value={r.from}
               disabled={disabled}
@@ -118,29 +129,26 @@ export function IntervalsSection({ sensor, change, disabled }: SectionProps) {
             />,
             <CellInput
               key="to"
-              type="number"
+              inputMode="decimal"
               aria-label={m.common_term_to()}
               value={r.to}
               disabled={disabled}
               onChange={(e) => t.edit(i, { to: e.currentTarget.value })}
             />,
-            <>
-              {disabled ? null : (
-                <ToneCell
-                  tone={r.tone}
-                  onChange={(tone) =>
-                    t.settle(t.rows.map((x, at) => (at === i ? { ...x, tone } : x)))
-                  }
-                />
-              )}
-              <CellInput
-                aria-label={m.unit_table_word()}
-                value={r.word}
-                maxLength={WORD_MAX}
-                disabled={disabled}
-                onChange={(e) => t.edit(i, { word: e.currentTarget.value })}
-              />
-            </>,
+            <ToneCell
+              key="tone"
+              tone={r.tone}
+              disabled={disabled}
+              onChange={(tone) => t.settle(t.rows.map((x, at) => (at === i ? { ...x, tone } : x)))}
+            />,
+            <CellInput
+              key="word"
+              aria-label={m.unit_table_word()}
+              value={r.word}
+              maxLength={SENSOR_WORD_MAX}
+              disabled={disabled}
+              onChange={(e) => t.edit(i, { word: e.currentTarget.value })}
+            />,
           ])}
           onAdd={() => t.setRows([...t.rows, NEW_INTERVAL])}
           onRemove={t.drop}
@@ -151,8 +159,6 @@ export function IntervalsSection({ sensor, change, disabled }: SectionProps) {
     </PaneSection>
   );
 }
-
-const bound = (text: string) => (text && Number.isFinite(Number(text)) ? Number(text) : null);
 
 /** Bounds and calibration. */
 export function LimitsSection({ sensor, change, disabled }: SectionProps) {
@@ -174,18 +180,24 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
           icon={ArrowDownToLine}
           label={m.unit_field_min()}
           value={sensor.min == null ? '' : String(sensor.min)}
-          type="number"
+          inputMode="decimal"
           mono
-          onChange={(text) => change({ min: bound(text) })}
+          onChange={(text) => {
+            const min = boundOf(text, sensor.min ?? null);
+            if (min !== (sensor.min ?? null)) change({ min });
+          }}
           disabled={disabled}
         />
         <TextRow
           icon={ArrowUpToLine}
           label={m.unit_field_max()}
           value={sensor.max == null ? '' : String(sensor.max)}
-          type="number"
+          inputMode="decimal"
           mono
-          onChange={(text) => change({ max: bound(text) })}
+          onChange={(text) => {
+            const max = boundOf(text, sensor.max ?? null);
+            if (max !== (sensor.max ?? null)) change({ max });
+          }}
           disabled={disabled}
         />
         <div
@@ -204,7 +216,7 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
           rows={t.rows.map((r, i) => [
             <CellInput
               key="x"
-              type="number"
+              inputMode="decimal"
               aria-label={m.unit_table_raw()}
               value={r.x}
               disabled={disabled}
@@ -212,7 +224,7 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
             />,
             <CellInput
               key="y"
-              type="number"
+              inputMode="decimal"
               aria-label={m.unit_field_value()}
               value={r.y}
               disabled={disabled}

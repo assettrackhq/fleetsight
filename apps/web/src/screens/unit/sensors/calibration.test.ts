@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { intervalsOf, pastedPoints, pointsOf } from './calibration';
+import {
+  boundOf,
+  intervalRow,
+  intervalsOf,
+  numberOf,
+  pastedPoints,
+  pointRow,
+  pointsOf,
+  rowsAfter,
+  sendOf,
+} from './calibration';
 
 describe('pastedPoints', () => {
   it('reads two columns copied out of a spreadsheet', () => {
@@ -42,6 +52,10 @@ describe('pastedPoints', () => {
     expect(pastedPoints('0\t0\n5')).toEqual({ line: 2 });
   });
 
+  it('names the line as pasted, blank lines counted', () => {
+    expect(pastedPoints('0\t0\n\n\n5\tfull')).toEqual({ line: 4 });
+  });
+
   it('leaves text that is one cell, or only a header, to the field', () => {
     expect(pastedPoints('12')).toBeNull();
     expect(pastedPoints('1,5')).toBeNull();
@@ -74,5 +88,50 @@ describe('the rows on the wire', () => {
       { from: null, to: 0, word: 'Frozen', tone: 'blue' },
       { from: 0, to: null, word: 'Warm', tone: 'neutral' },
     ]);
+  });
+});
+
+describe('a number as typed', () => {
+  it('takes a decimal comma', () => {
+    expect(numberOf('60,5')).toBe(60.5);
+    expect(pointsOf([{ x: '1,5', y: '60,5' }])).toEqual([{ x: 1.5, y: 60.5 }]);
+  });
+
+  it('keeps the saved bound for text that is not a number, and empties it for nothing', () => {
+    expect(boundOf('abc', 12)).toBe(12);
+    expect(boundOf('-0,5', 12)).toBe(-0.5);
+    expect(boundOf(' ', 12)).toBeNull();
+  });
+});
+
+describe('rows over what is saved', () => {
+  const saved = [{ x: 0, y: 0 }];
+
+  it('sends only what differs from the saved value', () => {
+    expect(
+      sendOf(
+        [
+          { x: '0', y: '0' },
+          { x: '5', y: '' },
+        ],
+        saved,
+        pointsOf,
+      ),
+    ).toBeNull();
+    expect(sendOf([{ x: '0', y: '1' }], saved, pointsOf)).toEqual([{ x: 0, y: 1 }]);
+  });
+
+  it('keeps rows being typed while they say what is saved, and rebuilds them after a reload', () => {
+    const typed = [
+      { x: '0', y: '0' },
+      { x: '5', y: '' },
+    ];
+    expect(rowsAfter(typed, saved, pointRow, pointsOf)).toBe(typed);
+    expect(rowsAfter(typed, [{ x: 1, y: 2 }], pointRow, pointsOf)).toEqual([{ x: '1', y: '2' }]);
+  });
+
+  it('keeps an interval with no word on screen', () => {
+    const typed = [{ from: '1', to: '2', word: '', tone: 'red' as const }];
+    expect(rowsAfter(typed, [], intervalRow, intervalsOf)).toBe(typed);
   });
 });

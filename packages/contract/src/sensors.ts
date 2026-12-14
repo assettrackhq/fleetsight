@@ -1,7 +1,13 @@
 // A unit's sensors: definitions a person writes on the unit, each a formula over what the device
 // sends, turned into a value and a word. `system` sensors are seeded and never created by a person.
 import { z } from 'zod';
-import { SENSOR_ICONS, SENSOR_TONES, type SensorIcon } from './plain/sensors.js';
+import {
+  SENSOR_ICONS,
+  SENSOR_TONES,
+  SENSOR_UNIT_MAX,
+  SENSOR_WORD_MAX,
+  type SensorIcon,
+} from './plain/sensors.js';
 import { answer, apiError, isoDate, okAnswer } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -76,7 +82,7 @@ export const SENSOR_VALIDATIONS = [
 ] as const;
 export type SensorValidationMode = (typeof SENSOR_VALIDATIONS)[number];
 
-const word = z.string().min(1).max(32);
+const word = z.string().min(1).max(SENSOR_WORD_MAX);
 
 export const sensorWord = answer({ word, tone: z.enum(SENSOR_TONES) }).meta({ id: 'SensorWord' });
 export type SensorWord = z.infer<typeof sensorWord>;
@@ -105,7 +111,7 @@ export type SensorValidation = z.infer<typeof sensorValidation>;
 const fields = {
   name: z.string(),
   formula: z.string().min(1).max(1000),
-  unit: z.string().max(16),
+  unit: z.string().max(SENSOR_UNIT_MAX),
   calibration: z.array(calibrationPoint),
   min: z.number().nullable(),
   max: z.number().nullable(),

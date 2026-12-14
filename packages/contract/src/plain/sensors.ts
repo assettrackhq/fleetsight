@@ -13,6 +13,10 @@ export const SENSOR_TONES = [
 ] as const;
 export type SensorTone = (typeof SENSOR_TONES)[number];
 
+/// The longest word a value reads as, and the longest unit a sensor is measured in.
+export const SENSOR_WORD_MAX = 32;
+export const SENSOR_UNIT_MAX = 16;
+
 export const SENSOR_ICONS = [
   'thermometer',
   'fuel',

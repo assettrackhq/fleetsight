@@ -76,10 +76,16 @@ export function EditTable({
       </p>
     );
   return (
-    <div className="grid gap-1 px-2 pb-1">
+    // The paste target holds Add too, so a spreadsheet pastes into a table with no rows yet.
+    <fieldset
+      aria-label={label}
+      className="grid min-w-0 gap-1 px-2 pb-1"
+      onBlur={onSettle}
+      onPaste={onPaste}
+      onKeyDown={down}
+    >
       {rows.length ? (
-        <fieldset
-          aria-label={label}
+        <div
           className="grid min-w-0 items-center gap-x-1.5 gap-y-1"
           style={{
             gridTemplateColumns: [
@@ -87,13 +93,13 @@ export function EditTable({
               ...(disabled ? [] : ['auto']),
             ].join(' '),
           }}
-          onBlur={onSettle}
-          onPaste={onPaste}
-          onKeyDown={down}
         >
           <div aria-hidden className="col-span-full grid grid-cols-subgrid">
             {columns.map((c) => (
-              <span key={c.label} className="px-2 text-caption text-muted-foreground">
+              <span
+                key={`${c.label}-${c.width}`}
+                className="px-2 text-caption text-muted-foreground"
+              >
                 {c.label}
               </span>
             ))}
@@ -104,7 +110,10 @@ export function EditTable({
               // biome-ignore lint/suspicious/noArrayIndexKey: see above
               <div key={i} data-row className="col-span-full grid grid-cols-subgrid items-center">
                 {cells.map((cell, c) => (
-                  <div key={columns[c]?.label} className="flex min-w-0 gap-1">
+                  <div
+                    key={`${columns[c]?.label}-${columns[c]?.width}`}
+                    className="flex min-w-0 gap-1"
+                  >
                     {cell}
                   </div>
                 ))}
@@ -122,7 +131,7 @@ export function EditTable({
               </div>
             ))}
           </div>
-        </fieldset>
+        </div>
       ) : null}
       {disabled ? null : (
         <Button
@@ -135,6 +144,6 @@ export function EditTable({
           {m.common_button_add()}
         </Button>
       )}
-    </div>
+    </fieldset>
   );
 }
