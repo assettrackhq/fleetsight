@@ -2,10 +2,11 @@
 // sensor's as the odometer, its Storage sensor's as the card state and its Lens covered sensors'
 // as the lenses. The live feed keeps them on the unit's row.
 import type { SensorDef } from '@fleetsight-core/contract';
-import { inArray, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import type { VehicleMessages } from '../../adapters/engine/index.js';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
+import { cameraMoments, cameraRows, type Moment } from '../alerts/index.js';
 import {
   CAMERA_TYPES,
   compileSet,
@@ -58,12 +59,13 @@ function channelSeries(lenses: SensorDef[], values: Map<string, SensorValue>[]) 
  * the column stores it. The card is unknown until its sensor reads anything, and a channel no
  * message read keeps its state. A state already held keeps its onset; a new one dates from its
  * newest run. Runs inside the engine's queue, which makes the read of the stored states and the
- * write one step. Nothing is read for a unit without these sensors.
+ * write one step. Nothing is read for a unit without these sensors. Answers the camera reasons
+ * this began or cleared; a lens uncovered is dated by the unit's newest message.
  */
 export async function keepReadings(
   entries: VehicleMessages[],
   heardBefore: Map<string, Date>,
-): Promise<void> {
+): Promise<Moment[]> {
   const defs = await sensorsOf(entries.map((e) => e.vehicleId));
   const units = entries.flatMap((entry) => {
     const fed = feeding(defs.get(entry.vehicleId) ?? [], KEPT);
@@ -77,26 +79,14 @@ export async function keepReadings(
     const from = before ? new Date(before.getTime() + 1) : first.timestamp;
     return [{ id: entry.vehicleId, ident: first.ident, fed, set, from, to: last.timestamp }];
   });
-  if (units.length === 0) return;
+  if (units.length === 0) return [];
   const rows = await windowRows(
     units.map(({ ident, from, to }) => ({ ident, from, to, fixed: false })),
   );
   const inputs = await inputsFor(
     units.map((u, i) => ({ ident: u.ident, set: u.set, rows: rows[i] ?? [] })),
   );
-  const stored = new Map(
-    (
-      await db
-        .select({ id: vehicle.id, sd: vehicle.sensorSd, covered: vehicle.sensorCovered })
-        .from(vehicle)
-        .where(
-          inArray(
-            vehicle.id,
-            units.map((u) => u.id),
-          ),
-        )
-    ).map((row) => [row.id, row]),
-  );
+  const stored = await cameraRows(units.map((u) => u.id));
 
   const kept = [];
   for (const [i, u] of units.entries()) {
@@ -131,7 +121,7 @@ export async function keepReadings(
       );
 
     const lenses = u.fed.filter((d) => d.type === 'lensCovered');
-    const covered: Record<string, string> = { ...(was?.covered ?? {}) };
+    const covered: Record<string, string> = { ...(was?.sensorCovered ?? {}) };
     for (const [channel, series] of channelSeries(lenses, values)) {
       const run = newestRun(series, ats);
       if (run?.value) covered[channel] ??= run.since.toISOString();
@@ -140,7 +130,7 @@ export async function keepReadings(
     kept.push({
       id: u.id,
       km: km?.value ?? null,
-      sd: storage ? (card?.value ?? was?.sd ?? 'unknown') : null,
+      sd: storage ? (card?.value ?? was?.sensorSd ?? 'unknown') : null,
       sd_at: card?.since.toISOString() ?? null,
       covered: lenses.length > 0 ? covered : null,
     });
@@ -152,4 +142,10 @@ export async function keepReadings(
       sensor_sd_since = case when ${vehicle.sensorSd} is distinct from n.sd then n.sd_at else ${vehicle.sensorSdSince} end
     from jsonb_to_recordset(${JSON.stringify(kept)}::jsonb) as n(id text, km float8, sd text, sd_at timestamptz, covered jsonb)
     where ${vehicle.id} = n.id`);
+  const newest = new Map(units.map((u) => [u.id, u.to]));
+  return cameraMoments(
+    stored,
+    [...(await cameraRows(units.map((u) => u.id))).values()],
+    (row) => newest.get(row.id) ?? new Date(),
+  );
 }

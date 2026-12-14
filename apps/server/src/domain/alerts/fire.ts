@@ -17,7 +17,18 @@ import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../d
 import { newId } from '../../infra/id.js';
 import { installZone } from '../settings/index.js';
 
-type Firing = { t: Transition; alertId: string; edge: AlertEdge };
+/// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
+/// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
+export type Firing = {
+  t: Pick<Transition, 'id' | 'type' | 'vehicleId' | 'timestamp' | 'data'> & {
+    lat?: number | null;
+    lon?: number | null;
+  };
+  alertId: string;
+  edge: AlertEdge;
+  trigger?: Record<string, unknown>;
+  heard?: Date;
+};
 
 /// The connectivity monitor's silences, which every connection alert covering the unit hears.
 const SILENCE = /^connectivity:(start|end)$/;
@@ -26,7 +37,8 @@ const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
 /// What a firing keeps of what was measured: where it began, and at an end how long, how far and
 /// how fast the episode went.
-function triggerOf({ t, edge }: Firing): Record<string, unknown> {
+function triggerOf({ t, edge, trigger }: Firing): Record<string, unknown> {
+  if (trigger) return trigger;
   if (edge === 'start') return { lat: t.lat ?? null, lon: t.lon ?? null };
   const { duration, distance, maxSpeed, startLat, startLon } = t.data;
   return {
@@ -153,17 +165,28 @@ export async function fireTransitions(
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
     quiet.length === 0 ? new Map() : await alertsFor([...new Set(quiet.map((t) => t.vehicleId))]);
-  const mine = transitions
-    .flatMap((t): Firing[] => {
-      const named = alertTransition(t.type);
-      if (named) return [{ t, ...named }];
-      const edge = SILENCE.exec(t.type)?.[1] as AlertEdge | undefined;
-      if (!edge) return [];
-      return (listening.get(t.vehicleId) ?? [])
-        .filter((row: AlertRow) => row.trigger.kind === 'connection')
-        .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
-    })
-    .sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
+  const mine = transitions.flatMap((t): Firing[] => {
+    const named = alertTransition(t.type);
+    if (named) return [{ t, ...named }];
+    const edge = SILENCE.exec(t.type)?.[1] as AlertEdge | undefined;
+    if (!edge) return [];
+    return (listening.get(t.vehicleId) ?? [])
+      .filter((row: AlertRow) => row.trigger.kind === 'connection')
+      .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
+  });
+  return await writeFirings(mine, now, closedSince);
+}
+
+/**
+ * Writes each firing, oldest first, with one waiting action per action the alert held then;
+ * answers how many were new. The rules of `fireTransitions` hold for every caller, moments too.
+ */
+export async function writeFirings(
+  firings: Firing[],
+  now: Date,
+  closedSince?: Date,
+): Promise<number> {
+  const mine = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (mine.length === 0) return 0;
   const [alerts, units] = await Promise.all([
     db
@@ -187,7 +210,7 @@ export async function fireTransitions(
     if (!row?.enabled || unitName === undefined || !row.edges.includes(f.edge)) continue;
     if (row.activeTo && at >= row.activeTo) continue;
     const quiet = f.edge === 'end' ? bridge(f) * 1000 : 0;
-    const heard = new Date(Math.max(at.getTime() + quiet, closedSince?.getTime() ?? 0));
+    const heard = f.heard ?? new Date(Math.max(at.getTime() + quiet, closedSince?.getTime() ?? 0));
     const status = await statusOf(row, f, heard, now, zone);
     if (!status) continue;
     const made = await db.transaction(async (tx) => {

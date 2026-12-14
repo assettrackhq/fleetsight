@@ -77,11 +77,11 @@ export async function windowRows(
 }
 
 /// A sensor an alert reads on this unit, and whether it asks for its change.
-type Asked = { ref: string; def: SensorDef; changed: boolean };
+export type Asked = { ref: string; def: SensorDef; changed: boolean };
 
 /// The sensor an alert names: by its name, or by a type the unit holds one of. A name with `]` in
 /// it cannot be written as `$[name]` and is left unread rather than break the unit's set.
-function askedOf(defs: SensorDef[], refs: { ref: string; changed: boolean }[]): Asked[] {
+export function askedOf(defs: SensorDef[], refs: { ref: string; changed: boolean }[]): Asked[] {
   return refs.flatMap(({ ref, changed }) => {
     const def =
       defs.find((d) => d.name === ref) ??
@@ -90,10 +90,10 @@ function askedOf(defs: SensorDef[], refs: { ref: string; changed: boolean }[]): 
   });
 }
 
-const changeId = (def: SensorDef) => `change:${def.id}`;
+export const changeId = (def: SensorDef) => `change:${def.id}`;
 
 /// A sensor's change since the last message it had a value on, as one more sensor of the set.
-const changeOf = (def: SensorDef): SensorDef => ({
+export const changeOf = (def: SensorDef): SensorDef => ({
   ...def,
   id: changeId(def),
   name: `change:${def.name}`,
@@ -110,7 +110,7 @@ const changeOf = (def: SensorDef): SensorDef => ({
 });
 
 /// What a fix's `rawData` gains: each asked sensor's value, and its change where asked.
-const readingsOf = (asked: Asked[], values: Values | undefined) =>
+export const alertReadings = (asked: Asked[], values: Values | undefined) =>
   Object.fromEntries(
     asked.flatMap(({ ref, def, changed }) => [
       [sensorKey(ref), values?.get(def.id) ?? null],
@@ -250,7 +250,7 @@ export async function engineInputs(
           /// A counter at zero is a unit that sent none, as the column stores it.
           mileage: typeof km === 'number' && km > 0 ? km : null,
           rawData: unit?.asked.length
-            ? { ...m.rawData, ...readingsOf(unit.asked, values) }
+            ? { ...m.rawData, ...alertReadings(unit.asked, values) }
             : m.rawData,
         };
       }),

@@ -4,12 +4,18 @@
 import type { IngestBatch, Shout } from '@fleetsight-core/contract';
 import { eq, inArray } from 'drizzle-orm';
 import { feed, requestReplay, serially, toVehicleMessages } from '../../adapters/engine/index.js';
-import { db } from '../../db/client.js';
-import { batchQueue, media, vehicle } from '../../db/schema.js';
+import { columns, db } from '../../db/client.js';
+import { batchQueue, media, type Vehicle, vehicle } from '../../db/schema.js';
 import { failed } from '../../infra/log.js';
 import { publish } from '../../infra/stream.js';
 import { media as storage } from '../../ports/index.js';
-import { fireTransitions } from '../alerts/index.js';
+import {
+  cameraMoments,
+  cameraRows,
+  fireMoments,
+  fireTransitions,
+  type Moment,
+} from '../alerts/index.js';
 import { toUtc } from '../core/index.js';
 import { groupsOf } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
@@ -19,6 +25,7 @@ import { engineInputs } from './engineInputs.js';
 import { writeHealth, writeUsage } from './health.js';
 import { writeEvents, writeMedia } from './ingestRows.js';
 import { keepReadings } from './keptReadings.js';
+import { stateAt } from './momentState.js';
 import { type Written, writePositions } from './positions.js';
 import { sanitize } from './sanitize.js';
 
@@ -42,6 +49,9 @@ export interface Owed {
   verdicts: { requestId: string; result: number }[];
   /// Each unit's earliest new fix: where a recompute starts when the feed itself was lost.
   replays: { vehicleId: string; from: string }[];
+  /// The events stored and the camera reasons begun or cleared, for the alerts to match. Absent on
+  /// a queue row written before alerts heard moments.
+  moments?: Moment[];
 }
 
 /**
@@ -84,6 +94,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     pulls: [],
     verdicts: verdictsOf(batch),
     replays: [],
+    moments: [],
   };
   if (idents.size === 0)
     return {
@@ -100,10 +111,14 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
   /// What a notification calls the unit. A camera reports before anybody fits it to a vehicle, so a
   /// unit with no row of its own is its ident, which is what the console shows too.
   const names = new Map<string, string>();
+  /// Each unit's row before the batch, which the camera reasons it begins or clears are read
+  /// against: inside the ingest line, nothing else writes them in between.
+  const camera = new Map<string, Vehicle>();
   for (const row of await db
-    .select({ id: vehicle.id, ident: vehicle.ident, name: vehicle.name })
+    .select(columns(vehicle))
     .from(vehicle)
     .where(inArray(vehicle.ident, [...idents]))) {
+    camera.set(row.id, row as Vehicle);
     known.set(row.ident, row.id);
     names.set(row.ident, row.name || row.ident);
   }
@@ -120,6 +135,21 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     await writeHealth(tx, batch.health ?? []);
     await writeUsage(tx, batch.usage ?? []);
     await writeLog(tx, batch.log ?? [], known);
+    /// Read against the rows before the batch: a fix brings a camera back online as a notice does,
+    /// which is all a batch without notices can change. A notice is heard when it says; a reason
+    /// without a time of its own clears with it.
+    const offline = [...camera.values()].some(
+      (r) => !r.connected && (r.lastActiveAt ?? r.lastSeenAt),
+    );
+    const moments =
+      (batch.health?.length ?? 0) > 0 || offline
+        ? cameraMoments(
+            camera,
+            [...(await cameraRows([...known.values()])).values()],
+            (row) => row.cameraHealthAt ?? new Date(),
+            (row, at) => (row.cameraHealthAt && row.cameraHealthAt > at ? row.cameraHealthAt : at),
+          )
+        : [];
     const owed: Owed = {
       ...none,
       shouts: alarms.shouts,
@@ -128,6 +158,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
         ...(written.count > 0 || (batch.health?.length ?? 0) > 0 ? (['units'] as const) : []),
         ...(alarms.count > 0 || clips.count > 0 ? (['events'] as const) : []),
       ],
+      moments: [...alarms.moments, ...moments],
       pulls: [...clips.pulled].map(([requestId, got]) => ({ requestId, ...got })),
       replays: toVehicleMessages(written.fresh, known).flatMap((entry) => {
         const first = entry.messages[0];
@@ -178,6 +209,7 @@ async function settle(owed: Owed): Promise<void> {
   for (const shout of owed.shouts) publish(shout);
   for (const kind of owed.refresh) publish({ kind });
   for (const verdict of owed.verdicts) await failedOnCamera(verdict.requestId, verdict.result);
+  await fireMoments(owed.moments ?? [], new Date(), stateAt);
 }
 
 async function replay(owed: Owed): Promise<void> {
@@ -196,7 +228,7 @@ async function feedEngine({ vehicleIdByIdent, written, owed }: Ingested): Promis
 
   try {
     /// Every message, a fix or not, may carry a reading the unit shows.
-    await keepReadings(heard, written.heardBefore);
+    await fireMoments(await keepReadings(heard, written.heardBefore), new Date(), stateAt);
     if (perVehicle.length === 0) return;
     const read = await engineInputs(perVehicle);
     /// Inside the try: a firing not written is written by the recompute, whose transitions carry

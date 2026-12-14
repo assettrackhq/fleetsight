@@ -5,6 +5,7 @@ import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { event, media, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import type { Moment } from '../alerts/index.js';
 import type { Tx } from '../fleet/index.js';
 import { recordingForClip, recordingForPull } from '../media/index.js';
 import type { Settings } from '../settings/index.js';
@@ -26,13 +27,14 @@ export function ms(iso: string): Date {
   return at;
 }
 
-/// Returns the alarms to say down the console's stream once the transaction has committed.
+/// Returns the alarms to say down the console's stream once the transaction has committed, and the
+/// events newly stored on a unit, for the alerts to match then.
 export async function writeEvents(
   tx: Tx,
   events: Part<'events'>,
   units: Units,
   intake: Settings['intake'],
-): Promise<{ count: number; shouts: Shout[] }> {
+): Promise<{ count: number; shouts: Shout[]; moments: Moment[] }> {
   const ingestedAt = new Date();
   const rows = events.map((e) => {
     /// Intake: an install names the types and the severity it works on. Everything else is
@@ -77,12 +79,25 @@ export async function writeEvents(
     (chunk) => tx.insert(event).values(chunk).onConflictDoNothing().returning({ key: event.key }),
   );
   const shouts: Shout[] = [];
+  const moments: Moment[] = [];
   let count = 0;
   for (const { e, card, unitId, row } of rows) {
     /// A redelivered alarm inserts nothing and is shouted about nothing: the console was told the
     /// first time. An event intake left off the board is nobody's notification either.
     if (!added.delete(row.key)) continue;
     count += 1;
+    if (unitId)
+      moments.push({
+        kind: 'event',
+        id: row.id,
+        vehicleId: unitId,
+        at: row.occurredAt.toISOString(),
+        type: row.type,
+        channel: row.channel,
+        speedKmh: row.speedKmh,
+        lat: row.lat,
+        lon: row.lon,
+      });
     if (!card.onBoard) continue;
     shouts.push({
       kind: 'alarm',
@@ -95,7 +110,7 @@ export async function writeEvents(
       at: ms(e.occurredAt).toISOString(),
     });
   }
-  return { count, shouts };
+  return { count, shouts, moments };
 }
 
 /// Runs an insert over `rows` in statements of `limits.ingest.rowsPerInsert` and answers the keys it
