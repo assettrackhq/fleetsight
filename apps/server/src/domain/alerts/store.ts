@@ -1,9 +1,20 @@
 // Alerts as a fleet keeps them, and the firings they leave. A save replaces the whole alert and acts
 // from the next batch on: nothing already stored fires because an alert changed.
+
+import { isDeepStrictEqual } from 'node:util';
 import type { Alert, AlertFiring } from '@fleetsight-core/contract';
 import { and, asc, count, desc, eq, inArray, max } from 'drizzle-orm';
+import { alertSlug } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
-import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
+import {
+  type AlertRow,
+  alert,
+  alertAction,
+  alertFiring,
+  calcState,
+  interval,
+  vehicle,
+} from '../../db/schema.js';
 import { newLowerId } from '../../infra/id.js';
 import type { Actor } from '../core/index.js';
 import { draftOf, type Refusal } from './validate.js';
@@ -63,14 +74,23 @@ export async function saveAlert(
   by: Actor,
   id?: string,
 ): Promise<Alert | Refusal | undefined> {
-  if (id && !(await getAlert(id))) return undefined;
+  const before = id && (await db.select(columns(alert)).from(alert).where(eq(alert.id, id)))[0];
+  if (id && !before) return undefined;
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
-  if (id) {
-    await db
-      .update(alert)
-      .set({ ...draft, updatedAt: new Date() })
-      .where(eq(alert.id, id));
+  if (id && before) {
+    const now = new Date();
+    const held = (['trigger', 'timing', 'units', 'filters'] as const).every((k) =>
+      isDeepStrictEqual(before[k], draft[k]),
+    );
+    await db.transaction(async () => {
+      await db
+        .update(alert)
+        .set({ ...draft, updatedAt: now, ...(held ? {} : { triggerEditedAt: now }) })
+        .where(eq(alert.id, id));
+      /// An episode open under the old condition is not one of the new, nor of an alert switched off.
+      if (!held || !draft.enabled) await dropEngine(id, false);
+    });
     return (await getAlert(id)) as Alert;
   }
   /// The engine names the alert's calculator `alert-<id>` and takes no capitals.
@@ -96,8 +116,17 @@ export async function deleteAlert(id: string): Promise<Alert | undefined> {
       .set({ status: 'cancelled', retryAt: null, updatedAt: new Date() })
       .where(and(eq(alertAction.status, 'waiting'), inArray(alertAction.firingId, owed)));
     await tx.delete(alert).where(eq(alert.id, id));
+    await dropEngine(id, true);
   });
   return found;
+}
+
+/// What the engine holds for the alert's calculator on every unit, and with `intervals` the
+/// episodes it wrote.
+async function dropEngine(id: string, intervals: boolean): Promise<void> {
+  const slug = alertSlug(id);
+  await db.delete(calcState).where(eq(calcState.name, `interval:${slug}`));
+  if (intervals) await db.delete(interval).where(eq(interval.type, slug));
 }
 
 /**

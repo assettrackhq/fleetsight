@@ -9,6 +9,7 @@ import { columns, db, rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { type AlertRow, alert } from '../../db/schema.js';
 import type { CalculatorDocument } from './calculators.js';
+import type { VehicleMessages } from './message.js';
 import { groupIdsOf } from './zones.js';
 
 export const alertSlug = (id: string) => `alert-${id}`;
@@ -25,6 +26,15 @@ export function alertTransition(type: string): { alertId: string; edge: 'start' 
 /// `ignition`) is still the sensor.
 export const sensorKey = (ref: string) => `sensor:${ref}`;
 export const changeKey = (ref: string) => `change:${ref}`;
+
+/// Each unit's newest fix among these, which is when the server heard what they made.
+export const heardOf = (entries: VehicleMessages[]) =>
+  new Map(
+    entries.flatMap((e) => {
+      const last = e.messages.at(-1);
+      return last ? [[e.vehicleId, last.timestamp] as const] : [];
+    }),
+  );
 
 const cache = new Map<string, { mark: string; rows: AlertRow[] }>();
 
@@ -126,6 +136,8 @@ export function alertCalculator(
   };
   const follows = row.trigger.kind in FOLLOWS && FOLLOWS[row.trigger.kind as keyof typeof FOLLOWS];
   if (follows) {
+    /// A trip's start fires when it opens, before the engine can know whether its close will drop
+    /// it for being too short or too near; only a trip it keeps fires an end.
     const of = base[follows];
     if (!of) return undefined;
     return {

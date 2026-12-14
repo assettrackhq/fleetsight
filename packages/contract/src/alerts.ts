@@ -115,13 +115,19 @@ export const alertTiming = answer({
     .min(0)
     .max(86_400)
     .describe('A break in a state shorter than this keeps one episode. Zero for an event.'),
-  cooldownMin: z.number().int().min(0).describe('No second firing for a unit within this.'),
+  cooldownMin: z
+    .number()
+    .int()
+    .min(0)
+    .describe('No second start, or second end, for a unit within this many minutes.'),
   capPerDay: z
     .number()
     .int()
     .min(1)
     .nullable()
-    .describe('Firings per unit per day; none when null.'),
+    .describe(
+      'Episodes per unit per day, counted by their start, or by their end when the alert acts on the end only; an end goes as its start went. None when null.',
+    ),
 }).meta({ id: 'AlertTiming' });
 export type AlertTiming = z.infer<typeof alertTiming>;
 

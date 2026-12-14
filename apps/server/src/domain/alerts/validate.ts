@@ -24,7 +24,7 @@ export type Refusal = { error: string };
 
 export type Draft = Omit<
   AlertRow,
-  'id' | 'createdBy' | 'createdByName' | 'createdAt' | 'updatedAt'
+  'id' | 'createdBy' | 'createdByName' | 'createdAt' | 'updatedAt' | 'triggerEditedAt'
 >;
 
 const firstIssue = (error: z.ZodError): string => {

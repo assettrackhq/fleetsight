@@ -9,6 +9,7 @@ import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
 import { readSettings } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
+import { heardOf } from './alerts.js';
 import {
   dropJumps,
   feedVehicle,
@@ -171,7 +172,8 @@ async function step(
   /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
   /// firings go with it: one already written by the live feed or an earlier turn has its key.
   await db.transaction(async () => {
-    await fireTransitions(await feedVehicle({ ...entry, messages }, prior, settings), now);
+    const fed = { ...entry, messages };
+    await fireTransitions(await feedVehicle(fed, prior, settings), now, heardOf([fed]));
     await saved(vehicleId, {
       from: pending.from,
       ask: pending.ask,

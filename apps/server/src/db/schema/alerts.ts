@@ -39,6 +39,9 @@ export const alert = pgTable(
     createdByName: text('created_by_name').notNull().default(''),
     createdAt: stamp('created_at').notNull().defaultNow(),
     updatedAt: stamp('updated_at').notNull().defaultNow(),
+    /// When what the alert holds on last changed: its trigger, timing, units or filters. The engine
+    /// moments before it are another alert's, so a recompute over them fires nothing.
+    triggerEditedAt: stamp('trigger_edited_at').notNull().defaultNow(),
   },
   (t) => [byOrg('alert', t)],
 );
