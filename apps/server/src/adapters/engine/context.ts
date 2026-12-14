@@ -17,6 +17,7 @@ import {
 } from 'fleet-telematics-engine';
 import { columns, db } from '../../db/client.js';
 import { calcState, interval, sensor, sensorTemplateEntry, vehicle } from '../../db/schema.js';
+import { installZone } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { alertsFor, alertsLayer } from './alerts.js';
 import { CALCULATORS_LAYER, calculatorsFor } from './calculators.js';
@@ -99,6 +100,10 @@ export const engineContext: EngineContext = {
       withIgnition(deviceIds),
       alertsFor(deviceIds),
     ]);
+    const scheduled = [...alerts.values()].some((rows) =>
+      rows.some((row) => row.filters.some((one) => one.kind === 'schedule')),
+    );
+    const zone = scheduled ? await installZone() : 'UTC';
     return new Map(
       deviceIds.map((deviceId) => {
         const unit = calculatorsFor(trips.get(deviceId) ?? TRIP_DEFAULTS, ignition.has(deviceId));
@@ -106,7 +111,7 @@ export const engineContext: EngineContext = {
         const covering = alerts.get(deviceId);
         /// An alert that follows the unit's trip, idling or stop copies it as the unit resolves it.
         if (covering)
-          layers.push(alertsLayer(covering, resolveProfile('calculators', layers).config));
+          layers.push(alertsLayer(covering, resolveProfile('calculators', layers).config, zone));
         return [deviceId, resolveProfile(kind, layers)] as const;
       }),
     );

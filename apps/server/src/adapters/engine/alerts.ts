@@ -2,7 +2,7 @@
 // every unit the alert covers. Kept per organisation until one of its alerts changes, as zones are;
 // who is in which group is read on every call.
 
-import type { AlertCondition } from '@fleetsight-core/contract';
+import type { AlertCondition, AlertFilter } from '@fleetsight-core/contract';
 import { sql } from 'drizzle-orm';
 import type { ProfileLayer } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
@@ -97,6 +97,22 @@ export function alertExpression(trigger: AlertCondition): string | undefined {
   return range(value, trigger);
 }
 
+type Schedule = Extract<AlertFilter, { kind: 'schedule' }>;
+type Selector = CalculatorDocument['selectors'][number];
+
+/**
+ * A schedule as the engine's datetime selector, read in the install's zone. The engine has no
+ * "not", so outside a window goes as the window from its end round to its start, which holds only
+ * for a schedule of every day (`validate` refuses the rest). `24:00` is the end of the day.
+ */
+export function scheduleSelector(one: Schedule, zone: string): Selector {
+  const from = one.from === '00:00' ? undefined : one.from;
+  const to = one.to === '24:00' ? undefined : one.to;
+  return one.inside
+    ? { type: 'datetime', days: one.days, from, to, zone }
+    : { type: 'datetime', days: [], from: to, to: from, zone };
+}
+
 /// The built-in calculator whose episodes a trip, idle or stopped trigger follows.
 const FOLLOWS = { trip: 'trip', idle: 'idle', stopped: 'stop' } as const;
 
@@ -119,11 +135,15 @@ const longerThan = (s: number) => (s > 0 ? s + 1 : 0);
  * long as the alert asks, and a stop is not dropped for lasting long. None for a moment trigger.
  */
 export function alertCalculator(
-  row: Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing'>,
+  row: Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing' | 'filters'>,
   slug: string,
   base: Record<string, CalculatorDocument | undefined>,
+  zone: string,
 ): CalculatorDocument | undefined {
   const { forAtLeastS, ignoreUnderS } = row.timing;
+  const schedules = row.filters.flatMap((one) =>
+    one.kind === 'schedule' ? [scheduleSelector(one, zone)] : [],
+  );
   const common = {
     slug,
     name: row.name.slice(0, 120),
@@ -143,6 +163,7 @@ export function alertCalculator(
     return {
       ...of,
       ...common,
+      selectors: [...of.selectors, ...schedules],
       behavior: {
         ...of.behavior,
         minActiveS: Math.max(of.behavior.minActiveS, longerThan(forAtLeastS)),
@@ -156,7 +177,7 @@ export function alertCalculator(
   if (!expr) return undefined;
   return {
     ...common,
-    selectors: [{ type: 'expression', expr }],
+    selectors: [{ type: 'expression', expr }, ...schedules],
     behavior: {
       minActiveS: longerThan(forAtLeastS),
       maxActiveS: null,
@@ -172,11 +193,12 @@ export function alertCalculator(
 export function alertsLayer(
   rows: AlertRow[],
   base: Record<string, CalculatorDocument | undefined>,
+  zone: string,
 ): ProfileLayer {
   const config: Record<string, CalculatorDocument> = {};
   for (const row of rows) {
     const slug = alertSlug(row.id);
-    const made = alertCalculator(row, slug, base);
+    const made = alertCalculator(row, slug, base, zone);
     if (made) config[slug] = made;
   }
   return { scope: 'VEHICLE', id: 'alerts', config };

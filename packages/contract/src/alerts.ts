@@ -50,7 +50,7 @@ const sensorCondition = answer({
 });
 
 /// Weekdays 1 (Monday) to 7 and a window of the day in the install's time zone, `HH:MM`, its end
-/// exclusive; `inside: false` holds outside it. Refused until the engine reads a time zone.
+/// exclusive; `inside: false` holds outside it, and needs every day.
 const scheduleFilter = answer({
   kind: z.literal('schedule'),
   days: z.array(z.number().int().min(1).max(7)).min(1),
@@ -77,7 +77,7 @@ export const alertCondition = z
     answer({ kind: z.literal('idle') }).describe('Start is idling begun, end is it over.'),
     answer({ kind: z.literal('stopped') }).describe('Start is the stop begun, end is it over.'),
     answer({ kind: z.literal('connection') }).describe(
-      'Start is the connection lost, end is it restored. Refused until the engine reports silence.',
+      "Start is the connection lost after the install's silence, end is it restored.",
     ),
     answer({ kind: z.literal('camera'), reasons: z.array(z.enum(CAMERA_REASONS)).min(1) }).describe(
       'Start is one of the reasons beginning, end is it clearing.',

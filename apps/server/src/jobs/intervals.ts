@@ -17,6 +17,7 @@ import {
   tripsOf,
 } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
+import { fireTransitions } from '../domain/alerts/index.js';
 import { failed, log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
 
@@ -33,7 +34,7 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
     const gap = gapMs(trips.get(one.deviceId) ?? TRIP_DEFAULTS);
     byGap.set(gap, [...(byGap.get(gap) ?? []), one]);
   }
-  const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0 };
+  const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0, transitions: [] };
   for (const [gap, devices] of byGap) {
     const sweeper = new IntervalSweeper({
       ...jobContext,
@@ -42,6 +43,7 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
     const done = await sweeper.sweep(new Date(now.getTime() - gap));
     total.vehiclesChecked += done.vehiclesChecked;
     total.intervalsWritten += done.intervalsWritten;
+    total.transitions.push(...done.transitions);
   }
   return total;
 }
@@ -64,6 +66,8 @@ export async function runSweeps(
   return serially(async () => {
     const sweep = await sweepByGap(now);
     const connectivity = await monitor.run(now);
+    /// Closed by the clock rather than by a fix, so none of them is late.
+    await fireTransitions([...sweep.transitions, ...connectivity.transitions], now);
     return { replayed, sweep, connectivity };
   });
 }

@@ -76,12 +76,12 @@ function rangeError(
   return undefined;
 }
 
-/// Phase one leaves these to the engine release that reads a time zone and reports silence.
-function heldBack(where: string, kind: string): string | undefined {
-  if (kind === 'schedule')
-    return `${where}: a schedule is not available yet; it waits for the engine to read the install's time zone`;
-  if (kind === 'connection')
-    return `${where}: a connection condition is not available yet; it waits for the engine to report a unit gone quiet`;
+/// The engine reads a window and has no "not", so outside one is the window the other way round,
+/// which only every day can say.
+function scheduleError(where: string, one: AlertCondition | AlertFilter): string | undefined {
+  if (one.kind !== 'schedule' || one.inside) return undefined;
+  if (new Set(one.days).size < 7) return `${where}: outside a window goes with every day`;
+  if (one.from === '00:00' && one.to === '24:00') return `${where}: the whole day has no outside`;
   return undefined;
 }
 
@@ -110,8 +110,8 @@ async function conditionError(
   one: AlertCondition | AlertFilter,
   sensorNames: () => Promise<Map<string, boolean>>,
 ): Promise<string | undefined> {
-  const held = heldBack(where, one.kind);
-  if (held) return held;
+  const schedule = scheduleError(where, one);
+  if (schedule) return schedule;
   if (one.kind === 'event' && one.types.length > limits.alertParts.types)
     return `${where}: at most ${limits.alertParts.types} event types`;
   if (one.kind === 'speed' || one.kind === 'sensor') {
@@ -199,6 +199,14 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
       error: `filters.${unread}: a speed or sensor filter goes with an event or camera trigger only`,
     };
 
+  /// The connectivity monitor calls a unit lost after the install's silence, for every alert alike.
+  if (data.trigger.kind === 'connection') {
+    if ((data.timing?.forAtLeastS ?? 0) > 0 || (data.timing?.ignoreUnderS ?? 0) > 0)
+      return {
+        error: "timing: a connection is lost after the install's silence and does not hold",
+      };
+    if (filters.length > 0) return { error: 'filters: a connection takes no filters' };
+  }
   const edges = [...new Set(data.edges ?? (['start'] as const))];
   const event = data.trigger.kind === 'event';
   if (event && edges.includes('end'))

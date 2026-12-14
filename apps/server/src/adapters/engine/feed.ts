@@ -131,7 +131,7 @@ export function statesOf(vehicleId: string) {
 export type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
 
 /**
- * Closes what a silence ends. The sweeper closes every open interval whose last activity is further
+ * Closes what a silence ends, and answers the ends that closing made. The sweeper closes every open interval whose last activity is further
  * back than its calculator allows, as if one more message had come just before `at`; what is left
  * pending is dropped, since a condition that began before the silence does not continue after it.
  * A unit may stand still inside a trip for longer than its gap, so the sweep goes at least that
@@ -143,7 +143,7 @@ async function closeBefore(
   at: Date,
   last: Date | undefined,
   still: number,
-): Promise<void> {
+): Promise<Transition[]> {
   const one: JobContext = {
     ...jobContext,
     devices: {
@@ -152,7 +152,7 @@ async function closeBefore(
     },
   };
   const past = last ? last.getTime() + still + 1 : 0;
-  await new IntervalSweeper(one).sweep(new Date(Math.max(at.getTime() - 1, past)));
+  const swept = await new IntervalSweeper(one).sweep(new Date(Math.max(at.getTime() - 1, past)));
 
   for (const row of await db
     .select(columns(calcState))
@@ -166,6 +166,7 @@ async function closeBefore(
       .set({ state: open })
       .where(and(eq(calcState.deviceKey, row.deviceKey), eq(calcState.name, row.name)));
   }
+  return swept.transitions;
 }
 
 /// One unit's fixes cut wherever the unit was silent for its gap: a run before each cut.
@@ -196,7 +197,15 @@ export async function feedVehicle(
     const first = run[0];
     if (!first) continue;
     if (i > 0 && first.ident)
-      await closeBefore(entry.vehicleId, first.ident, first.timestamp, last, stillMs(settings));
+      made.push(
+        ...(await closeBefore(
+          entry.vehicleId,
+          first.ident,
+          first.timestamp,
+          last,
+          stillMs(settings),
+        )),
+      );
     made.push(...(await throughEngine([{ ...entry, messages: run }])));
     last = run.at(-1)?.timestamp;
   }

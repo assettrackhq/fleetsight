@@ -140,7 +140,7 @@ it('lets every role read and only an owner write', async () => {
   expect((await call('GET', '/v1/alerts', '')).status).toBe(401);
 });
 
-it('refuses an alert that names what is not there, or what waits for the engine', async () => {
+it('refuses an alert that names what is not there, or what the engine cannot read', async () => {
   const refusal = async (change: Record<string, unknown>) => {
     const res = await call('POST', '/v1/alerts', asOwner, { ...speeding, ...change });
     expect(res.status).toBe(400);
@@ -154,12 +154,27 @@ it('refuses an alert that names what is not there, or what waits for the engine'
   expect(
     await refusal({ trigger: { kind: 'speed', test: 'between', above: 90, below: 50 } }),
   ).toContain('between');
-  expect(await refusal({ trigger: { kind: 'connection' } })).toContain('not available yet');
+  expect(await refusal({ trigger: { kind: 'connection' }, timing: { forAtLeastS: 60 } })).toContain(
+    'does not hold',
+  );
   expect(
     await refusal({
       filters: [{ kind: 'schedule', days: [1], from: '08:00', to: '17:00', inside: false }],
     }),
-  ).toContain('not available yet');
+  ).toContain('every day');
+  expect(
+    await refusal({
+      filters: [
+        {
+          kind: 'schedule',
+          days: [1, 2, 3, 4, 5, 6, 7],
+          from: '00:00',
+          to: '24:00',
+          inside: false,
+        },
+      ],
+    }),
+  ).toContain('no outside');
   expect(
     await refusal({ trigger: { kind: 'event', types: ['fatigue'] }, edges: ['start', 'end'] }),
   ).toContain('no end');

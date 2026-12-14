@@ -65,9 +65,13 @@ it('makes an alert once under one key, lists, replaces and drops it', async () =
   const replaced = await run('save_alert', { ...fatigue, alertId: id, level: 'low' });
   expect(replaced.data).toMatchObject({ id, level: 'low' });
   expect((await run('save_alert', { ...fatigue, alertId: 'nope' })).err.code).toBe('not_found');
-  const refused = await run('save_alert', { ...fatigue, trigger: { kind: 'connection' } });
+  const refused = await run('save_alert', {
+    ...fatigue,
+    trigger: { kind: 'connection' },
+    timing: { forAtLeastS: 60 },
+  });
   expect(refused.err.code).toBe('bad_request');
-  expect(refused.err.error).toContain('not available yet');
+  expect(refused.err.error).toContain('does not hold');
 
   const timed = await run('save_alert', { ...fatigue, timing: { forAtLeastS: 30 } });
   expect(timed.err.error).toContain('does not hold');

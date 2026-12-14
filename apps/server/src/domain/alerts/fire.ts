@@ -3,7 +3,7 @@
 // re-paid batch finds it there and fires nothing twice.
 import type { AlertEdge } from '@fleetsight-core/contract';
 import { and, count, desc, eq, gt, inArray, lte, sql } from 'drizzle-orm';
-import { alertTransition, type Transition } from '../../adapters/engine/index.js';
+import { alertsFor, alertTransition, type Transition } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { MINUTE_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
@@ -12,6 +12,9 @@ import { newId } from '../../infra/id.js';
 import { installZone } from '../settings/index.js';
 
 type Firing = { t: Transition; alertId: string; edge: AlertEdge };
+
+/// The connectivity monitor's silences, which every connection alert covering the unit hears.
+const SILENCE = /^connectivity:(start|end)$/;
 
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
@@ -98,10 +101,18 @@ export async function fireTransitions(
   now = new Date(),
   heard = new Map<string, Date>(),
 ): Promise<number> {
+  const quiet = transitions.filter((t) => SILENCE.test(t.type));
+  const listening =
+    quiet.length === 0 ? new Map() : await alertsFor([...new Set(quiet.map((t) => t.vehicleId))]);
   const mine = transitions
     .flatMap((t): Firing[] => {
       const named = alertTransition(t.type);
-      return named ? [{ t, ...named }] : [];
+      if (named) return [{ t, ...named }];
+      const edge = SILENCE.exec(t.type)?.[1] as AlertEdge | undefined;
+      if (!edge) return [];
+      return (listening.get(t.vehicleId) ?? [])
+        .filter((row: AlertRow) => row.trigger.kind === 'connection')
+        .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
     })
     .sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (mine.length === 0) return 0;

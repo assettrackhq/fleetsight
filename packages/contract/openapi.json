@@ -10306,7 +10306,7 @@
             },
             "required": ["kind"],
             "additionalProperties": false,
-            "description": "Start is the connection lost, end is it restored. Refused until the engine reports silence."
+            "description": "Start is the connection lost after the install's silence, end is it restored."
           },
           {
             "type": "object",
