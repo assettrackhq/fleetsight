@@ -1,8 +1,7 @@
 // The console never writes down a wire shape: it takes the type from the contract, which the
 // server's drift check holds to the answers the routes give. A hand-written copy would typecheck
 // against nothing and drift silently, so a declaration here that shares its name with a shape the
-// contract already describes fails. Shapes no route serves — a zone the settings screen edits and
-// keeps to itself — are the console's own and stay.
+// contract already describes fails. Shapes no route serves are the console's own and stay.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

@@ -1,4 +1,4 @@
-// The layers button: which basemap the maps draw on, and whether buildings stand up.
+// The layers button: which basemap the maps draw on, whether buildings stand up, and the zones.
 
 import * as Popover from '@radix-ui/react-popover';
 import type { Map as GlMap } from 'maplibre-gl';
@@ -7,14 +7,23 @@ import { Check } from '@/components/icons';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { setBuildings, setView, useMapLook, VIEWS, type View } from './map-views';
+import { setBuildings, setView, setZones, useMapLook, VIEWS, type View } from './map-views';
 
 const LABEL: Record<View, () => string> = {
   plain: m.parts_menu_map_plain,
   roads: m.parts_menu_map_roads,
 };
 
-export function MapViewMenu({ map, trigger }: { map: GlMap; trigger: ReactNode }) {
+export function MapViewMenu({
+  map,
+  trigger,
+  zones = false,
+}: {
+  map: GlMap;
+  trigger: ReactNode;
+  /** The map draws zones, so the menu offers to hide them. */
+  zones?: boolean;
+}) {
   const look = useMapLook();
   return (
     <Popover.Root>
@@ -49,6 +58,9 @@ export function MapViewMenu({ map, trigger }: { map: GlMap; trigger: ReactNode }
             onChange={(on) => setBuildings(map, on)}
             label={m.parts_menu_map_buildings()}
           />
+          {zones ? (
+            <MenuCheck checked={look.zones} onChange={setZones} label={m.parts_menu_map_zones()} />
+          ) : null}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

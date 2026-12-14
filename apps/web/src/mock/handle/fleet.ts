@@ -6,7 +6,7 @@ import {
   type UnitColor,
   type UnitIcon,
 } from '@fleetsight-core/contract';
-import { back, DAY, HOUR, MIN, unitGroups, units, ymd, zones } from '../fixtures';
+import { back, DAY, HOUR, MIN, unitGroups, units, ymd } from '../fixtures';
 import {
   messagesFor,
   sdClipsFor,
@@ -152,7 +152,6 @@ export function handleFleet(
     };
   }
 
-  if (root === 'zones') return { zones };
   return undefined;
 }
 

@@ -1,5 +1,5 @@
-// What a map is drawn on, and whether its buildings stand up. One choice for every map on the
-// page, kept in the browser.
+// What a map is drawn on, whether its buildings stand up, and whether it shows the zones. One
+// choice for every map on the page, kept in the browser.
 
 import type { Map as GlMap } from 'maplibre-gl';
 import { useSyncExternalStore } from 'react';
@@ -26,17 +26,19 @@ const TIP = 50;
 
 const VIEW_KEY = 'fs.map.view';
 const BUILDINGS_KEY = 'fs.map.buildings';
+const ZONES_KEY = 'fs.map.zones';
 
 let view: View = (() => {
   const stored = readLocal(VIEW_KEY, 'plain') as View;
   return VIEWS.includes(stored) ? stored : 'plain';
 })();
 let buildings = readLocal<string>(BUILDINGS_KEY, '0') === '1';
-let snapshot = { view, buildings };
+let zones = readLocal<string>(ZONES_KEY, '1') === '1';
+let snapshot = { view, buildings, zones };
 const watching = new Set<() => void>();
 
 function tell() {
-  snapshot = { view, buildings };
+  snapshot = { view, buildings, zones };
   for (const fn of watching) fn();
 }
 
@@ -52,6 +54,12 @@ export function setBuildings(map: GlMap, on: boolean) {
   tell();
   if (on && map.getPitch() < 10) map.easeTo({ pitch: TIP, duration: 400 });
   if (!on) map.easeTo({ pitch: 0, duration: 400 });
+}
+
+export function setZones(on: boolean) {
+  zones = on;
+  writeLocal(ZONES_KEY, on ? '1' : '0');
+  tell();
 }
 
 const watch = (fn: () => void) => {

@@ -1,5 +1,6 @@
 // The router: one method and path in, the JSON a real endpoint would answer with out.
-// Undefined means no such route, which the installer turns into a 404.
+// Undefined means no such route, which the installer turns into a 404; a Response is answered as
+// it is, which is how a handler refuses a body.
 
 import { handleAuth } from './auth.js';
 import { handleBoards } from './boards.js';
@@ -9,6 +10,7 @@ import { handleMcp } from './mcp.js';
 import { handleMedia } from './media.js';
 import { handlePeople } from './people.js';
 import { handleSettings } from './settings.js';
+import { handleZones } from './zones.js';
 
 export type Body = Record<string, unknown>;
 
@@ -18,6 +20,7 @@ const PARTS = [
   handleAuth,
   handleSettings,
   handleFleet,
+  handleZones,
   handleEvents,
   handleMedia,
   handleBoards,

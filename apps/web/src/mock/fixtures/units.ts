@@ -1,5 +1,6 @@
 import { cameraHealthOf } from '@fleetsight-core/contract';
 import type { Unit, UnitGroup, Zone } from '@/api';
+import { contains } from '@/domain/geofence';
 import { scopeIds as scopeOf } from '@/domain/unitGroups';
 
 import { back, DAY, HOUR, MIN, pick } from './time.js';
@@ -169,23 +170,43 @@ export function unit(
   return { ...made, cameraHealth: cameraHealthOf(made) };
 }
 
-export const zones: Zone[] = [
+/** The demo's places; `unitsInside` is counted from the units where they stand, on each read. */
+export const zones: Omit<Zone, 'unitsInside'>[] = [
   {
     id: 'z1',
-    name: 'The yard',
-    kind: 'circle',
-    lat: 57.7183,
-    lon: 11.9402,
-    radiusM: 180,
-    alertOn: 'both',
+    name: 'North depot',
+    shape: { kind: 'circle', lat: 57.7412, lon: 12.0121, radiusM: 400 },
+    colour: '#3f6fd8',
+    description: null,
+    groups: [],
+    createdAt: back(120 * DAY),
+    updatedAt: back(120 * DAY),
   },
   {
     id: 'z2',
-    name: 'North depot',
-    kind: 'circle',
-    lat: 57.7742,
-    lon: 12.0411,
-    radiusM: 320,
-    alertOn: 'enter',
+    name: 'Harbour yard',
+    shape: {
+      kind: 'polygon',
+      points: [
+        { lat: 57.6935, lon: 11.9642 },
+        { lat: 57.6941, lon: 11.9768 },
+        { lat: 57.6874, lon: 11.9795 },
+        { lat: 57.6861, lon: 11.9668 },
+      ],
+    },
+    colour: '#f0782f',
+    description: 'Loading bays and the gate',
+    groups: ['g2'],
+    createdAt: back(60 * DAY),
+    updatedAt: back(9 * DAY),
   },
 ];
+
+export const withInside = (z: Omit<Zone, 'unitsInside'>): Zone => ({
+  ...z,
+  unitsInside: units.filter(
+    (u) =>
+      scopeIds([], z.groups)?.includes(u.id) !== false &&
+      contains(z.shape, { lat: u.position.latitude, lon: u.position.longitude }),
+  ).length,
+});
