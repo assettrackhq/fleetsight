@@ -14,8 +14,7 @@ type Shaped = Pick<ZoneRow, 'id' | 'kind' | 'geometry' | 'centerLat' | 'centerLo
 /// a line by its route and half its width as the radius.
 export const geofenceOf = (row: Shaped): EngineGeofenceShape => ({
   id: row.id,
-  // shortcut: engine 0.8.0 types no 'LINE' and contains nothing for it; the bump to 0.9.0 drops the cast.
-  type: ENGINE_TYPE[row.kind] as EngineGeofenceShape['type'],
+  type: ENGINE_TYPE[row.kind],
   geometry: row.geometry,
   centerLat: row.centerLat,
   centerLon: row.centerLon,

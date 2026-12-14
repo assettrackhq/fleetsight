@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { type Unit, type Zone, zoneBody } from '@fleetsight-core/contract';
 import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { isPointInGeofence } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import {
   covers,
@@ -22,7 +23,6 @@ import {
   type ZoneRow,
   zone,
 } from '../../db/schema.js';
-import { isPointInZone } from '../../reports/geofence.js';
 import { setZoneGroups, zoneGroupIds, zoneGroupsOf } from './groups.js';
 import { shapeOf, toStored } from './shape.js';
 
@@ -64,7 +64,7 @@ function zoneOf(
     unitGroups: row.unitGroups,
     zoneGroups: zoneGroups.get(row.id) ?? [],
     unitsInside: fixes.filter(
-      (fix) => covers(row, fix.groups) && isPointInZone(fix.lat, fix.lon, shape),
+      (fix) => covers(row, fix.groups) && isPointInGeofence(fix.lat, fix.lon, shape),
     ).length,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
@@ -244,7 +244,7 @@ export async function zonesNow(
     const inside = shaped
       .filter(
         ({ row, shape }) =>
-          covers(row, groups.get(unit.id)) && isPointInZone(unit.lat, unit.lon, shape),
+          covers(row, groups.get(unit.id)) && isPointInGeofence(unit.lat, unit.lon, shape),
       )
       .map(({ row }) => ({ id: row.id, name: row.name, colour: row.colour }));
     if (inside.length > 0) out.set(unit.id, inside);
@@ -270,7 +270,7 @@ export async function zoneNamesAt(
   return spots.map(
     ({ lat, lon }) =>
       (Number.isFinite(lat) && Number.isFinite(lon)
-        ? mine.find((one) => isPointInZone(lat, lon, one.shape))?.name
+        ? mine.find((one) => isPointInGeofence(lat, lon, one.shape))?.name
         : undefined) ?? null,
   );
 }
