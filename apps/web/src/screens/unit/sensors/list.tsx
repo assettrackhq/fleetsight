@@ -1,8 +1,14 @@
-// A unit's sensors on its Settings tab, beside the unit's own rows: dragged into the order every
-// reading shows in, added from a menu, each opened in the panel beside. System sensors come last,
-// fixed in place, and open read-only.
+// A unit's sensors on its Settings tab, beside the unit's own rows: the template it follows first,
+// then its own sensors dragged into the order every reading shows in, added from a menu, each opened
+// in the panel beside. A template's sensors lead and system sensors come last, both fixed in place
+// and opened read-only.
 
-import type { SensorBody, SensorDef } from '@fleetsight-core/contract';
+import type {
+  SensorBody,
+  SensorDef,
+  SensorKind,
+  SensorTemplateRef,
+} from '@fleetsight-core/contract';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { say, type Unit } from '@/api';
 import { sensorGlyph } from '@/components/domain/sensors/look';
@@ -16,10 +22,11 @@ import { RowSection } from '@/components/ui/setting-rows';
 import { useRowClass } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { addChoices, choiceName, draftOf } from './add';
+import { type AddChoice, addChoices, choiceName, draftOf } from './add';
 import { sensorApi } from './api';
 import { SensorPanel } from './panel';
 import { sensorStore } from './store';
+import { TemplateRow } from './template';
 import { TYPE_WORD } from './words';
 
 type Open = { id: string } | { draft: SensorBody; n: number } | null;
@@ -36,18 +43,24 @@ export function SensorsSection({
 }) {
   const [defs, setDefs] = useState<SensorDef[] | null>(null);
   const [parameters, setParameters] = useState<string[]>([]);
+  const [following, setFollowing] = useState<SensorTemplateRef | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
-  const store = useMemo(() => sensorStore(sensorApi(unit.id), setDefs, say), [unit.id]);
+  const api = useMemo(() => sensorApi({ kind: 'unit', id: unit.id }), [unit.id]);
+  const store = useMemo(
+    () =>
+      sensorStore(api, setDefs, say, (got) => {
+        setParameters(got.parameters);
+        setFollowing(got.template);
+      }),
+    [api],
+  );
 
   const load = useCallback(() => {
     setFailed(null);
-    store
-      .load()
-      .then((got) => setParameters(got.parameters))
-      .catch((e: Error) => setFailed(e.message));
+    store.load().catch((e: Error) => setFailed(e.message));
   }, [store]);
   useEffect(load, [load]);
 
@@ -56,6 +69,16 @@ export function SensorsSection({
     const made = await store.create(draft, m.unit_receipt_sensor_added());
     setBusy(false);
     if (made) setOpen({ id: made.id });
+  };
+  const follow = async (templateId: string | null) => {
+    const done = templateId ? m.unit_receipt_template_applied() : m.unit_receipt_template_left();
+    await store.replace(() => api.follow(templateId), done);
+  };
+  // The entry becomes the unit's own under new ids: the panel moves to the copy of the one open.
+  const detach = async (s: SensorDef) => {
+    const got = await store.replace(() => api.detach(s.id), m.unit_receipt_sensor_detached());
+    const copy = got?.sensors.find((c) => !c.template && c.name === s.name);
+    if (copy) setOpen({ id: copy.id });
   };
   const remove = async (id: string) => {
     const gone = await store.remove(id, m.unit_receipt_sensor_deleted());
@@ -79,6 +102,7 @@ export function SensorsSection({
       onClose={() => setOpen(null)}
       onPatch={(change) => store.patch(shown.id, change)}
       onDelete={() => remove(shown.id)}
+      onDetach={() => void detach(shown)}
     />
   ) : open && 'draft' in open ? (
     <SensorPanel
@@ -96,23 +120,9 @@ export function SensorsSection({
   // Offered once the list is read: the choices depend on the sensors the unit already has.
   const add =
     mayWrite && defs && !failed ? (
-      <MoreMenu
-        trigger={
-          <Button variant="outline" size="sm">
-            <Plus className="size-4" />
-            {m.unit_button_add_sensor()}
-          </Button>
-        }
-        items={addChoices(defs?.map((s) => s.type) ?? []).map((c) => {
-          const Glyph = sensorGlyph(c.icon);
-          return {
-            label: choiceName(c),
-            icon: <Glyph />,
-            disabled: c.disabled,
-            group: c.preset ? m.unit_select_group_presets() : m.unit_select_group_types(),
-            onSelect: () => setOpen({ draft: draftOf(c), n: Date.now() }),
-          };
-        })}
+      <AddSensorMenu
+        have={defs.map((s) => s.type)}
+        onPick={(c) => setOpen({ draft: draftOf(c), n: Date.now() })}
       />
     ) : null;
 
@@ -126,17 +136,26 @@ export function SensorsSection({
               <FailedState title={m.common_error_unreachable()} error={failed} onRetry={load} />
             ) : null}
             <ul className="contents">
+              {defs ? (
+                <TemplateRow
+                  defs={defs}
+                  following={following}
+                  mayWrite={mayWrite}
+                  onFollow={(id) => void follow(id)}
+                />
+              ) : null}
               {(defs ?? []).map((s) => (
                 <SensorRow
                   key={s.id}
                   sensor={s}
                   active={shown?.id === s.id}
-                  movable={mayWrite && s.type !== 'system'}
+                  movable={mayWrite && s.type !== 'system' && !s.template}
                   onOpen={() => setOpen({ id: s.id })}
                   onDragStart={() => setDragging(s.id)}
                   onDragEnd={() => setDragging(null)}
                   onDrop={() => {
-                    if (dragging && s.type !== 'system') void store.reorder(dragging, s.id);
+                    if (dragging && s.type !== 'system' && !s.template)
+                      void store.reorder(dragging, s.id);
                   }}
                 />
               ))}
@@ -148,7 +167,37 @@ export function SensorsSection({
   );
 }
 
-function SensorRow({
+/** Every type and preset, a type a unit holds one of greyed once `have` holds it. */
+export function AddSensorMenu({
+  have,
+  onPick,
+}: {
+  have: SensorKind[];
+  onPick: (choice: AddChoice) => void;
+}) {
+  return (
+    <MoreMenu
+      trigger={
+        <Button variant="outline" size="sm">
+          <Plus className="size-4" />
+          {m.unit_button_add_sensor()}
+        </Button>
+      }
+      items={addChoices(have).map((c) => {
+        const Glyph = sensorGlyph(c.icon);
+        return {
+          label: choiceName(c),
+          icon: <Glyph />,
+          disabled: c.disabled,
+          group: c.preset ? m.unit_select_group_presets() : m.unit_select_group_types(),
+          onSelect: () => onPick(c),
+        };
+      })}
+    />
+  );
+}
+
+export function SensorRow({
   sensor,
   active,
   movable,
@@ -157,7 +206,9 @@ function SensorRow({
   onDragEnd,
   onDrop,
 }: {
-  sensor: SensorDef;
+  sensor: Pick<SensorDef, 'name' | 'type' | 'icon' | 'shown' | 'formula'> & {
+    template?: SensorTemplateRef | null;
+  };
   active: boolean;
   movable: boolean;
   onOpen: () => void;
@@ -195,7 +246,9 @@ function SensorRow({
           {sensor.name}
         </span>
         {sensor.shown ? null : <Badge>{m.unit_badge_hidden()}</Badge>}
-        <span className="shrink-0 text-muted-foreground">{TYPE_WORD[sensor.type]()}</span>
+        <span className="min-w-0 shrink truncate text-muted-foreground">
+          {sensor.template?.name ?? TYPE_WORD[sensor.type]()}
+        </span>
         <span
           className="ml-auto min-w-0 max-w-[45%] truncate font-mono text-caption text-muted-foreground"
           title={sensor.formula}

@@ -3,7 +3,7 @@
 import type { UnitGroup } from '@fleetsight-core/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { columns, db, type Tx } from '../../db/client.js';
+import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import { unitGroup, unitGroupMember, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { regroupZones, strikeGroup } from '../zones/index.js';
@@ -114,13 +114,6 @@ async function setMembers(tx: Tx, groupId: string, unitIds: string[]): Promise<s
 
 const taken = (name: string) => ({ error: `there is already a group called ${name}` });
 
-/// Postgres's unique_violation, which drizzle wraps with the driver's error as the cause.
-function isUniqueViolation(error: unknown): boolean {
-  for (let one = error; typeof one === 'object' && one !== null; one = (one as Error).cause)
-    if ((one as { code?: unknown }).code === '23505') return true;
-  return false;
-}
-
 export async function createUnitGroup(input: Input): Promise<UnitGroup | { error: string }> {
   const name = await nameOf(input.name);
   if (typeof name !== 'string') return name;
@@ -162,7 +155,7 @@ export async function updateUnitGroup(
       if (members !== undefined) moved = await setMembers(tx, id, members);
     });
   } catch (error) {
-    if (name !== undefined && isUniqueViolation(error)) return taken(name);
+    if (name !== undefined && violatedUnique(error) !== null) return taken(name);
     throw error;
   }
   await regroupZones(id, moved);

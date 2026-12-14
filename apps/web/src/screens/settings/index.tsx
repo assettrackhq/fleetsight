@@ -13,6 +13,7 @@ import { Install } from './Install.tsx';
 import { KeysSettings } from './Keys';
 import { NotificationSettings } from './Notifications.tsx';
 import { PeopleSettings } from './People';
+import { SensorTemplatesSettings } from './SensorTemplates';
 import { SettingsShell } from './Shell.tsx';
 import { UnitGroupsSettings } from './UnitGroups';
 import { UnitsSettings } from './Units';
@@ -32,6 +33,7 @@ export function SettingsRoutes({ me }: { me: Me }) {
         <Route path="units" element={<UnitsSettings />} />
         <Route path="unit-groups" element={<UnitGroupsSettings />} />
         <Route path="zones" element={<ZonesSettings />} />
+        <Route path="sensor-templates" element={<SensorTemplatesSettings />} />
         <Route path="unit-views" element={<UnitViewsSettings me={me} />} />
         <Route path="people" element={<PeopleSettings />} />
         <Route path="sharing" element={<Navigate to="/video/library" replace />} />

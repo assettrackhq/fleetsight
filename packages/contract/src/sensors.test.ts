@@ -23,6 +23,7 @@ it('describes a stored sensor completely', () => {
     shown: true,
     unavailable: null,
     channel: null,
+    template: null,
   };
   expect(sensorDef.parse(stored)).toEqual(stored);
   expect(() => sensorDef.parse({ ...stored, extra: 1 })).toThrow();

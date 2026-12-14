@@ -792,8 +792,9 @@ describe('statements per call', () => {
     ).toBe(2);
   });
 
-  it('asks for the readings of the fleet in four statements when every sensor resolves in the newest page', async () => {
-    expect((await asked(() => fleetReadings(undefined))).statements).toBe(4);
-    expect((await asked(() => fleetReadings(['u-a']))).statements).toBe(4);
+  // One of the five reads the fleet's template sensors, whether or not any unit follows one.
+  it('asks for the readings of the fleet in five statements when every sensor resolves in the newest page', async () => {
+    expect((await asked(() => fleetReadings(undefined))).statements).toBe(5);
+    expect((await asked(() => fleetReadings(['u-a']))).statements).toBe(5);
   });
 });

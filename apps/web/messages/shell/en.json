@@ -105,5 +105,7 @@
   "shell_text_key_close": "close",
   "shell_tip_back_to_everything": "Back to everything",
   "shell_nav_zones": "Zones",
-  "shell_nav_zones_note": "Places the fleet names on the map"
+  "shell_nav_zones_note": "Places the fleet names on the map",
+  "shell_nav_sensor_templates": "Sensor templates",
+  "shell_nav_sensor_templates_note": "Sensor sets units follow"
 }

@@ -33,6 +33,7 @@ export * from './route.js';
 export * from './routes.js';
 export * from './sd.js';
 export * from './sensors.js';
+export * from './sensorTemplates.js';
 export * from './settings.js';
 export * from './stream.js';
 export * from './system.js';

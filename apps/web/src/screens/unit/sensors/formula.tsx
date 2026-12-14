@@ -49,7 +49,37 @@ export function insertAt(text: string, word: Word, choice: string) {
   };
 }
 
-export function FormulaField({
+export type FormulaProps = {
+  label: string;
+  value: string;
+  onChange: (formula: string) => void;
+  parameters: string[];
+  /** The other sensors, by name. */
+  names: string[];
+  /** Why the server could not read it. */
+  error?: string | null;
+  disabled?: boolean;
+};
+
+/** The formula under its head, as the panel's Value section shows one. */
+export function FormulaField(props: FormulaProps) {
+  return (
+    <div className="grid gap-1 pb-1">
+      <div
+        className={cn(
+          'flex h-row items-center gap-2.5 px-2 text-body',
+          props.disabled && 'opacity-50',
+        )}
+      >
+        <Head icon={Sigma} label={props.label} />
+      </div>
+      <FormulaInput {...props} className="mx-2 w-auto" />
+    </div>
+  );
+}
+
+/** The field and its suggestions alone, for a place that gives it a head of its own. */
+export function FormulaInput({
   label,
   value,
   onChange,
@@ -57,17 +87,9 @@ export function FormulaField({
   names,
   error,
   disabled,
-}: {
-  label: string;
-  value: string;
-  onChange: (formula: string) => void;
-  parameters: string[];
-  /** The unit's other sensors, by name. */
-  names: string[];
-  /** Why the server could not read it. */
-  error?: string | null;
-  disabled?: boolean;
-}) {
+  rows = 2,
+  className,
+}: FormulaProps & { rows?: number; className?: string }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [word, setWord] = useState<Word | null>(null);
   const [lit, setLit] = useState(0);
@@ -90,12 +112,7 @@ export function FormulaField({
   };
 
   return (
-    <div className="grid gap-1 pb-1">
-      <div
-        className={cn('flex h-row items-center gap-2.5 px-2 text-body', disabled && 'opacity-50')}
-      >
-        <Head icon={Sigma} label={label} />
-      </div>
+    <div className="grid w-full min-w-0 gap-1">
       <Popover.Root open={open} onOpenChange={(next) => next || setWord(null)}>
         <Popover.Anchor asChild>
           <Textarea
@@ -104,12 +121,13 @@ export function FormulaField({
             aria-invalid={error ? true : undefined}
             aria-autocomplete="list"
             aria-expanded={open}
-            rows={2}
+            rows={rows}
             spellCheck={false}
             disabled={disabled}
             value={value}
             className={cn(
-              'mx-2 w-auto min-h-0 resize-none font-mono text-label disabled:opacity-50',
+              'min-h-0 resize-none font-mono text-label disabled:opacity-50',
+              className,
               error && 'border-danger',
             )}
             onChange={(e) => {

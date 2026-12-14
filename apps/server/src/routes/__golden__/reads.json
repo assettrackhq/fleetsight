@@ -4239,6 +4239,114 @@
     },
     "status": 200
   },
+  "/v1/sensor-templates": {
+    "body": {
+      "templates": [
+        {
+          "entries": [
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
+                "engine.ignition.status"
+              ],
+              "icon": "key",
+              "id": "ignition",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Ignition",
+              "shown": true,
+              "type": "ignition",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "vehicle.mileage"
+              ],
+              "icon": "milestone",
+              "id": "mileage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Mileage",
+              "shown": true,
+              "type": "mileage",
+              "unavailable": null,
+              "unit": "km",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "OK"
+                },
+                "on": {
+                  "tone": "red",
+                  "word": "Fault"
+                }
+              },
+              "formulas": [
+                "storage.fault.bitmask != 0"
+              ],
+              "icon": "hardDrive",
+              "id": "storage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Storage",
+              "shown": true,
+              "type": "storage",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "gsm.signal.level"
+              ],
+              "icon": "signal",
+              "id": "signal",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Signal",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            }
+          ],
+          "id": "eh26",
+          "name": "JT/T 808 EH26",
+          "units": 0
+        }
+      ]
+    },
+    "status": 200
+  },
   "/v1/sensors": {
     "body": {
       "page": 1,
@@ -16496,6 +16604,7 @@
           "min": null,
           "name": "Speed",
           "shown": true,
+          "template": null,
           "type": "system",
           "unavailable": null,
           "unit": "km/h",
@@ -16522,6 +16631,7 @@
           "min": null,
           "name": "Ignition",
           "shown": true,
+          "template": null,
           "type": "ignition",
           "unavailable": null,
           "unit": "",
@@ -16539,6 +16649,7 @@
           "min": null,
           "name": "Satellites",
           "shown": true,
+          "template": null,
           "type": "system",
           "unavailable": null,
           "unit": "",
@@ -16556,6 +16667,7 @@
           "min": null,
           "name": "Signal",
           "shown": true,
+          "template": null,
           "type": "custom",
           "unavailable": null,
           "unit": "",
@@ -16573,6 +16685,7 @@
           "min": null,
           "name": "Altitude",
           "shown": true,
+          "template": null,
           "type": "system",
           "unavailable": null,
           "unit": "m",
@@ -16590,6 +16703,7 @@
           "min": null,
           "name": "Heading",
           "shown": true,
+          "template": null,
           "type": "system",
           "unavailable": null,
           "unit": "°",
@@ -16607,12 +16721,14 @@
           "min": null,
           "name": "Odometer",
           "shown": true,
+          "template": null,
           "type": "mileage",
           "unavailable": null,
           "unit": "km",
           "validator": null
         }
-      ]
+      ],
+      "template": null
     },
     "status": 200
   },

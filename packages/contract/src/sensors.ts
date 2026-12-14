@@ -130,18 +130,88 @@ const fields = {
     .describe('The camera channel a lens covered sensor watches; null for every other type.'),
 };
 
-export const sensorDef = answer({ id: z.string(), type: z.enum(SENSOR_KINDS), ...fields }).meta({
-  id: 'SensorDef',
+export const sensorTemplateRef = answer({ id: z.string(), name: z.string() }).meta({
+  id: 'SensorTemplateRef',
 });
+export type SensorTemplateRef = z.infer<typeof sensorTemplateRef>;
+
+export const sensorDef = answer({
+  id: z.string(),
+  type: z.enum(SENSOR_KINDS),
+  ...fields,
+  template: sensorTemplateRef
+    .nullable()
+    .describe('The template the unit reads this sensor from; null for its own and system sensors.'),
+}).meta({ id: 'SensorDef' });
 export type SensorDef = z.infer<typeof sensorDef>;
 
 export const sensorDefs = answer({
   sensors: z.array(sensorDef),
+  template: sensorTemplateRef.nullable().describe('The template the unit follows, if any.'),
   parameters: z
     .array(z.string())
     .describe("Every parameter name the unit's camera has sent, sorted, for the formula editor."),
 }).meta({ id: 'SensorDefs' });
 export type SensorDefs = z.infer<typeof sensorDefs>;
+
+/// One entry of a template: a sensor's fields with one formula per sensor it gives a unit. One
+/// formula gives one sensor named as the entry; n give `<name> 1..n`, a lens covered one watching
+/// channels 1..n. A lens covered entry of one formula may name its channel.
+const { formula: _formula, channel: _channel, ...entryFields } = fields;
+export const sensorTemplateEntry = answer({
+  id: z.string(),
+  type: z.enum(SENSOR_TYPES),
+  ...entryFields,
+  formulas: z.array(fields.formula).min(1),
+  channel: fields.channel.describe(
+    'The channel a lens covered entry of one formula watches; null means channel 1, and an ' +
+      'entry of several formulas watches channels 1..n.',
+  ),
+}).meta({ id: 'SensorTemplateEntry' });
+export type SensorTemplateEntry = z.infer<typeof sensorTemplateEntry>;
+
+export const sensorTemplate = answer({
+  id: z.string(),
+  name: z.string(),
+  entries: z.array(sensorTemplateEntry),
+  units: z.number().int().nonnegative().describe('How many units follow it.'),
+}).meta({ id: 'SensorTemplate' });
+export type SensorTemplate = z.infer<typeof sensorTemplate>;
+
+export const sensorTemplates = answer({ templates: z.array(sensorTemplate) }).meta({
+  id: 'SensorTemplates',
+});
+export type SensorTemplates = z.infer<typeof sensorTemplates>;
+
+/**
+ * The sensors a unit on this template reads, in template order. An entry with one formula is one
+ * sensor named as the entry, with n formulas n sensors named `<name> 1..n`; the i-th is
+ * `t.<entry>.<i>`, so a chart or a chip keeps pointing at it across edits. A lens covered entry of
+ * one formula watches the channel it names, 1 when none; of several, the i-th watches channel i.
+ */
+export function templateSensors(
+  template: Pick<SensorTemplate, 'id' | 'name' | 'entries'>,
+  unit: { detached: readonly string[] },
+): SensorDef[] {
+  const ref = { id: template.id, name: template.name };
+  return template.entries
+    .filter((e) => !unit.detached.includes(e.id))
+    .flatMap(({ id, formulas, ...fields }) =>
+      formulas.map((formula, i) => ({
+        ...fields,
+        id: `t.${id}.${i + 1}`,
+        name: formulas.length === 1 ? fields.name : `${fields.name} ${i + 1}`,
+        formula,
+        channel:
+          fields.type !== 'lensCovered'
+            ? null
+            : formulas.length === 1
+              ? (fields.channel ?? 1)
+              : i + 1,
+        template: ref,
+      })),
+    );
+}
 
 /// What a person sends to create one. The domain fills every field left out; a field it does not
 /// name is refused, as inside the nested ones.
@@ -225,7 +295,9 @@ export const SENSOR_ROUTES: Route[] = [
   {
     method: 'put',
     path: '/v1/vehicles/{id}/sensors/config/order',
-    summary: "Put the unit's sensors in a new order, naming every one once.",
+    summary:
+      "Put the unit's own sensors in a new order, naming every one once; a template sensor's id " +
+      "is passed over, since a template's sensors keep the template's order, ahead of the unit's.",
     action: 'sensors.write',
     body: sensorOrder,
     answers: { 200: sensorDefs, ...refusals },

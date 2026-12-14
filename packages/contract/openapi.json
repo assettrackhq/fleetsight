@@ -4021,7 +4021,7 @@
     },
     "/v1/vehicles/{id}/sensors/config/order": {
       "put": {
-        "summary": "Put the unit's sensors in a new order, naming every one once.",
+        "summary": "Put the unit's own sensors in a new order, naming every one once; a template sensor's id is passed over, since a template's sensors keep the template's order, ahead of the unit's.",
         "parameters": [
           {
             "name": "id",
@@ -4168,6 +4168,715 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SensorPreviewBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/sensor-templates": {
+      "get": {
+        "summary": "The organisation's sensor templates, each with its entries and how many units follow it.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorTemplates"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a template, empty or from a unit's own sensors.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorTemplateBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/sensor-templates/{id}": {
+      "patch": {
+        "summary": "Rename a template.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorTemplatePatch"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      },
+      "delete": {
+        "summary": "Remove a template no unit follows.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/sensor-templates/{id}/entries": {
+      "post": {
+        "summary": "Add an entry at the end. Every unit on the template is checked with it; the first that would break is named.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorTemplateEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorTemplateEntryBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/sensor-templates/{id}/entries/order": {
+      "put": {
+        "summary": "Put the template's entries in a new order, naming every one once.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorOrder"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/sensor-templates/{id}/entries/{entryId}": {
+      "patch": {
+        "summary": "Change an entry. Every unit on the template is checked with it; the first that would break is named.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorTemplateEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SensorTemplateEntryPatch"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      },
+      "delete": {
+        "summary": "Remove an entry. Every unit on the template is checked with it; the first that would break is named.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/vehicles/{id}/sensors/template": {
+      "put": {
+        "summary": "Put the unit on a template, or take it off with null. Leaving keeps every template sensor as the unit's own; applying first removes own sensors that clash with the template's by name or by a type a unit holds one of.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorDefs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnitTemplateBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "sensors.write"
+      }
+    },
+    "/v1/vehicles/{id}/sensors/config/{sensorId}/detach": {
+      "post": {
+        "summary": "Copy a template sensor's entry into the unit's own sensors, with new ids, and stop following that entry on this unit.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sensorId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SensorDefs"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -13359,6 +14068,17 @@
               }
             ],
             "description": "The camera channel a lens covered sensor watches; null for every other type."
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorTemplateRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template the unit reads this sensor from; null for its own and system sensors."
           }
         },
         "required": [
@@ -13376,7 +14096,8 @@
           "intervals",
           "shown",
           "unavailable",
-          "channel"
+          "channel",
+          "template"
         ],
         "additionalProperties": false
       },
@@ -13389,6 +14110,17 @@
               "$ref": "#/components/schemas/SensorDef"
             }
           },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorTemplateRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template the unit follows, if any."
+          },
           "parameters": {
             "type": "array",
             "items": {
@@ -13397,7 +14129,7 @@
             "description": "Every parameter name the unit's camera has sent, sorted, for the formula editor."
           }
         },
-        "required": ["sensors", "parameters"],
+        "required": ["sensors", "template", "parameters"],
         "additionalProperties": false
       },
       "SensorInterval": {
@@ -13750,6 +14482,498 @@
           }
         },
         "required": ["sensors", "points"],
+        "additionalProperties": false
+      },
+      "SensorTemplate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorTemplateEntry"
+            }
+          },
+          "units": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many units follow it."
+          }
+        },
+        "required": ["id", "name", "entries", "units"],
+        "additionalProperties": false
+      },
+      "SensorTemplateBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "fromUnit": {
+            "description": "A unit whose own sensors, system ones aside, become the template's entries.",
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "SensorTemplateEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "calibration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationPoint"
+            }
+          },
+          "min": {
+            "type": ["number", "null"]
+          },
+          "max": {
+            "type": ["number", "null"]
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  },
+                  "off": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  }
+                },
+                "required": ["on", "off"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorInterval"
+            }
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "The value logic uses when the sensor has none.",
+            "type": ["number", "null"]
+          },
+          "formulas": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The channel a lens covered entry of one formula watches; null means channel 1, and an entry of several formulas watches channels 1..n."
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name",
+          "unit",
+          "calibration",
+          "min",
+          "max",
+          "validator",
+          "icon",
+          "digital",
+          "intervals",
+          "shown",
+          "unavailable",
+          "formulas",
+          "channel"
+        ],
+        "additionalProperties": false
+      },
+      "SensorTemplateEntryBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "calibration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationPoint"
+            }
+          },
+          "min": {
+            "type": ["number", "null"]
+          },
+          "max": {
+            "type": ["number", "null"]
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  },
+                  "off": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  }
+                },
+                "required": ["on", "off"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorInterval"
+            }
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "The value logic uses when the sensor has none.",
+            "type": ["number", "null"]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The camera channel a lens covered sensor watches; null for every other type."
+          },
+          "formulas": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        },
+        "required": ["name", "type", "formulas"],
+        "additionalProperties": false
+      },
+      "SensorTemplateEntryPatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital"
+            ]
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "calibration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationPoint"
+            }
+          },
+          "min": {
+            "type": ["number", "null"]
+          },
+          "max": {
+            "type": ["number", "null"]
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  },
+                  "off": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  }
+                },
+                "required": ["on", "off"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorInterval"
+            }
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "The value logic uses when the sensor has none.",
+            "type": ["number", "null"]
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 255
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The camera channel a lens covered sensor watches; null for every other type."
+          },
+          "formulas": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SensorTemplatePatch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "additionalProperties": false
+      },
+      "SensorTemplateRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"],
+        "additionalProperties": false
+      },
+      "SensorTemplates": {
+        "type": "object",
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorTemplate"
+            }
+          }
+        },
+        "required": ["templates"],
         "additionalProperties": false
       },
       "SensorValidation": {
@@ -15853,6 +17077,17 @@
           }
         },
         "required": ["units", "total", "page", "pageSize"],
+        "additionalProperties": false
+      },
+      "UnitTemplateBody": {
+        "type": "object",
+        "properties": {
+          "templateId": {
+            "description": "The template to follow; null leaves the current.",
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["templateId"],
         "additionalProperties": false
       },
       "UnitView": {

@@ -82,6 +82,21 @@ export function compileSet(defs: SensorDef[]): CompiledSet | { error: string } {
   return { order, byId, byName, formulas, parameters };
 }
 
+/** The ids each sensor's formula, `prev` included, and validator read; empty when the set does not
+ * compile. */
+export function readsOf(defs: SensorDef[]): Map<string, Set<string>> {
+  const set = compileSet(defs);
+  if ('error' in set) return new Map();
+  return new Map(
+    defs.map((d) => {
+      const refs = set.formulas.get(d.id)?.references;
+      const names = [...(refs?.sensors ?? []), ...(refs?.previous ?? [])];
+      const ids = names.map((n) => set.byName.get(n.toLowerCase())?.id ?? '');
+      return [d.id, new Set(d.validator ? [...ids, d.validator.sensorId] : ids)];
+    }),
+  );
+}
+
 /** Whether `to` is read, directly or through others, by `from`. */
 function reaches(reads: Map<string, string[]>, from: string, to: string): boolean {
   const seen = new Set<string>();

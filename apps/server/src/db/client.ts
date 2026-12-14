@@ -207,6 +207,16 @@ export async function rowsOf<T>(query: SQL): Promise<T[]> {
   return ((await db.execute(query)) as unknown as { rows: T[] }).rows;
 }
 
+/// The index a unique_violation names, '' when the driver gave none; null for any other error.
+/// Drizzle wraps the driver's error as the cause.
+export function violatedUnique(error: unknown): string | null {
+  for (let one = error; typeof one === 'object' && one !== null; one = (one as Error).cause) {
+    const e = one as { code?: unknown; constraint?: unknown };
+    if (e.code === '23505') return typeof e.constraint === 'string' ? e.constraint : '';
+  }
+  return null;
+}
+
 /// How many rows an insert, update or delete touched: node-postgres says `rowCount`, PGlite
 /// `affectedRows`.
 export function changed(result: unknown): number {

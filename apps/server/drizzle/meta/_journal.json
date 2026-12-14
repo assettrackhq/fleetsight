@@ -134,6 +134,13 @@
       "when": 1797255041032,
       "tag": "0018_zones",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797258055822,
+      "tag": "0019_sensor_templates",
+      "breakpoints": true
     }
   ]
 }

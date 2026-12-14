@@ -18,6 +18,12 @@ import {
   usageFor,
 } from '../query';
 import { sensorConfigAnswer } from '../sensors';
+import {
+  detachAnswer,
+  followAnswer,
+  sensorTemplatesAnswer,
+  withTemplate,
+} from '../sensorTemplates';
 import type { Body } from './index.js';
 import { handleTrip } from './trips.js';
 import { importAnswer } from './unitImport.js';
@@ -32,6 +38,7 @@ export function handleFleet(
   seg: string[],
 ): unknown {
   if (root === 'unit-groups') return unitGroupsAnswer(method, one, body);
+  if (root === 'sensor-templates') return sensorTemplatesAnswer(method, one, two, seg[3], body);
   if (root === 'sensors') {
     const many = unitsOf(query);
     const asked = units.filter((u) => !many || many.includes(u.id));
@@ -81,8 +88,11 @@ export function handleFleet(
         query.get('to') ?? '',
         query.get('every') === '1',
       );
+    if (two === 'sensors' && seg[3] === 'template') return followAnswer(u.id, body ?? {});
+    if (two === 'sensors' && seg[3] === 'config' && seg[5] === 'detach' && seg[4])
+      return detachAnswer(u.id, seg[4]);
     if (two === 'sensors' && seg[3] === 'config')
-      return sensorConfigAnswer(u.id, method, seg[4], body ?? {});
+      return withTemplate(u.id, sensorConfigAnswer(u.id, method, seg[4], body ?? {}));
     if (two === 'sensors') return { sensors: sensorsFor(u) };
     if (two === 'trips' && seg[3]) return handleTrip(u, method, seg[3], query, body ?? {});
     if (two === 'days') {

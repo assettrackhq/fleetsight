@@ -60,7 +60,7 @@ export function keepsFormula(formula: string, saved: string, preview: PreviewSta
 }
 
 export function usePreview(unitId: string, body: SensorPreviewBody | null): PreviewState | null {
-  const ask = useMemo(() => latestWins(sensorApi(unitId).preview), [unitId]);
+  const ask = useMemo(() => latestWins(sensorApi({ kind: 'unit', id: unitId }).preview), [unitId]);
   const [state, setState] = useState<PreviewState | null>(null);
   const key = body ? JSON.stringify(body) : '';
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key is the body, by value

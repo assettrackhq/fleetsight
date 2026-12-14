@@ -65,9 +65,9 @@ export const SENSOR_READS: Record<string, ToolShape> = {
     annotations: READ,
     run: async (input) => {
       const id = String(input.unitId ?? '');
-      const sensors = await listSensors(id);
-      if (sensors === null) return noUnit(id);
-      return ok(`${sensors.length} sensors on this unit.`, { sensors });
+      const listed = await listSensors(id);
+      if (listed === null) return noUnit(id);
+      return ok(`${listed.sensors.length} sensors on this unit.`, listed);
     },
   },
 };
