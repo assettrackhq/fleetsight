@@ -323,7 +323,11 @@ fleet.use('*', async (c, next) => {
 });
 fleet.route('/', fleetSensors);
 
-type Fleet = { units: { unitId: string; sensors: { key: string; value: string }[] }[] };
+type Fleet = {
+  units: { unitId: string; sensors: { key: string; value: string }[] }[];
+  total: number;
+  page: number;
+};
 const fleetOf = async (query: string) => (await (await fleet.request(`/${query}`)).json()) as Fleet;
 
 it('reads the latest sensors of many units in fleet order, skipping ids that are no unit', async () => {
@@ -332,6 +336,9 @@ it('reads the latest sensors of many units in fleet order, skipping ids that are
   expect(two.units[1]?.sensors.find((s) => s.key === 'speed')?.value).toBe('99 km/h');
   expect((await fleetOf('?units=veh-1&units=veh-2')).units).toHaveLength(2);
   expect((await fleetOf('')).units.map((u) => u.unitId)).toEqual(['veh-2', 'veh-1']);
+  /// Past the last page is an empty page, not an error; the count still says how many there are.
+  expect(await fleetOf('?page=2')).toMatchObject({ units: [], total: 2, page: 2 });
+  expect(await fleetOf('?page=nonsense')).toMatchObject({ page: 1 });
 });
 
 it('shows the last valid value and its time, never the Use value', async () => {

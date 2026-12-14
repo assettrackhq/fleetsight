@@ -1,7 +1,7 @@
 // What a unit's sensors read now: each shown sensor of the unit at its last valid value, with the
 // time of the message that gave it.
 import type { Sensor, SensorDef, SensorPreview } from '@fleetsight-core/contract';
-import { asc, eq, inArray } from 'drizzle-orm';
+import { asc, count, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
@@ -41,20 +41,36 @@ export async function latestReadings(id: string): Promise<Sensor[] | null> {
 }
 
 /**
- * The latest readings of many units, in the fleet's order (by name); an id that is no unit is left
- * out. No ids means every unit, up to the cap.
+ * A page of the latest readings of many units, in the fleet's order (by name); an id that is no
+ * unit is left out. No ids means every unit. A page holds `FS_SENSOR_UNITS`, which bounds the
+ * sensors evaluated per call, and `total` says how many units there are to page through.
  */
 export async function fleetReadings(
   ids: string[] | undefined,
-): Promise<{ unitId: string; sensors: Sensor[] }[]> {
+  page = 1,
+): Promise<{
+  units: { unitId: string; sensors: Sensor[] }[];
+  total: number;
+  page: number;
+  pageSize: number;
+}> {
+  const pageSize = limits.sensors.units;
+  const where = ids ? inArray(vehicle.id, ids) : undefined;
   const units = await db
     .select({ id: vehicle.id, ident: vehicle.ident })
     .from(vehicle)
-    .where(ids ? inArray(vehicle.id, ids) : undefined)
+    .where(where)
     .orderBy(asc(vehicle.name), asc(vehicle.id))
-    .limit(limits.sensors.units);
+    .limit(pageSize)
+    .offset((page - 1) * pageSize);
+  const total = (await db.select({ n: count() }).from(vehicle).where(where))[0]?.n ?? 0;
   const read = await readingsOf(units);
-  return units.map((u) => ({ unitId: u.id, sensors: read.get(u.id) ?? [] }));
+  return {
+    units: units.map((u) => ({ unitId: u.id, sensors: read.get(u.id) ?? [] })),
+    total,
+    page,
+    pageSize,
+  };
 }
 
 /**

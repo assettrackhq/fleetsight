@@ -104,12 +104,14 @@ sensors.get('/:id/messages', signedIn, async (c) => {
   return c.json(found);
 });
 
-/// The latest readings of many units at once: `units` and `groups` as on /v1/events, none meaning
-/// every unit.
+/// A page of the latest readings of many units: `units` and `groups` as on /v1/events, none meaning
+/// every unit; `page` as there too.
 export const fleetSensors = new Hono<Vars>();
 
 fleetSensors.get('/', signedIn, async (c) => {
   const q = withUnits(c);
-  const ids = await scopeIds(unitsOf(q.units, limits.sensors.units), unitsOf(q.groups));
-  return c.json({ units: await fleetReadings(ids) });
+  const ids = await scopeIds(unitsOf(q.units), unitsOf(q.groups));
+  const asked = Math.floor(Number(q.page));
+  const page = Number.isFinite(asked) ? Math.min(limits.pages.most, Math.max(1, asked)) : 1;
+  return c.json(await fleetReadings(ids, page));
 });

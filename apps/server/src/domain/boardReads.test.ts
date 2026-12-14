@@ -246,8 +246,8 @@ const track = (points: Awaited<ReturnType<typeof trackBetween>>) =>
     (p) =>
       `${p.at.slice(11, 16)} ${p.position.latitude} ${p.position.longitude} ${p.position.speed}`,
   );
-const readings = (rows: Awaited<ReturnType<typeof fleetReadings>>) =>
-  rows.map(
+const readings = (read: Awaited<ReturnType<typeof fleetReadings>>) =>
+  read.units.map(
     (r) =>
       `${r.unitId}: ${r.sensors.map((s) => `${s.key}=${s.value}`).join(' ')}${r.sensors[0] ? ` @${r.sensors[0].at}` : ''}`,
   );
@@ -735,11 +735,22 @@ describe('sensor readings', () => {
     `);
   });
 
-  it('stops at the cap', async () => {
+  /// A fleet larger than one page is paged through, never cut: the last page holds the rest.
+  it('pages through a fleet larger than a page, and counts every unit', async () => {
     const cap = limits.sensors.units;
     (limits.sensors as { units: number }).units = 3;
     try {
-      expect((await fleetReadings(undefined)).map((r) => r.unitId)).toEqual(['u-a', 'u-b', 'u-c']);
+      const [one, two] = [await fleetReadings(undefined), await fleetReadings(undefined, 2)];
+      const all = (await db.select({ id: vehicle.id }).from(vehicle)).length;
+      expect(all).toBeGreaterThan(3);
+      expect(one.units.map((r) => r.unitId)).toEqual(['u-a', 'u-b', 'u-c']);
+      expect([one, two].map((p) => [p.total, p.page, p.pageSize])).toEqual([
+        [all, 1, 3],
+        [all, 2, 3],
+      ]);
+      expect(two.units.length).toBe(Math.min(3, all - 3));
+      const named = await fleetReadings(['u-c', 'u-a', 'nobody', 'u-f'], 1);
+      expect(named.total).toBe(3);
     } finally {
       (limits.sensors as { units: number }).units = cap;
     }
@@ -779,8 +790,8 @@ describe('statements per call', () => {
     ).toBe(2);
   });
 
-  it('asks for the readings of the fleet in three statements when every sensor resolves in the newest page', async () => {
-    expect((await asked(() => fleetReadings(undefined))).statements).toBe(3);
-    expect((await asked(() => fleetReadings(['u-a']))).statements).toBe(3);
+  it('asks for the readings of the fleet in four statements when every sensor resolves in the newest page', async () => {
+    expect((await asked(() => fleetReadings(undefined))).statements).toBe(4);
+    expect((await asked(() => fleetReadings(['u-a']))).statements).toBe(4);
   });
 });

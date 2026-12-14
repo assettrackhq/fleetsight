@@ -108,11 +108,15 @@ export type Sensor = z.infer<typeof sensor>;
 export const sensors = answer({ sensors: z.array(sensor) }).meta({ id: 'Sensors' });
 export type Sensors = z.infer<typeof sensors>;
 
-/// The latest readings of many units, in the fleet's order; an id that is no unit is left out.
+/// A page of the latest readings of many units, in the fleet's order; an id that is no unit is left
+/// out. `total` counts the units asked for, not the ones this page holds.
 export const unitSensors = answer({
   units: z.array(
     answer({ unitId: z.string(), sensors: z.array(sensor) }).meta({ id: 'UnitReadings' }),
   ),
+  total: z.number().int(),
+  page: z.number().int(),
+  pageSize: z.number().int(),
 }).meta({ id: 'UnitSensors' });
 export type UnitSensors = z.infer<typeof unitSensors>;
 
@@ -228,14 +232,18 @@ export const TELEMETRY_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/sensors',
-    summary: 'The latest readings of many units at once, or of every unit when none are named.',
+    summary: 'A page of the latest readings of many units, or of every unit when none are named.',
     action: null,
     query: z.object({
       units: z
         .string()
         .optional()
-        .describe('Vehicle ids, comma-separated or repeated; none means every unit, up to a cap.'),
+        .describe('Vehicle ids, comma-separated or repeated; none means every unit.'),
       groups: groupsParam,
+      page: z
+        .string()
+        .optional()
+        .describe('1-based; a page holds as many units as the install reads at once.'),
     }),
     answers: { 200: unitSensors, 401: apiError },
   },

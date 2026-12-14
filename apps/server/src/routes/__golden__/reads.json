@@ -4089,6 +4089,9 @@
   },
   "/v1/sensors": {
     "body": {
+      "page": 1,
+      "pageSize": 200,
+      "total": 3,
       "units": [
         {
           "sensors": [],
