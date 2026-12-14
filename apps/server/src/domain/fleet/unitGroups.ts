@@ -71,10 +71,12 @@ export async function scopeIds(
 
 type Input = { name?: unknown; unitIds?: unknown };
 
-/// A name trimmed to a label, or the refusal. Unique regardless of case, because a report grouped by
+/// The name without its outer spaces, or the refusal. Unique regardless of case, because a report grouped by
 /// group prints the name and two groups under one name would be one row.
 async function nameOf(raw: unknown, except?: string): Promise<string | { error: string }> {
-  const name = typeof raw === 'string' ? raw.trim().slice(0, limits.text.longestName) : '';
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (name.length > limits.text.longestName)
+    return { error: `a group's name is at most ${limits.text.longestName} characters` };
   if (!name) return { error: 'a group needs a name' };
   const isTaken = (
     await db.select({ id: unitGroup.id, name: unitGroup.name }).from(unitGroup)
