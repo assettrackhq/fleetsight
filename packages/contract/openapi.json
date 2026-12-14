@@ -13359,6 +13359,17 @@
               }
             ],
             "description": "The camera channel a lens covered sensor watches; null for every other type."
+          },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorTemplateRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template the unit reads this sensor from; null for its own and system sensors."
           }
         },
         "required": [
@@ -13376,7 +13387,8 @@
           "intervals",
           "shown",
           "unavailable",
-          "channel"
+          "channel",
+          "template"
         ],
         "additionalProperties": false
       },
@@ -13389,6 +13401,17 @@
               "$ref": "#/components/schemas/SensorDef"
             }
           },
+          "template": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorTemplateRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The template the unit follows, if any."
+          },
           "parameters": {
             "type": "array",
             "items": {
@@ -13397,7 +13420,7 @@
             "description": "Every parameter name the unit's camera has sent, sorted, for the formula editor."
           }
         },
-        "required": ["sensors", "parameters"],
+        "required": ["sensors", "template", "parameters"],
         "additionalProperties": false
       },
       "SensorInterval": {
@@ -13750,6 +13773,195 @@
           }
         },
         "required": ["sensors", "points"],
+        "additionalProperties": false
+      },
+      "SensorTemplate": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorTemplateEntry"
+            }
+          },
+          "units": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How many units follow it."
+          }
+        },
+        "required": ["id", "name", "entries", "units"],
+        "additionalProperties": false
+      },
+      "SensorTemplateEntry": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ignition",
+              "mileage",
+              "engineHours",
+              "fuelLevel",
+              "fuelRate",
+              "fuelUsed",
+              "driver",
+              "privateUse",
+              "storage",
+              "lensCovered",
+              "counter",
+              "custom",
+              "customDigital"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "calibration": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalibrationPoint"
+            }
+          },
+          "min": {
+            "type": ["number", "null"]
+          },
+          "max": {
+            "type": ["number", "null"]
+          },
+          "validator": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SensorValidation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "icon": {
+            "type": "string",
+            "enum": [
+              "thermometer",
+              "fuel",
+              "gauge",
+              "key",
+              "door",
+              "battery",
+              "plug",
+              "signal",
+              "weight",
+              "card",
+              "droplet",
+              "snowflake",
+              "lock",
+              "power",
+              "hardDrive",
+              "cameraOff",
+              "timer",
+              "milestone",
+              "dot"
+            ]
+          },
+          "digital": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "on": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  },
+                  "off": {
+                    "$ref": "#/components/schemas/SensorWord"
+                  }
+                },
+                "required": ["on", "off"],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "intervals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorInterval"
+            }
+          },
+          "shown": {
+            "type": "boolean"
+          },
+          "unavailable": {
+            "description": "The value logic uses when the sensor has none.",
+            "type": ["number", "null"]
+          },
+          "formulas": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "name",
+          "unit",
+          "calibration",
+          "min",
+          "max",
+          "validator",
+          "icon",
+          "digital",
+          "intervals",
+          "shown",
+          "unavailable",
+          "formulas"
+        ],
+        "additionalProperties": false
+      },
+      "SensorTemplateRef": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": ["id", "name"],
+        "additionalProperties": false
+      },
+      "SensorTemplates": {
+        "type": "object",
+        "properties": {
+          "templates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SensorTemplate"
+            }
+          }
+        },
+        "required": ["templates"],
         "additionalProperties": false
       },
       "SensorValidation": {

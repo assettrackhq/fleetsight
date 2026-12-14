@@ -11,6 +11,7 @@ import { sql } from 'drizzle-orm';
 import {
   boolean,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -19,6 +20,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { sensorTemplate } from './sensorTemplates.js';
 import { byOrg, orgId, type Row, stamp } from './shared.js';
 
 export const vehicle = pgTable(
@@ -73,9 +75,21 @@ export const vehicle = pgTable(
     /// than camera_channels is fine; domain/channels fills the rest with defaults.
     channels: jsonb('channels').$type<{ name: string; on: boolean }[]>().notNull().default([]),
 
+    /// The template whose sensors the unit reads ahead of its own, and the entries of it the unit
+    /// detached: those it reads as its own sensors instead. Leave and Apply clear the list.
+    sensorTemplateId: text('sensor_template_id'),
+    sensorDetached: text('sensor_detached').array().notNull().default(sql`'{}'::text[]`),
+
     createdAt: stamp('created_at').notNull().defaultNow(),
   },
-  (t) => [byOrg('vehicle', t)],
+  (t) => [
+    byOrg('vehicle', t),
+    foreignKey({
+      name: 'vehicle_sensor_template_fk',
+      columns: [t.orgId, t.sensorTemplateId],
+      foreignColumns: [sensorTemplate.orgId, sensorTemplate.id],
+    }),
+  ],
 );
 
 export const telemetry = pgTable(

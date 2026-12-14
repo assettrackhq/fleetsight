@@ -16426,6 +16426,7 @@
           "min": null,
           "name": "Speed",
           "shown": true,
+          "template": null,
           "type": "system",
           "unavailable": null,
           "unit": "km/h",
@@ -16452,6 +16453,7 @@
           "min": null,
           "name": "Ignition",
           "shown": true,
+          "template": null,
           "type": "ignition",
           "unavailable": null,
           "unit": "",
@@ -16469,6 +16471,7 @@
           "min": null,
           "name": "Satellites",
           "shown": true,
+          "template": null,
           "type": "system",
           "unavailable": null,
           "unit": "",
@@ -16486,6 +16489,7 @@
           "min": null,
           "name": "Signal",
           "shown": true,
+          "template": null,
           "type": "custom",
           "unavailable": null,
           "unit": "",
@@ -16503,6 +16507,7 @@
           "min": null,
           "name": "Altitude",
           "shown": true,
+          "template": null,
           "type": "system",
           "unavailable": null,
           "unit": "m",
@@ -16520,6 +16525,7 @@
           "min": null,
           "name": "Heading",
           "shown": true,
+          "template": null,
           "type": "system",
           "unavailable": null,
           "unit": "°",
@@ -16537,12 +16543,14 @@
           "min": null,
           "name": "Odometer",
           "shown": true,
+          "template": null,
           "type": "mileage",
           "unavailable": null,
           "unit": "km",
           "validator": null
         }
-      ]
+      ],
+      "template": null
     },
     "status": 200
   },

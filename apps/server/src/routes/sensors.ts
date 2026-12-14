@@ -32,9 +32,9 @@ const NO_UNIT = { error: 'no such vehicle' };
 const NO_SENSOR = { error: 'no such vehicle or sensor' };
 
 sensors.get('/:id/sensors/config', signedIn, async (c) => {
-  const defs = await listSensors(c.req.param('id'));
-  if (!defs) return c.json(NO_UNIT, 404);
-  return c.json({ sensors: defs, parameters: await parametersOf(c.req.param('id')) });
+  const listed = await listSensors(c.req.param('id'));
+  if (!listed) return c.json(NO_UNIT, 404);
+  return c.json({ ...listed, parameters: await parametersOf(c.req.param('id')) });
 });
 
 sensors.post('/:id/sensors/config', may('sensors.write'), async (c) => {
@@ -60,7 +60,7 @@ sensors.put('/:id/sensors/config/order', may('sensors.write'), async (c) => {
   if (!ordered) return c.json(NO_UNIT, 404);
   if ('error' in ordered) return c.json({ error: ordered.error }, 400);
   await audited(c, 'sensors.write', id, { op: 'reorder' });
-  return c.json({ sensors: ordered, parameters: await parametersOf(id) });
+  return c.json({ ...(await listSensors(id)), parameters: await parametersOf(id) });
 });
 
 sensors.patch('/:id/sensors/config/:sensorId', may('sensors.write'), async (c) => {

@@ -1,0 +1,72 @@
+import {
+  type CalibrationPoint,
+  SENSOR_ICONS,
+  SENSOR_TYPES,
+  type SensorInterval,
+  type SensorValidation,
+  type SensorWord,
+} from '@fleetsight-core/contract';
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  doublePrecision,
+  foreignKey,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
+import { orgId, stamp } from './shared.js';
+
+/// A named set of sensors units follow live. Ids are the organisation's own, so the seeded EH26 is
+/// `eh26` in every one, and a unit names its template with its own org_id beside the id.
+export const sensorTemplate = pgTable(
+  'sensor_template',
+  {
+    orgId: orgId(),
+    id: text('id').notNull(),
+    name: text('name').notNull(),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.id] }),
+    uniqueIndex('sensor_template_name').on(t.orgId, sql`lower(${t.name})`),
+  ],
+);
+
+/// One entry of a template, in `position` order: a sensor's fields with a formula per sensor it
+/// gives a unit. A lens covered entry's channels follow its formulas, so it names none.
+export const sensorTemplateEntry = pgTable(
+  'sensor_template_entry',
+  {
+    orgId: orgId(),
+    templateId: text('template_id').notNull(),
+    id: text('id').notNull(),
+    position: integer('position').notNull(),
+    name: text('name').notNull(),
+    type: text('type', { enum: SENSOR_TYPES }).notNull(),
+    formulas: text('formulas').array().notNull(),
+    unit: text('unit').notNull().default(''),
+    calibration: jsonb('calibration').$type<CalibrationPoint[]>().notNull().default([]),
+    min: doublePrecision('min'),
+    max: doublePrecision('max'),
+    validator: jsonb('validator').$type<SensorValidation | null>(),
+    icon: text('icon', { enum: SENSOR_ICONS }).notNull(),
+    digital: jsonb('digital').$type<{ on: SensorWord; off: SensorWord } | null>(),
+    intervals: jsonb('intervals').$type<SensorInterval[]>().notNull().default([]),
+    shown: boolean('shown').notNull().default(true),
+    unavailable: doublePrecision('unavailable'),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.templateId, t.id] }),
+    foreignKey({
+      name: 'sensor_template_entry_template_fk',
+      columns: [t.orgId, t.templateId],
+      foreignColumns: [sensorTemplate.orgId, sensorTemplate.id],
+    }).onDelete('cascade'),
+    uniqueIndex('sensor_template_entry_name').on(t.orgId, t.templateId, sql`lower(${t.name})`),
+  ],
+);

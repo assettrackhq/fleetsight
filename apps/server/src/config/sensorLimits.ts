@@ -18,6 +18,9 @@ export const sensorLimits = {
     exportPoints: num('FS_SENSOR_EXPORT_POINTS', 100_000),
     /// Every read evaluates every sensor of a unit on every message it loads.
     perUnit: num('FS_SENSORS_PER_UNIT', 64),
+    /// Formulas one template entry carries, each a sensor on every unit that follows it: a seat per
+    /// seatbelt or a lens per channel is a handful, and each counts against `perUnit` on every unit.
+    templateFormulas: num('FS_TEMPLATE_FORMULAS', 16),
     /// A calibration sheet runs 10–100 rows and is read on every evaluation.
     tablePoints: num('FS_SENSOR_TABLE_POINTS', 128),
     /// Past a few words a value is a lookup table, not a state.

@@ -1,0 +1,146 @@
+// Every organisation has the EH26 template from the moment it exists: the trigger
+// `organization_sensor_templates` seeds it, and the migration seeds those already there. A unit on a
+// template reads the template's sensors ahead of its own.
+import { readdirSync, readFileSync } from 'node:fs';
+import { eq, inArray, sql } from 'drizzle-orm';
+import { beforeAll, expect, it } from 'vitest';
+
+const { db } = await import('./client.js');
+const { ORG, organization, sensorTemplate, sensorTemplateEntry, vehicle } = await import(
+  './schema.js'
+);
+const { acrossOrgs, withOrg } = await import('./org.js');
+const { compileSet, createSensor, listSensors, sensorsOf, templateSensors } = await import(
+  '../domain/sensors/index.js'
+);
+
+const EH26 = [
+  ['Ignition', 'ignition', 'engine.ignition.status', '', 'key', null],
+  ['Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone', null],
+  ['Storage', 'storage', 'storage.fault.bitmask != 0', '', 'hardDrive', null],
+  ['Lens covered 1', 'lensCovered', 'bit(video.obstructed.bitmask, 0)', '', 'cameraOff', 1],
+  ['Lens covered 2', 'lensCovered', 'bit(video.obstructed.bitmask, 1)', '', 'cameraOff', 2],
+  ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
+];
+
+const entriesOf = (org: string) =>
+  acrossOrgs(async () =>
+    (
+      await db
+        .select()
+        .from(sensorTemplateEntry)
+        .where(eq(sensorTemplateEntry.orgId, org))
+        .orderBy(sensorTemplateEntry.position)
+    ).map(({ orgId: _, templateId: __, position: ___, createdAt: ____, ...e }) => e),
+  );
+const eh26Of = async (org: string) =>
+  templateSensors(
+    { id: 'eh26', name: 'JT/T 808 EH26', entries: await entriesOf(org) },
+    {
+      detached: [],
+    },
+  ).map((s) => [s.name, s.type, s.formula, s.unit, s.icon, s.channel]);
+
+beforeAll(() =>
+  acrossOrgs(() =>
+    db
+      .insert(organization)
+      .values([
+        { id: 'tpl-a', name: 'A' },
+        { id: 'tpl-b', name: 'B' },
+      ])
+      .onConflictDoNothing(),
+  ),
+);
+
+it('gives a new organisation the EH26 template, and every formula of it compiles', async () => {
+  expect(await eh26Of('tpl-a')).toEqual(EH26);
+  const storage = (await entriesOf('tpl-a')).find((e) => e.id === 'storage');
+  expect(storage?.digital).toEqual({
+    on: { word: 'Fault', tone: 'red' },
+    off: { word: 'OK', tone: 'neutral' },
+  });
+  const set = compileSet(
+    templateSensors(
+      { id: 'eh26', name: 'JT/T 808 EH26', entries: await entriesOf('tpl-a') },
+      { detached: [] },
+    ),
+  );
+  expect('error' in set ? set.error : null).toBeNull();
+});
+
+it('seeds organisations already there from the migration, and a second run adds nothing', async () => {
+  await acrossOrgs(() =>
+    db.delete(sensorTemplate).where(inArray(sensorTemplate.orgId, [ORG, 'tpl-b'])),
+  );
+  expect(await eh26Of('tpl-b')).toEqual([]);
+  const file = readdirSync(new URL('../../drizzle/', import.meta.url)).find((f) =>
+    f.endsWith('_sensor_templates.sql'),
+  );
+  const all = readFileSync(new URL(`../../drizzle/${file}`, import.meta.url), 'utf8').split(
+    '--> statement-breakpoint',
+  );
+  // Without the closing RESET ROLE, as in db/sensors.test.ts.
+  const seed = all
+    .slice(all.findIndex((s) => s.includes('SET LOCAL ROLE fs_system')))
+    .filter((s) => !s.includes('RESET ROLE'));
+  for (let run = 0; run < 2; run += 1) {
+    await db.transaction(async (tx) => {
+      for (const s of seed) await tx.execute(sql.raw(s));
+    });
+    expect(await eh26Of(ORG)).toEqual(EH26);
+    expect(await eh26Of('tpl-b')).toEqual(EH26);
+  }
+});
+
+it("keeps one organisation's templates from another's", async () => {
+  await withOrg('tpl-a', () => db.insert(sensorTemplate).values({ id: 'mine', name: 'Mine' }));
+  const seen = await withOrg('tpl-b', () => db.select().from(sensorTemplate));
+  expect(seen.map((t) => t.id)).toEqual(['eh26']);
+  // A unit in B cannot follow A's template, even naming its id.
+  await expect(
+    withOrg('tpl-b', () =>
+      db.insert(vehicle).values({ id: 'tb-1', ident: 'tb-1', name: 'B', sensorTemplateId: 'mine' }),
+    ),
+  ).rejects.toThrow();
+});
+
+it("lists a unit's template sensors first, leaves a detached entry out, and keeps names unique", async () => {
+  await db.insert(sensorTemplate).values({ id: 'bus', name: 'Bus' });
+  const base = { unit: '', icon: 'power' as const, type: 'customDigital' as const };
+  await db.insert(sensorTemplateEntry).values([
+    {
+      ...base,
+      templateId: 'bus',
+      id: 'belt',
+      position: 0,
+      name: 'Seat',
+      formulas: ['din.0', 'din.1'],
+    },
+    { ...base, templateId: 'bus', id: 'door', position: 1, name: 'Door', formulas: ['din.2'] },
+  ]);
+  await db
+    .insert(vehicle)
+    .values({ id: 'tu-1', ident: 'tu-1', name: 'U', sensorTemplateId: 'bus' });
+
+  const listed = await listSensors('tu-1');
+  expect(listed?.template).toEqual({ id: 'bus', name: 'Bus' });
+  const first = listed?.sensors.slice(0, 3).map((s) => [s.id, s.name, s.template?.name]);
+  expect(first).toEqual([
+    ['t.belt.1', 'Seat 1', 'Bus'],
+    ['t.belt.2', 'Seat 2', 'Bus'],
+    ['t.door.1', 'Door', 'Bus'],
+  ]);
+  expect(listed?.sensors.slice(3).every((s) => s.template === null)).toBe(true);
+
+  expect(await createSensor('tu-1', { name: 'seat 2', type: 'custom', formula: 'ain.0' })).toEqual({
+    error: 'seat 2: another sensor has this name',
+  });
+
+  await db
+    .update(vehicle)
+    .set({ sensorDetached: ['belt'] })
+    .where(eq(vehicle.id, 'tu-1'));
+  const after = (await sensorsOf(['tu-1'])).get('tu-1') ?? [];
+  expect(after.filter((s) => s.template).map((s) => s.id)).toEqual(['t.door.1']);
+});

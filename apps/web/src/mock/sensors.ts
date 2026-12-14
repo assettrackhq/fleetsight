@@ -87,6 +87,7 @@ const def = (
   shown: true,
   unavailable: null,
   channel: null,
+  template: null,
 });
 
 const ON_OFF: SensorDef['digital'] = {
@@ -108,6 +109,7 @@ export const SENSOR_CONFIG: SensorDefs = {
     def('heading', 'Heading', 'system', 'position.direction', '°', 'dot'),
     def('odometer', 'Odometer', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
   ],
+  template: null,
   parameters: [
     'door.lock.status',
     'engine.ignition.status',
@@ -131,7 +133,7 @@ export function sensorConfigAnswer(
 ): unknown {
   const mine = configs.get(unitId) ?? SENSOR_CONFIG.sensors.map((s) => ({ ...s }));
   configs.set(unitId, mine);
-  const all = () => ({ sensors: mine, parameters: SENSOR_CONFIG.parameters });
+  const all = () => ({ sensors: mine, template: null, parameters: SENSOR_CONFIG.parameters });
   if (!id && method === 'GET') return all();
   if (!id && method === 'POST') {
     const type = body.type as SensorType;

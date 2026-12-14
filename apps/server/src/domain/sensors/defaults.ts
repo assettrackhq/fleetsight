@@ -27,6 +27,7 @@ export function withDefaults(
     shown: true,
     unavailable: null,
     channel: null,
+    template: null,
     ...d,
   };
 }

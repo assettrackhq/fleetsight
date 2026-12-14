@@ -130,18 +130,54 @@ const fields = {
     .describe('The camera channel a lens covered sensor watches; null for every other type.'),
 };
 
-export const sensorDef = answer({ id: z.string(), type: z.enum(SENSOR_KINDS), ...fields }).meta({
-  id: 'SensorDef',
+export const sensorTemplateRef = answer({ id: z.string(), name: z.string() }).meta({
+  id: 'SensorTemplateRef',
 });
+export type SensorTemplateRef = z.infer<typeof sensorTemplateRef>;
+
+export const sensorDef = answer({
+  id: z.string(),
+  type: z.enum(SENSOR_KINDS),
+  ...fields,
+  template: sensorTemplateRef
+    .nullable()
+    .describe('The template the unit reads this sensor from; null for its own and system sensors.'),
+}).meta({ id: 'SensorDef' });
 export type SensorDef = z.infer<typeof sensorDef>;
 
 export const sensorDefs = answer({
   sensors: z.array(sensorDef),
+  template: sensorTemplateRef.nullable().describe('The template the unit follows, if any.'),
   parameters: z
     .array(z.string())
     .describe("Every parameter name the unit's camera has sent, sorted, for the formula editor."),
 }).meta({ id: 'SensorDefs' });
 export type SensorDefs = z.infer<typeof sensorDefs>;
+
+/// One entry of a template: a sensor's fields with one formula per sensor it gives a unit. One
+/// formula gives one sensor named as the entry; n give `<name> 1..n`, a lens covered one watching
+/// channels 1..n, so an entry names no channel.
+const { formula: _formula, channel: _channel, ...entryFields } = fields;
+export const sensorTemplateEntry = answer({
+  id: z.string(),
+  type: z.enum(SENSOR_TYPES),
+  ...entryFields,
+  formulas: z.array(fields.formula).min(1),
+}).meta({ id: 'SensorTemplateEntry' });
+export type SensorTemplateEntry = z.infer<typeof sensorTemplateEntry>;
+
+export const sensorTemplate = answer({
+  id: z.string(),
+  name: z.string(),
+  entries: z.array(sensorTemplateEntry),
+  units: z.number().int().describe('How many units follow it.'),
+}).meta({ id: 'SensorTemplate' });
+export type SensorTemplate = z.infer<typeof sensorTemplate>;
+
+export const sensorTemplates = answer({ templates: z.array(sensorTemplate) }).meta({
+  id: 'SensorTemplates',
+});
+export type SensorTemplates = z.infer<typeof sensorTemplates>;
 
 /// What a person sends to create one. The domain fills every field left out; a field it does not
 /// name is refused, as inside the nested ones.
