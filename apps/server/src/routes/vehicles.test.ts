@@ -504,6 +504,12 @@ describe("a unit's trip settings", () => {
     });
   });
 
+  it('answers 404 for a unit that is not there, and writes nothing', async () => {
+    const res = await trip('trip-nobody', { movingKmh: 8 });
+    expect(res.status).toBe(404);
+    expect(await replay('trip-nobody')).toBeUndefined();
+  });
+
   it('recomputes only when a setting it detects with changes', async () => {
     await addVehicle('trip-same', { trip: { leastKm: 1 } });
     expect((await trip('trip-same', { leastKm: 1, movingKmh: 3 })).status).toBe(200);

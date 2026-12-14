@@ -24,6 +24,7 @@ import {
   vehicle,
 } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { failed } from '../../infra/log.js';
 import { lockKey } from '../core/index.js';
 import type { Channel } from './channels.js';
 
@@ -219,7 +220,13 @@ export async function changeUnit(
       JSON.stringify(tripSettingsOf(before)) !== JSON.stringify(tripSettingsOf(row));
     return row;
   });
-  if (retrip) await serially(() => requestReplay(id, new Date(0)));
+  /// Asked for in the engine's queue, which cannot be waited on inside the transaction: a recompute
+  /// under way rewrites the row from what it read. A failure here leaves the change saved, so it is
+  /// logged rather than answered as a failed write.
+  if (retrip)
+    await serially(() => requestReplay(id, new Date(0))).catch((err: unknown) =>
+      failed('recompute of a unit not asked for', err, { vehicleId: id }),
+    );
   return updated;
 }
 

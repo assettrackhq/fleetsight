@@ -5,7 +5,7 @@ import { MINUTE_MS, SECOND_MS } from '../../config/time.js';
 
 export type { TripSettings };
 
-/// The seconds are whole, as the engine counts them, whatever an install's variables say.
+/// The seconds and minutes are whole, as a unit's own must be.
 export const TRIP_DEFAULTS: TripSettings = {
   detection: 'ignition',
   movingKmh: limits.units.movingKmh,
@@ -14,7 +14,7 @@ export const TRIP_DEFAULTS: TripSettings = {
   shortestSeconds: Math.round(limits.units.tripShortest / SECOND_MS),
   leastKm: limits.units.tripLeastKm,
   idleShortestSeconds: Math.round(limits.units.idleShortest / SECOND_MS),
-  gapMinutes: limits.units.silenceEnds / MINUTE_MS,
+  gapMinutes: Math.round(limits.units.silenceEnds / MINUTE_MS),
 };
 
 /// The settings the unit detects trips with, as stored: a missing key is the install default.
