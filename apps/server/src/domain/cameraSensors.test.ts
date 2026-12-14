@@ -10,6 +10,7 @@ const { ingestBatch } = await import('./ingest/ingest.js');
 const { listUnits, unitAnswer } = await import('./fleet/index.js');
 const { needsAttention } = await import('./events/attention.js');
 const { fleetUnits } = await import('../reports/fleet/sql.js');
+const { latestReadings } = await import('./ingest/sensors.js');
 const sensors = await import('./sensors/index.js');
 const { and, eq } = await import('drizzle-orm');
 
@@ -70,6 +71,10 @@ async function camera(id: string) {
     reasons,
   };
 }
+
+/// What the unit page shows for the template's Storage sensor.
+const shown = async (id: string) =>
+  (await latestReadings(id))?.find((s) => s.key === 't.storage.1')?.value;
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => vi.useRealTimers());
@@ -136,6 +141,23 @@ it('reads the card from the EH26 Storage sensor, over what the camera said', asy
     .where(and(eq(sensor.vehicleId, 'eh26'), eq(sensor.type, 'storage')));
   await sensors.deleteSensor('eh26', own?.id ?? '');
   expect((await camera('eh26')).sd).toBe('missing');
+});
+
+it('reads the EH26 Storage sensor as not available without its parameter', async () => {
+  await unit('eh26-absent');
+  await noticed('eh26-absent', 'failing', false);
+  await sensors.followTemplate('eh26-absent', { templateId: 'eh26' });
+  await send([pos('eh26-absent', 1)]);
+  expect(await camera('eh26-absent')).toMatchObject({ sd: 'unknown', status: 'working' });
+  expect(await shown('eh26-absent')).toBe('N/A');
+  await send([pos('eh26-absent', 2, { 'storage.fault.bitmask': 0 })]);
+  expect((await camera('eh26-absent')).sd).toBe('ok');
+  await send([pos('eh26-absent', 3, { 'storage.fault.bitmask': 4 })]);
+  expect((await camera('eh26-absent')).sd).toBe('failing');
+  /// A later message without it leaves the last value read standing.
+  await send([pos('eh26-absent', 4)]);
+  expect((await camera('eh26-absent')).sd).toBe('failing');
+  expect(await shown('eh26-absent')).toBe('Fault');
 });
 
 it('reads a Storage sensor that never had a value as unknown, not ok and not a fault', async () => {
