@@ -55,6 +55,7 @@ export const schemas = {
   },
   zone_visits: {
     zoneId: z.string().describe('The zone, from `list_zones`.'),
+    q: z.string().optional().describe('Part of a unit name, any case: only its visits.'),
     from: z
       .string()
       .optional()

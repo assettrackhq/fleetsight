@@ -37,6 +37,7 @@ export { RouteIcon } from './route.js';
 export { SearchIcon } from './search.js';
 export { SendIcon } from './send.js';
 export { SettingsIcon } from './settings.js';
+export { ShapesIcon } from './shapes.js';
 export { ShieldCheckIcon } from './shield-check.js';
 export { SquarePenIcon } from './square-pen.js';
 export { SunIcon } from './sun.js';

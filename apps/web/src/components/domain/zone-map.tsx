@@ -17,6 +17,7 @@ import {
   offset,
   type Point,
   ringAt,
+  ringsOf,
   ringUnder,
   roundRadius,
   sketchOf,
@@ -29,6 +30,7 @@ import { MapControls, MapLoading } from './map-controls';
 import { drawOutlines, outlines, useZoneLayer, type ZoneLook } from './zone-layer';
 
 const DRAFT = 'zone-draft';
+const PICKED = 'zone-draft-picked';
 /** A new circle spans this share of the map's width, so it is big enough to grab at any zoom. */
 const NEW_CIRCLE_SHARE = 1 / 8;
 /** The radius handle sits east of the centre. */
@@ -58,6 +60,32 @@ function handle(colour: string, filled: boolean, title?: string) {
 
 const outlineOf = (draft: Draft, colour: string) => outlines([{ colour, shape: sketchOf(draft) }]);
 
+/** The ring being edited, closed, when a polygon has more than one: a stronger stroke over it. */
+function drawPicked(map: maplibregl.Map, draft: Draft, colour: string) {
+  const ring = ringAt(draft);
+  const shown = draft.kind === 'polygon' && ringsOf(draft).length > 1 && ring.length > 1;
+  const coordinates = [...ring, ...ring.slice(0, 1)].map((p) => [p.lon, p.lat]);
+  const data = {
+    type: 'FeatureCollection' as const,
+    features: shown
+      ? [
+          {
+            type: 'Feature' as const,
+            properties: {},
+            geometry: { type: 'LineString' as const, coordinates },
+          },
+        ]
+      : [],
+  };
+  const source = map.getSource(PICKED) as maplibregl.GeoJSONSource | undefined;
+  if (source) source.setData(data);
+  else {
+    map.addSource(PICKED, { type: 'geojson', data });
+    map.addLayer({ id: PICKED, type: 'line', source: PICKED, paint: { 'line-width': 4 } });
+  }
+  map.setPaintProperty(PICKED, 'line-color', colour);
+}
+
 export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapProps) {
   const box = useRef<HTMLDivElement>(null);
   const { map, failed } = useMap(box);
@@ -65,7 +93,11 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
   latest.current = { draft, onChange };
 
   useZoneLayer(map, zones);
-  useRedraw(map, () => map && drawOutlines(map, DRAFT, outlineOf(draft, colour)), [draft, colour]);
+  useRedraw(map, () => {
+    if (!map) return;
+    drawOutlines(map, DRAFT, outlineOf(draft, colour));
+    drawPicked(map, draft, colour);
+  }, [draft, colour]);
 
   // The frame is set once, on what the editor opened with.
   const opened = useRef({ shape: toShape(draft), zones });
@@ -117,7 +149,10 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
       lat: mk.getLngLat().lat,
       lon: mk.getLngLat().lng,
     });
-    const live = (next: Draft) => drawOutlines(map, DRAFT, outlineOf(next, colour));
+    const live = (next: Draft) => {
+      drawOutlines(map, DRAFT, outlineOf(next, colour));
+      drawPicked(map, next, colour);
+    };
     const made: maplibregl.Marker[] = [];
     const put = (el: HTMLElement, p: Point) => {
       const mk = new maplibregl.Marker({ element: el, draggable: true })

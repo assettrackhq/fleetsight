@@ -62,6 +62,7 @@ zones.get('/:id/visits', signedIn, async (c) => {
   const found = await zoneVisits(id, {
     from: from as Date | undefined,
     to: to as Date | undefined,
+    q: c.req.query('q'),
     offset: (page - 1) * pageSize,
     limit: pageSize,
   });

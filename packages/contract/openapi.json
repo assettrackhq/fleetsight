@@ -18398,6 +18398,10 @@
           "to": {
             "description": "ISO timestamp; visits that begin before it.",
             "type": "string"
+          },
+          "q": {
+            "description": "Text the unit's name holds, case ignored.",
+            "type": "string"
           }
         },
         "additionalProperties": false

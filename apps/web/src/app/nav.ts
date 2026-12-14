@@ -8,8 +8,8 @@ import {
   ClipStack,
   type Icon,
   LensLive,
-  MapPin,
   Report,
+  Shapes,
   Sliders,
   Tiles,
 } from '@/components/icons';
@@ -39,7 +39,7 @@ export const OBJECTS: NavItem = {
   to: '/objects/zones',
   label: m.shell_nav_objects(),
   note: m.shell_nav_objects_note(),
-  icon: MapPin,
+  icon: Shapes,
   also: ['/objects'],
   pages: [
     { to: '/objects/zones', label: m.shell_nav_zones(), note: m.shell_nav_zones_note() },
