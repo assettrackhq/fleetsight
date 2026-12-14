@@ -259,6 +259,7 @@ export function TrendLanes({
                     fill="none"
                     stroke={l.tone}
                     strokeWidth="1.5"
+                    strokeLinecap="round"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
                   />

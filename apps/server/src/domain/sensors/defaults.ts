@@ -7,7 +7,7 @@ import {
 } from '@fleetsight-core/contract';
 
 /// What an on/off sensor reads until a person names its words: never the bare 1 or 0.
-const ON_OFF: SensorDef['digital'] = {
+export const ON_OFF: NonNullable<SensorDef['digital']> = {
   on: { word: 'On', tone: 'neutral' },
   off: { word: 'Off', tone: 'neutral' },
 };

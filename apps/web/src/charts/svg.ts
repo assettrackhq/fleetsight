@@ -37,6 +37,7 @@ export function ownRange(values: (number | null)[], height: number, step = false
 /**
  * A path through the values; an on/off sensor steps, it is never half on between two messages. A
  * missing value breaks the line: the next one starts a new piece, so a gap never reads as a slope.
+ * Drawn with a round cap, so a piece of one value is seen.
  */
 export function linePath(
   values: (number | null)[],
@@ -50,7 +51,10 @@ export function linePath(
       const px = x(i).toFixed(1);
       const start = i === 0 || values[i - 1] === null;
       if (step && !start) return [`H${px} V${y(v).toFixed(1)}`];
-      return [`${start ? 'M' : 'L'}${px} ${y(v).toFixed(1)}`];
+      const at = `${start ? 'M' : 'L'}${px} ${y(v).toFixed(1)}`;
+      // A value alone between gaps: a bare move draws nothing, a hair of a line shows as a dot.
+      const alone = start && (values[i + 1] ?? null) === null;
+      return [alone ? `${at} h0.1` : at];
     })
     .join(' ');
 }

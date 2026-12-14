@@ -150,7 +150,13 @@ export function CardChips({
               isSeparator(chip.key) ? (
                 <hr key={chip.key} className="col-span-2 my-1 border-border" />
               ) : (
-                <CopyField key={chip.key} as="dl" text={value ?? ''} className={cn(CELL, 'pr-6')}>
+                <CopyField
+                  key={chip.key}
+                  as="dl"
+                  text={value ?? ''}
+                  title={chip.icon ? chip.label : undefined}
+                  className={cn(CELL, 'pr-6')}
+                >
                   <dt className={term(chip)}>
                     {chip.icon ? (
                       <>

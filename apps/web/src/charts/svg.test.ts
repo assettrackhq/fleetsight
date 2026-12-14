@@ -28,13 +28,18 @@ it('joins the readings a switch is on into runs', () => {
 
 describe('gaps', () => {
   it('breaks the line where a value is missing', () => {
+    const x = (i: number) => i * 10;
+    const y = (v: number) => v;
+    expect(linePath([1, 2, null, 3], x, y)).toBe('M0.0 1.0 L10.0 2.0 M30.0 3.0 h0.1');
+  });
+  it('draws a value alone between two gaps as a dot, not an invisible move', () => {
     expect(
       linePath(
-        [1, null, 3],
+        [null, 5, null],
         (i) => i * 10,
         (v) => v,
       ),
-    ).toBe('M0.0 1.0 M20.0 3.0');
+    ).toBe('M10.0 5.0 h0.1');
   });
   it('reads the range off the values there are', () => {
     const r = ownRange([null, 2, 6], 100);

@@ -220,3 +220,12 @@ describe('evaluateAlong', () => {
     },
   );
 });
+
+describe('readingOf', () => {
+  it('reads a digital sensor without words as On or Off, never the bare 1 or 0', () => {
+    const door = def({ id: 'door', name: 'Door', type: 'customDigital', digital: null });
+    const r = readingOf(door, 1, new Date('2026-12-01T00:00:00.000Z'));
+    expect([r.value, r.state, r.tone]).toEqual(['On', 'On', undefined]);
+    expect(readingOf(door, 0, null).value).toBe('Off');
+  });
+});

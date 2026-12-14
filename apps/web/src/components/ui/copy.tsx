@@ -60,16 +60,20 @@ export function CopyField({
   text,
   as: Host = 'div',
   className,
+  title,
   children,
 }: {
   text: string;
   as?: 'div' | 'dl';
   className?: string;
+  /** A hover over the whole field, for a field whose name is only a glyph. */
+  title?: string;
   children: ReactNode;
 }) {
   const [copied, copy] = useCopy();
   return (
     <Host
+      title={title}
       data-copy
       data-copied={copied || undefined}
       className={cn('group/copy relative', className)}

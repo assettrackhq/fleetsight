@@ -59,3 +59,11 @@ describe('lanesOf', () => {
     ]);
   });
 });
+
+it('leaves a 0,0 position off the map, where a camera without a fix put it', () => {
+  const at0 = {
+    ...series.points[0],
+    position: { latitude: 0, longitude: 0 },
+  } as SensorSeries['points'][number];
+  expect(fixOfPoint(at0)).toEqual([]);
+});
