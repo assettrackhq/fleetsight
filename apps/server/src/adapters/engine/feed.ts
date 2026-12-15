@@ -38,6 +38,11 @@ export const REPLAY = 'replay';
  * that failed since: a chunk that goes past `reached` clears it, while chunks run again behind it,
  * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
  * in and one that gets further clears the count. Both live as long as the row.
+ *
+ * `began` says a recompute has dropped the unit's states, so the live feed leaves the unit to it
+ * from then on, even after an ask rewrites the row to start over. `live` is the newest fix the live
+ * feed judged while the row waited to begin: the recompute writes what it derives at or before it
+ * without acting, since those fixes were acted on live. Both live as long as the row.
  */
 export type Pending = {
   from: string;
@@ -48,6 +53,8 @@ export type Pending = {
   prior?: string | null;
   reached?: string;
   failures?: number;
+  began?: boolean;
+  live?: string;
 };
 
 /// When a REPLAY row was last asked for or last had its turn: the order the next sweep takes them.
@@ -257,8 +264,8 @@ export async function pendingReplays(vehicleIds: string[]): Promise<Map<string, 
 export async function requestReplay(vehicleId: string, from: Date): Promise<void> {
   const waiting = (await pendingReplays([vehicleId])).get(vehicleId);
   if (waiting && ahead(waiting, from)) return;
-  const { reached, failures } = waiting ?? {};
-  const state: Pending = { from: from.toISOString(), ask: newId(), reached, failures };
+  const { reached, failures, began, live } = waiting ?? {};
+  const state: Pending = { from: from.toISOString(), ask: newId(), reached, failures, began, live };
   await db
     .insert(calcState)
     .values({ deviceKey: vehicleId, name: REPLAY, state, updatedAt: turnedAt() })
@@ -287,14 +294,15 @@ export async function feed(
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
   const together: VehicleMessages[] = [];
   const made: Transition[] = [];
+  const judged: [string, Pending, Date][] = [];
   for (const entry of perVehicle) {
     const first = entry.messages[0];
     if (!first) continue;
     /// A unit whose recompute has begun is left to it: its fixes are stored, and the recompute
-    /// reads them. One still waiting to begin (no `next` yet) is fed as usual, so its alerts are not
-    /// held back until the sweep: the recompute drops what this writes and feeds it again, and a
-    /// firing it makes again has the same key, so none is written twice.
-    if (waiting.get(entry.vehicleId)?.next !== undefined) {
+    /// reads them. One still waiting to begin is fed as usual, so its alerts are not held back
+    /// until the sweep, and the row learns how far the live feed judged (`live`).
+    const pending = waiting.get(entry.vehicleId);
+    if (pending?.began || pending?.next !== undefined) {
       await requestReplay(entry.vehicleId, first.timestamp);
       continue;
     }
@@ -311,11 +319,21 @@ export async function feed(
     else if (swept) await requestReplay(entry.vehicleId, new Date(before.at.getTime() - still));
     else {
       const runs = runsOf(dropJumps(entry.messages, before, gap), before, gap);
+      const newest = entry.messages.at(-1)?.timestamp;
+      if (pending && newest) judged.push([entry.vehicleId, pending, newest]);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
       else if (runs.length > 1) made.push(...(await feedVehicle(entry, before, settings)));
     }
   }
   if (together.length > 0) made.push(...(await throughEngine(together)));
+  /// After the engine took them: a feed that failed judged nothing, and the recompute acts on it.
+  for (const [vehicleId, pending, newest] of judged) {
+    if (pending.live && Date.parse(pending.live) >= newest.getTime()) continue;
+    await db
+      .update(calcState)
+      .set({ state: { ...pending, live: newest.toISOString() } })
+      .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+  }
   return made;
 }

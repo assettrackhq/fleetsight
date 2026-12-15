@@ -140,7 +140,17 @@ async function step(
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
     const { ask, reached, failures } = pending;
-    await saved(vehicleId, { from: pending.from, ask, next, prior: priorAt, reached, failures });
+    const { live } = pending;
+    await saved(vehicleId, {
+      from: pending.from,
+      ask,
+      next,
+      prior: priorAt,
+      reached,
+      failures,
+      began: true,
+      live,
+    });
   }
   const prior = priorAt ? await fixAt(priorAt) : undefined;
   const most = limits.units.replayChunk + (held ? 1 : 0);
@@ -171,7 +181,13 @@ async function step(
   /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
   /// firings go with it: one already written by the live feed or an earlier turn has its key.
   await db.transaction(async () => {
-    await fireTransitions(await feedVehicle({ ...entry, messages }, prior, settings), now);
+    const judgedTo = pending.live ? new Date(pending.live) : undefined;
+    await fireTransitions(
+      await feedVehicle({ ...entry, messages }, prior, settings),
+      now,
+      undefined,
+      judgedTo,
+    );
     await saved(vehicleId, {
       from: pending.from,
       ask: pending.ask,
@@ -181,6 +197,8 @@ async function step(
       prior: keptAt ?? priorAt,
       reached: further ? cursor : pending.reached,
       failures: further ? undefined : pending.failures,
+      began: true,
+      live: pending.live,
     });
   });
   return true;

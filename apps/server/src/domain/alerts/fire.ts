@@ -31,6 +31,7 @@ import { newId } from '../../infra/id.js';
 import { installZone } from '../settings/index.js';
 import { readyAt } from './media.js';
 import { placeFirings } from './places.js';
+import { judgedLive } from './rejudge.js';
 
 /// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
 /// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
@@ -150,7 +151,14 @@ const listens = (row: AlertRow, at: Date) =>
  * when the alert acts on the end only, and an end goes as its start went. Only `fired` ones count
  * towards the next, and for an inside zone trigger only those of the firing's own zone.
  */
-async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: string) {
+async function statusOf(
+  row: AlertRow,
+  f: Firing,
+  heard: Date,
+  now: Date,
+  zone: string,
+  judgedTo?: Date,
+) {
   const at = f.t.timestamp;
   const counted: AlertEdge = row.edges.includes('start') ? 'start' : 'end';
   let start: Awaited<ReturnType<typeof startOf>>;
@@ -162,6 +170,8 @@ async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: 
     start = await startOf(row, f);
     if (!start) return null;
   }
+  /// A recompute over fixes the live feed judged: what it finds again there is written, not acted.
+  if (judgedTo && (await judgedLive(row, f, start, judgedTo))) return done('late');
   if (now.getTime() - heard.getTime() > limits.firings.latest) return done('late');
   const fired = (edge: AlertEdge) =>
     and(before(row, f, edge), eq(alertFiring.status, 'fired'), sameZone(f));
@@ -215,12 +225,14 @@ async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
  * once its calculator stopped bridging the break, which a long `ignoreUnderS` makes an hour after
  * the episode's last moment. `closedSince` says the server's clock closed these, in a sweep that
  * looked back to then: a moment before it was found by this sweep, not heard when it happened, and
- * a server that was down finds days-old ones late.
+ * a server that was down finds days-old ones late. `judgedTo` says a recompute made these over fixes
+ * the live feed judged up to then (`judgedLive`).
  */
 export async function fireTransitions(
   transitions: Transition[],
   now = new Date(),
   closedSince?: Date,
+  judgedTo?: Date,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -234,7 +246,7 @@ export async function fireTransitions(
       .filter((row: AlertRow) => row.trigger.kind === 'connection')
       .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
   });
-  return await writeFirings(mine, now, closedSince);
+  return await writeFirings(mine, now, closedSince, judgedTo);
 }
 
 /**
@@ -245,6 +257,7 @@ export async function writeFirings(
   firings: Firing[],
   now: Date,
   closedSince?: Date,
+  judgedTo?: Date,
 ): Promise<number> {
   const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (sorted.length === 0) return 0;
@@ -272,7 +285,7 @@ export async function writeFirings(
     if (row.activeTo && at >= row.activeTo) continue;
     const quiet = f.edge === 'end' ? bridge(f) * 1000 : 0;
     const heard = f.heard ?? new Date(Math.max(at.getTime() + quiet, closedSince?.getTime() ?? 0));
-    const outcome = await statusOf(row, f, heard, now, zone);
+    const outcome = await statusOf(row, f, heard, now, zone, judgedTo);
     if (!outcome) continue;
     const { status, start } = outcome;
     /// A camera end takes the key and the onset of the start it pairs with.
