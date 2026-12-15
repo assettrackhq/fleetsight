@@ -17,7 +17,7 @@ import {
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
-import { paramKeys, telemetry } from '../../db/schema.js';
+import { type AlertRow, paramKeys, telemetry } from '../../db/schema.js';
 import {
   type CompiledSet,
   compileSet,
@@ -137,21 +137,27 @@ const idOf = (set: CompiledSet, type: string) => set.order.find((d) => d.type ==
  * Ignition sensor reads 1, off when it reads 0 or nothing, and off without one, which then detects
  * trips by speed; the Mileage sensor's value, or null when there is none or it reads nothing.
  * `ask` names the recompute the entries are a chunk of; without one they are the live feed's.
+ * `draft` names the alerts whose sensors are read in place of those covering the unit, for a test
+ * over history, which reads no span memory and leaves none.
  * One statement for the sensors and one for the messages whatever the batch holds, and the
  * parameters beyond the columns only when a formula reads one.
  */
 export async function engineInputs(
   entries: VehicleMessages[],
   ask?: string,
+  draft?: Pick<AlertRow, 'trigger'>[],
 ): Promise<VehicleMessages[]> {
   const thread = ask ?? 'live';
   const ids = entries.map((e) => e.vehicleId);
-  const [defs, alerts] = await Promise.all([sensorsOf(ids), alertsFor(ids)]);
+  const [defs, alerts] = await Promise.all([
+    sensorsOf(ids),
+    draft ? new Map<string, AlertRow[]>() : alertsFor(ids),
+  ]);
   const units: Unit[] = [];
   for (const entry of entries) {
     const first = entry.messages[0];
     const all = defs.get(entry.vehicleId) ?? [];
-    const asked = askedOf(all, sensorRefs(alerts.get(entry.vehicleId) ?? []));
+    const asked = askedOf(all, sensorRefs(draft ?? alerts.get(entry.vehicleId) ?? []));
     const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
     const fed = [
       ...feeding(
@@ -167,7 +173,10 @@ export async function engineInputs(
     const key = spanKey(entry.vehicleId, ask ? 'replay' : 'live');
     const shape = JSON.stringify(fed);
     const kept = spans.get(key);
+    // shortcut: each chunk's prev() starts from its window's look-back, as a first span does;
+    // carry a test span if chunk edges ever show wrong changes.
     const from =
+      !draft &&
       usesPrev(set) &&
       kept?.thread === thread &&
       kept.set === shape &&
@@ -230,7 +239,7 @@ export async function engineInputs(
     const kept = spans.get(unit.key);
     /// A late span leaves a later memory in place: what it read changed nothing after that memory's
     /// end, and a memory moved back would read everything since again.
-    if (usesPrev(unit.set) && last && end && !(kept && kept.after > last.at))
+    if (!draft && usesPrev(unit.set) && last && end && !(kept && kept.after > last.at))
       spans.set(unit.key, { thread, set: unit.shape, after: last.at, values: end, state });
   }
 

@@ -71,6 +71,14 @@ export const notifyLimits = {
     /// Clips and stills the alerts of one unit may pull in a local day. HD over cellular is paid by
     /// the megabyte, and 20 covers a busy day of real events on one van.
     pullsPerDay: num('FS_ALERT_PULLS_PER_DAY', 20),
+    /// Days of one unit's history an alert is tested over at most. Protects the server: a test
+    /// feeds every stored fix in the window through the engine while somebody waits, and a month
+    /// is the window the trips list reads too. A longer ask is refused.
+    testDays: num('FS_ALERT_TEST_DAYS', 31),
+    /// Firings a test lists at most; the answer says how many there were. Protects the server and
+    /// the screen: an alert that fires thousands of times in a month is shown by its first few
+    /// hundred.
+    testMost: num('FS_ALERT_TEST_MOST', 500),
   },
 
   /// Notifications pushed to a browser with no tab open.

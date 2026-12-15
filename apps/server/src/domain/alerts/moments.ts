@@ -124,7 +124,8 @@ function inSchedule(one: Extract<AlertFilter, { kind: 'schedule' }>, ms: number,
   return one.days.includes(local.weekday === 0 ? 7 : local.weekday) && within;
 }
 
-const matches = (row: AlertRow, moment: Moment) => {
+/// Whether the alert's trigger hears the moment: its event type and channel, or its camera reason.
+export const matches = (row: Pick<AlertRow, 'trigger'>, moment: Moment) => {
   const trigger = row.trigger;
   if (moment.kind === 'event')
     return (
@@ -141,7 +142,7 @@ const idOf = (moment: Moment) =>
     ? `event:${moment.id}`
     : `camera:${moment.vehicleId}:${moment.reason}${moment.channel === null ? '' : `:${moment.channel}`}:${moment.onset}${moment.edge === 'end' ? ':end' : ''}`;
 
-function firingOf(row: AlertRow, moment: Moment): Firing {
+function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment): Firing {
   const timestamp = new Date(moment.at);
   if (moment.kind === 'event')
     return {
@@ -179,15 +180,20 @@ function firingOf(row: AlertRow, moment: Moment): Firing {
   };
 }
 
+type Hearing = Pick<AlertRow, 'id' | 'trigger' | 'edges' | 'filters'>;
+
 /**
- * Writes the firings the moments make; answers how many were new. A filter is checked at the
+ * The firings the moments make for the alerts `covering` each unit. A filter is checked at the
  * moment's time: a schedule in the install's zone, a speed or a sensor at what the unit read then
  * (an event's own speed where it carries one). An end follows its start, so filters decide it only
  * for an alert that acts on the end alone. `only` narrows the alerts heard to those ids.
  */
-export async function fireMoments(moments: Moment[], now: Date, stateAt: StateAt, only?: string[]) {
-  if (moments.length === 0) return 0;
-  const covering = await alertsFor([...new Set(moments.map((one) => one.vehicleId))]);
+export async function momentFirings(
+  covering: Map<string, Hearing[]>,
+  moments: Moment[],
+  stateAt: StateAt,
+  only?: string[],
+): Promise<Firing[]> {
   let zone: string | undefined;
   const firings: Firing[] = [];
   for (const moment of moments) {
@@ -238,5 +244,12 @@ export async function fireMoments(moments: Moment[], now: Date, stateAt: StateAt
       if (held) firings.push(firingOf(row, moment));
     }
   }
-  return await writeFirings(firings, now);
+  return firings;
+}
+
+/// Writes the firings the moments make, as `momentFirings` finds them; answers how many were new.
+export async function fireMoments(moments: Moment[], now: Date, stateAt: StateAt, only?: string[]) {
+  if (moments.length === 0) return 0;
+  const covering = await alertsFor([...new Set(moments.map((one) => one.vehicleId))]);
+  return await writeFirings(await momentFirings(covering, moments, stateAt, only), now);
 }

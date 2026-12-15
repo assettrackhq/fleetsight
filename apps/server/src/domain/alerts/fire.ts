@@ -54,7 +54,7 @@ const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
 /// What a firing keeps of what was measured: where it began, and at an end how long, how far and
 /// how fast the episode went.
-function triggerOf({ t, edge, trigger }: Firing): Record<string, unknown> {
+export function triggerOf({ t, edge, trigger }: Firing): Record<string, unknown> {
   if (trigger) return trigger;
   if (edge === 'start') return { lat: t.lat ?? null, lon: t.lon ?? null };
   const { duration, distance, maxSpeed, startLat, startLon } = t.data;
@@ -77,7 +77,7 @@ const before = (row: AlertRow, f: Firing, edge: AlertEdge) =>
   );
 
 /// When an end's episode began: its duration back from its end.
-const beganAt = (f: Firing) => {
+export const beganAt = (f: Firing) => {
   const duration = num(f.t.data.duration);
   return duration === null ? null : new Date(f.t.timestamp.getTime() - duration * 1000);
 };

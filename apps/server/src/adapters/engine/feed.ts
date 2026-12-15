@@ -13,7 +13,7 @@ import { HOUR_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { calcState, telemetry } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { engineContext, TENANT, tripsOf } from './context.js';
+import { TENANT, tripsOf } from './context.js';
 import { jobContext } from './jobContext.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
@@ -61,8 +61,8 @@ const ahead = (pending: Pending, at: Date) => {
 
 /// A new engine for every call: an engine compiles a unit's calculators the first time it sees the
 /// unit and keeps them for its life, and a unit's calculators change with its settings and sensors.
-const throughEngine = async (batch: VehicleMessages[]): Promise<Transition[]> =>
-  (await new IntervalEngine(engineContext).process(batch)).transitions;
+const throughEngine = async (batch: VehicleMessages[], feeder = DB_FEEDER): Promise<Transition[]> =>
+  (await new IntervalEngine(feeder.context).process(batch)).transitions;
 
 let chain: Promise<unknown> = Promise.resolve();
 /**
@@ -130,6 +130,29 @@ export function statesOf(vehicleId: string) {
 
 export type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
 
+/// Where the engine keeps what it reads and writes while fixes are fed, and how what a silence
+/// left pending is dropped from it.
+export type Feeder = { context: JobContext; dropPending(vehicleId: string): Promise<void> };
+
+/// The engine's states and intervals in the database, as the live feed and a recompute keep them.
+export const DB_FEEDER: Feeder = {
+  context: jobContext,
+  async dropPending(vehicleId) {
+    for (const row of await db
+      .select(columns(calcState))
+      .from(calcState)
+      .where(statesOf(vehicleId))) {
+      const state = row.state as Partitioned;
+      const open = Object.fromEntries(Object.entries(state).filter(([, part]) => part.openedAt));
+      if (Object.keys(open).length === Object.keys(state).length) continue;
+      await db
+        .update(calcState)
+        .set({ state: open })
+        .where(and(eq(calcState.deviceKey, row.deviceKey), eq(calcState.name, row.name)));
+    }
+  },
+};
+
 /**
  * Closes what a silence ends, and answers the ends that closing made. The sweeper closes every
  * open interval whose last activity is further back than its calculator allows, as if one more
@@ -144,29 +167,18 @@ async function closeBefore(
   at: Date,
   last: Date | undefined,
   still: number,
+  feeder: Feeder,
 ): Promise<Transition[]> {
   const one: JobContext = {
-    ...jobContext,
+    ...feeder.context,
     devices: {
-      ...jobContext.devices,
+      ...feeder.context.devices,
       tracked: async () => [{ deviceId: vehicleId, tenantId: TENANT, ident }],
     },
   };
   const past = last ? last.getTime() + still + 1 : 0;
   const swept = await new IntervalSweeper(one).sweep(new Date(Math.max(at.getTime() - 1, past)));
-
-  for (const row of await db
-    .select(columns(calcState))
-    .from(calcState)
-    .where(statesOf(vehicleId))) {
-    const state = row.state as Partitioned;
-    const open = Object.fromEntries(Object.entries(state).filter(([, part]) => part.openedAt));
-    if (Object.keys(open).length === Object.keys(state).length) continue;
-    await db
-      .update(calcState)
-      .set({ state: open })
-      .where(and(eq(calcState.deviceKey, row.deviceKey), eq(calcState.name, row.name)));
-  }
+  await feeder.dropPending(vehicleId);
   return swept.transitions;
 }
 
@@ -189,6 +201,7 @@ export async function feedVehicle(
   entry: VehicleMessages,
   prior: Fix | undefined,
   settings: TripSettings,
+  feeder: Feeder = DB_FEEDER,
 ): Promise<Transition[]> {
   const gap = gapMs(settings);
   const runs = runsOf(dropJumps(entry.messages, prior, gap), prior, gap);
@@ -205,9 +218,10 @@ export async function feedVehicle(
           first.timestamp,
           last,
           stillMs(settings),
+          feeder,
         )),
       );
-    made.push(...(await throughEngine([{ ...entry, messages: run }])));
+    made.push(...(await throughEngine([{ ...entry, messages: run }], feeder)));
     last = run.at(-1)?.timestamp;
   }
   return made;
