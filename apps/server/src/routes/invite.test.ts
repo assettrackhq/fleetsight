@@ -81,6 +81,6 @@ it('leaves no invitation behind when the configured console address is not a URL
   const before = (await outstandingInvites()).length;
   (env as { consoleUrl: string }).consoleUrl = 'fleet.example.com';
   const res = await invite('orphan@example.com', 'fleet.example.com');
-  expect(res.status).toBeGreaterThanOrEqual(500);
+  expect(res.status).toBe(500);
   expect((await outstandingInvites()).length).toBe(before);
 });

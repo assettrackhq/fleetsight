@@ -243,7 +243,9 @@ it('keeps cards of every kind, runs the ones a report answers, and leaves the re
   /// The page's grouping: one point a week, not the whole window in one.
   expect(ran.widgets[0]?.answer?.columns.map((c) => c.key)).toContain('day');
   expect(ran.widgets[1]).toMatchObject({ view: { kind: 'text', text: 'Week one' } });
-  expect(await runDashboard(saved.id, null, {}, 'map')).toHaveProperty('error');
+  expect(await runDashboard(saved.id, null, {}, 'map')).toEqual({
+    error: 'no card map on this dashboard that a run answers',
+  });
 
   expect(
     await saveDashboard(
@@ -257,7 +259,9 @@ it('keeps cards of every kind, runs the ones a report answers, and leaves the re
       ME,
     ),
   ).toEqual({ error: 'cards: two cards share a key' });
-  expect(await saveDashboard('None', {}, ME)).toHaveProperty('error');
+  expect(await saveDashboard('None', {}, ME)).toEqual({
+    error: 'cards: a screen is a list of cards, empty or not',
+  });
 });
 
 it('refuses a widget with a field it does not know, or a chart with no question', async () => {

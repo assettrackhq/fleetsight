@@ -60,10 +60,16 @@ describe('outbound', () => {
 
   it('answers the single-address shape and refuses an empty answer', () => {
     const one: LookupFn = (_h, _o, cb) => cb(null, [{ address: '93.184.216.34', family: 4 }]);
-    pinned(one)('h', { all: false }, (err, address, family) => {
-      expect([err, address, family]).toEqual([null, '93.184.216.34', 4]);
+    let answered: unknown[] = [];
+    pinned(one)('h', { all: false }, (...args) => {
+      answered = args;
     });
+    expect(answered).toEqual([null, '93.184.216.34', 4]);
     const none: LookupFn = (_h, _o, cb) => cb(null, []);
-    pinned(none)('h', {}, (err) => expect(err?.message).toBe('the host resolves to no address'));
+    let refused: Error | null = null;
+    pinned(none)('h', {}, (err) => {
+      refused = err;
+    });
+    expect((refused as Error | null)?.message).toBe('the host resolves to no address');
   });
 });

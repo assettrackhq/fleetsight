@@ -88,10 +88,16 @@ it('refuses an invitation that has run out, and one with too short a password', 
     .update(invite)
     .set({ expiresAt: new Date(Date.now() - 1000) })
     .where(eq(invite.id, stale.row.id));
-  expect((await acceptInvite(stale.token, 'Late', PASSWORD)).ok).toBe(false);
+  expect(await acceptInvite(stale.token, 'Late', PASSWORD)).toEqual({
+    ok: false,
+    why: 'this link has expired',
+  });
 
   const fresh = await makeInvite({ email: 'short@example.com', role: 'viewer', createdBy: me.id });
-  expect((await acceptInvite(fresh.token, 'Short', 'eleven char')).ok).toBe(false);
+  expect(await acceptInvite(fresh.token, 'Short', 'eleven char')).toMatchObject({
+    ok: false,
+    why: expect.stringContaining('a password of at least'),
+  });
   // Nothing was created, so the invitation is still there to use properly.
   expect((await acceptInvite(fresh.token, 'Proper', PASSWORD)).ok).toBe(true);
 });

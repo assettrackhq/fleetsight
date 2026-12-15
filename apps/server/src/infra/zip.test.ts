@@ -31,13 +31,8 @@ it('writes an archive whose entries come back byte for byte', async () => {
   // Each local header names its entry as the central directory does.
   expect(bytes.readUInt16LE(26)).toBe('index.csv'.length);
   expect(bytes.subarray(30, 39).toString()).toBe('index.csv');
-  try {
-    // unzip exits non-zero on a warning too, and a warning is a broken archive for someone.
-    execFileSync('unzip', ['-o', 'a.zip'], { cwd: dir });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return; // no unzip on this machine
-    throw error;
-  }
+  // unzip exits non-zero on a warning too, and a warning is a broken archive for someone.
+  execFileSync('unzip', ['-o', 'a.zip'], { cwd: dir });
   expect(readFileSync(join(dir, 'ch1/a.mp4'), 'utf8')).toBe('hello world');
   expect(readFileSync(join(dir, 'index.csv'), 'utf8')).toContain('a.mp4,1');
 });
