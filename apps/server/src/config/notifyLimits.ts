@@ -65,6 +65,12 @@ export const notifyLimits = {
     /// one aimed at a list, would otherwise flood the relay and get the sender blocklisted. A
     /// letter past it is skipped with the reason on its action, never sent in part.
     lettersPerHour: num('FS_ALERT_LETTERS_PER_HOUR', 500),
+    /// How long past the moment a clip or a still waits before it is asked of the camera. A camera
+    /// writes its card in segments, and the seconds just recorded are not on it yet.
+    pullMargin: num('FS_ALERT_PULL_MARGIN_SECONDS', 30) * SECOND_MS,
+    /// Clips and stills the alerts of one unit may pull in a local day. HD over cellular is paid by
+    /// the megabyte, and 20 covers a busy day of real events on one van.
+    pullsPerDay: num('FS_ALERT_PULLS_PER_DAY', 20),
   },
 
   /// Notifications pushed to a browser with no tab open.

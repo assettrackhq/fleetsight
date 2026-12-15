@@ -18,7 +18,8 @@ import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { alert, alertAction, alertFiring } from '../../db/schema.js';
-import { Hopeless, perform, Skipped, sceneOf, Unfinished } from './deeds.js';
+import { perform, sceneOf } from './deeds.js';
+import { Hopeless, Skipped, Unfinished } from './tries.js';
 
 const due = (now: Date) =>
   and(

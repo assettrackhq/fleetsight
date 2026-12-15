@@ -500,3 +500,26 @@ it('passes over the end of an episode whose start it passed over', async () => {
     ['end', 220, 'fired'],
   ]);
 });
+
+it('writes a video action due after its after-part and the margin, and a task due now', async () => {
+  await unit('filmed');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['filmed'], groupIds: [] },
+    edges: ['start'],
+    actions: [
+      TASK,
+      { kind: 'video', channels: [1], beforeS: 10, afterS: 20, quality: 'sd', mode: 'now' },
+      { kind: 'image', channels: [1] },
+    ],
+  });
+  await send(fixes('filmed', 0, 100, () => 100));
+  const [start] = await firings(id);
+  const T = start?.at.getTime() ?? 0;
+  const actions = (await actionsOf(start?.id ?? '')).sort((a, b) => a.index - b.index);
+  expect(actions.map((a) => [a.kind, a.retryAt?.getTime() ?? null, a.tries])).toEqual([
+    ['task', null, 0],
+    ['video', T + 50 * S, 0],
+    ['image', T + 30 * S, 0],
+  ]);
+});

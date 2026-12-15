@@ -29,6 +29,7 @@ import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { installZone } from '../settings/index.js';
+import { readyAt } from './media.js';
 
 /// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
 /// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
@@ -298,6 +299,8 @@ export async function writeFirings(
             kind: action.kind,
             action,
             status: 'waiting' as const,
+            /// A clip or a still is not on the camera's card yet; waiting here spends no try.
+            retryAt: readyAt(action, at),
           })),
         );
       return true;

@@ -4,6 +4,7 @@
 // moment, so the library shows it and retention takes it as it takes any other file.
 
 import { join } from 'node:path';
+import { sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
@@ -18,7 +19,8 @@ export async function frameAt(
   vehicleId: string,
   channel: number,
   at: Date,
-): Promise<{ jpeg: Buffer } | CameraRefusal> {
+  eventId: string | null = null,
+): Promise<{ jpeg: Buffer; mediaId: string } | CameraRefusal> {
   const found = await cameraOf(vehicleId, channel);
   if (isRefusal(found)) return found;
 
@@ -26,8 +28,16 @@ export async function frameAt(
   const storageKey = join('frames', vehicleId, String(channel), `${second}.jpg`);
   const kept = await storage().read(storageKey);
   if (kept) {
-    await keep(vehicleId, found.ident, channel, second, storageKey, kept.length);
-    return { jpeg: kept };
+    const mediaId = await keep(
+      vehicleId,
+      found.ident,
+      channel,
+      second,
+      storageKey,
+      kept.length,
+      eventId,
+    );
+    return { jpeg: kept, mediaId };
   }
 
   const answer = await askCamera(
@@ -46,11 +56,22 @@ export async function frameAt(
   if (!bytes) return { reason: 'unreachable', error: 'gateway unreachable' };
   const jpeg = Buffer.from(bytes);
   await storage().write(storageKey, jpeg);
-  await keep(vehicleId, found.ident, channel, second, storageKey, jpeg.length);
-  return { jpeg };
+  const mediaId = await keep(
+    vehicleId,
+    found.ident,
+    channel,
+    second,
+    storageKey,
+    jpeg.length,
+    eventId,
+  );
+  return { jpeg, mediaId };
 }
 
-/** The picture's row in the unit's media; a second taken again after retention swept it comes back. */
+/**
+ * The picture's row in the unit's media, and its id; a second taken again after retention swept it
+ * comes back. A picture already filed on a card stays on that card.
+ */
 async function keep(
   vehicleId: string,
   ident: string,
@@ -58,11 +79,12 @@ async function keep(
   second: number,
   storageKey: string,
   sizeBytes: number,
-) {
+  eventId: string | null,
+): Promise<string> {
   const startedAt = new Date(second * 1000);
   const expiresAt = new Date(startedAt.getTime() + (await readSettings()).retentionDays * DAY_MS);
   const id = newId();
-  await db
+  const [row] = await db
     .insert(media)
     .values({
       id,
@@ -81,6 +103,17 @@ async function keep(
       contentType: 'image/jpeg',
       fileName: `${second}.jpg`,
       expiresAt,
+      eventId,
     })
-    .onConflictDoUpdate({ target: media.key, set: { status: 'ready', sizeBytes, expiresAt } });
+    .onConflictDoUpdate({
+      target: media.key,
+      set: {
+        status: 'ready',
+        sizeBytes,
+        expiresAt,
+        eventId: sql`coalesce(${media.eventId}, excluded.event_id)`,
+      },
+    })
+    .returning({ id: media.id });
+  return row?.id ?? id;
 }

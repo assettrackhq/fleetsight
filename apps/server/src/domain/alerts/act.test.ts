@@ -28,6 +28,8 @@ vi.mock('../../infra/push.js', () => ({
 }));
 const shouts = vi.hoisted(() => [] as Shout[]);
 vi.mock('../../infra/stream.js', () => ({ publish: (shout: Shout) => shouts.push(shout) }));
+const camera = vi.hoisted(() => ({ requestFootage: vi.fn(), frameAt: vi.fn() }));
+vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...camera }));
 
 const { PLAIN_NOTIFYING } = await import('@fleetsight-core/contract');
 const { asc, eq } = await import('drizzle-orm');
@@ -40,6 +42,7 @@ const { updateSettings } = await import('../settings/index.js');
 const { sweep } = await import('../../jobs/retention.js');
 const { forgetPerson, forgetScope, getAlert, saveAlert, runFirings, latestAlertAlarm } =
   await import('./index.js');
+const { readyAt } = await import('./media.js');
 
 const NOW = new Date('2026-12-15T12:00:00Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
@@ -96,7 +99,12 @@ async function edit(id: string, change: Partial<AlertBody>) {
 
 let n = 0;
 /// A firing as writeFirings leaves it: one waiting action per action the alert held.
-async function fired(alertId: string, trigger: Record<string, unknown> = {}, createdAt = NOW) {
+async function fired(
+  alertId: string,
+  trigger: Record<string, unknown> = {},
+  createdAt = NOW,
+  at = new Date(NOW.getTime() - 60_000),
+) {
   const [row] = await db.select().from(alert).where(eq(alert.id, alertId));
   if (!row) throw new Error('no alert');
   n += 1;
@@ -109,7 +117,7 @@ async function fired(alertId: string, trigger: Record<string, unknown> = {}, cre
     vehicleId: 'van',
     unitName: 'Van 7',
     key: `alert:${alertId}:t-${n}`,
-    at: new Date(NOW.getTime() - 60_000),
+    at,
     edge: 'start',
     trigger: { lat: 59.3, lon: 18.1, ...trigger },
     status: 'fired',
@@ -123,6 +131,7 @@ async function fired(alertId: string, trigger: Record<string, unknown> = {}, cre
       kind: action.kind,
       action,
       status: 'waiting' as const,
+      retryAt: readyAt(action, at),
     })),
   );
   return id;
@@ -140,6 +149,8 @@ beforeEach(() => {
   woken.length = 0;
   shouts.length = 0;
   onPush.run = null;
+  camera.requestFootage.mockReset();
+  camera.frameAt.mockReset();
 });
 
 it('puts the received event itself on the board at the alert level, audited as the alert', async () => {
@@ -560,4 +571,133 @@ it('records a card for an event no longer stored as failed at once', async () =>
   const firing = await fired(id, { eventId: 'ev-never', type: 'fatigue' });
   await runFirings(NOW);
   expect((await actionsOf(firing))[0]).toMatchObject({ status: 'failed', tries: 1, retryAt: null });
+});
+
+const VIDEO: AlertAction = {
+  kind: 'video',
+  channels: [1, 2],
+  beforeS: 10,
+  afterS: 20,
+  quality: 'hd',
+  mode: 'when_online',
+};
+const TASK: AlertAction = { kind: 'task', assignee: null, note: '' };
+
+it('pulls the clip around the firing once its after-part is on the card, onto the card a task made', async () => {
+  camera.requestFootage.mockImplementation(async (_body, _actor, eventId) => ({
+    id: 'r-1',
+    eventId,
+  }));
+  const at = later(-30_000);
+  const firing = await fired(await made([TASK, VIDEO]), {}, NOW, at);
+
+  await runFirings(NOW);
+  expect(camera.requestFootage).not.toHaveBeenCalled();
+  const [task, video] = await actionsOf(firing);
+  expect(video).toMatchObject({ status: 'waiting', tries: 0 });
+  const card = task?.result?.eventId;
+  expect(card).toEqual(expect.any(String));
+
+  await runFirings(later(25_000));
+  expect(camera.requestFootage).toHaveBeenCalledWith(
+    {
+      vehicleId: 'van',
+      channels: [1, 2],
+      from: new Date(at.getTime() - 10_000).toISOString(),
+      to: new Date(at.getTime() + 20_000).toISOString(),
+      quality: 'hd',
+      mode: 'when_online',
+    },
+    { id: null, name: 'Speeding' },
+    card,
+  );
+  expect((await actionsOf(firing))[1]).toMatchObject({
+    status: 'done',
+    tries: 1,
+    result: { requestId: 'r-1', eventId: card },
+  });
+});
+
+it('fails a pull the camera refuses at once and retries one that throws', async () => {
+  const id = await made([VIDEO]);
+  camera.requestFootage.mockResolvedValue({ error: 'that channel is switched off' });
+  const refused = await fired(id, {}, NOW, later(-60_000));
+  await runFirings(NOW);
+  expect((await actionsOf(refused))[0]).toMatchObject({
+    status: 'failed',
+    tries: 1,
+    error: 'that channel is switched off',
+  });
+
+  camera.requestFootage.mockRejectedValue(new Error('the database blinked'));
+  const thrown = await fired(id, {}, NOW, later(-60_000));
+  await runFirings(NOW);
+  const [one] = await actionsOf(thrown);
+  expect(one).toMatchObject({ status: 'waiting', tries: 1 });
+  expect(one?.retryAt?.getTime()).toBeGreaterThan(NOW.getTime());
+});
+
+it('takes a still per channel once, files it on the card, and retries only the channel that was busy', async () => {
+  const jpeg = Buffer.from('jpeg');
+  camera.frameAt
+    .mockResolvedValueOnce({ jpeg, mediaId: 'm-1' })
+    .mockResolvedValueOnce({ reason: 'busy', error: 'a picture is already coming' })
+    .mockResolvedValueOnce({ jpeg, mediaId: 'm-2' });
+  const at = later(-60_000);
+  const firing = await fired(await made([TASK, { kind: 'image', channels: [1, 2] }]), {}, NOW, at);
+
+  await runFirings(NOW);
+  const [task, image] = await actionsOf(firing);
+  const card = task?.result?.eventId;
+  expect(image).toMatchObject({ status: 'waiting', result: { done: ['1'], mediaIds: ['m-1'] } });
+  expect(camera.frameAt.mock.calls).toEqual([
+    ['van', 1, at, card],
+    ['van', 2, at, card],
+  ]);
+
+  await runFirings(image?.retryAt ?? NOW);
+  expect(camera.frameAt.mock.calls.slice(2)).toEqual([['van', 2, at, card]]);
+  expect((await actionsOf(firing))[1]).toMatchObject({
+    status: 'done',
+    result: { done: ['1', '2'], mediaIds: ['m-1', 'm-2'] },
+  });
+});
+
+it('fails a still whose channel is switched off, without more tries', async () => {
+  camera.frameAt.mockResolvedValue({
+    reason: 'channel_off',
+    error: 'that channel is switched off',
+  });
+  const firing = await fired(
+    await made([{ kind: 'image', channels: [1] }]),
+    {},
+    NOW,
+    later(-60_000),
+  );
+  await runFirings(NOW);
+  expect((await actionsOf(firing))[0]).toMatchObject({
+    status: 'failed',
+    tries: 1,
+    error: 'that channel is switched off',
+  });
+});
+
+it("skips a pull past the unit's pulls a day, saying so", async () => {
+  camera.requestFootage.mockResolvedValue({ id: 'r-cap' });
+  const id = await made([VIDEO]);
+  const first = await fired(id, {}, NOW, later(-60_000));
+  const cap = limits.firings.pullsPerDay;
+  (limits.firings as { pullsPerDay: number }).pullsPerDay = 1;
+  try {
+    await runFirings(NOW);
+    expect((await actionsOf(first))[0]?.status).not.toBe('waiting');
+    const second = await fired(id, {}, NOW, later(-60_000));
+    await runFirings(NOW);
+    expect((await actionsOf(second))[0]).toMatchObject({
+      status: 'skipped',
+      error: 'past 1 pulls a day for this unit, set by FS_ALERT_PULLS_PER_DAY',
+    });
+  } finally {
+    (limits.firings as { pullsPerDay: number }).pullsPerDay = cap;
+  }
 });
