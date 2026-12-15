@@ -45,6 +45,28 @@ export const notifyLimits = {
     longestSignature: num('FS_LETTER_LONGEST_SIGNATURE', 600),
   },
 
+  /// What an alert does with what its units report.
+  firings: {
+    /// How old a start or an end may be when it reaches the alert and still be news. A unit that
+    /// comes back with a day of buffered fixes would otherwise wake people for every episode in it:
+    /// past this a firing is recorded `late` and runs no action. An action still waiting when its
+    /// firing is older than this, as after the server was down, is skipped for the same reason.
+    latest: num('FS_ALERT_LATEST_MINUTES', 60) * MINUTE_MS,
+    /// How often the job runs the actions firings wait on. A pop-up is read by somebody watching
+    /// the console, and seconds late is still now; ingest never waits on it either way.
+    every: num('FS_FIRINGS_EVERY_SECONDS', 10) * SECOND_MS,
+    /// Tries an action gets before it is recorded failed. Each waits twice as long as the one
+    /// before, from `every`, so six cover a relay restarting or a few minutes of an outage.
+    tries: num('FS_FIRINGS_TRIES', 6),
+    /// The longest wait between two tries, so a late try is still close to the firing it is about.
+    longestWait: num('FS_FIRINGS_LONGEST_WAIT_MINUTES', 10) * MINUTE_MS,
+    /// Letters the alerts of one organisation may send in an hour. A fleet of hundreds of units
+    /// mailing a few people per firing stays in the tens; an alert that fires on every fix, or
+    /// one aimed at a list, would otherwise flood the relay and get the sender blocklisted. A
+    /// letter past it is skipped with the reason on its action, never sent in part.
+    lettersPerHour: num('FS_ALERT_LETTERS_PER_HOUR', 500),
+  },
+
   /// Notifications pushed to a browser with no tab open.
   push: {
     /// The push services this install posts to. The endpoint is whatever a browser handed over, so

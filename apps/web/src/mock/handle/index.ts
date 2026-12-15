@@ -2,6 +2,7 @@
 // Undefined means no such route, which the installer turns into a 404; a Response is answered as
 // it is, which is how a handler refuses a body.
 
+import { handleAlerts } from './alerts.js';
 import { handleAuth } from './auth.js';
 import { handleBoards } from './boards.js';
 import { handleEvents } from './events.js';
@@ -21,6 +22,7 @@ const PARTS = [
   handleSettings,
   handleFleet,
   handleZones,
+  handleAlerts,
   handleEvents,
   handleMedia,
   handleBoards,

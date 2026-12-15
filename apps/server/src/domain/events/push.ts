@@ -1,6 +1,6 @@
 // The browsers each person asked to be woken in, and what one of them shows when it is.
 import { type Alarm, hears, notifyingOf } from '@fleetsight-core/contract';
-import { and, asc, eq, inArray, notInArray } from 'drizzle-orm';
+import { and, asc, eq, notInArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { acrossOrgs, currentOrg } from '../../db/org.js';
@@ -44,41 +44,6 @@ export async function dropPushEndpoint(userId: string, endpoint: string): Promis
   await db
     .delete(pushSubscription)
     .where(and(eq(pushSubscription.userId, userId), eq(pushSubscription.endpoint, endpoint)));
-}
-
-export async function forgetPushEndpoints(endpoints: string[]): Promise<void> {
-  if (endpoints.length === 0) return;
-  await db.delete(pushSubscription).where(inArray(pushSubscription.endpoint, endpoints));
-}
-
-export interface PushReader {
-  userId: string;
-  endpoints: string[];
-  wants: ReturnType<typeof notifyingOf>;
-}
-
-/// Everybody with a browser to wake who still wants one. A viewer is included: a notification in
-/// their own browser is what they asked for, unlike a letter.
-export async function pushReaders(): Promise<PushReader[]> {
-  const rows = await db
-    .select({
-      userId: pushSubscription.userId,
-      endpoint: pushSubscription.endpoint,
-      notifying: user.notifying,
-    })
-    .from(pushSubscription)
-    .innerJoin(user, eq(user.id, pushSubscription.userId));
-  const readers = new Map<string, PushReader>();
-  for (const row of rows) {
-    const found = readers.get(row.userId) ?? {
-      userId: row.userId,
-      endpoints: [],
-      wants: notifyingOf(row.notifying),
-    };
-    found.endpoints.push(row.endpoint);
-    readers.set(row.userId, found);
-  }
-  return [...readers.values()].filter((reader) => reader.wants.desktop);
 }
 
 const asAlarm = (one: Alert): Alarm => ({

@@ -1,5 +1,7 @@
 // The engine's timer jobs over our database: recomputes, stale interval sweeps and silence
 // detection.
+
+import { and, eq } from 'drizzle-orm';
 import {
   ConnectivityMonitor,
   type ConnectivityResult,
@@ -17,13 +19,17 @@ import {
   tripsOf,
 } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
+import { db } from '../db/client.js';
+import { currentOrg } from '../db/org.js';
+import { calcState } from '../db/schema.js';
+import { fireTransitions } from '../domain/alerts/index.js';
 import { failed, log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
 
 /// The sweeper leaves a unit with a recompute pending alone: its states stand at the recompute's
 /// cursor, and closing what is open there would end a trip the next chunk continues. Each unit is
 /// swept its own gap behind the clock, so the units are swept a gap at a time.
-async function sweepByGap(now: Date): Promise<Counts<SweepResult>> {
+async function sweepByGap(now: Date): Promise<SweepResult> {
   const all = await jobContext.devices.tracked();
   const ids = all.map((one) => one.deviceId);
   const [pending, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
@@ -33,7 +39,7 @@ async function sweepByGap(now: Date): Promise<Counts<SweepResult>> {
     const gap = gapMs(trips.get(one.deviceId) ?? TRIP_DEFAULTS);
     byGap.set(gap, [...(byGap.get(gap) ?? []), one]);
   }
-  const total: Counts<SweepResult> = { vehiclesChecked: 0, intervalsWritten: 0 };
+  const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0, transitions: [] };
   for (const [gap, devices] of byGap) {
     const sweeper = new IntervalSweeper({
       ...jobContext,
@@ -42,21 +48,33 @@ async function sweepByGap(now: Date): Promise<Counts<SweepResult>> {
     const done = await sweeper.sweep(new Date(now.getTime() - gap));
     total.vehiclesChecked += done.vehiclesChecked;
     total.intervalsWritten += done.intervalsWritten;
+    total.transitions.push(...done.transitions);
   }
   return total;
+}
+
+/// When the sweeps last ran, kept beside the engine's states so a restart still knows how long the
+/// server was away; what the clock closes was found no earlier than that.
+/// Keyed by organisation: the key is unique across the table, and each organisation sees only its
+/// own row.
+const lastSweepKey = () => ({ deviceKey: `sweep:${currentOrg()}`, name: 'sweep' });
+
+async function lastSweep(now: Date): Promise<Date> {
+  const key = lastSweepKey();
+  const [row] = await db
+    .select({ state: calcState.state })
+    .from(calcState)
+    .where(and(eq(calcState.deviceKey, key.deviceKey), eq(calcState.name, key.name)));
+  const at = (row?.state as { at?: string } | undefined)?.at;
+  return at ? new Date(at) : new Date(now.getTime() - limits.units.sweepEvery);
 }
 
 /// The monitor is stateless between runs, so it is built once here rather than per tick.
 const monitor = new ConnectivityMonitor(jobContext);
 
-/// The engine's transitions feed alerts, and no job here alerts on them, so a run reports its counts.
-type Counts<T> = Omit<T, 'transitions'>;
-
-export async function runSweeps(now = new Date()): Promise<{
-  replayed: number;
-  sweep: Counts<SweepResult>;
-  connectivity: Counts<ConnectivityResult>;
-}> {
+export async function runSweeps(
+  now = new Date(),
+): Promise<{ replayed: number; sweep: SweepResult; connectivity: ConnectivityResult }> {
   /// One at a time, and behind any batch the engine is still on: all three write the same units'
   /// states and intervals. The sweep stands a silence behind the clock, so a batch that is merely
   /// late still lands in the trip it belongs to rather than after a trip the sweep has closed.
@@ -68,7 +86,19 @@ export async function runSweeps(now = new Date()): Promise<{
   });
   return serially(async () => {
     const sweep = await sweepByGap(now);
-    const { transitions: _, ...connectivity } = await monitor.run(now);
+    const connectivity = await monitor.run(now);
+    await fireTransitions(
+      [...sweep.transitions, ...connectivity.transitions],
+      now,
+      await lastSweep(now),
+    );
+    await db
+      .insert(calcState)
+      .values({ ...lastSweepKey(), state: { at: now.toISOString() } })
+      .onConflictDoUpdate({
+        target: [calcState.deviceKey, calcState.name],
+        set: { state: { at: now.toISOString() }, updatedAt: new Date() },
+      });
     return { replayed, sweep, connectivity };
   });
 }

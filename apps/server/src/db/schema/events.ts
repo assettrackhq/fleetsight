@@ -36,8 +36,8 @@ export const event = pgTable(
     source: text('source').notNull().default(''),
     detail: jsonb('detail').notNull().default({}),
 
-    /// Whether this event is a card at all. Intake decides: the types and severities an install
-    /// cares about become work, and everything else is kept as a record nobody is asked to read.
+    /// Whether this event is a card at all. Ingest stores every event off the board, kept as a
+    /// record nobody is asked to read; an alert's task action is what puts one on it.
     onBoard: boolean('on_board').notNull().default(true),
     /// An event is a card on a board: someone picks it up, someone has to act, then it is done.
     /// Four states, because three of them are work and the fourth is the only way out.

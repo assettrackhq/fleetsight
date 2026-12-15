@@ -123,3 +123,46 @@ it('reads every unit last fix from a few thousand rows', async () => {
   expect(latest.size).toBe(UNITS);
   expect(latest.get('perf-3')?.timestamp).toBe(new Date(START + 199 * MINUTE).toISOString());
 }, 120_000);
+
+it('reads what a unit held at an event once, however many filtered alerts hear it', async () => {
+  const { saveAlert, fireMoments } = await import('../alerts/index.js');
+  const { createSensor } = await import('../sensors/index.js');
+  const { stateAt } = await import('./momentState.js');
+  await createSensor('pv-0', { name: 'Door', type: 'customDigital', formula: 'io.door' });
+  for (const name of ['A', 'B', 'C'])
+    expect(
+      await saveAlert(
+        {
+          name,
+          level: 'high',
+          trigger: { kind: 'event', types: ['fatigue'] },
+          filters: [
+            { kind: 'speed', test: 'above', above: 200 },
+            { kind: 'sensor', sensor: 'Door', test: 'on' },
+          ],
+          edges: ['start'],
+          actions: [{ kind: 'task', assignee: null, note: '' }],
+        },
+        { id: null, name: 'Perf' },
+      ),
+    ).not.toHaveProperty('error');
+  const at = new Date(START + 5 * MINUTE).toISOString();
+  const moment = {
+    kind: 'event' as const,
+    id: 'perf-event',
+    vehicleId: 'pv-0',
+    at,
+    type: 'fatigue',
+    channel: null,
+    speedKmh: null,
+    lat: null,
+    lon: null,
+  };
+  await fireMoments([moment], new Date(), stateAt);
+  statements = 0;
+  expect(await fireMoments([moment], new Date(), stateAt)).toBe(0);
+  console.log(`an event heard by 3 filtered alerts: ${statements} statements`);
+  /// The alerts' mark, then once for all three: the unit, the fixes either side of the event, its
+  /// sensors, and its last message with the parameters and look back the sensors read.
+  expect(statements).toBeLessThanOrEqual(8);
+}, 120_000);

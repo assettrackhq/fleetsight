@@ -15,7 +15,6 @@ import { acrossOrgs } from '../../db/org.js';
 import { type User, user } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { isZone } from '../../reports/day.js';
-import { clearDefaultAssignee } from '../settings/index.js';
 
 export const listPeople = async (): Promise<User[]> =>
   await db.select(columns(user)).from(user).orderBy(asc(user.name), asc(user.id));
@@ -141,6 +140,5 @@ export const removePerson = (id: string): Promise<'removed' | 'missing' | 'last_
     if (!found) return 'missing' as const;
     if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
     await db.delete(user).where(eq(user.id, id));
-    await clearDefaultAssignee(id);
     return 'removed' as const;
   });

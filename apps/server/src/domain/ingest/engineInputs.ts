@@ -1,9 +1,20 @@
 // The ignition and the mileage the interval engine reads off each fix: the unit's Ignition and
 // Mileage sensors, evaluated over its stored messages as one pass over its whole history would, so
-// the live feed and a recompute read the same values.
+// the live feed and a recompute read the same values. The sensors the unit's alerts read go the
+// same way, into the fix's `rawData`.
 
+import { type SensorDef, type SensorType, SINGLE_TYPES } from '@fleetsight-core/contract';
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { type Span, spanKey, spans, type VehicleMessages } from '../../adapters/engine/index.js';
+import {
+  alertsFor,
+  changeKey,
+  type Span,
+  sensorKey,
+  sensorRefs,
+  spanKey,
+  spans,
+  type VehicleMessages,
+} from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { paramKeys, telemetry } from '../../db/schema.js';
@@ -65,8 +76,51 @@ export async function windowRows(
   return out;
 }
 
+/// A sensor an alert reads on this unit, and whether it asks for its change.
+export type Asked = { ref: string; def: SensorDef; changed: boolean };
+
+/// The sensor an alert names: by its name, or by a type the unit holds one of. A name with `]` in
+/// it cannot be written as `$[name]` and is left unread rather than break the unit's set.
+export function askedOf(defs: SensorDef[], refs: { ref: string; changed: boolean }[]): Asked[] {
+  return refs.flatMap(({ ref, changed }) => {
+    const def =
+      defs.find((d) => d.name === ref) ??
+      (SINGLE_TYPES.includes(ref as SensorType) ? defs.find((d) => d.type === ref) : undefined);
+    return def && !def.name.includes(']') ? [{ ref, def, changed }] : [];
+  });
+}
+
+export const changeId = (def: SensorDef) => `change:${def.id}`;
+
+/// A sensor's change since the last message it had a value on, as one more sensor of the set.
+export const changeOf = (def: SensorDef): SensorDef => ({
+  ...def,
+  id: changeId(def),
+  name: `change:${def.name}`,
+  type: 'custom',
+  formula: `$[${def.name}] - prev($[${def.name}])`,
+  calibration: [],
+  min: null,
+  max: null,
+  validator: null,
+  digital: null,
+  intervals: [],
+  unavailable: null,
+  channel: null,
+});
+
+/// What a fix's `rawData` gains: each asked sensor's value, and its change where asked.
+export const alertReadings = (asked: Asked[], values: Values | undefined) =>
+  Object.fromEntries(
+    asked.flatMap(({ ref, def, changed }) => [
+      [sensorKey(ref), values?.get(def.id) ?? null],
+      ...(changed ? [[changeKey(ref), values?.get(changeId(def)) ?? null]] : []),
+    ]),
+  );
+
 interface Unit {
   entry: VehicleMessages;
+  asked: Asked[];
   ident: string;
   set: CompiledSet;
   key: string;
@@ -91,11 +145,22 @@ export async function engineInputs(
   ask?: string,
 ): Promise<VehicleMessages[]> {
   const thread = ask ?? 'live';
-  const defs = await sensorsOf(entries.map((e) => e.vehicleId));
+  const ids = entries.map((e) => e.vehicleId);
+  const [defs, alerts] = await Promise.all([sensorsOf(ids), alertsFor(ids)]);
   const units: Unit[] = [];
   for (const entry of entries) {
     const first = entry.messages[0];
-    const fed = feeding(defs.get(entry.vehicleId) ?? [], ENGINE_TYPES);
+    const all = defs.get(entry.vehicleId) ?? [];
+    const asked = askedOf(all, sensorRefs(alerts.get(entry.vehicleId) ?? []));
+    const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
+    const fed = [
+      ...feeding(
+        all,
+        ENGINE_TYPES,
+        asked.map((a) => a.def.id),
+      ),
+      ...changes.values(),
+    ];
     const set = compileSet(fed);
     // A stored set that does not compile cannot come through the API; it reads nothing.
     if (!first?.ident || fed.length === 0 || 'error' in set) continue;
@@ -109,7 +174,7 @@ export async function engineInputs(
       kept.after <= first.timestamp
         ? kept
         : undefined;
-    units.push({ entry, ident: first.ident, set, key, shape, from });
+    units.push({ entry, asked, ident: first.ident, set, key, shape, from });
   }
   /// What a memory has not seen is read forward from it a page at a time; a page that does not reach
   /// the span's end means it fell too far behind, and the span is read as a first one is.
@@ -184,6 +249,9 @@ export async function engineInputs(
           ignition: ignition ? values?.get(ignition) === 1 : false,
           /// A counter at zero is a unit that sent none, as the column stores it.
           mileage: typeof km === 'number' && km > 0 ? km : null,
+          rawData: unit?.asked.length
+            ? { ...m.rawData, ...alertReadings(unit.asked, values) }
+            : m.rawData,
         };
       }),
     };

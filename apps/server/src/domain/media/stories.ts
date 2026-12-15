@@ -85,7 +85,16 @@ export async function makeStoryEvent(
   const first = files[0];
   if (!first) return null;
   const already = files.find((f) => f.eventId)?.eventId;
-  if (already) return { eventId: already, made: false };
+  if (already) {
+    /// An alarm no alert carded is still a record: asking for its clip's card is the person's act,
+    /// which the caller audits as a card made. It keeps the camera's severity and has no assignee.
+    const carded = await db
+      .update(event)
+      .set({ onBoard: true, ingestedAt: new Date() })
+      .where(and(eq(event.id, already), eq(event.onBoard, false)))
+      .returning({ id: event.id });
+    return { eventId: already, made: carded.length > 0 };
+  }
 
   const rec = first.recordingId
     ? (

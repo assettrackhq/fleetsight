@@ -1,0 +1,256 @@
+// An alert body as the row it would save, or the first thing wrong with it as a sentence. Every
+// reference it makes (a unit, a group, a person, a sensor) must exist when it is saved.
+import {
+  type AlertAction,
+  type AlertBody,
+  type AlertCondition,
+  type AlertFilter,
+  alertBody,
+  DIGITAL_TYPES,
+  type SensorType,
+  SINGLE_TYPES,
+} from '@fleetsight-core/contract';
+import { and, inArray, ne, type SQL } from 'drizzle-orm';
+import { compile } from 'fleet-telematics-engine';
+import type { z } from 'zod';
+import { alertExpression } from '../../adapters/engine/index.js';
+import { limits } from '../../config/limits.js';
+import { db } from '../../db/client.js';
+import { type AlertRow, unitGroup, user, vehicle } from '../../db/schema.js';
+import { scopeIds } from '../fleet/index.js';
+import { sensorsOf } from '../sensors/index.js';
+
+export type Refusal = { error: string };
+
+export type Draft = Omit<
+  AlertRow,
+  'id' | 'createdBy' | 'createdByName' | 'createdAt' | 'updatedAt' | 'triggerEditedAt'
+>;
+
+const firstIssue = (error: z.ZodError): string => {
+  const issue = error.issues[0];
+  if (!issue) return 'not an alert';
+  const path = issue.path.join('.');
+  return path === '' ? issue.message : `${path}: ${issue.message}`;
+};
+
+/// A unit is a vehicle with a camera's ident; a row without one is not in the fleet.
+const IS_UNIT = ne(vehicle.ident, '');
+
+/// The ids of `wanted` missing from `table`, first one only.
+async function missingOf(
+  table: typeof vehicle | typeof unitGroup | typeof user,
+  wanted: string[],
+  also?: SQL,
+): Promise<string | undefined> {
+  const ids = [...new Set(wanted)];
+  if (ids.length === 0) return undefined;
+  const found = new Set(
+    (
+      await db
+        .select({ id: table.id })
+        .from(table)
+        .where(and(inArray(table.id, ids), also))
+    ).map((r) => r.id),
+  );
+  return ids.find((id) => !found.has(id));
+}
+
+/// A range test names the bounds it reads and no others; `between` holds strictly inside them.
+function rangeError(
+  where: string,
+  one: { test: string; above?: number; below?: number; by?: number },
+): string | undefined {
+  const needs = {
+    above: one.test === 'above' || one.test === 'between',
+    below: one.test === 'below' || one.test === 'between',
+    by: one.test === 'changed',
+  };
+  for (const field of ['above', 'below', 'by'] as const) {
+    if (needs[field] && one[field] === undefined) return `${where}: ${one.test} needs ${field}`;
+    if (!needs[field] && one[field] !== undefined) return `${where}: ${one.test} takes no ${field}`;
+  }
+  if (one.by !== undefined && one.by <= 0) return `${where}: by is above zero`;
+  if (one.test === 'between' && (one.above as number) >= (one.below as number))
+    return `${where}: between needs above under below`;
+  return undefined;
+}
+
+/// The engine reads a window and has no "not", so outside one is the window the other way round,
+/// which only every day can say.
+/// A window past midnight is read on each moment's own weekday, so Monday 22:00 to 06:00 would
+/// hold early Monday, not early Tuesday: only every day reads it as meant.
+function scheduleError(where: string, one: AlertCondition | AlertFilter): string | undefined {
+  if (one.kind !== 'schedule') return undefined;
+  if (one.from === one.to) return `${where}: a window ends after it starts`;
+  const everyDay = new Set(one.days).size === 7;
+  if (one.from > one.to && !everyDay) return `${where}: a window past midnight goes with every day`;
+  if (one.inside) return undefined;
+  if (!everyDay) return `${where}: outside a window goes with every day`;
+  if (one.from === '00:00' && one.to === '24:00') return `${where}: the whole day has no outside`;
+  return undefined;
+}
+
+/// The sensor names the covered units have, each with whether every sensor of that name is on or
+/// off; read only when a condition names one.
+async function sensorNamesOf(units: AlertBody['units']): Promise<Map<string, boolean>> {
+  const scope = await scopeIds(units?.unitIds, units?.groupIds);
+  const ids = (
+    await db
+      .select({ id: vehicle.id })
+      .from(vehicle)
+      .where(and(IS_UNIT, scope && inArray(vehicle.id, scope)))
+  ).map((r) => r.id);
+  const names = new Map<string, boolean>();
+  for (const defs of (await sensorsOf(ids)).values())
+    for (const def of defs)
+      names.set(
+        def.name,
+        (names.get(def.name) ?? true) && DIGITAL_TYPES.includes(def.type as SensorType),
+      );
+  return names;
+}
+
+async function conditionError(
+  where: string,
+  one: AlertCondition | AlertFilter,
+  sensorNames: () => Promise<Map<string, boolean>>,
+): Promise<string | undefined> {
+  const schedule = scheduleError(where, one);
+  if (schedule) return schedule;
+  if (one.kind === 'event' && one.types.length > limits.alertParts.types)
+    return `${where}: at most ${limits.alertParts.types} event types`;
+  if (one.kind === 'speed' || one.kind === 'sensor') {
+    const range = rangeError(where, one);
+    if (range) return range;
+  }
+  if (one.kind === 'sensor') {
+    if (one.sensor.includes(']')) return `${where}: a sensor name with ] cannot be read`;
+    const single = SINGLE_TYPES.includes(one.sensor as SensorType);
+    const digital = single
+      ? DIGITAL_TYPES.includes(one.sensor as SensorType)
+      : (await sensorNames()).get(one.sensor);
+    if (digital === undefined)
+      return `${where}: no unit it covers has a sensor named ${one.sensor}`;
+    if ((one.test === 'on' || one.test === 'off') && !digital)
+      return `${where}: on and off read a digital sensor, and ${one.sensor} is not one`;
+  }
+  /// The engine is handed what the condition holds on; one it cannot read would never fire.
+  const expr = one.kind === 'speed' || one.kind === 'sensor' ? alertExpression(one) : undefined;
+  if (expr)
+    try {
+      compile(expr, 'selector');
+    } catch (err) {
+      return `${where}: ${err instanceof Error ? err.message : 'cannot be read'}`;
+    }
+  return undefined;
+}
+
+async function actionError(where: string, one: AlertAction): Promise<string | undefined> {
+  const addresses = one.kind === 'email' ? (one.addresses ?? []) : [];
+  if (addresses.length > limits.alertParts.addresses)
+    return `${where}: at most ${limits.alertParts.addresses} addresses`;
+  const people = one.kind === 'task' ? (one.assignee ? [one.assignee] : []) : one.to.userIds;
+  const missing = await missingOf(user, people);
+  if (missing) return `${where}: no person with id ${missing}`;
+  if (one.kind === 'task') return undefined;
+  const anyone =
+    one.to.userIds.length > 0 ||
+    one.to.roles.length > 0 ||
+    one.to.groupPeople ||
+    addresses.length > 0;
+  return anyone ? undefined : `${where}: ${one.kind} needs somebody to reach`;
+}
+
+/** The body as the columns it saves, or the first refusal. */
+export async function draftOf(body: unknown): Promise<Draft | Refusal> {
+  const parsed = alertBody.safeParse(body);
+  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  const data = parsed.data;
+  const name = data.name.trim();
+  if (name.length === 0 || name.length > limits.text.longestName)
+    return { error: `an alert's name is 1 to ${limits.text.longestName} characters` };
+
+  const units = {
+    unitIds: [...new Set(data.units?.unitIds ?? [])],
+    groupIds: [...new Set(data.units?.groupIds ?? [])],
+  };
+  const most = limits.alertParts;
+  if (units.unitIds.length > most.units || units.groupIds.length > most.units)
+    return { error: `units: at most ${most.units} unit ids and ${most.units} group ids` };
+  const filters = data.filters ?? [];
+  if (filters.length > most.filters) return { error: `filters: at most ${most.filters}` };
+  if (data.actions.length > most.actions) return { error: `actions: at most ${most.actions}` };
+  const noUnit = await missingOf(vehicle, units.unitIds, IS_UNIT);
+  if (noUnit) return { error: `units.unitIds: no unit with id ${noUnit}` };
+  const noGroup = await missingOf(unitGroup, units.groupIds);
+  if (noGroup) return { error: `units.groupIds: no unit group with id ${noGroup}` };
+
+  let names: Promise<Map<string, boolean>> | undefined;
+  const sensorNames = () => {
+    names ??= sensorNamesOf(units);
+    return names;
+  };
+  const checks: [string, AlertCondition | AlertFilter][] = [
+    ['trigger', data.trigger],
+    ...filters.map((one, i): [string, AlertFilter] => [`filters.${i}`, one]),
+  ];
+  for (const [where, one] of checks) {
+    const wrong = await conditionError(where, one, sensorNames);
+    if (wrong) return { error: wrong };
+  }
+  const moment = data.trigger.kind === 'event' || data.trigger.kind === 'camera';
+  const unread = filters.findIndex((one) => one.kind !== 'schedule' && !moment);
+  if (unread >= 0)
+    return {
+      error: `filters.${unread}: a speed or sensor filter goes with an event or camera trigger only`,
+    };
+
+  /// The connectivity monitor calls a unit lost after the install's silence, for every alert alike.
+  if (data.trigger.kind === 'connection') {
+    if ((data.timing?.forAtLeastS ?? 0) > 0 || (data.timing?.ignoreUnderS ?? 0) > 0)
+      return {
+        error: "timing: a connection is lost after the install's silence and does not hold",
+      };
+    if (filters.length > 0) return { error: 'filters: a connection takes no filters' };
+  }
+  const edges = [...new Set(data.edges ?? (['start'] as const))];
+  const event = data.trigger.kind === 'event';
+  if (event && edges.includes('end'))
+    return { error: 'edges: an event is a moment and has no end' };
+  const timed = (data.timing?.forAtLeastS ?? 0) > 0 || (data.timing?.ignoreUnderS ?? 0) > 0;
+  if (event && timed) return { error: 'timing: an event is a moment and does not hold or break' };
+  /// The camera says when a reason begins and clears; nothing times it in between.
+  if (data.trigger.kind === 'camera' && timed)
+    return { error: 'timing: a camera reports its reasons and does not hold or break' };
+  for (const [i, one] of data.actions.entries()) {
+    const wrong = await actionError(`actions.${i}`, one);
+    if (wrong) return { error: wrong };
+  }
+
+  const activeFrom = data.activeFrom ? new Date(data.activeFrom) : null;
+  const activeTo = data.activeTo ? new Date(data.activeTo) : null;
+  if (activeFrom && activeTo && activeFrom >= activeTo)
+    return { error: 'activeTo: the end comes after activeFrom' };
+
+  return {
+    name,
+    enabled: data.enabled ?? true,
+    level: data.level,
+    units,
+    trigger: data.trigger,
+    filters,
+    timing: {
+      forAtLeastS: data.timing?.forAtLeastS ?? 0,
+      ignoreUnderS: data.timing?.ignoreUnderS ?? 0,
+      cooldownMin: data.timing?.cooldownMin ?? 0,
+      capPerDay: data.timing?.capPerDay ?? null,
+    },
+    edges,
+    actions: data.actions.map((one) =>
+      one.kind === 'email' ? { ...one, addresses: one.addresses ?? [] } : one,
+    ),
+    activeFrom,
+    activeTo,
+  };
+}

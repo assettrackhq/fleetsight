@@ -115,6 +115,8 @@ const PERMISSION_NAMES: Partial<Record<Action, string>> = {
   'report.run': m.labels_term_permission_report_run(),
   'report.save': m.labels_term_permission_report_save(),
   'settings.write': m.labels_term_permission_settings_write(),
+  'alerts.read': m.labels_term_permission_alerts_read(),
+  'alerts.write': m.labels_term_permission_alerts_write(),
   'audit.read': m.labels_term_permission_audit_read(),
 };
 

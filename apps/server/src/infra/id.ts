@@ -15,3 +15,8 @@ export function newId(): string {
     now.toString(36) + inMs.toString(36).padStart(2, '0') + randomBytes(7).toString('base64url')
   );
 }
+
+/// Lowercase letters and digits only, sortable by time, for an id something else takes as a slug.
+export function newLowerId(): string {
+  return Date.now().toString(36) + randomBytes(8).toString('hex');
+}

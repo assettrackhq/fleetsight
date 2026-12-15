@@ -1,4 +1,5 @@
 export * from './access.js';
+export * from './alerts.js';
 export * from './appearance.js';
 export * from './brand.js';
 export * from './cards.js';

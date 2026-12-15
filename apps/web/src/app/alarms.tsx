@@ -32,7 +32,7 @@ export function Alarms() {
     /// background for an hour, and the card is what the person came back for.
     note.onclick = () => {
       window.focus();
-      window.location.assign(`/events/${shout.id}`);
+      window.location.assign(shout.id ? `/events/${shout.id}` : '/events');
     };
   });
 

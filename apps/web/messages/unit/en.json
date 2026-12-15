@@ -194,5 +194,6 @@
   "unit_title_location": "Location",
   "unit_title_new_sensor": "New sensor",
   "unit_title_right_now": "Right now",
-  "unit_title_trips_and_stops": "Trips and stops"
+  "unit_title_trips_and_stops": "Trips and stops",
+  "unit_empty_no_alerts": "No alert covers this unit"
 }

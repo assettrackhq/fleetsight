@@ -6,8 +6,8 @@ import { typeName } from './eventTypes.js';
 import { dress, type LetterBrand, type Written } from './letter-html.js';
 
 /**
- * Four words for the camera's 0–10. A camera's number means what its maker decided, so an install
- * can pin a type to a level (`intake.levels`) and the card then carries that level's floor.
+ * Four words for the 0–10 a card carries. An alert names a level, and the card it makes carries
+ * that level's floor, whatever the camera's maker meant by its own number.
  */
 export const LEVELS = ['low', 'medium', 'high', 'critical'] as const;
 export type Level = (typeof LEVELS)[number];
@@ -75,6 +75,11 @@ export const DEFAULT_LETTERS: Letters = {
 
 export const fillLetter = (template: string, values: Record<string, string>): string =>
   template.replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole);
+
+/// An alert's template: unlike a letter, a field the firing lacks is left empty, because the same
+/// template serves a start, which has no duration, and an end.
+export const fillAlert = (template: string, values: Partial<Record<string, string>>): string =>
+  template.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
 
 /** One event as a letter shows it, already formatted in the install's zone and units. */
 export interface LetterEvent {

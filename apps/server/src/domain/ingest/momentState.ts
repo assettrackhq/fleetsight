@@ -1,0 +1,52 @@
+// What a unit read at a moment between its messages, for an alert's filters: its speed at the fix
+// nearest that time, and its sensors as its last message at or before it read them.
+import { eq } from 'drizzle-orm';
+import { db } from '../../db/client.js';
+import { vehicle } from '../../db/schema.js';
+import type { StateAt } from '../alerts/index.js';
+import { compileSet, feeding, sensorsOf } from '../sensors/index.js';
+import { alertReadings, askedOf, changeOf } from './engineInputs.js';
+import { inputsFor, readRows } from './lookBack.js';
+import { runSpan } from './seed.js';
+
+export const stateAt: StateAt = async (vehicleId, at, refs, speed) => {
+  const [unit] = await db
+    .select({ ident: vehicle.ident })
+    .from(vehicle)
+    .where(eq(vehicle.id, vehicleId));
+  if (!unit) return {};
+  const { ident } = unit;
+  const just = (ms: number) => [{ ident, bound: new Date(at.getTime() + ms) }];
+  const out: Record<string, number | string | null> = {};
+  if (speed) {
+    const [before, after] = await Promise.all([
+      readRows(just(1), 1, false, true),
+      readRows(just(-1), 1, true, true),
+    ]);
+    const off = (row: { at: Date }) => Math.abs(row.at.getTime() - at.getTime());
+    const near = [before.get(ident)?.[0], after.get(ident)?.[0]]
+      .filter((row) => row !== undefined)
+      .sort((a, b) => off(a) - off(b))[0];
+    out.speed = near?.speedKmh ?? null;
+  }
+  if (refs.length === 0) return out;
+
+  const all = (await sensorsOf([vehicleId])).get(vehicleId) ?? [];
+  const asked = askedOf(all, refs);
+  const fed = [
+    ...feeding(
+      all,
+      [],
+      asked.map((a) => a.def.id),
+    ),
+    ...asked.filter((a) => a.changed).map((a) => changeOf(a.def)),
+  ];
+  const set = compileSet(fed);
+  const rows = (await readRows(just(1), 1, false)).get(ident) ?? [];
+  // A stored set that does not compile cannot come through the API; it reads nothing.
+  if (fed.length === 0 || 'error' in set || rows.length === 0)
+    return { ...out, ...alertReadings(asked, undefined) };
+  const [inputs = []] = await inputsFor([{ ident, set, rows }]);
+  const { values } = await runSpan(ident, set, inputs, { bounded: true });
+  return { ...out, ...alertReadings(asked, values[0]) };
+};

@@ -13,6 +13,9 @@ import { namedOf } from '../../domain/core/index.js';
  */
 export type VehicleMessages = Parameters<IntervalEngine['process']>[0][number];
 
+/// A calculator's interval opening or closing, as `process` answers it, read off it the same way.
+export type Transition = Awaited<ReturnType<IntervalEngine['process']>>['transitions'][number];
+
 /**
  * One gateway position as the engine reads it. `vehicleId` is what the engine calls a device.
  */

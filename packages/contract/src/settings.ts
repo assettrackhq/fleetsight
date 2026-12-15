@@ -4,19 +4,8 @@ import { z } from 'zod';
 import { role } from './access.js';
 import { brand } from './brand.js';
 import { letters } from './letters.js';
-import { LEVELS } from './plain/alerting.js';
 import { answer, apiError, isoDate } from './primitives.js';
 import type { Route } from './route.js';
-
-/// What an event has to be before intake puts it on the board. An empty `types` filters nothing.
-export const intakeFilter = answer({
-  types: z.array(z.string()),
-  minSeverity: z.number().int(),
-  defaultAssigneeId: z.string().nullable(),
-  /// A type pinned to a level is carded at that level's floor, whatever the camera said: the
-  /// install decides how much a phone call at the wheel matters, not the camera's firmware.
-  levels: z.record(z.string(), z.enum(LEVELS)),
-}).meta({ id: 'IntakeFilter' });
 
 export const sharingRules = answer({
   defaultExpiryDays: z.number().int(),
@@ -30,7 +19,6 @@ export const storedSettings = answer({
   timezone: z.string().describe('An IANA zone; every day boundary in a report is read in it.'),
   distance: z.enum(['km', 'mi']),
   retentionDays: z.number().int(),
-  intake: intakeFilter,
   sharing: sharingRules,
   letters,
   brand,
@@ -76,8 +64,8 @@ export const settingsPatch = storedSettings
 export type SettingsPatch = z.infer<typeof settingsPatch>;
 
 /// Who a row's actor is: somebody signed in to the console, an agent over MCP (a key, or the
-/// stdio server run on the host), or somebody holding a public link.
-export const AUDIT_ACTOR_KINDS = ['person', 'agent', 'public'] as const;
+/// stdio server run on the host), somebody holding a public link, or an alert acting on a firing.
+export const AUDIT_ACTOR_KINDS = ['person', 'agent', 'public', 'alert'] as const;
 export type AuditActorKind = (typeof AUDIT_ACTOR_KINDS)[number];
 
 /// One line of the audit log. `detail` is JSON already turned into a string: the page shows it and

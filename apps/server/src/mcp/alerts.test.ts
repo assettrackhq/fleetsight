@@ -1,0 +1,169 @@
+// The alert tools: an agent makes, lists, replaces and drops an alert as a person does in Settings,
+// a retry under one key makes one alert, and every write is audited under the key's name.
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { expect, it } from 'vitest';
+
+const { eq } = await import('drizzle-orm');
+const { db } = await import('../db/client.js');
+const { alert, audit, vehicle } = await import('../db/schema.js');
+const { WRITES } = await import('./writes/index.js');
+const { READS } = await import('./tools/index.js');
+const { createFleetMcpServer } = await import('./server.js');
+const { keyCeiling } = await import('../access/apikey.js');
+
+const CALLER = {
+  key: {
+    id: 'key-1',
+    name: 'Planner',
+    role: 'owner',
+    prefix: 'fsk_abcd1234',
+    hash: 'h',
+    createdBy: '',
+    createdAt: new Date(),
+    lastUsedAt: null,
+    revokedAt: null,
+    expiresAt: null,
+    actions: keyCeiling('owner'),
+  },
+} as Parameters<(typeof WRITES)['save_alert']['run']>[1];
+
+const run = async (tool: string, input: Record<string, unknown>) => {
+  const shape = WRITES[tool] ?? READS[tool];
+  if (!shape) throw new Error(`no tool ${tool}`);
+  const answer = await shape.run(input, CALLER);
+  return {
+    data: (answer.structuredContent ?? {}) as Record<string, unknown>,
+    err: (answer.structuredContent ?? {}) as { error?: string; code?: string },
+  };
+};
+
+await db.insert(vehicle).values({ id: 'veh-1', ident: 'cam-1', name: 'Van A' });
+
+const fatigue = {
+  name: 'Fatigue',
+  level: 'critical',
+  trigger: { kind: 'event', types: ['fatigue'] },
+  actions: [{ kind: 'task', assignee: null, note: '' }],
+};
+
+it('makes an alert once under one key, lists, replaces and drops it', async () => {
+  const made = await run('save_alert', { ...fatigue, idempotencyKey: 'a-1' });
+  expect(made.data).toMatchObject({
+    name: 'Fatigue',
+    edges: ['start'],
+    createdByName: 'Planner (key)',
+  });
+  const again = await run('save_alert', { ...fatigue, idempotencyKey: 'a-1' });
+  expect(again.data.id).toBe(made.data.id);
+  expect(await db.select({ id: alert.id }).from(alert)).toHaveLength(1);
+  const id = String(made.data.id);
+
+  expect((await run('list_alerts', {})).data).toMatchObject({ total: 1, rows: [{ id }] });
+  expect((await run('alert_firings', { alertId: id })).data).toEqual({ rows: [], total: 0 });
+  expect((await run('alert_firings', {})).data).toEqual({ rows: [], total: 0 });
+  expect((await run('alert_firings', { alertId: 'nope' })).err.code).toBe('not_found');
+
+  const replaced = await run('save_alert', { ...fatigue, alertId: id, level: 'low' });
+  expect(replaced.data).toMatchObject({ id, level: 'low' });
+  expect((await run('save_alert', { ...fatigue, alertId: 'nope' })).err.code).toBe('not_found');
+  const refused = await run('save_alert', {
+    ...fatigue,
+    trigger: { kind: 'connection' },
+    timing: { forAtLeastS: 60 },
+  });
+  expect(refused.err.code).toBe('bad_request');
+  expect(refused.err.error).toContain('does not hold');
+
+  const timed = await run('save_alert', { ...fatigue, timing: { forAtLeastS: 30 } });
+  expect(timed.err.error).toContain('does not hold');
+
+  expect((await run('delete_alert', { alertId: id })).data).toEqual({ id, name: 'Fatigue' });
+  expect((await run('delete_alert', { alertId: id })).err.code).toBe('not_found');
+
+  const rows = await db
+    .select({ action: audit.action, actor: audit.actorName })
+    .from(audit)
+    .orderBy(audit.at);
+  expect(rows.filter((row) => row.action.startsWith('alerts.'))).toEqual([
+    { action: 'alerts.create', actor: 'Planner' },
+    { action: 'alerts.replace', actor: 'Planner' },
+    { action: 'alerts.delete', actor: 'Planner' },
+  ]);
+});
+
+it("refuses save_alert to an operator's key, which may still read alerts", async () => {
+  const key = { ...CALLER.key, id: 'key-op', role: 'operator', actions: keyCeiling('operator') };
+  const client = new Client({ name: 'test', version: '0' });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([
+    client.connect(clientSide),
+    createFleetMcpServer({ key: key as typeof CALLER.key }).connect(serverSide),
+  ]);
+  const saved = (await client.callTool({ name: 'save_alert', arguments: fatigue })) as {
+    structuredContent?: { code?: string };
+  };
+  expect(saved.structuredContent?.code).toBe('not_allowed');
+  const listed = (await client.callTool({ name: 'list_alerts', arguments: {} })) as {
+    isError?: boolean;
+  };
+  expect(listed.isError).toBeFalsy();
+});
+
+it('lets a key set no outside address, and keep only those a person already set', async () => {
+  const mail = (addresses: string[]) => ({
+    ...fatigue,
+    actions: [
+      {
+        kind: 'email',
+        to: { userIds: [], roles: ['owner'], groupPeople: false },
+        addresses,
+        subject: 'Tired',
+        body: '',
+      },
+    ],
+  });
+  const outside = await run('save_alert', mail(['someone@outside.test']));
+  expect(outside.err.code).toBe('not_allowed');
+  expect(await db.select({ id: alert.id }).from(alert)).toHaveLength(0);
+
+  const made = await run('save_alert', mail([]));
+  const id = String(made.data.id);
+  /// As a person in the console would set them.
+  const set = mail(['Dispatch@outside.test', 'night@outside.test']).actions;
+  await db.update(alert).set({ actions: set as never });
+  const kept = await run('save_alert', {
+    ...mail(['night@outside.test', 'dispatch@outside.test']),
+    alertId: id,
+    level: 'low',
+  });
+  expect(kept.data).toMatchObject({ id, level: 'low' });
+  const swapped = await run('save_alert', { ...mail(['other@outside.test']), alertId: id });
+  expect(swapped.err.code).toBe('not_allowed');
+  await run('delete_alert', { alertId: id });
+});
+
+it('leaves outside addresses out for a key that may not change alerts', async () => {
+  const set = [
+    {
+      kind: 'email',
+      to: { userIds: [], roles: [], groupPeople: false },
+      addresses: ['dispatch@outside.test'],
+      subject: 'Tired',
+      body: '',
+    },
+  ];
+  const made = await run('save_alert', { ...fatigue, name: 'Mailed' });
+  await db
+    .update(alert)
+    .set({ actions: set as never })
+    .where(eq(alert.id, String(made.data.id)));
+  const reader = {
+    key: { ...CALLER.key, role: 'operator', actions: keyCeiling('operator') },
+  } as typeof CALLER;
+  const listed = await READS.list_alerts!.run({}, reader);
+  const rows = (listed.structuredContent as { rows: { actions: object[] }[] }).rows;
+  expect(rows[0]?.actions[0]).not.toHaveProperty('addresses');
+  const own = (await run('list_alerts', {})).data as { rows: { actions: object[] }[] };
+  expect(own.rows[0]?.actions[0]).toMatchObject({ addresses: ['dispatch@outside.test'] });
+});

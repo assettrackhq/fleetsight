@@ -15,6 +15,8 @@
         "report.save",
         "settings.write",
         "zones.write",
+        "alerts.read",
+        "alerts.write",
         "audit.read"
       ]
     },
@@ -36,6 +38,8 @@
         "report.save",
         "settings.write",
         "zones.write",
+        "alerts.read",
+        "alerts.write",
         "audit.read"
       ]
     },
@@ -48,22 +52,562 @@
     },
     "status": 200
   },
+  "/v1/alerts": {
+    "body": {
+      "alerts": [
+        {
+          "actions": [
+            {
+              "assignee": null,
+              "kind": "task",
+              "note": ""
+            }
+          ],
+          "activeFrom": null,
+          "activeTo": null,
+          "createdAt": "2026-06-14T00:00:00.000Z",
+          "createdBy": null,
+          "createdByName": "Demo",
+          "edges": [
+            "start"
+          ],
+          "enabled": true,
+          "filters": [],
+          "id": "id000057",
+          "lastFiredAt": "2026-06-15T13:26:30.000Z",
+          "level": "high",
+          "name": "Distracted driver",
+          "timing": {
+            "capPerDay": null,
+            "cooldownMin": 0,
+            "forAtLeastS": 0,
+            "ignoreUnderS": 0
+          },
+          "trigger": {
+            "kind": "event",
+            "types": [
+              "distraction",
+              "phone_use",
+              "no_seatbelt"
+            ]
+          },
+          "units": {
+            "groupIds": [],
+            "unitIds": []
+          },
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        },
+        {
+          "actions": [
+            {
+              "assignee": null,
+              "kind": "task",
+              "note": ""
+            }
+          ],
+          "activeFrom": null,
+          "activeTo": null,
+          "createdAt": "2026-06-14T00:00:00.000Z",
+          "createdBy": null,
+          "createdByName": "Demo",
+          "edges": [
+            "start"
+          ],
+          "enabled": true,
+          "filters": [],
+          "id": "id000058",
+          "lastFiredAt": "2026-06-15T08:28:00.000Z",
+          "level": "critical",
+          "name": "Fatigue and collisions",
+          "timing": {
+            "capPerDay": null,
+            "cooldownMin": 0,
+            "forAtLeastS": 0,
+            "ignoreUnderS": 0
+          },
+          "trigger": {
+            "kind": "event",
+            "types": [
+              "fatigue",
+              "forward_collision",
+              "lens_blocked"
+            ]
+          },
+          "units": {
+            "groupIds": [],
+            "unitIds": []
+          },
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        },
+        {
+          "actions": [
+            {
+              "assignee": null,
+              "kind": "task",
+              "note": ""
+            }
+          ],
+          "activeFrom": null,
+          "activeTo": null,
+          "createdAt": "2026-06-14T00:00:00.000Z",
+          "createdBy": null,
+          "createdByName": "Demo",
+          "edges": [
+            "start"
+          ],
+          "enabled": true,
+          "filters": [],
+          "id": "id000055",
+          "lastFiredAt": "2026-06-15T11:51:30.000Z",
+          "level": "low",
+          "name": "Harsh driving",
+          "timing": {
+            "capPerDay": null,
+            "cooldownMin": 0,
+            "forAtLeastS": 0,
+            "ignoreUnderS": 0
+          },
+          "trigger": {
+            "kind": "event",
+            "types": [
+              "harsh_brake",
+              "harsh_accel",
+              "harsh_corner"
+            ]
+          },
+          "units": {
+            "groupIds": [],
+            "unitIds": []
+          },
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        },
+        {
+          "actions": [
+            {
+              "assignee": null,
+              "kind": "task",
+              "note": ""
+            }
+          ],
+          "activeFrom": null,
+          "activeTo": null,
+          "createdAt": "2026-06-14T00:00:00.000Z",
+          "createdBy": null,
+          "createdByName": "Demo",
+          "edges": [
+            "start"
+          ],
+          "enabled": true,
+          "filters": [],
+          "id": "id000056",
+          "lastFiredAt": "2026-06-15T13:18:30.000Z",
+          "level": "medium",
+          "name": "Overspeed alarms",
+          "timing": {
+            "capPerDay": null,
+            "cooldownMin": 0,
+            "forAtLeastS": 0,
+            "ignoreUnderS": 0
+          },
+          "trigger": {
+            "kind": "event",
+            "types": [
+              "overspeed"
+            ]
+          },
+          "units": {
+            "groupIds": [],
+            "unitIds": []
+          },
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        },
+        {
+          "actions": [
+            {
+              "assignee": null,
+              "kind": "task",
+              "note": "{unit} at {speed}"
+            }
+          ],
+          "activeFrom": null,
+          "activeTo": null,
+          "createdAt": "2026-06-15T15:30:00.000Z",
+          "createdBy": "u-owner",
+          "createdByName": "Olga Owner",
+          "edges": [
+            "start"
+          ],
+          "enabled": true,
+          "filters": [],
+          "id": "id000118",
+          "lastFiredAt": null,
+          "level": "high",
+          "name": "Speeding",
+          "timing": {
+            "capPerDay": null,
+            "cooldownMin": 0,
+            "forAtLeastS": 0,
+            "ignoreUnderS": 0
+          },
+          "trigger": {
+            "above": 90,
+            "kind": "speed",
+            "test": "above"
+          },
+          "units": {
+            "groupIds": [],
+            "unitIds": []
+          },
+          "updatedAt": "2026-06-15T15:30:00.000Z"
+        }
+      ]
+    },
+    "status": 200
+  },
+  "/v1/alerts/{id}": {
+    "body": {
+      "actions": [
+        {
+          "assignee": null,
+          "kind": "task",
+          "note": ""
+        }
+      ],
+      "activeFrom": null,
+      "activeTo": null,
+      "createdAt": "2026-06-14T00:00:00.000Z",
+      "createdBy": null,
+      "createdByName": "Demo",
+      "edges": [
+        "start"
+      ],
+      "enabled": true,
+      "filters": [],
+      "id": "id000057",
+      "lastFiredAt": "2026-06-15T13:26:30.000Z",
+      "level": "high",
+      "name": "Distracted driver",
+      "timing": {
+        "capPerDay": null,
+        "cooldownMin": 0,
+        "forAtLeastS": 0,
+        "ignoreUnderS": 0
+      },
+      "trigger": {
+        "kind": "event",
+        "types": [
+          "distraction",
+          "phone_use",
+          "no_seatbelt"
+        ]
+      },
+      "units": {
+        "groupIds": [],
+        "unitIds": []
+      },
+      "updatedAt": "2026-06-15T15:30:00.000Z"
+    },
+    "status": 200
+  },
+  "/v1/alerts/{id}/firings": {
+    "body": {
+      "firings": [
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000041"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000057",
+          "alertName": "Distracted driver",
+          "at": "2026-06-15T13:26:30.000Z",
+          "edge": "start",
+          "id": "id000095",
+          "status": "fired",
+          "trigger": {
+            "channel": 1,
+            "eventId": "id000041",
+            "lat": 50.068412,
+            "lon": 20.004224,
+            "speed": 54,
+            "type": "no_seatbelt"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000039"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000057",
+          "alertName": "Distracted driver",
+          "at": "2026-06-15T12:44:00.000Z",
+          "edge": "start",
+          "id": "id000091",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000039",
+            "lat": 50.037158,
+            "lon": 19.940031,
+            "speed": 40,
+            "type": "distraction"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000008"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000057",
+          "alertName": "Distracted driver",
+          "at": "2026-06-14T07:38:30.000Z",
+          "edge": "start",
+          "id": "id000061",
+          "status": "fired",
+          "trigger": {
+            "channel": 4,
+            "eventId": "id000008",
+            "lat": 52.28011,
+            "lon": 20.979862,
+            "speed": 41,
+            "type": "distraction"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        }
+      ],
+      "page": 1,
+      "pageSize": 100,
+      "total": 3
+    },
+    "status": 200
+  },
   "/v1/audit": {
     "body": {
       "entries": [
+        {
+          "action": "alerts.create",
+          "actor": "Olga Owner",
+          "actorKind": "person",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"name\":\"Speeding\",\"trigger\":\"speed\"}",
+          "id": "id000119",
+          "target": "id000118"
+        },
         {
           "action": "report.save",
           "actor": "Olga Owner",
           "actorKind": "person",
           "at": "2026-06-15T15:30:00.000Z",
           "detail": "{\"template\":\"driving-week\",\"dashboard\":\"from template\"}",
-          "id": "id000056",
-          "target": "id000055"
+          "id": "id000117",
+          "target": "id000116"
+        },
+        {
+          "action": "card.write",
+          "actor": "Distracted driver",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000095\",\"severity\":5,\"assigneeId\":null}",
+          "id": "id000115",
+          "target": "id000041"
+        },
+        {
+          "action": "card.write",
+          "actor": "Overspeed alarms",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000093\",\"severity\":3,\"assigneeId\":null}",
+          "id": "id000114",
+          "target": "id000040"
+        },
+        {
+          "action": "card.write",
+          "actor": "Distracted driver",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000091\",\"severity\":5,\"assigneeId\":null}",
+          "id": "id000113",
+          "target": "id000039"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000089\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000112",
+          "target": "id000025"
+        },
+        {
+          "action": "card.write",
+          "actor": "Overspeed alarms",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000087\",\"severity\":3,\"assigneeId\":null}",
+          "id": "id000111",
+          "target": "id000038"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000085\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000110",
+          "target": "id000037"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000083\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000109",
+          "target": "id000024"
+        },
+        {
+          "action": "card.write",
+          "actor": "Overspeed alarms",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000081\",\"severity\":3,\"assigneeId\":null}",
+          "id": "id000108",
+          "target": "id000036"
+        },
+        {
+          "action": "card.write",
+          "actor": "Overspeed alarms",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000079\",\"severity\":3,\"assigneeId\":null}",
+          "id": "id000107",
+          "target": "id000035"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000077\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000106",
+          "target": "id000023"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000075\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000105",
+          "target": "id000022"
+        },
+        {
+          "action": "card.write",
+          "actor": "Fatigue and collisions",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000073\",\"severity\":7,\"assigneeId\":null}",
+          "id": "id000104",
+          "target": "id000021"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000071\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000103",
+          "target": "id000020"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000069\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000102",
+          "target": "id000034"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000067\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000101",
+          "target": "id000011"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000065\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000100",
+          "target": "id000010"
+        },
+        {
+          "action": "card.write",
+          "actor": "Overspeed alarms",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000063\",\"severity\":3,\"assigneeId\":null}",
+          "id": "id000099",
+          "target": "id000009"
+        },
+        {
+          "action": "card.write",
+          "actor": "Distracted driver",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000061\",\"severity\":5,\"assigneeId\":null}",
+          "id": "id000098",
+          "target": "id000008"
+        },
+        {
+          "action": "card.write",
+          "actor": "Harsh driving",
+          "actorKind": "alert",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"firing\":\"id000059\",\"severity\":0,\"assigneeId\":null}",
+          "id": "id000097",
+          "target": "id000007"
         }
       ],
       "page": 1,
       "pageSize": 50,
-      "total": 1
+      "total": 21
     },
     "status": 200
   },
@@ -618,7 +1162,7 @@
               "to": "2026-06-15"
             }
           },
-          "id": "id000055",
+          "id": "id000116",
           "name": "Driving this week",
           "updatedAt": "2026-06-15T15:30:00.000Z",
           "visibility": "install"
@@ -1849,7 +2393,7 @@
           "to": "2026-06-15"
         }
       },
-      "id": "id000055",
+      "id": "id000116",
       "name": "Driving this week",
       "updatedAt": "2026-06-15T15:30:00.000Z",
       "visibility": "install"
@@ -1876,6 +2420,7 @@
             "comments": 0,
             "confidence": 0.98,
             "detail": {
+              "cameraSeverity": 6,
               "demo": true
             },
             "id": "id000041",
@@ -1890,7 +2435,7 @@
             "receivedAt": "2026-06-15T13:26:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 6,
+            "severity": 5,
             "source": "camera",
             "type": "no_seatbelt",
             "vehicleId": "id000005"
@@ -1909,6 +2454,7 @@
             "comments": 0,
             "confidence": 0.74,
             "detail": {
+              "cameraSeverity": 7,
               "demo": true
             },
             "id": "id000040",
@@ -1923,7 +2469,7 @@
             "receivedAt": "2026-06-15T13:18:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 7,
+            "severity": 3,
             "source": "camera",
             "type": "overspeed",
             "vehicleId": "id000005"
@@ -1942,6 +2488,7 @@
             "comments": 0,
             "confidence": 0.67,
             "detail": {
+              "cameraSeverity": 5,
               "demo": true
             },
             "id": "id000039",
@@ -1975,6 +2522,7 @@
             "comments": 0,
             "confidence": 0.64,
             "detail": {
+              "cameraSeverity": 4,
               "demo": true
             },
             "id": "id000025",
@@ -1989,7 +2537,7 @@
             "receivedAt": "2026-06-15T11:51:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 4,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_brake",
             "vehicleId": "id000004"
@@ -2008,6 +2556,7 @@
             "comments": 0,
             "confidence": 0.61,
             "detail": {
+              "cameraSeverity": 6,
               "demo": true
             },
             "id": "id000038",
@@ -2022,7 +2571,7 @@
             "receivedAt": "2026-06-15T09:54:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 6,
+            "severity": 3,
             "source": "camera",
             "type": "overspeed",
             "vehicleId": "id000005"
@@ -2041,6 +2590,7 @@
             "comments": 0,
             "confidence": 0.94,
             "detail": {
+              "cameraSeverity": 2,
               "demo": true
             },
             "id": "id000037",
@@ -2055,7 +2605,7 @@
             "receivedAt": "2026-06-15T09:13:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 2,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_corner",
             "vehicleId": "id000005"
@@ -2074,6 +2624,7 @@
             "comments": 0,
             "confidence": 0.94,
             "detail": {
+              "cameraSeverity": 5,
               "demo": true
             },
             "id": "id000024",
@@ -2088,7 +2639,7 @@
             "receivedAt": "2026-06-15T09:06:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 5,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_corner",
             "vehicleId": "id000004"
@@ -2107,6 +2658,7 @@
             "comments": 0,
             "confidence": 0.9,
             "detail": {
+              "cameraSeverity": 4,
               "demo": true
             },
             "id": "id000036",
@@ -2121,7 +2673,7 @@
             "receivedAt": "2026-06-15T09:00:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 4,
+            "severity": 3,
             "source": "camera",
             "type": "overspeed",
             "vehicleId": "id000005"
@@ -2140,6 +2692,7 @@
             "comments": 0,
             "confidence": 0.93,
             "detail": {
+              "cameraSeverity": 7,
               "demo": true
             },
             "id": "id000035",
@@ -2154,7 +2707,7 @@
             "receivedAt": "2026-06-15T08:57:00.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 7,
+            "severity": 3,
             "source": "camera",
             "type": "overspeed",
             "vehicleId": "id000005"
@@ -2173,6 +2726,7 @@
             "comments": 0,
             "confidence": 0.84,
             "detail": {
+              "cameraSeverity": 3,
               "demo": true
             },
             "id": "id000023",
@@ -2187,7 +2741,7 @@
             "receivedAt": "2026-06-15T08:49:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 3,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_brake",
             "vehicleId": "id000004"
@@ -2206,6 +2760,7 @@
             "comments": 0,
             "confidence": 0.7,
             "detail": {
+              "cameraSeverity": 4,
               "demo": true
             },
             "id": "id000022",
@@ -2220,7 +2775,7 @@
             "receivedAt": "2026-06-15T08:33:00.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 4,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_brake",
             "vehicleId": "id000004"
@@ -2239,6 +2794,7 @@
             "comments": 0,
             "confidence": 0.98,
             "detail": {
+              "cameraSeverity": 7,
               "demo": true
             },
             "id": "id000021",
@@ -2272,6 +2828,7 @@
             "comments": 0,
             "confidence": 0.79,
             "detail": {
+              "cameraSeverity": 2,
               "demo": true
             },
             "id": "id000020",
@@ -2286,7 +2843,7 @@
             "receivedAt": "2026-06-15T06:44:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 2,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_corner",
             "vehicleId": "id000004"
@@ -2305,6 +2862,7 @@
             "comments": 0,
             "confidence": 0.74,
             "detail": {
+              "cameraSeverity": 4,
               "demo": true
             },
             "id": "id000034",
@@ -2319,7 +2877,7 @@
             "receivedAt": "2026-06-15T06:26:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 4,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_accel",
             "vehicleId": "id000005"
@@ -2338,6 +2896,7 @@
             "comments": 0,
             "confidence": 0.81,
             "detail": {
+              "cameraSeverity": 2,
               "demo": true
             },
             "id": "id000011",
@@ -2352,7 +2911,7 @@
             "receivedAt": "2026-06-14T12:38:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 2,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_brake",
             "vehicleId": "id000004"
@@ -2371,6 +2930,7 @@
             "comments": 0,
             "confidence": 0.89,
             "detail": {
+              "cameraSeverity": 3,
               "demo": true
             },
             "id": "id000010",
@@ -2385,7 +2945,7 @@
             "receivedAt": "2026-06-14T11:58:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 3,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_brake",
             "vehicleId": "id000004"
@@ -2404,6 +2964,7 @@
             "comments": 0,
             "confidence": 0.83,
             "detail": {
+              "cameraSeverity": 4,
               "demo": true
             },
             "id": "id000009",
@@ -2418,7 +2979,7 @@
             "receivedAt": "2026-06-14T09:56:00.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 4,
+            "severity": 3,
             "source": "camera",
             "type": "overspeed",
             "vehicleId": "id000004"
@@ -2437,6 +2998,7 @@
             "comments": 0,
             "confidence": 0.83,
             "detail": {
+              "cameraSeverity": 5,
               "demo": true
             },
             "id": "id000008",
@@ -2470,6 +3032,7 @@
             "comments": 0,
             "confidence": 0.63,
             "detail": {
+              "cameraSeverity": 5,
               "demo": true
             },
             "id": "id000007",
@@ -2484,7 +3047,7 @@
             "receivedAt": "2026-06-14T07:36:30.000Z",
             "reviewAt": null,
             "reviewStatus": "new",
-            "severity": 5,
+            "severity": 0,
             "source": "camera",
             "type": "harsh_brake",
             "vehicleId": "id000004"
@@ -2521,6 +3084,7 @@
         "comments": 0,
         "confidence": 0.98,
         "detail": {
+          "cameraSeverity": 6,
           "demo": true
         },
         "id": "id000041",
@@ -2535,7 +3099,7 @@
         "receivedAt": "2026-06-15T13:26:30.000Z",
         "reviewAt": null,
         "reviewStatus": "new",
-        "severity": 6,
+        "severity": 5,
         "source": "camera",
         "type": "no_seatbelt",
         "vehicleId": "id000005"
@@ -2598,6 +3162,605 @@
   "/v1/events/{id}/comments": {
     "body": {
       "comments": []
+    },
+    "status": 200
+  },
+  "/v1/firings": {
+    "body": {
+      "firings": [
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000041"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000057",
+          "alertName": "Distracted driver",
+          "at": "2026-06-15T13:26:30.000Z",
+          "edge": "start",
+          "id": "id000095",
+          "status": "fired",
+          "trigger": {
+            "channel": 1,
+            "eventId": "id000041",
+            "lat": 50.068412,
+            "lon": 20.004224,
+            "speed": 54,
+            "type": "no_seatbelt"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000040"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000056",
+          "alertName": "Overspeed alarms",
+          "at": "2026-06-15T13:18:30.000Z",
+          "edge": "start",
+          "id": "id000093",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000040",
+            "lat": 50.094455,
+            "lon": 19.975315,
+            "speed": 68,
+            "type": "overspeed"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000039"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000057",
+          "alertName": "Distracted driver",
+          "at": "2026-06-15T12:44:00.000Z",
+          "edge": "start",
+          "id": "id000091",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000039",
+            "lat": 50.037158,
+            "lon": 19.940031,
+            "speed": 40,
+            "type": "distraction"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000025"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-15T11:51:30.000Z",
+          "edge": "start",
+          "id": "id000089",
+          "status": "fired",
+          "trigger": {
+            "channel": 4,
+            "eventId": "id000025",
+            "lat": 52.278214,
+            "lon": 21.044206,
+            "speed": 56,
+            "type": "harsh_brake"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000038"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000056",
+          "alertName": "Overspeed alarms",
+          "at": "2026-06-15T09:54:30.000Z",
+          "edge": "start",
+          "id": "id000087",
+          "status": "fired",
+          "trigger": {
+            "channel": 1,
+            "eventId": "id000038",
+            "lat": 50.044409,
+            "lon": 19.971057,
+            "speed": 58,
+            "type": "overspeed"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000037"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-15T09:13:30.000Z",
+          "edge": "start",
+          "id": "id000085",
+          "status": "fired",
+          "trigger": {
+            "channel": 1,
+            "eventId": "id000037",
+            "lat": 50.091526,
+            "lon": 19.939259,
+            "speed": 41,
+            "type": "harsh_corner"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000024"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-15T09:06:30.000Z",
+          "edge": "start",
+          "id": "id000083",
+          "status": "fired",
+          "trigger": {
+            "channel": 3,
+            "eventId": "id000024",
+            "lat": 52.272146,
+            "lon": 21.042452,
+            "speed": 57,
+            "type": "harsh_corner"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000036"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000056",
+          "alertName": "Overspeed alarms",
+          "at": "2026-06-15T09:00:30.000Z",
+          "edge": "start",
+          "id": "id000081",
+          "status": "fired",
+          "trigger": {
+            "channel": 1,
+            "eventId": "id000036",
+            "lat": 50.049997,
+            "lon": 19.935764,
+            "speed": 23,
+            "type": "overspeed"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000035"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000056",
+          "alertName": "Overspeed alarms",
+          "at": "2026-06-15T08:57:00.000Z",
+          "edge": "start",
+          "id": "id000079",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000035",
+            "lat": 50.032837,
+            "lon": 19.947094,
+            "speed": 63,
+            "type": "overspeed"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000023"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-15T08:49:30.000Z",
+          "edge": "start",
+          "id": "id000077",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000023",
+            "lat": 52.260978,
+            "lon": 20.983961,
+            "speed": 50,
+            "type": "harsh_brake"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000022"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-15T08:33:00.000Z",
+          "edge": "start",
+          "id": "id000075",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000022",
+            "lat": 52.18918,
+            "lon": 21.048701,
+            "speed": 40,
+            "type": "harsh_brake"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000021"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000058",
+          "alertName": "Fatigue and collisions",
+          "at": "2026-06-15T08:28:00.000Z",
+          "edge": "start",
+          "id": "id000073",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000021",
+            "lat": 52.203785,
+            "lon": 21.073916,
+            "speed": 31,
+            "type": "forward_collision"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000020"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-15T06:44:30.000Z",
+          "edge": "start",
+          "id": "id000071",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000020",
+            "lat": 52.263566,
+            "lon": 20.979157,
+            "speed": 35,
+            "type": "harsh_corner"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000034"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-15T06:26:30.000Z",
+          "edge": "start",
+          "id": "id000069",
+          "status": "fired",
+          "trigger": {
+            "channel": 1,
+            "eventId": "id000034",
+            "lat": 50.098339,
+            "lon": 19.97377,
+            "speed": 68,
+            "type": "harsh_accel"
+          },
+          "unitId": "id000005",
+          "unitName": "Kraków 02"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000011"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-14T12:38:30.000Z",
+          "edge": "start",
+          "id": "id000067",
+          "status": "fired",
+          "trigger": {
+            "channel": 3,
+            "eventId": "id000011",
+            "lat": 52.242971,
+            "lon": 21.106596,
+            "speed": 36,
+            "type": "harsh_brake"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000010"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-14T11:58:30.000Z",
+          "edge": "start",
+          "id": "id000065",
+          "status": "fired",
+          "trigger": {
+            "channel": 1,
+            "eventId": "id000010",
+            "lat": 52.240026,
+            "lon": 21.004918,
+            "speed": 57,
+            "type": "harsh_brake"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000009"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000056",
+          "alertName": "Overspeed alarms",
+          "at": "2026-06-14T09:56:00.000Z",
+          "edge": "start",
+          "id": "id000063",
+          "status": "fired",
+          "trigger": {
+            "channel": 4,
+            "eventId": "id000009",
+            "lat": 52.244731,
+            "lon": 21.095754,
+            "speed": 52,
+            "type": "overspeed"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000008"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000057",
+          "alertName": "Distracted driver",
+          "at": "2026-06-14T07:38:30.000Z",
+          "edge": "start",
+          "id": "id000061",
+          "status": "fired",
+          "trigger": {
+            "channel": 4,
+            "eventId": "id000008",
+            "lat": 52.28011,
+            "lon": 20.979862,
+            "speed": 41,
+            "type": "distraction"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        },
+        {
+          "actions": [
+            {
+              "error": null,
+              "index": 0,
+              "kind": "task",
+              "result": {
+                "eventId": "id000007"
+              },
+              "status": "done",
+              "tries": 1,
+              "updatedAt": "2026-06-15T15:30:00.000Z"
+            }
+          ],
+          "alertId": "id000055",
+          "alertName": "Harsh driving",
+          "at": "2026-06-14T07:36:30.000Z",
+          "edge": "start",
+          "id": "id000059",
+          "status": "fired",
+          "trigger": {
+            "channel": 2,
+            "eventId": "id000007",
+            "lat": 52.274705,
+            "lon": 20.969539,
+            "speed": 51,
+            "type": "harsh_brake"
+          },
+          "unitId": "id000004",
+          "unitName": "Warszawa 01"
+        }
+      ],
+      "page": 1,
+      "pageSize": 100,
+      "total": 19
     },
     "status": 200
   },
@@ -3392,7 +4555,7 @@
         ],
         "id": "id000041",
         "kind": "alarm",
-        "severity": 6,
+        "severity": 5,
         "type": "no_seatbelt",
         "unit": "Kraków 02",
         "unitId": "id000005"
@@ -4593,12 +5756,6 @@
       ],
       "fleetName": "FleetSight Core",
       "installName": "FleetSight Core",
-      "intake": {
-        "defaultAssigneeId": null,
-        "levels": {},
-        "minSeverity": 0,
-        "types": []
-      },
       "letters": {
         "digest": {
           "button": true,
@@ -4722,6 +5879,8 @@
         "settings.write",
         "sensors.write",
         "zones.write",
+        "alerts.read",
+        "alerts.write",
         "users.write",
         "keys.write",
         "audit.read"
@@ -4741,6 +5900,8 @@
         "settings.write",
         "sensors.write",
         "zones.write",
+        "alerts.read",
+        "alerts.write",
         "users.write",
         "keys.write",
         "audit.read"

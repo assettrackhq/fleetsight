@@ -1,5 +1,6 @@
 import type { UnitImportRow } from '@fleetsight-core/contract';
 import { z } from 'zod';
+import { forgetScope } from '../../domain/alerts/index.js';
 import {
   addUnit,
   CHANNELS_MAX,
@@ -194,6 +195,11 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         ident: gone.ident,
         ...gone.cascade,
       });
+      for (const one of await forgetScope({ unitId: gone.id }))
+        await audited(caller, 'alerts.replace', one.id, {
+          unitRemoved: gone.id,
+          enabled: one.enabled,
+        });
       const { notes, comments, pulls } = gone.cascade;
       return ok(
         `${gone.name} is gone, and with it ${notes} trip notes, ${comments} comments and ` +

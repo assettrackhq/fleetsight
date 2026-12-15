@@ -162,6 +162,8 @@ it('keeps every key off every action the console keeps to itself, whatever role 
     'report.save',
     'settings.write',
     'zones.write',
+    'alerts.read',
+    'alerts.write',
     'audit.read',
   ]);
   /// The three that stay outside the ceiling, named rather than implied: widening the list to

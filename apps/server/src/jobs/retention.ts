@@ -2,6 +2,7 @@
 import { dropExpiredSessions } from '../auth/session.js';
 import { limits } from '../config/limits.js';
 import { DAY_MS, HOUR_MS } from '../config/time.js';
+import { dropFiringsBefore } from '../domain/alerts/index.js';
 import { dropToolCallsBefore } from '../domain/core/index.js';
 import { dropDeviceLogBefore } from '../domain/fleet/index.js';
 import { dropPositionsBefore, dropSetAside } from '../domain/ingest/index.js';
@@ -18,6 +19,7 @@ export interface Swept {
   receipts: number;
   batches: number;
   deviceLog: number;
+  firings: number;
 }
 
 const before = (now: Date, ms: number) => new Date(now.getTime() - ms);
@@ -38,6 +40,7 @@ export async function sweep(now = new Date()): Promise<Swept> {
     receipts: await dropToolCallsBefore(before(now, limits.retention.receiptHours * HOUR_MS)),
     batches: await past(dropSetAside),
     deviceLog: await past(dropDeviceLogBefore),
+    firings: await past(dropFiringsBefore),
   };
 }
 
@@ -52,7 +55,8 @@ export const sweepJob: Job = {
       done.auditRows ||
       done.receipts ||
       done.batches ||
-      done.deviceLog
+      done.deviceLog ||
+      done.firings
     )
       log.info(done, 'retention');
   },

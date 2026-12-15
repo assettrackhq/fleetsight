@@ -1,7 +1,13 @@
 // Waking a browser with no console tab open. A person subscribes their own browser and reads their
 // own latest alarm; nothing here reaches anybody else's.
 import { Hono } from 'hono';
-import { dropPushEndpoint, latestAlarmFor, savePushEndpoint } from '../domain/events/index.js';
+import { latestAlertAlarm } from '../domain/alerts/index.js';
+import {
+  dropPushEndpoint,
+  findCard,
+  latestAlarmFor,
+  savePushEndpoint,
+} from '../domain/events/index.js';
 import { isPushService, vapid } from '../infra/push.js';
 import { audited, bodyOf, signedIn, type Vars } from './kit.js';
 
@@ -30,6 +36,12 @@ push.delete('/subscription', signedIn, async (c) => {
   return c.json({ ok: true });
 });
 
-push.get('/latest', signedIn, async (c) =>
-  c.json({ alarm: await latestAlarmFor(c.get('user')!.id) }),
-);
+/// The card, unless an alert push was kept after the card landed: a late firing pushed just now is
+/// what the browser was woken for, however long ago it happened.
+push.get('/latest', signedIn, async (c) => {
+  const me = c.get('user')!.id;
+  const card = await latestAlarmFor(me);
+  const landed = card?.id ? (await findCard(card.id))?.event.ingestedAt : null;
+  const alert = await latestAlertAlarm(me, new Date(), landed ?? undefined);
+  return c.json({ alarm: alert ?? card });
+});

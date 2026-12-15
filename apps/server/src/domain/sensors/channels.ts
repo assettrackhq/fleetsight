@@ -15,11 +15,15 @@ export const ENGINE_TYPES = ['ignition', 'mileage'] as const;
 /// The types camera status reads, kept on the unit by the live feed.
 export const CAMERA_TYPES = ['storage', 'lensCovered'] as const;
 
-/** The sensors of these types and every sensor they read, directly or through others. */
-export function feeding(defs: SensorDef[], types: readonly string[]): SensorDef[] {
+/** The sensors of these types or ids and every sensor they read, directly or through others. */
+export function feeding(
+  defs: SensorDef[],
+  types: readonly string[],
+  ids: readonly string[] = [],
+): SensorDef[] {
   const reads = readsOf(defs);
   const seen = new Set<string>();
-  const stack = defs.filter((d) => types.includes(d.type)).map((d) => d.id);
+  const stack = defs.filter((d) => types.includes(d.type) || ids.includes(d.id)).map((d) => d.id);
   for (let id = stack.pop(); id !== undefined; id = stack.pop()) {
     if (seen.has(id)) continue;
     seen.add(id);
@@ -97,6 +101,8 @@ export async function afterSensors(changes: SetChange[]): Promise<void> {
     // Loaded here: the adapter reads sensors through the ingest module, which reads this one.
     const { requestReplay, serially } = await import('../../adapters/engine/index.js');
     await serially(async () => {
+      // A configuration change: a camera alert's episode open under the readings dropped here gets
+      // no end, and one the camera's notices now stand for gets no start.
       if (Object.keys(dropped).length > 0)
         await db.update(vehicle).set(dropped).where(eq(vehicle.id, vehicleId));
       if (ignition) await requestReplay(vehicleId, new Date(0));

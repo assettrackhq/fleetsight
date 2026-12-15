@@ -48,3 +48,10 @@ export const noZone = (id: string, removing = false) =>
     `no zone with id ${id}`,
     `${removing ? 'It may already be dropped, by an earlier call of yours that lost its reply: if so there is nothing left to do. ' : ''}Zone ids come from \`list_zones\`, never from a name.`,
   );
+
+export const noAlert = (id: string, removing = false) =>
+  fail(
+    'not_found',
+    `no alert with id ${id}`,
+    `${removing ? 'It may already be dropped, by an earlier call of yours that lost its reply: if so there is nothing left to do. ' : ''}Alert ids come from \`list_alerts\`, never from a name.`,
+  );

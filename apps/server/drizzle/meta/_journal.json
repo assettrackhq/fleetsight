@@ -169,6 +169,20 @@
       "when": 1797277759615,
       "tag": "0023_zone_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797281657923,
+      "tag": "0024_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797292912138,
+      "tag": "0025_drop_intake",
+      "breakpoints": true
     }
   ]
 }

@@ -15,7 +15,7 @@ import { calcState, telemetry } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { engineContext, TENANT, tripsOf } from './context.js';
 import { jobContext } from './jobContext.js';
-import type { VehicleMessages } from './message.js';
+import type { Transition, VehicleMessages } from './message.js';
 import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
 export type Fix = { at: Date; lat: number; lon: number };
@@ -61,8 +61,8 @@ const ahead = (pending: Pending, at: Date) => {
 
 /// A new engine for every call: an engine compiles a unit's calculators the first time it sees the
 /// unit and keeps them for its life, and a unit's calculators change with its settings and sensors.
-const throughEngine = (batch: VehicleMessages[]) =>
-  new IntervalEngine(engineContext).process(batch);
+const throughEngine = async (batch: VehicleMessages[]): Promise<Transition[]> =>
+  (await new IntervalEngine(engineContext).process(batch)).transitions;
 
 let chain: Promise<unknown> = Promise.resolve();
 /**
@@ -131,9 +131,10 @@ export function statesOf(vehicleId: string) {
 export type Partitioned = Record<string, { openedAt?: string; pendingSince?: string }>;
 
 /**
- * Closes what a silence ends. The sweeper closes every open interval whose last activity is further
- * back than its calculator allows, as if one more message had come just before `at`; what is left
- * pending is dropped, since a condition that began before the silence does not continue after it.
+ * Closes what a silence ends, and answers the ends that closing made. The sweeper closes every
+ * open interval whose last activity is further back than its calculator allows, as if one more
+ * message had come just before `at`; what is left pending is dropped, since a condition that
+ * began before the silence does not continue after it.
  * A unit may stand still inside a trip for longer than its gap, so the sweep goes at least that
  * long past the last fix before the silence: the gap ends the trip whatever the still time.
  */
@@ -143,7 +144,7 @@ async function closeBefore(
   at: Date,
   last: Date | undefined,
   still: number,
-): Promise<void> {
+): Promise<Transition[]> {
   const one: JobContext = {
     ...jobContext,
     devices: {
@@ -152,7 +153,7 @@ async function closeBefore(
     },
   };
   const past = last ? last.getTime() + still + 1 : 0;
-  await new IntervalSweeper(one).sweep(new Date(Math.max(at.getTime() - 1, past)));
+  const swept = await new IntervalSweeper(one).sweep(new Date(Math.max(at.getTime() - 1, past)));
 
   for (const row of await db
     .select(columns(calcState))
@@ -166,6 +167,7 @@ async function closeBefore(
       .set({ state: open })
       .where(and(eq(calcState.deviceKey, row.deviceKey), eq(calcState.name, row.name)));
   }
+  return swept.transitions;
 }
 
 /// One unit's fixes cut wherever the unit was silent for its gap: a run before each cut.
@@ -181,23 +183,34 @@ function runsOf(messages: NormalizedMessage[], prior: Fix | undefined, gap: numb
   return runs;
 }
 
-/// One unit's fixes through the engine, closing what each silence between them ended.
+/// One unit's fixes through the engine, closing what each silence between them ended, and the
+/// transitions they made.
 export async function feedVehicle(
   entry: VehicleMessages,
   prior: Fix | undefined,
   settings: TripSettings,
-): Promise<void> {
+): Promise<Transition[]> {
   const gap = gapMs(settings);
   const runs = runsOf(dropJumps(entry.messages, prior, gap), prior, gap);
+  const made: Transition[] = [];
   let last = prior?.at;
   for (const [i, run] of runs.entries()) {
     const first = run[0];
     if (!first) continue;
     if (i > 0 && first.ident)
-      await closeBefore(entry.vehicleId, first.ident, first.timestamp, last, stillMs(settings));
-    await throughEngine([{ ...entry, messages: run }]);
+      made.push(
+        ...(await closeBefore(
+          entry.vehicleId,
+          first.ident,
+          first.timestamp,
+          last,
+          stillMs(settings),
+        )),
+      );
+    made.push(...(await throughEngine([{ ...entry, messages: run }])));
     last = run.at(-1)?.timestamp;
   }
+  return made;
 }
 
 export async function lastFixBefore(ident: string, at: Date): Promise<Fix | undefined> {
@@ -242,9 +255,10 @@ export async function requestReplay(vehicleId: string, from: Date): Promise<void
 }
 
 /**
- * The fixes a batch brought, through the engine. A unit's fixes that are older than its last stored
- * one, or old enough that the sweeper may have closed what they continue, are not fed on top of the
- * state that came after them: the unit is recomputed instead, on the next sweep.
+ * The fixes a batch brought, through the engine, and the transitions they made. A unit's fixes
+ * that are older than its last stored one, or old enough that the sweeper may have closed what
+ * they continue, are not fed on top of the state that came after them: the unit is recomputed
+ * instead, on the next sweep.
  *
  * The caller runs it inside `serially`, in the same turn as the write that produced `prior`.
  */
@@ -252,12 +266,13 @@ export async function feed(
   perVehicle: VehicleMessages[],
   prior: Map<string, Fix>,
   now = new Date(),
-): Promise<void> {
+): Promise<Transition[]> {
   const ids = perVehicle.map((entry) => entry.vehicleId);
   const [waiting, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
   /// Units whose fixes run without a silence go through the engine together: it reads and writes
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
   const together: VehicleMessages[] = [];
+  const made: Transition[] = [];
   for (const entry of perVehicle) {
     const first = entry.messages[0];
     if (!first) continue;
@@ -281,8 +296,9 @@ export async function feed(
       const runs = runsOf(dropJumps(entry.messages, before, gap), before, gap);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
-      else if (runs.length > 1) await feedVehicle(entry, before, settings);
+      else if (runs.length > 1) made.push(...(await feedVehicle(entry, before, settings)));
     }
   }
-  if (together.length > 0) await throughEngine(together);
+  if (together.length > 0) made.push(...(await throughEngine(together)));
+  return made;
 }

@@ -53,6 +53,18 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: false,
   },
   {
+    name: 'list_alerts',
+    does: 'The alerts this install keeps: the units each covers, what triggers it, its level and actions.',
+    action: null,
+    writes: false,
+  },
+  {
+    name: 'alert_firings',
+    does: 'What the alerts fired, newest first, for one alert or all, with each action’s result.',
+    action: null,
+    writes: false,
+  },
+  {
     name: 'list_events',
     does: 'Cards, filtered the way the board filters them.',
     action: null,
@@ -126,7 +138,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'get_settings',
-    does: 'The install’s own settings: name, zone, units, retention, intake and sharing.',
+    does: 'The install’s own settings: name, zone, units, retention and sharing.',
     action: null,
     writes: false,
   },
@@ -277,8 +289,20 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: true,
   },
   {
+    name: 'save_alert',
+    does: 'Make an alert, or replace one whole: units, a trigger, filters, timing, a level and actions.',
+    action: 'alerts.write',
+    writes: true,
+  },
+  {
+    name: 'delete_alert',
+    does: 'Drop an alert; its firings stay and the actions they still owe are cancelled.',
+    action: 'alerts.write',
+    writes: true,
+  },
+  {
     name: 'update_settings',
-    does: 'Change what the owner changes: name, zone, units, retention, intake, sharing.',
+    does: 'Change what the owner changes: name, zone, units, retention, sharing.',
     action: 'settings.write',
     writes: true,
   },

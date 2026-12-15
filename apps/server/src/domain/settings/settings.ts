@@ -1,18 +1,12 @@
 // The handful of values an owner can change. Everything is one row in `setting`, so adding one
 // is a key and not a migration.
-import {
-  type Brand,
-  EVENT_TYPES,
-  LEVELS,
-  type Letters,
-  type Level,
-} from '@fleetsight-core/contract';
+import { type Brand, EVENT_TYPES, type Letters } from '@fleetsight-core/contract';
 import { eq } from 'drizzle-orm';
 import { can, type Role } from '../../access/rbac.js';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
-import { event, setting, user } from '../../db/schema.js';
+import { event, setting } from '../../db/schema.js';
 import { isZone } from '../../reports/day.js';
 import { brandFrom, brandIn } from './brand.js';
 import { checkLetters, lettersFrom, lettersToStore } from './lettersStore.js';
@@ -24,19 +18,6 @@ const DEFAULTS = {
   distance: 'km',
   sharing: { defaultExpiryDays: limits.shares.defaultDays, whoMayShare: ['owner', 'operator'] },
 } as const;
-
-/**
- * Which alarms become work. An empty `types` list means every type: a fresh install must not
- * quietly drop an event nobody has told it to ignore.
- */
-export type Intake = {
-  types: string[];
-  minSeverity: number;
-  defaultAssigneeId: string | null;
-  levels: Record<string, Level>;
-};
-
-const NO_FILTER: Intake = { types: [], minSeverity: 0, defaultAssigneeId: null, levels: {} };
 
 /**
  * How long a share link lasts by default, and which roles may make one at all. The roles here can
@@ -58,7 +39,6 @@ export type Settings = {
   timezone: string;
   distance: 'km' | 'mi';
   retentionDays: number;
-  intake: Intake;
   sharing: Sharing;
   letters: Letters;
   brand: Brand;
@@ -68,30 +48,8 @@ export type Settings = {
 /// A write names only the brand fields it changes; every other key is replaced whole.
 export type SettingsChange = Omit<Partial<Settings>, 'brand'> & { brand?: Partial<Brand> };
 
-/// One JSON row, so a value an older version wrote may be missing a key or hold the wrong shape.
-/// Ingest reads this on every batch, so each field falls back rather than throwing there.
-function intakeFrom(value: unknown): Intake {
-  const raw = (value ?? {}) as Record<string, unknown>;
-  return {
-    types: Array.isArray(raw.types) ? raw.types.filter((t) => typeof t === 'string') : [],
-    minSeverity: typeof raw.minSeverity === 'number' ? raw.minSeverity : 0,
-    defaultAssigneeId:
-      typeof raw.defaultAssigneeId === 'string' && raw.defaultAssigneeId
-        ? raw.defaultAssigneeId
-        : null,
-    levels: levelsFrom(raw.levels),
-  };
-}
-
-const isLevel = (value: unknown): value is Level => LEVELS.includes(value as Level);
-
-function levelsFrom(value: unknown): Record<string, Level> {
-  if (!value || typeof value !== 'object') return {};
-  return Object.fromEntries(Object.entries(value).filter(([, level]) => isLevel(level)));
-}
-
-/// Same forgiving read as `intakeFrom`, and the same reason: one JSON row written by an older
-/// version, read on a path that must not throw. A role this build does not grant is dropped here
+/// One JSON row, so a value an older version wrote may be missing a key or hold the wrong shape,
+/// read on a path that must not throw. A role this build does not grant is dropped here
 /// rather than refused, because what is stored was legal when it was stored.
 function sharingFrom(value: unknown): Sharing {
   const raw = (value ?? {}) as Record<string, unknown>;
@@ -127,19 +85,11 @@ export async function readSettings(): Promise<Settings> {
     timezone: String(stored.get('timezone') ?? DEFAULTS.timezone),
     distance: stored.get('distance') === 'mi' ? 'mi' : 'km',
     retentionDays: Number(stored.get('retentionDays') ?? DEFAULTS.retentionDays),
-    intake: stored.has('intake') ? intakeFrom(stored.get('intake')) : NO_FILTER,
     sharing: stored.has('sharing') ? sharingFrom(stored.get('sharing')) : NO_SHARING,
     letters: lettersFrom(stored.get('letters')),
     brand: brandFrom(stored.get('brand')),
     brandSetUp: stored.get('brandSetUp') === true,
   };
-}
-
-/** The default assignee cannot outlive the account: a card dealt to nobody is a card lost. */
-export async function clearDefaultAssignee(userId: string): Promise<void> {
-  const { intake } = await readSettings();
-  if (intake.defaultAssigneeId !== userId) return;
-  await write('intake', { ...intake, defaultAssigneeId: null });
 }
 
 async function write(key: string, value: unknown): Promise<void> {
@@ -163,29 +113,6 @@ function sharingIn(asked: Settings['sharing']): Settings['sharing'] | { error: s
   const wrong = who.find((role) => !can(role, 'media.share'));
   if (wrong) return { error: `a ${wrong} never shares a clip` };
   return { defaultExpiryDays: days, whoMayShare: [...new Set(who)] };
-}
-
-async function intakeIn(
-  asked: Settings['intake'],
-): Promise<Settings['intake'] | { error: string }> {
-  const intake = intakeFrom(asked);
-  const raw = (asked as { levels?: unknown }).levels;
-  const wrong = raw && typeof raw === 'object' && Object.values(raw).find((one) => !isLevel(one));
-  if (wrong !== undefined && wrong !== false) {
-    return { error: `a level is one of ${LEVELS.join(', ')}, not ${String(wrong)}` };
-  }
-  if (!Number.isInteger(intake.minSeverity) || intake.minSeverity < 0) {
-    return { error: 'minSeverity must be a whole number, 0 or more' };
-  }
-  /// Checked here and nowhere else: ingest writes this id onto every card it creates, and a
-  /// foreign key that does not resolve would fail the whole batch.
-  if (
-    intake.defaultAssigneeId &&
-    !(await db.select(columns(user)).from(user).where(eq(user.id, intake.defaultAssigneeId)))[0]
-  ) {
-    return { error: 'no such person' };
-  }
-  return intake;
 }
 
 /**
@@ -227,11 +154,6 @@ export async function updateSettings(body: SettingsChange): Promise<Settings | {
       return { error: `retention must be between 1 and ${limits.retention.mostDays} days` };
     }
     writes.push(['retentionDays', Math.round(body.retentionDays)]);
-  }
-  if (body.intake) {
-    const intake = await intakeIn(body.intake);
-    if ('error' in intake) return intake;
-    writes.push(['intake', intake]);
   }
   if (letters) writes.push(['letters', lettersToStore(letters)]);
   await db.transaction(async () => {

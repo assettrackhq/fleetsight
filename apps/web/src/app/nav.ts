@@ -136,7 +136,7 @@ export const SETTINGS: NavItem = {
       to: '/settings/alerts',
       label: m.shell_nav_alerts(),
       note: m.shell_nav_alerts_note(),
-      may: 'settings.write',
+      may: 'alerts.read',
     },
     {
       to: '/settings/email',

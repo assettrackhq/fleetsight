@@ -24,4 +24,4 @@ claude mcp add --transport http fleetsight "${FLEETSIGHT_URL:-http://localhost:5
 ```
 
 `plugin/.mcp.json` lives in this repository — restart Claude Code in that directory and run `/mcp`,
-and the fleetsight server answers with its forty-six tools, from `describe_schema` to `share_clip`.
+and the fleetsight server answers with its fifty tools, from `describe_schema` to `share_clip`.

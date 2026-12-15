@@ -14,6 +14,7 @@ import { gatewayState } from './infra/gateway.js';
 import { failed, log } from './infra/log.js';
 import { bucketOf, waitSeconds } from './infra/rate.js';
 import { type Deps, install } from './ports/index.js';
+import { alerts, firings } from './routes/alerts.js';
 import { auditLog } from './routes/audit.js';
 import { auth } from './routes/auth.js';
 import { dashboards, sharedScreens } from './routes/dashboards.js';
@@ -176,6 +177,8 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/unit-groups', unitGroups);
   app.route('/v1/zones', zones);
   app.route('/v1/zone-groups', zoneGroups);
+  app.route('/v1/alerts', alerts);
+  app.route('/v1/firings', firings);
   app.route('/v1/users', users);
   app.route('/v1/keys', keys);
   app.route('/v1/device', device);

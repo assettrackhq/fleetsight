@@ -73,6 +73,10 @@ it('counts the tools the way the README says', () => {
     'forty-four',
     'forty-five',
     'forty-six',
+    'forty-seven',
+    'forty-eight',
+    'forty-nine',
+    'fifty',
   ];
   const word = words[MCP_TOOLS.length - 20];
   expect(word, `no word for ${MCP_TOOLS.length} tools`).toBeDefined();

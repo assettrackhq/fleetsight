@@ -1,0 +1,502 @@
+// An alert's state trigger is an engine calculator on the units it covers, and its starts and ends
+// are firings: once per episode, live and in a recompute alike, late when the fixes come late.
+import type { AlertBody, IngestPosition } from '@fleetsight-core/contract';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const { db } = await import('../../db/client.js');
+const { alert, alertAction, alertFiring, unitGroup, unitGroupMember, vehicle } = await import(
+  '../../db/schema.js'
+);
+const { ingestBatch } = await import('../ingest/ingest.js');
+const { saveAlert } = await import('./index.js');
+const sensors = await import('../sensors/index.js');
+const { pendingReplays, requestReplay, runReplays } = await import(
+  '../../adapters/engine/index.js'
+);
+const { asc, eq } = await import('drizzle-orm');
+
+const START = Date.UTC(2026, 4, 4, 8, 0, 0);
+const S = 1_000;
+const at = (second: number) => new Date(START + second * S);
+
+/// A fix every `step` seconds from `a` to `b`, at the speed `speedAt` gives.
+function fixes(
+  ident: string,
+  a: number,
+  b: number,
+  speedAt: (second: number) => number,
+  params: (second: number) => Record<string, number | boolean> = () => ({}),
+  step = 10,
+): IngestPosition[] {
+  const out: IngestPosition[] = [];
+  for (let s = a; s <= b; s += step)
+    out.push({
+      ident,
+      timestamp: at(s).toISOString(),
+      receivedAt: at(s).toISOString(),
+      'position.latitude': 59.33 + s / 100_000,
+      'position.longitude': 18.06,
+      'position.speed': speedAt(s),
+      'position.direction': 0,
+      'position.altitude': 20,
+      params: { 'position.valid': true, 'engine.ignition.status': true, ...params(s) },
+    });
+  return out;
+}
+
+async function send(positions: IngestPosition[], late = 0) {
+  const newest = Math.max(...positions.map((p) => Date.parse(p.timestamp)));
+  vi.setSystemTime(newest + 5_000 + late);
+  await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
+}
+const unit = async (id: string) => await db.insert(vehicle).values({ id, ident: id, name: id });
+
+const TASK = { kind: 'task', assignee: null, note: '' } as const;
+/// An alert as a person saves it, made long ago so history is not before it.
+async function made(body: Partial<AlertBody> & Pick<AlertBody, 'trigger'>, id?: string) {
+  const saved = await saveAlert(
+    { name: 'Test', level: 'high', actions: [TASK], edges: ['start', 'end'], ...body },
+    { id: null, name: 'Tester' },
+    id,
+  );
+  if (!saved || 'error' in saved) throw new Error(JSON.stringify(saved));
+  await db
+    .update(alert)
+    .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })
+    .where(eq(alert.id, saved.id));
+  return saved.id;
+}
+
+const firings = async (alertId: string) =>
+  await db
+    .select()
+    .from(alertFiring)
+    .where(eq(alertFiring.alertId, alertId))
+    .orderBy(asc(alertFiring.at), asc(alertFiring.edge));
+const actionsOf = async (firingId: string) =>
+  await db.select().from(alertAction).where(eq(alertAction.firingId, firingId));
+const seen = async (alertId: string) =>
+  (await firings(alertId)).map((f) => [f.edge, (f.at.getTime() - START) / S, f.status]);
+
+async function replayAll(id: string) {
+  await requestReplay(id, new Date(0));
+  while ((await pendingReplays([id])).has(id)) await runReplays(new Date());
+}
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+afterEach(() => vi.useRealTimers());
+
+it('fires once at the start and once at the end of speeding held longer than 30 s', async () => {
+  await unit('fast');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 30 },
+    units: { unitIds: ['fast'], groupIds: [] },
+  });
+  await send(fixes('fast', 0, 200, (s) => (s <= 120 ? (s === 60 ? 120 : 100) : 50)));
+
+  expect(await seen(id)).toEqual([
+    ['start', 40, 'fired'],
+    ['end', 120, 'fired'],
+  ]);
+  const [start, end] = await firings(id);
+  expect(start?.trigger).toMatchObject({ lat: expect.any(Number), lon: 18.06 });
+  expect(end?.trigger).toMatchObject({ duration: 120, maxSpeed: 120, lon: 18.06 });
+  expect(end?.key).toMatch(new RegExp(`^alert:${id}:alert-${id}:end:fast:`));
+  for (const one of [start, end]) {
+    const actions = await actionsOf(one?.id ?? '');
+    expect(actions.map((a) => [a.index, a.kind, a.status, a.action])).toEqual([
+      [0, 'task', 'waiting', TASK],
+    ]);
+  }
+
+  /// A recompute walks the same fixes again and makes the same transitions.
+  await replayAll('fast');
+  expect(await seen(id)).toEqual([
+    ['start', 40, 'fired'],
+    ['end', 120, 'fired'],
+  ]);
+  expect((await db.select().from(alertAction)).length).toBe(2);
+});
+
+it('records a day of buffered fixes as late and runs nothing', async () => {
+  await unit('buffered');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['buffered'], groupIds: [] },
+  });
+  await send(
+    fixes('buffered', 0, 100, (s) => (s <= 50 ? 100 : 40)),
+    24 * 3_600 * S,
+  );
+  const rows = await firings(id);
+  expect(rows.map((f) => f.status)).toEqual(['late', 'late']);
+  for (const one of rows) expect(await actionsOf(one.id)).toEqual([]);
+});
+
+it('keeps 91, 89, 91 one episode when a break under ignoreUnderS is ignored', async () => {
+  await unit('wobble');
+  const speed = (s: number) => (s <= 60 ? 91 : s <= 80 ? 89 : s <= 150 ? 91 : 50);
+  const bridged = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { ignoreUnderS: 30 },
+    units: { unitIds: ['wobble'], groupIds: [] },
+  });
+  const split = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['wobble'], groupIds: [] },
+  });
+  await send(fixes('wobble', 0, 200, speed));
+  expect(await seen(bridged)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 150, 'fired'],
+  ]);
+  expect(await seen(split)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 60, 'fired'],
+    ['start', 90, 'fired'],
+    ['end', 150, 'fired'],
+  ]);
+});
+
+it('follows the unit trip and idling, idling held longer than the alert asks', async () => {
+  await unit('van');
+  const scope = { unitIds: ['van'], groupIds: [] };
+  const trip = await made({ trigger: { kind: 'trip' }, units: scope });
+  const idle = await made({ trigger: { kind: 'idle' }, units: scope, edges: ['start'] });
+  const long = await made({
+    trigger: { kind: 'idle' },
+    timing: { forAtLeastS: 600 },
+    units: scope,
+    edges: ['start'],
+  });
+  /// 15 minutes driving, 15 idling with the engine on, then parked with it off.
+  await send([
+    ...fixes('van', 0, 900, () => 50, undefined, 60),
+    ...fixes('van', 960, 1800, () => 0, undefined, 60),
+    ...fixes(
+      'van',
+      1860,
+      2400,
+      () => 0,
+      () => ({ 'engine.ignition.status': false }),
+      60,
+    ),
+  ]);
+  const trips = await firings(trip);
+  /// The trip opens once moving has held its minute, and ends at its last moving fix.
+  expect(await seen(trip)).toEqual([
+    ['start', 60, 'fired'],
+    ['end', 900, 'fired'],
+  ]);
+  expect(trips[1]?.trigger).toMatchObject({ distance: expect.any(Number), maxSpeed: 50 });
+  /// Idling begins at the unit's idle minimum; the long alert waits until it is past 600 s.
+  expect(await seen(idle)).toEqual([['start', 960 + 300, 'fired']]);
+  expect(await seen(long)).toEqual([['start', 960 + 660, 'fired']]);
+});
+
+it('fires sensor conditions live and in a full recompute alike', async () => {
+  await unit('fridge');
+  await sensors.createSensor('fridge', { name: 'Door', type: 'customDigital', formula: 'io.door' });
+  await sensors.createSensor('fridge', { name: 'Temp', type: 'custom', formula: 'io.temp' });
+  const scope = { unitIds: ['fridge'], groupIds: [] };
+  const door = await made({
+    trigger: { kind: 'sensor', sensor: 'Door', test: 'on' },
+    units: scope,
+  });
+  const warm = await made({
+    trigger: { kind: 'sensor', sensor: 'Temp', test: 'between', above: 5, below: 8 },
+    units: scope,
+  });
+  const jump = await made({
+    trigger: { kind: 'sensor', sensor: 'Temp', test: 'changed', by: 3 },
+    units: scope,
+    edges: ['start'],
+  });
+  const temp = (s: number) => (s < 100 ? 2 : s < 200 ? 6 : s < 300 ? 10 : 2);
+  const params = (s: number) => ({
+    'io.door': s >= 50 && s < 120 ? 1 : 0,
+    ...(s === 150 ? {} : { 'io.temp': temp(s) }),
+  });
+  /// Five fixes a batch, so each jump is the first fix of its batch and `prev` reaches back.
+  const all = fixes('fridge', 0, 400, () => 0, params);
+  for (let i = 0; i < all.length; i += 5) await send(all.slice(i, i + 5));
+
+  const live = {
+    door: await seen(door),
+    warm: await seen(warm),
+    jump: await seen(jump),
+  };
+  expect(live.door).toEqual([
+    ['start', 50, 'fired'],
+    ['end', 110, 'fired'],
+  ]);
+  /// A fix with no temperature reads nothing, and nothing does not hold.
+  expect(live.warm).toEqual([
+    ['start', 100, 'fired'],
+    ['end', 140, 'fired'],
+    ['start', 160, 'fired'],
+    ['end', 190, 'fired'],
+  ]);
+  /// 2 to 6, 6 to 10 and 10 to 2; the fix with none in between changes nothing.
+  expect(live.jump.map(([edge, s]) => [edge, s])).toEqual([
+    ['start', 100],
+    ['start', 200],
+    ['start', 300],
+  ]);
+
+  await db.delete(alertFiring);
+  await replayAll('fridge');
+  expect({ door: await seen(door), warm: await seen(warm), jump: await seen(jump) }).toEqual(live);
+});
+
+it('never fires on a unit outside the alert, and reads a group as its members now', async () => {
+  await unit('inside');
+  await unit('outside');
+  await unit('joiner');
+  await db.insert(unitGroup).values({ id: 'grp', name: 'Group' });
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['inside'], groupIds: ['grp'] },
+    edges: ['start'],
+  });
+  for (const ident of ['inside', 'outside', 'joiner']) await send(fixes(ident, 0, 50, () => 100));
+  const units = async () => (await firings(id)).map((f) => f.vehicleId).sort();
+  expect(await units()).toEqual(['inside']);
+
+  await db.insert(unitGroupMember).values({ groupId: 'grp', unitId: 'joiner' });
+  await send(fixes('joiner', 600, 650, () => 100));
+  await send(fixes('outside', 600, 650, () => 100));
+  expect(await units()).toEqual(['inside', 'joiner']);
+});
+
+it('takes an edit or a switch-off from the next batch, with no restart', async () => {
+  await unit('edited');
+  const scope = { unitIds: ['edited'], groupIds: [] };
+  const trigger = { kind: 'speed', test: 'above', above: 90 } as const;
+  const id = await made({ trigger, units: scope, edges: ['start'] });
+  await send(fixes('edited', 0, 50, () => 80));
+  expect(await seen(id)).toEqual([]);
+
+  await made({ trigger: { ...trigger, above: 70 }, units: scope, edges: ['start'] }, id);
+  await send(fixes('edited', 60, 100, () => 80));
+  expect(await seen(id)).toEqual([['start', 60, 'fired']]);
+
+  await made({ trigger, units: scope, edges: ['start'], enabled: false }, id);
+  await send(fixes('edited', 110, 200, () => 40));
+  await send(fixes('edited', 210, 300, () => 100));
+  expect(await seen(id)).toEqual([['start', 60, 'fired']]);
+});
+
+it('cools a firing inside the cooldown and caps the unit day', async () => {
+  await unit('busy');
+  const scope = { unitIds: ['busy'], groupIds: [] };
+  const trigger = { kind: 'speed', test: 'above', above: 90 } as const;
+  const cooled = await made({
+    trigger,
+    units: scope,
+    edges: ['start'],
+    timing: { cooldownMin: 5 },
+  });
+  const capped = await made({ trigger, units: scope, edges: ['start'], timing: { capPerDay: 2 } });
+  /// Episodes at 0, 120, 240 and 600 seconds.
+  const fast = (s: number) => [0, 120, 240, 600].some((e) => s >= e && s < e + 30);
+  await send(fixes('busy', 0, 700, (s) => (fast(s) ? 100 : 40)));
+  expect((await seen(cooled)).map(([, s, status]) => [s, status])).toEqual([
+    [0, 'fired'],
+    [120, 'cooled'],
+    [240, 'cooled'],
+    [600, 'fired'],
+  ]);
+  expect((await seen(capped)).map(([, s, status]) => [s, status])).toEqual([
+    [0, 'fired'],
+    [120, 'fired'],
+    [240, 'capped'],
+    [600, 'capped'],
+  ]);
+  const [, second] = await firings(cooled);
+  expect(await actionsOf(second?.id ?? '')).toEqual([]);
+});
+
+it('refuses on and off for a sensor that is not digital', async () => {
+  await unit('gauge');
+  await sensors.createSensor('gauge', { name: 'Level', type: 'custom', formula: 'io.level' });
+  const body = (test: 'on' | 'above') => ({
+    name: 'Level',
+    level: 'low',
+    actions: [TASK],
+    trigger: { kind: 'sensor', sensor: 'Level', test, ...(test === 'above' ? { above: 1 } : {}) },
+    units: { unitIds: ['gauge'], groupIds: [] },
+  });
+  expect(await saveAlert(body('on'), { id: null, name: 'Tester' })).toEqual({
+    error: 'trigger: on and off read a digital sensor, and Level is not one',
+  });
+  expect(await saveAlert(body('above'), { id: null, name: 'Tester' })).toMatchObject({
+    trigger: { sensor: 'Level' },
+  });
+});
+
+it('fires the current episode of a batch and leaves its day-old one late', async () => {
+  await unit('returning');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['returning'], groupIds: [] },
+  });
+  const DAY = 86_400;
+  /// Yesterday's episode buffered on the card, then today's fixes in the same batch.
+  await send([
+    ...fixes('returning', 0, 100, (s) => (s <= 50 ? 100 : 40)),
+    ...fixes('returning', DAY, DAY + 100, (s) => (s <= DAY + 50 ? 100 : 40)),
+  ]);
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'late'],
+    ['end', 50, 'late'],
+    ['start', DAY, 'fired'],
+    ['end', DAY + 50, 'fired'],
+  ]);
+});
+
+it('measures lateness from the fix that closed an end, not from the end itself', async () => {
+  await unit('patient');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { ignoreUnderS: 3_600 },
+    units: { unitIds: ['patient'], groupIds: [] },
+    edges: ['end'],
+  });
+  /// The end is dated at 50 s and closed by the fix at 3 720 s, heard at once.
+  await send([
+    ...fixes('patient', 0, 50, () => 100),
+    ...fixes('patient', 60, 3_720, () => 40, undefined, 60),
+  ]);
+  expect(await seen(id)).toEqual([['end', 50, 'fired']]);
+});
+
+it('follows a stop longer than the alert asks, past the five minutes a stop is kept for', async () => {
+  await unit('parked');
+  const id = await made({
+    trigger: { kind: 'stopped' },
+    timing: { forAtLeastS: 600 },
+    units: { unitIds: ['parked'], groupIds: [] },
+  });
+  await send([
+    ...fixes('parked', 0, 300, () => 50, undefined, 60),
+    ...fixes('parked', 360, 1_200, () => 0, undefined, 60),
+    ...fixes('parked', 1_260, 1_500, () => 50, undefined, 60),
+  ]);
+  expect(await seen(id)).toEqual([
+    ['start', 360 + 660, 'fired'],
+    ['end', 1_200, 'fired'],
+  ]);
+});
+
+/// Episodes of 30 s at 100 km/h starting at these seconds, 40 km/h between.
+const episodes = (ident: string, starts: number[], until: number) =>
+  fixes(ident, 0, until, (s) => (starts.some((e) => s >= e && s < e + 30) ? 100 : 40));
+
+it('fires only between activeFrom and activeTo', async () => {
+  await unit('dated');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['dated'], groupIds: [] },
+    edges: ['start'],
+    activeFrom: at(100).toISOString(),
+    activeTo: at(300).toISOString(),
+  });
+  await send(episodes('dated', [0, 200, 400], 500));
+  expect(await seen(id)).toEqual([['start', 200, 'fired']]);
+});
+
+it('acts on the end only, and counts its cap by the ends', async () => {
+  await unit('ends');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['ends'], groupIds: [] },
+    edges: ['end'],
+    timing: { capPerDay: 1 },
+  });
+  await send(episodes('ends', [0, 200], 300));
+  expect(await seen(id)).toEqual([
+    ['end', 20, 'fired'],
+    ['end', 220, 'capped'],
+  ]);
+});
+
+it('caps episodes, so the end of a capped start is capped too', async () => {
+  await unit('both');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['both'], groupIds: [] },
+    timing: { capPerDay: 1 },
+  });
+  await send(episodes('both', [0, 200], 300));
+  expect(await seen(id)).toEqual([
+    ['start', 0, 'fired'],
+    ['end', 20, 'fired'],
+    ['start', 200, 'capped'],
+    ['end', 220, 'capped'],
+  ]);
+});
+
+it('passes over moments before its condition last changed, not before a rename', async () => {
+  await unit('history');
+  const scope = { unitIds: ['history'], groupIds: [] };
+  const trigger = { kind: 'speed', test: 'above', above: 90 } as const;
+  const id = await made({ trigger, units: scope, edges: ['start'] });
+  await send(episodes('history', [0], 100));
+  expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+  const body = { name: 'Renamed', level: 'high', actions: [TASK], trigger, units: scope };
+  const edit = async (more: object) => {
+    await saveAlert({ ...body, ...more }, { id: null, name: 'Tester' }, id);
+    await db.delete(alertFiring);
+    await replayAll('history');
+  };
+  await edit({ actions: [TASK, TASK] });
+  expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+  await edit({ trigger: { ...trigger, above: 80 } });
+  expect(await seen(id)).toEqual([]);
+});
+
+it('drops the engine state of an alert switched off, and its episodes when deleted', async () => {
+  await unit('dropped');
+  const { calcState, interval } = await import('../../db/schema.js');
+  const { deleteAlert } = await import('./index.js');
+  const scope = { unitIds: ['dropped'], groupIds: [] };
+  const trigger = { kind: 'speed', test: 'above', above: 90 } as const;
+  const id = await made({ trigger, units: scope });
+  /// One episode closed and one still open.
+  await send(episodes('dropped', [0, 200], 210));
+  const state = async () =>
+    (
+      await db
+        .select()
+        .from(calcState)
+        .where(eq(calcState.name, `interval:alert-${id}`))
+    ).length;
+  const episodesOf = async () =>
+    (
+      await db
+        .select()
+        .from(interval)
+        .where(eq(interval.type, `alert-${id}`))
+    ).length;
+  expect([await state(), await episodesOf()]).toEqual([1, 1]);
+  await made({ trigger, units: scope, enabled: false }, id);
+  expect([await state(), await episodesOf()]).toEqual([0, 1]);
+  await deleteAlert(id);
+  expect(await episodesOf()).toBe(0);
+});
+
+it('passes over the end of an episode whose start it passed over', async () => {
+  await unit('halfway');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['halfway'], groupIds: [] },
+    activeFrom: at(10).toISOString(),
+  });
+  await send(episodes('halfway', [0, 200], 300));
+  expect(await seen(id)).toEqual([
+    ['start', 200, 'fired'],
+    ['end', 220, 'fired'],
+  ]);
+});

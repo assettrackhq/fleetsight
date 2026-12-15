@@ -1,6 +1,6 @@
 // Where this person's alarms reach them. Theirs, not the install's: every switch takes effect as
-// it is picked and there is no Save button. The install's own intake bar applies first — nothing
-// that was never carded reaches anybody, whatever is asked for here.
+// it is picked and there is no Save button. The install's alerts apply first — nothing no alert
+// carded reaches anybody, whatever is asked for here.
 
 import { LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@fleetsight-core/contract';
 import { useLoad } from '@/api';

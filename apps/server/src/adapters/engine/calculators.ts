@@ -12,7 +12,7 @@ import { detectsBySpeed, TRIP_DEFAULTS, type TripSettings } from './tripSettings
  * instead, so the type comes off the bundle. Same type, no deep import into a
  * dependency's `src/`.
  */
-type CalculatorDocument = (typeof BUILTIN_CALCULATORS)[string];
+export type CalculatorDocument = (typeof BUILTIN_CALCULATORS)[string];
 
 const expr = (text: string) => [{ type: 'expression' as const, expr: text }];
 

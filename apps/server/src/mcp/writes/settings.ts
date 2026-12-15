@@ -20,12 +20,6 @@ export const SETTINGS_WRITES: Record<string, ToolShape> = {
       fleetName: z.string().optional().describe('What the fleet is called on the screens.'),
       timezone: z.string().optional().describe('An IANA zone: the days every report is drawn in.'),
       distance: z.enum(['km', 'mi']).optional().describe('Which unit distances are shown in.'),
-      intake: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe(
-          'Which alarms become cards: `types` (empty means all), `minSeverity`, `defaultAssigneeId`, and `levels`, a type pinned to low, medium, high or critical and carded at that level whatever the camera said.',
-        ),
       sharing: z
         .record(z.string(), z.unknown())
         .optional()

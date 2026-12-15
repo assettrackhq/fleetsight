@@ -102,7 +102,12 @@ async function dropSince(tx: Tx, vehicleId: string, start: Date | null): Promise
   await tx.delete(calcState).where(statesOf(vehicleId));
 }
 
-async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Promise<boolean> {
+async function step(
+  vehicleId: string,
+  floor: Date,
+  turn: { ask?: string },
+  now: Date,
+): Promise<boolean> {
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   turn.ask = pending?.ask;
   const unit = (
@@ -152,8 +157,9 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
     messages: rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId })),
   };
 
-  // Loaded here: the ingest module feeds the engine through this adapter.
+  // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
   const { engineInputs } = await import('../../domain/ingest/index.js');
+  const { fireTransitions } = await import('../../domain/alerts/index.js');
   const messages = (await engineInputs([entry], pending.ask ?? pending.from))[0]?.messages ?? [];
   const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
   const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
@@ -162,9 +168,10 @@ async function step(vehicleId: string, floor: Date, turn: { ask?: string }): Pro
   const cursor = carry ? tail.timestamp.toISOString() : (rows.at(-1)?.timestamp ?? next);
   const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
   /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
-  /// nothing of itself and the row still points at its start: the next turn feeds it again.
+  /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
+  /// firings go with it: one already written by the live feed or an earlier turn has its key.
   await db.transaction(async () => {
-    await feedVehicle({ ...entry, messages }, prior, settings);
+    await fireTransitions(await feedVehicle({ ...entry, messages }, prior, settings), now);
     await saved(vehicleId, {
       from: pending.from,
       ask: pending.ask,
@@ -241,7 +248,7 @@ export async function runReplays(now = new Date()): Promise<number> {
       budget -= 1;
       const turn: { ask?: string } = {};
       try {
-        if (await serially(() => step(vehicleId, floor, turn))) more.push(vehicleId);
+        if (await serially(() => step(vehicleId, floor, turn, now))) more.push(vehicleId);
         else done += 1;
       } catch (err) {
         await serially(() => failedTurn(vehicleId, turn.ask, err, now)).catch((again: unknown) =>

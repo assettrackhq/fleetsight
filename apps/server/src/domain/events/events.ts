@@ -102,8 +102,8 @@ type CardRow = {
 };
 
 /// The console's card: the event plus what it shows that the event row does not carry. `key`,
-/// `onBoard` and `ingestedAt` stay behind — the gateway's idempotency key, intake's decision about
-/// whether this is work, the alert job's clock — and a client could do nothing with them.
+/// `onBoard` and `ingestedAt` stay behind — the gateway's idempotency key, whether an alert made it
+/// work, the alert job's clock — and a client could do nothing with them.
 export async function card(row: CardRow) {
   const { key, onBoard, ingestedAt, lat, lon, speedKmh, ...event } = row.event;
   return {
@@ -120,7 +120,7 @@ export async function card(row: CardRow) {
   };
 }
 
-/// Cards only: an event intake kept as a record is not work and has no place on the board.
+/// Cards only: an event no alert put on the board is not work and has no place on the board.
 export async function findCard(id: string): Promise<CardRow | undefined> {
   return (
     await db

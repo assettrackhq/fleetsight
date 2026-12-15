@@ -1675,7 +1675,7 @@
             "schema": {
               "description": "Only the rows of this kind of actor.",
               "type": "string",
-              "enum": ["person", "agent", "public"]
+              "enum": ["person", "agent", "public", "alert"]
             }
           },
           {
@@ -2684,6 +2684,426 @@
           }
         },
         "x-fleetsight-action": "zones.write"
+      }
+    },
+    "/v1/alerts": {
+      "get": {
+        "summary": "The install's alerts, by name.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alerts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "alerts.read"
+      },
+      "post": {
+        "summary": "Make an alert. It acts on what arrives from now on, never on what came before.",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "alerts.write"
+      }
+    },
+    "/v1/alerts/{id}": {
+      "get": {
+        "summary": "One alert.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "alerts.read"
+      },
+      "put": {
+        "summary": "Replace an alert whole.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertBody"
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "alerts.write"
+      },
+      "delete": {
+        "summary": "The alert goes; its firings stay, and the actions they still owe are cancelled.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "alerts.write"
+      }
+    },
+    "/v1/alerts/{id}/firings": {
+      "get": {
+        "summary": "One alert's firings, newest first, each action with its result.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "1-based. Anything unreadable means the first page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Capped by the install; 100 by default.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertFirings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "alerts.read"
+      }
+    },
+    "/v1/firings": {
+      "get": {
+        "summary": "Every alert's firings, newest first, each action with its result.",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "1-based. Anything unreadable means the first page.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Capped by the install; 100 by default.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertFirings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "alerts.read"
       }
     },
     "/v1/vehicles/import": {
@@ -9338,6 +9758,8 @@
           "settings.write",
           "sensors.write",
           "zones.write",
+          "alerts.read",
+          "alerts.write",
           "users.write",
           "keys.write",
           "audit.read"
@@ -9351,7 +9773,8 @@
             "const": "alarm"
           },
           "id": {
-            "type": "string"
+            "description": "The card, or null for an alert that put none on the board.",
+            "type": ["string", "null"]
           },
           "unit": {
             "type": "string",
@@ -9378,9 +9801,835 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "to": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": ["kind", "id", "unit", "unitId", "groups", "type", "severity", "at"],
+        "additionalProperties": false
+      },
+      "Alert": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Lowercase letters and digits."
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "level": {
+            "type": "string",
+            "enum": ["low", "medium", "high", "critical"]
+          },
+          "units": {
+            "$ref": "#/components/schemas/AlertUnits"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AlertCondition"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertFilter"
+            }
+          },
+          "timing": {
+            "$ref": "#/components/schemas/AlertTiming"
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["start", "end"]
+            },
+            "description": "Acts on the start, the end, or both; an event trigger has only a start."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertAction"
+            },
+            "description": "In the order they run."
+          },
+          "activeFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activeTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lastFiredAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "createdBy": {
+            "type": ["string", "null"]
+          },
+          "createdByName": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "enabled",
+          "level",
+          "units",
+          "trigger",
+          "filters",
+          "timing",
+          "edges",
+          "actions",
+          "activeFrom",
+          "activeTo",
+          "lastFiredAt",
+          "createdBy",
+          "createdByName",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AlertAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "task"
+              },
+              "assignee": {
+                "description": "A user id; nobody when null.",
+                "type": ["string", "null"]
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": ["kind", "assignee", "note"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "email"
+              },
+              "to": {
+                "type": "object",
+                "properties": {
+                  "userIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["owner", "operator", "viewer"]
+                    }
+                  },
+                  "groupPeople": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["userIds", "roles", "groupPeople"],
+                "additionalProperties": false
+              },
+              "addresses": {
+                "description": "Outside addresses; none when absent, and left out for whoever may not change alerts.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "format": "email",
+                  "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
+                }
+              },
+              "subject": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "body": {
+                "type": "string",
+                "maxLength": 2000
+              }
+            },
+            "required": ["kind", "to", "subject", "body"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "push"
+              },
+              "to": {
+                "type": "object",
+                "properties": {
+                  "userIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["owner", "operator", "viewer"]
+                    }
+                  },
+                  "groupPeople": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["userIds", "roles", "groupPeople"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "to"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "popup"
+              },
+              "to": {
+                "type": "object",
+                "properties": {
+                  "userIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "roles": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": ["owner", "operator", "viewer"]
+                    }
+                  },
+                  "groupPeople": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["userIds", "roles", "groupPeople"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["kind", "to"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AlertBody": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "description": "On when absent.",
+            "type": "boolean"
+          },
+          "level": {
+            "type": "string",
+            "enum": ["low", "medium", "high", "critical"]
+          },
+          "units": {
+            "description": "Every unit when absent.",
+            "$ref": "#/components/schemas/AlertUnits"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/AlertCondition"
+          },
+          "filters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertFilter"
+            }
+          },
+          "timing": {
+            "description": "Each part zero or none when absent.",
+            "type": "object",
+            "properties": {
+              "forAtLeastS": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86399,
+                "description": "Seconds a state holds before the alert starts: \"longer than\". Zero for an event."
+              },
+              "ignoreUnderS": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400,
+                "description": "A break in a state shorter than this keeps one episode. Zero for an event."
+              },
+              "cooldownMin": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991,
+                "description": "No second start, or second end, for a unit within this many minutes."
+              },
+              "capPerDay": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Episodes per unit per day, counted by their start, or by their end when the alert acts on the end only; an end goes as its start went. None when null."
+              }
+            },
+            "additionalProperties": false
+          },
+          "edges": {
+            "description": "The start when absent.",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": ["start", "end"]
+            }
+          },
+          "actions": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertAction"
+            }
+          },
+          "activeFrom": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "activeTo": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": ["name", "level", "trigger", "actions"],
+        "additionalProperties": false
+      },
+      "AlertCondition": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "speed"
+              },
+              "test": {
+                "type": "string",
+                "enum": ["above", "below", "between"]
+              },
+              "above": {
+                "type": "number",
+                "minimum": 0,
+                "description": "km/h."
+              },
+              "below": {
+                "type": "number",
+                "minimum": 0,
+                "description": "km/h."
+              }
+            },
+            "required": ["kind", "test"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "sensor"
+              },
+              "sensor": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "test": {
+                "type": "string",
+                "enum": ["on", "off", "above", "below", "between", "changed"]
+              },
+              "above": {
+                "type": "number"
+              },
+              "below": {
+                "type": "number"
+              },
+              "by": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": ["kind", "sensor", "test"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "event"
+              },
+              "types": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "Event types, as a card carries them."
+              },
+              "channel": {
+                "description": "1-based; any when absent.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": ["kind", "types"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "trip"
+              }
+            },
+            "required": ["kind"],
+            "additionalProperties": false,
+            "description": "Start is the trip started, end is it ended."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "idle"
+              }
+            },
+            "required": ["kind"],
+            "additionalProperties": false,
+            "description": "Start is idling begun, end is it over."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "stopped"
+              }
+            },
+            "required": ["kind"],
+            "additionalProperties": false,
+            "description": "Start is the stop begun, end is it over."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "connection"
+              }
+            },
+            "required": ["kind"],
+            "additionalProperties": false,
+            "description": "Start is the connection lost after the install's silence, end is it restored."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "camera"
+              },
+              "reasons": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": ["offline", "channel_lost", "storage", "lens_covered"]
+                }
+              }
+            },
+            "required": ["kind", "reasons"],
+            "additionalProperties": false,
+            "description": "Start is one of the reasons beginning, end is it clearing."
+          }
+        ]
+      },
+      "AlertFilter": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "speed"
+              },
+              "test": {
+                "type": "string",
+                "enum": ["above", "below", "between"]
+              },
+              "above": {
+                "type": "number",
+                "minimum": 0,
+                "description": "km/h."
+              },
+              "below": {
+                "type": "number",
+                "minimum": 0,
+                "description": "km/h."
+              }
+            },
+            "required": ["kind", "test"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "sensor"
+              },
+              "sensor": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "test": {
+                "type": "string",
+                "enum": ["on", "off", "above", "below", "between", "changed"]
+              },
+              "above": {
+                "type": "number"
+              },
+              "below": {
+                "type": "number"
+              },
+              "by": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": ["kind", "sensor", "test"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "schedule"
+              },
+              "days": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 7
+                }
+              },
+              "from": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "to": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$|^24:00$"
+              },
+              "inside": {
+                "type": "boolean"
+              }
+            },
+            "required": ["kind", "days", "from", "to", "inside"],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "AlertFiring": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "alertId": {
+            "type": ["string", "null"]
+          },
+          "alertName": {
+            "type": "string"
+          },
+          "unitId": {
+            "type": ["string", "null"]
+          },
+          "unitName": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "edge": {
+            "type": "string",
+            "enum": ["start", "end"]
+          },
+          "status": {
+            "type": "string",
+            "enum": ["fired", "late", "cooled", "capped"]
+          },
+          "trigger": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {},
+            "description": "What was measured: duration, peak, value."
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "index": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": ["task", "email", "push", "popup"]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["waiting", "done", "failed", "skipped", "cancelled"]
+                },
+                "tries": {
+                  "type": "integer",
+                  "minimum": -9007199254740991,
+                  "maximum": 9007199254740991
+                },
+                "result": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "error": {
+                  "type": ["string", "null"]
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                }
+              },
+              "required": ["index", "kind", "status", "tries", "result", "error", "updatedAt"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "alertId",
+          "alertName",
+          "unitId",
+          "unitName",
+          "at",
+          "edge",
+          "status",
+          "trigger",
+          "actions"
+        ],
+        "additionalProperties": false
+      },
+      "AlertFirings": {
+        "type": "object",
+        "properties": {
+          "firings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlertFiring"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": ["firings", "total", "page", "pageSize"],
+        "additionalProperties": false
+      },
+      "AlertTiming": {
+        "type": "object",
+        "properties": {
+          "forAtLeastS": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86399,
+            "description": "Seconds a state holds before the alert starts: \"longer than\". Zero for an event."
+          },
+          "ignoreUnderS": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 86400,
+            "description": "A break in a state shorter than this keeps one episode. Zero for an event."
+          },
+          "cooldownMin": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "No second start, or second end, for a unit within this many minutes."
+          },
+          "capPerDay": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Episodes per unit per day, counted by their start, or by their end when the alert acts on the end only; an end goes as its start went. None when null."
+          }
+        },
+        "required": ["forAtLeastS", "ignoreUnderS", "cooldownMin", "capPerDay"],
+        "additionalProperties": false
+      },
+      "AlertUnits": {
+        "type": "object",
+        "properties": {
+          "unitIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "groupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Unit groups, read as their members at the time."
+          }
+        },
+        "required": ["unitIds", "groupIds"],
+        "additionalProperties": false,
+        "description": "Both empty is every unit."
+      },
+      "Alerts": {
+        "type": "object",
+        "properties": {
+          "alerts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Alert"
+            }
+          }
+        },
+        "required": ["alerts"],
         "additionalProperties": false
       },
       "Allowed": {
@@ -9632,7 +10881,7 @@
           },
           "actorKind": {
             "type": "string",
-            "enum": ["person", "agent", "public"]
+            "enum": ["person", "agent", "public", "alert"]
           },
           "action": {
             "type": "string"
@@ -11311,37 +12560,6 @@
           "unitSpanDays",
           "mediaPageMost"
         ],
-        "additionalProperties": false
-      },
-      "IntakeFilter": {
-        "type": "object",
-        "properties": {
-          "types": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "minSeverity": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "defaultAssigneeId": {
-            "type": ["string", "null"]
-          },
-          "levels": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string",
-              "enum": ["low", "medium", "high", "critical"]
-            }
-          }
-        },
-        "required": ["types", "minSeverity", "defaultAssigneeId", "levels"],
         "additionalProperties": false
       },
       "Invite": {
@@ -15417,9 +16635,6 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "intake": {
-            "$ref": "#/components/schemas/IntakeFilter"
-          },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
           },
@@ -15452,7 +16667,6 @@
           "timezone",
           "distance",
           "retentionDays",
-          "intake",
           "sharing",
           "letters",
           "brand",
@@ -15484,9 +16698,6 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
-          },
-          "intake": {
-            "$ref": "#/components/schemas/IntakeFilter"
           },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
@@ -16175,9 +17386,6 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "intake": {
-            "$ref": "#/components/schemas/IntakeFilter"
-          },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
           },
@@ -16198,7 +17406,6 @@
           "timezone",
           "distance",
           "retentionDays",
-          "intake",
           "sharing",
           "letters",
           "brand",

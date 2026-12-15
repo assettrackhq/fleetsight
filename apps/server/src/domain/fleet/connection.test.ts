@@ -32,11 +32,11 @@ it('disconnects a camera quiet past the idle timeout and grace, and only that on
     { id: 'v-off', ident: 'i-off', name: 'off', connected: false, lastActiveAt: ago(quiet * 2) },
   ]);
 
-  expect(await closeQuietConnections(now)).toBe(2);
+  expect(await closeQuietConnections(now)).toHaveLength(2);
   const rows = await db.select({ id: vehicle.id, connected: vehicle.connected }).from(vehicle);
   const on = rows.filter((r) => r.connected).map((r) => r.id);
   expect(on.sort()).toEqual(['v-live', 'v-seen']);
-  expect(await closeQuietConnections(now)).toBe(0);
+  expect(await closeQuietConnections(now)).toHaveLength(0);
   const [kept] = await db.select().from(vehicle).where(eq(vehicle.id, 'v-quiet'));
   expect(kept?.lastActiveAt?.getTime()).toBe(ago(quiet + 1000).getTime());
 });

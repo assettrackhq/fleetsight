@@ -49,7 +49,7 @@ export async function endRecording(row: Row): Promise<Row> {
   )[0]!;
 }
 
-/// The gateway's idempotency key and intake's own on-board decision stay on the server: a client
+/// The gateway's idempotency key and the on-board flag an alert sets stay on the server: a client
 /// that saw either could do nothing with it, and the board's own card never carries them.
 function shown(row: TableRow<typeof event>) {
   const { key, onBoard, ...rest } = row;

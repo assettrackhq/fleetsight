@@ -1,0 +1,83 @@
+// Alerts over HTTP: every role reads them and their firings, whoever may change alerts writes them,
+// and every write leaves an audit row.
+
+import type { Alert } from '@fleetsight-core/contract';
+import { Hono } from 'hono';
+import { can } from '../access/rbac.js';
+import { limits } from '../config/limits.js';
+import {
+  deleteAlert,
+  firingsOf,
+  firingWithoutAddresses,
+  getAlert,
+  listAlerts,
+  type Refusal,
+  saveAlert,
+  withoutAddresses,
+} from '../domain/alerts/index.js';
+import { audited, bodyOf, may, pageOf, type Vars } from './kit.js';
+
+export const alerts = new Hono<Vars>();
+export const firings = new Hono<Vars>();
+
+const NONE = { error: 'no such alert' };
+
+type Ctx = { get: (key: 'user') => Vars['Variables']['user'] };
+
+const byOf = (c: Ctx) => {
+  const me = c.get('user');
+  return { id: me?.id ?? null, name: me?.name ?? '' };
+};
+
+const addressed = (c: Ctx) => can(c.get('user')?.role ?? 'viewer', 'alerts.write');
+const shown = (c: Ctx, one: Alert) => (addressed(c) ? one : withoutAddresses(one));
+const firingsShown = (c: Ctx, found: Awaited<ReturnType<typeof firingsOf>>) =>
+  addressed(c) ? found : { ...found, firings: found.firings.map(firingWithoutAddresses) };
+
+alerts.get('/', may('alerts.read'), async (c) =>
+  c.json({ alerts: (await listAlerts()).map((one) => shown(c, one)) }),
+);
+
+alerts.post('/', may('alerts.write'), async (c) => {
+  const made = (await saveAlert(await bodyOf<object>(c), byOf(c))) as Alert | Refusal;
+  if ('error' in made) return c.json({ error: made.error }, 400);
+  await audited(c, 'alerts.create', made.id, { name: made.name, trigger: made.trigger.kind });
+  return c.json(made, 201);
+});
+
+alerts.get('/:id', may('alerts.read'), async (c) => {
+  const found = await getAlert(c.req.param('id'));
+  return found ? c.json(shown(c, found)) : c.json(NONE, 404);
+});
+
+alerts.put('/:id', may('alerts.write'), async (c) => {
+  const changed = await saveAlert(await bodyOf<object>(c), byOf(c), c.req.param('id'));
+  if (!changed) return c.json(NONE, 404);
+  if ('error' in changed) return c.json({ error: changed.error }, 400);
+  await audited(c, 'alerts.replace', changed.id, {
+    name: changed.name,
+    trigger: changed.trigger.kind,
+  });
+  return c.json(changed);
+});
+
+alerts.delete('/:id', may('alerts.write'), async (c) => {
+  const gone = await deleteAlert(c.req.param('id'));
+  if (!gone) return c.json(NONE, 404);
+  await audited(c, 'alerts.delete', gone.id, { name: gone.name });
+  return c.json({ ok: true });
+});
+
+alerts.get('/:id/firings', may('alerts.read'), async (c) => {
+  const id = c.req.param('id');
+  if (!(await getAlert(id))) return c.json(NONE, 404);
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const found = await firingsOf(id, { offset: (page - 1) * pageSize, limit: pageSize });
+  return c.json({ ...firingsShown(c, found), page, pageSize });
+});
+
+firings.get('/', may('alerts.read'), async (c) => {
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const found = await firingsOf(null, { offset: (page - 1) * pageSize, limit: pageSize });
+  return c.json({ ...firingsShown(c, found), page, pageSize });
+});

@@ -21,6 +21,8 @@ so a number you report is the number the owner sees on screen.
 | Which places does the fleet name, and who is in each now? | list_zones |
 | Which zones are the depots, the customers, the no-go areas? | list_zone_groups |
 | Who was at the depot, the customer's yard, and for how long? | zone_visits |
+| What does the fleet ask to hear about, and who hears it? | list_alerts |
+| What did an alert fire, and did its letters and tasks go out? | alert_firings |
 | What happened — harsh braking, a blocked lens, a speeding alert? | list_events |
 | Which units are burning fuel standing still? | get_idling |
 | Who is closest to this address or incident? | find_nearest_units |
@@ -60,7 +62,9 @@ so a number you report is the number the owner sees on screen.
 | Drop a zone and its visits | delete_zone |
 | Make a zone group, rename one, or change which zones are in it | save_zone_group |
 | Drop a zone group | delete_zone_group |
-| Change the install itself — zone, units, retention, intake, sharing | update_settings |
+| Tell me when a unit speeds, idles, raises an event or a sensor turns | save_alert |
+| Drop an alert; its firings stay in the log | delete_alert |
+| Change the install itself — zone, units, retention, sharing | update_settings |
 
 ## Rules
 

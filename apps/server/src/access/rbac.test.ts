@@ -12,8 +12,9 @@ const OWNER_ONLY: Action[] = [
   'keys.write',
   'audit.read',
   'zones.write',
+  'alerts.write',
 ];
-const VIEWER_MAY: Action[] = ['video.watch', 'report.run'];
+const VIEWER_MAY: Action[] = ['video.watch', 'report.run', 'alerts.read'];
 
 it('gives an owner the whole table', () => {
   expect(allowedOf('owner')).toEqual([...ACTIONS]);
@@ -36,7 +37,7 @@ it('works the fleet as an operator but hands out no access', () => {
 /// The front page says the size of the table out in words, so an action added without touching it
 /// leaves the README wrong.
 it('counts the actions the way the README says', () => {
-  const words = ['thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen'];
+  const words = ['thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
   const word = words[ACTIONS.length - 13];
   expect(word, `no word for ${ACTIONS.length} actions`).toBeDefined();
   const readme = readFileSync(new URL('../../../../README.md', import.meta.url), 'utf8');
