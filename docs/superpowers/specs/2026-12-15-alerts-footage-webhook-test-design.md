@@ -62,11 +62,11 @@ SMS, Telegram, message to the driver, mailed reports, per-alert webhook body tem
 
 `ALERT_ACTION_KINDS` gains `video`, `image`, `webhook`. New `alertAction` variants:
 
-| Kind | Fields |
-| --- | --- |
-| `video` | `channels: number[]` (min 1, 1..CHANNELS_MAX), `beforeS: int ≥ 0`, `afterS: int ≥ 0`, `quality: 'sd'\|'hd'`, `mode: 'now'\|'when_online'` |
-| `image` | `channels: number[]` (min 1) |
-| `webhook` | `url: string` (https) |
+| Kind      | Fields                                                                                                                                    |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `video`   | `channels: number[]` (min 1, 1..CHANNELS_MAX), `beforeS: int ≥ 0`, `afterS: int ≥ 0`, `quality: 'sd'\|'hd'`, `mode: 'now'\|'when_online'` |
+| `image`   | `channels: number[]` (min 1)                                                                                                              |
+| `webhook` | `url: string` (https)                                                                                                                     |
 
 Validation (`validate.ts`): `beforeS + afterS` > 0 and ≤ the longest pull (`limits.footage.longestPull`);
 a webhook URL parses, is `https:`, has no credentials, and its host is not a literal private,

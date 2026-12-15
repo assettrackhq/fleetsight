@@ -36,6 +36,7 @@
 ### Task 1: Signing and a pinned outbound POST
 
 **Files:**
+
 - Modify: `apps/server/src/infra/signature.ts` (add `sign` beside `verify`)
 - Create: `apps/server/src/infra/outbound.ts`
 - Modify: `apps/server/src/config/env.ts:36-102` (add `webhookSecret`)
@@ -43,6 +44,7 @@
 - Test: `apps/server/src/infra/signature.test.ts` (create if absent, else add), `apps/server/src/infra/outbound.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `sign(secret: string, timestamp: string, body: string | Buffer): string` → `sha256=<hex>` over `"<timestamp>.<body>"`.
   - `privateAddress(ip: string): boolean` — true for 0.0.0.0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16, 224/4, 240/4, `::`, `::1`, fc00::/7, fe80::/10, ff00::/8, and any `::ffff:a.b.c.d` whose v4 part is private. Built on `net.BlockList`.
@@ -57,16 +59,29 @@
 it('signs what verify accepts', () => {
   const ts = '1765800000';
   const body = '{"version":1}';
-  expect(verify('s3cret', ts, sign('s3cret', ts, body), Buffer.from(body), 1765800000_000)).toEqual({ ok: true });
+  expect(verify('s3cret', ts, sign('s3cret', ts, body), Buffer.from(body), 1765800000_000)).toEqual(
+    { ok: true },
+  );
   expect(sign('s3cret', ts, body)).toMatch(/^sha256=[0-9a-f]{64}$/);
 });
 
 // outbound.test.ts
-it.each(['10.0.0.5', '127.0.0.1', '169.254.169.254', '172.20.1.1', '192.168.1.1', '100.64.0.1',
-  '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1'])('holds %s private', (ip) =>
-  expect(privateAddress(ip)).toBe(true));
+it.each([
+  '10.0.0.5',
+  '127.0.0.1',
+  '169.254.169.254',
+  '172.20.1.1',
+  '192.168.1.1',
+  '100.64.0.1',
+  '0.0.0.0',
+  '::1',
+  'fd00::1',
+  'fe80::1',
+  '::ffff:127.0.0.1',
+])('holds %s private', (ip) => expect(privateAddress(ip)).toBe(true));
 it.each(['93.184.216.34', '2606:2800:220:1::1'])('lets %s through', (ip) =>
-  expect(privateAddress(ip)).toBe(false));
+  expect(privateAddress(ip)).toBe(false),
+);
 it('refuses localhost and private literals by name, and passes names it cannot judge', () => {
   expect(refusedHost('localhost')).not.toBeNull();
   expect(refusedHost('api.localhost')).not.toBeNull();
@@ -75,8 +90,9 @@ it('refuses localhost and private literals by name, and passes names it cannot j
 });
 it('connects to nothing when the name resolves to a private address', async () => {
   const resolve = (_h, _o, cb) => cb(null, [{ address: '10.0.0.5', family: 4 }]);
-  expect(await postSigned('https://hooks.example.com/x', '{}', {}, 1000, resolve))
-    .toEqual({ refused: 'the host resolves to a private address' });
+  expect(await postSigned('https://hooks.example.com/x', '{}', {}, 1000, resolve)).toEqual({
+    refused: 'the host resolves to a private address',
+  });
 });
 ```
 
@@ -113,6 +129,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, signature and outbound 
 ### Task 2: The three action kinds in the contract, refused when wrong
 
 **Files:**
+
 - Modify: `packages/contract/src/alerts.ts:23` (`ALERT_ACTION_KINDS`), `:146-168` (`alertAction` variants), new `ALERT_URL_MAX`
 - Modify: `apps/server/src/domain/alerts/validate.ts:149-163` (`actionError`), `:250-252` (normaliser)
 - Modify: `apps/server/src/domain/alerts/deeds.ts:323-340` (`perform` cases, temporary)
@@ -121,6 +138,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, signature and outbound 
 - Test: `apps/server/src/routes/alerts.test.ts` (extend "refuses an alert that names what is not there…"), `apps/web/src/screens/settings/Alerts/model.test.ts`
 
 **Interfaces:**
+
 - Consumes: `refusedHost` (Task 1), `env.webhookSecret`, `limits.footage.longestPull`, `isChannelNumber` / `CHANNELS_MAX` from `domain/fleet`.
 - Produces (contract):
   - `ALERT_ACTION_KINDS = ['task','email','push','popup','video','image','webhook']`
@@ -136,16 +154,35 @@ In `routes/alerts.test.ts`, one new `it('refuses a video, image or webhook actio
 
 ```ts
 const video = { kind: 'video', channels: [1], beforeS: 0, afterS: 0, quality: 'sd', mode: 'now' };
-expect(await refusal({ ...video })).toBe('actions.0: a clip needs seconds before or after the moment');
-expect(await refusal({ ...video, beforeS: 200, afterS: 101 })).toBe('actions.0: five minutes at the most in one pull');
-expect(await refusal({ kind: 'image', channels: [17] })).toBe('actions.0: a channel is a number from 1 to 16');
+expect(await refusal({ ...video })).toBe(
+  'actions.0: a clip needs seconds before or after the moment',
+);
+expect(await refusal({ ...video, beforeS: 200, afterS: 101 })).toBe(
+  'actions.0: five minutes at the most in one pull',
+);
+expect(await refusal({ kind: 'image', channels: [17] })).toBe(
+  'actions.0: a channel is a number from 1 to 16',
+);
 expect(await refusal({ kind: 'webhook' })).toBe('actions.0: a webhook needs its url');
-expect(await refusal({ kind: 'webhook', url: 'http://hooks.example.com' })).toBe('actions.0: a webhook url is https');
-expect(await refusal({ kind: 'webhook', url: 'https://u:p@hooks.example.com' })).toBe('actions.0: a webhook url carries no credentials');
-for (const url of ['https://127.0.0.1/', 'https://[::1]/', 'https://localhost/', 'https://[::ffff:10.0.0.1]/'])
-  expect(await refusal({ kind: 'webhook', url })).toBe('actions.0: a webhook may not reach a private address');
+expect(await refusal({ kind: 'webhook', url: 'http://hooks.example.com' })).toBe(
+  'actions.0: a webhook url is https',
+);
+expect(await refusal({ kind: 'webhook', url: 'https://u:p@hooks.example.com' })).toBe(
+  'actions.0: a webhook url carries no credentials',
+);
+for (const url of [
+  'https://127.0.0.1/',
+  'https://[::1]/',
+  'https://localhost/',
+  'https://[::ffff:10.0.0.1]/',
+])
+  expect(await refusal({ kind: 'webhook', url })).toBe(
+    'actions.0: a webhook may not reach a private address',
+  );
 // FS_WEBHOOK_SECRET unset in the suite:
-expect(await refusal({ kind: 'webhook', url: 'https://hooks.example.com/x' })).toBe('actions.0: set FS_WEBHOOK_SECRET on the server');
+expect(await refusal({ kind: 'webhook', url: 'https://hooks.example.com/x' })).toBe(
+  'actions.0: set FS_WEBHOOK_SECRET on the server',
+);
 ```
 
 (`refusal(action)` = `errorOf(await call('POST','/v1/alerts',asOwner,{...speeding, actions:[action]}))`.) Then with `vi.spyOn`-free override: set `(env as { webhookSecret: string }).webhookSecret = 'test-secret'` in the test and expect 201 for the same URL; reset after.
@@ -185,6 +222,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, routes/alerts and web m
 ### Task 3: Who may set footage and webhook actions, and who reads the URL
 
 **Files:**
+
 - Modify: `apps/server/src/domain/alerts/store.ts:57-66` (`withoutAddresses` also drops a webhook's `url`)
 - Create helper in `apps/server/src/domain/alerts/validate.ts`: `pullsFootage(actions: unknown): boolean`; re-export from `domain/alerts/index.ts`
 - Modify: `apps/server/src/routes/alerts.ts:41-62` (post and put)
@@ -192,6 +230,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, routes/alerts and web m
 - Test: `apps/server/src/routes/alerts.test.ts`, `apps/server/src/mcp/alerts.test.ts`
 
 **Interfaces:**
+
 - Produces: `pullsFootage(actions)` — true when any action is `video` or `image`. Route answers 403 `{ error: 'setting up an alert that pulls footage needs sd.request' }` when `!can(role,'sd.request')`; `save_alert` answers `fail('not_allowed', 'this key may not set up an alert that pulls footage', 'Mint a key that includes sd.request, or leave video and image actions out.')` when `!keyMay(key,'sd.request')`.
 - `outside(actions)` returns lowercased addresses and, for webhooks, `new URL(url).href` (raw string when it does not parse). The refusal reads `a key may not send to <list>`; hint names both addresses and webhook URLs as set by a person in the console.
 
@@ -232,6 +271,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, routes/alerts and mcp/a
 ### Task 4: Video and image deeds
 
 **Files:**
+
 - Create: `apps/server/src/domain/alerts/tries.ts` — move `Unfinished`, `Hopeless`, `Skipped`, `each` (export it), `Keep` and `Result` out of `deeds.ts` (keeps `deeds.ts` under 350 and lets new deeds import them without a cycle); `deeds.ts` re-exports nothing new, `act.ts` imports from `./tries.js`
 - Create: `apps/server/src/domain/alerts/media.ts`
 - Modify: `apps/server/src/domain/alerts/deeds.ts:323-340` (`perform` calls `video`/`image`)
@@ -245,6 +285,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, routes/alerts and mcp/a
 **Deferral decision:** `writeFirings` sets `retryAt` on a video or image action's row to `readyAt(action, at)`; `due()` in `act.ts` already skips rows whose `retryAt` is ahead and `tries` stays 0. No change to `runOne` or the retry count. Longest deferral is `longestPull + margin` (5 min 30 s), well inside `FS_ALERT_LATEST_MINUTES` (60), so `settleUnwanted` never skips a deferred action.
 
 **Interfaces:**
+
 - Consumes: `each`, `Hopeless`, `Skipped`, `Unfinished` (from `tries.ts`), `Scene` (deeds.ts), `requestFootage`, `frameAt`, `installZone`.
 - Produces:
   - `readyAt(action: AlertAction, at: Date): Date | null` — video: `at + afterS*1000 + limits.firings.pullMargin`; image: `at + pullMargin`; other kinds null.
@@ -255,7 +296,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, routes/alerts and mcp/a
   - `frameAt(vehicleId, channel, at, eventId?: string | null): Promise<{ jpeg: Buffer; mediaId: string } | CameraRefusal>` — `keep` returns the row id and sets `eventId` on insert, `coalesce(media.event_id, excluded.event_id)` on conflict.
   - `limits.firings.pullMargin = num('FS_ALERT_PULL_MARGIN_SECONDS', 30) * SECOND_MS`; `limits.firings.pullsPerDay = num('FS_ALERT_PULLS_PER_DAY', 20)`.
 
-Rules the tests pin: actor `{ id: null, name: firing.alertName }`; window `[at − beforeS, at + afterS]`; `requestFootage` answering `{ error }` or `null` → `Hopeless(error | 'the unit has no camera')`; a thrown error → retried. Image refusals `unreachable`, `busy`, `offline`, `no_gateway` → the channel is not done (retried by `each`); `not_found`, `refused`, `bad_channel`, `channel_off`, `no_vehicle` → `Hopeless(refusal.error)`. Pull cap checked only when nothing is done yet: `pullsToday >= pullsPerDay` → `Skipped(\`past ${n} pulls a day for this unit, set by FS_ALERT_PULLS_PER_DAY\`)`. Image keeps `mediaIds` beside `done` by handing `each` a result whose `mediaIds` array the send closure pushes into.
+Rules the tests pin: actor `{ id: null, name: firing.alertName }`; window `[at − beforeS, at + afterS]`; `requestFootage` answering `{ error }` or `null` → `Hopeless(error | 'the unit has no camera')`; a thrown error → retried. Image refusals `unreachable`, `busy`, `offline`, `no_gateway` → the channel is not done (retried by `each`); `not_found`, `refused`, `bad_channel`, `channel_off`, `no_vehicle` → `Hopeless(refusal.error)`. Pull cap checked only when nothing is done yet: `pullsToday >= pullsPerDay` → `Skipped(\`past ${n} pulls a day for this unit, set by FS_ALERT_PULLS_PER_DAY\`)`. Image keeps `mediaIds`beside`done`by handing`each`a result whose`mediaIds` array the send closure pushes into.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -314,18 +355,20 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts act and firings 
 ### Task 5: The webhook deed, in order per alert
 
 **Files:**
+
 - Create: `apps/server/src/domain/alerts/webhook.ts`
 - Modify: `apps/server/src/domain/alerts/deeds.ts` (`perform` gains `id: string`, the action row's id; the webhook case)
 - Modify: `apps/server/src/domain/alerts/act.ts:34-49` (`settleUnwanted` stale update adds `ne(alertAction.kind, 'webhook')`), `:81-104` (claim adds the in-order rule; passes `claimed.id` to `perform`)
 - Test: `apps/server/src/domain/alerts/act.test.ts`
 
 **Interfaces:**
+
 - Consumes: `postSigned`, `sign` (Task 1), `env.webhookSecret`, `env.consoleUrl`, `limits.webhook.deadline`, `valuesOf`, `Hopeless`.
 - Produces:
   - `webhook(action: Extract<AlertAction,{kind:'webhook'}>, scene: Scene, delivery: string, now: Date): Promise<Result>` → `{ status }`.
   - `payloadOf(scene: Scene, delivery: string): Promise<WebhookPayload>` — exactly `{ version: 1, delivery, alert: { id, name, level }, firing: { id, at, edge, status }, unit: { id, name, plate }, trigger, values, card: { id, link } | null }`; `values` from `valuesOf(firing, card)`; `link` is `values.link ?? null`.
 - Headers: `content-type: application/json`, `x-fleetsight-timestamp: <unix s of now>`, `x-fleetsight-signature: sign(secret, ts, body)`.
-- Outcomes: 2xx → `{ status }`; 408, 429, 5xx → `throw new Error(\`the endpoint answered ${status}\`)` (retried); other status (3xx included) → `Hopeless(\`the endpoint answered ${status}\`)`; `{ refused }` → `Hopeless(refused)`; empty secret → `Hopeless('set FS_WEBHOOK_SECRET on the server')`; thrown network/timeout → retried.
+- Outcomes: 2xx → `{ status }`; 408, 429, 5xx → `throw new Error(\`the endpoint answered ${status}\`)`(retried); other status (3xx included) →`Hopeless(\`the endpoint answered ${status}\`)`; `{ refused }`→`Hopeless(refused)`; empty secret → `Hopeless('set FS_WEBHOOK_SECRET on the server')`; thrown network/timeout → retried.
 - Claim rule (SQL in `runOne`'s `where`): when the row's kind is `webhook`, `notExists` an `alert_action` of kind `webhook`, status `waiting`, whose firing has the same `alert_id` and sorts before this one's firing by `(at, id)`.
 
 - [ ] **Step 1: Write the failing tests** (mock `../../infra/outbound.js`'s `postSigned` as `vi.fn`; set `env.webhookSecret = 'test-secret'` for these tests)
@@ -378,6 +421,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts act tests"
 ### Task 6: An alert run over one unit's history, in memory
 
 **Files:**
+
 - Create: `apps/server/src/adapters/engine/memory.ts` (export from `adapters/engine/index.ts`)
 - Modify: `apps/server/src/adapters/engine/feed.ts:62-65,141-214` (`throughEngine`, `closeBefore`, `feedVehicle` take a `Feeder`)
 - Modify: `apps/server/src/adapters/engine/alerts.ts:66` (`sensorRefs` takes `Pick<AlertRow,'trigger'>[]`)
@@ -389,6 +433,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts act tests"
 - Test: `apps/server/src/domain/alerts/history.test.ts`
 
 **Interfaces:**
+
 - Produces (adapter):
   - `type Feeder = { context: JobContext; dropPending(vehicleId: string): Promise<void> }`; `DB_FEEDER` is today's behaviour (jobContext; the calc_state update `closeBefore` does now). `feedVehicle(entry, prior, settings, feeder: Feeder = DB_FEEDER)`.
   - `memoryFeeder(profile: ResolvedProfile<'calculators'>): Feeder` — `{ ...jobContext, profiles: () => that profile for every id, states: a Map, intervals: { write: no-op, removeEngineWritten: () => 0 } }`; `dropPending` strips parts without `openedAt` in the Map. Nothing it does writes the database.
@@ -463,6 +508,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts, engine adapter 
 ### Task 7: The test on the wire: route, MCP tool, docs
 
 **Files:**
+
 - Create: `packages/contract/src/alertTest.ts` (add to `index.ts` and to `ROUTES` in `routes.ts`; `alerts.ts` stays under 350)
 - Modify: `packages/contract/src/mcp.ts` (row after `delete_alert`, ~line 300)
 - Modify: `apps/server/src/routes/alerts.ts` (`alerts.post('/test', …)` before the `/:id` routes)
@@ -471,6 +517,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts, engine adapter 
 - Test: `apps/server/src/routes/alerts.test.ts`, `apps/server/src/mcp/alerts.test.ts`
 
 **Interfaces:**
+
 - Consumes: `testAlert` (Task 6), `alertBody`.
 - Produces (contract):
   - `TEST_FIRING_STATUS = ['fired','cooled','capped'] as const`
@@ -491,7 +538,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts, engine adapter 
 Run: `cd apps/server && npx vitest run src/routes/alerts.test.ts src/mcp/alerts.test.ts --no-file-parallelism`
 Expected: FAIL, 404 on the route / no tool `test_alert`.
 
-- [ ] **Step 3: Implement** contract file, `pnpm --filter @fleetsight-core/contract openapi`, `pnpm check --write`, `pnpm mobile-types`, then route, tool, SKILL.md row (`| test_alert | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId` or `alert`, `unitId`, `days`) |`), README count in all three places, scope sentence.
+- [ ] **Step 3: Implement** contract file, `pnpm --filter @fleetsight-core/contract openapi`, `pnpm check --write`, `pnpm mobile-types`, then route, tool, SKILL.md row (`| test_alert | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId`or`alert`, `unitId`, `days`) |`), README count in all three places, scope sentence.
 
 - [ ] **Step 4: Run to verify they pass**, plus `npx vitest run src/routes/surface.test.ts src/routes/drift.test.ts src/routes/contract.test.ts src/mcp/surface.test.ts --no-file-parallelism`; then `pnpm check && pnpm -r type-check && pnpm max-lines`.
 
@@ -516,12 +563,14 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, routes and mcp alert te
 Dispatch the `ux-ui` agent with this task and the spec's Console section. It reuses the house controls the alert panel already uses (`PartPanel`, `NumberRow`, the select menus, `DataTable`, `Badge`) and checks the result in its own browser tab with playwriter.
 
 **Files:**
+
 - Modify: `apps/web/src/screens/settings/Alerts/parts.tsx` (action rows for video, image, webhook), `panel.tsx` (Test tab), `firings.tsx` (links), `model.ts`
 - Create (if `panel.tsx` would pass 350 lines): `apps/web/src/screens/settings/Alerts/test.tsx`
 - Modify: `apps/web/messages/settings/en.json`
 - Test: `apps/web/src/screens/settings/Alerts/model.test.ts`, `apps/web/e2e/alerts.e2e.ts`
 
 **Interfaces:**
+
 - Consumes: `AlertTest`, `AlertTestBody`, `TestFiring`, `TEST_FIRING_STATUS` from `@fleetsight-core/contract`; `POST /v1/alerts/test`.
 - Produces:
   - Video rows: Channels (the chosen unit's channel names when exactly one unit is chosen, else 1..n from the unit list's most channels), Before (s), After (s), Quality (SD/HD), When (now / when online). Image: Channels. Webhook: URL.
