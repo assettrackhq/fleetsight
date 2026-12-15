@@ -85,8 +85,8 @@ export async function askToNotify(): Promise<void> {
   for (const tell of watching) tell();
 }
 
-/// Whether this alarm is one this person asked to hear about. The install's intake decided it was
-/// a card; this is the narrowing on top of that, the same the server applies to a letter.
+/// Whether this alarm is one this person asked to hear about. An alert decided it was a card;
+/// this is the narrowing on top of that, the same the server applies to a letter.
 export const wantsToHear = (alarm: Heard): boolean => hears(want, alarm, new Date());
 
 /// A mute is the same thing however it was asked for, so asking twice keeps one.

@@ -6,8 +6,8 @@ import { typeName } from './eventTypes.js';
 import { dress, type LetterBrand, type Written } from './letter-html.js';
 
 /**
- * Four words for the camera's 0–10. A camera's number means what its maker decided, so an install
- * can pin a type to a level (`intake.levels`) and the card then carries that level's floor.
+ * Four words for the 0–10 a card carries. An alert names a level, and the card it makes carries
+ * that level's floor, whatever the camera's maker meant by its own number.
  */
 export const LEVELS = ['low', 'medium', 'high', 'critical'] as const;
 export type Level = (typeof LEVELS)[number];

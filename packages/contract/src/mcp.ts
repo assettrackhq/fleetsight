@@ -138,7 +138,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'get_settings',
-    does: 'The install’s own settings: name, zone, units, retention, intake and sharing.',
+    does: 'The install’s own settings: name, zone, units, retention and sharing.',
     action: null,
     writes: false,
   },
@@ -302,7 +302,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'update_settings',
-    does: 'Change what the owner changes: name, zone, units, retention, intake, sharing.',
+    does: 'Change what the owner changes: name, zone, units, retention, sharing.',
     action: 'settings.write',
     writes: true,
   },

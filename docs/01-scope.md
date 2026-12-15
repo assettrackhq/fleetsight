@@ -3,8 +3,9 @@
 FleetSight is the single-tenant end of the product. The hosted edition is built for a
 reseller above a fleet manager above fifty vehicles, with the isolation, the partner screens and the
 mail relay that implies. This repository keeps one install, and spends what it saves on the
-things a small fleet actually asks for: a map, a card for every event, a report it can ask its own
-questions with, footage off the card, and an agent that can do all of that in a conversation.
+things a small fleet actually asks for: a map, a card for every event an alert asks for, a report
+it can ask its own questions with, footage off the card, and an agent that can do all of that in a
+conversation.
 
 It is sized for a van and up. Ten or so vehicles fit a 100 GB disk at the default ninety-day
 retention (see "What the server needs" in the README) and past that it is the disk that gives
@@ -56,9 +57,12 @@ report's last-run time, the connectivity line on a unit. There are still no noti
 no per-person subscriptions and no mailed reports; empty variables switch the three letters off and
 leave the install exactly as it was. `docs/02-architecture.md` describes how.
 
-**Driver scoring and alert rules.** Who is costing money, a rule that fires: these answer a
-question an owner with a handful of drivers already knows the answer to. Zones are in: the `zone`
-table, the engine's geofence visits, the `zone visits` report source and the zone tools over MCP.
+**Driver scoring.** Who is costing money answers a question an owner with a handful of drivers
+already knows the answer to. Zones are in: the `zone` table, the engine's geofence visits, the
+`zone visits` report source and the zone tools over MCP. Alerts are in too: an install starts with
+none, every event is kept as a record, and only an alert a person or an agent made puts one on the
+board, mails it, pushes it or shouts it, for speed, trips, idling, stops, camera health, events and
+sensors. Testing an alert over the history already kept comes later.
 
 **Evidence holds, redaction, signed export bundles.** A clip locked past retention, faces blurred,
 an export an insurer can verify. This is what a works council or a claims department asks for, and

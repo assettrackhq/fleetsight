@@ -21,8 +21,8 @@ export const cardStatus = z.enum(CARD_STATUS).meta({ id: 'CardStatus' });
 /**
  * The event as the board shows it: the stored row, plus the two things the row cannot carry —
  * the place the coordinates resolve to, and how many comments people have left. The gateway's
- * idempotency key and intake's own on-board decision stay on the server, which is why they are
- * not here.
+ * idempotency key and whether an alert put it on the board stay on the server, which is why they
+ * are not here.
  */
 export const eventRow = answer({
   id: z.string(),

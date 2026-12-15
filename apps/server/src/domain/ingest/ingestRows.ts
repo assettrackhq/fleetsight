@@ -1,5 +1,5 @@
 // The rows one part of a gateway batch writes, each inside `apply`'s transaction.
-import type { IngestBatch, Shout } from '@fleetsight-core/contract';
+import type { IngestBatch } from '@fleetsight-core/contract';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
@@ -8,18 +8,9 @@ import { newId } from '../../infra/id.js';
 import type { Moment } from '../alerts/index.js';
 import type { Tx } from '../fleet/index.js';
 import { recordingForClip, recordingForPull } from '../media/index.js';
-import type { Settings } from '../settings/index.js';
 import { channelOf, kindOf } from './camerafile.js';
-import { cardOf } from './intake.js';
 
 export type Part<K extends keyof IngestBatch> = NonNullable<IngestBatch[K]>;
-
-/// What the batch's idents resolved to, read once before the transaction.
-export interface Units {
-  known: Map<string, string>;
-  names: Map<string, string>;
-  groups: Map<string, string[]>;
-}
 
 export function ms(iso: string): Date {
   const at = new Date(iso);
@@ -27,24 +18,17 @@ export function ms(iso: string): Date {
   return at;
 }
 
-/// Returns the alarms to say down the console's stream once the transaction has committed, and the
-/// events newly stored on a unit, for the alerts to match then.
+/// Every event is stored as a record, off the board: only an alert's task action puts one there.
+/// Returns the events newly stored on a unit, for the alerts to match once the batch commits.
 export async function writeEvents(
   tx: Tx,
   events: Part<'events'>,
-  units: Units,
-  intake: Settings['intake'],
-): Promise<{ count: number; shouts: Shout[]; moments: Moment[] }> {
+  known: Map<string, string>,
+): Promise<{ count: number; moments: Moment[] }> {
   const ingestedAt = new Date();
   const rows = events.map((e) => {
-    /// Intake: an install names the types and the severity it works on. Everything else is
-    /// still stored, just not put in front of anyone.
-    const card = cardOf(intake, e.type, e.severity);
-    const carded = card.onBoard;
-    const unitId = units.known.get(e.ident) ?? null;
+    const unitId = known.get(e.ident) ?? null;
     return {
-      e,
-      card,
       unitId,
       row: {
         id: newId(),
@@ -54,7 +38,7 @@ export async function writeEvents(
         ident: e.ident,
         vehicleId: unitId,
         type: e.type,
-        severity: card.severity,
+        severity: e.severity,
         confidence: e.confidence,
         occurredAt: ms(e.occurredAt),
         receivedAt: ms(e.receivedAt),
@@ -64,13 +48,9 @@ export async function writeEvents(
         channel: e.channel ?? null,
         alarmNo: e.alarmNo ?? null,
         source: e.source,
-        detail:
-          card.cameraSeverity === null
-            ? (e.detail ?? {})
-            : { ...e.detail, cameraSeverity: card.cameraSeverity },
-        onBoard: carded,
+        detail: e.detail ?? {},
+        onBoard: false,
         ingestedAt,
-        assigneeId: carded ? intake.defaultAssigneeId : null,
       },
     };
   });
@@ -78,12 +58,10 @@ export async function writeEvents(
     rows.map((r) => r.row),
     (chunk) => tx.insert(event).values(chunk).onConflictDoNothing().returning({ key: event.key }),
   );
-  const shouts: Shout[] = [];
   const moments: Moment[] = [];
   let count = 0;
-  for (const { e, card, unitId, row } of rows) {
-    /// A redelivered alarm inserts nothing and is shouted about nothing: the console was told the
-    /// first time. An event intake left off the board is nobody's notification either.
+  for (const { unitId, row } of rows) {
+    /// A redelivered alarm inserts nothing and is matched against no alert a second time.
     if (!added.delete(row.key)) continue;
     count += 1;
     if (unitId)
@@ -98,19 +76,8 @@ export async function writeEvents(
         lat: row.lat,
         lon: row.lon,
       });
-    if (!card.onBoard) continue;
-    shouts.push({
-      kind: 'alarm',
-      id: row.id,
-      unit: units.names.get(e.ident) ?? e.ident,
-      unitId,
-      groups: (unitId && units.groups.get(unitId)) || [],
-      type: e.type,
-      severity: card.severity,
-      at: ms(e.occurredAt).toISOString(),
-    });
   }
-  return { count, shouts, moments };
+  return { count, moments };
 }
 
 /// Runs an insert over `rows` in statements of `limits.ingest.rowsPerInsert` and answers the keys it

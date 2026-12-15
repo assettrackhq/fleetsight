@@ -64,7 +64,7 @@ so a number you report is the number the owner sees on screen.
 | Drop a zone group | delete_zone_group |
 | Tell me when a unit speeds, idles, raises an event or a sensor turns | save_alert |
 | Drop an alert; its firings stay in the log | delete_alert |
-| Change the install itself — zone, units, retention, intake, sharing | update_settings |
+| Change the install itself — zone, units, retention, sharing | update_settings |
 
 ## Rules
 

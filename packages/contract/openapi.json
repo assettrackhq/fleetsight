@@ -12561,37 +12561,6 @@
         ],
         "additionalProperties": false
       },
-      "IntakeFilter": {
-        "type": "object",
-        "properties": {
-          "types": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "minSeverity": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
-          },
-          "defaultAssigneeId": {
-            "type": ["string", "null"]
-          },
-          "levels": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string",
-              "enum": ["low", "medium", "high", "critical"]
-            }
-          }
-        },
-        "required": ["types", "minSeverity", "defaultAssigneeId", "levels"],
-        "additionalProperties": false
-      },
       "Invite": {
         "type": "object",
         "properties": {
@@ -16665,9 +16634,6 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "intake": {
-            "$ref": "#/components/schemas/IntakeFilter"
-          },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
           },
@@ -16700,7 +16666,6 @@
           "timezone",
           "distance",
           "retentionDays",
-          "intake",
           "sharing",
           "letters",
           "brand",
@@ -16732,9 +16697,6 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
-          },
-          "intake": {
-            "$ref": "#/components/schemas/IntakeFilter"
           },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
@@ -17423,9 +17385,6 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
-          "intake": {
-            "$ref": "#/components/schemas/IntakeFilter"
-          },
           "sharing": {
             "$ref": "#/components/schemas/SharingRules"
           },
@@ -17446,7 +17405,6 @@
           "timezone",
           "distance",
           "retentionDays",
-          "intake",
           "sharing",
           "letters",
           "brand",

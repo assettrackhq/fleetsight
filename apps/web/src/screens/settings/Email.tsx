@@ -102,7 +102,7 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
     );
   }, [set, data.installName, fleet, link, kind, scheme]);
 
-  /// The letters block is written whole, as the intake is.
+  /// The letters block is written whole.
   async function keep(next: Letters, part: string) {
     setFlash((was) => ({ part, n: (was?.n ?? 0) + 1 }));
     await send(() => api.put('/settings', { letters: next }), m.common_receipt_saved());

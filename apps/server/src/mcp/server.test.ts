@@ -355,7 +355,7 @@ it('lists cards the way the board filters them, and keeps a key out of the text'
   const mine = { unit: 'veh-2' };
 
   const all = await call(client, 'list_events', mine);
-  /// `t-3` is an intake kept as a record, not work on the board.
+  /// `t-3` is an event kept as a record, not work on the board.
   expect(data(all).total).toBe(3);
 
   const hard = await call(client, 'list_events', { ...mine, severity: 4 });

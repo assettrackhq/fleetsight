@@ -6,9 +6,8 @@ import { expect, it, vi } from 'vitest';
 
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
-const { dataUsage, event, interval, media, telemetry, unitGroupMember, vehicle } = await import(
-  '../db/schema.js'
-);
+const { alertFiring, dataUsage, event, interval, media, telemetry, unitGroupMember, vehicle } =
+  await import('../db/schema.js');
 const { fillDemo } = await import('./index.js');
 const { rng } = await import('./fleet.js');
 
@@ -49,6 +48,17 @@ it('leaves cards worth looking at, and a clip behind the worst of them', async (
   /// Pending, because a stand has no video behind it: a row claiming to be ready is a player that
   /// fails rather than one that says it is waiting.
   expect(clips.every((m) => m.status === 'pending' && m.eventId !== null)).toBe(true);
+});
+
+/// Not a built-in: the stand makes its alerts by name through the same save a person's form uses,
+/// and every card on the board is one of them at work.
+it('makes its alerts as a person would, and they are what put the cards on the board', async () => {
+  const { listAlerts } = await import('../domain/alerts/index.js');
+  const alerts = await listAlerts();
+  expect(alerts.length).toBeGreaterThan(0);
+  expect(alerts.every((one) => one.createdByName === 'Demo')).toBe(true);
+  const fired = await db.select().from(alertFiring).where(eq(alertFiring.status, 'fired'));
+  expect(fired.length).toBe((await db.select().from(event)).length);
 });
 
 it('draws the same numbers from the same seed, and others from another', () => {

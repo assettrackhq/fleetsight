@@ -1,7 +1,7 @@
 // One gateway batch applied to the database, then handed to the interval engine. Idempotent by
 // key, so a redelivered batch after a restart changes nothing.
 
-import type { IngestBatch, Shout } from '@fleetsight-core/contract';
+import type { IngestBatch } from '@fleetsight-core/contract';
 import { eq, inArray } from 'drizzle-orm';
 import { feed, requestReplay, serially, toVehicleMessages } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
@@ -17,7 +17,6 @@ import {
   type Moment,
 } from '../alerts/index.js';
 import { toUtc } from '../core/index.js';
-import { groupsOf } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { readSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
@@ -42,7 +41,6 @@ export interface Applied {
  * it: that try finds every row already there and could not tell what was new.
  */
 export interface Owed {
-  shouts: Shout[];
   refresh: ('units' | 'events')[];
   pulls: { requestId: string; mediaIds: string[]; sizeBytes: number }[];
   /// The camera's verdicts on card pulls (0x1206): 0 done, 1 failed, 2 cancelled.
@@ -89,7 +87,6 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     for (const one of part ?? []) idents.add(one.ident);
   }
   const none: Owed = {
-    shouts: [],
     refresh: [],
     pulls: [],
     verdicts: verdictsOf(batch),
@@ -108,9 +105,6 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     };
 
   const known = new Map<string, string>();
-  /// What a notification calls the unit. A camera reports before anybody fits it to a vehicle, so a
-  /// unit with no row of its own is its ident, which is what the console shows too.
-  const names = new Map<string, string>();
   /// Each unit's row before the batch, which the camera reasons it begins or clears are read
   /// against: inside the ingest line, nothing else writes them in between.
   const camera = new Map<string, Vehicle>();
@@ -120,17 +114,13 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     .where(inArray(vehicle.ident, [...idents]))) {
     camera.set(row.id, row as Vehicle);
     known.set(row.ident, row.id);
-    names.set(row.ident, row.name || row.ident);
   }
 
-  /// Read once for the batch: it is a single row, and a gate that changed halfway through would
-  /// card two identical alarms differently.
-  const { intake, retentionDays } = await readSettings();
+  const { retentionDays } = await readSettings();
 
   const { written, alarms, clips, owed } = await db.transaction(async (tx) => {
     const written = await writePositions(tx, batch.positions ?? []);
-    const units = { known, names, groups: await groupsOf([...known.values()]) };
-    const alarms = await writeEvents(tx, batch.events ?? [], units, intake);
+    const alarms = await writeEvents(tx, batch.events ?? [], known);
     const clips = await writeMedia(tx, batch.media ?? [], known, retentionDays);
     await writeHealth(tx, batch.health ?? []);
     await writeUsage(tx, batch.usage ?? []);
@@ -152,7 +142,6 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
         : [];
     const owed: Owed = {
       ...none,
-      shouts: alarms.shouts,
       /// Health is the camera's own state, which the unit list draws beside the position.
       refresh: [
         ...(written.count > 0 || (batch.health?.length ?? 0) > 0 ? (['units'] as const) : []),
@@ -206,7 +195,6 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
  */
 async function settle(owed: Owed): Promise<void> {
   for (const pull of owed.pulls) await finishPull(pull.requestId, pull.mediaIds, pull.sizeBytes);
-  for (const shout of owed.shouts) publish(shout);
   for (const kind of owed.refresh) publish({ kind });
   for (const verdict of owed.verdicts) await failedOnCamera(verdict.requestId, verdict.result);
   await fireMoments(owed.moments ?? [], new Date(), stateAt);

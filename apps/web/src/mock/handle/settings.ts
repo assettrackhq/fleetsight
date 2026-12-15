@@ -18,7 +18,6 @@ export let settings: Settings = {
     ftpPassive: '30000-30100',
   },
   mail: { configured: false, from: '', link: '' },
-  intake: { types: TYPES.slice(0, 8), minSeverity: 2, defaultAssigneeId: 'u2', levels: {} },
   sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
   letters: DEFAULT_LETTERS,
   brand: PLAIN_BRAND,
