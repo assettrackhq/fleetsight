@@ -1,6 +1,11 @@
 // One action or one filter of an alert, in the panel its row opens one step down.
 
-import { ALERT_SUBJECT_MAX, type AlertAction, type AlertFilter } from '@fleetsight-core/contract';
+import {
+  ALERT_SUBJECT_MAX,
+  type AlertAction,
+  type AlertFilter,
+  type Channel,
+} from '@fleetsight-core/contract';
 import type { ReactNode } from 'react';
 import type { People } from '@/api';
 import {
@@ -27,6 +32,7 @@ import { m } from '@/paraglide/messages.js';
 import { TemplateField } from '../letters/template';
 import { MeasuredRows, ScheduleRows } from './condition';
 import { ACTION_NAME, type Draft } from './model';
+import { PullRows } from './pulls';
 import { RecipientRows } from './rows';
 
 /** What a template may name; a field the firing lacks is left empty. */
@@ -46,14 +52,20 @@ const Rows = ({ children }: { children: ReactNode }) => (
   <div className="grid px-2 py-2">{children}</div>
 );
 
+export type CameraUnit = { id: string; name: string; channels: Channel[] };
+
 export function ActionRows({
   action,
   people,
+  units,
+  pick,
   onChange,
   disabled,
 }: {
   action: AlertAction;
   people: People['users'];
+  units: CameraUnit[];
+  pick: Draft['units'];
   onChange: (next: AlertAction) => void;
   disabled: boolean;
 }) {
@@ -85,7 +97,18 @@ export function ActionRows({
         />
       </>
     );
-  if (action.kind === 'video' || action.kind === 'image' || action.kind === 'webhook') return null;
+  if (action.kind === 'video' || action.kind === 'image' || action.kind === 'webhook')
+    return (
+      <Rows>
+        <PullRows
+          action={action}
+          units={units}
+          pick={pick}
+          onChange={onChange}
+          disabled={disabled}
+        />
+      </Rows>
+    );
   const recipients = (
     <RecipientRows
       value={action.to}
@@ -211,6 +234,7 @@ export function PartPanel({
   edit,
   name,
   people,
+  units,
   mayWrite,
   footer,
   onChange,
@@ -222,6 +246,7 @@ export function PartPanel({
   /** The alert's name, the way back. */
   name: string;
   people: People['users'];
+  units: CameraUnit[];
   mayWrite: boolean;
   footer: ReactNode;
   onChange: (patch: Partial<Draft>) => void;
@@ -283,6 +308,8 @@ export function PartPanel({
         <ActionRows
           action={part as AlertAction}
           people={people}
+          units={units}
+          pick={edit.units}
           disabled={off}
           onChange={(next) => put(list.map((x, i) => (i === open.index ? next : x)))}
         />

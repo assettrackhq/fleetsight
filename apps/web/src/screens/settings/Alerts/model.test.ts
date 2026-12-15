@@ -1,9 +1,11 @@
 import { alertBody } from '@fleetsight-core/contract';
 import { describe, expect, it } from 'vitest';
+import { linkOf } from './firings';
 import {
   actionOf,
   blank,
   bodyOf,
+  channelOptions,
   conditionText,
   type Draft,
   filterKindsOf,
@@ -202,5 +204,70 @@ describe('an empty window', () => {
   it('cannot be saved', () => {
     const empty = { ...window9to5, from: '09:00', to: '09:00' };
     expect(bodyOf(draft({ trigger: { kind: 'idle' }, filters: [empty] }))).toBeNull();
+  });
+});
+
+describe('a firing action links', () => {
+  const action = (kind: 'video' | 'image' | 'popup', result: Record<string, unknown> | null) => ({
+    index: 0,
+    kind,
+    status: 'done' as const,
+    tries: 1,
+    result,
+    error: null,
+    updatedAt: '2026-12-15T10:00:00.000Z',
+  });
+
+  it('a clip on a card to the card', () => {
+    expect(linkOf(action('video', { requestId: 'r-1', eventId: 'e-1' }))).toBe('/events/e-1');
+  });
+
+  it('a clip without a card to the pull list', () => {
+    expect(linkOf(action('video', { requestId: 'r-1' }))).toBe('/video/requests');
+  });
+
+  it('a still to the library item', () => {
+    expect(linkOf(action('image', { mediaIds: ['m-1'] }))).toBe('/video/library?open=m-1');
+  });
+
+  it('nothing for a pop-up', () => {
+    expect(linkOf(action('popup', null))).toBeNull();
+  });
+});
+
+describe('the channels an action offers', () => {
+  const units = [
+    {
+      id: 'a',
+      name: 'A',
+      channels: [
+        { name: 'Road', on: true },
+        { name: 'Cabin', on: true },
+      ],
+    },
+    {
+      id: 'b',
+      name: 'B',
+      channels: [
+        { name: 'CH1', on: true },
+        { name: 'CH2', on: true },
+        { name: 'CH3', on: true },
+      ],
+    },
+  ];
+
+  it("names one chosen unit's channels", () => {
+    expect(channelOptions(units, { unitIds: ['a'], groupIds: [] })).toEqual([
+      { value: '1', label: 'Road' },
+      { value: '2', label: 'Cabin' },
+    ]);
+  });
+
+  it('numbers up to the most channels otherwise', () => {
+    expect(channelOptions(units, { unitIds: [], groupIds: [] }).map((o) => o.label)).toEqual([
+      '1',
+      '2',
+      '3',
+    ]);
   });
 });
