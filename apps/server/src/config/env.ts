@@ -52,6 +52,10 @@ export const env = {
   /// laptop. An empty secret on its own is refused rather than quietly trusted.
   unsignedIngest: process.env.FS_INGEST_UNSIGNED === 'yes',
 
+  /// Signs every alert webhook, so a receiver can tell this install from anyone else posting to its
+  /// URL. Empty sends webhooks unsigned.
+  webhookSecret: process.env.FS_WEBHOOK_SECRET ?? '',
+
   /// Live view and camera commands go through the gateway's own API, not the cameras.
   gatewayUrl: process.env.FS_GATEWAY_URL ?? '',
   gatewayToken: process.env.FS_GATEWAY_TOKEN ?? '',

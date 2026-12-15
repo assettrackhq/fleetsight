@@ -86,4 +86,11 @@ export const notifyLimits = {
     mostPerPerson: num('FS_PUSH_MOST_PER_PERSON', 10),
     deadline: num('FS_PUSH_DEADLINE_SECONDS', 10) * SECOND_MS,
   },
+
+  /// Alert webhooks posted to an address an owner typed in.
+  webhook: {
+    /// A receiver that answers in under a second is normal; past this it is not answering, and a
+    /// try holds a job slot while it waits.
+    deadline: num('FS_WEBHOOK_DEADLINE_SECONDS', 10) * SECOND_MS,
+  },
 } as const;

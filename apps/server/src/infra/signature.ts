@@ -20,6 +20,15 @@ export async function forget(signature: string): Promise<void> {
   await state().delete(`sig:${signature}`);
 }
 
+/** `sha256=<hex>` over "<timestamp>.<body>": what verify() expects and a webhook receiver checks. */
+export function sign(secret: string, timestamp: string, body: string | Buffer): string {
+  const mac = createHmac('sha256', secret);
+  mac.update(timestamp);
+  mac.update('.');
+  mac.update(body);
+  return `sha256=${mac.digest('hex')}`;
+}
+
 export function verify(
   secret: string,
   timestamp: string | undefined,
@@ -37,11 +46,7 @@ export function verify(
   if (Math.abs(now / 1000 - sent) > MAX_SKEW_S)
     return { ok: false, why: 'timestamp too far from ours' };
 
-  const mac = createHmac('sha256', secret);
-  mac.update(timestamp);
-  mac.update('.');
-  mac.update(body);
-  const want = Buffer.from(`sha256=${mac.digest('hex')}`);
+  const want = Buffer.from(sign(secret, timestamp, body));
   const got = Buffer.from(signature);
   // Length has to match before timingSafeEqual, and comparing lengths is not a leak: the
   // length of a signature is fixed and public.
