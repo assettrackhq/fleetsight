@@ -9,6 +9,7 @@ import type {
   AlertEdge,
   AlertFilter,
   AlertTiming,
+  AlertZone,
   CameraReason,
   Channel,
 } from '@fleetsight-core/contract';
@@ -26,6 +27,7 @@ type Measured = Extract<AlertCondition, { kind: 'speed' | 'sensor' }>;
 /** In the order the trigger menu lists them: what a fleet asks for most first. */
 export const TRIGGER_KINDS: TriggerKind[] = [
   'speed',
+  'zone',
   'event',
   'trip',
   'idle',
@@ -71,10 +73,12 @@ export const isMoment = (kind: TriggerKind) => kind === 'event';
 export const holds = (kind: TriggerKind) =>
   !isMoment(kind) && kind !== 'connection' && kind !== 'camera';
 /** The filters a trigger takes: a speed or sensor is read at a moment's or a camera's time, a
- *  schedule goes with any trigger but a connection. */
+ *  schedule goes with any trigger but a connection, and a zone with any but those two and a zone. */
 export function filterKindsOf(kind: TriggerKind): AlertFilter['kind'][] {
   if (kind === 'connection') return [];
-  return kind === 'event' || kind === 'camera' ? ['speed', 'sensor', 'schedule'] : ['schedule'];
+  const read: AlertFilter['kind'][] =
+    kind === 'event' || kind === 'camera' ? ['speed', 'sensor'] : [];
+  return [...read, 'schedule', ...(kind === 'zone' ? [] : ['zone' as const])];
 }
 
 type Schedule = Extract<AlertFilter, { kind: 'schedule' }>;
@@ -203,6 +207,7 @@ export function bodyOf(d: Draft): AlertBody | null {
   const kinds = filterKindsOf(d.trigger.kind);
   const filters = d.filters.filter((f) => kinds.includes(f.kind));
   if (filters.some((f) => f.kind === 'schedule' && f.from === f.to)) return null;
+  if ([d.trigger, ...filters].some((c) => c.kind === 'zone' && !placed(c))) return null;
   return {
     name,
     enabled: d.enabled,
@@ -250,8 +255,22 @@ function few(names: string[]): string {
   });
 }
 
+/** Zone and zone group ids, by name. */
+export type Places = Map<string, string>;
+type Place = Pick<AlertZone, 'zoneIds' | 'groupIds' | 'inside'>;
+const placed = (p: Place) => p.zoneIds.length + p.groupIds.length > 0;
+
+/** "Inside Depot, Sites"; the names of the ids `places` knows, or Zones while none is known. */
+export function placeText(p: Place, places: Places): string {
+  const names = [...p.zoneIds, ...p.groupIds].flatMap((id) => places.get(id) ?? []);
+  const zones = names.length ? few(names) : m.common_term_zones();
+  return p.inside
+    ? m.settings_text_alert_inside_zones({ zones })
+    : m.settings_text_alert_outside_zones({ zones });
+}
+
 /** What the trigger waits for, with no timing: the start of the sentence the table shows. */
-export function triggerText(c: AlertCondition): string {
+export function triggerText(c: AlertCondition, places: Places = new Map()): string {
   switch (c.kind) {
     case 'speed':
     case 'sensor':
@@ -260,6 +279,8 @@ export function triggerText(c: AlertCondition): string {
       return c.types.length ? few(c.types.map(eventName)) : TRIGGER_NAME.event();
     case 'camera':
       return few(c.reasons.map((r) => REASON_NAME[r]()));
+    case 'zone':
+      return placeText(c, places);
     default:
       return TRIGGER_NAME[c.kind]();
   }
@@ -270,8 +291,9 @@ export function conditionText(
   trigger: AlertCondition,
   timing: Pick<AlertTiming, 'forAtLeastS'>,
   edges: AlertEdge[],
+  places: Places = new Map(),
 ): string {
-  const what = triggerText(trigger);
+  const what = triggerText(trigger, places);
   if (isMoment(trigger.kind)) return what;
   const held =
     holds(trigger.kind) && timing.forAtLeastS > 0
@@ -290,8 +312,8 @@ export const shownEnd = (to: string) => (to === '24:00' ? '00:00' : to);
 export const keptEnd = (to: string) => (to === '00:00' ? '24:00' : to);
 
 /** "Mon–Fri 08:00–17:00", or the same outside it. */
-export function filterText(f: AlertFilter): string {
-  if (f.kind === 'zone') return TRIGGER_NAME.zone();
+export function filterText(f: AlertFilter, places: Places = new Map()): string {
+  if (f.kind === 'zone') return placeText(f, places);
   if (f.kind !== 'schedule') return measuredText(f);
   const days = f.days.length === 7 ? m.settings_text_every_day() : f.days.map(dayName).join(', ');
   const window = `${days} ${f.from}–${shownEnd(f.to)}`;

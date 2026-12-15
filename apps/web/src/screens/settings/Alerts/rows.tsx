@@ -1,5 +1,5 @@
 // The rows the alert editor is made of that the kit has no one row for: a number with its unit, the
-// units an alert covers, who hears it, a measured test, a weekly window and a day.
+// units an alert covers, several of a list, who hears it and a day.
 
 import type { AlertAction } from '@fleetsight-core/contract';
 import type { People, Role } from '@/api';
@@ -46,6 +46,47 @@ export function NumberRow({
             const next = boundOf(text, value);
             onChange(next === null || next < 0 ? null : next);
           }}
+        />
+      )}
+    </MenuRow>
+  );
+}
+
+/** Several of a list, at least one; the menu stays open while ticking. */
+export function ManyRow<T extends string | number>({
+  icon,
+  label,
+  options,
+  value,
+  onChange,
+  disabled,
+}: {
+  icon: Icon;
+  label: string;
+  options: { value: T; label: string }[];
+  value: T[];
+  onChange: (next: T[]) => void;
+  disabled?: boolean;
+}) {
+  const names = options.filter((o) => value.includes(o.value)).map((o) => o.label);
+  return (
+    <MenuRow
+      icon={icon}
+      label={label}
+      value={names.length ? names.join(', ') : m.common_badge_none()}
+      disabled={disabled}
+    >
+      {() => (
+        <Options
+          options={options.map((o) => ({ value: String(o.value), label: o.label }))}
+          on={(v) => value.some((x) => String(x) === v)}
+          onPick={(v) =>
+            onChange(
+              options
+                .filter((o) => (String(o.value) === v) !== value.includes(o.value))
+                .map((o) => o.value),
+            )
+          }
         />
       )}
     </MenuRow>

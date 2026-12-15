@@ -35,6 +35,7 @@ import { MeasuredRows, ScheduleRows } from './condition';
 import { ACTION_NAME, type Draft } from './model';
 import { PullRows } from './pulls';
 import { RecipientRows } from './rows';
+import { ZoneRows } from './zone';
 
 /** What a template may name; a field the firing lacks is left empty. */
 export const ALERT_FIELDS = [
@@ -175,7 +176,9 @@ export function FilterRows({
     <Rows>
       {filter.kind === 'schedule' ? (
         <ScheduleRows value={filter} onChange={onChange} disabled={disabled} />
-      ) : filter.kind === 'zone' ? null : (
+      ) : filter.kind === 'zone' ? (
+        <ZoneRows value={filter} onChange={onChange} disabled={disabled} />
+      ) : (
         <MeasuredRows value={filter} onChange={onChange} disabled={disabled} />
       )}
     </Rows>
@@ -203,7 +206,7 @@ export const FILTER_ICON: Record<AlertFilter['kind'], Icon> = {
 export const FILTER_NAME: Record<AlertFilter['kind'], () => string> = {
   speed: m.common_term_speed,
   sensor: m.common_term_sensor,
-  zone: m.settings_select_trigger_zone,
+  zone: m.settings_select_filter_zone,
   schedule: m.settings_select_filter_schedule,
 };
 

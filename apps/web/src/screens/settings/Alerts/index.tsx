@@ -23,6 +23,7 @@ import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
 import { blank, bodyOf, conditionText, type Draft, draftOf } from './model';
 import { AlertPanel } from './panel';
+import { usePlaces } from './zone';
 
 const stamp = (d: Draft | null) => JSON.stringify(d);
 
@@ -35,6 +36,7 @@ export function AlertsSettings() {
   const { data: people } = useLoad<People>('/users');
   const { data: settings } = useLoad<Settings>('/settings');
   const { groups } = useUnitGroups();
+  const places = usePlaces().names;
   const { send, busy, error } = useSend();
   const [edit, setEdit] = useState<Draft | null>(null);
   const [opened, setOpened] = useState<Draft | null>(null);
@@ -95,7 +97,9 @@ export function AlertsSettings() {
       key: 'condition',
       header: m.settings_table_condition(),
       cell: (a) => (
-        <span className="text-muted-foreground">{conditionText(a.trigger, a.timing, a.edges)}</span>
+        <span className="text-muted-foreground">
+          {conditionText(a.trigger, a.timing, a.edges, places)}
+        </span>
       ),
     },
     {

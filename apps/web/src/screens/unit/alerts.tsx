@@ -12,12 +12,14 @@ import { scopeIds, useUnitGroups } from '@/domain/unitGroups';
 import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { conditionText } from '../settings/Alerts/model';
+import { usePlaces } from '../settings/Alerts/zone';
 
 export function UnitAlerts({ unitId, me }: { unitId: string; me: Me }) {
   const go = useGo();
   const readable = can(me, 'alerts.read');
   const { data } = useLoad<Alerts>(readable ? '/alerts' : null);
   const { groups } = useUnitGroups(readable);
+  const places = usePlaces().names;
   if (!data || !groups) return null;
   const covering = data.alerts.filter((a) => {
     const ids = scopeIds(a.units.unitIds, a.units.groupIds, groups);
@@ -34,7 +36,11 @@ export function UnitAlerts({ unitId, me }: { unitId: string; me: Me }) {
               key={a.id}
               icon={TriangleExclamationPoint}
               label={a.name}
-              value={a.enabled ? conditionText(a.trigger, a.timing, a.edges) : m.common_badge_off()}
+              value={
+                a.enabled
+                  ? conditionText(a.trigger, a.timing, a.edges, places)
+                  : m.common_badge_off()
+              }
               onClick={() => {
                 rememberReturn();
                 void go(`/settings/alerts?open=${encodeURIComponent(a.id)}`);
