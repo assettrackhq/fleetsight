@@ -88,7 +88,7 @@ async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promis
       if (named?.alertId !== TEST_ALERT) continue;
       const placed =
         ctx && draft.trigger.kind === 'zone'
-          ? placeOf({ t, ...named }, draft.trigger, ctx)
+          ? placeOf({ t, ...named }, draft.trigger, ctx, draft.edges.includes('start'))
           : { t, ...named };
       if (placed) found.push(candidateOf(placed));
     }

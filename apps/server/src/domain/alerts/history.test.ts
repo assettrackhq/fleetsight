@@ -1,5 +1,6 @@
 // An alert run over one unit's stored history: the engine, the events and the gaps between fixes
 // read in memory, cooldown and cap judged from an empty start, and nothing written.
+import { randomUUID } from 'node:crypto';
 import type { AlertBody, IngestBatch, IngestPosition } from '@fleetsight-core/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -298,4 +299,73 @@ it('judges an end by the start of its own zone', () => {
     ['start', 'B', 'capped'],
     ['end', 'A', 'fired'],
   ]);
+});
+
+/// A circle of 200 m round `lat` on the fixes' meridian.
+async function circle(id: string, name: string, lat: number) {
+  await db.insert(zone).values({
+    id,
+    name,
+    kind: 'circle',
+    centerLat: lat,
+    centerLon: 18.06,
+    radiusM: 200,
+    colour: '#336699',
+  });
+}
+
+it('reports no end for a zone an end-only alert does not name, though the unit sat in it', async () => {
+  await unit('eo');
+  await circle('eo-depot', 'Depot', 59.33);
+  await circle('eo-shop', 'Shop', 59.3305);
+  const through = fixes('eo', 0, 500, () => 30).map((p) => ({
+    ...p,
+    'position.latitude': 59.327 + ((Date.parse(p.timestamp) - START) / S) * 0.00002,
+  }));
+  await send({ positions: through }, 500);
+  const test = await testAlert(
+    body({
+      trigger: { kind: 'zone', zoneIds: ['eo-depot'], groupIds: [], inside: true },
+      edges: ['end'],
+      timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    }),
+    'eo',
+    1,
+    at(3600),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  expect(test.firings.map((f) => [f.edge, f.trigger.zoneId])).toEqual([['end', 'eo-depot']]);
+});
+
+it('holds a speed trigger to an inside zone filter over stored fixes', async () => {
+  await unit('sz');
+  /// A UUID: the engine's geofence selector names zones by one.
+  const depot = randomUUID();
+  await circle(depot, 'Depot', 59.33);
+  /// 100 km/h all the way, through the zone and out of it.
+  const through = fixes('sz', 0, 500, () => 100).map((p) => ({
+    ...p,
+    'position.latitude': 59.327 + ((Date.parse(p.timestamp) - START) / S) * 0.00002,
+  }));
+  await send({ positions: through }, 500);
+  const test = await testAlert(
+    body({
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      filters: [{ kind: 'zone', zoneIds: [depot], groupIds: [], inside: true }],
+      edges: ['start', 'end'],
+      timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    }),
+    'sz',
+    1,
+    at(3600),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  /// Inside the 200 m round the centre: from about 60 s to about 240 s.
+  const seen = test.firings.map((f) => [f.edge, (Date.parse(f.at) - START) / S]);
+  expect(seen.map(([edge]) => edge)).toEqual(['start', 'end']);
+  const [start, end] = seen.map(([, s]) => s as number);
+  expect(start).toBeGreaterThanOrEqual(50);
+  expect(start).toBeLessThanOrEqual(70);
+  expect(end).toBeGreaterThanOrEqual(230);
+  expect(end).toBeLessThanOrEqual(250);
 });
