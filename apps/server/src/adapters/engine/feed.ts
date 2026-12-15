@@ -290,8 +290,11 @@ export async function feed(
   for (const entry of perVehicle) {
     const first = entry.messages[0];
     if (!first) continue;
-    /// A unit being recomputed is left to it: its fixes are stored, and the recompute reads them.
-    if (waiting.has(entry.vehicleId)) {
+    /// A unit whose recompute has begun is left to it: its fixes are stored, and the recompute
+    /// reads them. One still waiting to begin (no `next` yet) is fed as usual, so its alerts are not
+    /// held back until the sweep: the recompute drops what this writes and feeds it again, and a
+    /// firing it makes again has the same key, so none is written twice.
+    if (waiting.get(entry.vehicleId)?.next !== undefined) {
       await requestReplay(entry.vehicleId, first.timestamp);
       continue;
     }

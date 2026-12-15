@@ -17,9 +17,6 @@ import { read } from './read.ts';
 const NAME = `Speeding probe ${Date.now().toString(36)}`;
 const S = 1_000;
 
-// Drawing or deleting a zone while another alert's run is being fed stops that firing, so the two never overlap.
-test.describe.configure({ mode: 'serial' });
-
 test('a speed alert puts a card on the board, shows its firing and is switched off', async ({
   page,
 }) => {
