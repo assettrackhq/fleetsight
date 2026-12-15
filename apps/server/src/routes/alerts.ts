@@ -11,6 +11,7 @@ import {
   firingWithoutAddresses,
   getAlert,
   listAlerts,
+  pullsFootage,
   type Refusal,
   saveAlert,
   withoutAddresses,
@@ -30,6 +31,10 @@ const byOf = (c: Ctx) => {
 };
 
 const addressed = (c: Ctx) => can(c.get('user')?.role ?? 'viewer', 'alerts.write');
+const footageRefused = (c: Ctx, body: unknown) =>
+  pullsFootage((body as { actions?: unknown })?.actions) &&
+  !can(c.get('user')?.role ?? 'viewer', 'sd.request');
+const FOOTAGE = { error: 'setting up an alert that pulls footage needs sd.request' };
 const shown = (c: Ctx, one: Alert) => (addressed(c) ? one : withoutAddresses(one));
 const firingsShown = (c: Ctx, found: Awaited<ReturnType<typeof firingsOf>>) =>
   addressed(c) ? found : { ...found, firings: found.firings.map(firingWithoutAddresses) };
@@ -39,7 +44,9 @@ alerts.get('/', may('alerts.read'), async (c) =>
 );
 
 alerts.post('/', may('alerts.write'), async (c) => {
-  const made = (await saveAlert(await bodyOf<object>(c), byOf(c))) as Alert | Refusal;
+  const body = await bodyOf<object>(c);
+  if (footageRefused(c, body)) return c.json(FOOTAGE, 403);
+  const made = (await saveAlert(body, byOf(c))) as Alert | Refusal;
   if ('error' in made) return c.json({ error: made.error }, 400);
   await audited(c, 'alerts.create', made.id, { name: made.name, trigger: made.trigger.kind });
   return c.json(made, 201);
@@ -51,7 +58,9 @@ alerts.get('/:id', may('alerts.read'), async (c) => {
 });
 
 alerts.put('/:id', may('alerts.write'), async (c) => {
-  const changed = await saveAlert(await bodyOf<object>(c), byOf(c), c.req.param('id'));
+  const body = await bodyOf<object>(c);
+  if (footageRefused(c, body)) return c.json(FOOTAGE, 403);
+  const changed = await saveAlert(body, byOf(c), c.req.param('id'));
   if (!changed) return c.json(NONE, 404);
   if ('error' in changed) return c.json({ error: changed.error }, 400);
   await audited(c, 'alerts.replace', changed.id, {

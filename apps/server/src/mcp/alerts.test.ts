@@ -167,3 +167,58 @@ it('leaves outside addresses out for a key that may not change alerts', async ()
   const own = (await run('list_alerts', {})).data as { rows: { actions: object[] }[] };
   expect(own.rows[0]?.actions[0]).toMatchObject({ addresses: ['dispatch@outside.test'] });
 });
+
+it('refuses a key a webhook url the alert does not hold, and footage without sd.request', async () => {
+  const { env } = await import('../config/env.js');
+  const settings = env as { webhookSecret: string };
+  settings.webhookSecret = 'test-secret';
+  try {
+    const hook = (url: string) => ({
+      ...fatigue,
+      name: 'Hooked',
+      actions: [{ kind: 'webhook', url }],
+    });
+    const refused = await run('save_alert', hook('https://hooks.example.com/a'));
+    expect(refused.err).toMatchObject({
+      code: 'not_allowed',
+      error: 'a key may not send to https://hooks.example.com/a',
+    });
+
+    const made = await run('save_alert', { ...fatigue, name: 'Hooked' });
+    const id = String(made.data.id);
+    await db
+      .update(alert)
+      .set({ actions: [{ kind: 'webhook', url: 'https://hooks.example.com/a' }] as never })
+      .where(eq(alert.id, id));
+    const kept = await run('save_alert', { ...hook('HTTPS://HOOKS.example.com/a'), alertId: id });
+    expect(kept.data).toMatchObject({ id });
+
+    const reader = {
+      key: { ...CALLER.key, role: 'operator', actions: keyCeiling('operator') },
+    } as typeof CALLER;
+    const listed = await READS.list_alerts!.run({}, reader);
+    const rows = (listed.structuredContent as { rows: { id: string; actions: object[] }[] }).rows;
+    expect(rows.find((r) => r.id === id)?.actions[0]).toEqual({ kind: 'webhook' });
+
+    const noFootage = {
+      key: {
+        ...CALLER.key,
+        actions: keyCeiling('owner').filter((a) => a !== 'sd.request'),
+      },
+    } as typeof CALLER;
+    const video = {
+      ...fatigue,
+      name: 'Clip',
+      actions: [
+        { kind: 'video', channels: [1], beforeS: 5, afterS: 5, quality: 'sd', mode: 'now' },
+      ],
+    };
+    const clip = await WRITES.save_alert!.run(video, noFootage);
+    expect(clip.structuredContent).toMatchObject({
+      code: 'not_allowed',
+      error: 'this key may not set up an alert that pulls footage',
+    });
+  } finally {
+    settings.webhookSecret = '';
+  }
+});

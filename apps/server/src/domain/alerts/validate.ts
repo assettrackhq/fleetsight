@@ -193,6 +193,10 @@ const normalAction = (one: AlertAction): AlertAction => {
   return one;
 };
 
+/** True when an action pulls footage from a unit's SD card, which needs sd.request. */
+export const pullsFootage = (actions: unknown): boolean =>
+  Array.isArray(actions) && actions.some((one) => one?.kind === 'video' || one?.kind === 'image');
+
 /** The body as the columns it saves, or the first refusal. */
 export async function draftOf(body: unknown): Promise<Draft | Refusal> {
   const parsed = alertBody.safeParse(body);

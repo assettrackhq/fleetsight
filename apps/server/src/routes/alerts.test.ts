@@ -470,3 +470,24 @@ it('leaves outside addresses out for whoever may not change alerts', async () =>
   expect(owner.one).toMatchObject({ addresses: ['dispatch@outside.test'] });
   expect(owner.fired).toMatchObject({ to: ['dispatch@outside.test'] });
 });
+
+it('leaves webhook urls out for whoever may not change alerts', async () => {
+  const settings = env as { webhookSecret: string };
+  settings.webhookSecret = 'test-secret';
+  try {
+    const hook = { kind: 'webhook', url: 'https://hooks.example.com/a' };
+    const made = (await (
+      await call('POST', '/v1/alerts', asOwner, { ...speeding, name: 'Hooked', actions: [hook] })
+    ).json()) as { id: string };
+    const read = async (cookie: string) =>
+      (
+        (await (await call('GET', `/v1/alerts/${made.id}`, cookie)).json()) as {
+          actions: object[];
+        }
+      ).actions[0];
+    expect(await read(asViewer)).toEqual({ kind: 'webhook' });
+    expect(await read(asOwner)).toEqual({ kind: 'webhook', url: 'https://hooks.example.com/a' });
+  } finally {
+    settings.webhookSecret = '';
+  }
+});

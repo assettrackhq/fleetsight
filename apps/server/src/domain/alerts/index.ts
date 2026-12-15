@@ -3,4 +3,4 @@ export { cancelOwed, dropFiringsBefore, latestAlertAlarm, runFirings } from './a
 export * from './fire.js';
 export * from './moments.js';
 export * from './store.js';
-export type { Refusal } from './validate.js';
+export { pullsFootage, type Refusal } from './validate.js';
