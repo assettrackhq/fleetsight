@@ -23,7 +23,7 @@ export type Fix = { at: Date; lat: number; lon: number };
 /// The engine's names for what it keeps per unit. The connectivity monitor keeps its own state under
 /// the same prefix and writes intervals of its own, and neither is recomputed from fixes.
 const STATES = 'interval:%';
-const MONITOR_STATE = 'interval:connectivity-monitor';
+export const MONITOR_STATE = 'interval:connectivity-monitor';
 export const MONITOR_TYPE = 'connectivity';
 /// A recompute waiting for the next sweep, one row per unit, beside the engine's own states.
 export const REPLAY = 'replay';

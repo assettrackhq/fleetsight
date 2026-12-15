@@ -62,15 +62,20 @@ export function TestPanel({
   const only = edit.units.groupIds.length === 0 ? edit.units.unitIds : [];
   const [unitId, setUnitId] = useState(only.length === 1 ? (only[0] as string) : '');
   const [days, setDays] = useState(1);
-  const [answer, setAnswer] = useState<AlertTest | null>(null);
+  const [held, setAnswer] = useState<{ inputs: string; test: AlertTest } | null>(null);
   const { send, busy, error } = useSend();
   const alert = bodyOf(edit);
 
+  // An answer is shown only for the inputs it was run with, so a changed input drops it.
+  const inputs = JSON.stringify([unitId, days, alert]);
+  const answer = held?.inputs === inputs ? held.test : null;
+
   const run = async () => {
     if (!alert || !unitId) return;
+    setAnswer(null);
     const body: AlertTestBody = { alert, unitId, days };
     const got = await send(() => api.post<AlertTest>('/alerts/test', body));
-    if (got) setAnswer(got);
+    if (got) setAnswer({ inputs, test: got });
   };
 
   return (

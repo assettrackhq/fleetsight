@@ -1,7 +1,7 @@
 // Alerts over HTTP: every role reads them and their firings, whoever may change alerts writes them,
 // and every write leaves an audit row.
 
-import type { Alert, AlertTestBody } from '@fleetsight-core/contract';
+import { type Alert, alertTestBody } from '@fleetsight-core/contract';
 import { Hono } from 'hono';
 import { can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
@@ -54,7 +54,10 @@ alerts.post('/', may('alerts.write'), async (c) => {
 });
 
 alerts.post('/test', may('alerts.write'), async (c) => {
-  const { alert, unitId, days } = await bodyOf<AlertTestBody>(c);
+  const parsed = alertTestBody.safeParse(await bodyOf<object>(c));
+  if (!parsed.success)
+    return c.json({ error: parsed.error.issues[0]?.message ?? 'invalid body' }, 400);
+  const { alert, unitId, days } = parsed.data;
   const found = await testAlert(alert, unitId, days);
   if (!found) return c.json({ error: 'no such unit' }, 404);
   if ('error' in found) return c.json({ error: found.error }, 400);

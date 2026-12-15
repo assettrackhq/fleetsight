@@ -740,6 +740,9 @@ it('posts the fixed payload signed with the secret, the delivery stable across r
     expect(calls[1]?.[1]).toBe(calls[0]?.[1]);
     for (const [url, body, headers] of calls) {
       expect(url).toBe('https://hooks.example.com/fleet');
+      expect(Object.keys(JSON.parse(body)).sort()).toEqual(
+        ['alert', 'card', 'delivery', 'firing', 'trigger', 'unit', 'values', 'version'].sort(),
+      );
       expect(JSON.parse(body)).toMatchObject({
         version: 1,
         delivery: `${firing}-a0`,
@@ -816,6 +819,19 @@ it("sends one alert's webhooks in firing order, the next only once the one befor
     });
     expect((await actionsOf(newer))[0]?.tries).toBe(1);
     expect(JSON.parse(outbound.postSigned.mock.calls.at(-1)?.[1]).delivery).toBe(`${newer}-a0`);
+  }));
+
+it("does not hold one alert's webhook behind an older pending webhook of another", () =>
+  signed(async () => {
+    outbound.postSigned.mockResolvedValue({ status: 500 });
+    const a = await made([HOOK]);
+    const b = await made([HOOK], { name: 'Other' });
+    const older = await fired(a, {}, NOW, later(-120_000));
+    const other = await fired(b, {}, NOW, later(-60_000));
+    await runFirings(NOW);
+    expect(outbound.postSigned).toHaveBeenCalledTimes(2);
+    expect((await actionsOf(older))[0]).toMatchObject({ tries: 1 });
+    expect((await actionsOf(other))[0]).toMatchObject({ tries: 1 });
   }));
 
 it('keeps a webhook waiting past the latest a firing is news, where other actions are skipped', () =>

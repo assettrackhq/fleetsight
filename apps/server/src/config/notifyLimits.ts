@@ -107,8 +107,9 @@ export const notifyLimits = {
     /// try holds a job slot while it waits.
     deadline: num('FS_WEBHOOK_DEADLINE_SECONDS', 10) * SECOND_MS,
     /// Tries a webhook gets before it is recorded failed. More than other actions get, because the
-    /// webhooks queued behind it wait for it: twelve, past the longest wait, span about an hour and
-    /// a half, so a receiver down for an hour loses nothing.
-    tries: num('FS_WEBHOOK_TRIES', 12),
+    /// webhooks queued behind it wait for it. The waits start at ten seconds and double to the
+    /// longest wait of ten minutes, so twelve tries span only about an hour and fifteen make it
+    /// about an hour and a half: a receiver down for an hour loses nothing.
+    tries: num('FS_WEBHOOK_TRIES', 15),
   },
 } as const;

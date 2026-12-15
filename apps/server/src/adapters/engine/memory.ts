@@ -11,7 +11,7 @@ import type { AlertRow } from '../../db/schema.js';
 import { alertCalculator, alertSlug } from './alerts.js';
 import { CALCULATORS_LAYER, calculatorsFor } from './calculators.js';
 import { tripsOf, withIgnition } from './context.js';
-import type { Feeder, Partitioned } from './feed.js';
+import { type Feeder, MONITOR_STATE, type Partitioned } from './feed.js';
 import { jobContext } from './jobContext.js';
 import { TRIP_DEFAULTS } from './tripSettings.js';
 
@@ -35,7 +35,8 @@ export function memoryFeeder(profile: ResolvedProfile<'calculators'>): Feeder {
           for (const deviceId of deviceIds) {
             const held = states.get(deviceId);
             const byName = new Map<string, T>();
-            for (const name of names) if (held?.has(name)) byName.set(name, held.get(name) as T);
+            for (const name of names)
+              if (held?.has(name)) byName.set(name, structuredClone(held.get(name)) as T);
             if (byName.size > 0) out.set(deviceId, byName);
           }
           return out;
@@ -52,7 +53,7 @@ export function memoryFeeder(profile: ResolvedProfile<'calculators'>): Feeder {
     },
     async dropPending(vehicleId) {
       for (const [name, state] of states.get(vehicleId) ?? []) {
-        if (!name.startsWith('interval:')) continue;
+        if (!name.startsWith('interval:') || name === MONITOR_STATE) continue;
         const open = Object.entries(state as Partitioned).filter(([, part]) => part.openedAt);
         states.get(vehicleId)?.set(name, Object.fromEntries(open));
       }

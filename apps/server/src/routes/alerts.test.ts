@@ -506,6 +506,9 @@ it('tests an alert over a unit as its owner only, writing nothing', async () => 
   const nobody = await test(asOwner, { alert: speeding, unitId: 'nope', days: 1 });
   expect(nobody.status).toBe(404);
   expect(await errorOf(nobody)).toBe('no such unit');
+  const text = await test(asOwner, { alert: 'some-id', unitId: 'van', days: 1 });
+  expect(text.status).toBe(400);
+  expect(await errorOf(text)).toBeTruthy();
   const camera = { ...speeding, trigger: { kind: 'camera', reasons: ['blocked'] } };
   expect((await test(asOwner, { alert: camera, unitId: 'van', days: 1 })).status).toBe(400);
   expect(await audits()).toBe(before);
