@@ -547,6 +547,7 @@
   "settings_select_test_between": "Between",
   "settings_select_test_changed": "Changed",
   "settings_select_trigger_camera": "Camera health",
+  "settings_select_trigger_zone": "Zone",
   "settings_select_trigger_connection": "Connection",
   "settings_select_trigger_event": "Event received",
   "settings_select_trigger_stopped": "Stop",

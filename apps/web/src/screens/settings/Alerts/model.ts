@@ -44,6 +44,7 @@ export const TRIGGER_NAME: Record<TriggerKind, () => string> = {
   connection: m.settings_select_trigger_connection,
   camera: m.settings_select_trigger_camera,
   sensor: m.common_term_sensor,
+  zone: m.settings_select_trigger_zone,
 };
 
 export const REASON_NAME: Record<CameraReason, () => string> = {
@@ -108,6 +109,8 @@ export function triggerOf(kind: TriggerKind): AlertCondition {
       return { kind, types: [] };
     case 'camera':
       return { kind, reasons: ['storage'] };
+    case 'zone':
+      return { kind, zoneIds: [], groupIds: [], inside: true };
     default:
       return { kind };
   }
@@ -288,6 +291,7 @@ export const keptEnd = (to: string) => (to === '00:00' ? '24:00' : to);
 
 /** "Mon–Fri 08:00–17:00", or the same outside it. */
 export function filterText(f: AlertFilter): string {
+  if (f.kind === 'zone') return TRIGGER_NAME.zone();
   if (f.kind !== 'schedule') return measuredText(f);
   const days = f.days.length === 7 ? m.settings_text_every_day() : f.days.map(dayName).join(', ');
   const window = `${days} ${f.from}–${shownEnd(f.to)}`;

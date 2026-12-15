@@ -18,6 +18,7 @@ import {
   ImageIcon,
   Link2,
   Mail,
+  MapPin,
   MessageSquare,
   Send,
   UserRound,
@@ -174,7 +175,7 @@ export function FilterRows({
     <Rows>
       {filter.kind === 'schedule' ? (
         <ScheduleRows value={filter} onChange={onChange} disabled={disabled} />
-      ) : (
+      ) : filter.kind === 'zone' ? null : (
         <MeasuredRows value={filter} onChange={onChange} disabled={disabled} />
       )}
     </Rows>
@@ -196,11 +197,13 @@ export const ACTION_ICON: Record<AlertAction['kind'], Icon> = {
 export const FILTER_ICON: Record<AlertFilter['kind'], Icon> = {
   speed: Gauge,
   sensor: Dial,
+  zone: MapPin,
   schedule: CalendarClock,
 };
 export const FILTER_NAME: Record<AlertFilter['kind'], () => string> = {
   speed: m.common_term_speed,
   sensor: m.common_term_sensor,
+  zone: m.settings_select_trigger_zone,
   schedule: m.settings_select_filter_schedule,
 };
 
