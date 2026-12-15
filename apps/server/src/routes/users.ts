@@ -11,7 +11,7 @@ import {
 import { ACTIONS, allowedOf, isRole } from '../access/rbac.js';
 import { env } from '../config/env.js';
 import type { User } from '../db/schema.js';
-import { forgetAssignee } from '../domain/alerts/index.js';
+import { forgetPerson } from '../domain/alerts/index.js';
 import {
   listPeople,
   type PersonRefusal,
@@ -173,8 +173,8 @@ users.delete('/:id', may('users.write'), async (c) => {
   if (done === 'missing') return c.json({ error: 'no such person' }, 404);
   if (done === 'last_owner') return c.json({ error: 'the last owner keeps the keys' }, 409);
   await audited(c, 'users.remove', id);
-  for (const alertId of await forgetAssignee(id))
-    await audited(c, 'alerts.replace', alertId, { assigneeRemoved: id });
+  for (const alertId of await forgetPerson(id))
+    await audited(c, 'alerts.replace', alertId, { personRemoved: id });
   return c.json({ ok: true });
 });
 

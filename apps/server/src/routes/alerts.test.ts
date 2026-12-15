@@ -203,9 +203,15 @@ it('refuses an alert that names what is not there, or what the engine cannot rea
   const filtered = await call('POST', '/v1/alerts', asOwner, {
     ...speeding,
     trigger: { kind: 'camera', reasons: ['lens_covered'] },
+    timing: {},
     filters: [slow],
   });
   expect(filtered.status).toBe(201);
+  /// The camera reports its reasons beginning and clearing; the engine never times them.
+  for (const timing of [{ forAtLeastS: 30 }, { ignoreUnderS: 5 }])
+    expect(
+      await refusal({ trigger: { kind: 'camera', reasons: ['lens_covered'] }, timing }),
+    ).toContain('camera');
   const many = Array(limits.alertParts.actions + 1).fill(speeding.actions[0]);
   expect(await refusal({ actions: many })).toContain('at most');
   const anyChannel = { kind: 'event', types: ['fatigue'], channel: null };
@@ -316,4 +322,99 @@ it('lists firings newest first with each action in its order', async () => {
     [null, 'Speeding then'],
   ]);
   expect(kept.firings[1]?.actions.map((one) => one.status)).toEqual(['done', 'cancelled']);
+});
+
+it('takes a removed unit, group or person out of the alerts naming them, audited', async () => {
+  await db.insert(vehicle).values({ id: 'cab', ident: 'cam-cab', name: 'Cab' });
+  await db.insert(unitGroup).values({ id: 'grp-2', name: 'Cabs' });
+  const save = async (units: object, actions: object[] = speeding.actions) =>
+    (
+      (await (
+        await call('POST', '/v1/alerts', asOwner, { ...speeding, units, actions })
+      ).json()) as {
+        id: string;
+      }
+    ).id;
+  const onCab = await save({ unitIds: ['cab'], groupIds: [] });
+  const onCabs = await save({ unitIds: [], groupIds: ['grp-2'] });
+  const reachesOperator = await save({ unitIds: [], groupIds: [] }, [
+    { kind: 'popup', to: { userIds: ['operator', 'owner'], roles: [], groupPeople: false } },
+  ]);
+
+  expect((await call('DELETE', '/v1/vehicles/cab', asOwner)).status).toBe(200);
+  expect((await call('DELETE', '/v1/unit-groups/grp-2', asOwner)).status).toBe(200);
+  expect((await call('DELETE', '/v1/users/operator', asOwner)).status).toBe(200);
+
+  const read = async (id: string) =>
+    (await (await call('GET', `/v1/alerts/${id}`, asOwner)).json()) as {
+      enabled: boolean;
+      units: object;
+      actions: { to?: { userIds: string[] } }[];
+    };
+  for (const id of [onCab, onCabs])
+    expect(await read(id)).toMatchObject({ enabled: false, units: { unitIds: [], groupIds: [] } });
+  expect((await read(reachesOperator)).actions[0]?.to?.userIds).toEqual(['owner']);
+  const rows = await db.select({ action: audit.action, target: audit.target }).from(audit);
+  for (const id of [onCab, onCabs, reachesOperator])
+    expect(rows).toContainEqual({ action: 'alerts.replace', target: id });
+});
+
+it('leaves outside addresses out for whoever may not change alerts', async () => {
+  const mail = {
+    kind: 'email',
+    to: { userIds: [], roles: [], groupPeople: false },
+    addresses: ['dispatch@outside.test'],
+    subject: 'Speeding',
+    body: '',
+  };
+  const made = (await (
+    await call('POST', '/v1/alerts', asOwner, { ...speeding, actions: [mail] })
+  ).json()) as { id: string };
+  await db.insert(alertFiring).values({
+    id: 'f-mail',
+    alertId: made.id,
+    alertName: 'Speeding',
+    level: 'high',
+    vehicleId: 'van',
+    unitName: 'Van',
+    key: `alert:${made.id}:mail`,
+    at: new Date('2026-12-02T10:00:00Z'),
+    edge: 'start',
+    trigger: {},
+    status: 'fired',
+  });
+  await db.insert(alertAction).values({
+    id: 'a-mail',
+    firingId: 'f-mail',
+    index: 0,
+    kind: 'email',
+    action: mail as AlertAction,
+    status: 'done',
+    tries: 1,
+    result: { to: ['dispatch@outside.test'], done: ['dispatch@outside.test'], held: [] },
+  });
+  const seen = async (cookie: string) => ({
+    listed: (
+      (await (await call('GET', '/v1/alerts', cookie)).json()) as {
+        alerts: { id: string; actions: object[] }[];
+      }
+    ).alerts.find((one) => one.id === made.id)?.actions[0],
+    one: (
+      (await (await call('GET', `/v1/alerts/${made.id}`, cookie)).json()) as {
+        actions: object[];
+      }
+    ).actions[0],
+    fired: (
+      (await (await call('GET', `/v1/alerts/${made.id}/firings`, cookie)).json()) as {
+        firings: { actions: { result: object | null }[] }[];
+      }
+    ).firings[0]?.actions[0]?.result,
+  });
+  const viewer = await seen(asViewer);
+  expect(viewer.listed).not.toHaveProperty('addresses');
+  expect(viewer.one).not.toHaveProperty('addresses');
+  expect(viewer.fired).toEqual({ held: [] });
+  const owner = await seen(asOwner);
+  expect(owner.one).toMatchObject({ addresses: ['dispatch@outside.test'] });
+  expect(owner.fired).toMatchObject({ to: ['dispatch@outside.test'] });
 });

@@ -1,7 +1,6 @@
 // Waking a browser with no console tab open. A person subscribes their own browser and reads their
 // own latest alarm; nothing here reaches anybody else's.
 import { Hono } from 'hono';
-import { limits } from '../config/limits.js';
 import { latestAlertAlarm } from '../domain/alerts/index.js';
 import {
   dropPushEndpoint,
@@ -43,11 +42,6 @@ push.get('/latest', signedIn, async (c) => {
   const me = c.get('user')!.id;
   const card = await latestAlarmFor(me);
   const landed = card?.id ? (await findCard(card.id))?.event.ingestedAt : null;
-  /// `latestAlertAlarm` looks back `FS_PUSH_LATEST_MINUTES` from the moment it is given, so that
-  /// far past the card's landing it answers only an alert push kept after it.
-  const alert = await latestAlertAlarm(
-    me,
-    landed ? new Date(landed.getTime() + limits.push.latest) : undefined,
-  );
+  const alert = await latestAlertAlarm(me, new Date(), landed ?? undefined);
   return c.json({ alarm: alert ?? card });
 });

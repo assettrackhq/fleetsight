@@ -12,10 +12,13 @@ import {
   LEVEL_FLOOR,
   notifyingOf,
 } from '@fleetsight-core/contract';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, sql } from 'drizzle-orm';
+import { limits } from '../../config/limits.js';
+import { HOUR_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import {
   type AlertFiringRow,
+  alertAction,
   event,
   eventComment,
   pushSubscription,
@@ -50,6 +53,27 @@ export class Unfinished extends Error {
 
 /// A try that can never succeed, so the action is recorded failed without waiting for more.
 export class Hopeless extends Error {}
+
+/// A try that must not be made, so the action is recorded skipped with the reason.
+export class Skipped extends Error {}
+
+/// The letters this organisation's alerts sent in the hour before `now`, by the addresses each
+/// letter action reached.
+async function lettersSince(now: Date): Promise<number> {
+  const [row] = await db
+    .select({
+      n: sql<number>`coalesce(sum(jsonb_array_length(${alertAction.result} -> 'done')), 0)::int`,
+    })
+    .from(alertAction)
+    .where(
+      and(
+        eq(alertAction.kind, 'email'),
+        gt(alertAction.updatedAt, new Date(now.getTime() - HOUR_MS)),
+        sql`jsonb_typeof(${alertAction.result} -> 'done') = 'array'`,
+      ),
+    );
+  return row?.n ?? 0;
+}
 
 /// What a firing's actions share: the unit as it is now, the install's words, and the card an
 /// earlier action of the same firing put on the board.
@@ -209,7 +233,7 @@ async function email(
   const { people, held } = await reached(action.to, scene, now);
   const to = [
     ...new Set(
-      [...people.map((one) => one.email), ...action.addresses].map((a) => a.toLowerCase()),
+      [...people.map((one) => one.email), ...(action.addresses ?? [])].map((a) => a.toLowerCase()),
     ),
   ];
   const settings = await readSettings();
@@ -229,6 +253,11 @@ async function email(
     letters.sender,
     brandOf(settings),
   );
+  const done = Array.isArray(result.done) ? (result.done as string[]) : [];
+  const owed = to.filter((address) => !done.includes(address)).length;
+  const most = limits.firings.lettersPerHour;
+  if (owed > 0 && (await lettersSince(now)) + owed > most)
+    throw new Skipped(`past ${most} letters an hour, set by FS_ALERT_LETTERS_PER_HOUR`);
   const why = mailConfigured() ? 'the relay did not take the letter' : 'mail is not configured';
   return await each(
     to,

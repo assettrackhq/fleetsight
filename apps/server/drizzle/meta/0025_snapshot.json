@@ -1153,6 +1153,22 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "alert_action_push": {
+          "name": "alert_action_push",
+          "columns": [
+            {
+              "expression": "(\"result\" ->> 'alarmAt')",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"alert_action\".\"kind\" = 'push'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {

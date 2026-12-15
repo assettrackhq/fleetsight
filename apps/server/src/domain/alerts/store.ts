@@ -54,6 +54,27 @@ async function lastFired(ids: string[]): Promise<Map<string, Date>> {
   return new Map(rows.flatMap((r) => (r.at && r.id ? [[r.id, r.at] as const] : [])));
 }
 
+/// Outside addresses are for whoever may change alerts: anybody else reads who in the fleet an
+/// alert reaches, not who outside it.
+export const withoutAddresses = (one: Alert): Alert => ({
+  ...one,
+  actions: one.actions.map((action) => {
+    if (action.kind !== 'email') return action;
+    const { addresses: _, ...kept } = action;
+    return kept;
+  }),
+});
+
+/// A letter's result lists the addresses it went to, outside ones among them.
+export const firingWithoutAddresses = (firing: AlertFiring): AlertFiring => ({
+  ...firing,
+  actions: firing.actions.map((action) => {
+    if (action.kind !== 'email' || !action.result) return action;
+    const { to: _, done: __, ...kept } = action.result;
+    return { ...action, result: kept };
+  }),
+});
+
 /** Every alert by name, each with when it last fired. */
 export async function listAlerts(): Promise<Alert[]> {
   const rows = await db.select(columns(alert)).from(alert).orderBy(asc(alert.name));
@@ -81,9 +102,12 @@ export async function saveAlert(
   if ('error' in draft) return draft;
   if (id && before) {
     const now = new Date();
-    const held = (['trigger', 'timing', 'units', 'filters'] as const).every((k) =>
-      isDeepStrictEqual(before[k], draft[k]),
-    );
+    /// Switched on again, an alert listens from now: what came while it was off is not news to it.
+    const held =
+      (before.enabled || !draft.enabled) &&
+      (['trigger', 'timing', 'units', 'filters'] as const).every((k) =>
+        isDeepStrictEqual(before[k], draft[k]),
+      );
     /// In the engine's line: a turn under way would write back the state this drops.
     await serially(() =>
       db.transaction(async () => {
@@ -123,22 +147,65 @@ export async function deleteAlert(id: string): Promise<Alert | undefined> {
 }
 
 /**
- * Takes a removed person off every task action that assigned them, so no later firing names
- * nobody; answers the alerts changed. What the alert does otherwise is unchanged, so nothing
- * open under it is dropped.
+ * Takes a removed person off every action that names them: a task assigns nobody, and the people
+ * an email, push or pop-up reaches no longer include them, so no later firing names nobody.
+ * Answers the alerts changed. What the alert does otherwise is unchanged, so nothing open under it
+ * is dropped.
  */
-export async function forgetAssignee(userId: string): Promise<string[]> {
+export async function forgetPerson(userId: string): Promise<string[]> {
   const rows = await db
     .update(alert)
     .set({
-      actions: sql`(select jsonb_agg(case when a->>'kind' = 'task' and a->>'assignee' = ${userId}
-        then jsonb_set(a, '{assignee}', 'null') else a end order by n)
+      actions: sql`(select jsonb_agg(case
+        when a->>'kind' = 'task' and a->>'assignee' = ${userId}
+          then jsonb_set(a, '{assignee}', 'null')
+        when (a->'to'->'userIds') ? ${userId}
+          then jsonb_set(a, '{to,userIds}', (a->'to'->'userIds') - ${userId}::text)
+        else a end order by n)
         from jsonb_array_elements(${alert.actions}) with ordinality as t(a, n))`,
       updatedAt: new Date(),
     })
-    .where(sql`${alert.actions} @> ${JSON.stringify([{ kind: 'task', assignee: userId }])}::jsonb`)
+    .where(
+      sql`exists (select 1 from jsonb_array_elements(${alert.actions}) as a
+        where a->>'assignee' = ${userId} or (a->'to'->'userIds') ? ${userId})`,
+    )
     .returning({ id: alert.id });
   return rows.map((row) => row.id);
+}
+
+/**
+ * Takes a removed unit or group out of every alert naming it. An alert left naming neither would
+ * cover every unit, so it is switched off instead, dropping what a save switching it off drops.
+ * Answers each alert changed and whether it is still on.
+ */
+export async function forgetScope(
+  gone: { unitId: string } | { groupId: string },
+): Promise<{ id: string; enabled: boolean }[]> {
+  const [field, ref] =
+    'unitId' in gone ? (['unitIds', gone.unitId] as const) : (['groupIds', gone.groupId] as const);
+  const rows = await db
+    .select(columns(alert))
+    .from(alert)
+    .where(sql`(${alert.units} -> ${field}) ? ${ref}`);
+  const changed: { id: string; enabled: boolean }[] = [];
+  for (const row of rows) {
+    const units = { ...row.units, [field]: row.units[field].filter((one) => one !== ref) };
+    const enabled = row.enabled && units.unitIds.length + units.groupIds.length > 0;
+    await serially(() =>
+      db.transaction(async () => {
+        await db
+          .update(alert)
+          .set({ units, enabled, updatedAt: new Date() })
+          .where(eq(alert.id, row.id));
+        if (row.enabled && !enabled) {
+          await dropEngine(row.id, false);
+          await cancelOwed(firingsOf_(row.id));
+        }
+      }),
+    );
+    changed.push({ id: row.id, enabled });
+  }
+  return changed;
 }
 
 /// The firings an alert left, for a statement to name.

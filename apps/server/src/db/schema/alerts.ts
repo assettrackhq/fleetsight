@@ -11,6 +11,7 @@ import {
   FIRING_STATUS,
   LEVELS,
 } from '@fleetsight-core/contract';
+import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { vehicle } from './fleet.js';
 import { byOrg, orgId, type Row, stamp } from './shared.js';
@@ -104,6 +105,8 @@ export const alertAction = pgTable(
     byOrg('alert_action', t),
     uniqueIndex('alert_action_firing_index').on(t.firingId, t.index),
     index('alert_action_waiting').on(t.status, t.retryAt),
+    /// `latest` reads a person's newest kept push by when it was kept; an ISO stamp sorts as text.
+    index('alert_action_push').on(sql`(${t.result} ->> 'alarmAt')`).where(sql`${t.kind} = 'push'`),
   ],
 );
 export type AlertActionRow = Row<typeof alertAction>;

@@ -4,6 +4,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { expect, it } from 'vitest';
 
+const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
 const { alert, audit, vehicle } = await import('../db/schema.js');
 const { WRITES } = await import('./writes/index.js');
@@ -23,6 +24,7 @@ const CALLER = {
     lastUsedAt: null,
     revokedAt: null,
     expiresAt: null,
+    actions: keyCeiling('owner'),
   },
 } as Parameters<(typeof WRITES)['save_alert']['run']>[1];
 
@@ -106,4 +108,62 @@ it("refuses save_alert to an operator's key, which may still read alerts", async
     isError?: boolean;
   };
   expect(listed.isError).toBeFalsy();
+});
+
+it('lets a key set no outside address, and keep only those a person already set', async () => {
+  const mail = (addresses: string[]) => ({
+    ...fatigue,
+    actions: [
+      {
+        kind: 'email',
+        to: { userIds: [], roles: ['owner'], groupPeople: false },
+        addresses,
+        subject: 'Tired',
+        body: '',
+      },
+    ],
+  });
+  const outside = await run('save_alert', mail(['someone@outside.test']));
+  expect(outside.err.code).toBe('not_allowed');
+  expect(await db.select({ id: alert.id }).from(alert)).toHaveLength(0);
+
+  const made = await run('save_alert', mail([]));
+  const id = String(made.data.id);
+  /// As a person in the console would set them.
+  const set = mail(['Dispatch@outside.test', 'night@outside.test']).actions;
+  await db.update(alert).set({ actions: set as never });
+  const kept = await run('save_alert', {
+    ...mail(['night@outside.test', 'dispatch@outside.test']),
+    alertId: id,
+    level: 'low',
+  });
+  expect(kept.data).toMatchObject({ id, level: 'low' });
+  const swapped = await run('save_alert', { ...mail(['other@outside.test']), alertId: id });
+  expect(swapped.err.code).toBe('not_allowed');
+  await run('delete_alert', { alertId: id });
+});
+
+it('leaves outside addresses out for a key that may not change alerts', async () => {
+  const set = [
+    {
+      kind: 'email',
+      to: { userIds: [], roles: [], groupPeople: false },
+      addresses: ['dispatch@outside.test'],
+      subject: 'Tired',
+      body: '',
+    },
+  ];
+  const made = await run('save_alert', { ...fatigue, name: 'Mailed' });
+  await db
+    .update(alert)
+    .set({ actions: set as never })
+    .where(eq(alert.id, String(made.data.id)));
+  const reader = {
+    key: { ...CALLER.key, role: 'operator', actions: keyCeiling('operator') },
+  } as typeof CALLER;
+  const listed = await READS.list_alerts!.run({}, reader);
+  const rows = (listed.structuredContent as { rows: { actions: object[] }[] }).rows;
+  expect(rows[0]?.actions[0]).not.toHaveProperty('addresses');
+  const own = (await run('list_alerts', {})).data as { rows: { actions: object[] }[] };
+  expect(own.rows[0]?.actions[0]).toMatchObject({ addresses: ['dispatch@outside.test'] });
 });

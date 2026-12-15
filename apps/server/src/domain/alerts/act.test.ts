@@ -38,9 +38,8 @@ const { unitGroup, unitGroupMember, user, vehicle } = schema;
 const { limits } = await import('../../config/limits.js');
 const { updateSettings } = await import('../settings/index.js');
 const { sweep } = await import('../../jobs/retention.js');
-const { forgetAssignee, getAlert, saveAlert, runFirings, latestAlertAlarm } = await import(
-  './index.js'
-);
+const { forgetPerson, forgetScope, getAlert, saveAlert, runFirings, latestAlertAlarm } =
+  await import('./index.js');
 
 const NOW = new Date('2026-12-15T12:00:00Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
@@ -184,9 +183,12 @@ it('puts the received event itself on the board at the alert level, audited as t
 it('makes a card unassigned for a person since removed, and the alert forgets them', async () => {
   await db.insert(user).values(person('gone', 'operator'));
   const olga = { userIds: ['olga'], roles: [], groupPeople: false };
+  const both = { ...olga, userIds: ['gone', 'olga'] };
   const id = await made([
     { kind: 'task', assignee: 'gone', note: '' },
     { kind: 'popup', to: olga },
+    { kind: 'push', to: both },
+    { kind: 'email', to: both, addresses: [], subject: 'S', body: '' },
   ]);
   const firing = await fired(id, {});
   await db.delete(user).where(eq(user.id, 'gone'));
@@ -200,12 +202,41 @@ it('makes a card unassigned for a person since removed, and the alert forgets th
     .where(eq(event.id, String(one?.result?.eventId)));
   expect(card).toMatchObject({ assigneeId: null });
 
-  expect(await forgetAssignee('gone')).toEqual([id]);
+  expect(await forgetPerson('gone')).toEqual([id]);
   expect((await getAlert(id))?.actions).toEqual([
     { kind: 'task', assignee: null, note: '' },
     { kind: 'popup', to: olga },
+    { kind: 'push', to: olga },
+    { kind: 'email', to: olga, addresses: [], subject: 'S', body: '' },
   ]);
-  expect(await forgetAssignee('gone')).toEqual([]);
+  expect(await forgetPerson('gone')).toEqual([]);
+});
+
+it('takes a removed unit or group out of its alerts, and switches off one left covering nothing', async () => {
+  await db.insert(vehicle).values({ id: 'bus', ident: 'cam-bus', name: 'Bus 2' });
+  await db.insert(unitGroup).values({ id: 'g-gone', name: 'Gone' });
+  const task: AlertAction = { kind: 'task', assignee: null, note: '' };
+  const wide = await made([task], { units: { unitIds: ['van', 'bus'], groupIds: [] } });
+  const narrow = await made([task], { units: { unitIds: ['bus'], groupIds: [] } });
+  const grouped = await made([task], { units: { unitIds: [], groupIds: ['g-gone'] } });
+  const owed = await fired(narrow);
+
+  expect(await forgetScope({ unitId: 'bus' })).toEqual(
+    expect.arrayContaining([
+      { id: wide, enabled: true },
+      { id: narrow, enabled: false },
+    ]),
+  );
+  expect(await getAlert(wide)).toMatchObject({ enabled: true, units: { unitIds: ['van'] } });
+  expect(await getAlert(narrow)).toMatchObject({
+    enabled: false,
+    units: { unitIds: [], groupIds: [] },
+  });
+  expect((await actionsOf(owed))[0]?.status).toBe('cancelled');
+
+  expect(await forgetScope({ groupId: 'g-gone' })).toEqual([{ id: grouped, enabled: false }]);
+  expect(await getAlert(grouped)).toMatchObject({ enabled: false, units: { groupIds: [] } });
+  expect(await forgetScope({ unitId: 'bus' })).toEqual([]);
 });
 
 it('makes a card of type alert for a state trigger, keyed by its firing', async () => {
@@ -310,6 +341,18 @@ it('runs what the firing recorded, and an alert switched off has its waiting act
   expect(sent.letters).toEqual([]);
 });
 
+it('listens afresh from when a switched-off alert is switched on again', async () => {
+  const id = await made([{ kind: 'task', assignee: null, note: '' }]);
+  await edit(id, { enabled: false });
+  await db
+    .update(alert)
+    .set({ triggerEditedAt: new Date(0) })
+    .where(eq(alert.id, id));
+  await edit(id, { enabled: true });
+  const [row] = await db.select().from(alert).where(eq(alert.id, id));
+  expect(row?.triggerEditedAt.getTime()).toBeGreaterThan(0);
+});
+
 it('cancels the actions of a firing whose alert went off between the firing and the run', async () => {
   const id = await made([
     { kind: 'email', to: nobody, addresses: ['a@outside.test'], subject: 's', body: '' },
@@ -348,6 +391,39 @@ it('retries a relay that is down with a growing wait, then records the action fa
   expect(waits[0]).toBe(limits.firings.every);
   expect(waits[1]).toBe(limits.firings.every * 2);
   expect(waits.every((wait) => wait <= limits.firings.longestWait)).toBe(true);
+});
+
+it("skips a letter past the hour's cap, saying so, rather than sending part of it", async () => {
+  const cap = limits.firings.lettersPerHour;
+  const already = (
+    await db
+      .select({ result: alertAction.result, at: alertAction.updatedAt })
+      .from(alertAction)
+      .where(eq(alertAction.kind, 'email'))
+  )
+    .filter((one) => one.at > later(-3600_000))
+    .reduce((sum, one) => sum + (Array.isArray(one.result?.done) ? one.result.done.length : 0), 0);
+  (limits.firings as { lettersPerHour: number }).lettersPerHour = already + 2;
+  try {
+    const mail = (addresses: string[]): AlertAction => ({
+      kind: 'email',
+      to: nobody,
+      addresses,
+      subject: 'Flood',
+      body: '',
+    });
+    const first = await fired(await made([mail(['one@outside.test'])]));
+    const second = await fired(await made([mail(['two@outside.test', 'three@outside.test'])]));
+    await runFirings(NOW);
+    expect(sent.letters.flatMap((one) => one.to)).toEqual(['one@outside.test']);
+    expect((await actionsOf(first))[0]?.status).toBe('done');
+    const [skipped] = await actionsOf(second);
+    expect(skipped).toMatchObject({ status: 'skipped' });
+    expect(skipped?.error).toContain('letters an hour');
+    expect(skipped?.result?.error).toBe(skipped?.error);
+  } finally {
+    (limits.firings as { lettersPerHour: number }).lettersPerHour = cap;
+  }
 });
 
 it('sends once when two runs overlap', async () => {

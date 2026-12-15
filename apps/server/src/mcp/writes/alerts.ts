@@ -1,11 +1,25 @@
-import { alertBody } from '@fleetsight-core/contract';
+import { type AlertAction, alertBody } from '@fleetsight-core/contract';
 import { z } from 'zod';
-import { deleteAlert, saveAlert } from '../../domain/alerts/index.js';
-import { actorOf, audited } from '../caller.js';
+import { deleteAlert, getAlert, saveAlert } from '../../domain/alerts/index.js';
+import { actorOf, audited, type Caller } from '../caller.js';
 import { noAlert } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
+
+const outside = (actions: unknown): string[] =>
+  (Array.isArray(actions) ? (actions as AlertAction[]) : []).flatMap((one) =>
+    one?.kind === 'email' ? (one.addresses ?? []).map((a) => a.toLowerCase()) : [],
+  );
+
+/// A key may not aim the install's letters outside the fleet: an address the alert does not
+/// already hold, as a person set it in the console, is refused.
+async function strangers(caller: Caller, id: string, actions: unknown): Promise<string[]> {
+  const asked = outside(actions);
+  if (!caller.key || asked.length === 0) return [];
+  const held = new Set(id ? outside((await getAlert(id))?.actions) : []);
+  return asked.filter((one) => !held.has(one));
+}
 
 export const ALERT_WRITES: Record<string, ToolShape> = {
   save_alert: {
@@ -25,13 +39,20 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
       once('save_alert', caller, input, async () => {
         const id = typeof input.alertId === 'string' ? input.alertId : '';
         const { alertId: _, idempotencyKey: __, ...body } = input;
+        const unheld = await strangers(caller, id, body.actions);
+        if (unheld.length > 0)
+          return fail(
+            'not_allowed',
+            `a key may not send letters to ${unheld.join(', ')}`,
+            'Outside addresses are set by a person in the console. Leave `addresses` empty and reach people of the fleet through `to`, or send only addresses the alert already holds.',
+          );
         const saved = await saveAlert(body, actorOf(caller), id || undefined);
         if (!saved) return noAlert(id);
         if ('error' in saved)
           return fail(
             'bad_request',
             saved.error,
-            'An alert is a name, a level, one trigger, optional filters, timing and at least one action. Units and groups come from `list_units` and `list_unit_groups`, people from `list_people`, a sensor by its name in `list_sensor_config` or by a single type such as ignition. A speed or sensor filter goes with an event or camera trigger only, and an event takes no end, no forAtLeastS and no ignoreUnderS. A schedule reads the install time zone, and outside a window goes with every day. A connection is lost after the install silence and takes no timing or filters. To replace an alert, send its `alertId` and the whole alert.',
+            'An alert is a name, a level, one trigger, optional filters, timing and at least one action. Units and groups come from `list_units` and `list_unit_groups`, people from `list_people`, a sensor by its name in `list_sensor_config` or by a single type such as ignition. A speed or sensor filter goes with an event or camera trigger only, an event takes no end, and neither an event nor a camera takes forAtLeastS or ignoreUnderS. A schedule reads the install time zone, and outside a window goes with every day. A connection is lost after the install silence and takes no timing or filters. To replace an alert, send its `alertId` and the whole alert.',
           );
         await audited(caller, id ? 'alerts.replace' : 'alerts.create', saved.id, {
           name: saved.name,

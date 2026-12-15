@@ -145,6 +145,19 @@ describe('a connection trigger', () => {
   });
 });
 
+describe('a camera trigger', () => {
+  it('neither holds nor bridges breaks, so its body sends no such timing', () => {
+    expect(holds('camera')).toBe(false);
+    const body = bodyOf(
+      draft({
+        trigger: { kind: 'camera', reasons: ['lens_covered'] },
+        timing: { forAtLeastS: 60, ignoreUnderS: 30, cooldownMin: 5, capPerDay: null },
+      }),
+    );
+    expect(body?.timing).toMatchObject({ forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 5 });
+  });
+});
+
 describe('a schedule outside its window', () => {
   it('takes every day when outside is picked', () => {
     expect(withWindow(window9to5, { inside: false }).days).toEqual(ALL);

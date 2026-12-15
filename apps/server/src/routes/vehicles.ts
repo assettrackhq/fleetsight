@@ -3,6 +3,7 @@
 
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
+import { forgetScope } from '../domain/alerts/index.js';
 import {
   addUnit,
   changeUnit,
@@ -113,6 +114,8 @@ vehicles.delete('/:id', may('settings.write'), async (c) => {
     ident: gone.ident,
     ...gone.cascade,
   });
+  for (const one of await forgetScope({ unitId: gone.id }))
+    await audited(c, 'alerts.replace', one.id, { unitRemoved: gone.id, enabled: one.enabled });
   return c.json({ ok: true });
 });
 

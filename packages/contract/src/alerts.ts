@@ -153,7 +153,12 @@ export const alertAction = z
     answer({
       kind: z.literal('email'),
       to: recipients,
-      addresses: z.array(z.email()),
+      addresses: z
+        .array(z.email())
+        .optional()
+        .describe(
+          'Outside addresses; none when absent, and left out for whoever may not change alerts.',
+        ),
       subject: z.string().min(1).max(ALERT_SUBJECT_MAX),
       body: z.string().max(ALERT_TEMPLATE_MAX),
     }),

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { forgetScope } from '../../domain/alerts/index.js';
 import { createUnitGroup, deleteUnitGroup, updateUnitGroup } from '../../domain/fleet/index.js';
 import { audited } from '../caller.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -69,6 +70,11 @@ export const UNIT_GROUP_WRITES: Record<string, ToolShape> = {
         );
       }
       await audited(caller, 'unit-groups.delete', gone.id, { name: gone.name });
+      for (const one of await forgetScope({ groupId: gone.id }))
+        await audited(caller, 'alerts.replace', one.id, {
+          groupRemoved: gone.id,
+          enabled: one.enabled,
+        });
       return ok(`${gone.name} is gone; its units stay.`, { id: gone.id, name: gone.name });
     },
   },

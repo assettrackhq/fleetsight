@@ -60,6 +60,7 @@ CREATE INDEX "alert_org" ON "alert" USING btree ("org_id");--> statement-breakpo
 CREATE INDEX "alert_action_org" ON "alert_action" USING btree ("org_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "alert_action_firing_index" ON "alert_action" USING btree ("firing_id","index");--> statement-breakpoint
 CREATE INDEX "alert_action_waiting" ON "alert_action" USING btree ("status","retry_at");--> statement-breakpoint
+CREATE INDEX "alert_action_push" ON "alert_action" USING btree (("result" ->> 'alarmAt')) WHERE "alert_action"."kind" = 'push';--> statement-breakpoint
 CREATE INDEX "alert_firing_org" ON "alert_firing" USING btree ("org_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "alert_firing_key" ON "alert_firing" USING btree ("org_id","key");--> statement-breakpoint
 CREATE INDEX "alert_firing_alert_at" ON "alert_firing" USING btree ("alert_id","at");--> statement-breakpoint

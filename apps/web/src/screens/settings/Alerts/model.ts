@@ -62,8 +62,9 @@ export const ACTION_NAME: Record<AlertAction['kind'], () => string> = {
 /** A moment only starts and does not hold or break. */
 export const isMoment = (kind: TriggerKind) => kind === 'event';
 /** Whether the trigger waits a while and bridges breaks: not a moment, nor a connection, whose
- *  silence the engine already measures. */
-export const holds = (kind: TriggerKind) => !isMoment(kind) && kind !== 'connection';
+ *  silence the engine already measures, nor a camera, whose reasons the camera itself reports. */
+export const holds = (kind: TriggerKind) =>
+  !isMoment(kind) && kind !== 'connection' && kind !== 'camera';
 /** The filters a trigger takes: a speed or sensor is read at a moment's or a camera's time, a
  *  schedule goes with any trigger but a connection. */
 export function filterKindsOf(kind: TriggerKind): AlertFilter['kind'][] {

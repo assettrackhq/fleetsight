@@ -4,7 +4,6 @@ import type { Alarm } from '@fleetsight-core/contract';
 import {
   and,
   asc,
-  desc,
   eq,
   inArray,
   isNull,
@@ -19,7 +18,7 @@ import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { alert, alertAction, alertFiring } from '../../db/schema.js';
-import { Hopeless, perform, sceneOf, Unfinished } from './deeds.js';
+import { Hopeless, perform, Skipped, sceneOf, Unfinished } from './deeds.js';
 
 const due = (now: Date) =>
   and(
@@ -112,6 +111,7 @@ async function runOne(id: string, now: Date): Promise<boolean> {
   let result: Record<string, unknown>;
   let error: string | null = null;
   let hopeless = false;
+  let skipped = false;
   try {
     result = await perform(
       claimed.action,
@@ -126,6 +126,7 @@ async function runOne(id: string, now: Date): Promise<boolean> {
     error = err instanceof Error ? err.message : String(err);
     result = err instanceof Unfinished ? err.result : before;
     hopeless = err instanceof Hopeless;
+    skipped = err instanceof Skipped;
   }
   const last = hopeless || claimed.tries >= limits.firings.tries;
   await db
@@ -133,9 +134,23 @@ async function runOne(id: string, now: Date): Promise<boolean> {
     .set(
       error === null
         ? { status: 'done', result, error: null, retryAt: null, updatedAt: now }
-        : last
-          ? { status: 'failed', result: { ...result, error }, error, retryAt: null, updatedAt: now }
-          : { result, error, updatedAt: now },
+        : skipped
+          ? {
+              status: 'skipped',
+              result: { ...result, error },
+              error,
+              retryAt: null,
+              updatedAt: now,
+            }
+          : last
+            ? {
+                status: 'failed',
+                result: { ...result, error },
+                error,
+                retryAt: null,
+                updatedAt: now,
+              }
+            : { result, error, updatedAt: now },
     )
     .where(eq(alertAction.id, id));
   return true;
@@ -161,22 +176,28 @@ export async function runFirings(now = new Date()): Promise<number> {
 
 /**
  * The newest alert push this person was woken for, by when its alarm was kept, within
- * `FS_PUSH_LATEST_MINUTES`; null when there is none.
+ * `FS_PUSH_LATEST_MINUTES` and after `since` when given; null when there is none.
  */
-export async function latestAlertAlarm(userId: string, now = new Date()): Promise<Alarm | null> {
-  const keptAt = sql`(${alertAction.result} ->> 'alarmAt')::timestamptz`;
+export async function latestAlertAlarm(
+  userId: string,
+  now = new Date(),
+  since?: Date,
+): Promise<Alarm | null> {
+  /// As text, which the partial index `alert_action_push` holds: an ISO stamp sorts as its time.
+  const keptAt = sql`(${alertAction.result} ->> 'alarmAt')`;
+  const after = new Date(Math.max(now.getTime() - limits.push.latest, since?.getTime() ?? 0));
   const [row] = await db
     .select({ alarm: sql<Alarm>`${alertAction.result} -> 'alarm'` })
     .from(alertAction)
     .where(
       and(
-        eq(alertAction.kind, 'push'),
-        sql`${alertAction.result} ? 'alarmAt'`,
-        sql`${keptAt} > ${new Date(now.getTime() - limits.push.latest).toISOString()}::timestamptz`,
+        /// A literal, so a generic plan still matches the index's predicate.
+        sql`${alertAction.kind} = 'push'`,
+        sql`${keptAt} > ${after.toISOString()}`,
         sql`${alertAction.result} -> 'alarm' -> 'to' ? ${userId}`,
       ),
     )
-    .orderBy(desc(keptAt))
+    .orderBy(sql`${keptAt} desc`)
     .limit(1);
   if (!row?.alarm) return null;
   /// Who else was woken is not this person's to read.

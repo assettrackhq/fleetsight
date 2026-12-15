@@ -1,6 +1,7 @@
 // Unit groups over HTTP: every signed-in person reads them, whoever may change the settings writes
 // them, and every write leaves an audit row.
 import { Hono } from 'hono';
+import { forgetScope } from '../domain/alerts/index.js';
 import {
   createUnitGroup,
   deleteUnitGroup,
@@ -37,5 +38,7 @@ unitGroups.delete('/:id', may('settings.write'), async (c) => {
   const gone = await deleteUnitGroup(c.req.param('id'));
   if (!gone) return c.json({ error: 'no such group' }, 404);
   await audited(c, 'unit-groups.delete', gone.id, { name: gone.name });
+  for (const one of await forgetScope({ groupId: gone.id }))
+    await audited(c, 'alerts.replace', one.id, { groupRemoved: gone.id, enabled: one.enabled });
   return c.json({ ok: true });
 });

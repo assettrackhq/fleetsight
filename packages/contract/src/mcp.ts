@@ -55,13 +55,13 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: 'list_alerts',
     does: 'The alerts this install keeps: the units each covers, what triggers it, its level and actions.',
-    action: 'alerts.read',
+    action: null,
     writes: false,
   },
   {
     name: 'alert_firings',
     does: 'What the alerts fired, newest first, for one alert or all, with each action’s result.',
-    action: 'alerts.read',
+    action: null,
     writes: false,
   },
   {

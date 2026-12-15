@@ -9985,6 +9985,7 @@
                 "additionalProperties": false
               },
               "addresses": {
+                "description": "Outside addresses; none when absent, and left out for whoever may not change alerts.",
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -10002,7 +10003,7 @@
                 "maxLength": 2000
               }
             },
-            "required": ["kind", "to", "addresses", "subject", "body"],
+            "required": ["kind", "to", "subject", "body"],
             "additionalProperties": false
           },
           {

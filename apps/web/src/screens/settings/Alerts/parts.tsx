@@ -99,7 +99,7 @@ export function ActionRows({
           icon={Mail}
           label={m.settings_field_addresses()}
           type="email"
-          value={action.addresses.join(', ')}
+          value={(action.addresses ?? []).join(', ')}
           onChange={(text) =>
             onChange({
               ...action,
@@ -190,7 +190,7 @@ export function actionValue(a: AlertAction, people: Named[]): string {
   const names = [
     ...a.to.roles.map((r) => ROLE_META[r].label),
     ...people.filter((p) => a.to.userIds.includes(p.id)).map((p) => p.name),
-    ...(a.kind === 'email' ? a.addresses : []),
+    ...(a.kind === 'email' ? (a.addresses ?? []) : []),
   ];
   return names.length ? names.join(', ') : m.common_badge_none();
 }

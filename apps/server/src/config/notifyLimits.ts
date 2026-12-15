@@ -60,6 +60,11 @@ export const notifyLimits = {
     tries: num('FS_FIRINGS_TRIES', 6),
     /// The longest wait between two tries, so a late try is still close to the firing it is about.
     longestWait: num('FS_FIRINGS_LONGEST_WAIT_MINUTES', 10) * MINUTE_MS,
+    /// Letters the alerts of one organisation may send in an hour. A fleet of hundreds of units
+    /// mailing a few people per firing stays in the tens; an alert that fires on every fix, or
+    /// one aimed at a list, would otherwise flood the relay and get the sender blocklisted. A
+    /// letter past it is skipped with the reason on its action, never sent in part.
+    lettersPerHour: num('FS_ALERT_LETTERS_PER_HOUR', 500),
   },
 
   /// Notifications pushed to a browser with no tab open.

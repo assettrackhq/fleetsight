@@ -3,14 +3,17 @@
 
 import type { Alert } from '@fleetsight-core/contract';
 import { Hono } from 'hono';
+import { can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
 import {
   deleteAlert,
   firingsOf,
+  firingWithoutAddresses,
   getAlert,
   listAlerts,
   type Refusal,
   saveAlert,
+  withoutAddresses,
 } from '../domain/alerts/index.js';
 import { audited, bodyOf, may, pageOf, type Vars } from './kit.js';
 
@@ -19,12 +22,21 @@ export const firings = new Hono<Vars>();
 
 const NONE = { error: 'no such alert' };
 
-const byOf = (c: { get: (key: 'user') => Vars['Variables']['user'] }) => {
+type Ctx = { get: (key: 'user') => Vars['Variables']['user'] };
+
+const byOf = (c: Ctx) => {
   const me = c.get('user');
   return { id: me?.id ?? null, name: me?.name ?? '' };
 };
 
-alerts.get('/', may('alerts.read'), async (c) => c.json({ alerts: await listAlerts() }));
+const addressed = (c: Ctx) => can(c.get('user')?.role ?? 'viewer', 'alerts.write');
+const shown = (c: Ctx, one: Alert) => (addressed(c) ? one : withoutAddresses(one));
+const firingsShown = (c: Ctx, found: Awaited<ReturnType<typeof firingsOf>>) =>
+  addressed(c) ? found : { ...found, firings: found.firings.map(firingWithoutAddresses) };
+
+alerts.get('/', may('alerts.read'), async (c) =>
+  c.json({ alerts: (await listAlerts()).map((one) => shown(c, one)) }),
+);
 
 alerts.post('/', may('alerts.write'), async (c) => {
   const made = (await saveAlert(await bodyOf<object>(c), byOf(c))) as Alert | Refusal;
@@ -35,7 +47,7 @@ alerts.post('/', may('alerts.write'), async (c) => {
 
 alerts.get('/:id', may('alerts.read'), async (c) => {
   const found = await getAlert(c.req.param('id'));
-  return found ? c.json(found) : c.json(NONE, 404);
+  return found ? c.json(shown(c, found)) : c.json(NONE, 404);
 });
 
 alerts.put('/:id', may('alerts.write'), async (c) => {
@@ -61,11 +73,11 @@ alerts.get('/:id/firings', may('alerts.read'), async (c) => {
   if (!(await getAlert(id))) return c.json(NONE, 404);
   const { page, pageSize } = pageOf(c, limits.pages.listing);
   const found = await firingsOf(id, { offset: (page - 1) * pageSize, limit: pageSize });
-  return c.json({ ...found, page, pageSize });
+  return c.json({ ...firingsShown(c, found), page, pageSize });
 });
 
 firings.get('/', may('alerts.read'), async (c) => {
   const { page, pageSize } = pageOf(c, limits.pages.listing);
   const found = await firingsOf(null, { offset: (page - 1) * pageSize, limit: pageSize });
-  return c.json({ ...found, page, pageSize });
+  return c.json({ ...firingsShown(c, found), page, pageSize });
 });

@@ -147,7 +147,8 @@ async function conditionError(
 }
 
 async function actionError(where: string, one: AlertAction): Promise<string | undefined> {
-  if (one.kind === 'email' && one.addresses.length > limits.alertParts.addresses)
+  const addresses = one.kind === 'email' ? (one.addresses ?? []) : [];
+  if (addresses.length > limits.alertParts.addresses)
     return `${where}: at most ${limits.alertParts.addresses} addresses`;
   const people = one.kind === 'task' ? (one.assignee ? [one.assignee] : []) : one.to.userIds;
   const missing = await missingOf(user, people);
@@ -157,7 +158,7 @@ async function actionError(where: string, one: AlertAction): Promise<string | un
     one.to.userIds.length > 0 ||
     one.to.roles.length > 0 ||
     one.to.groupPeople ||
-    (one.kind === 'email' && one.addresses.length > 0);
+    addresses.length > 0;
   return anyone ? undefined : `${where}: ${one.kind} needs somebody to reach`;
 }
 
@@ -217,8 +218,11 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
   const event = data.trigger.kind === 'event';
   if (event && edges.includes('end'))
     return { error: 'edges: an event is a moment and has no end' };
-  if (event && ((data.timing?.forAtLeastS ?? 0) > 0 || (data.timing?.ignoreUnderS ?? 0) > 0))
-    return { error: 'timing: an event is a moment and does not hold or break' };
+  const timed = (data.timing?.forAtLeastS ?? 0) > 0 || (data.timing?.ignoreUnderS ?? 0) > 0;
+  if (event && timed) return { error: 'timing: an event is a moment and does not hold or break' };
+  /// The camera says when a reason begins and clears; nothing times it in between.
+  if (data.trigger.kind === 'camera' && timed)
+    return { error: 'timing: a camera reports its reasons and does not hold or break' };
   for (const [i, one] of data.actions.entries()) {
     const wrong = await actionError(`actions.${i}`, one);
     if (wrong) return { error: wrong };
@@ -243,7 +247,9 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
       capPerDay: data.timing?.capPerDay ?? null,
     },
     edges,
-    actions: data.actions,
+    actions: data.actions.map((one) =>
+      one.kind === 'email' ? { ...one, addresses: one.addresses ?? [] } : one,
+    ),
     activeFrom,
     activeTo,
   };
