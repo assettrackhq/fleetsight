@@ -1,5 +1,6 @@
 import { zoneShape } from '@fleetsight-core/contract';
 import { z } from 'zod';
+import { forgetZone } from '../../domain/alerts/index.js';
 import { createZone, deleteZone, replaceZone } from '../../domain/zones/index.js';
 import { audited } from '../caller.js';
 import { noZone } from '../common.js';
@@ -66,6 +67,11 @@ export const ZONE_WRITES: Record<string, ToolShape> = {
       const gone = await deleteZone(id);
       if (!gone) return noZone(id, true);
       await audited(caller, 'zones.delete', gone.id, { name: gone.name });
+      for (const one of await forgetZone({ zoneId: gone.id }))
+        await audited(caller, 'alerts.replace', one.id, {
+          zoneRemoved: gone.id,
+          enabled: one.enabled,
+        });
       return ok(`${gone.name} is gone, with its visits.`, { id: gone.id, name: gone.name });
     },
   },

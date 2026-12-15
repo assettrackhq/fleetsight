@@ -15,6 +15,8 @@ export const shapeLimits = {
     addresses: num('FS_ALERT_ADDRESSES', 50),
     /// Unit ids and group ids, each list on its own.
     units: num('FS_ALERT_UNITS', 1000),
+    /// Zone ids and zone group ids, each list on its own.
+    zones: num('FS_ALERT_ZONES', 1000),
     types: num('FS_ALERT_TYPES', 50),
   },
 } as const;

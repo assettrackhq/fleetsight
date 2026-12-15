@@ -2,6 +2,7 @@
 // writes them, and every write leaves an audit row.
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
+import { forgetZone } from '../domain/alerts/index.js';
 import {
   createZone,
   deleteZone,
@@ -42,6 +43,8 @@ zones.delete('/:id', may('zones.write'), async (c) => {
   const gone = await deleteZone(c.req.param('id'));
   if (!gone) return c.json(NONE, 404);
   await audited(c, 'zones.delete', gone.id, { name: gone.name });
+  for (const one of await forgetZone({ zoneId: gone.id }))
+    await audited(c, 'alerts.replace', one.id, { zoneRemoved: gone.id, enabled: one.enabled });
   return c.json({ ok: true });
 });
 
