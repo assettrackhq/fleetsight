@@ -7,7 +7,7 @@ import { inkOn } from '@fleetsight-core/contract';
 import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { ZoneShape } from '@/api';
-import { centreOf, polygonsOf } from '@/domain/geofence';
+import { centreOf, polygonsOf, routeOf } from '@/domain/geofence';
 import { useRedraw } from './map';
 
 export type ZoneLook = { id: string; name: string; colour: string; shape: ZoneShape };
@@ -38,7 +38,7 @@ export function outlines(zones: { colour: string; shape: ZoneShape | null }[]) {
       if (!shape) return [];
       const geometry: Geometry =
         shape.kind === 'line'
-          ? { type: 'LineString', coordinates: shape.points.map((p) => [p.lon, p.lat]) }
+          ? { type: 'LineString', coordinates: routeOf(shape.points) }
           : { type: 'MultiPolygon', coordinates: polygonsOf(shape) };
       const band = shape.kind === 'line' ? pixelsAtZoom0(shape.widthM, centreOf(shape).lat) : 0;
       return [{ type: 'Feature' as const, properties: { colour, band }, geometry }];

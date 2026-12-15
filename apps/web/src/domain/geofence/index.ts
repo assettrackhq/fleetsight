@@ -2,7 +2,7 @@
 // every kind, a circle's centre and a line's route being the first part's outline, so a half-drawn
 // shape has somewhere to live before the contract's ZoneShape can describe it.
 
-import { wrapped } from '@fleetsight-core/contract';
+import { unwrapped, wrapped } from '@fleetsight-core/contract';
 import type { ZoneShape } from '@/api';
 import { area, framed, inPlace, type Part, type Point } from './rings';
 
@@ -79,8 +79,13 @@ export function polygonsOf(shape: ZoneShape): [number, number][][][] {
 }
 
 /** Every corner of a shape, for framing a map on it. */
+/** A line's route as `[lon, lat]`, each step the short way round, so one across the 180° meridian
+ * is drawn across it and not around the globe. */
+export const routeOf = (points: Point[]): [number, number][] =>
+  unwrapped(points).map((p) => [p.lon, p.lat]);
+
 export const cornersOf = (shape: ZoneShape): [number, number][] =>
-  shape.kind === 'line' ? shape.points.map((p) => [p.lon, p.lat]) : polygonsOf(shape).flat(2);
+  shape.kind === 'line' ? routeOf(shape.points) : polygonsOf(shape).flat(2);
 
 /** Where a zone's name goes: in its largest part. shortcut: that part's corner average, which can
  * fall outside a concave one or in a hole; a pole of inaccessibility is the upgrade when a real
@@ -99,14 +104,14 @@ export function centreOf(shape: ZoneShape): Point {
   };
 }
 
-/** Metres from `p` to the segment a–b, on a plane laid flat at `p`: zones are small enough for it. */
+/** Metres from `p` to the segment a–b, on a plane laid flat at `p`: zones are small enough for it.
+ * `a` is placed the short way from `p` and `b` the short way from `a`; both from `p` would turn a
+ * segment across the 180° meridian into one across 0° for a point on the far side. */
 export function metresToSegment(p: Point, a: Point, b: Point): number {
   const k = (EARTH_M * Math.PI) / 180;
-  const flat = (q: Point) => ({
-    x: (q.lon - p.lon) * k * Math.cos(rad(p.lat)),
-    y: (q.lat - p.lat) * k,
-  });
-  const [u, v] = [flat(a), flat(b)];
+  const kx = k * Math.cos(rad(p.lat));
+  const u = { x: wrapped(a.lon - p.lon) * kx, y: (a.lat - p.lat) * k };
+  const v = { x: u.x + wrapped(b.lon - a.lon) * kx, y: (b.lat - p.lat) * k };
   const dx = v.x - u.x;
   const dy = v.y - u.y;
   const t = dx || dy ? Math.max(0, Math.min(1, -(u.x * dx + u.y * dy) / (dx * dx + dy * dy))) : 0;

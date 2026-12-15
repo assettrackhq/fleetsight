@@ -226,13 +226,12 @@ it('keeps a point a track repeats only once', () => {
   });
 });
 
-it('refuses a line with no length, a wrap or too many points', () => {
+it('refuses a line with no length or too many points', () => {
   expect(why(route([1, 1], [1, 1]))).toBe(
     'the line needs a length: its points are all the same place',
   );
-  expect(why(route([0, 170], [0, -170]))).toBe(
-    'the line crosses the 180° meridian; draw it as two zones',
-  );
+  /// A step across the 180° meridian runs the short way, as the engine measures it.
+  expect(why(route([0, 170], [0, -170]))).toBeUndefined();
   /// A route that comes back on itself is a line still, and the first and last may meet.
   expect(why(route([0, 170], [0, 175], [0, 170]))).toBeUndefined();
   const many = Array.from({ length: limits.zones.points + 1 }, (_, i): [number, number] => [

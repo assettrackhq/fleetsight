@@ -167,10 +167,6 @@ function routeRefusal(points: Point[]): string | undefined {
     return `a line may have at most ${most} points; this one has ${points.length}`;
   if (points.every((p) => same(p, points[0] as Point)))
     return 'the line needs a length: its points are all the same place';
-  /// The engine measures a fix's distance to each step relative to the fix, so a step across the
-  /// 180° meridian would read the long way round from the far side of the globe.
-  if (points.some((p, i) => i > 0 && Math.abs(p.lon - (points[i - 1] as Point).lon) > 180))
-    return 'the line crosses the 180° meridian; draw it as two zones';
   return undefined;
 }
 
