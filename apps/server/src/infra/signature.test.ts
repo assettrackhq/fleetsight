@@ -3,7 +3,7 @@
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { verify } from './signature.js';
+import { sign as signed, verify } from './signature.js';
 
 const NOW = 1_700_000_000_000;
 const NOW_S = NOW / 1000;
@@ -80,6 +80,19 @@ describe('verify', () => {
     expect(verify(SECRET, TS, 'sha256=deadbeef', BODY, NOW)).toEqual({
       ok: false,
       why: 'signature',
+    });
+  });
+});
+
+describe('sign', () => {
+  it('signs what verify accepts', () => {
+    const ts = '1765800000';
+    const body = '{"version":1}';
+    expect(signed('s3cret', ts, body)).toMatch(/^sha256=[0-9a-f]{64}$/);
+    expect(
+      verify('s3cret', ts, signed('s3cret', ts, body), Buffer.from(body), 1765800000_000),
+    ).toEqual({
+      ok: true,
     });
   });
 });

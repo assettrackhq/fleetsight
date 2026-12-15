@@ -54,14 +54,20 @@ async function lastFired(ids: string[]): Promise<Map<string, Date>> {
   return new Map(rows.flatMap((r) => (r.at && r.id ? [[r.id, r.at] as const] : [])));
 }
 
-/// Outside addresses are for whoever may change alerts: anybody else reads who in the fleet an
-/// alert reaches, not who outside it.
+/// Outside addresses and webhook URLs are for whoever may change alerts: anybody else reads who in
+/// the fleet an alert reaches, not who outside it.
 export const withoutAddresses = (one: Alert): Alert => ({
   ...one,
   actions: one.actions.map((action) => {
-    if (action.kind !== 'email') return action;
-    const { addresses: _, ...kept } = action;
-    return kept;
+    if (action.kind === 'email') {
+      const { addresses: _, ...kept } = action;
+      return kept;
+    }
+    if (action.kind === 'webhook') {
+      const { url: _, ...kept } = action;
+      return kept;
+    }
+    return action;
   }),
 });
 

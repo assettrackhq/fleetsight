@@ -1,6 +1,7 @@
 // An alert from the owner's side: a speed alert on one unit made in Settings with a task and a pop-up,
 // a speeding run fed through the ingest a gateway posts to, its card on the board and its firing in
-// the Firings tab with the way to the card, then the alert switched off from the table.
+// the Firings tab with the way to the card, the same run found again by the panel's Test, then the
+// alert switched off from the table.
 import type { Alert, AlertFirings, Alerts, EventPage, Units } from '@fleetsight-core/contract';
 import { expect, test } from '@playwright/test';
 import { read } from './read.ts';
@@ -100,6 +101,16 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   await expect(row).toContainText('Pop-up');
   await row.getByRole('link', { name: 'Card' }).click();
   await expect(page).toHaveURL(`/events/${card}`);
+
+  // The test reads the unit's stored history, so the run fed above fires again, written nowhere.
+  await page.goto('/settings/alerts');
+  await page.getByRole('row').filter({ hasText: NAME }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Unit/ })).toContainText(unit.name);
+  await expect(page.getByRole('button', { name: /^Days/ })).toContainText('1');
+  await page.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: 'Fired' })).toHaveCount(1);
 
   await page.goto('/settings/alerts');
   const on = page.getByRole('checkbox', { name: NAME });

@@ -1,6 +1,7 @@
 import { type AlertAction, alertBody } from '@fleetsight-core/contract';
 import { z } from 'zod';
-import { deleteAlert, getAlert, saveAlert } from '../../domain/alerts/index.js';
+import { keyMay } from '../../access/apikey.js';
+import { deleteAlert, getAlert, pullsFootage, saveAlert } from '../../domain/alerts/index.js';
 import { actorOf, audited, type Caller } from '../caller.js';
 import { noAlert } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -8,12 +9,18 @@ import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
 
 const outside = (actions: unknown): string[] =>
-  (Array.isArray(actions) ? (actions as AlertAction[]) : []).flatMap((one) =>
-    one?.kind === 'email' ? (one.addresses ?? []).map((a) => a.toLowerCase()) : [],
-  );
+  (Array.isArray(actions) ? (actions as AlertAction[]) : []).flatMap((one) => {
+    if (one?.kind === 'email') return (one.addresses ?? []).map((a) => a.toLowerCase());
+    if (one?.kind !== 'webhook' || !one.url) return [];
+    try {
+      return [new URL(one.url).href];
+    } catch {
+      return [one.url];
+    }
+  });
 
-/// A key may not aim the install's letters outside the fleet: an address the alert does not
-/// already hold, as a person set it in the console, is refused.
+/// A key may not aim the install's letters or posts outside the fleet: an address or webhook URL the
+/// alert does not already hold, as a person set it in the console, is refused.
 async function strangers(caller: Caller, id: string, actions: unknown): Promise<string[]> {
   const asked = outside(actions);
   if (!caller.key || asked.length === 0) return [];
@@ -39,12 +46,18 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
       once('save_alert', caller, input, async () => {
         const id = typeof input.alertId === 'string' ? input.alertId : '';
         const { alertId: _, idempotencyKey: __, ...body } = input;
+        if (pullsFootage(body.actions) && caller.key && !keyMay(caller.key, 'sd.request'))
+          return fail(
+            'not_allowed',
+            'this key may not set up an alert that pulls footage',
+            'Mint a key that includes sd.request, or leave video and image actions out.',
+          );
         const unheld = await strangers(caller, id, body.actions);
         if (unheld.length > 0)
           return fail(
             'not_allowed',
-            `a key may not send letters to ${unheld.join(', ')}`,
-            'Outside addresses are set by a person in the console. Leave `addresses` empty and reach people of the fleet through `to`, or send only addresses the alert already holds.',
+            `a key may not send to ${unheld.join(', ')}`,
+            'Outside addresses and webhook URLs are set by a person in the console. Leave `addresses` empty and reach people of the fleet through `to`, or send only addresses and URLs the alert already holds.',
           );
         const saved = await saveAlert(body, actorOf(caller), id || undefined);
         if (!saved) return noAlert(id);

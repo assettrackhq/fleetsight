@@ -9,6 +9,7 @@ import { LEVELS } from './plain/alerting.js';
 import { CAMERA_REASONS } from './plain/camera.js';
 import { answer, apiError, isoDate, okAnswer, paged, pageQuery } from './primitives.js';
 import type { Route } from './route.js';
+import { PULL_MODES, QUALITIES } from './sd.js';
 
 export const ALERT_EDGES = ['start', 'end'] as const;
 export type AlertEdge = (typeof ALERT_EDGES)[number];
@@ -20,12 +21,21 @@ export const SENSOR_TESTS = ['on', 'off', 'above', 'below', 'between', 'changed'
 /// would have fired and run none.
 export const FIRING_STATUS = ['fired', 'late', 'cooled', 'capped'] as const;
 export const ALERT_ACTION_STATUS = ['waiting', 'done', 'failed', 'skipped', 'cancelled'] as const;
-export const ALERT_ACTION_KINDS = ['task', 'email', 'push', 'popup'] as const;
+export const ALERT_ACTION_KINDS = [
+  'task',
+  'email',
+  'push',
+  'popup',
+  'video',
+  'image',
+  'webhook',
+] as const;
 
 /// Text a person types into an alert: a sensor's name, a letter's subject, a body or a note.
 export const ALERT_SENSOR_MAX = 80;
 export const ALERT_SUBJECT_MAX = 200;
 export const ALERT_TEMPLATE_MAX = 2000;
+export const ALERT_URL_MAX = 2000;
 
 const kmh = z.number().min(0).describe('km/h.');
 
@@ -164,6 +174,23 @@ export const alertAction = z
     }),
     answer({ kind: z.literal('push'), to: recipients }),
     answer({ kind: z.literal('popup'), to: recipients }),
+    answer({
+      kind: z.literal('video'),
+      channels: z.array(z.number().int().min(1)).min(1),
+      beforeS: z.number().int().min(0),
+      afterS: z.number().int().min(0),
+      quality: z.enum(QUALITIES),
+      mode: z.enum(PULL_MODES),
+    }),
+    answer({ kind: z.literal('image'), channels: z.array(z.number().int().min(1)).min(1) }),
+    answer({
+      kind: z.literal('webhook'),
+      url: z
+        .string()
+        .max(ALERT_URL_MAX)
+        .optional()
+        .describe('An https address; left out for whoever may not change alerts.'),
+    }),
   ])
   .meta({ id: 'AlertAction' });
 export type AlertAction = z.infer<typeof alertAction>;

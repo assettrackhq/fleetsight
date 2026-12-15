@@ -1,7 +1,8 @@
 // One alert beside the list, in When / If / For / Then: the units it covers, what it waits for and
 // the states beside it, how long and how often, then its level and what it does in order. An action
-// or a filter opens one step down with the alert's name as the way back. Nothing is kept until Save,
-// which sends the whole alert.
+// or a filter opens one step down with the alert's name as the way back, and so does Test, which runs
+// the alert as it stands over one unit's history. Nothing is kept until Save, which sends the whole
+// alert.
 
 import { type AlertAction, LEVELS, type Level } from '@fleetsight-core/contract';
 import { type ReactNode, useState } from 'react';
@@ -10,6 +11,7 @@ import {
   CalendarDays,
   Hash,
   Hourglass,
+  ListChecks,
   Plus,
   RotateCcwClock,
   Shield,
@@ -33,8 +35,17 @@ import {
   filterText,
   holds,
 } from './model';
-import { ACTION_ICON, actionValue, FILTER_ICON, FILTER_NAME, type Open, PartPanel } from './parts';
+import {
+  ACTION_ICON,
+  actionValue,
+  type CameraUnit,
+  FILTER_ICON,
+  FILTER_NAME,
+  type Open,
+  PartPanel,
+} from './parts';
 import { DayRow, NumberRow, UnitsRow } from './rows';
+import { TestPanel } from './test';
 
 type Named = { id: string; name: string };
 
@@ -60,7 +71,7 @@ export function AlertPanel({
 }: {
   edit: Draft;
   people: People['users'];
-  units: Named[];
+  units: CameraUnit[];
   groups: Named[];
   eventTypes: string[];
   mayWrite: boolean;
@@ -78,6 +89,7 @@ export function AlertPanel({
 }) {
   const [open, setOpen] = useState<Open | null>(null);
   const [dropping, setDropping] = useState(false);
+  const [testing, setTesting] = useState(false);
   const off = !mayWrite;
   const { trigger, timing } = edit;
   const time = (patch: Partial<Draft['timing']>) => onChange({ timing: { ...timing, ...patch } });
@@ -93,6 +105,16 @@ export function AlertPanel({
   ) : null;
   const name = edit.name.trim() || m.settings_title_new_alert();
 
+  if (testing)
+    return (
+      <TestPanel
+        edit={edit}
+        units={units}
+        name={name}
+        onBack={() => setTesting(false)}
+        onClose={onClose}
+      />
+    );
   if (open && edit[open.list][open.index])
     return (
       <PartPanel
@@ -101,6 +123,7 @@ export function AlertPanel({
         edit={edit}
         name={name}
         people={people}
+        units={units}
         mayWrite={mayWrite}
         footer={footer}
         onChange={onChange}
@@ -136,10 +159,20 @@ export function AlertPanel({
       onClose={onClose}
       footer={footer}
       menu={
-        items.length || (mayWrite && edit.id) ? (
+        items.length || mayWrite ? (
           <MoreMenu
             items={[
               ...items,
+              ...(mayWrite
+                ? [
+                    {
+                      label: m.settings_tab_test(),
+                      icon: <ListChecks />,
+                      disabled: !ready,
+                      onSelect: () => setTesting(true),
+                    },
+                  ]
+                : []),
               ...(mayWrite && edit.id ? [deleteItem(() => setDropping(true))] : []),
             ]}
           />

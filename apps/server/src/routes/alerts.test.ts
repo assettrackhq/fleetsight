@@ -13,6 +13,7 @@ const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
 const { limits } = await import('../config/limits.js');
+const { env } = await import('../config/env.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -237,6 +238,57 @@ it('refuses an alert that names what is not there, or what the engine cannot rea
   }
 });
 
+it('refuses a video, image or webhook action that cannot run', async () => {
+  const send = (action: unknown) =>
+    call('POST', '/v1/alerts', asOwner, { ...speeding, actions: [action] });
+  const refusal = async (action: unknown) => {
+    const res = await send(action);
+    expect(res.status).toBe(400);
+    return await errorOf(res);
+  };
+  const video = { kind: 'video', channels: [1], beforeS: 0, afterS: 0, quality: 'sd', mode: 'now' };
+  expect(await refusal({ ...video })).toBe(
+    'actions.0: a clip needs seconds before or after the moment',
+  );
+  expect(await refusal({ ...video, beforeS: 200, afterS: 101 })).toBe(
+    'actions.0: five minutes at the most in one pull',
+  );
+  expect(await refusal({ kind: 'image', channels: [17] })).toBe(
+    'actions.0: a channel is a number from 1 to 16',
+  );
+  expect(await refusal({ kind: 'webhook' })).toBe('actions.0: a webhook needs its url');
+  expect(await refusal({ kind: 'webhook', url: 'http://hooks.example.com' })).toBe(
+    'actions.0: a webhook url is https',
+  );
+  expect(await refusal({ kind: 'webhook', url: 'https://u:p@hooks.example.com' })).toBe(
+    'actions.0: a webhook url carries no credentials',
+  );
+  for (const url of [
+    'https://127.0.0.1/',
+    'https://[::1]/',
+    'https://localhost/',
+    'https://[::ffff:10.0.0.1]/',
+  ])
+    expect(await refusal({ kind: 'webhook', url })).toBe(
+      'actions.0: a webhook may not reach a private address',
+    );
+  expect(await refusal({ kind: 'webhook', url: 'https://hooks.example.com/x' })).toBe(
+    'actions.0: set FS_WEBHOOK_SECRET on the server',
+  );
+  const settings = env as { webhookSecret: string };
+  settings.webhookSecret = 'test-secret';
+  try {
+    const res = await send({ kind: 'webhook', url: 'https://hooks.example.com/x' });
+    expect(res.status).toBe(201);
+    const made = await send({ ...video, channels: [3, 1, 3], beforeS: 5 });
+    expect(made.status).toBe(201);
+    const saved = (await made.json()) as { actions: { channels: number[] }[] };
+    expect(saved.actions[0]?.channels).toEqual([1, 3]);
+  } finally {
+    settings.webhookSecret = '';
+  }
+});
+
 it('lists firings newest first with each action in its order', async () => {
   const made = (await (await call('POST', '/v1/alerts', asOwner, speeding)).json()) as {
     id: string;
@@ -417,4 +469,47 @@ it('leaves outside addresses out for whoever may not change alerts', async () =>
   const owner = await seen(asOwner);
   expect(owner.one).toMatchObject({ addresses: ['dispatch@outside.test'] });
   expect(owner.fired).toMatchObject({ to: ['dispatch@outside.test'] });
+});
+
+it('leaves webhook urls out for whoever may not change alerts', async () => {
+  const settings = env as { webhookSecret: string };
+  settings.webhookSecret = 'test-secret';
+  try {
+    const hook = { kind: 'webhook', url: 'https://hooks.example.com/a' };
+    const made = (await (
+      await call('POST', '/v1/alerts', asOwner, { ...speeding, name: 'Hooked', actions: [hook] })
+    ).json()) as { id: string };
+    const read = async (cookie: string) =>
+      (
+        (await (await call('GET', `/v1/alerts/${made.id}`, cookie)).json()) as {
+          actions: object[];
+        }
+      ).actions[0];
+    expect(await read(asViewer)).toEqual({ kind: 'webhook' });
+    expect(await read(asOwner)).toEqual({ kind: 'webhook', url: 'https://hooks.example.com/a' });
+  } finally {
+    settings.webhookSecret = '';
+  }
+});
+
+it('tests an alert over a unit as its owner only, writing nothing', async () => {
+  const audits = async () => (await db.select({ id: audit.id }).from(audit)).length;
+  const before = await audits();
+  const test = (cookie: string, body: unknown) => call('POST', '/v1/alerts/test', cookie, body);
+
+  const res = await test(asOwner, { alert: speeding, unitId: 'van', days: 1 });
+  expect(res.status).toBe(200);
+  expect(Object.keys((await res.json()) as object).sort()).toEqual(
+    ['firings', 'from', 'more', 'to', 'total'].sort(),
+  );
+  expect((await test(asViewer, { alert: speeding, unitId: 'van', days: 1 })).status).toBe(403);
+  const nobody = await test(asOwner, { alert: speeding, unitId: 'nope', days: 1 });
+  expect(nobody.status).toBe(404);
+  expect(await errorOf(nobody)).toBe('no such unit');
+  const text = await test(asOwner, { alert: 'some-id', unitId: 'van', days: 1 });
+  expect(text.status).toBe(400);
+  expect(await errorOf(text)).toBeTruthy();
+  const camera = { ...speeding, trigger: { kind: 'camera', reasons: ['blocked'] } };
+  expect((await test(asOwner, { alert: camera, unitId: 'van', days: 1 })).status).toBe(400);
+  expect(await audits()).toBe(before);
 });

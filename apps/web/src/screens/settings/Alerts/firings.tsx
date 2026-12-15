@@ -1,5 +1,6 @@
 // Settings → Alerts → Firings: every time an alert fired, newest first, one alert's when it is
-// picked. Each action shows how it came out, its error in the hover; a task links to its card.
+// picked. Each action shows how it came out, its error in the hover; a task links to its card, a
+// clip to its card or the pull list, a still to the library.
 
 import type {
   ALERT_ACTION_STATUS,
@@ -41,7 +42,7 @@ const ACTION_STATUS_NAME: Record<ActionStatus, () => string> = {
   skipped: m.settings_badge_action_skipped,
   cancelled: m.settings_badge_action_cancelled,
 };
-const FIRING_NAME: Record<(typeof FIRING_STATUS)[number], () => string> = {
+export const FIRING_NAME: Record<(typeof FIRING_STATUS)[number], () => string> = {
   fired: m.settings_badge_firing_fired,
   late: m.settings_badge_firing_late,
   cooled: m.settings_badge_firing_cooled,
@@ -57,18 +58,39 @@ export const cardOf = (f: AlertFiring): string | null => {
   return null;
 };
 
+/** Where a clip or a still an action pulled is seen: its card, the pull list, the library item. */
+export function linkOf(a: AlertFiring['actions'][number]): string | null {
+  const r = a.result ?? {};
+  if (a.kind === 'video') {
+    if (typeof r.eventId === 'string') return `/events/${r.eventId}`;
+    return typeof r.requestId === 'string' ? '/video/requests' : null;
+  }
+  const media = a.kind === 'image' && Array.isArray(r.mediaIds) ? r.mediaIds[0] : undefined;
+  return typeof media === 'string' ? `/video/library?open=${encodeURIComponent(media)}` : null;
+}
+
 function Result({ firing }: { firing: AlertFiring }) {
   if (firing.status !== 'fired')
     return <Badge tone="warning">{FIRING_NAME[firing.status]()}</Badge>;
   return (
     <span className="inline-flex flex-wrap gap-1">
-      {firing.actions.map((a) => (
-        <Badge key={a.index} tone={ACTION_TONE[a.status]}>
-          <span title={[ACTION_STATUS_NAME[a.status](), a.error].filter(Boolean).join(': ')}>
-            {ACTION_NAME[a.kind]()}
-          </span>
-        </Badge>
-      ))}
+      {firing.actions.map((a) => {
+        const to = linkOf(a);
+        const badge = (
+          <Badge key={a.index} tone={ACTION_TONE[a.status]}>
+            <span title={[ACTION_STATUS_NAME[a.status](), a.error].filter(Boolean).join(': ')}>
+              {ACTION_NAME[a.kind]()}
+            </span>
+          </Badge>
+        );
+        return to ? (
+          <Link key={a.index} to={to} className="inline-flex hover:opacity-80">
+            {badge}
+          </Link>
+        ) : (
+          badge
+        );
+      })}
     </span>
   );
 }

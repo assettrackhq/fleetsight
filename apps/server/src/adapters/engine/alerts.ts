@@ -63,7 +63,7 @@ export async function alertsFor(unitIds: string[]): Promise<Map<string, AlertRow
 }
 
 /// The sensors an alert's trigger reads, by the name or single type it gives.
-export function sensorRefs(rows: AlertRow[]): { ref: string; changed: boolean }[] {
+export function sensorRefs(rows: Pick<AlertRow, 'trigger'>[]): { ref: string; changed: boolean }[] {
   return rows.flatMap(({ trigger }) =>
     trigger.kind === 'sensor' ? [{ ref: trigger.sensor, changed: trigger.test === 'changed' }] : [],
   );

@@ -9,6 +9,7 @@ import {
   isNull,
   lt,
   lte,
+  ne,
   notExists,
   or,
   type SQLWrapper,
@@ -18,7 +19,8 @@ import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { alert, alertAction, alertFiring } from '../../db/schema.js';
-import { Hopeless, perform, Skipped, sceneOf, Unfinished } from './deeds.js';
+import { perform, sceneOf } from './deeds.js';
+import { Hopeless, Skipped, Unfinished } from './tries.js';
 
 const due = (now: Date) =>
   and(
@@ -29,7 +31,9 @@ const due = (now: Date) =>
 /**
  * The waiting actions of firings whose alert is gone or off are cancelled: a firing written just
  * before its alert was switched off would otherwise still send. One whose firing waited past
- * `FS_ALERT_LATEST_MINUTES`, as after the server was down, is skipped: it is no longer news.
+ * `FS_ALERT_LATEST_MINUTES`, as after the server was down, is skipped: it is no longer news. A
+ * webhook is exempt: its receiver keeps a record and the payload carries `at`, so an outage must
+ * not drop what queued behind it.
  */
 async function settleUnwanted(now: Date): Promise<void> {
   const unheard = db
@@ -45,7 +49,13 @@ async function settleUnwanted(now: Date): Promise<void> {
   await db
     .update(alertAction)
     .set({ status: 'skipped', retryAt: null, error: 'no longer news', updatedAt: now })
-    .where(and(eq(alertAction.status, 'waiting'), inArray(alertAction.firingId, stale)));
+    .where(
+      and(
+        eq(alertAction.status, 'waiting'),
+        ne(alertAction.kind, 'webhook'),
+        inArray(alertAction.firingId, stale),
+      ),
+    );
 }
 
 /// Cancels the waiting actions of these firings, so the job never sends one.
@@ -92,6 +102,23 @@ async function runOne(id: string, now: Date): Promise<boolean> {
         lt(earlier.index, alertAction.index),
       ),
     );
+  /// A webhook of an older firing of the same alert still owed: a receiver gets them in order.
+  const prior = alias(alertAction, 'prior');
+  const priorFiring = alias(alertFiring, 'prior_firing');
+  const own = alias(alertFiring, 'own');
+  const webhookBefore = db
+    .select({ one: sql`1` })
+    .from(prior)
+    .innerJoin(priorFiring, eq(priorFiring.id, prior.firingId))
+    .innerJoin(own, eq(own.id, alertAction.firingId))
+    .where(
+      and(
+        eq(prior.kind, 'webhook'),
+        eq(prior.status, 'waiting'),
+        eq(priorFiring.alertId, own.alertId),
+        sql`(${priorFiring.at}, ${priorFiring.id}) < (${own.at}, ${own.id})`,
+      ),
+    );
   const [claimed] = await db
     .update(alertAction)
     .set({
@@ -99,7 +126,14 @@ async function runOne(id: string, now: Date): Promise<boolean> {
       retryAt: sql`${now.toISOString()}::timestamptz + make_interval(secs => least(${limits.firings.longestWait / 1000}, ${limits.firings.every / 1000} * power(2, ${alertAction.tries})))`,
       updatedAt: now,
     })
-    .where(and(eq(alertAction.id, id), due(now), notExists(taskBefore)))
+    .where(
+      and(
+        eq(alertAction.id, id),
+        due(now),
+        notExists(taskBefore),
+        or(ne(alertAction.kind, 'webhook'), notExists(webhookBefore)),
+      ),
+    )
     .returning(columns(alertAction));
   if (!claimed) return false;
   const [firing] = await db
@@ -121,6 +155,7 @@ async function runOne(id: string, now: Date): Promise<boolean> {
       async (kept) => {
         await db.update(alertAction).set({ result: kept }).where(eq(alertAction.id, id));
       },
+      claimed.id,
     );
   } catch (err) {
     error = err instanceof Error ? err.message : String(err);
@@ -128,7 +163,8 @@ async function runOne(id: string, now: Date): Promise<boolean> {
     hopeless = err instanceof Hopeless;
     skipped = err instanceof Skipped;
   }
-  const last = hopeless || claimed.tries >= limits.firings.tries;
+  const tries = claimed.kind === 'webhook' ? limits.webhook.tries : limits.firings.tries;
+  const last = hopeless || claimed.tries >= tries;
   await db
     .update(alertAction)
     .set(
@@ -159,7 +195,8 @@ async function runOne(id: string, now: Date): Promise<boolean> {
 /**
  * Runs every action that is due, oldest firing first and each firing's in their order; answers how
  * many tries were made. A failed try waits twice as long as the one before, up to
- * `FS_FIRINGS_LONGEST_WAIT_MINUTES`, and after `FS_FIRINGS_TRIES` the action is recorded failed.
+ * `FS_FIRINGS_LONGEST_WAIT_MINUTES`, and after `FS_FIRINGS_TRIES` (`FS_WEBHOOK_TRIES` for a webhook)
+ * the action is recorded failed.
  */
 export async function runFirings(now = new Date()): Promise<number> {
   await settleUnwanted(now);

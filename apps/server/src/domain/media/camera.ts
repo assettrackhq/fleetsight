@@ -57,6 +57,8 @@ export async function askCamera(
   if (refusal.fault === 'offline') return { reason: 'offline', ...refusal };
   if (answer.status === 404) return { reason: 'not_found', ...refusal };
   if (answer.status === 429) return { reason: 'busy', ...refusal };
+  // A gateway that fails is not the camera refusing: the order is worth sending again.
+  if (answer.status >= 500) return { reason: 'unreachable', ...refusal };
   return { reason: 'refused', ...refusal };
 }
 

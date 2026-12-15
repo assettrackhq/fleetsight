@@ -63,6 +63,7 @@ so a number you report is the number the owner sees on screen.
 | Make a zone group, rename one, or change which zones are in it | save_zone_group |
 | Drop a zone group | delete_zone_group |
 | Tell me when a unit speeds, idles, raises an event or a sensor turns | save_alert |
+| What would an alert have fired on a unit over its last days? | test_alert |
 | Drop an alert; its firings stay in the log | delete_alert |
 | Change the install itself — zone, units, retention, sharing | update_settings |
 

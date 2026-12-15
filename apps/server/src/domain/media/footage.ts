@@ -7,7 +7,7 @@ import {
   QUALITIES,
   type Quality,
 } from '@fleetsight-core/contract';
-import { and, count, desc, eq, inArray, ne, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { event, eventComment, sdRequest, vehicle } from '../../db/schema.js';
@@ -137,10 +137,13 @@ export function asDate(raw: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/// A queued pull, the refusal to give the route, or null when the vehicle is not here.
+/// A queued pull, the refusal to give the route, or null when the vehicle is not here. `eventId`
+/// files the pull on a card that already exists; it is never read from the body, so a caller cannot
+/// put footage on a card of its choosing.
 export async function requestFootage(
   input: FootageRequest,
   actor: Actor,
+  eventId?: string | null,
 ): Promise<SdRequest | { error: string } | null> {
   if (typeof input.vehicleId !== 'string') return null;
   const found = await findCamera(input.vehicleId);
@@ -185,9 +188,21 @@ export async function requestFootage(
       sql`select pg_advisory_xact_lock(hashtext(${`pull:${vehicleId}:${from.getTime()}:${to.getTime()}`}))`,
     );
     const open = await openPullFor(vehicleId, { from, to }, mode, quality, channels);
-    if (open) return out(open, open.vehicleName);
+    if (open) {
+      /// A clip is never moved off a card somebody else's pull already put it on.
+      if (eventId && !open.eventId) {
+        const [adopted] = await db
+          .update(sdRequest)
+          .set({ eventId })
+          .where(and(eq(sdRequest.id, open.id), isNull(sdRequest.eventId)))
+          .returning({ eventId: sdRequest.eventId });
+        return out({ ...open, eventId: adopted?.eventId ?? open.eventId }, open.vehicleName);
+      }
+      return out(open, open.vehicleName);
+    }
 
-    const eventId = card ? await makeCard(found, vehicleId, card, channels, actor) : null;
+    const cardId =
+      eventId ?? (card ? await makeCard(found, vehicleId, card, channels, actor) : null);
     const made = (
       await db
         .insert(sdRequest)
@@ -208,7 +223,7 @@ export async function requestFootage(
           /// string; the empty fallback only keeps the column's non-null type satisfied.
           askedByName: actor.name,
           askedAt: new Date(),
-          eventId,
+          eventId: cardId,
         })
         .returning()
     )[0]!;

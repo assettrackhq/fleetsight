@@ -62,7 +62,8 @@ already knows the answer to. Zones are in: the `zone` table, the engine's geofen
 `zone visits` report source and the zone tools over MCP. Alerts are in too: an install starts with
 none, every event is kept as a record, and only an alert a person or an agent made puts one on the
 board, mails it, pushes it or shouts it, for speed, trips, idling, stops, camera health, events and
-sensors. Testing an alert over the history already kept comes later.
+sensors. An alert can be tested over a unit's stored history before it is trusted, a camera
+trigger excepted since a camera keeps no history of its health.
 
 **Evidence holds, redaction, signed export bundles.** A clip locked past retention, faces blurred,
 an export an insurer can verify. This is what a works council or a claims department asks for, and

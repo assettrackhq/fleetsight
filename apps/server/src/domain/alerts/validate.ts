@@ -14,10 +14,12 @@ import { and, inArray, ne, type SQL } from 'drizzle-orm';
 import { compile } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import { alertExpression } from '../../adapters/engine/index.js';
+import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, unitGroup, user, vehicle } from '../../db/schema.js';
-import { scopeIds } from '../fleet/index.js';
+import { refusedHost } from '../../infra/outbound.js';
+import { isChannelNumber, scopeIds } from '../fleet/index.js';
 import { sensorsOf } from '../sensors/index.js';
 
 export type Refusal = { error: string };
@@ -146,7 +148,28 @@ async function conditionError(
   return undefined;
 }
 
+/// What a video, an image or a webhook can never do, whoever it reaches.
+function mediaError(where: string, one: AlertAction): string | undefined {
+  if (one.kind === 'video' || one.kind === 'image') {
+    if (!one.channels.every(isChannelNumber)) return `${where}: a channel is a number from 1 to 16`;
+    if (one.kind === 'image') return undefined;
+    const span = (one.beforeS + one.afterS) * 1000;
+    if (span === 0) return `${where}: a clip needs seconds before or after the moment`;
+    if (span > limits.footage.longestPull) return `${where}: five minutes at the most in one pull`;
+    return undefined;
+  }
+  if (one.kind !== 'webhook') return undefined;
+  if (!one.url) return `${where}: a webhook needs its url`;
+  const url = URL.parse(one.url);
+  if (url?.protocol !== 'https:') return `${where}: a webhook url is https`;
+  if (url.username || url.password) return `${where}: a webhook url carries no credentials`;
+  if (refusedHost(url.hostname)) return `${where}: a webhook may not reach a private address`;
+  return env.webhookSecret ? undefined : `${where}: set FS_WEBHOOK_SECRET on the server`;
+}
+
 async function actionError(where: string, one: AlertAction): Promise<string | undefined> {
+  if (one.kind === 'video' || one.kind === 'image' || one.kind === 'webhook')
+    return mediaError(where, one);
   const addresses = one.kind === 'email' ? (one.addresses ?? []) : [];
   if (addresses.length > limits.alertParts.addresses)
     return `${where}: at most ${limits.alertParts.addresses} addresses`;
@@ -161,6 +184,18 @@ async function actionError(where: string, one: AlertAction): Promise<string | un
     addresses.length > 0;
   return anyone ? undefined : `${where}: ${one.kind} needs somebody to reach`;
 }
+
+const normalAction = (one: AlertAction): AlertAction => {
+  if (one.kind === 'email') return { ...one, addresses: one.addresses ?? [] };
+  if (one.kind === 'video' || one.kind === 'image')
+    return { ...one, channels: [...new Set(one.channels)].sort((a, b) => a - b) };
+  if (one.kind === 'webhook' && one.url) return { ...one, url: new URL(one.url).href };
+  return one;
+};
+
+/** True when an action pulls footage from a unit's SD card, which needs sd.request. */
+export const pullsFootage = (actions: unknown): boolean =>
+  Array.isArray(actions) && actions.some((one) => one?.kind === 'video' || one?.kind === 'image');
 
 /** The body as the columns it saves, or the first refusal. */
 export async function draftOf(body: unknown): Promise<Draft | Refusal> {
@@ -247,9 +282,7 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
       capPerDay: data.timing?.capPerDay ?? null,
     },
     edges,
-    actions: data.actions.map((one) =>
-      one.kind === 'email' ? { ...one, addresses: one.addresses ?? [] } : one,
-    ),
+    actions: data.actions.map(normalAction),
     activeFrom,
     activeTo,
   };

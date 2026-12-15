@@ -10,6 +10,7 @@ import type {
   AlertFilter,
   AlertTiming,
   CameraReason,
+  Channel,
 } from '@fleetsight-core/contract';
 import { eventName } from '@/domain/meta';
 import { LOCALE, span } from '@/format';
@@ -57,6 +58,9 @@ export const ACTION_NAME: Record<AlertAction['kind'], () => string> = {
   email: m.common_term_email,
   push: m.settings_select_action_push,
   popup: m.settings_select_action_popup,
+  video: m.settings_select_action_video,
+  image: m.settings_select_action_image,
+  webhook: m.settings_select_action_webhook,
 };
 
 /** A moment only starts and does not hold or break. */
@@ -119,7 +123,25 @@ export function actionOf(kind: AlertAction['kind']): AlertAction {
   const to = { userIds: [], roles: [], groupPeople: false };
   if (kind === 'task') return { kind, assignee: null, note: '' };
   if (kind === 'email') return { kind, to, addresses: [], subject: '{event} on {unit}', body: '' };
+  if (kind === 'video')
+    return { kind, channels: [1], beforeS: 10, afterS: 10, quality: 'sd', mode: 'when_online' };
+  if (kind === 'image') return { kind, channels: [1] };
+  if (kind === 'webhook') return { kind, url: '' };
   return { kind, to };
+}
+
+/** One chosen unit's channels by name; otherwise 1..n, n the most channels a unit in the list has. */
+export function channelOptions(
+  units: { id: string; channels: Channel[] }[],
+  pick: Draft['units'],
+): { value: string; label: string }[] {
+  const one =
+    pick.unitIds.length === 1 && pick.groupIds.length === 0
+      ? units.find((u) => u.id === pick.unitIds[0])
+      : undefined;
+  if (one) return one.channels.map((c, i) => ({ value: String(i + 1), label: c.name }));
+  const n = Math.max(1, ...units.map((u) => u.channels.length));
+  return Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 }
 
 export const blank = (): Draft => ({

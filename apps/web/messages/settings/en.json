@@ -532,9 +532,12 @@
   "settings_panel_alert_if": "If",
   "settings_panel_alert_then": "Then",
   "settings_panel_alert_when": "When",
+  "settings_select_action_image": "Image",
   "settings_select_action_popup": "Pop-up",
   "settings_select_action_push": "Push",
   "settings_select_action_task": "Task",
+  "settings_select_action_video": "Video",
+  "settings_select_action_webhook": "Webhook",
   "settings_select_any": "Any",
   "settings_select_both": "Both",
   "settings_select_filter_schedule": "Schedule",
@@ -571,5 +574,30 @@
   "settings_select_trigger_idle": "Idling",
   "settings_select_test_above": "Above",
   "settings_select_test_below": "Below",
-  "settings_table_alert": "Alert"
+  "settings_table_alert": "Alert",
+  "settings_tab_test": "Test",
+  "settings_field_before": "Before",
+  "settings_field_after": "After",
+  "settings_field_quality": "Quality",
+  "settings_field_when": "When",
+  "settings_select_mode_now": "Now",
+  "settings_select_mode_when_online": "When online",
+  "settings_field_url": "URL",
+  "settings_button_run": "Run",
+  "settings_text_test_more": [
+    {
+      "declarations": [
+        "input count",
+        "input total",
+        "local totalPlural = total: plural"
+      ],
+      "selectors": [
+        "totalPlural"
+      ],
+      "match": {
+        "totalPlural=one": "The first {count} of 1 firing",
+        "totalPlural=*": "The first {count} of {total} firings"
+      }
+    }
+  ]
 }

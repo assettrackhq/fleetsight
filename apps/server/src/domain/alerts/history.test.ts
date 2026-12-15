@@ -1,0 +1,246 @@
+// An alert run over one unit's stored history: the engine, the events and the gaps between fixes
+// read in memory, cooldown and cap judged from an empty start, and nothing written.
+import type { AlertBody, IngestBatch, IngestPosition } from '@fleetsight-core/contract';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+const { db } = await import('../../db/client.js');
+const { alertAction, alertFiring, calcState, interval, vehicle } = await import(
+  '../../db/schema.js'
+);
+const { limits } = await import('../../config/limits.js');
+const { DAY_MS } = await import('../../config/time.js');
+const { ingestBatch } = await import('../ingest/ingest.js');
+const { readSettings, updateSettings } = await import('../settings/index.js');
+const { judge, saveAlert, testAlert } = await import('./index.js');
+const { count } = await import('drizzle-orm');
+
+const START = Date.UTC(2026, 4, 4, 8, 0, 0);
+const S = 1_000;
+const at = (second: number) => new Date(START + second * S);
+const iso = (second: number) => at(second).toISOString();
+
+/// A fix every 10 s from `a` to `b`, at the speed `speedAt` gives.
+function fixes(ident: string, a: number, b: number, speedAt: (s: number) => number) {
+  const out: IngestPosition[] = [];
+  for (let s = a; s <= b; s += 10)
+    out.push({
+      ident,
+      timestamp: iso(s),
+      receivedAt: iso(s),
+      'position.latitude': 59.33 + s / 100_000,
+      'position.longitude': 18.06,
+      'position.speed': speedAt(s),
+      'position.direction': 0,
+      'position.altitude': 20,
+      params: { 'position.valid': true },
+    });
+  return out;
+}
+
+const alarm = (ident: string, key: string, second: number, more: Record<string, unknown> = {}) => ({
+  key,
+  ident,
+  type: 'fatigue',
+  severity: 2,
+  confidence: 0.9,
+  occurredAt: iso(second),
+  receivedAt: iso(second),
+  lat: 59,
+  lon: 18,
+  speedKmh: 30,
+  source: 'camera',
+  ...more,
+});
+
+async function send(part: Omit<IngestBatch, 'gateway' | 'sentAt'>, second: number) {
+  vi.setSystemTime(at(second + 5));
+  await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), ...part });
+}
+const unit = async (id: string) => await db.insert(vehicle).values({ id, ident: id, name: id });
+
+const TASK = { kind: 'task', assignee: null, note: '' } as const;
+const body = (more: Partial<AlertBody> & Pick<AlertBody, 'trigger'>): AlertBody => ({
+  name: 'Test',
+  level: 'high',
+  actions: [TASK],
+  edges: ['start'],
+  ...more,
+});
+
+const rows = async () => ({
+  firings: (await db.select({ n: count() }).from(alertFiring))[0]?.n,
+  actions: (await db.select({ n: count() }).from(alertAction))[0]?.n,
+  intervals: (await db.select({ n: count() }).from(interval))[0]?.n,
+  states: (await db.select({ n: count() }).from(calcState))[0]?.n,
+});
+
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+afterEach(() => vi.useRealTimers());
+
+it('judges cooldown, cap and ends in memory as the live firings do', () => {
+  const day = (hhmm: string) => new Date(`2026-05-04T${hhmm}:00.000Z`);
+  const found = ['08:00', '08:05', '08:30', '09:00'].flatMap((hhmm) => {
+    const began = day(hhmm);
+    return [
+      { at: began, edge: 'start' as const, trigger: {} },
+      { at: new Date(began.getTime() + 60_000), edge: 'end' as const, trigger: {}, began },
+    ];
+  });
+  const draft = {
+    edges: ['start', 'end'] as ('start' | 'end')[],
+    timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 10, capPerDay: 2 },
+    activeFrom: null,
+    activeTo: null,
+  };
+  expect(
+    judge(found, draft, 'UTC').map((f) => [f.at.toISOString().slice(11, 16), f.edge, f.status]),
+  ).toEqual([
+    ['08:00', 'start', 'fired'],
+    ['08:01', 'end', 'fired'],
+    ['08:05', 'start', 'cooled'],
+    ['08:06', 'end', 'cooled'],
+    ['08:30', 'start', 'fired'],
+    ['08:31', 'end', 'fired'],
+    ['09:00', 'start', 'capped'],
+    ['09:01', 'end', 'capped'],
+  ]);
+});
+
+it('finds a speed episode in stored fixes and writes nothing', async () => {
+  await unit('van');
+  await send({ positions: fixes('van', 0, 240, (s) => (s >= 60 && s < 180 ? 100 : 50)) }, 240);
+  const now = at(3600);
+  const fast = body({
+    name: 'Fast',
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 30 },
+    edges: ['start', 'end'],
+  });
+  const before = await rows();
+  const test = await testAlert(fast, 'van', 1, now);
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  expect(test.firings.map((f) => [f.edge, f.status])).toEqual([
+    ['start', 'fired'],
+    ['end', 'fired'],
+  ]);
+  expect(test.firings[1]?.trigger.maxSpeed).toBe(100);
+  expect([test.total, test.more]).toEqual([2, false]);
+  expect(test.from).toBe(new Date(now.getTime() - DAY_MS).toISOString());
+  expect(await rows()).toEqual(before);
+
+  /// A saved alert is tested by its id, from what it stores.
+  const saved = await saveAlert(fast, { id: null, name: 'Tester' });
+  if (!saved || 'error' in saved) throw new Error(JSON.stringify(saved));
+  const stored = await rows();
+  const again = await testAlert(saved.id, 'van', 1, now);
+  if (!again || 'error' in again) throw new Error(JSON.stringify(again));
+  expect(again.firings).toEqual(test.firings);
+  expect(await rows()).toEqual(stored);
+});
+
+it('matches stored events with their filters at the moment', async () => {
+  await unit('ev');
+  await send(
+    {
+      events: [alarm('ev', 'e-1', 10, { speedKmh: 10 }), alarm('ev', 'e-2', 20, { speedKmh: 60 })],
+    },
+    20,
+  );
+  const test = await testAlert(
+    body({
+      trigger: { kind: 'event', types: ['fatigue'] },
+      filters: [{ kind: 'speed', test: 'above', above: 50 }],
+    }),
+    'ev',
+    1,
+    at(3600),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  expect(test.firings.map((f) => [f.at, f.edge, f.status, f.trigger.speed])).toEqual([
+    [at(20).toISOString(), 'start', 'fired', 60],
+  ]);
+});
+
+it('finds lost connections in gaps between stored fixes', async () => {
+  await unit('gap');
+  await send({ positions: fixes('gap', 0, 60, () => 0) }, 60);
+  await send({ positions: fixes('gap', 7260, 7320, () => 0) }, 7320);
+  const test = await testAlert(
+    body({ trigger: { kind: 'connection' }, edges: ['start', 'end'] }),
+    'gap',
+    1,
+    at(7380),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  expect(test.firings.map((f) => [f.at, f.edge, f.status, f.trigger.duration])).toEqual([
+    [at(60).toISOString(), 'start', 'fired', undefined],
+    [at(7260).toISOString(), 'end', 'fired', 7200],
+  ]);
+});
+
+it("refuses a camera trigger and days past the install's most", async () => {
+  await unit('cam');
+  const camera = body({ trigger: { kind: 'camera', reasons: ['offline'] } });
+  expect(await testAlert(camera, 'cam', 1, at(0))).toEqual({
+    error: 'a camera keeps no history of its health, so a camera alert cannot be tested',
+  });
+  const speed = body({ trigger: { kind: 'speed', test: 'above', above: 90 } });
+  expect(await testAlert(speed, 'cam', 32, at(0))).toEqual({ error: 'days: 1 to 31' });
+  expect(await testAlert(speed, 'nobody', 1, at(0))).toBeNull();
+});
+
+it('tests a webhook alert with no secret set, since a test runs no actions', async () => {
+  await unit('hook');
+  const hook = body({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    actions: [{ kind: 'webhook', url: 'https://example.com/in' }],
+  });
+  const test = await testAlert(hook, 'hook', 1, at(0));
+  expect(test && 'firings' in test ? test.firings : test).toEqual([]);
+});
+
+it('answers no firings, from floored at retention, for a unit with nothing stored', async () => {
+  await unit('empty');
+  const kept = (await readSettings()).retentionDays;
+  await updateSettings({ retentionDays: 7 });
+  try {
+    const now = at(0);
+    const test = await testAlert(
+      body({ trigger: { kind: 'trip' }, edges: ['start', 'end'] }),
+      'empty',
+      31,
+      now,
+    );
+    expect(test).toEqual({
+      from: new Date(now.getTime() - 7 * DAY_MS).toISOString(),
+      to: now.toISOString(),
+      firings: [],
+      total: 0,
+      more: false,
+    });
+  } finally {
+    await updateSettings({ retentionDays: kept });
+  }
+});
+
+it('lists at most FS_ALERT_TEST_MOST and says how many there were', async () => {
+  await unit('many');
+  await send(
+    { events: [alarm('many', 'm-1', 10), alarm('many', 'm-2', 20), alarm('many', 'm-3', 30)] },
+    30,
+  );
+  const most = limits.firings.testMost;
+  (limits.firings as { testMost: number }).testMost = 2;
+  try {
+    const test = await testAlert(
+      body({ trigger: { kind: 'event', types: ['fatigue'] } }),
+      'many',
+      1,
+      at(3600),
+    );
+    if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+    expect([test.firings.length, test.total, test.more]).toEqual([2, 3, true]);
+  } finally {
+    (limits.firings as { testMost: number }).testMost = most;
+  }
+});

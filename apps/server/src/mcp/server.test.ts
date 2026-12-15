@@ -219,6 +219,7 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
     trigger: { kind: 'trip' },
     actions: [{ kind: 'task', assignee: null, note: '' }],
   },
+  test_alert: { alertId: 'alert-1', unitId: 'veh-1', days: 1 },
   delete_alert: { alertId: 'alert-1' },
   update_settings: { fleetName: 'nope' },
 };

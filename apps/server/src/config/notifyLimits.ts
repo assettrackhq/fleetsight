@@ -65,6 +65,20 @@ export const notifyLimits = {
     /// one aimed at a list, would otherwise flood the relay and get the sender blocklisted. A
     /// letter past it is skipped with the reason on its action, never sent in part.
     lettersPerHour: num('FS_ALERT_LETTERS_PER_HOUR', 500),
+    /// How long past the moment a clip or a still waits before it is asked of the camera. A camera
+    /// writes its card in segments, and the seconds just recorded are not on it yet.
+    pullMargin: num('FS_ALERT_PULL_MARGIN_SECONDS', 30) * SECOND_MS,
+    /// Clips and stills the alerts of one unit may pull in a local day. HD over cellular is paid by
+    /// the megabyte, and 20 covers a busy day of real events on one van.
+    pullsPerDay: num('FS_ALERT_PULLS_PER_DAY', 20),
+    /// Days of one unit's history an alert is tested over at most. Protects the server: a test
+    /// feeds every stored fix in the window through the engine while somebody waits, and a month
+    /// is the window the trips list reads too. A longer ask is refused.
+    testDays: num('FS_ALERT_TEST_DAYS', 31),
+    /// Firings a test lists at most; the answer says how many there were. Protects the server and
+    /// the screen: an alert that fires thousands of times in a month is shown by its first few
+    /// hundred.
+    testMost: num('FS_ALERT_TEST_MOST', 500),
   },
 
   /// Notifications pushed to a browser with no tab open.
@@ -85,5 +99,17 @@ export const notifyLimits = {
     /// Browsers one person may have subscribed; the oldest goes when another is added.
     mostPerPerson: num('FS_PUSH_MOST_PER_PERSON', 10),
     deadline: num('FS_PUSH_DEADLINE_SECONDS', 10) * SECOND_MS,
+  },
+
+  /// Alert webhooks posted to an address an owner typed in.
+  webhook: {
+    /// A receiver that answers in under a second is normal; past this it is not answering, and a
+    /// try holds a job slot while it waits.
+    deadline: num('FS_WEBHOOK_DEADLINE_SECONDS', 10) * SECOND_MS,
+    /// Tries a webhook gets before it is recorded failed. More than other actions get, because the
+    /// webhooks queued behind it wait for it. The waits start at ten seconds and double to the
+    /// longest wait of ten minutes, so twelve tries span only about an hour and fifteen make it
+    /// about an hour and a half: a receiver down for an hour loses nothing.
+    tries: num('FS_WEBHOOK_TRIES', 15),
   },
 } as const;

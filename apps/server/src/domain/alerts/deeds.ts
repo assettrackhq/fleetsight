@@ -32,30 +32,15 @@ import { push } from '../../infra/push.js';
 import { publish } from '../../infra/stream.js';
 import { groupsOf } from '../fleet/index.js';
 import { brandOf, envelope, readSettings } from '../settings/index.js';
+import { image, video } from './media.js';
+import { each, Hopeless, type Keep, type Result, Skipped } from './tries.js';
 import { num, valuesOf } from './values.js';
-
-type Result = Record<string, unknown>;
+import { webhook } from './webhook.js';
 
 /// The person a firing recorded, or null once they are removed: the action was recorded when it
 /// fired, and an id that no longer resolves would refuse the card on every try.
 const assigneeOf = (id: string) =>
   sql<string | null>`(select ${user.id} from ${user} where ${user.id} = ${id})`;
-
-/// A try that failed part way: `result` is what it got done, which the next try starts from.
-export class Unfinished extends Error {
-  constructor(
-    message: string,
-    readonly result: Result,
-  ) {
-    super(message);
-  }
-}
-
-/// A try that can never succeed, so the action is recorded failed without waiting for more.
-export class Hopeless extends Error {}
-
-/// A try that must not be made, so the action is recorded skipped with the reason.
-export class Skipped extends Error {}
 
 /// The letters this organisation's alerts sent in the hour before `now`, by the addresses each
 /// letter action reached.
@@ -210,20 +195,6 @@ async function reached(to: To, scene: Scene, now: Date) {
   return { people: hearing, held };
 }
 
-/// Hands each target to `send` once: those an earlier try reached are in `done` and passed over.
-async function each(
-  targets: string[],
-  result: Result,
-  send: (target: string) => Promise<boolean>,
-  why: string,
-): Promise<Result> {
-  const done = new Set(Array.isArray(result.done) ? (result.done as string[]) : []);
-  for (const target of targets) if (!done.has(target) && (await send(target))) done.add(target);
-  const kept = { ...result, done: [...done] };
-  if (targets.some((target) => !done.has(target))) throw new Unfinished(why, kept);
-  return kept;
-}
-
 async function email(
   action: Extract<AlertAction, { kind: 'email' }>,
   scene: Scene,
@@ -317,15 +288,13 @@ async function popup(to: To, scene: Scene, now: Date): Promise<Result> {
   return { to: people };
 }
 
-/// Writes a result to the action's row before the action is over.
-export type Keep = (result: Result) => Promise<void>;
-
 export async function perform(
   action: AlertAction,
   scene: Scene,
   result: Result,
   now: Date,
   keep: Keep,
+  id: string,
 ): Promise<Result> {
   switch (action.kind) {
     case 'task':
@@ -336,5 +305,11 @@ export async function perform(
       return await wake(action.to, scene, result, now, keep);
     case 'popup':
       return await popup(action.to, scene, now);
+    case 'video':
+      return await video(action, scene, now);
+    case 'image':
+      return await image(action, scene, result, now);
+    case 'webhook':
+      return await webhook(action, scene, id, now);
   }
 }

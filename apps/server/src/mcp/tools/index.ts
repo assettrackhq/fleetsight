@@ -18,6 +18,7 @@ export const READS: Record<string, ToolShape> = {
   zone_visits: ZONE_READS.zone_visits!,
   list_alerts: ALERT_READS.list_alerts!,
   alert_firings: ALERT_READS.alert_firings!,
+  test_alert: ALERT_READS.test_alert!,
   list_events: EVENT_READS.list_events!,
   get_idling: UNIT_READS.get_idling!,
   find_nearest_units: UNIT_READS.find_nearest_units!,
