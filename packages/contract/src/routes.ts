@@ -2,6 +2,7 @@
 // lives beside the schemas it answers with, and this file only puts the areas in mount order.
 import { AUTH_ROUTES } from './access.js';
 import { ALERT_ROUTES } from './alerts.js';
+import { ALERT_TEST_ROUTES } from './alertTest.js';
 import { BRAND_ROUTES } from './brand.js';
 import { DASHBOARD_ROUTES } from './dashboards.js';
 import { DEVICE_ROUTES } from './device.js';
@@ -42,6 +43,7 @@ export const ROUTES: Route[] = [
   ...ZONE_ROUTES,
   ...ZONE_GROUP_ROUTES,
   ...ALERT_ROUTES,
+  ...ALERT_TEST_ROUTES,
   ...UNIT_IMPORT_ROUTES,
   ...FLEET_ROUTES,
   ...TELEMETRY_ROUTES,

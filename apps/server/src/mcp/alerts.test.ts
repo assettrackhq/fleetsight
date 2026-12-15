@@ -222,3 +222,19 @@ it('refuses a key a webhook url the alert does not hold, and footage without sd.
     settings.webhookSecret = '';
   }
 });
+
+it('tests a saved alert by id or a draft, and refuses neither or both', async () => {
+  const saved = await run('save_alert', { ...fatigue, name: 'To test', idempotencyKey: 't-1' });
+  const alertId = String(saved.data.id);
+  expect((await run('test_alert', { alertId, unitId: 'veh-1', days: 1 })).data.total).toBe(0);
+  const draft = await run('test_alert', { alert: fatigue, unitId: 'veh-1', days: 1 });
+  expect(draft.err.error).toBeUndefined();
+  expect(draft.data.total).toBe(0);
+  const neither = await run('test_alert', { unitId: 'veh-1', days: 1 });
+  expect(neither.err.code).toBe('bad_request');
+  const both = await run('test_alert', { alertId, alert: fatigue, unitId: 'veh-1', days: 1 });
+  expect(both.err.code).toBe('bad_request');
+  expect((await run('test_alert', { alertId, unitId: 'nope', days: 1 })).err.code).toBe(
+    'not_found',
+  );
+});

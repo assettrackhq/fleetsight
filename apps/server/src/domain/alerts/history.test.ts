@@ -125,7 +125,7 @@ it('finds a speed episode in stored fixes and writes nothing', async () => {
   ]);
   expect(test.firings[1]?.trigger.maxSpeed).toBe(100);
   expect([test.total, test.more]).toEqual([2, false]);
-  expect(test.from).toEqual(new Date(now.getTime() - DAY_MS));
+  expect(test.from).toBe(new Date(now.getTime() - DAY_MS).toISOString());
   expect(await rows()).toEqual(before);
 
   /// A saved alert is tested by its id, from what it stores.
@@ -157,7 +157,7 @@ it('matches stored events with their filters at the moment', async () => {
   );
   if (!test || 'error' in test) throw new Error(JSON.stringify(test));
   expect(test.firings.map((f) => [f.at, f.edge, f.status, f.trigger.speed])).toEqual([
-    [at(20), 'start', 'fired', 60],
+    [at(20).toISOString(), 'start', 'fired', 60],
   ]);
 });
 
@@ -173,8 +173,8 @@ it('finds lost connections in gaps between stored fixes', async () => {
   );
   if (!test || 'error' in test) throw new Error(JSON.stringify(test));
   expect(test.firings.map((f) => [f.at, f.edge, f.status, f.trigger.duration])).toEqual([
-    [at(60), 'start', 'fired', undefined],
-    [at(7260), 'end', 'fired', 7200],
+    [at(60).toISOString(), 'start', 'fired', undefined],
+    [at(7260).toISOString(), 'end', 'fired', 7200],
   ]);
 });
 
@@ -212,8 +212,8 @@ it('answers no firings, from floored at retention, for a unit with nothing store
       now,
     );
     expect(test).toEqual({
-      from: new Date(now.getTime() - 7 * DAY_MS),
-      to: now,
+      from: new Date(now.getTime() - 7 * DAY_MS).toISOString(),
+      to: now.toISOString(),
       firings: [],
       total: 0,
       more: false,

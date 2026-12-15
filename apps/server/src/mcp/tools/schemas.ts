@@ -1,3 +1,4 @@
+import { alertBody } from '@fleetsight-core/contract';
 import { z } from 'zod';
 import { CARD_STATUS } from '../../domain/core/index.js';
 import { UNIT_STATUS } from '../../domain/fleet/index.js';
@@ -75,6 +76,15 @@ export const schemas = {
       .optional()
       .describe("One alert's firings, from `list_alerts`; every alert's when absent."),
     ...paging,
+  },
+  test_alert: {
+    alertId: z
+      .string()
+      .optional()
+      .describe('A saved alert, from `list_alerts`. Give this or `alert`, not both.'),
+    alert: alertBody.optional().describe('An alert not saved, as `save_alert` takes it.'),
+    unitId: z.string().describe('The unit to run it over, from `list_units`.'),
+    days: z.number().int().min(1).describe('How many days back, ending now.'),
   },
   list_events: {
     from: DAY.describe('First day of the window. The first card stored when absent.'),

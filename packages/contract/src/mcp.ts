@@ -301,6 +301,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: true,
   },
   {
+    name: 'test_alert',
+    does: 'What an alert, saved or not, would have fired on one unit over its last days; nothing is written.',
+    action: 'alerts.write',
+    writes: false,
+  },
+  {
     name: 'update_settings',
     does: 'Change what the owner changes: name, zone, units, retention, sharing.',
     action: 'settings.write',

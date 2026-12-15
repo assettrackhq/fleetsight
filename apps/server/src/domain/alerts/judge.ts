@@ -1,6 +1,6 @@
 // What a tested alert's starts and ends would have come to, judged in memory by the rules
 // `writeFirings` applies to real ones, from an empty start: no firing before the window counts.
-import type { AlertEdge } from '@fleetsight-core/contract';
+import type { AlertEdge, TestFiring as WireFiring } from '@fleetsight-core/contract';
 import { DAY_MS, MINUTE_MS } from '../../config/time.js';
 import { localAt } from '../../reports/day.js';
 import type { Draft } from './validate.js';
@@ -15,12 +15,7 @@ export type Candidate = {
 };
 
 /// `late` never applies: a test reads history, which is all past.
-export type TestFiring = {
-  at: Date;
-  edge: AlertEdge;
-  status: 'fired' | 'cooled' | 'capped';
-  trigger: Record<string, unknown>;
-};
+export type TestFiring = Omit<WireFiring, 'at'> & { at: Date };
 
 const inside = (draft: Pick<Draft, 'activeFrom' | 'activeTo'>, at: Date) =>
   (!draft.activeFrom || at >= draft.activeFrom) && (!draft.activeTo || at < draft.activeTo);

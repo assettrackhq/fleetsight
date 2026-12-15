@@ -56,6 +56,7 @@ description: Answers questions about a vehicle fleet — where its units are, wh
 | save_zone_group     | makes a zone group, or renames one or replaces its zones (`groupId`, `name`, `zoneIds`)                                                                                                                                        |
 | delete_zone_group   | drops a zone group; its zones stay (`groupId`)                                                                                                                                                                                 |
 | save_alert          | makes an alert or replaces one whole (`alertId`, `name`, `level`, `units`, `trigger`, `filters`, `timing`, `edges`, `actions` of kind `task`, `email`, `push`, `popup`, `video`, `image` or `webhook`)                                                                                                 |
+| test_alert          | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId` or `alert`, `unitId`, `days`) |
 | delete_alert        | drops an alert; its firings stay and what they still owe is cancelled (`alertId`)                                                                                                                                              |
 | update_settings     | changes name, zone, units or sharing; retention is a console write                                                                                                                                                             |
 

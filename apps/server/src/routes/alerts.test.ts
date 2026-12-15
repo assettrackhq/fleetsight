@@ -491,3 +491,22 @@ it('leaves webhook urls out for whoever may not change alerts', async () => {
     settings.webhookSecret = '';
   }
 });
+
+it('tests an alert over a unit as its owner only, writing nothing', async () => {
+  const audits = async () => (await db.select({ id: audit.id }).from(audit)).length;
+  const before = await audits();
+  const test = (cookie: string, body: unknown) => call('POST', '/v1/alerts/test', cookie, body);
+
+  const res = await test(asOwner, { alert: speeding, unitId: 'van', days: 1 });
+  expect(res.status).toBe(200);
+  expect(Object.keys((await res.json()) as object).sort()).toEqual(
+    ['firings', 'from', 'more', 'to', 'total'].sort(),
+  );
+  expect((await test(asViewer, { alert: speeding, unitId: 'van', days: 1 })).status).toBe(403);
+  const nobody = await test(asOwner, { alert: speeding, unitId: 'nope', days: 1 });
+  expect(nobody.status).toBe(404);
+  expect(await errorOf(nobody)).toBe('no such unit');
+  const camera = { ...speeding, trigger: { kind: 'camera', reasons: ['blocked'] } };
+  expect((await test(asOwner, { alert: camera, unitId: 'van', days: 1 })).status).toBe(400);
+  expect(await audits()).toBe(before);
+});

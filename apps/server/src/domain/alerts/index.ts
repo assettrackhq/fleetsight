@@ -1,7 +1,7 @@
 // Alerts: what a fleet asked to hear about, and the firings each one left.
 export { cancelOwed, dropFiringsBefore, latestAlertAlarm, runFirings } from './act.js';
 export * from './fire.js';
-export { type AlertTest, testAlert } from './history.js';
+export { testAlert } from './history.js';
 export { type Candidate, judge, type TestFiring } from './judge.js';
 export * from './moments.js';
 export * from './store.js';

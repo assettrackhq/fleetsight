@@ -1,5 +1,6 @@
 // One alert, saved or a draft, run over one unit's stored history with its actions off: what would
 // have fired. Everything is read and kept in memory; no firing, action, interval or state is written.
+import type { AlertTest } from '@fleetsight-core/contract';
 import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { rowsToMessages } from 'fleet-telematics-engine';
 import {
@@ -26,18 +27,10 @@ import { columns, db } from '../../db/client.js';
 import { event, vehicle } from '../../db/schema.js';
 import { installZone, readSettings } from '../settings/index.js';
 import { beganAt, type Firing, triggerOf } from './fire.js';
-import { type Candidate, judge, type TestFiring } from './judge.js';
+import { type Candidate, judge } from './judge.js';
 import { type Moment, momentFirings } from './moments.js';
 import { getAlert } from './store.js';
 import { type Draft, draftOf, type Refusal } from './validate.js';
-
-export type AlertTest = {
-  from: Date;
-  to: Date;
-  firings: TestFiring[];
-  total: number;
-  more: boolean;
-};
 
 type Unit = { id: string; ident: string } & Parameters<typeof tripSettingsOf>[0];
 
@@ -194,9 +187,9 @@ export async function testAlert(
   const zone = draft.timing.capPerDay === null ? 'UTC' : await installZone();
   const judged = judge(found, draft, zone);
   return {
-    from,
-    to,
-    firings: judged.slice(0, testMost),
+    from: from.toISOString(),
+    to: to.toISOString(),
+    firings: judged.slice(0, testMost).map((f) => ({ ...f, at: f.at.toISOString() })),
     total: judged.length,
     more: judged.length > testMost,
   };
