@@ -184,6 +184,29 @@ it('reads a zone group as its zones at the batch', async () => {
   ]);
 });
 
+it("closes an episode in a zone that left the alert's group while the unit was in it", async () => {
+  const van = await unit();
+  const depot = await place('Depot', 59.33);
+  const yard = await place('Yard', 59.34);
+  await db.insert(zoneGroup).values({ id: 'leaving', name: 'Leaving' });
+  await db.insert(zoneGroupZone).values([
+    { groupId: 'leaving', zoneId: depot },
+    { groupId: 'leaving', zoneId: yard },
+  ]);
+  const id = await made({
+    trigger: { kind: 'zone', zoneIds: [], groupIds: ['leaving'], inside: true },
+  });
+  await send(fixes(van, 0, 100, () => 59.33));
+  await db.delete(zoneGroupZone).where(eq(zoneGroupZone.zoneId, depot));
+  await send(fixes(van, 110, 300, (s) => 59.33 + (s - 100) * 0.00002));
+
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, f.status, (f.trigger as { zoneId?: string }).zoneId])).toEqual([
+    ['start', 'fired', depot],
+    ['end', 'fired', depot],
+  ]);
+});
+
 it('names the zone at fire time, so a rename later leaves the firing as it was', async () => {
   const van = await unit();
   const depot = await place('Depot', 59.33);

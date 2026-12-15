@@ -91,6 +91,8 @@ function counted(metrics: IntervalRecord['metrics']): IntervalRecord['metrics'] 
 
 /// The alerts `profiles` read for its units, kept for the `geofences` call the engine makes next in
 /// the same batch, so widening the zones costs no second read. One per organisation, taken once.
+/// Relies on the engine's `process()` asking `profiles` before `geofences` for the same units; a
+/// `geofences` that finds no slot for its units reads the alerts itself.
 const lastRead = new Map<string, { units: string; alerts: Map<string, AlertRow[]> }>();
 
 const log: EngineLogger = {

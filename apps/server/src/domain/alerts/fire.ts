@@ -234,7 +234,7 @@ export async function fireTransitions(
       .filter((row: AlertRow) => row.trigger.kind === 'connection')
       .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
   });
-  return await writeFirings(await placeFirings(mine), now, closedSince);
+  return await writeFirings(mine, now, closedSince);
 }
 
 /**
@@ -246,18 +246,19 @@ export async function writeFirings(
   now: Date,
   closedSince?: Date,
 ): Promise<number> {
-  const mine = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
-  if (mine.length === 0) return 0;
+  const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
+  if (sorted.length === 0) return 0;
   const [alerts, units] = await Promise.all([
     db
       .select(columns(alert))
       .from(alert)
-      .where(inArray(alert.id, [...new Set(mine.map((f) => f.alertId))])),
+      .where(inArray(alert.id, [...new Set(sorted.map((f) => f.alertId))])),
     db
       .select({ id: vehicle.id, name: vehicle.name })
       .from(vehicle)
-      .where(inArray(vehicle.id, [...new Set(mine.map((f) => f.t.vehicleId))])),
+      .where(inArray(vehicle.id, [...new Set(sorted.map((f) => f.t.vehicleId))])),
   ]);
+  const mine = await placeFirings(sorted, alerts);
   const byId = new Map(alerts.map((row) => [row.id, row]));
   const names = new Map(units.map((unit) => [unit.id, unit.name]));
   const zone = await installZone();

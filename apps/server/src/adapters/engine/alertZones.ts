@@ -27,15 +27,19 @@ const placesOf = (row: Pick<AlertRow, 'trigger' | 'filters'>): Place[] => [
 export const hasPlace = (row: Pick<AlertRow, 'trigger' | 'filters'>): boolean =>
   placesOf(row).length > 0;
 
+/// The `:iso` an engine transition id ends with; the ISO time holds colons of its own.
+const STAMP = /:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
 /**
  * The partition a transition of a partitioned calculator was for: a zone id when it partitions by
  * geofence, `''` when it does not. Pinned to the engine's transition id,
- * `slug:edge:vehicle:partition:iso`, of which `type` is `slug:edge`.
+ * `slug:edge:vehicle:partition:iso`, of which `type` is `slug:edge`; cut from both ends, so a
+ * partition holding a colon still reads whole.
  */
 export function partitionOf(t: Pick<Transition, 'id' | 'type' | 'vehicleId'>): string {
   const prefix = `${t.type}:${t.vehicleId}:`;
-  if (!t.id.startsWith(prefix)) return '';
-  return t.id.slice(prefix.length).split(':')[0] ?? '';
+  if (!t.id.startsWith(prefix) || !STAMP.test(t.id)) return '';
+  return t.id.slice(prefix.length).replace(STAMP, '');
 }
 
 /// Each unit's own zones with the zones its alerts want added, each once.

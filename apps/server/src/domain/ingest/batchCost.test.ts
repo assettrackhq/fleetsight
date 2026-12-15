@@ -14,6 +14,7 @@ const UNITS = 50;
 const PER_UNIT = 10;
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const MINUTE = 60_000;
+const STATEMENTS_FOR_SPEED = 46;
 
 let statements = 0;
 const execute = PglitePreparedQuery.prototype.execute;
@@ -165,4 +166,47 @@ it('reads what a unit held at an event once, however many filtered alerts hear i
   /// The alerts' mark, then once for all three: the unit, the fixes either side of the event, its
   /// sensors, and its last message with the parameters and look back the sensors read.
   expect(statements).toBeLessThanOrEqual(8);
+}, 120_000);
+
+it('fires a speed alert from a batch at the cost it had before zone alerts', async () => {
+  const { saveAlert } = await import('../alerts/index.js');
+  const { ingestBatch } = await import('./ingest.js');
+  const { alert, alertFiring } = await import('../../db/schema.js');
+  const { eq } = await import('drizzle-orm');
+  await db.insert(vehicle).values({ id: 'pv-fast', ident: 'perf-fast', name: 'Fast' });
+  const saved = await saveAlert(
+    {
+      name: 'Fast',
+      level: 'high',
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      units: { unitIds: ['pv-fast'], groupIds: [] },
+      edges: ['start', 'end'],
+      actions: [{ kind: 'task', assignee: null, note: '' }],
+    },
+    { id: null, name: 'Perf' },
+  );
+  if (!saved || 'error' in saved) throw new Error(JSON.stringify(saved));
+  /// Listening since long ago, so the fixes are not before what it holds on last changed.
+  await db
+    .update(alert)
+    .set({ triggerEditedAt: new Date(0) })
+    .where(eq(alert.id, saved.id));
+  /// An episode of 100 km/h then a stop, starting at minute `from`.
+  const episode = (from: number) => {
+    const positions = Array.from({ length: 10 }, (_, step) => ({
+      ...fix(0, from + step),
+      ident: 'perf-fast',
+      'position.speed': step < 5 ? 100 : 20,
+    }));
+    return { gateway: 'perf', sentAt: new Date().toISOString(), positions };
+  };
+  await ingestBatch(episode(1_000));
+  const before = await db.$count(alertFiring);
+  statements = 0;
+  await ingestBatch(episode(2_000));
+  const spent = statements;
+  console.log(`a batch firing a speed alert: ${spent} statements`);
+  expect(await db.$count(alertFiring)).toBe(before + 2);
+  /// Measured before zone alerts existed; a batch with no zone alert pays nothing for them.
+  expect(spent).toBeLessThanOrEqual(STATEMENTS_FOR_SPEED);
 }, 120_000);

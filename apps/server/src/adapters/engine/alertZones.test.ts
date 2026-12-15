@@ -37,6 +37,9 @@ it('reads the partition out of a transition id as the engine writes it', () => {
   };
   expect(partitionOf(t)).toBe('3f0c1d2e-0000-4000-8000-000000000001');
   expect(partitionOf({ ...t, id: 'alert-abc:start:unit1::2026-05-04T08:00:00.000Z' })).toBe('');
+  expect(partitionOf({ ...t, id: 'alert-abc:start:unit1:a:b:2026-05-04T08:00:00.000Z' })).toBe(
+    'a:b',
+  );
 });
 
 it('expands groups to their zones, once each', () => {
