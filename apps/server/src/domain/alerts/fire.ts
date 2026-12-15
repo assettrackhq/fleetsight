@@ -30,6 +30,7 @@ import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../d
 import { newId } from '../../infra/id.js';
 import { installZone } from '../settings/index.js';
 import { readyAt } from './media.js';
+import { placeFirings } from './places.js';
 
 /// A start or an end to write: an engine transition, or a moment shaped as one. A moment brings its
 /// own `trigger` and, when the server learned of it later than it happened, when it was `heard`.
@@ -45,6 +46,8 @@ export type Firing = {
   /// What pairs a camera end with its start: the same reason and channel. Not the onset, which an
   /// offline notice moves while the unit stays offline.
   pairs?: { reason: string; channel: number | null };
+  /// The zone a zone trigger's firing was for: its id inside, none outside; `zone` is its name.
+  place?: { zoneId: string | null; zone: string };
 };
 
 /// The connectivity monitor's silences, which every connection alert covering the unit hears.
@@ -54,9 +57,12 @@ const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
 /// What a firing keeps of what was measured: where it began, and at an end how long, how far and
 /// how fast the episode went.
-export function triggerOf({ t, edge, trigger }: Firing): Record<string, unknown> {
+export function triggerOf({ t, edge, trigger, place }: Firing): Record<string, unknown> {
   if (trigger) return trigger;
-  if (edge === 'start') return { lat: t.lat ?? null, lon: t.lon ?? null };
+  const where = place
+    ? { zone: place.zone, ...(place.zoneId === null ? {} : { zoneId: place.zoneId }) }
+    : {};
+  if (edge === 'start') return { lat: t.lat ?? null, lon: t.lon ?? null, ...where };
   const { duration, distance, maxSpeed, startLat, startLon } = t.data;
   return {
     lat: num(startLat),
@@ -64,6 +70,7 @@ export function triggerOf({ t, edge, trigger }: Firing): Record<string, unknown>
     duration: num(duration),
     distance: num(distance),
     maxSpeed: num(maxSpeed),
+    ...where,
   };
 }
 
@@ -116,7 +123,13 @@ async function startOf(row: AlertRow, f: Firing) {
                 ),
             ),
           )
-        : and(before(row, f, 'start'), began ? gte(alertFiring.at, began) : undefined),
+        : and(
+            before(row, f, 'start'),
+            began ? gte(alertFiring.at, began) : undefined,
+            f.place?.zoneId
+              ? sql`${alertFiring.trigger} ->> 'zoneId' = ${f.place.zoneId}`
+              : undefined,
+          ),
     )
     .orderBy(desc(alertFiring.at))
     .limit(1);
@@ -221,7 +234,7 @@ export async function fireTransitions(
       .filter((row: AlertRow) => row.trigger.kind === 'connection')
       .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
   });
-  return await writeFirings(mine, now, closedSince);
+  return await writeFirings(await placeFirings(mine), now, closedSince);
 }
 
 /**

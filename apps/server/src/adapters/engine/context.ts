@@ -16,14 +16,23 @@ import {
   type StateWrite,
 } from 'fleet-telematics-engine';
 import { columns, db } from '../../db/client.js';
-import { calcState, interval, sensor, sensorTemplateEntry, vehicle } from '../../db/schema.js';
+import { currentOrg } from '../../db/org.js';
+import {
+  type AlertRow,
+  calcState,
+  interval,
+  sensor,
+  sensorTemplateEntry,
+  vehicle,
+} from '../../db/schema.js';
 import { installZone } from '../../domain/settings/index.js';
 import { newId } from '../../infra/id.js';
 import { alertsFor, alertsLayer } from './alerts.js';
+import { geofencesFor, hasPlace } from './alertZones.js';
 import { CALCULATORS_LAYER, calculatorsFor } from './calculators.js';
 import { countedKm } from './counter.js';
 import { TRIP_DEFAULTS, type TripSettings, tripSettingsOf } from './tripSettings.js';
-import { zonesFor } from './zones.js';
+import { zoneMembers } from './zones.js';
 
 /**
  * The tenant the sweeper's devices carry. The engine writes it onto intervals, which drop it, and
@@ -80,6 +89,10 @@ function counted(metrics: IntervalRecord['metrics']): IntervalRecord['metrics'] 
   return { ...metrics, distance: countedKm(metrics.odometerStart, metrics.odometerEnd, gps) };
 }
 
+/// The alerts `profiles` read for its units, kept for the `geofences` call the engine makes next in
+/// the same batch, so widening the zones costs no second read. One per organisation, taken once.
+const lastRead = new Map<string, { units: string; alerts: Map<string, AlertRow[]> }>();
+
 const log: EngineLogger = {
   warn: (context, message) => console.warn(message, context),
 };
@@ -100,10 +113,13 @@ export const engineContext: EngineContext = {
       withIgnition(deviceIds),
       alertsFor(deviceIds),
     ]);
-    const scheduled = [...alerts.values()].some((rows) =>
-      rows.some((row) => row.filters.some((one) => one.kind === 'schedule')),
-    );
-    const zone = scheduled ? await installZone() : 'UTC';
+    lastRead.set(currentOrg(), { units: deviceIds.join(','), alerts });
+    const all = [...alerts.values()].flat();
+    const scheduled = all.some((row) => row.filters.some((one) => one.kind === 'schedule'));
+    const [zone, members] = await Promise.all([
+      scheduled ? installZone() : 'UTC',
+      all.some(hasPlace) ? zoneMembers() : new Map<string, string[]>(),
+    ]);
     return new Map(
       deviceIds.map((deviceId) => {
         const unit = calculatorsFor(trips.get(deviceId) ?? TRIP_DEFAULTS, ignition.has(deviceId));
@@ -111,15 +127,21 @@ export const engineContext: EngineContext = {
         const covering = alerts.get(deviceId);
         /// An alert that follows the unit's trip, idling or stop copies it as the unit resolves it.
         if (covering)
-          layers.push(alertsLayer(covering, resolveProfile('calculators', layers).config, zone));
+          layers.push(
+            alertsLayer(covering, resolveProfile('calculators', layers).config, zone, members),
+          );
         return [deviceId, resolveProfile(kind, layers)] as const;
       }),
     );
   },
 
-  /// Asked by tenant, and every batch names each unit as its own: the zones that cover each unit.
+  /// Asked by tenant, and every batch names each unit as its own: the zones that cover each unit,
+  /// and those of the alerts that cover it.
   async geofences(unitIds: string[]): Promise<Map<string, EngineGeofenceShape[]>> {
-    return await zonesFor(unitIds);
+    const org = currentOrg();
+    const held = lastRead.get(org);
+    lastRead.delete(org);
+    return await geofencesFor(unitIds, held?.units === unitIds.join(',') ? held.alerts : undefined);
   },
 
   async driverSpans(): Promise<Map<string, DriverSpan[]>> {

@@ -62,6 +62,7 @@ export async function valuesOf(
   const lon = num(t.lon);
   const address = lat !== null && lon !== null ? await addressAt(lat, lon) : null;
   if (address) values.address = address;
+  if (typeof t.zone === 'string' && t.zone !== '') values.zone = t.zone;
   if (env.consoleUrl)
     values.link = card
       ? `${env.consoleUrl}/events/${card}`
