@@ -130,7 +130,7 @@ async function step(
   };
 
   let { next, after = false, held = false, prior: priorAt = null, began } = pending;
-  const { live, unheard } = pending;
+  const { live, liveFrom, unheard } = pending;
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
@@ -145,7 +145,7 @@ async function step(
     began = start.toISOString();
     await saved(vehicleId, {
       ...{ from: pending.from, ask, next, prior: priorAt, reached, failures },
-      ...{ began, live, unheard },
+      ...{ began, live, liveFrom, unheard },
     });
   }
   const prior = priorAt ? await fixAt(priorAt) : undefined;
@@ -194,6 +194,7 @@ async function step(
       failures: further ? undefined : pending.failures,
       began,
       live,
+      liveFrom,
       unheard,
     });
   });

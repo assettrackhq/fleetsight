@@ -6,14 +6,15 @@ import { calcState } from '../../db/schema.js';
 import { type Pending, REPLAY } from './feed.js';
 
 /// What a recompute reads of the row: the live feed judged every fix up to `to` but those in
-/// `unheard`, and a start it acted on counts as the recompute's own only from `from` on.
+/// `unheard`, from `from` on, the first fix it judged while the row waited; a start acted on before
+/// that is none of the live feed's doing there (an orphan of an alert switched off mid-episode, say).
 export type Judged = { to: Date; from: Date | undefined; unheard: [Date, Date][] };
 
 export const judgedOf = (pending: Pending): Judged | undefined =>
   pending.live
     ? {
         to: new Date(pending.live),
-        from: pending.began ? new Date(pending.began) : undefined,
+        from: pending.liveFrom ? new Date(pending.liveFrom) : undefined,
         unheard: (pending.unheard ?? []).map(([a, b]) => [new Date(a), new Date(b)]),
       }
     : undefined;
@@ -40,14 +41,15 @@ export function withUnheard(
 }
 
 /// Each row written as given, its `live` moved on to the newest fix the live feed took for its unit
-/// when one is given.
-export async function savePending(fed: [string, Pending, Date?][]): Promise<void> {
-  for (const [vehicleId, pending, newest] of fed) {
+/// when one is given, and `liveFrom` set at the first it took.
+export async function savePending(fed: [string, Pending, Date?, Date?][]): Promise<void> {
+  for (const [vehicleId, pending, newest, first] of fed) {
     if (newest && pending.live && Date.parse(pending.live) >= newest.getTime()) continue;
     const live = newest ? newest.toISOString() : pending.live;
+    const liveFrom = pending.liveFrom ?? first?.toISOString();
     await db
       .update(calcState)
-      .set({ state: { ...pending, live } })
+      .set({ state: { ...pending, live, liveFrom } })
       .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
   }
 }

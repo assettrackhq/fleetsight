@@ -10,8 +10,8 @@ import { beganAt, type Firing } from './fire.js';
 /**
  * Whether a recompute's firing repeats what the live feed judged while it waited. A start at a fix
  * the live feed judged was judged there, whatever moment the recompute finds for it; another while
- * a start acted on since the recompute's own beginning is still open is that episode found again. An end acts only when it closes a start that
- * was not passed over as judged and has no end since, so the live feed's open start is closed once
+ * a start the live feed acted on as the row waited is still open is that episode found again. An
+ * end acts only when it closes a start that was not passed over as judged and has no end since, so the live feed's open start is closed once
  * and a closed one is not closed again. A start the live feed acted on whose episode the recompute
  * puts earlier, or ends at a fix the live feed judged, stays open in the firings list.
  */

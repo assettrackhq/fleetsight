@@ -213,7 +213,8 @@ it('acts on a held-back episode though an old start never got its end', async ()
   const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
   const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
   try {
-    await requestReplay('orphan', at(0));
+    /// From the epoch, as a zone save asks: the orphan lies inside what the recompute re-derives.
+    await requestReplay('orphan', new Date(0));
     await send(fixes('orphan', 310, 400, () => 50));
     /// One chunk, so the recompute has begun and the next batch is held back for it.
     units.replayChunk = 4;

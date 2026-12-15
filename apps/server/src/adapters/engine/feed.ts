@@ -42,9 +42,9 @@ export const REPLAY = 'replay';
  *
  * `began` is the moment a recompute dropped the unit's states from, so the live feed leaves the
  * unit to it from then on, even after an ask rewrites the row to start over. `live` is the newest
- * fix the live feed judged while the row waited to begin, and `unheard` the batches it did not feed
- * that lie at or before it: the recompute acts only on fixes the live feed did not judge
- * (`judged.ts`). All three live as long as the row.
+ * fix the live feed judged while the row waited to begin and `liveFrom` the first, and `unheard`
+ * the batches it did not feed that lie at or before `live`: the recompute acts only on fixes the
+ * live feed did not judge (`judged.ts`). All live as long as the row.
  */
 export type Pending = {
   from: string;
@@ -57,6 +57,7 @@ export type Pending = {
   failures?: number;
   began?: string;
   live?: string;
+  liveFrom?: string;
   unheard?: [string, string][];
 };
 
@@ -275,9 +276,9 @@ export async function requestReplay(
     if (unheard !== waiting.unheard) await savePending([[vehicleId, { ...waiting, unheard }]]);
     return;
   }
-  const { reached, failures, began, live } = waiting ?? {};
+  const { reached, failures, began, live, liveFrom } = waiting ?? {};
   const asked = { from: from.toISOString(), ask: newId() };
-  const state: Pending = { ...asked, reached, failures, began, live, unheard };
+  const state: Pending = { ...asked, reached, failures, began, live, liveFrom, unheard };
   await db
     .insert(calcState)
     .values({ deviceKey: vehicleId, name: REPLAY, state, updatedAt: turnedAt() })
@@ -306,7 +307,7 @@ export async function feed(
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
   const together: VehicleMessages[] = [];
   const made: Transition[] = [];
-  const judged: [string, Pending, Date?][] = [];
+  const judged: [string, Pending, Date?, Date?][] = [];
   for (const entry of perVehicle) {
     const first = entry.messages[0];
     const newest = entry.messages.at(-1)?.timestamp;
@@ -334,7 +335,7 @@ export async function feed(
       await requestReplay(entry.vehicleId, new Date(before.at.getTime() - still), notFed);
     else {
       const runs = runsOf(dropJumps(entry.messages, before, gap), before, gap);
-      if (pending) judged.push([entry.vehicleId, pending, newest]);
+      if (pending) judged.push([entry.vehicleId, pending, newest, first.timestamp]);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
       else if (runs.length > 1) made.push(...(await feedVehicle(entry, before, settings)));
