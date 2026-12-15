@@ -57,8 +57,9 @@ export const UNIT_GROUP_ROUTES: Route[] = [
   {
     method: 'delete',
     path: '/v1/unit-groups/{id}',
-    summary: 'The group goes; its units stay, and a scope that named it no longer narrows by it.',
+    summary:
+      'The group goes; its units stay, and a scope that named it no longer narrows by it. Refused with 409 while a zone applies to this group alone.',
     action: 'settings.write',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError },
+    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError, 409: apiError },
   },
 ];

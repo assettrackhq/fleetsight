@@ -120,9 +120,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
         l.outcome === 'waiting' ? null : l.outcome === 'added' ? (
           <Badge tone="success">{m.objects_badge_import_added()}</Badge>
         ) : (
-          <Badge tone="danger">
-            {m.settings_badge_import_error({ reason: l.outcome.refused })}
-          </Badge>
+          <Badge tone="danger">{m.common_badge_import_error({ reason: l.outcome.refused })}</Badge>
         ),
     },
   ];

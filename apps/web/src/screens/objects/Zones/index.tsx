@@ -2,7 +2,7 @@
 // the list's place and its settings beside it; nothing is kept until Save, which sends the whole
 // zone, and Cancel leaves it as it was. Zones can also come in from a KML or KMZ file.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { can } from '@/access';
 import { api, useLoad, useSend, type Zone, type ZoneBody, type Zones } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
@@ -89,6 +89,8 @@ export function ZonesPage() {
     }
     set('zone', null);
   }, [asked, zones, set]);
+  const editing = edit?.id;
+  const others = useMemo(() => (zones ?? []).filter((z) => z.id !== editing), [zones, editing]);
   const shown = zones?.filter((z) => !q || z.name.toLowerCase().includes(q));
 
   const save = async () => {
@@ -152,7 +154,7 @@ export function ZonesPage() {
               onClose={() => open(null)}
               onSave={() => void save()}
               onDelete={async () => {
-                await send(() => api.del(`/zones/${edit.id}`));
+                if (!(await send(() => api.del(`/zones/${edit.id}`)))) return;
                 reload();
                 reloadGroups();
                 open(null);
@@ -167,7 +169,7 @@ export function ZonesPage() {
               key={edit.id ?? 'new'}
               draft={edit.draft}
               colour={edit.colour}
-              zones={(zones ?? []).filter((z) => z.id !== edit.id)}
+              zones={others}
               onChange={mayWrite ? (draft) => setEdit({ ...edit, draft }) : undefined}
             />
           </Card>

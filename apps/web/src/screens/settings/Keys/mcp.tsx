@@ -21,7 +21,7 @@ const TOOL_COLUMNS: Column<McpInfo['tools'][number] & { id: string }>[] = [
   },
   {
     key: 'does',
-    header: m.settings_table_description(),
+    header: m.common_table_description(),
     className: 'whitespace-normal text-muted-foreground',
     cell: (tool) => tool.does,
   },

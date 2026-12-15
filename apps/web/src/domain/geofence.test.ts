@@ -9,6 +9,7 @@ import {
   dropPoint,
   dropRing,
   emptyDraft,
+  isUnfinished,
   metresBetween,
   movePoint,
   offset,
@@ -16,6 +17,7 @@ import {
   problemOf,
   ringUnder,
   roundRadius,
+  sketchOf,
   toDraft,
   toShape,
 } from './geofence';
@@ -136,8 +138,9 @@ describe('editing a draft', () => {
     d = click(addHole(d), inner);
     d = addPart(d);
     expect(d.at).toEqual({ part: 1, hole: null });
-    d = click(d, far.slice(0, 2));
     expect(toShape(d)).toEqual({ kind: 'polygon', parts: [{ points: square, holes: [inner] }] });
+    d = click(d, far.slice(0, 2));
+    expect(toShape(d)).toBeNull();
     d = click(d, far.slice(2));
     expect(toShape(d)?.kind === 'polygon' && toShape(d)).toMatchObject({ parts: [{}, {}] });
     d = dropRing({ ...d, at: { part: 0, hole: 0 } });
@@ -145,6 +148,55 @@ describe('editing a draft', () => {
     d = dropRing({ ...d, at: { part: 0, hole: null } });
     expect(d.parts).toEqual([{ points: far, holes: [] }]);
     expect(dropRing(d).parts).toEqual([{ points: [], holes: [] }]);
+  });
+
+  it('is not a shape while any area or hole has one or two corners', () => {
+    const ring = (n: number) => square.slice(0, n);
+    const of = (parts: Draft['parts']): Draft => ({ ...polygon, parts });
+    expect(toShape(of([{ points: square, holes: [ring(2)] }]))).toBeNull();
+    expect(toShape(of([{ points: square, holes: [ring(1)] }]))).toBeNull();
+    expect(
+      toShape(
+        of([
+          { points: square, holes: [] },
+          { points: ring(1), holes: [] },
+        ]),
+      ),
+    ).toBeNull();
+    expect(
+      toShape(
+        of([
+          { points: [], holes: [inner] },
+          { points: square, holes: [] },
+        ]),
+      ),
+    ).toBeNull();
+    expect(isUnfinished(of([{ points: square, holes: [ring(2)] }]))).toBe(true);
+  });
+
+  it('skips an area or a hole with no corners yet', () => {
+    const empty = { points: [], holes: [] };
+    const d: Draft = { ...polygon, parts: [{ points: square, holes: [[]] }, empty] };
+    expect(isUnfinished(d)).toBe(false);
+    expect(toShape(d)).toEqual({ kind: 'polygon', parts: [{ points: square, holes: [] }] });
+  });
+
+  it('shows the rings being drawn in the sketch while the shape waits', () => {
+    const d: Draft = { ...polygon, parts: [{ points: square.slice(0, 2), holes: [] }] };
+    expect(toShape(d)).toBeNull();
+    expect(sketchOf(d)).toEqual({
+      kind: 'polygon',
+      parts: [{ points: square.slice(0, 2), holes: [] }],
+    });
+  });
+
+  it('wants a circle radius and a line width of at least one metre', () => {
+    const circle = addPoint(emptyDraft('circle'), yard, 300);
+    expect(toShape({ ...circle, radiusM: 0.5 })).toBeNull();
+    expect(toShape({ ...circle, radiusM: 1 })).toMatchObject({ radiusM: 1 });
+    const route = addPoint(addPoint(emptyDraft('line'), yard, 0), offset(yard, 100, 90), 0);
+    expect(toShape({ ...route, widthM: 0.5 })).toBeNull();
+    expect(toShape({ ...route, widthM: 1 })).toMatchObject({ widthM: 1 });
   });
 
   it('takes a circle centre once, with the radius given', () => {

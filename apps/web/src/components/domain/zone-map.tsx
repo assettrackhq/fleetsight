@@ -125,7 +125,8 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
         { lat: bounds.getCenter().lat, lon: bounds.getWest() },
         { lat: bounds.getCenter().lat, lon: bounds.getEast() },
       );
-      const point = { lat: e.lngLat.lat, lon: e.lngLat.lng };
+      const clicked = e.lngLat.wrap();
+      const point = { lat: clicked.lat, lon: clicked.lng };
       const other = now.kind === 'polygon' ? ringUnder(now, point) : null;
       tell?.(
         other
@@ -145,10 +146,10 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
   useEffect(() => {
     if (!map || !editable) return;
     const onChange = (next: Draft) => latest.current.onChange?.(next);
-    const at = (mk: maplibregl.Marker): Point => ({
-      lat: mk.getLngLat().lat,
-      lon: mk.getLngLat().lng,
-    });
+    const at = (mk: maplibregl.Marker): Point => {
+      const { lat, lng } = mk.getLngLat().wrap();
+      return { lat, lon: lng };
+    };
     const live = (next: Draft) => {
       drawOutlines(map, DRAFT, outlineOf(next, colour));
       drawPicked(map, next, colour);

@@ -36,6 +36,7 @@ import {
   type Draft,
   dropRing,
   emptyDraft,
+  isUnfinished,
   ringAt,
   ringsOf,
   type ZoneKind,
@@ -58,10 +59,10 @@ export type Edit = {
 
 const KINDS: ZoneKind[] = ['line', 'circle', 'polygon'];
 
-/** Metres typed into a row: a positive number, a decimal comma allowed; null otherwise. */
+/** Metres typed into a row: a finite number from 1, a decimal comma allowed; null otherwise. */
 const metres = (text: string) => {
   const n = Number(text.replace(',', '.'));
-  return n > 0 ? n : null;
+  return Number.isFinite(n) && n >= 1 ? n : null;
 };
 
 /** A row under Edit for each area and hole, when there is more than one ring to pick from. */
@@ -237,11 +238,16 @@ export function ZonePanel({
         {draft.kind === 'circle' ? null : (
           <ValueRow icon={Circle} label={m.objects_term_points()} value={drawn.length} />
         )}
+        {isUnfinished(draft) ? (
+          <p className="px-2 py-1.5 text-label text-muted-foreground">
+            {m.objects_text_unfinished_ring()}
+          </p>
+        ) : null}
       </RowGroup>
       <RowGroup title={m.objects_panel_details()}>
         <ColourRow
           icon={Palette}
-          label={m.settings_term_color()}
+          label={m.common_term_colour()}
           value={edit.colour}
           fallback={edit.colour}
           disabled={!mayWrite}
@@ -277,7 +283,7 @@ export function ZonePanel({
         />
         <TextRow
           icon={FileText}
-          label={m.settings_table_description()}
+          label={m.common_table_description()}
           disabled={!mayWrite}
           value={edit.description}
           onChange={(description) => onChange({ description })}

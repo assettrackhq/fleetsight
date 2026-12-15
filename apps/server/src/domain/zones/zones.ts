@@ -1,6 +1,7 @@
 // Zones: places the fleet names. A save replaces the whole zone, and every save or delete has the
 // units it covered or covers now recomputed, so their visits match the zones as they are drawn.
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { type Unit, type Zone, zoneBody } from '@fleetsight-core/contract';
 import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import { isPointInGeofence } from 'fleet-telematics-engine';
@@ -24,7 +25,7 @@ import {
   zone,
 } from '../../db/schema.js';
 import { setZoneGroups, zoneGroupIds, zoneGroupsOf } from './groups.js';
-import { shapeOf, toStored } from './shape.js';
+import { type Stored, shapeOf, toStored } from './shape.js';
 
 /// The engine's name for the calculator whose intervals are visits, partitioned by zone id.
 export const VISIT_TYPE = 'geofence-visit';
@@ -85,6 +86,10 @@ export async function getZone(id: string): Promise<Zone | undefined> {
   return row && zoneOf(row, await lastFixes(), await zoneGroupsOf());
 }
 
+/// Whether the zone is kept, without counting who stands in it.
+export const zoneExists = async (id: string): Promise<boolean> =>
+  (await zoneRows()).some((one) => one.id === id);
+
 /// A body as the row it would save, or the first refusal.
 async function draftOf(body: unknown) {
   const parsed = zoneBody.safeParse(body);
@@ -116,23 +121,49 @@ async function draftOf(body: unknown) {
   return { row: { ...stored, name, description, colour, unitGroups }, zoneGroups };
 }
 
-/**
- * Asks for every unit these group lists cover to be recomputed over all of its stored fixes: an
- * empty list covers every unit. The recompute redoes every calculator of the unit, not only visits,
- * since the engine's replay has no way to run one calculator alone.
- */
-async function recompute(...groupLists: string[][]): Promise<void> {
-  const every = groupLists.some((groups) => groups.length === 0);
-  const named = [...new Set(groupLists.flat())];
-  const units = every
-    ? await db.select({ id: vehicle.id }).from(vehicle).where(ne(vehicle.ident, ''))
-    : named.length === 0
-      ? []
+/// The units a zone naming these groups covers: every unit with an ident when it names none.
+async function coveredBy(groups: string[]): Promise<string[]> {
+  const units =
+    groups.length === 0
+      ? await db.select({ id: vehicle.id }).from(vehicle).where(ne(vehicle.ident, ''))
       : await db
           .selectDistinct({ id: unitGroupMember.unitId })
           .from(unitGroupMember)
-          .where(inArray(unitGroupMember.groupId, named));
-  await replay(units.map((unit) => unit.id));
+          .where(inArray(unitGroupMember.groupId, groups));
+  return units.map((unit) => unit.id);
+}
+
+/**
+ * Asks for every unit these group lists cover to be recomputed over all of its stored fixes. The
+ * recompute redoes every calculator of the unit, not only visits, since the engine's replay has no
+ * way to run one calculator alone.
+ */
+async function recompute(...groupLists: string[][]): Promise<void> {
+  const every = groupLists.find((groups) => groups.length === 0);
+  const units = every ?? [...new Set(groupLists.flat())];
+  if (units.length === 0 && !every) return;
+  await replay(await coveredBy(units));
+}
+
+/**
+ * What a replaced zone needs recomputed. A new shape changes the visits of every unit it covered or
+ * covers; a new scope alone only those of the units that came into it or left it; a new name,
+ * colour or description none.
+ */
+async function recomputeChange(old: ZoneRow, row: Stored & { unitGroups: string[] }) {
+  const sameShape =
+    old.kind === row.kind &&
+    old.centerLat === row.centerLat &&
+    old.centerLon === row.centerLon &&
+    old.radiusM === row.radiusM &&
+    isDeepStrictEqual(old.geometry, row.geometry);
+  if (!sameShape) return await recompute(old.unitGroups, row.unitGroups);
+  const before = new Set(old.unitGroups);
+  if (before.size === row.unitGroups.length && row.unitGroups.every((id) => before.has(id))) return;
+  const [was, is] = await Promise.all([coveredBy(old.unitGroups), coveredBy(row.unitGroups)]);
+  const had = new Set(was);
+  const has = new Set(is);
+  await replay([...was.filter((id) => !has.has(id)), ...is.filter((id) => !had.has(id))]);
 }
 
 async function replay(unitIds: string[]): Promise<void> {
@@ -154,40 +185,44 @@ export async function regroupZones(groupId: string, unitIds: string[]): Promise<
 }
 
 /**
- * Strikes a group that goes from every zone naming it, inside the transaction that deletes it. A
- * zone left naming none covers every unit, as a scope naming only gone groups does. Answers the
- * recompute to run once the transaction commits.
+ * Strikes a group that goes from every zone naming it, inside the transaction that deletes it, and
+ * answers the recompute to run once the transaction commits. A zone naming this group alone would be
+ * left naming none, which covers every unit, so the delete is refused instead of widening the zone.
  */
 export async function strikeGroup(
   tx: Tx,
   groupId: string,
   unitIds: string[],
-): Promise<() => Promise<void>> {
+): Promise<Refusal | (() => Promise<void>)> {
+  const alone = await tx
+    .select({ name: zone.name })
+    .from(zone)
+    .where(sql`${zone.unitGroups} = jsonb_build_array(${groupId}::text)`)
+    .orderBy(zone.name);
+  if (alone.length > 0)
+    return {
+      error: `the zones ${alone.map((one) => one.name).join(', ')} apply to this group alone; give them another unit group, or none to cover every unit, first`,
+    };
   const struck = await tx
     .update(zone)
     .set({ unitGroups: sql`${zone.unitGroups} - ${groupId}::text`, updatedAt: new Date() })
     .where(naming(groupId))
-    .returning({ unitGroups: zone.unitGroups });
-  if (struck.length === 0) return async () => {};
-  return struck.some((row) => row.unitGroups.length === 0)
-    ? () => recompute([])
-    : () => replay(unitIds);
-}
-
-async function saved(id: string, groupLists: string[][]): Promise<Zone> {
-  await recompute(...groupLists);
-  return (await getZone(id)) as Zone;
+    .returning({ id: zone.id });
+  return struck.length === 0 ? async () => {} : () => replay(unitIds);
 }
 
 export async function createZone(body: unknown, by: string | null): Promise<Zone | Refusal> {
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
+  if ((await zoneRows()).length >= limits.zones.count)
+    return { error: `an organisation may keep at most ${limits.zones.count} zones` };
   const id = randomUUID();
   await db.transaction(async (tx) => {
     await tx.insert(zone).values({ id, ...draft.row, createdBy: by });
     await setZoneGroups(tx, id, draft.zoneGroups);
   });
-  return await saved(id, [draft.row.unitGroups]);
+  await recompute(draft.row.unitGroups);
+  return (await getZone(id)) as Zone;
 }
 
 /** The zone in place of the old one; undefined when there is no such zone. */
@@ -203,7 +238,8 @@ export async function replaceZone(id: string, body: unknown): Promise<Zone | Ref
       .where(eq(zone.id, id));
     await setZoneGroups(tx, id, draft.zoneGroups);
   });
-  return await saved(id, [old.unitGroups, draft.row.unitGroups]);
+  await recomputeChange(old, draft.row);
+  return (await getZone(id)) as Zone;
 }
 
 /** The zone that went, with every visit recorded for it; undefined when there was none. */

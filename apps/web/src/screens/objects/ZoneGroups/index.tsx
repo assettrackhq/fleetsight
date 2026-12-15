@@ -72,8 +72,15 @@ export function ZoneGroupsPage() {
 
   const members = (zoneIds: string[]) => {
     if (!open) return;
+    const before = open.zoneIds;
     setOpen({ ...open, zoneIds });
-    if (open.id) void send(() => update(open.id as string, { zoneIds }));
+    if (!open.id) return;
+    void send(() => update(open.id as string, { zoneIds })).then((kept) => {
+      if (!kept)
+        setOpen((now) =>
+          now?.id === open.id && now.zoneIds === zoneIds ? { ...now, zoneIds: before } : now,
+        );
+    });
   };
 
   return (
@@ -95,8 +102,7 @@ export function ZoneGroupsPage() {
               onClose={() => setOpen(null)}
               onRename={(name) => void send(() => update(open.id as string, { name }))}
               onDelete={async () => {
-                await send(() => remove(open.id as string));
-                setOpen(null);
+                if (await send(() => remove(open.id as string))) setOpen(null);
               }}
               {...(open.id
                 ? {}

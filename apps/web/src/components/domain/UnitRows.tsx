@@ -100,7 +100,7 @@ export function UnitRows({
         />
         <PickRow
           icon={Palette}
-          label={m.settings_term_color()}
+          label={m.common_term_colour()}
           options={UNIT_COLORS.map((color) => ({
             value: color,
             label: COLOR_NAME[color](),

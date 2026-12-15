@@ -182,7 +182,7 @@ function Outcome({ line }: { line: Line }) {
       return <Badge>{m.settings_badge_import_same()}</Badge>;
     default:
       return (
-        <Badge tone="danger">{m.settings_badge_import_error({ reason: line.error ?? '' })}</Badge>
+        <Badge tone="danger">{m.common_badge_import_error({ reason: line.error ?? '' })}</Badge>
       );
   }
 }

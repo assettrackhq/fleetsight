@@ -8,6 +8,7 @@ import {
   getZone,
   listZones,
   replaceZone,
+  zoneExists,
   zoneVisits,
 } from '../domain/zones/index.js';
 import { audited, bodyOf, may, pageOf, signedIn, type Vars } from './kit.js';
@@ -59,7 +60,7 @@ zones.get('/:id/visits', signedIn, async (c) => {
   const from = momentOf(c.req.query('from'), 'from');
   const to = momentOf(c.req.query('to'), 'to');
   for (const one of [from, to]) if (one && 'error' in one) return c.json({ error: one.error }, 400);
-  if (!(await getZone(id))) return c.json(NONE, 404);
+  if (!(await zoneExists(id))) return c.json(NONE, 404);
   const { page, pageSize } = pageOf(c, limits.pages.listing);
   const found = await zoneVisits(id, {
     from: from as Date | undefined,
