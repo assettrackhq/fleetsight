@@ -13,6 +13,7 @@ const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
 const { limits } = await import('../config/limits.js');
+const { env } = await import('../config/env.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -234,6 +235,57 @@ it('refuses an alert that names what is not there, or what the engine cannot rea
   for (const trigger of [door, { ...door, sensor: 'ignition' }]) {
     const ok = await call('POST', '/v1/alerts', asOwner, { ...speeding, trigger });
     expect(ok.status).toBe(201);
+  }
+});
+
+it('refuses a video, image or webhook action that cannot run', async () => {
+  const send = (action: unknown) =>
+    call('POST', '/v1/alerts', asOwner, { ...speeding, actions: [action] });
+  const refusal = async (action: unknown) => {
+    const res = await send(action);
+    expect(res.status).toBe(400);
+    return await errorOf(res);
+  };
+  const video = { kind: 'video', channels: [1], beforeS: 0, afterS: 0, quality: 'sd', mode: 'now' };
+  expect(await refusal({ ...video })).toBe(
+    'actions.0: a clip needs seconds before or after the moment',
+  );
+  expect(await refusal({ ...video, beforeS: 200, afterS: 101 })).toBe(
+    'actions.0: five minutes at the most in one pull',
+  );
+  expect(await refusal({ kind: 'image', channels: [17] })).toBe(
+    'actions.0: a channel is a number from 1 to 16',
+  );
+  expect(await refusal({ kind: 'webhook' })).toBe('actions.0: a webhook needs its url');
+  expect(await refusal({ kind: 'webhook', url: 'http://hooks.example.com' })).toBe(
+    'actions.0: a webhook url is https',
+  );
+  expect(await refusal({ kind: 'webhook', url: 'https://u:p@hooks.example.com' })).toBe(
+    'actions.0: a webhook url carries no credentials',
+  );
+  for (const url of [
+    'https://127.0.0.1/',
+    'https://[::1]/',
+    'https://localhost/',
+    'https://[::ffff:10.0.0.1]/',
+  ])
+    expect(await refusal({ kind: 'webhook', url })).toBe(
+      'actions.0: a webhook may not reach a private address',
+    );
+  expect(await refusal({ kind: 'webhook', url: 'https://hooks.example.com/x' })).toBe(
+    'actions.0: set FS_WEBHOOK_SECRET on the server',
+  );
+  const settings = env as { webhookSecret: string };
+  settings.webhookSecret = 'test-secret';
+  try {
+    const res = await send({ kind: 'webhook', url: 'https://hooks.example.com/x' });
+    expect(res.status).toBe(201);
+    const made = await send({ ...video, channels: [3, 1, 3], beforeS: 5 });
+    expect(made.status).toBe(201);
+    const saved = (await made.json()) as { actions: { channels: number[] }[] };
+    expect(saved.actions[0]?.channels).toEqual([1, 3]);
+  } finally {
+    settings.webhookSecret = '';
   }
 });
 

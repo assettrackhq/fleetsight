@@ -1,6 +1,7 @@
 import { alertBody } from '@fleetsight-core/contract';
 import { describe, expect, it } from 'vitest';
 import {
+  actionOf,
   blank,
   bodyOf,
   conditionText,
@@ -13,6 +14,7 @@ import {
   withDays,
   withWindow,
 } from './model';
+import { actionValue } from './parts';
 
 const zero = { forAtLeastS: 0 };
 
@@ -65,6 +67,15 @@ describe('a window ending at midnight', () => {
     expect(
       filterText({ kind: 'schedule', days: [1], from: '22:00', to: '24:00', inside: true }),
     ).toBe('Mon 22:00–00:00');
+  });
+});
+
+describe('the media actions', () => {
+  it('keeps a webhook url and names a channel list', () => {
+    const url = 'https://h.example/x';
+    const body = bodyOf(draft({ actions: [{ kind: 'webhook', url }] }));
+    expect(body?.actions).toEqual([{ kind: 'webhook', url }]);
+    expect(actionValue(actionOf('image'), [])).toBe('1');
   });
 });
 

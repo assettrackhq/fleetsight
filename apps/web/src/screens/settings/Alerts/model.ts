@@ -57,6 +57,9 @@ export const ACTION_NAME: Record<AlertAction['kind'], () => string> = {
   email: m.common_term_email,
   push: m.settings_select_action_push,
   popup: m.settings_select_action_popup,
+  video: m.settings_select_action_video,
+  image: m.settings_select_action_image,
+  webhook: m.settings_select_action_webhook,
 };
 
 /** A moment only starts and does not hold or break. */
@@ -119,6 +122,10 @@ export function actionOf(kind: AlertAction['kind']): AlertAction {
   const to = { userIds: [], roles: [], groupPeople: false };
   if (kind === 'task') return { kind, assignee: null, note: '' };
   if (kind === 'email') return { kind, to, addresses: [], subject: '{event} on {unit}', body: '' };
+  if (kind === 'video')
+    return { kind, channels: [1], beforeS: 10, afterS: 10, quality: 'sd', mode: 'when_online' };
+  if (kind === 'image') return { kind, channels: [1] };
+  if (kind === 'webhook') return { kind, url: '' };
   return { kind, to };
 }
 

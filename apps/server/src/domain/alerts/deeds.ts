@@ -336,5 +336,9 @@ export async function perform(
       return await wake(action.to, scene, result, now, keep);
     case 'popup':
       return await popup(action.to, scene, now);
+    case 'video':
+    case 'image':
+    case 'webhook':
+      throw new Hopeless(`${action.kind} actions are not run yet`);
   }
 }

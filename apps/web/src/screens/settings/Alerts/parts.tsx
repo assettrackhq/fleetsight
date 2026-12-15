@@ -10,10 +10,13 @@ import {
   ClipboardList,
   Dial,
   Gauge,
+  ImageIcon,
+  Link2,
   Mail,
   MessageSquare,
   Send,
   UserRound,
+  Video,
 } from '@/components/icons';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
@@ -82,6 +85,7 @@ export function ActionRows({
         />
       </>
     );
+  if (action.kind === 'video' || action.kind === 'image' || action.kind === 'webhook') return null;
   const recipients = (
     <RecipientRows
       value={action.to}
@@ -162,6 +166,9 @@ export const ACTION_ICON: Record<AlertAction['kind'], Icon> = {
   email: Mail,
   push: Send,
   popup: MessageSquare,
+  video: Video,
+  image: ImageIcon,
+  webhook: Link2,
 };
 export const FILTER_ICON: Record<AlertFilter['kind'], Icon> = {
   speed: Gauge,
@@ -187,6 +194,8 @@ const moved = <T,>(list: T[], at: number, by: -1 | 1): T[] => {
 export function actionValue(a: AlertAction, people: Named[]): string {
   if (a.kind === 'task')
     return people.find((p) => p.id === a.assignee)?.name ?? m.common_badge_none();
+  if (a.kind === 'video' || a.kind === 'image') return a.channels.join(', ');
+  if (a.kind === 'webhook') return URL.parse(a.url ?? '')?.host ?? m.common_badge_none();
   const names = [
     ...a.to.roles.map((r) => ROLE_META[r].label),
     ...people.filter((p) => a.to.userIds.includes(p.id)).map((p) => p.name),
