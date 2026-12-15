@@ -38,7 +38,9 @@ const { unitGroup, unitGroupMember, user, vehicle } = schema;
 const { limits } = await import('../../config/limits.js');
 const { updateSettings } = await import('../settings/index.js');
 const { sweep } = await import('../../jobs/retention.js');
-const { getAlert, saveAlert, runFirings, latestAlertAlarm } = await import('./index.js');
+const { forgetAssignee, getAlert, saveAlert, runFirings, latestAlertAlarm } = await import(
+  './index.js'
+);
 
 const NOW = new Date('2026-12-15T12:00:00Z');
 const later = (ms: number) => new Date(NOW.getTime() + ms);
@@ -164,6 +166,8 @@ it('puts the received event itself on the board at the alert level, audited as t
 
   const [card] = await db.select().from(event).where(eq(event.id, 'ev-1'));
   expect(card).toMatchObject({ onBoard: true, severity: 5, assigneeId: 'oscar' });
+  /// The camera's own number is kept beside the level that replaced it.
+  expect(card?.detail).toMatchObject({ cameraSeverity: 1 });
   expect(card?.ingestedAt?.getTime()).toBe(NOW.getTime());
   const [one] = await actionsOf(firing);
   expect(one).toMatchObject({ status: 'done', tries: 1, result: { eventId: 'ev-1' } });
@@ -172,6 +176,36 @@ it('puts the received event itself on the board at the alert level, audited as t
   const [row] = await db.select().from(audit).where(eq(audit.target, 'ev-1'));
   expect(row).toMatchObject({ actorKind: 'alert', actorName: 'Speeding', action: 'card.write' });
   expect(shouts).toContainEqual({ kind: 'events' });
+});
+
+/// A firing runs the action it recorded, so a person removed after it fired is still named there:
+/// the card is made unassigned rather than refused by the person's key. The alert itself forgets
+/// them on removal, so no later firing names them.
+it('makes a card unassigned for a person since removed, and the alert forgets them', async () => {
+  await db.insert(user).values(person('gone', 'operator'));
+  const olga = { userIds: ['olga'], roles: [], groupPeople: false };
+  const id = await made([
+    { kind: 'task', assignee: 'gone', note: '' },
+    { kind: 'popup', to: olga },
+  ]);
+  const firing = await fired(id, {});
+  await db.delete(user).where(eq(user.id, 'gone'));
+
+  await runFirings(NOW);
+  const [one] = await actionsOf(firing);
+  expect(one).toMatchObject({ status: 'done' });
+  const [card] = await db
+    .select()
+    .from(event)
+    .where(eq(event.id, String(one?.result?.eventId)));
+  expect(card).toMatchObject({ assigneeId: null });
+
+  expect(await forgetAssignee('gone')).toEqual([id]);
+  expect((await getAlert(id))?.actions).toEqual([
+    { kind: 'task', assignee: null, note: '' },
+    { kind: 'popup', to: olga },
+  ]);
+  expect(await forgetAssignee('gone')).toEqual([]);
 });
 
 it('makes a card of type alert for a state trigger, keyed by its firing', async () => {

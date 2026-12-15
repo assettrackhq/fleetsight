@@ -33,6 +33,11 @@ import { num, valuesOf } from './values.js';
 
 type Result = Record<string, unknown>;
 
+/// The person a firing recorded, or null once they are removed: the action was recorded when it
+/// fired, and an id that no longer resolves would refuse the card on every try.
+const assigneeOf = (id: string) =>
+  sql<string | null>`(select ${user.id} from ${user} where ${user.id} = ${id})`;
+
 /// A try that failed part way: `result` is what it got done, which the next try starts from.
 export class Unfinished extends Error {
   constructor(
@@ -84,7 +89,9 @@ async function task(
           /// The letter cursor reads `ingestedAt`, so a record put on the board now lands now.
           ingestedAt: sql`case when ${event.onBoard} then ${event.ingestedAt} else ${now} end`,
           severity: sql`greatest(case when ${event.onBoard} then ${event.severity} else 0 end, ${severity})`,
-          ...(action.assignee ? { assigneeId: action.assignee } : {}),
+          /// The camera's own number, kept when the level first replaces it.
+          detail: sql`case when ${event.onBoard} then ${event.detail} else ${event.detail} || jsonb_build_object('cameraSeverity', ${event.severity}) end`,
+          ...(action.assignee ? { assigneeId: assigneeOf(action.assignee) } : {}),
         })
         .where(eq(event.id, t.eventId))
         .returning({ id: event.id });
@@ -116,7 +123,7 @@ async function task(
           detail: { alertId: firing.alertId, alert: firing.alertName, edge: firing.edge },
           onBoard: true,
           ingestedAt: now,
-          assigneeId: action.assignee,
+          assigneeId: action.assignee ? assigneeOf(action.assignee) : null,
         })
         .onConflictDoNothing();
       [{ id } = { id: undefined }] = await db

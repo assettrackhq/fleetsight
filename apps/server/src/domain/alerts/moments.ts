@@ -183,9 +183,9 @@ function firingOf(row: AlertRow, moment: Moment): Firing {
  * Writes the firings the moments make; answers how many were new. A filter is checked at the
  * moment's time: a schedule in the install's zone, a speed or a sensor at what the unit read then
  * (an event's own speed where it carries one). An end follows its start, so filters decide it only
- * for an alert that acts on the end alone.
+ * for an alert that acts on the end alone. `only` narrows the alerts heard to those ids.
  */
-export async function fireMoments(moments: Moment[], now: Date, stateAt: StateAt) {
+export async function fireMoments(moments: Moment[], now: Date, stateAt: StateAt, only?: string[]) {
   if (moments.length === 0) return 0;
   const covering = await alertsFor([...new Set(moments.map((one) => one.vehicleId))]);
   let zone: string | undefined;
@@ -195,7 +195,10 @@ export async function fireMoments(moments: Moment[], now: Date, stateAt: StateAt
     const edge = moment.kind === 'event' ? 'start' : moment.edge;
     const own = moment.kind === 'event' ? moment.speedKmh : null;
     const heard = (covering.get(moment.vehicleId) ?? [])
-      .filter((row) => matches(row, moment) && row.edges.includes(edge))
+      .filter(
+        (row) =>
+          (!only || only.includes(row.id)) && matches(row, moment) && row.edges.includes(edge),
+      )
       .map((row) => ({
         row,
         filters: edge === 'start' || !row.edges.includes('start') ? row.filters : [],

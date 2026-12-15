@@ -3,7 +3,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import type { Alert, AlertFiring } from '@fleetsight-core/contract';
-import { asc, count, desc, eq, inArray, max } from 'drizzle-orm';
+import { asc, count, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { alertSlug, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
 import {
@@ -120,6 +120,25 @@ export async function deleteAlert(id: string): Promise<Alert | undefined> {
     }),
   );
   return found;
+}
+
+/**
+ * Takes a removed person off every task action that assigned them, so no later firing names
+ * nobody; answers the alerts changed. What the alert does otherwise is unchanged, so nothing
+ * open under it is dropped.
+ */
+export async function forgetAssignee(userId: string): Promise<string[]> {
+  const rows = await db
+    .update(alert)
+    .set({
+      actions: sql`(select jsonb_agg(case when a->>'kind' = 'task' and a->>'assignee' = ${userId}
+        then jsonb_set(a, '{assignee}', 'null') else a end order by n)
+        from jsonb_array_elements(${alert.actions}) with ordinality as t(a, n))`,
+      updatedAt: new Date(),
+    })
+    .where(sql`${alert.actions} @> ${JSON.stringify([{ kind: 'task', assignee: userId }])}::jsonb`)
+    .returning({ id: alert.id });
+  return rows.map((row) => row.id);
 }
 
 /// The firings an alert left, for a statement to name.

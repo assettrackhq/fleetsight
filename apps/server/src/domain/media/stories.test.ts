@@ -162,6 +162,31 @@ it('makes one footage event for a pull, and gives the same one back when asked a
   expect(await makeStoryEvent('missing', 'Owner')).toBeNull();
 });
 
+/// An alarm's clip is tied to its event, and the event is kept off the board until an alert or a
+/// person says otherwise: asking for the clip's card is a person saying so.
+it('puts an alarm kept off the board on it when its clip is made a card, once', async () => {
+  const at = new Date(START);
+  await db.insert(event).values({
+    id: 'ev-off',
+    key: 'cam-1:ev-off',
+    ident: 'cam-1',
+    vehicleId: 'veh1',
+    type: 'fatigue',
+    severity: 6,
+    occurredAt: at,
+    receivedAt: at,
+    onBoard: false,
+    ingestedAt: at,
+  });
+  await file('clip', 0, { source: 'event', eventId: 'ev-off' });
+
+  expect(await makeStoryEvent('clip', 'Owner')).toEqual({ eventId: 'ev-off', made: true });
+  const [card] = await db.select().from(event);
+  expect(card).toMatchObject({ onBoard: true, severity: 6, assigneeId: null });
+  expect(card?.ingestedAt?.getTime()).toBeGreaterThan(at.getTime());
+  expect(await makeStoryEvent('clip', 'Owner')).toEqual({ eventId: 'ev-off', made: false });
+});
+
 it('makes a recording into its live recording event', async () => {
   await db
     .insert(recording)

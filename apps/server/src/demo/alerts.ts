@@ -26,9 +26,14 @@ const ALERTS: { name: string; level: Level; types: string[] }[] = [
  * it happened: what a fleet with these alerts all fortnight would have on its board.
  */
 export async function answerWithAlerts(since: Date, vehicleIds: string[]): Promise<void> {
-  const made = new Set((await listAlerts()).map((one) => one.name));
+  const made = new Map((await listAlerts()).map((one) => [one.name, one.id]));
+  const ids: string[] = [];
   for (const { name, level, types } of ALERTS) {
-    if (made.has(name)) continue;
+    const found = made.get(name);
+    if (found) {
+      ids.push(found);
+      continue;
+    }
     const body: AlertBody = {
       name,
       level,
@@ -38,6 +43,7 @@ export async function answerWithAlerts(since: Date, vehicleIds: string[]): Promi
     };
     const saved = await saveAlert(body, { id: null, name: 'Demo' });
     if (!saved || 'error' in saved) throw new Error(`the demo alert ${name}: ${saved?.error}`);
+    ids.push(saved.id);
     await db
       .update(alert)
       .set({ createdAt: since, triggerEditedAt: since })
@@ -61,7 +67,8 @@ export async function answerWithAlerts(since: Date, vehicleIds: string[]): Promi
       lat: row.lat,
       lon: row.lon,
     };
-    await fireMoments([moment], new Date(row.occurredAt.getTime() + 1_000), stateAt);
+    /// Only the stand's own alerts answer its history: one a person made hears from when it was made.
+    await fireMoments([moment], new Date(row.occurredAt.getTime() + 1_000), stateAt, ids);
   }
   await runFirings();
 }
