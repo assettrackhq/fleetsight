@@ -86,6 +86,10 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   expect(firing?.status).toBe('fired');
   expect(firing?.unitName).toBe(unit.name);
 
+  // The card is stamped at the fix that fired it, which runs ahead of the clock, and the board lists
+  // nothing later than now: wait for the clock to pass it. The runner and the server share one clock.
+  const due = Date.parse(firing?.at ?? '') + S - Date.now();
+  if (due > 0) await page.waitForTimeout(due);
   const { events } = await read<EventPage>(page, '/v1/events?pageSize=50');
   expect(events.some((r) => r.event.id === card)).toBe(true);
   await page.goto('/events');
