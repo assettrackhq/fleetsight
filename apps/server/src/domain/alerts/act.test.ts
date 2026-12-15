@@ -364,9 +364,10 @@ it('listens afresh from when a switched-off alert is switched on again', async (
     .update(alert)
     .set({ triggerEditedAt: new Date(0) })
     .where(eq(alert.id, id));
+  const before = Date.now();
   await edit(id, { enabled: true });
   const [row] = await db.select().from(alert).where(eq(alert.id, id));
-  expect(row?.triggerEditedAt.getTime()).toBeGreaterThan(0);
+  expect(row?.triggerEditedAt.getTime()).toBeGreaterThanOrEqual(before);
 });
 
 it('cancels the actions of a firing whose alert went off between the firing and the run', async () => {

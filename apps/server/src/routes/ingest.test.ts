@@ -165,6 +165,8 @@ it('keeps a parameter only when it changes, and a late message changes only its 
 
 it('names an ident no vehicle claims and stores its rows anyway', async () => {
   await post({ positions: [{ ...position(0), ident: 'cam-orphan' }] });
+  const stored = (await db.select().from(telemetry)).filter((row) => row.ident === 'cam-orphan');
+  expect(stored).toHaveLength(1);
 });
 
 it('closes the card pull a batch of clips answers, and files them as a pull off the card', async () => {

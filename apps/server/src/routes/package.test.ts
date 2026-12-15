@@ -88,11 +88,7 @@ it('hands over every file of the story with its index, to those who may download
   expect(res.headers.get('content-type')).toBe('application/zip');
   const dir = mkdtempSync(join(tmpdir(), 'pkg-'));
   writeFileSync(join(dir, 'p.zip'), Buffer.from(await res.arrayBuffer()));
-  try {
-    execFileSync('unzip', ['-q', 'p.zip'], { cwd: dir });
-  } catch {
-    return; // no unzip here
-  }
+  execFileSync('unzip', ['-q', 'p.zip'], { cwd: dir });
   expect(res.headers.get('content-disposition')).toContain('Van-Alpha_20261203_093000-093020Z.zip');
   expect(
     readFileSync(join(dir, 'Van-Alpha_20261203_093000-093020Z_ch2-Channel-2.mp4'), 'utf8'),
