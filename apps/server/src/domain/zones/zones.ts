@@ -23,7 +23,6 @@ import {
   type ZoneRow,
   zone,
 } from '../../db/schema.js';
-import { forgetZone } from '../alerts/index.js';
 import { setZoneGroups, zoneGroupIds, zoneGroupsOf } from './groups.js';
 import { shapeOf, toStored } from './shape.js';
 
@@ -209,13 +208,15 @@ export async function replaceZone(id: string, body: unknown): Promise<Zone | Ref
 
 /** The zone that went, with every visit recorded for it; undefined when there was none. */
 /// Each alert a deleted zone or zone group was taken out of, and whether it is still on.
-export type Forgotten = Awaited<ReturnType<typeof forgetZone>>;
+export type Forgotten = { id: string; enabled: boolean }[];
 
 export async function deleteZone(
   id: string,
 ): Promise<(Zone & { forgotten: Forgotten }) | undefined> {
   const found = await getZone(id);
   if (!found) return undefined;
+  // Loaded here: the alerts module reaches this one through fleet, and a static import is a cycle.
+  const { forgetZone } = await import('../alerts/index.js');
   /// In the engine's line: stripping an alert switched off drops engine state a turn would write.
   const forgotten = await serially(() =>
     db.transaction(async (tx) => {
