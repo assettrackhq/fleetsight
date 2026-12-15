@@ -149,6 +149,9 @@ it('gives a unit that drives into a zone a visit, open while it is inside and cl
     Math.round((visit!.end.getTime() - visit!.begin.getTime()) / 1000),
   );
   expect((await zoneVisits(depot, { from: at(40), offset: 0, limit: 10 })).total).toBe(0);
+  const name = closed.visits[0]?.unitName ?? '';
+  expect((await zoneVisits(depot, { q: name.toUpperCase(), offset: 0, limit: 10 })).total).toBe(1);
+  expect((await zoneVisits(depot, { q: `${name}?`, offset: 0, limit: 10 })).total).toBe(0);
   expect((await listZones())[0]?.unitsInside).toBe(0);
 });
 

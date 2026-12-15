@@ -81,8 +81,11 @@ const wraps = (points: Point[], ring = true) =>
   );
 
 /// Repeated corners dropped, and a ring sent already closed is the same ring.
+const once = (points: Point[]) =>
+  points.filter((p, i) => i === 0 || !same(p, points[i - 1] as Point));
+
 function tidy(ring: Ring): Ring {
-  const points = ring.filter((p, i) => i === 0 || !same(p, ring[i - 1] as Point));
+  const points = once(ring);
   return points.length > 1 && same(points[0] as Point, points.at(-1) as Point)
     ? points.slice(0, -1)
     : points;
@@ -151,8 +154,6 @@ function routeRefusal(points: Point[]): string | undefined {
     return `a line may have at most ${most} points; this one has ${points.length}`;
   if (points.every((p) => same(p, points[0] as Point)))
     return 'the line needs a length: its points are all the same place';
-  const twice = points.findIndex((p, i) => i > 0 && same(p, points[i - 1] as Point));
-  if (twice > 0) return `points ${twice} and ${twice + 1} of the line are the same place; drop one`;
   if (wraps(points, false)) return 'the line crosses the 180° meridian; draw it as two zones';
   return undefined;
 }
@@ -174,13 +175,15 @@ export function toStored(shape: ZoneShape): Stored | { error: string } {
       radiusM: shape.radiusM,
     };
   if (shape.kind === 'line') {
-    const error = routeRefusal(shape.points);
+    /// A GPS track repeats a fix while the vehicle stands; the repeat adds nothing to the route.
+    const points = once(shape.points);
+    const error = routeRefusal(points);
     if (error) return { error };
     return {
       kind: 'line',
-      geometry: { type: 'LineString', coordinates: lonLat(shape.points) },
-      centerLat: mean(shape.points, 'lat'),
-      centerLon: mean(shape.points, 'lon'),
+      geometry: { type: 'LineString', coordinates: lonLat(points) },
+      centerLat: mean(points, 'lat'),
+      centerLon: mean(points, 'lon'),
       radiusM: shape.widthM / 2,
     };
   }

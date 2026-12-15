@@ -40,6 +40,7 @@ import {
   Search as SearchStill,
   Send as SendStill,
   Settings as SettingsStill,
+  Shapes as ShapesStill,
   ShieldCheck as ShieldCheckStill,
   SquarePen as SquarePenStill,
   Sun as SunStill,
@@ -147,6 +148,7 @@ export const Route = anim('RouteIcon', RouteStill);
 export const SdCard = anim('HardDriveDownloadIcon', HardDriveDownloadStill);
 export const Search = anim('SearchIcon', SearchStill);
 export const Send = anim('SendIcon', SendStill);
+export const Shapes = anim('ShapesIcon', ShapesStill);
 export const ShieldCheck = anim('ShieldCheckIcon', ShieldCheckStill);
 export const Sliders = anim('SettingsIcon', SettingsStill);
 export const SquareArrowOutUpRight = anim('ExternalLinkIcon', ExternalLinkStill);

@@ -72,7 +72,16 @@ export function handleZones(
   const found = zones.find((z) => z.id === one);
   if (!found) return undefined;
   if (two === 'visits') {
-    const all = visitsOf(found);
+    // As the server reads them: ending after `from` (an open one always), beginning before `to`.
+    const from = query.get('from');
+    const to = query.get('to');
+    const q = query.get('q')?.trim().toLowerCase();
+    const all = visitsOf(found).filter(
+      (v) =>
+        (!from || !v.leftAt || v.leftAt > from) &&
+        (!to || v.enteredAt < to) &&
+        (!q || v.unitName.toLowerCase().includes(q)),
+    );
     const pageSize = Number(query.get('pageSize')) || 100;
     const page = Math.max(1, Number(query.get('page')) || 1);
     const visits = all.slice((page - 1) * pageSize, page * pageSize);

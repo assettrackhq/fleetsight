@@ -95,6 +95,7 @@ export const zoneVisitQuery = pageQuery
   .extend({
     from: z.string().optional().describe('ISO timestamp; visits that end after it.'),
     to: z.string().optional().describe('ISO timestamp; visits that begin before it.'),
+    q: z.string().optional().describe("Text the unit's name holds, case ignored."),
   })
   .meta({ id: 'ZoneVisitQuery' });
 

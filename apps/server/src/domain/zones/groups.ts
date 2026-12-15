@@ -77,9 +77,11 @@ type Input = { name?: unknown; zoneIds?: unknown };
 
 const taken = (name: string) => ({ error: `there is already a zone group called ${name}` });
 
-/// A name trimmed to a label, or the refusal. Unique regardless of case, as a unit group's is.
+/// The name without its outer spaces, or the refusal. Unique regardless of case, as a unit group's is.
 async function nameOf(raw: unknown, except?: string): Promise<string | { error: string }> {
-  const name = typeof raw === 'string' ? raw.trim().slice(0, limits.text.longestName) : '';
+  const name = typeof raw === 'string' ? raw.trim() : '';
+  if (name.length > limits.text.longestName)
+    return { error: `a zone group's name is at most ${limits.text.longestName} characters` };
   if (!name) return { error: 'a zone group needs a name' };
   const isTaken = (
     await db.select({ id: zoneGroup.id, name: zoneGroup.name }).from(zoneGroup)

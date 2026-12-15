@@ -3,7 +3,7 @@
 // sensors beside the map. Every choice is in the address, so a found moment is a link.
 
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Me, TrackPoint, Unit } from '@/api';
+import type { Me, TrackPoint, Unit, Zone } from '@/api';
 import { TONES } from '@/charts/tones';
 import { type Nav, type Span, useFollow } from '@/charts/zoom';
 import { TrackMap } from '@/components/domain/maps';
@@ -38,10 +38,12 @@ export function PlaybackView({
   me,
   units,
   url,
+  zones,
 }: {
   me: Me;
   units: Unit[] | null;
   url: MonitoringUrl;
+  zones?: Zone[];
 }) {
   const { unitIds, focus, from, to, t: asked } = url.playback;
   // Written as its two ends, never as a preset, so a link names the same moments tomorrow.
@@ -186,6 +188,7 @@ export function PlaybackView({
           dots={dots}
           marks={marks}
           cursor={pointed}
+          zones={zones}
           onLineHover={setHovered}
           onLinePick={(at) => {
             focusOn(at.id);

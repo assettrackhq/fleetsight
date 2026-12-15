@@ -2,7 +2,7 @@
 // along the track at a chosen speed, inside the whole span or a scope picked off the bar.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { EventRow, TrackPoint, Trip } from '@/api';
+import { type EventRow, type TrackPoint, type Trip, useLoad, type Zones } from '@/api';
 import { type Mark, TrackMap } from '@/components/domain/maps';
 import { Pause, Play, Route, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -53,6 +53,7 @@ export function ChronologyMap({
   const { playing, setPlaying, rate, setRate } = usePlay(times, t, setT, bounds.to);
   const [follow, setFollow] = useState(true);
   const unfollow = useCallback(() => setFollow(false), []);
+  const zones = useLoad<Zones>('/zones').data?.zones;
 
   // A new scope or span starts its playback at its own beginning.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new beginning resets it
@@ -110,6 +111,7 @@ export function ChronologyMap({
           cursor={spot}
           follow={follow && playing}
           onPan={unfollow}
+          zones={zones}
         />
         {spot ? (
           <span className="tabular-nums absolute top-2 left-2 rounded-md border border-border bg-card/95 px-2 py-1 text-label shadow-card">

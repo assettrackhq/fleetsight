@@ -141,7 +141,7 @@ export function Monitoring({ me }: { me: Me }) {
       />
       <Sheet className="@container relative overflow-hidden">
         {view === 'playback' ? (
-          <PlaybackView me={me} units={units} url={url} />
+          <PlaybackView me={me} units={units} url={url} zones={zones} />
         ) : view === 'live' ? (
           <LiveView
             me={me}
