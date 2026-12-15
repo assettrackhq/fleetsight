@@ -1,0 +1,118 @@
+// An alert from the owner's side: a speed alert on one unit made in Settings with a task and a pop-up,
+// a speeding run fed through the ingest a gateway posts to, its card on the board and its firing in
+// the Firings tab with the way to the card, then the alert switched off from the table.
+import type { Alert, AlertFirings, Alerts, EventPage, Units } from '@fleetsight-core/contract';
+import { expect, test } from '@playwright/test';
+import { read } from './read.ts';
+
+// A name of its own, so the demo's alerts and a rerun on the same stand never meet this one.
+const NAME = `Speeding probe ${Date.now().toString(36)}`;
+const S = 1_000;
+
+test('a speed alert puts a card on the board, shows its firing and is switched off', async ({
+  page,
+}) => {
+  // Its firing waits for the firings job, which runs every ten seconds.
+  test.slow();
+  // The other specs change units' settings and sensors, never their positions.
+  const { vehicles } = await read<Units>(page, '/v1/vehicles');
+  const unit = vehicles[1];
+  if (!unit) throw new Error('the demo fleet has three units');
+
+  await page.goto('/settings/alerts');
+  await page.getByRole('button', { name: 'New alert' }).click();
+  await page.getByRole('textbox', { name: 'Name' }).fill(NAME);
+  await page.getByRole('button', { name: /^Units/ }).click();
+  await page.getByRole('button', { name: unit.name, exact: true }).click();
+  await page.keyboard.press('Escape');
+  const number = async (label: string, value: string) => {
+    await page.getByRole('button', { name: new RegExp(`^${label}`) }).click();
+    await page.getByRole('textbox', { name: label }).fill(value);
+    await page.getByRole('textbox', { name: label }).press('Enter');
+  };
+  await number('Above', '80');
+  await number('Longer than', '3');
+  await expect(page.getByRole('button', { name: /^Above/ })).toContainText('80 km/h');
+  await expect(page.getByRole('button', { name: /^Longer than/ })).toContainText('3 s');
+  // A new alert comes with a task; the pop-up opens one step down, where Save sends the whole alert.
+  await page.getByRole('button', { name: 'Add action' }).click();
+  await page.getByRole('button', { name: 'Pop-up', exact: true }).click();
+  await page.getByRole('button', { name: /^To/ }).click();
+  // The role, listed ahead of the person of the same name.
+  await page.getByRole('button', { name: 'Owner', exact: true }).first().click();
+  await page.keyboard.press('Escape');
+  const made = page.waitForResponse(
+    (r) => r.url().endsWith('/v1/alerts') && r.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  const alert = (await (await made).json()) as Alert;
+  expect(alert.units.unitIds).toEqual([unit.id]);
+  expect(alert.trigger).toEqual({ kind: 'speed', test: 'above', above: 80 });
+  expect(alert.timing.forAtLeastS).toBe(3);
+  expect(alert.actions.map((a) => a.kind)).toEqual(['task', 'popup']);
+
+  // Ten seconds at 110 km/h from where the unit stands, stamped after the alert was saved: the alert
+  // listens from then on, and a fix a few seconds ahead of the server's clock is still taken.
+  const from = Date.parse(alert.createdAt) + S;
+  const positions = Array.from({ length: 11 }, (_, s) => ({
+    ident: unit.ident,
+    timestamp: new Date(from + s * S).toISOString(),
+    receivedAt: new Date(from + s * S).toISOString(),
+    'position.latitude': unit.position.latitude + s * 0.0003,
+    'position.longitude': unit.position.longitude,
+    'position.altitude': 20,
+    'position.speed': 110,
+    'position.direction': 0,
+    params: { 'position.valid': true, 'engine.ignition.status': true },
+  }));
+  const fed = await page.request.post('/v1/ingest', {
+    data: { gateway: 'e2e', sentAt: new Date().toISOString(), positions },
+  });
+  expect(fed.status()).toBe(202);
+
+  const firings = `/v1/alerts/${alert.id}/firings`;
+  await expect
+    .poll(
+      async () => {
+        const [firing] = (await read<AlertFirings>(page, firings)).firings;
+        return firing?.actions.map((a) => `${a.kind} ${a.status}`);
+      },
+      { timeout: 60 * S },
+    )
+    .toEqual(['task done', 'popup done']);
+  const [firing] = (await read<AlertFirings>(page, firings)).firings;
+  const card = firing?.actions[0]?.result?.eventId as string;
+  expect(firing?.status).toBe('fired');
+  expect(firing?.unitName).toBe(unit.name);
+
+  const { events } = await read<EventPage>(page, '/v1/events?pageSize=50');
+  expect(events.some((r) => r.event.id === card)).toBe(true);
+  await page.goto('/events');
+  await expect(page.locator(`a[href*="open=${card}"]`).first()).toBeVisible();
+
+  await page.goto('/settings/alerts');
+  await page.getByRole('button', { name: 'Firings', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/alerts\/firings/);
+  const row = page.getByRole('row').filter({ hasText: NAME });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText(unit.name);
+  await expect(row).toContainText('Task');
+  await expect(row).toContainText('Pop-up');
+  await row.getByRole('link', { name: 'Card' }).click();
+  await expect(page).toHaveURL(`/events/${card}`);
+
+  await page.goto('/settings/alerts');
+  const on = page.getByRole('checkbox', { name: NAME });
+  await expect(on).toBeChecked();
+  const kept = page.waitForResponse(
+    (r) => r.url().endsWith(`/v1/alerts/${alert.id}`) && r.request().method() === 'PUT',
+  );
+  // The input is the switch's hidden half; the track is what a person clicks.
+  await page.locator('label').filter({ has: on }).click();
+  expect((await kept).status()).toBe(200);
+  await expect(on).not.toBeChecked();
+  await page.reload();
+  await expect(on).not.toBeChecked();
+  const { alerts } = await read<Alerts>(page, '/v1/alerts');
+  expect(alerts.find((a) => a.id === alert.id)?.enabled).toBe(false);
+});
