@@ -15,6 +15,7 @@ import { calcState, telemetry } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { TENANT, tripsOf } from './context.js';
 import { jobContext } from './jobContext.js';
+import { savePending, withUnheard } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
@@ -39,10 +40,11 @@ export const REPLAY = 'replay';
  * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
  * in and one that gets further clears the count. Both live as long as the row.
  *
- * `began` says a recompute has dropped the unit's states, so the live feed leaves the unit to it
- * from then on, even after an ask rewrites the row to start over. `live` is the newest fix the live
- * feed judged while the row waited to begin: the recompute writes what it derives at or before it
- * without acting, since those fixes were acted on live. Both live as long as the row.
+ * `began` is the moment a recompute dropped the unit's states from, so the live feed leaves the
+ * unit to it from then on, even after an ask rewrites the row to start over. `live` is the newest
+ * fix the live feed judged while the row waited to begin, and `unheard` the batches it did not feed
+ * that lie at or before it: the recompute acts only on fixes the live feed did not judge
+ * (`judged.ts`). All three live as long as the row.
  */
 export type Pending = {
   from: string;
@@ -53,8 +55,9 @@ export type Pending = {
   prior?: string | null;
   reached?: string;
   failures?: number;
-  began?: boolean;
+  began?: string;
   live?: string;
+  unheard?: [string, string][];
 };
 
 /// When a REPLAY row was last asked for or last had its turn: the order the next sweep takes them.
@@ -261,11 +264,20 @@ export async function pendingReplays(vehicleIds: string[]): Promise<Map<string, 
  * behind that was never fed, and the states have moved past it, so the recompute starts again from
  * it: from what was open then, which keeps what the chunks before it wrote.
  */
-export async function requestReplay(vehicleId: string, from: Date): Promise<void> {
+export async function requestReplay(
+  vehicleId: string,
+  from: Date,
+  notFed?: [Date, Date],
+): Promise<void> {
   const waiting = (await pendingReplays([vehicleId])).get(vehicleId);
-  if (waiting && ahead(waiting, from)) return;
+  const unheard = notFed ? withUnheard(waiting, ...notFed) : waiting?.unheard;
+  if (waiting && ahead(waiting, from)) {
+    if (unheard !== waiting.unheard) await savePending([[vehicleId, { ...waiting, unheard }]]);
+    return;
+  }
   const { reached, failures, began, live } = waiting ?? {};
-  const state: Pending = { from: from.toISOString(), ask: newId(), reached, failures, began, live };
+  const asked = { from: from.toISOString(), ask: newId() };
+  const state: Pending = { ...asked, reached, failures, began, live, unheard };
   await db
     .insert(calcState)
     .values({ deviceKey: vehicleId, name: REPLAY, state, updatedAt: turnedAt() })
@@ -294,16 +306,18 @@ export async function feed(
   /// their states in one call each, where a call per unit would cost a dozen round trips apiece.
   const together: VehicleMessages[] = [];
   const made: Transition[] = [];
-  const judged: [string, Pending, Date][] = [];
+  const judged: [string, Pending, Date?][] = [];
   for (const entry of perVehicle) {
     const first = entry.messages[0];
-    if (!first) continue;
+    const newest = entry.messages.at(-1)?.timestamp;
+    if (!first || !newest) continue;
+    const notFed: [Date, Date] = [first.timestamp, newest];
     /// A unit whose recompute has begun is left to it: its fixes are stored, and the recompute
     /// reads them. One still waiting to begin is fed as usual, so its alerts are not held back
     /// until the sweep, and the row learns how far the live feed judged (`live`).
     const pending = waiting.get(entry.vehicleId);
     if (pending?.began || pending?.next !== undefined) {
-      await requestReplay(entry.vehicleId, first.timestamp);
+      await requestReplay(entry.vehicleId, first.timestamp, notFed);
       continue;
     }
     const settings = trips.get(entry.vehicleId) ?? TRIP_DEFAULTS;
@@ -315,12 +329,12 @@ export async function feed(
       before &&
       before.at.getTime() < now.getTime() - gap - still &&
       first.timestamp.getTime() - before.at.getTime() < gap;
-    if (late) await requestReplay(entry.vehicleId, first.timestamp);
-    else if (swept) await requestReplay(entry.vehicleId, new Date(before.at.getTime() - still));
+    if (late) await requestReplay(entry.vehicleId, first.timestamp, notFed);
+    else if (swept)
+      await requestReplay(entry.vehicleId, new Date(before.at.getTime() - still), notFed);
     else {
       const runs = runsOf(dropJumps(entry.messages, before, gap), before, gap);
-      const newest = entry.messages.at(-1)?.timestamp;
-      if (pending && newest) judged.push([entry.vehicleId, pending, newest]);
+      if (pending) judged.push([entry.vehicleId, pending, newest]);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
       else if (runs.length > 1) made.push(...(await feedVehicle(entry, before, settings)));
@@ -328,12 +342,6 @@ export async function feed(
   }
   if (together.length > 0) made.push(...(await throughEngine(together)));
   /// After the engine took them: a feed that failed judged nothing, and the recompute acts on it.
-  for (const [vehicleId, pending, newest] of judged) {
-    if (pending.live && Date.parse(pending.live) >= newest.getTime()) continue;
-    await db
-      .update(calcState)
-      .set({ state: { ...pending, live: newest.toISOString() } })
-      .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
-  }
+  await savePending(judged);
   return made;
 }

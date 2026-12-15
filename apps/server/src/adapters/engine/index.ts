@@ -7,6 +7,7 @@ export * from './context.js';
 export * from './counter.js';
 export * from './feed.js';
 export * from './jobContext.js';
+export * from './judged.js';
 export * from './memory.js';
 export * from './message.js';
 export * from './replay.js';

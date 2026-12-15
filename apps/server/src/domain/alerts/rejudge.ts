@@ -2,23 +2,24 @@
 // to begin: written, so the firings list shows it, but not acted on a second time.
 import { type AnyColumn, and, eq, gte, lte, notExists, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { type Judged, judgedAt } from '../../adapters/engine/index.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, alertFiring } from '../../db/schema.js';
 import { beganAt, type Firing } from './fire.js';
 
 /**
- * Whether a recompute's firing repeats what the live feed judged up to `judgedTo`. A start at or
- * before it was judged there, whatever moment the recompute finds for it; a later one while a start
- * acted on is still open is that episode found again. An end acts only when it closes a start that
+ * Whether a recompute's firing repeats what the live feed judged while it waited. A start at a fix
+ * the live feed judged was judged there, whatever moment the recompute finds for it; another while
+ * a start acted on since the recompute's own beginning is still open is that episode found again. An end acts only when it closes a start that
  * was not passed over as judged and has no end since, so the live feed's open start is closed once
  * and a closed one is not closed again. A start the live feed acted on whose episode the recompute
- * puts earlier, or ends before `judgedTo`, stays open in the firings list.
+ * puts earlier, or ends at a fix the live feed judged, stays open in the firings list.
  */
 export async function judgedLive(
   row: Pick<AlertRow, 'id'>,
   f: Firing,
   start: { status: string; at: Date } | undefined,
-  judgedTo: Date,
+  judged: Judged,
 ): Promise<boolean> {
   const mine = (t: { alertId: AnyColumn; vehicleId: AnyColumn; trigger: AnyColumn }) =>
     and(
@@ -27,7 +28,7 @@ export async function judgedLive(
       f.place?.zoneId ? sql`${t.trigger} ->> 'zoneId' = ${f.place.zoneId}` : undefined,
     );
   if (f.edge === 'start') {
-    if (f.t.timestamp <= judgedTo) return true;
+    if (judgedAt(judged, f.t.timestamp)) return true;
     const ends = alias(alertFiring, 'ends');
     const [open] = await db
       .select({ id: alertFiring.id })
@@ -38,6 +39,7 @@ export async function judgedLive(
           eq(alertFiring.edge, 'start'),
           eq(alertFiring.status, 'fired'),
           lte(alertFiring.at, f.t.timestamp),
+          judged.from ? gte(alertFiring.at, judged.from) : undefined,
           notExists(
             db
               .select({ one: sql`1` })

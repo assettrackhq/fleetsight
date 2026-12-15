@@ -169,3 +169,65 @@ it('acts once on a zone entry a moved zone puts earlier than the live feed found
   expect(rows.filter((f) => f.status === 'fired').map((f) => f.edge)).toEqual(['start', 'end']);
   expect(await acted(id)).toBe(2);
 });
+
+it('acts on a late batch that came in while the recompute waited, though it lies before live', async () => {
+  await unit('buffer');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 30, ignoreUnderS: 0 },
+    units: { unitIds: ['buffer'], groupIds: [] },
+  });
+  await send(fixes('buffer', 0, 90, () => 50));
+  await requestReplay('buffer', new Date(0));
+  /// Fed live, so the row learns the live feed judged up to 600 s.
+  await send(fixes('buffer', 300, 600, () => 50));
+  /// Buffered on the unit and sent late: a speeding run the live feed never saw.
+  await send(fixes('buffer', 100, 250, (s) => (s <= 200 ? 100 : 50)));
+  await finish('buffer');
+  expect((await seen(id)).filter(([edge]) => edge === 'start')).toEqual([['start', 140, 'fired']]);
+  expect(await acted(id)).toBe(2);
+});
+
+it('acts on a held-back episode though an old start never got its end', async () => {
+  await unit('orphan');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 30, ignoreUnderS: 0 },
+    units: { unitIds: ['orphan'], groupIds: [] },
+  });
+  /// A start from long ago whose end was never written.
+  await db.insert(alertFiring).values({
+    id: 'orphan-start',
+    alertId: id,
+    alertName: 'Test',
+    level: 'high',
+    vehicleId: 'orphan',
+    unitName: 'orphan',
+    key: `alert:${id}:orphan`,
+    at: new Date(START - 3_600 * S),
+    edge: 'start',
+    trigger: {},
+    status: 'fired',
+  });
+  await send(fixes('orphan', 0, 300, () => 50));
+  const units = limits.units as { replayChunk: number; replayChunksPerSweep: number };
+  const [chunk, turns] = [units.replayChunk, units.replayChunksPerSweep];
+  try {
+    await requestReplay('orphan', at(0));
+    await send(fixes('orphan', 310, 400, () => 50));
+    /// One chunk, so the recompute has begun and the next batch is held back for it.
+    units.replayChunk = 4;
+    units.replayChunksPerSweep = 1;
+    await runReplays(new Date());
+    await send(fixes('orphan', 410, 600, (s) => (s <= 500 ? 100 : 50)));
+    units.replayChunksPerSweep = turns;
+    await finish('orphan');
+  } finally {
+    units.replayChunk = chunk;
+    units.replayChunksPerSweep = turns;
+  }
+  expect((await seen(id)).filter(([edge]) => edge === 'start')).toEqual([
+    ['start', -3600, 'fired'],
+    ['start', 450, 'fired'],
+  ]);
+});
