@@ -4,7 +4,7 @@ import type { AlertBody, IngestBatch, IngestPosition } from '@fleetsight-core/co
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alertAction, alertFiring, calcState, interval, vehicle } = await import(
+const { alertAction, alertFiring, calcState, interval, vehicle, zone } = await import(
   '../../db/schema.js'
 );
 const { limits } = await import('../../config/limits.js');
@@ -243,4 +243,59 @@ it('lists at most FS_ALERT_TEST_MOST and says how many there were', async () => 
   } finally {
     (limits.firings as { testMost: number }).testMost = most;
   }
+});
+
+it('tests a zone alert over stored fixes, naming each zone, writing nothing', async () => {
+  await unit('zh');
+  await db.insert(zone).values({
+    id: 'zh-depot',
+    name: 'Depot',
+    kind: 'circle',
+    centerLat: 59.33,
+    centerLon: 18.06,
+    radiusM: 200,
+    colour: '#336699',
+  });
+  const through = fixes('zh', 0, 500, () => 30).map((p) => ({
+    ...p,
+    'position.latitude': 59.327 + ((Date.parse(p.timestamp) - START) / S) * 0.00002,
+  }));
+  await send({ positions: through }, 500);
+  const before = await rows();
+  const test = await testAlert(
+    body({
+      trigger: { kind: 'zone', zoneIds: ['zh-depot'], groupIds: [], inside: true },
+      edges: ['start', 'end'],
+      timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    }),
+    'zh',
+    1,
+    at(3600),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  expect(test.firings.map((f) => [f.edge, f.status, f.trigger.zone, f.trigger.zoneId])).toEqual([
+    ['start', 'fired', 'Depot', 'zh-depot'],
+    ['end', 'fired', 'Depot', 'zh-depot'],
+  ]);
+  expect(await rows()).toEqual(before);
+});
+
+it('judges an end by the start of its own zone', () => {
+  const t = (minute: number) => new Date(Date.UTC(2026, 4, 4, 8, minute));
+  const found = [
+    { at: t(0), edge: 'start' as const, trigger: { zoneId: 'A' } },
+    { at: t(1), edge: 'start' as const, trigger: { zoneId: 'B' } },
+    { at: t(2), edge: 'end' as const, trigger: { zoneId: 'A' }, began: t(0) },
+  ];
+  const draft = {
+    edges: ['start', 'end'] as ('start' | 'end')[],
+    timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 0, capPerDay: 1 },
+    activeFrom: null,
+    activeTo: null,
+  };
+  expect(judge(found, draft, 'UTC').map((f) => [f.edge, f.trigger.zoneId, f.status])).toEqual([
+    ['start', 'A', 'fired'],
+    ['start', 'B', 'capped'],
+    ['end', 'A', 'fired'],
+  ]);
 });

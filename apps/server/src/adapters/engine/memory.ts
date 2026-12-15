@@ -3,6 +3,7 @@
 
 import {
   type AnalysisProfileKind,
+  type EngineGeofenceShape,
   type ResolvedProfile,
   resolveProfile,
   type StatesByDevice,
@@ -18,9 +19,12 @@ import { TRIP_DEFAULTS } from './tripSettings.js';
 /// The slug a tested alert's calculator runs under; its transitions name the alert `test`.
 export const TEST_ALERT = 'test';
 
-/// A feeder whose every unit resolves to `profile` and whose states live only as long as it does.
-/// Nothing it does writes the database.
-export function memoryFeeder(profile: ResolvedProfile<'calculators'>): Feeder {
+/// A feeder whose every unit resolves to `profile`, tests its fixes against `extra` beside its own
+/// zones, and whose states live only as long as it does. Nothing it does writes the database.
+export function memoryFeeder(
+  profile: ResolvedProfile<'calculators'>,
+  extra: EngineGeofenceShape[] = [],
+): Feeder {
   const states = new Map<string, Map<string, unknown>>();
   return {
     context: {
@@ -28,6 +32,17 @@ export function memoryFeeder(profile: ResolvedProfile<'calculators'>): Feeder {
       async profiles<K extends AnalysisProfileKind>(kind: K, deviceIds: string[]) {
         if (kind !== 'calculators') return await jobContext.profiles(kind, deviceIds);
         return new Map(deviceIds.map((id) => [id, profile as unknown as ResolvedProfile<K>]));
+      },
+      async geofences(unitIds: string[]) {
+        const own = await jobContext.geofences(unitIds);
+        if (extra.length === 0) return own;
+        return new Map(
+          unitIds.map((id) => {
+            const shapes = own.get(id) ?? [];
+            const have = new Set(shapes.map((shape) => shape.id));
+            return [id, [...shapes, ...extra.filter((shape) => !have.has(shape.id))]];
+          }),
+        );
       },
       states: {
         async getBatch<T>(names: string[], deviceIds: string[]): Promise<StatesByDevice<T>> {
@@ -70,12 +85,19 @@ export async function draftProfile(
   vehicleId: string,
   draft: Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing' | 'filters'>,
   zone: string,
+  members: Map<string, string[]> = new Map(),
 ): Promise<ResolvedProfile<'calculators'> | undefined> {
   const [trips, ignition] = await Promise.all([tripsOf([vehicleId]), withIgnition([vehicleId])]);
   const unit = calculatorsFor(trips.get(vehicleId) ?? TRIP_DEFAULTS, ignition.has(vehicleId));
   const layers = [CALCULATORS_LAYER, unit];
   const slug = alertSlug(TEST_ALERT);
-  const made = alertCalculator(draft, slug, resolveProfile('calculators', layers).config, zone);
+  const made = alertCalculator(
+    draft,
+    slug,
+    resolveProfile('calculators', layers).config,
+    zone,
+    members,
+  );
   if (!made) return undefined;
   return resolveProfile('calculators', [
     ...layers,

@@ -49,7 +49,11 @@ export function judge(
       if (!inside(draft, c.edge === 'start' ? c.at : (c.began ?? c.at))) continue;
     } else {
       start = out.findLast(
-        (f) => f.edge === 'start' && f.at <= c.at && (!c.began || f.at >= c.began),
+        (f) =>
+          f.edge === 'start' &&
+          f.at <= c.at &&
+          (!c.began || f.at >= c.began) &&
+          f.trigger.zoneId === c.trigger.zoneId,
       );
       if (!start) continue;
     }

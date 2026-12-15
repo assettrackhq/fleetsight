@@ -2,7 +2,7 @@
 // every unit the alert covers. Kept per organisation until one of its alerts changes, as zones are;
 // who is in which group is read on every call.
 
-import type { AlertCondition, AlertFilter } from '@fleetsight-core/contract';
+import type { AlertCondition, AlertFilter, AlertZone } from '@fleetsight-core/contract';
 import { sql } from 'drizzle-orm';
 import type { ProfileLayer } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
@@ -104,6 +104,15 @@ export function scheduleSelector(one: Schedule, zone: string): Selector {
     : { type: 'datetime', days: [], from: to, to: from, zone };
 }
 
+/// A zone filter as the engine's geofence selector, its groups read through `members`. A filter
+/// whose zones expand to none is inside none, which never holds, or outside none, which always does.
+export function zoneSelector(
+  place: Pick<AlertZone, 'zoneIds' | 'groupIds' | 'inside'>,
+  members: Map<string, string[]>,
+): Selector {
+  return { type: 'geofence', geofences: placeIds(place, members), inside: place.inside };
+}
+
 /// The built-in calculator whose episodes a trip, idle or stopped trigger follows.
 const FOLLOWS = { trip: 'trip', idle: 'idle', stopped: 'stop' } as const;
 
@@ -136,6 +145,9 @@ export function alertCalculator(
   const { forAtLeastS, ignoreUnderS } = row.timing;
   const schedules = row.filters.flatMap((one) =>
     one.kind === 'schedule' ? [scheduleSelector(one, zone)] : [],
+  );
+  const places = row.filters.flatMap((one) =>
+    one.kind === 'zone' ? [zoneSelector(one, members)] : [],
   );
   const common = {
     slug,
@@ -183,7 +195,7 @@ export function alertCalculator(
     return {
       ...of,
       ...common,
-      selectors: [...of.selectors, ...schedules],
+      selectors: [...of.selectors, ...schedules, ...places],
       behavior: {
         ...of.behavior,
         minActiveS: Math.max(of.behavior.minActiveS, longerThan(forAtLeastS)),
@@ -197,7 +209,7 @@ export function alertCalculator(
   if (!expr) return undefined;
   return {
     ...common,
-    selectors: [{ type: 'expression', expr }, ...schedules],
+    selectors: [{ type: 'expression', expr }, ...schedules, ...places],
     behavior,
   };
 }

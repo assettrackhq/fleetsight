@@ -1,5 +1,5 @@
-// What a unit read at a moment between its messages, for an alert's filters: its speed at the fix
-// nearest that time, and its sensors as its last message at or before it read them.
+// What a unit read at a moment between its messages, for an alert's filters: its speed and position
+// at the fix nearest that time, and its sensors as its last message at or before it read them.
 import { eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
@@ -9,7 +9,7 @@ import { alertReadings, askedOf, changeOf } from './engineInputs.js';
 import { inputsFor, readRows } from './lookBack.js';
 import { runSpan } from './seed.js';
 
-export const stateAt: StateAt = async (vehicleId, at, refs, speed) => {
+export const stateAt: StateAt = async (vehicleId, at, refs, fix) => {
   const [unit] = await db
     .select({ ident: vehicle.ident })
     .from(vehicle)
@@ -18,7 +18,7 @@ export const stateAt: StateAt = async (vehicleId, at, refs, speed) => {
   const { ident } = unit;
   const just = (ms: number) => [{ ident, bound: new Date(at.getTime() + ms) }];
   const out: Record<string, number | string | null> = {};
-  if (speed) {
+  if (fix) {
     const [before, after] = await Promise.all([
       readRows(just(1), 1, false, true),
       readRows(just(-1), 1, true, true),
@@ -28,6 +28,8 @@ export const stateAt: StateAt = async (vehicleId, at, refs, speed) => {
       .filter((row) => row !== undefined)
       .sort((a, b) => off(a) - off(b))[0];
     out.speed = near?.speedKmh ?? null;
+    out.lat = near?.lat ?? null;
+    out.lon = near?.lon ?? null;
   }
   if (refs.length === 0) return out;
 

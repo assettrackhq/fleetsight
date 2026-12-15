@@ -1,5 +1,5 @@
 // A zone trigger as the engine's calculator, the zones it reads, and the zone a transition names.
-import type { AlertCondition } from '@fleetsight-core/contract';
+import type { AlertCondition, AlertFilter } from '@fleetsight-core/contract';
 import { resolveProfile } from 'fleet-telematics-engine';
 import { expect, it } from 'vitest';
 import type { AlertRow, ZoneRow } from '../../db/schema.js';
@@ -9,12 +9,13 @@ import { CALCULATORS_LAYER } from './calculators.js';
 
 const row = (
   trigger: AlertCondition,
+  filters: AlertFilter[] = [],
 ): Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing' | 'filters'> => ({
   name: 'Zone',
   level: 'high',
   trigger,
   timing: { forAtLeastS: 600, ignoreUnderS: 30, cooldownMin: 0, capPerDay: null },
-  filters: [],
+  filters,
 });
 const members = new Map([['g', ['a', 'b']]]);
 const same = { kind: 'zone' as const, zoneIds: ['a'], groupIds: ['g'] };
@@ -91,4 +92,17 @@ it('adds an alert zone to a unit the zone is not scoped to, once', () => {
   );
   expect(out.get('unit1')?.map((g) => g.id)).toEqual(['a', 'b']);
   expect(out.get('unit2')?.map((g) => g.id)).toEqual(['b']);
+});
+
+it('adds a zone filter to a state trigger as one more geofence selector', () => {
+  const made = alertCalculator(
+    row({ kind: 'speed', test: 'above', above: 90 }, [
+      { kind: 'zone', zoneIds: ['a'], groupIds: [], inside: false },
+    ]),
+    'alert-x',
+    {},
+    'UTC',
+    new Map(),
+  );
+  expect(made?.selectors).toContainEqual({ type: 'geofence', geofences: ['a'], inside: false });
 });

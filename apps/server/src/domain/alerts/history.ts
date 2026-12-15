@@ -13,9 +13,13 @@ import {
   feedVehicle,
   fixOf,
   gapMs,
+  geofenceOf,
+  hasPlace,
   jobContext,
   lastFixBefore,
   memoryFeeder,
+  placeIds,
+  placesOf,
   storedFixes,
   TEST_ALERT,
   type Transition,
@@ -29,6 +33,7 @@ import { installZone, readSettings } from '../settings/index.js';
 import { beganAt, type Firing, triggerOf } from './fire.js';
 import { type Candidate, judge } from './judge.js';
 import { type Moment, momentFirings } from './moments.js';
+import { placeContext, placeOf } from './places.js';
 import { getAlert } from './store.js';
 import { type Draft, draftOf, type Refusal } from './validate.js';
 
@@ -45,9 +50,18 @@ const candidateOf = (f: Firing): Candidate => ({
 /// `to`, fed a chunk at a time through an engine that keeps everything in memory.
 async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promise<Candidate[]> {
   const schedules = draft.filters.some((one) => one.kind === 'schedule');
-  const profile = await draftProfile(unit.id, draft, schedules ? await installZone() : 'UTC');
+  const ctx = hasPlace(draft) ? await placeContext() : undefined;
+  const zone = schedules ? await installZone() : 'UTC';
+  const profile = await draftProfile(unit.id, draft, zone, ctx?.members);
   if (!profile) return [];
-  const feeder = memoryFeeder(profile);
+  /// The draft is not stored, so the unit's zones lack its own; the engine is handed them.
+  const extra = ctx
+    ? [...new Set(placesOf(draft).flatMap((p) => placeIds(p, ctx.members)))].flatMap((id) => {
+        const row = ctx.zones.get(id);
+        return row ? [geofenceOf(row)] : [];
+      })
+    : [];
+  const feeder = memoryFeeder(profile, extra);
   const settings = tripSettingsOf(unit);
   // Loaded here: the ingest module imports this one.
   const { engineInputs } = await import('../ingest/index.js');
@@ -71,7 +85,12 @@ async function fromFixes(unit: Unit, draft: Draft, from: Date, to: Date): Promis
     const made: Transition[] = await feedVehicle({ ...entry, messages }, prior, settings, feeder);
     for (const t of made) {
       const named = alertTransition(t.type);
-      if (named?.alertId === TEST_ALERT) found.push(candidateOf({ t, ...named }));
+      if (named?.alertId !== TEST_ALERT) continue;
+      const placed =
+        ctx && draft.trigger.kind === 'zone'
+          ? placeOf({ t, ...named }, draft.trigger, ctx)
+          : { t, ...named };
+      if (placed) found.push(candidateOf(placed));
     }
     const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
     prior = (kept && fixOf(kept)) ?? prior;

@@ -18,7 +18,7 @@ export function placeIds(place: Place, members: Map<string, string[]>): string[]
 }
 
 /// The zone trigger and zone filters of an alert.
-const placesOf = (row: Pick<AlertRow, 'trigger' | 'filters'>): Place[] => [
+export const placesOf = (row: Pick<AlertRow, 'trigger' | 'filters'>): Place[] => [
   ...(row.trigger.kind === 'zone' ? [row.trigger] : []),
   ...row.filters.flatMap((one) => (one.kind === 'zone' ? [one] : [])),
 ];

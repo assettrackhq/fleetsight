@@ -219,3 +219,17 @@ it('names the zone at fire time, so a rename later leaves the firing as it was',
 
   expect(await seen(id)).toEqual([['start', 'Depot']]);
 });
+
+it('holds a speed trigger to a zone filter, speeding outside the zone firing nothing', async () => {
+  const [inside, outside] = [await unit(), await unit()];
+  const depot = await place('Depot', 59.33);
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 20 },
+    filters: [{ kind: 'zone', zoneIds: [depot], groupIds: [], inside: true }],
+    units: { unitIds: [inside, outside], groupIds: [] },
+  });
+  await send([...fixes(inside, 0, 100, () => 59.33), ...fixes(outside, 0, 100, () => 59.35)]);
+
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.vehicleId, f.edge])).toEqual([[inside, 'start']]);
+});
