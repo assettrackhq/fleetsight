@@ -1,6 +1,6 @@
-// The HMAC the gateway puts on every batch, checked byte for byte the same way.
-// Must match gateway/internal/sink/transport.go: hex sha256 over "<timestamp>.<body>".
-import { createHmac, timingSafeEqual } from 'node:crypto';
+// The HMAC the gateway puts on every batch, which must match gateway/internal/sink/transport.go,
+// and the Standard Webhooks signature on every alert webhook.
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { state } from '../ports/index.js';
 
 export const MAX_SKEW_S = 300;
@@ -20,7 +20,7 @@ export async function forget(signature: string): Promise<void> {
   await state().delete(`sig:${signature}`);
 }
 
-/** `sha256=<hex>` over "<timestamp>.<body>": what verify() expects and a webhook receiver checks. */
+/** `sha256=<hex>` over "<timestamp>.<body>": what verify() expects of a gateway batch. */
 export function sign(secret: string, timestamp: string, body: string | Buffer): string {
   const mac = createHmac('sha256', secret);
   mac.update(timestamp);
@@ -53,4 +53,19 @@ export function verify(
   if (want.length !== got.length || !timingSafeEqual(want, got))
     return { ok: false, why: 'signature' };
   return { ok: true };
+}
+
+const WEBHOOK_PREFIX = 'whsec_';
+
+/** A webhook signing secret in the Standard Webhooks form: `whsec_` and 32 random bytes in base64. */
+export const newWebhookSecret = (): string =>
+  `${WEBHOOK_PREFIX}${randomBytes(32).toString('base64')}`;
+
+/**
+ * Standard Webhooks v1: `v1,` and the base64 HMAC-SHA256 over "<id>.<timestamp>.<body>", keyed by
+ * the bytes the secret's base64 decodes to, not by its text.
+ */
+export function signWebhook(secret: string, id: string, timestamp: string, body: string): string {
+  const key = Buffer.from(secret.slice(WEBHOOK_PREFIX.length), 'base64');
+  return `v1,${createHmac('sha256', key).update(`${id}.${timestamp}.${body}`).digest('base64')}`;
 }

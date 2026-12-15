@@ -34,6 +34,23 @@ and does not repeat its arithmetic. Three timer jobs run beside it in the same p
 engine's interval sweeps, retention, and the queue that hands SD pulls to the gateway one camera
 at a time.
 
+## Webhooks
+
+An alert's webhook action posts the firing as JSON, signed the way
+[Standard Webhooks](https://www.standardwebhooks.com/) describes, so any of its libraries verifies it:
+
+| Header              | What it holds                                                                     |
+| ------------------- | --------------------------------------------------------------------------------- |
+| `webhook-id`        | the delivery, the same on every retry, so a receiver can drop one it has seen     |
+| `webhook-timestamp` | unix seconds when this try was sent; refuse one far from your own clock           |
+| `webhook-signature` | `v1,` and the base64 HMAC-SHA256 of `id.timestamp.body`, space-separated when two |
+
+Each address has its own secret, `whsec_` and 32 random bytes, shared by every alert that posts to
+it. Settings › Alerts shows it under the address once an alert holding that address is saved, and
+rolls it there: the old secret keeps signing beside the new one for 24 hours (`FS_WEBHOOK_KEEP_HOURS`,
+at most a week), long enough to move the receiver over. Showing and rolling both leave an audit row
+without the secret in it.
+
 ## People and agents
 
 Three roles (owner, operator, viewer) are answered from one table of sixteen actions in

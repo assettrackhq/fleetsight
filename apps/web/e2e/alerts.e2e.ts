@@ -131,3 +131,34 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   const { alerts } = await read<Alerts>(page, '/v1/alerts');
   expect(alerts.find((a) => a.id === alert.id)?.enabled).toBe(false);
 });
+
+test('a saved webhook shows its signing secret and rolls it, keeping the old one a while', async ({
+  page,
+}) => {
+  const name = `Webhook probe ${Date.now().toString(36)}`;
+  const url = `https://hooks.example.com/${Date.now().toString(36)}`;
+  const made = await page.request.post('/v1/alerts', {
+    data: {
+      name,
+      level: 'low',
+      trigger: { kind: 'speed', test: 'above', above: 200 },
+      timing: { forAtLeastS: 0 },
+      edges: ['start'],
+      actions: [{ kind: 'webhook', url }],
+    },
+  });
+  expect(made.status()).toBe(201);
+
+  await page.goto('/settings/alerts');
+  await page.getByRole('row').filter({ hasText: name }).click();
+  await page.getByRole('button', { name: /^Webhook/ }).click();
+  await page.getByRole('button', { name: /^Signing secret/ }).click();
+  const secret = page.getByRole('button', { name: /^Signing secret/ });
+  await expect(secret).toContainText(/whsec_[A-Za-z0-9+/]{43}=/);
+  const before = await secret.textContent();
+  await page.getByRole('button', { name: /^Roll secret/ }).click();
+  await expect(page.getByRole('button', { name: /^Roll secret/ })).toContainText(
+    'The old secret also signs until',
+  );
+  await expect(secret).not.toHaveText(before ?? '');
+});
