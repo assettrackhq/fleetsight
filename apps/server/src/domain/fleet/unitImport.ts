@@ -6,6 +6,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitGroup, unitGroupMember, type Vehicle, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { regroupZones } from '../zones/index.js';
 import { CHANNELS_MAX } from './channels.js';
 import { claimIdent, knockingIdents, type NewUnit } from './vehicles.js';
 
@@ -109,6 +110,8 @@ export async function importUnits(
   });
 
   const writes: ImportWrite[] = [];
+  /// The units each group gained, so zones scoped to it recompute them once the import commits.
+  const moved = new Map<string, string[]>();
   if (!dryRun) {
     await db.transaction(async (tx) => {
       const groupIds = new Map([...groups].map(([key, g]) => [key, g.id]));
@@ -153,8 +156,14 @@ export async function importUnits(
         }
         const unitId = line.unitId as string;
         const groupId = plan.group ? groupIds.get(plan.group.toLowerCase()) : undefined;
-        if (groupId)
-          await tx.insert(unitGroupMember).values({ groupId, unitId }).onConflictDoNothing();
+        if (groupId) {
+          const joined = await tx
+            .insert(unitGroupMember)
+            .values({ groupId, unitId })
+            .onConflictDoNothing()
+            .returning({ unitId: unitGroupMember.unitId });
+          if (joined.length > 0) moved.set(groupId, [...(moved.get(groupId) ?? []), unitId]);
+        }
         writes.push({
           unitId,
           detail:
@@ -164,6 +173,7 @@ export async function importUnits(
         });
       }
     });
+    for (const [groupId, unitIds] of moved) await regroupZones(groupId, unitIds);
   }
 
   return {

@@ -87,6 +87,7 @@
   "objects_term_points": "Points",
   "objects_term_polygon": "Polygon",
   "objects_text_import_zone_name": "Zone {n}",
+  "objects_text_unfinished_ring": "An area or a hole has fewer than 3 points. Finish it, or remove it under ⋯, to save.",
   "objects_tip_zone_visit": "Entered {entered}, left {left}",
   "objects_tip_zone_visit_open": "Entered {entered}, still inside"
 }

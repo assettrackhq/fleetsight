@@ -23,7 +23,7 @@ const {
 const { pendingReplays, runReplays, zonesFor } = await import('../adapters/engine/index.js');
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
-const { deleteUnitGroup, updateUnitGroup } = await import('./fleet/index.js');
+const { deleteUnitGroup, importUnits, updateUnitGroup } = await import('./fleet/index.js');
 const { and, eq } = await import('drizzle-orm');
 const { parseSpec, runSpec } = await import('./dashboards/report.js');
 
@@ -342,8 +342,82 @@ it('recomputes a unit that joins or leaves a group a zone names, and strikes a g
   expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
 
   await replays();
-  expect((await deleteUnitGroup('g-lot'))?.name).toBe('Lot');
-  expect((await getZone(lot))?.unitGroups).toEqual([]);
+  /// Struck, the group would leave Lot naming none, which covers every unit.
+  expect(await deleteUnitGroup('g-lot')).toEqual({
+    error:
+      'the zones Lot apply to this group alone; give them another unit group, or none to cover every unit, first',
+  });
+  expect((await getZone(lot))?.unitGroups).toEqual(['g-lot']);
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(false);
+
+  await db.insert(unitGroup).values({ id: 'g-gate', name: 'Gate' });
+  made(
+    await replaceZone(lot, {
+      name: 'Lot',
+      colour: '#aa3300',
+      shape: polygon([square]),
+      unitGroups: ['g-lot', 'g-gate'],
+    }),
+  );
+  await replays();
+  expect(made(await deleteUnitGroup('g-lot')).name).toBe('Lot');
+  expect((await getZone(lot))?.unitGroups).toEqual(['g-gate']);
   expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
   await deleteZone(lot);
+  await db.delete(unitGroup).where(eq(unitGroup.id, 'g-gate'));
+});
+
+it('recomputes no unit for a new name or colour, and only the units a new scope moves', async () => {
+  const replays = () => db.delete(calcState).where(eq(calcState.name, 'replay'));
+  await db.insert(vehicle).values({ id: 'r2', ident: 'r2', name: 'Other' });
+  await db.insert(unitGroup).values({ id: 'g-dock', name: 'Dock' });
+  await db.insert(unitGroupMember).values({ groupId: 'g-dock', unitId: 'z1' });
+  const body = { name: 'Dock', colour: '#aa3300', shape: polygon([square]) };
+  const dock = made(await createZone(body, null)).id;
+  await replays();
+
+  made(await replaceZone(dock, { ...body, name: 'Dock yard', colour: '#112233' }));
+  expect((await pendingReplays(['z1', 'r2'])).size).toBe(0);
+
+  made(await replaceZone(dock, { ...body, unitGroups: ['g-dock'] }));
+  expect([...(await pendingReplays(['z1', 'r2'])).keys()]).toEqual(['r2']);
+  await replays();
+
+  made(await replaceZone(dock, { ...body, unitGroups: ['g-dock'], shape: circle }));
+  expect([...(await pendingReplays(['z1', 'r2'])).keys()]).toEqual(['z1']);
+  await replays();
+  await deleteZone(dock);
+  await replays();
+  await db.delete(unitGroup).where(eq(unitGroup.id, 'g-dock'));
+  await db.delete(vehicle).where(eq(vehicle.id, 'r2'));
+});
+
+it('recomputes a unit an import puts in a group a zone names', async () => {
+  const replays = () => db.delete(calcState).where(eq(calcState.name, 'replay'));
+  await db.insert(unitGroup).values({ id: 'g-bay', name: 'Bay' });
+  const bay = made(
+    await createZone(
+      { name: 'Bay', colour: '#aa3300', shape: polygon([square]), unitGroups: ['g-bay'] },
+      null,
+    ),
+  ).id;
+  await replays();
+  await importUnits([{ ident: 'z1', group: 'Bay' }], false);
+  expect((await pendingReplays(['z1'])).has('z1')).toBe(true);
+  await replays();
+  await deleteZone(bay);
+  await replays();
+  await db.delete(unitGroup).where(eq(unitGroup.id, 'g-bay'));
+});
+
+it('refuses a zone past the most an organisation keeps', async () => {
+  const most = limits.zones.count;
+  (limits.zones as { count: number }).count = (await listZones()).length;
+  try {
+    expect(await createZone({ name: 'One more', colour: '#336699', shape: circle }, null)).toEqual({
+      error: `an organisation may keep at most ${limits.zones.count} zones`,
+    });
+  } finally {
+    (limits.zones as { count: number }).count = most;
+  }
 });

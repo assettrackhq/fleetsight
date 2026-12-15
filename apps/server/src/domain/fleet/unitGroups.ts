@@ -164,14 +164,18 @@ export async function updateUnitGroup(
   return await getUnitGroup(id);
 }
 
-/** The group that went, or undefined when there was none. Its units stay. */
-export async function deleteUnitGroup(id: string): Promise<UnitGroup | undefined> {
+/** The group that went, a refusal, or undefined when there was none. Its units stay. */
+export async function deleteUnitGroup(
+  id: string,
+): Promise<UnitGroup | { error: string } | undefined> {
   const found = await getUnitGroup(id);
   if (!found) return undefined;
-  const recompute = await db.transaction(async (tx) => {
-    await tx.delete(unitGroup).where(eq(unitGroup.id, id));
-    return await strikeGroup(tx, id, found.unitIds);
+  const after = await db.transaction(async (tx) => {
+    const struck = await strikeGroup(tx, id, found.unitIds);
+    if (typeof struck === 'function') await tx.delete(unitGroup).where(eq(unitGroup.id, id));
+    return struck;
   });
-  await recompute();
+  if (typeof after !== 'function') return after;
+  await after();
   return found;
 }

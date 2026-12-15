@@ -27,7 +27,6 @@ const PAGE_SIZE = 50;
 const NAMED = LIST_PRESETS.map((key) => ({
   key,
   label: PRESETS.find((p) => p.key === key)?.label ?? key,
-  period: resolve(key),
 }));
 
 /** Monitoring's playback of the one unit, over the days of the visit, at its entry. */
@@ -95,7 +94,7 @@ export function ZoneVisitRows({ zoneId }: { zoneId: string }) {
         <PeriodField
           value={period}
           presetKey={preset}
-          presets={NAMED}
+          presets={NAMED.map((p) => ({ ...p, period: resolve(p.key) }))}
           onChange={(key, next) => {
             setPreset(key);
             setPeriod(next);

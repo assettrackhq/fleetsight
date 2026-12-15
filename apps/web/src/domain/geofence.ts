@@ -207,6 +207,8 @@ export function toDraft(shape: ZoneShape): Draft {
 
 /** A line's route is drawn from its second point, and is one from there. */
 const MIN_ROUTE = 2;
+/** The least radius or width the contract takes. */
+const MIN_METRES = 1;
 
 /** The parts with rings of at least `least` corners; a part whose outline is shorter goes. */
 function partsFrom(draft: Draft, least: number): Part[] {
@@ -215,19 +217,34 @@ function partsFrom(draft: Draft, least: number): Part[] {
     .map((p) => ({ points: p.points, holes: p.holes.filter((h) => h.length >= least) }));
 }
 
-/** The shape a save sends, or null while the draft is not one yet. Rings still being drawn are
- * left out of it. */
+/** Whether a polygon draft has a ring begun but short of a shape: one or two corners, or holes
+ * with no outline round them. A ring with no corners yet is a new area or hole and counts for
+ * nothing. */
+export function isUnfinished(draft: Draft): boolean {
+  if (draft.kind !== 'polygon') return false;
+  const begun = (ring: Point[]) => ring.length > 0 && ring.length < MIN_RING;
+  return draft.parts.some(
+    (p) =>
+      begun(p.points) ||
+      p.holes.some(begun) ||
+      (p.points.length === 0 && p.holes.some((h) => h.length > 0)),
+  );
+}
+
+/** The shape a save sends, or null while the draft is not one yet. A polygon with a ring still
+ * being drawn is not one: leaving that ring out would save the zone without it, unannounced. */
 export function toShape(draft: Draft): ZoneShape | null {
   const centre = draft.parts[0]?.points[0];
   if (draft.kind === 'circle')
-    return centre && draft.radiusM > 0
+    return centre && draft.radiusM >= MIN_METRES
       ? { kind: 'circle', lat: centre.lat, lon: centre.lon, radiusM: draft.radiusM }
       : null;
   const route = draft.parts[0]?.points ?? [];
   if (draft.kind === 'line')
-    return route.length >= MIN_ROUTE && draft.widthM > 0
+    return route.length >= MIN_ROUTE && draft.widthM >= MIN_METRES
       ? { kind: 'line', points: route, widthM: draft.widthM }
       : null;
+  if (isUnfinished(draft)) return null;
   const parts = partsFrom(draft, MIN_RING);
   return parts.length ? { kind: 'polygon', parts } : null;
 }

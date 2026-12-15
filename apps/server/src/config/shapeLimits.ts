@@ -5,7 +5,12 @@ export const shapeLimits = {
   /// What a zone may be: the points of a polygon's outlines and holes together, or of a line's route.
   /// Every point is tested against every fix of every unit it covers, so a shape past this is
   /// refused, never cut down.
-  zones: { points: num('FS_ZONE_POINTS', 500) },
+  zones: {
+    points: num('FS_ZONE_POINTS', 500),
+    /// The zones one organisation keeps. Every fix of every unit is tested against every zone that
+    /// covers it, so a zone past this is refused, never one dropped.
+    count: num('FS_ZONES', 1000),
+  },
 
   /// What one alert may hold. Each list is read on every batch for every unit the alert covers, or
   /// is a letter sent, so an alert past one of these is refused, never cut down.

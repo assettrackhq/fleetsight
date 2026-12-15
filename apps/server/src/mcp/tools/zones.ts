@@ -1,5 +1,5 @@
 // The zone reads: the places the fleet names, their groups, and who was in one.
-import { getZone, listZoneGroups, listZones, zoneVisits } from '../../domain/zones/index.js';
+import { listZoneGroups, listZones, zoneExists, zoneVisits } from '../../domain/zones/index.js';
 import { noZone } from '../common.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
@@ -56,7 +56,7 @@ export const ZONE_READS: Record<string, ToolShape> = {
           'from and to are ISO timestamps',
           'Send `2026-01-02T00:00:00Z`, or leave both out for every visit kept.',
         );
-      if (!(await getZone(id))) return noZone(id);
+      if (!(await zoneExists(id))) return noZone(id);
       const q = typeof input.q === 'string' ? input.q : undefined;
       const found = await zoneVisits(id, { from, to, q, offset, limit });
       return ok(

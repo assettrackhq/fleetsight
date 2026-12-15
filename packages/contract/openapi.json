@@ -2090,7 +2090,7 @@
         "x-fleetsight-action": "settings.write"
       },
       "delete": {
-        "summary": "The group goes; its units stay, and a scope that named it no longer narrows by it.",
+        "summary": "The group goes; its units stay, and a scope that named it no longer narrows by it. Refused with 409 while a zone applies to this group alone.",
         "parameters": [
           {
             "name": "id",
@@ -2133,6 +2133,16 @@
             }
           },
           "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
             "description": "A refusal.",
             "content": {
               "application/json": {

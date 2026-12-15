@@ -69,6 +69,12 @@ export const UNIT_GROUP_WRITES: Record<string, ToolShape> = {
           `It may already be dropped, by an earlier call of yours that lost its reply: if so there is nothing left to do. ${NOT_FOUND}`,
         );
       }
+      if ('error' in gone)
+        return fail(
+          'bad_request',
+          gone.error,
+          'Change those zones with `save_zone` first: name another unit group, or none to cover every unit.',
+        );
       await audited(caller, 'unit-groups.delete', gone.id, { name: gone.name });
       for (const one of await forgetScope({ groupId: gone.id }))
         await audited(caller, 'alerts.replace', one.id, {
