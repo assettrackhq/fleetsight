@@ -83,6 +83,11 @@ const before = (row: AlertRow, f: Firing, edge: AlertEdge) =>
     lte(alertFiring.at, f.t.timestamp),
   );
 
+/// Firings of the same zone as `f`, when it names one: an inside zone trigger is one episode per
+/// zone, so its start pairs, cools and counts towards the cap with that zone's alone.
+const sameZone = (f: Firing) =>
+  f.place?.zoneId ? sql`${alertFiring.trigger} ->> 'zoneId' = ${f.place.zoneId}` : undefined;
+
 /// When an end's episode began: its duration back from its end.
 export const beganAt = (f: Firing) => {
   const duration = num(f.t.data.duration);
@@ -123,13 +128,7 @@ async function startOf(row: AlertRow, f: Firing) {
                 ),
             ),
           )
-        : and(
-            before(row, f, 'start'),
-            began ? gte(alertFiring.at, began) : undefined,
-            f.place?.zoneId
-              ? sql`${alertFiring.trigger} ->> 'zoneId' = ${f.place.zoneId}`
-              : undefined,
-          ),
+        : and(before(row, f, 'start'), began ? gte(alertFiring.at, began) : undefined, sameZone(f)),
     )
     .orderBy(desc(alertFiring.at))
     .limit(1);
@@ -149,7 +148,7 @@ const listens = (row: AlertRow, at: Date) =>
  * cooldown of the unit's last fired one of the same edge, `capped` once the unit's day has as many
  * episodes as the alert allows; `fired` otherwise. An episode counts by its start, or by its end
  * when the alert acts on the end only, and an end goes as its start went. Only `fired` ones count
- * towards the next.
+ * towards the next, and for an inside zone trigger only those of the firing's own zone.
  */
 async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: string) {
   const at = f.t.timestamp;
@@ -164,7 +163,8 @@ async function statusOf(row: AlertRow, f: Firing, heard: Date, now: Date, zone: 
     if (!start) return null;
   }
   if (now.getTime() - heard.getTime() > limits.firings.latest) return done('late');
-  const fired = (edge: AlertEdge) => and(before(row, f, edge), eq(alertFiring.status, 'fired'));
+  const fired = (edge: AlertEdge) =>
+    and(before(row, f, edge), eq(alertFiring.status, 'fired'), sameZone(f));
   const { cooldownMin, capPerDay } = row.timing;
   if (cooldownMin > 0) {
     const since = new Date(at.getTime() - cooldownMin * MINUTE_MS);

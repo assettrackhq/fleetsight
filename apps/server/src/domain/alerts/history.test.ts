@@ -294,10 +294,19 @@ it('judges an end by the start of its own zone', () => {
     activeFrom: null,
     activeTo: null,
   };
+  /// The cap counts each zone's episodes on its own, as the live firings do.
   expect(judge(found, draft, 'UTC').map((f) => [f.edge, f.trigger.zoneId, f.status])).toEqual([
     ['start', 'A', 'fired'],
-    ['start', 'B', 'capped'],
+    ['start', 'B', 'fired'],
     ['end', 'A', 'fired'],
+  ]);
+  const cooling = { ...draft, timing: { ...draft.timing, cooldownMin: 10, capPerDay: null } };
+  const again = [...found, { at: t(3), edge: 'start' as const, trigger: { zoneId: 'A' } }];
+  expect(judge(again, cooling, 'UTC').map((f) => [f.edge, f.trigger.zoneId, f.status])).toEqual([
+    ['start', 'A', 'fired'],
+    ['start', 'B', 'fired'],
+    ['end', 'A', 'fired'],
+    ['start', 'A', 'cooled'],
   ]);
 });
 

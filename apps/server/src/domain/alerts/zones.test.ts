@@ -247,3 +247,23 @@ it('takes a deleted zone and zone group out of the alerts naming them, in the sa
   const [row] = await db.select().from(alert).where(eq(alert.id, id));
   expect(row?.trigger).toEqual({ kind: 'zone', zoneIds: [yard], groupIds: [], inside: true });
 });
+
+it('holds cooldown and the daily cap to each zone, one episode per zone', async () => {
+  const van = await unit();
+  const depot = await place('Depot', 59.33);
+  const yard = await place('Yard', 59.333);
+  const id = await made({
+    trigger: { kind: 'zone', zoneIds: [depot, yard], groupIds: [], inside: true },
+    timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 60, capPerDay: 1 },
+  });
+  /// Depot then Yard within a minute and a half: inside the cooldown and the cap of either.
+  await send(fixes(van, 0, 500, (s) => 59.327 + s * 0.00002));
+
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.trigger as { zone?: string }).zone, f.status])).toEqual([
+    ['start', 'Depot', 'fired'],
+    ['start', 'Yard', 'fired'],
+    ['end', 'Depot', 'fired'],
+    ['end', 'Yard', 'fired'],
+  ]);
+});
