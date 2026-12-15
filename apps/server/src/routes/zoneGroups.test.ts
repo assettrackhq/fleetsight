@@ -7,7 +7,8 @@ import type { User } from '../db/schema.js';
 process.env.FS_CONTRACT_CHECK = 'on';
 
 const { db } = await import('../db/client.js');
-const { audit, user, vehicle } = await import('../db/schema.js');
+const { audit, user } = await import('../db/schema.js');
+const { zoneNamesAt } = await import('../domain/zones/index.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -30,11 +31,9 @@ const person = (id: string, role: User['role']): User => ({
   lastSeenAt: null,
 });
 await db.insert(user).values([person('owner', 'owner'), person('viewer', 'viewer')]);
-/// One van 10 m off the road's first leg, one a kilometre away from it.
-await db.insert(vehicle).values([
-  { id: 'v1', ident: 'c1', name: 'Near', lat: 59.30009, lon: 18.005, lastSeenAt: new Date() },
-  { id: 'v2', ident: 'c2', name: 'Far', lat: 59.31, lon: 18.005, lastSeenAt: new Date() },
-]);
+/// One spot 10 m off the road's first leg, one a kilometre away from it.
+const near = { lat: 59.30009, lon: 18.005 };
+const far = { lat: 59.31, lon: 18.005 };
 
 const app = buildApp(deps());
 async function signIn(id: string) {
@@ -82,7 +81,7 @@ it('makes, refills and drops a group, and a zone joins groups from its own body'
   expect(zone.status).toBe(201);
   expect(zone.json).toMatchObject({ shape: road.shape, unitGroups: [], zoneGroups: [roads.id] });
   /// 10 m off the route is inside a 30 m road; a kilometre off is not.
-  expect(zone.json.unitsInside).toBe(1);
+  expect(await zoneNamesAt('v1', [near, far])).toEqual(['E4', null]);
   const id = String(zone.json.id);
   expect(
     (await send(asOwner, 'POST', '/v1/zones', { ...road, zoneGroups: ['nope'] })).json.error,

@@ -19765,7 +19765,7 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
-            "description": "Units whose last fix is inside it now."
+            "description": "Units with a visit open in it now."
           },
           "createdAt": {
             "type": "string",

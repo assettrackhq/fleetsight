@@ -22,7 +22,8 @@ export type ZoneGeometry =
 /**
  * A place the fleet names. A circle keeps its centre and radius and no geometry; a polygon keeps
  * its rings, closed, and its centre for the map to label; a line keeps its route, half its width as
- * the radius and its centre for the label. `unitGroups` empty means every unit.
+ * the radius and its centre for the label. `unitGroups` empty means every unit. A name is unique
+ * regardless of case, as a zone group's is: an alert, a report and an agent all name a zone by it.
  */
 export const zone = pgTable(
   'zone',
@@ -44,7 +45,7 @@ export const zone = pgTable(
     createdAt: stamp('created_at').notNull().defaultNow(),
     updatedAt: stamp('updated_at').notNull().defaultNow(),
   },
-  (t) => [byOrg('zone', t)],
+  (t) => [uniqueIndex('zone_name').on(t.orgId, sql`lower(${t.name})`), byOrg('zone', t)],
 );
 
 export type ZoneRow = Row<typeof zone>;

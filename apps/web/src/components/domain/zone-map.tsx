@@ -5,6 +5,7 @@
 // point and clicked to drop it, as a line's are. The outline follows a drag as it goes; the draft
 // is handed back once the point is let go.
 
+import { unwrapped } from '@fleetsight-core/contract';
 import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import {
@@ -64,7 +65,7 @@ const outlineOf = (draft: Draft, colour: string) => outlines([{ colour, shape: s
 function drawPicked(map: maplibregl.Map, draft: Draft, colour: string) {
   const ring = ringAt(draft);
   const shown = draft.kind === 'polygon' && ringsOf(draft).length > 1 && ring.length > 1;
-  const coordinates = [...ring, ...ring.slice(0, 1)].map((p) => [p.lon, p.lat]);
+  const coordinates = unwrapped([...ring, ...ring.slice(0, 1)]).map((p) => [p.lon, p.lat]);
   const data = {
     type: 'FeatureCollection' as const,
     features: shown

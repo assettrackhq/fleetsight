@@ -51,7 +51,7 @@ export const zone = answer({
   description: z.string().nullable(),
   unitGroups: z.array(z.string()).describe('Unit group ids it applies to; empty means every unit.'),
   zoneGroups: z.array(z.string()).describe('Zone group ids it belongs to.'),
-  unitsInside: z.number().int().describe('Units whose last fix is inside it now.'),
+  unitsInside: z.number().int().describe('Units with a visit open in it now.'),
   createdAt: isoDate,
   updatedAt: isoDate,
 }).meta({ id: 'Zone' });

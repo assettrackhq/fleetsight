@@ -31,7 +31,7 @@ const { connectionJob } = await import('../../jobs/connection.js');
 const { updateSettings } = await import('../settings/index.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
-const { asc, eq } = await import('drizzle-orm');
+const { asc, eq, sql } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;
@@ -404,6 +404,11 @@ it('pairs an offline end with its start when a notice moved the onset in between
 
 /// A circle of 200 m round the fixes' point, named `Depot`.
 async function depot(id: string) {
+  /// Names are unique: an earlier test's zone of this name steps aside, keeping its place.
+  await db
+    .update(zone)
+    .set({ name: sql`${zone.name} || ' ' || ${zone.id}` })
+    .where(sql`lower(${zone.name}) = lower(${'Depot'})`);
   await db.insert(zone).values({
     id,
     name: 'Depot',

@@ -3,7 +3,24 @@
 import type { ZoneVisit } from '@fleetsight-core/contract';
 import { sql } from 'drizzle-orm';
 import { rowsOf } from '../../db/client.js';
-import { VISIT_TYPE } from './zones.js';
+
+/// The engine's name for the calculator whose intervals are visits, partitioned by zone id.
+export const VISIT_TYPE = 'geofence-visit';
+const STATE = `interval:${VISIT_TYPE}`;
+
+/**
+ * The visits open now, a unit and a zone each: who is inside, by the same rule as the history, so
+ * a count never disagrees with the visit list. It trails the last fix by the calculator's dwell
+ * (a minute in, a minute out) and, after a zone is saved, by the sweep that replays it.
+ */
+export async function openVisits(): Promise<{ unitId: string; zoneId: string }[]> {
+  return rowsOf<{ unitId: string; zoneId: string }>(sql`
+    select c.device_key as "unitId", z.key as "zoneId"
+      from calc_state c cross join jsonb_each(c.state) z
+      join vehicle u on u.id = c.device_key
+      where c.name = ${STATE} and z.value ->> 'openedAt' is not null
+        and (c.expires_at is null or c.expires_at > now())`);
+}
 
 export type VisitWindow = { from?: Date; to?: Date; q?: string; offset: number; limit: number };
 
@@ -24,7 +41,6 @@ export async function zoneVisits(
   { from, to, q, offset, limit }: VisitWindow,
   now = new Date(),
 ): Promise<{ visits: ZoneVisit[]; total: number }> {
-  const state = `interval:${VISIT_TYPE}`;
   const after = from?.toISOString() ?? null;
   const before = to?.toISOString() ?? null;
   const named = q?.trim().toLowerCase() || null;
@@ -34,7 +50,7 @@ export async function zoneVisits(
         where type = ${VISIT_TYPE} and partition_key = ${zoneId}
       union all
       select device_key, (state -> ${zoneId} ->> 'openedAt')::timestamptz, null from calc_state
-        where name = ${state} and state -> ${zoneId} ->> 'openedAt' is not null
+        where name = ${STATE} and state -> ${zoneId} ->> 'openedAt' is not null
           and (expires_at is null or expires_at > now())
     )
     select v.unit_id, u.name as unit_name, z.name as zone_name, v.began, v.ended

@@ -14,7 +14,7 @@ const { ingestBatch } = await import('../ingest/ingest.js');
 const { readSettings, updateSettings } = await import('../settings/index.js');
 const { saveAlert, testAlert } = await import('./index.js');
 const { judge } = await import('./judge.js');
-const { count } = await import('drizzle-orm');
+const { count, sql } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;
@@ -249,6 +249,10 @@ it('lists at most FS_ALERT_TEST_MOST and says how many there were', async () => 
 
 it('tests a zone alert over stored fixes, naming each zone, writing nothing', async () => {
   await unit('zh');
+  await db
+    .update(zone)
+    .set({ name: sql`${zone.name} || ' ' || ${zone.id}` })
+    .where(sql`lower(${zone.name}) = 'depot'`);
   await db.insert(zone).values({
     id: 'zh-depot',
     name: 'Depot',
@@ -313,6 +317,11 @@ it('judges an end by the start of its own zone', () => {
 
 /// A circle of 200 m round `lat` on the fixes' meridian.
 async function circle(id: string, name: string, lat: number) {
+  /// Names are unique: an earlier test's zone of this name steps aside, keeping its place.
+  await db
+    .update(zone)
+    .set({ name: sql`${zone.name} || ' ' || ${zone.id}` })
+    .where(sql`lower(${zone.name}) = lower(${name})`);
   await db.insert(zone).values({
     id,
     name,

@@ -3,7 +3,7 @@
 import { expect, it } from 'vitest';
 
 const { db } = await import('../db/client.js');
-const { audit, vehicle } = await import('../db/schema.js');
+const { audit, calcState, vehicle } = await import('../db/schema.js');
 const { WRITES } = await import('./writes/index.js');
 const { READS } = await import('./tools/index.js');
 
@@ -41,6 +41,14 @@ await db.insert(vehicle).values({
   lastSeenAt: new Date(),
 });
 
+/// The engine's state for a visit the unit has open in each of these zones.
+const inside = (unitId: string, zoneIds: string[]) =>
+  db.insert(calcState).values({
+    deviceKey: unitId,
+    name: 'interval:geofence-visit',
+    state: Object.fromEntries(zoneIds.map((id) => [id, { openedAt: new Date().toISOString() }])),
+  });
+
 const depot = {
   name: 'Depot',
   colour: '#336699',
@@ -49,15 +57,17 @@ const depot = {
 
 it('draws a zone once under one key, lists it with the units inside, replaces and drops it', async () => {
   const made = await run('save_zone', { ...depot, idempotencyKey: 'z-1' });
+  /// Nobody is inside until the sweep replays the new zone over the unit's history.
   expect(made.data).toMatchObject({
     name: 'Depot',
-    unitsInside: 1,
+    unitsInside: 0,
     unitGroups: [],
     zoneGroups: [],
   });
   const again = await run('save_zone', { ...depot, idempotencyKey: 'z-1' });
   expect(again.data.id).toBe(made.data.id);
   const id = String(made.data.id);
+  await inside('veh-1', [id]);
 
   /// The unit reads name the zone the unit stands in.
   const units = await run('list_units', { fields: ['id', 'zones'] });
@@ -65,13 +75,14 @@ it('draws a zone once under one key, lists it with the units inside, replaces an
 
   const listed = await run('list_zones', {});
   expect(listed.data).toMatchObject({ total: 1, rows: [{ id, unitsInside: 1 }] });
+  await db.delete(calcState);
 
   const moved = await run('save_zone', {
     ...depot,
     zoneId: id,
     shape: { kind: 'circle', lat: 59.5, lon: 18.06, radiusM: 150 },
   });
-  expect(moved.data).toMatchObject({ id, unitsInside: 0 });
+  expect(moved.data).toMatchObject({ id, shape: { lat: 59.5 } });
   expect((await run('save_zone', { ...depot, zoneId: 'nope' })).err.code).toBe('not_found');
   expect((await run('save_zone', { ...depot, unitGroups: ['nope'] })).err.code).toBe('bad_request');
 
@@ -142,8 +153,7 @@ it('makes, lists, refills and drops a zone group, and a line zone joins it from 
     zoneGroups: [groupId],
     idempotencyKey: 'z-4',
   });
-  /// Van A stands on the route.
-  expect(road.data).toMatchObject({ shape, zoneGroups: [groupId], unitsInside: 1 });
+  expect(road.data).toMatchObject({ shape, zoneGroups: [groupId] });
   const listed = await run('list_zone_groups', {});
   expect(listed.data).toMatchObject({ total: 1, rows: [{ id: groupId, zoneIds: [road.data.id] }] });
 

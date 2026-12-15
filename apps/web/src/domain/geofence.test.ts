@@ -3,6 +3,7 @@ import {
   addHole,
   addPart,
   addPoint,
+  centreOf,
   contains,
   crosses,
   type Draft,
@@ -34,6 +35,24 @@ const inner = box(0.25, 0.5);
 const far = box(5, 1);
 
 describe('geometry', () => {
+  it('draws and tests a polygon across the 180° meridian the short way round', () => {
+    const points = [
+      { lat: 10, lon: 179 },
+      { lat: 10, lon: -179 },
+      { lat: 12, lon: -179 },
+      { lat: 12, lon: 179 },
+    ];
+    const shape = { kind: 'polygon' as const, parts: [{ points, holes: [] }] };
+    expect(polygonsOf(shape)[0]?.[0]?.map(([lon]) => lon)).toEqual([179, 181, 181, 179, 179]);
+    expect([
+      contains(shape, { lat: 11, lon: 179.5 }),
+      contains(shape, { lat: 11, lon: -179.5 }),
+      contains(shape, { lat: 11, lon: 0 }),
+    ]).toEqual([true, true, false]);
+    expect(problemOf(shape)).toBeNull();
+    expect(Math.abs(centreOf(shape).lon)).toBe(180);
+  });
+
   it('offsets a point by the distance it then measures', () => {
     for (const bearing of [0, 90, 200]) {
       const there = offset(yard, 250, bearing);
