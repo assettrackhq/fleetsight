@@ -110,3 +110,25 @@ export const alertAction = pgTable(
   ],
 );
 export type AlertActionRow = Row<typeof alertAction>;
+
+/**
+ * One webhook address and the secret its deliveries are signed with, shared by every alert that
+ * posts there. Made when an alert naming the address is saved and never handed out with the alert.
+ * After a roll, `previous` signs beside `secret` until `previousUntil`, so a receiver can switch
+ * over without dropping a delivery.
+ */
+export const webhookEndpoint = pgTable(
+  'webhook_endpoint',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    url: text('url').notNull(),
+    secret: text('secret').notNull(),
+    previous: text('previous'),
+    previousUntil: stamp('previous_until'),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    rolledAt: stamp('rolled_at'),
+  },
+  (t) => [byOrg('webhook_endpoint', t), uniqueIndex('webhook_endpoint_url').on(t.orgId, t.url)],
+);
+export type WebhookEndpointRow = Row<typeof webhookEndpoint>;

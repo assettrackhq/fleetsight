@@ -5,6 +5,7 @@ import type { AlertAction, Channel } from '@fleetsight-core/contract';
 import { ArrowLeft, ArrowRight, Camera, Clock, Film, Link2 } from '@/components/icons';
 import { PickManyRow, SegmentRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
+import { HookSecretRows } from './hookSecret';
 import { channelOptions, type Draft } from './model';
 import { NumberRow } from './rows';
 
@@ -27,14 +28,17 @@ export function PullRows({
 }) {
   if (action.kind === 'webhook')
     return (
-      <TextRow
-        icon={Link2}
-        label={m.settings_field_url()}
-        mono
-        value={action.url ?? ''}
-        onChange={(url) => onChange({ ...action, url: url.trim() })}
-        disabled={disabled}
-      />
+      <>
+        <TextRow
+          icon={Link2}
+          label={m.settings_field_url()}
+          mono
+          value={action.url ?? ''}
+          onChange={(url) => onChange({ ...action, url: url.trim() })}
+          disabled={disabled}
+        />
+        <HookSecretRows key={action.url} url={action.url ?? ''} disabled={disabled} />
+      </>
     );
   const channels = (
     <PickManyRow

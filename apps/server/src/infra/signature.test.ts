@@ -1,9 +1,10 @@
-// Pins the gateway HMAC check: what it accepts, and the exact reason it refuses everything else.
+// Pins the gateway HMAC check, what it accepts and why it refuses the rest, and the Standard Webhooks
+// signature against the specification's own example.
 // Every call passes `now` explicitly so no test reads the clock.
 import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { sign as signed, verify } from './signature.js';
+import { newWebhookSecret, sign as signed, signWebhook, verify } from './signature.js';
 
 const NOW = 1_700_000_000_000;
 const NOW_S = NOW / 1000;
@@ -94,5 +95,24 @@ describe('sign', () => {
     ).toEqual({
       ok: true,
     });
+  });
+});
+
+describe('signWebhook', () => {
+  it('matches the example the Standard Webhooks reference libraries test against', () => {
+    expect(
+      signWebhook(
+        'whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw',
+        'msg_p5jXN8AQM9LWM0D4loKWxJek',
+        '1614265330',
+        '{"test": 2432232314}',
+      ),
+    ).toBe('v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=');
+  });
+
+  it('makes a fresh 32-byte secret each time', () => {
+    const one = newWebhookSecret();
+    expect(Buffer.from(one.slice('whsec_'.length), 'base64')).toHaveLength(32);
+    expect(newWebhookSecret()).not.toBe(one);
   });
 });
