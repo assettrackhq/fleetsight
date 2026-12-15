@@ -5,6 +5,7 @@ import {
   type AlertBody,
   type AlertCondition,
   type AlertFilter,
+  type AlertZone,
   alertBody,
   DIGITAL_TYPES,
   type SensorType,
@@ -16,7 +17,7 @@ import type { z } from 'zod';
 import { alertExpression } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
-import { type AlertRow, unitGroup, user, vehicle } from '../../db/schema.js';
+import { type AlertRow, unitGroup, user, vehicle, zone, zoneGroup } from '../../db/schema.js';
 import { refusedHost } from '../../infra/outbound.js';
 import { isChannelNumber, scopeIds } from '../fleet/index.js';
 import { sensorsOf } from '../sensors/index.js';
@@ -40,7 +41,7 @@ const IS_UNIT = ne(vehicle.ident, '');
 
 /// The ids of `wanted` missing from `table`, first one only.
 async function missingOf(
-  table: typeof vehicle | typeof unitGroup | typeof user,
+  table: typeof vehicle | typeof unitGroup | typeof user | typeof zone | typeof zoneGroup,
   wanted: string[],
   also?: SQL,
 ): Promise<string | undefined> {
@@ -112,6 +113,24 @@ async function sensorNamesOf(units: AlertBody['units']): Promise<Map<string, boo
   return names;
 }
 
+async function zoneError(where: string, one: AlertZone): Promise<string | undefined> {
+  if (one.zoneIds.length + one.groupIds.length === 0)
+    return `${where}: a zone condition needs a zone or a zone group`;
+  const most = limits.alertParts.zones;
+  if (one.zoneIds.length > most || one.groupIds.length > most)
+    return `${where}: at most ${most} zone ids and ${most} zone group ids`;
+  const noZone = await missingOf(zone, one.zoneIds);
+  if (noZone) return `${where}.zoneIds: no zone with id ${noZone}`;
+  const noGroup = await missingOf(zoneGroup, one.groupIds);
+  if (noGroup) return `${where}.groupIds: no zone group with id ${noGroup}`;
+  return undefined;
+}
+
+const uniqueZone = <T extends AlertCondition | AlertFilter>(one: T): T =>
+  one.kind === 'zone'
+    ? { ...one, zoneIds: [...new Set(one.zoneIds)], groupIds: [...new Set(one.groupIds)] }
+    : one;
+
 async function conditionError(
   where: string,
   one: AlertCondition | AlertFilter,
@@ -119,6 +138,7 @@ async function conditionError(
 ): Promise<string | undefined> {
   const schedule = scheduleError(where, one);
   if (schedule) return schedule;
+  if (one.kind === 'zone') return zoneError(where, one);
   if (one.kind === 'event' && one.types.length > limits.alertParts.types)
     return `${where}: at most ${limits.alertParts.types} event types`;
   if (one.kind === 'speed' || one.kind === 'sensor') {
@@ -212,7 +232,8 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
   const most = limits.alertParts;
   if (units.unitIds.length > most.units || units.groupIds.length > most.units)
     return { error: `units: at most ${most.units} unit ids and ${most.units} group ids` };
-  const filters = data.filters ?? [];
+  const filters = (data.filters ?? []).map(uniqueZone);
+  const trigger = uniqueZone(data.trigger);
   if (filters.length > most.filters) return { error: `filters: at most ${most.filters}` };
   if (data.actions.length > most.actions) return { error: `actions: at most ${most.actions}` };
   const noUnit = await missingOf(vehicle, units.unitIds, IS_UNIT);
@@ -226,7 +247,7 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
     return names;
   };
   const checks: [string, AlertCondition | AlertFilter][] = [
-    ['trigger', data.trigger],
+    ['trigger', trigger],
     ...filters.map((one, i): [string, AlertFilter] => [`filters.${i}`, one]),
   ];
   for (const [where, one] of checks) {
@@ -234,11 +255,16 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
     if (wrong) return { error: wrong };
   }
   const moment = data.trigger.kind === 'event' || data.trigger.kind === 'camera';
-  const unread = filters.findIndex((one) => one.kind !== 'schedule' && !moment);
+  const unread = filters.findIndex(
+    (one) => one.kind !== 'schedule' && one.kind !== 'zone' && !moment,
+  );
   if (unread >= 0)
     return {
       error: `filters.${unread}: a speed or sensor filter goes with an event or camera trigger only`,
     };
+  const doubled = filters.findIndex((one) => one.kind === 'zone');
+  if (trigger.kind === 'zone' && doubled >= 0)
+    return { error: `filters.${doubled}: a zone trigger takes no zone filter` };
 
   /// The connectivity monitor calls a unit lost after the install's silence, for every alert alike.
   if (data.trigger.kind === 'connection') {
@@ -272,7 +298,7 @@ export async function draftOf(body: unknown): Promise<Draft | Refusal> {
     enabled: data.enabled ?? true,
     level: data.level,
     units,
-    trigger: data.trigger,
+    trigger,
     filters,
     timing: {
       forAtLeastS: data.timing?.forAtLeastS ?? 0,

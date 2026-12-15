@@ -586,9 +586,11 @@ it('leaves a failure out of the count of an ask made after the turn began', asyn
     return read(...args);
   });
   await runReplays(at(90));
+  /// Started over from the new ask, still marked as begun: the live feed keeps leaving it alone.
   expect(await pendingOf('reasked')).toEqual({
     from: at(-10).toISOString(),
     ask: expect.any(String),
+    began: expect.any(String),
   });
   vi.restoreAllMocks();
   await finish();

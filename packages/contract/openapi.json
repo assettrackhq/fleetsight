@@ -10528,6 +10528,34 @@
             "properties": {
               "kind": {
                 "type": "string",
+                "const": "zone"
+              },
+              "zoneIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "groupIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Zone groups, read as their zones at each batch."
+              },
+              "inside": {
+                "type": "boolean"
+              }
+            },
+            "required": ["kind", "zoneIds", "groupIds", "inside"],
+            "additionalProperties": false,
+            "description": "Inside: start is entering one of the zones and end leaving it, one episode per zone. Outside: start is being outside all of them and end is back inside one."
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
                 "const": "event"
               },
               "types": {
@@ -10675,6 +10703,34 @@
             },
             "required": ["kind", "sensor", "test"],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "zone"
+              },
+              "zoneIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "groupIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Zone groups, read as their zones at each batch."
+              },
+              "inside": {
+                "type": "boolean"
+              }
+            },
+            "required": ["kind", "zoneIds", "groupIds", "inside"],
+            "additionalProperties": false,
+            "description": "Inside: start is entering one of the zones and end leaving it, one episode per zone. Outside: start is being outside all of them and end is back inside one."
           },
           {
             "type": "object",

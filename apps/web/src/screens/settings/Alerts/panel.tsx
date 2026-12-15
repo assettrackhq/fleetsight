@@ -46,6 +46,7 @@ import {
 } from './parts';
 import { DayRow, NumberRow, UnitsRow } from './rows';
 import { TestPanel } from './test';
+import { usePlaces } from './zone';
 
 type Named = { id: string; name: string };
 
@@ -90,6 +91,7 @@ export function AlertPanel({
   const [open, setOpen] = useState<Open | null>(null);
   const [dropping, setDropping] = useState(false);
   const [testing, setTesting] = useState(false);
+  const places = usePlaces().names;
   const off = !mayWrite;
   const { trigger, timing } = edit;
   const time = (patch: Partial<Draft['timing']>) => onChange({ timing: { ...timing, ...patch } });
@@ -206,7 +208,7 @@ export function AlertPanel({
                 // biome-ignore lint/suspicious/noArrayIndexKey: filters have no id; the place is the identity.
                 key={index}
                 icon={FILTER_ICON[f.kind]}
-                label={filterText(f)}
+                label={filterText(f, places)}
                 onClick={() => setOpen({ list: 'filters', index })}
               />
             ) : null,

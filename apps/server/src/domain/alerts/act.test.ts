@@ -274,6 +274,21 @@ it('makes a card of type alert for a state trigger, keyed by its firing', async 
   expect(row?.actorKind).toBe('alert');
 });
 
+it('fills {zone} from the firing and leaves it empty without one', async () => {
+  const id = await made([{ kind: 'task', assignee: null, note: 'At {zone}' }]);
+  const named = await fired(id, { zone: 'Depot', zoneId: 'z' });
+  const bare = await fired(id, { zone: '' });
+  await runFirings(NOW);
+  const noteOf = async (firing: string) => {
+    const [one] = await actionsOf(firing);
+    const eventId = String(one?.result?.eventId);
+    const [note] = await db.select().from(eventComment).where(eq(eventComment.eventId, eventId));
+    return note?.body;
+  };
+  expect(await noteOf(named)).toBe('At Depot');
+  expect(await noteOf(bare)).toBe('At');
+});
+
 it('mails people, roles, group people and addresses in its templates, quiet hours held', async () => {
   const mail: AlertAction = {
     kind: 'email',

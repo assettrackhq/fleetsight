@@ -10,13 +10,14 @@ import {
 } from '@fleetsight-core/contract';
 import { inArray } from 'drizzle-orm';
 import { compile } from 'fleet-telematics-engine';
-import { alertExpression, alertsFor } from '../../adapters/engine/index.js';
+import { alertExpression, alertsFor, placeIds } from '../../adapters/engine/index.js';
 import { MINUTE_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, type Vehicle, vehicle } from '../../db/schema.js';
 import { localAt } from '../../reports/day.js';
 import { installZone } from '../settings/index.js';
 import { type Firing, writeFirings } from './fire.js';
+import { type PlaceContext, placeContext, zoneAt } from './places.js';
 
 /// Times as ISO strings: a moment waits on a batch's queue row as JSON until it is fired.
 export type Moment =
@@ -43,13 +44,13 @@ export type Moment =
     };
 
 /// What the unit read at a time, by the names an alert's expression reads: `speed`, and
-/// `sensor:<ref>` and `change:<ref>` for each sensor asked.
-/// `speed` false leaves the speed unread.
+/// `sensor:<ref>` and `change:<ref>` for each sensor asked; with `fix`, also `lat` and `lon`.
+/// `fix` false leaves the nearest fix unread.
 export type StateAt = (
   vehicleId: string,
   at: Date,
   refs: { ref: string; changed: boolean }[],
-  speed: boolean,
+  fix: boolean,
 ) => Promise<Record<string, number | string | null>>;
 
 type Camera = Extract<Moment, { kind: 'camera' }>;
@@ -142,8 +143,10 @@ const idOf = (moment: Moment) =>
     ? `event:${moment.id}`
     : `camera:${moment.vehicleId}:${moment.reason}${moment.channel === null ? '' : `:${moment.channel}`}:${moment.onset}${moment.edge === 'end' ? ':end' : ''}`;
 
-function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment): Firing {
+/// `zone` is the zone an inside zone filter found the moment in.
+function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment, zone?: string): Firing {
   const timestamp = new Date(moment.at);
+  const where = zone === undefined ? {} : { zone };
   if (moment.kind === 'event')
     return {
       t: { id: idOf(moment), type: 'moment', vehicleId: moment.vehicleId, timestamp, data: {} },
@@ -156,6 +159,7 @@ function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment): Firing {
         lat: moment.lat,
         lon: moment.lon,
         speed: moment.speedKmh,
+        ...where,
       },
     };
   const duration = Math.round((timestamp.getTime() - Date.parse(moment.onset)) / 1000);
@@ -174,6 +178,7 @@ function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment): Firing {
       channel: moment.channel,
       since: moment.onset,
       ...(moment.edge === 'end' ? { duration } : {}),
+      ...where,
     },
     ...(moment.heard ? { heard: new Date(moment.heard) } : {}),
     ...(moment.edge === 'end' ? { pairs: { reason: moment.reason, channel: moment.channel } } : {}),
@@ -185,8 +190,10 @@ type Hearing = Pick<AlertRow, 'id' | 'trigger' | 'edges' | 'filters'>;
 /**
  * The firings the moments make for the alerts `covering` each unit. A filter is checked at the
  * moment's time: a schedule in the install's zone, a speed or a sensor at what the unit read then
- * (an event's own speed where it carries one). An end follows its start, so filters decide it only
- * for an alert that acts on the end alone. `only` narrows the alerts heard to those ids.
+ * (an event's own speed where it carries one), a zone at the moment's position (an event's own, or
+ * the fix nearest it), which a moment with neither holds on neither side. An end follows its
+ * start, so filters decide it only for an alert that acts on the end alone. `only` narrows the
+ * alerts heard to those ids.
  */
 export async function momentFirings(
   covering: Map<string, Hearing[]>,
@@ -195,6 +202,7 @@ export async function momentFirings(
   only?: string[],
 ): Promise<Firing[]> {
   let zone: string | undefined;
+  let places: PlaceContext | undefined;
   const firings: Firing[] = [];
   for (const moment of moments) {
     const at = new Date(moment.at);
@@ -225,12 +233,25 @@ export async function momentFirings(
         ),
       ).values(),
     ];
-    const speed = own === null && states.some((one) => one.kind === 'speed');
+    const placed = moment.kind === 'event' && moment.lat !== null && moment.lon !== null;
+    const fix =
+      (own === null && states.some((one) => one.kind === 'speed')) ||
+      (!placed && states.some((one) => one.kind === 'zone'));
     const values: Record<string, number | string | null> = {
-      ...(refs.length > 0 || speed ? await stateAt(moment.vehicleId, at, refs, speed) : {}),
+      ...(refs.length > 0 || fix ? await stateAt(moment.vehicleId, at, refs, fix) : {}),
       ...(own === null ? {} : { speed: own }),
     };
+    const [lat, lon] = placed ? [moment.lat, moment.lon] : [values.lat, values.lon];
+    /// The zone an inside zone filter found, for the firing to name.
+    let found: string | undefined;
     const holds = async (one: AlertFilter) => {
+      if (one.kind === 'zone') {
+        if (typeof lat !== 'number' || typeof lon !== 'number') return false;
+        places ??= await placeContext();
+        const inZone = zoneAt(lat, lon, placeIds(one, places.members), places);
+        if (one.inside && inZone) found = inZone.name;
+        return one.inside ? inZone !== undefined : inZone === undefined;
+      }
       if (one.kind !== 'schedule')
         return compile(alertExpression(one) ?? 'false', 'selector').test({
           sensor: (key) => values[key] ?? null,
@@ -240,8 +261,9 @@ export async function momentFirings(
     };
     for (const { row, filters } of heard) {
       let held = true;
+      found = undefined;
       for (const one of filters) if (held) held = await holds(one);
-      if (held) firings.push(firingOf(row, moment));
+      if (held) firings.push(firingOf(row, moment, found));
     }
   }
   return firings;

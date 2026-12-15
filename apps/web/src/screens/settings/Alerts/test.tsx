@@ -14,14 +14,15 @@ import { PickRow } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
 import { dayAt } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { FIRING_NAME } from './firings';
+import { FIRING_NAME, zoneColumn, zoneOf } from './firings';
 import { bodyOf, type Draft } from './model';
 import { NumberRow } from './rows';
 
 type Named = { id: string; name: string };
 type Row = TestFiring & { id: string };
 
-const columns: Column<Row>[] = [
+/** The firings table's columns; the zone only when a firing carries one. */
+const columnsOf = (zone: boolean): Column<Row>[] => [
   {
     key: 'at',
     header: m.common_term_time(),
@@ -36,6 +37,7 @@ const columns: Column<Row>[] = [
       </span>
     ),
   },
+  ...(zone ? [zoneColumn<Row>()] : []),
   {
     key: 'result',
     header: m.settings_table_result(),
@@ -119,7 +121,7 @@ export function TestPanel({
           <DataTable
             dense
             rows={answer.firings.map((f, i) => ({ ...f, id: String(i) }))}
-            columns={columns}
+            columns={columnsOf(answer.firings.some((f) => zoneOf(f) !== ''))}
             empty={<EmptyState icon={<History />} title={m.settings_empty_no_firings()} />}
             after={
               answer.more ? (

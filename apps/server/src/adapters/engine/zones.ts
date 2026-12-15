@@ -5,7 +5,7 @@ import { inArray, sql } from 'drizzle-orm';
 import type { EngineGeofenceShape } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
-import { unitGroupMember, type ZoneRow, zone } from '../../db/schema.js';
+import { unitGroupMember, type ZoneRow, zone, zoneGroupZone } from '../../db/schema.js';
 import { ENGINE_TYPE } from '../../reports/geofence.js';
 
 type Shaped = Pick<ZoneRow, 'id' | 'kind' | 'geometry' | 'centerLat' | 'centerLon' | 'radiusM'>;
@@ -72,4 +72,14 @@ export async function zonesFor(unitIds: string[]): Promise<Map<string, EngineGeo
     if (shapes.length > 0) out.set(unitId, shapes);
   }
   return out;
+}
+
+/// The zones in each zone group; a group with none is absent.
+export async function zoneMembers(): Promise<Map<string, string[]>> {
+  const found = new Map<string, string[]>();
+  for (const row of await db
+    .select({ groupId: zoneGroupZone.groupId, zoneId: zoneGroupZone.zoneId })
+    .from(zoneGroupZone))
+    found.set(row.groupId, [...(found.get(row.groupId) ?? []), row.zoneId]);
+  return found;
 }

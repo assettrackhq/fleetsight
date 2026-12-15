@@ -2,12 +2,13 @@
 // every unit the alert covers. Kept per organisation until one of its alerts changes, as zones are;
 // who is in which group is read on every call.
 
-import type { AlertCondition, AlertFilter } from '@fleetsight-core/contract';
+import type { AlertCondition, AlertFilter, AlertZone } from '@fleetsight-core/contract';
 import { sql } from 'drizzle-orm';
 import type { ProfileLayer } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { type AlertRow, alert } from '../../db/schema.js';
+import { placeIds } from './alertZones.js';
 import type { CalculatorDocument } from './calculators.js';
 import { groupIdsOf } from './zones.js';
 
@@ -103,6 +104,15 @@ export function scheduleSelector(one: Schedule, zone: string): Selector {
     : { type: 'datetime', days: [], from: to, to: from, zone };
 }
 
+/// A zone filter as the engine's geofence selector, its groups read through `members`. A filter
+/// whose zones expand to none is inside none, which never holds, or outside none, which always does.
+export function zoneSelector(
+  place: Pick<AlertZone, 'zoneIds' | 'groupIds' | 'inside'>,
+  members: Map<string, string[]>,
+): Selector {
+  return { type: 'geofence', geofences: placeIds(place, members), inside: place.inside };
+}
+
 /// The built-in calculator whose episodes a trip, idle or stopped trigger follows.
 const FOLLOWS = { trip: 'trip', idle: 'idle', stopped: 'stop' } as const;
 
@@ -122,17 +132,22 @@ const longerThan = (s: number) => (s > 0 ? s + 1 : 0);
  * An alert's calculator, from the unit's resolved calculators in `base`. A speed or sensor trigger
  * holds on its expression; trip, idle and stopped are the unit's own calculator under the alert's
  * slug, so an episode begins and ends where the unit's trip, idling or stop does, held at least as
- * long as the alert asks, and a stop is not dropped for lasting long. None for a moment trigger.
+ * long as the alert asks, and a stop is not dropped for lasting long. A zone trigger tests its
+ * zones, its groups read through `members`. None for a moment trigger.
  */
 export function alertCalculator(
   row: Pick<AlertRow, 'name' | 'level' | 'trigger' | 'timing' | 'filters'>,
   slug: string,
   base: Record<string, CalculatorDocument | undefined>,
   zone: string,
+  members: Map<string, string[]> = new Map(),
 ): CalculatorDocument | undefined {
   const { forAtLeastS, ignoreUnderS } = row.timing;
   const schedules = row.filters.flatMap((one) =>
     one.kind === 'schedule' ? [scheduleSelector(one, zone)] : [],
+  );
+  const places = row.filters.flatMap((one) =>
+    one.kind === 'zone' ? [zoneSelector(one, members)] : [],
   );
   const common = {
     slug,
@@ -144,6 +159,33 @@ export function alertCalculator(
     notifications: { onStart: { delayS: 0 }, onEnd: {} },
     scoring: null,
   };
+  const behavior = {
+    minActiveS: longerThan(forAtLeastS),
+    maxActiveS: null,
+    maxInactiveS: ignoreUnderS,
+    minDurationS: 0,
+    maxDurationS: null,
+    minDistanceKm: null,
+  };
+  if (row.trigger.kind === 'zone') {
+    const ids = placeIds(row.trigger, members);
+    if (ids.length === 0) return undefined;
+    /// Inside is one episode per zone: the engine partitions by every zone holding the fix, and an
+    /// empty list tests the partition's own zone. A zone the alert does not name is dropped when
+    /// its transition fires (`placeOf`).
+    return row.trigger.inside
+      ? {
+          ...common,
+          partitionBy: { type: 'geofence' },
+          selectors: [{ type: 'geofence', geofences: [], inside: true }, ...schedules],
+          behavior,
+        }
+      : {
+          ...common,
+          selectors: [{ type: 'geofence', geofences: ids, inside: false }, ...schedules],
+          behavior,
+        };
+  }
   const follows = row.trigger.kind in FOLLOWS && FOLLOWS[row.trigger.kind as keyof typeof FOLLOWS];
   if (follows) {
     /// A trip's start fires when it opens, before the engine can know whether its close will drop
@@ -153,7 +195,7 @@ export function alertCalculator(
     return {
       ...of,
       ...common,
-      selectors: [...of.selectors, ...schedules],
+      selectors: [...of.selectors, ...schedules, ...places],
       behavior: {
         ...of.behavior,
         minActiveS: Math.max(of.behavior.minActiveS, longerThan(forAtLeastS)),
@@ -167,15 +209,8 @@ export function alertCalculator(
   if (!expr) return undefined;
   return {
     ...common,
-    selectors: [{ type: 'expression', expr }, ...schedules],
-    behavior: {
-      minActiveS: longerThan(forAtLeastS),
-      maxActiveS: null,
-      maxInactiveS: ignoreUnderS,
-      minDurationS: 0,
-      maxDurationS: null,
-      minDistanceKm: null,
-    },
+    selectors: [{ type: 'expression', expr }, ...schedules, ...places],
+    behavior,
   };
 }
 
@@ -184,11 +219,12 @@ export function alertsLayer(
   rows: AlertRow[],
   base: Record<string, CalculatorDocument | undefined>,
   zone: string,
+  members: Map<string, string[]> = new Map(),
 ): ProfileLayer {
   const config: Record<string, CalculatorDocument> = {};
   for (const row of rows) {
     const slug = alertSlug(row.id);
-    const made = alertCalculator(row, slug, base, zone);
+    const made = alertCalculator(row, slug, base, zone, members);
     if (made) config[slug] = made;
   }
   return { scope: 'VEHICLE', id: 'alerts', config };

@@ -42,6 +42,8 @@ zones.delete('/:id', may('zones.write'), async (c) => {
   const gone = await deleteZone(c.req.param('id'));
   if (!gone) return c.json(NONE, 404);
   await audited(c, 'zones.delete', gone.id, { name: gone.name });
+  for (const one of gone.forgotten)
+    await audited(c, 'alerts.replace', one.id, { zoneRemoved: gone.id, enabled: one.enabled });
   return c.json({ ok: true });
 });
 

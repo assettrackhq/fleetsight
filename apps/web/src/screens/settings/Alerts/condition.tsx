@@ -26,7 +26,6 @@ import {
 import { Row } from '@/components/ui/field';
 import { TimeField } from '@/components/ui/field/date';
 import { MenuRow, Options, PickRow, SegmentRow, TextRow } from '@/components/ui/setting-rows';
-import type { Icon } from '@/components/ui/setting-rows/base';
 import { eventName } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 import {
@@ -42,48 +41,8 @@ import {
   withDays,
   withWindow,
 } from './model';
-import { NumberRow } from './rows';
-
-/** Several of a list, at least one; the menu stays open while ticking. */
-export function ManyRow<T extends string | number>({
-  icon,
-  label,
-  options,
-  value,
-  onChange,
-  disabled,
-}: {
-  icon: Icon;
-  label: string;
-  options: { value: T; label: string }[];
-  value: T[];
-  onChange: (next: T[]) => void;
-  disabled?: boolean;
-}) {
-  const names = options.filter((o) => value.includes(o.value)).map((o) => o.label);
-  return (
-    <MenuRow
-      icon={icon}
-      label={label}
-      value={names.length ? names.join(', ') : m.common_badge_none()}
-      disabled={disabled}
-    >
-      {() => (
-        <Options
-          options={options.map((o) => ({ value: String(o.value), label: o.label }))}
-          on={(v) => value.some((x) => String(x) === v)}
-          onPick={(v) =>
-            onChange(
-              options
-                .filter((o) => (String(o.value) === v) !== value.includes(o.value))
-                .map((o) => o.value),
-            )
-          }
-        />
-      )}
-    </MenuRow>
-  );
-}
+import { ManyRow, NumberRow } from './rows';
+import { ZoneRows } from './zone';
 
 const EDGES = { start: ['start'], end: ['end'], both: ['start', 'end'] } as const;
 type Edges = keyof typeof EDGES;
@@ -139,6 +98,9 @@ export function TriggerRows({
             disabled={disabled}
           />
         </>
+      ) : null}
+      {trigger.kind === 'zone' ? (
+        <ZoneRows value={trigger} onChange={onTrigger} disabled={disabled} />
       ) : null}
       {trigger.kind === 'camera' ? (
         <ManyRow

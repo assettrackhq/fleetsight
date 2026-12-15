@@ -47,6 +47,16 @@ const speedCondition = answer({
   below: kmh.optional(),
 });
 
+/// Zones and zone groups, the groups read as their zones at each batch.
+const zoneCondition = answer({
+  kind: z.literal('zone'),
+  zoneIds: z.array(z.string()),
+  groupIds: z.array(z.string()).describe('Zone groups, read as their zones at each batch.'),
+  inside: z.boolean(),
+}).describe(
+  'Inside: start is entering one of the zones and end leaving it, one episode per zone. Outside: start is being outside all of them and end is back inside one.',
+);
+
 /// A sensor by its name on the unit, or by a type a unit holds at most one of (`ignition`,
 /// `mileage`, `engineHours`, `storage`). `on` and `off` read a digital sensor; `changed` holds when
 /// the value moved by more than `by` since the message before.
@@ -80,6 +90,7 @@ export const alertCondition = z
   .discriminatedUnion('kind', [
     speedCondition,
     sensorCondition,
+    zoneCondition,
     answer({
       kind: z.literal('event'),
       types: z.array(z.string().min(1)).min(1).describe('Event types, as a card carries them.'),
@@ -97,11 +108,12 @@ export const alertCondition = z
   ])
   .meta({ id: 'AlertCondition' });
 export type AlertCondition = z.infer<typeof alertCondition>;
+export type AlertZone = Extract<AlertCondition, { kind: 'zone' }>;
 
 /// A state that must hold beside the trigger. A schedule goes with any trigger; a speed or a sensor
 /// only with an event or a camera trigger, read at that moment's time.
 export const alertFilter = z
-  .discriminatedUnion('kind', [speedCondition, sensorCondition, scheduleFilter])
+  .discriminatedUnion('kind', [speedCondition, sensorCondition, zoneCondition, scheduleFilter])
   .meta({ id: 'AlertFilter' });
 export type AlertFilter = z.infer<typeof alertFilter>;
 
@@ -151,7 +163,7 @@ const recipients = answer({
   groupPeople: z.boolean(),
 });
 
-/// Templates fill `{unit} {plate} {time} {address} {speed} {value} {duration} {event} {link}`; a
+/// Templates fill `{unit} {plate} {time} {address} {speed} {value} {duration} {event} {zone} {link}`; a
 /// field the firing lacks is left empty.
 export const alertAction = z
   .discriminatedUnion('kind', [

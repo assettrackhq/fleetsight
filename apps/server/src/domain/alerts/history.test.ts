@@ -1,10 +1,11 @@
 // An alert run over one unit's stored history: the engine, the events and the gaps between fixes
 // read in memory, cooldown and cap judged from an empty start, and nothing written.
+import { randomUUID } from 'node:crypto';
 import type { AlertBody, IngestBatch, IngestPosition } from '@fleetsight-core/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { alertAction, alertFiring, calcState, interval, vehicle } = await import(
+const { alertAction, alertFiring, calcState, interval, vehicle, zone } = await import(
   '../../db/schema.js'
 );
 const { limits } = await import('../../config/limits.js');
@@ -244,4 +245,137 @@ it('lists at most FS_ALERT_TEST_MOST and says how many there were', async () => 
   } finally {
     (limits.firings as { testMost: number }).testMost = most;
   }
+});
+
+it('tests a zone alert over stored fixes, naming each zone, writing nothing', async () => {
+  await unit('zh');
+  await db.insert(zone).values({
+    id: 'zh-depot',
+    name: 'Depot',
+    kind: 'circle',
+    centerLat: 59.33,
+    centerLon: 18.06,
+    radiusM: 200,
+    colour: '#336699',
+  });
+  const through = fixes('zh', 0, 500, () => 30).map((p) => ({
+    ...p,
+    'position.latitude': 59.327 + ((Date.parse(p.timestamp) - START) / S) * 0.00002,
+  }));
+  await send({ positions: through }, 500);
+  const before = await rows();
+  const test = await testAlert(
+    body({
+      trigger: { kind: 'zone', zoneIds: ['zh-depot'], groupIds: [], inside: true },
+      edges: ['start', 'end'],
+      timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    }),
+    'zh',
+    1,
+    at(3600),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  expect(test.firings.map((f) => [f.edge, f.status, f.trigger.zone, f.trigger.zoneId])).toEqual([
+    ['start', 'fired', 'Depot', 'zh-depot'],
+    ['end', 'fired', 'Depot', 'zh-depot'],
+  ]);
+  expect(await rows()).toEqual(before);
+});
+
+it('judges an end by the start of its own zone', () => {
+  const t = (minute: number) => new Date(Date.UTC(2026, 4, 4, 8, minute));
+  const found = [
+    { at: t(0), edge: 'start' as const, trigger: { zoneId: 'A' } },
+    { at: t(1), edge: 'start' as const, trigger: { zoneId: 'B' } },
+    { at: t(2), edge: 'end' as const, trigger: { zoneId: 'A' }, began: t(0) },
+  ];
+  const draft = {
+    edges: ['start', 'end'] as ('start' | 'end')[],
+    timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 0, capPerDay: 1 },
+    activeFrom: null,
+    activeTo: null,
+  };
+  /// The cap counts each zone's episodes on its own, as the live firings do.
+  expect(judge(found, draft, 'UTC').map((f) => [f.edge, f.trigger.zoneId, f.status])).toEqual([
+    ['start', 'A', 'fired'],
+    ['start', 'B', 'fired'],
+    ['end', 'A', 'fired'],
+  ]);
+  const cooling = { ...draft, timing: { ...draft.timing, cooldownMin: 10, capPerDay: null } };
+  const again = [...found, { at: t(3), edge: 'start' as const, trigger: { zoneId: 'A' } }];
+  expect(judge(again, cooling, 'UTC').map((f) => [f.edge, f.trigger.zoneId, f.status])).toEqual([
+    ['start', 'A', 'fired'],
+    ['start', 'B', 'fired'],
+    ['end', 'A', 'fired'],
+    ['start', 'A', 'cooled'],
+  ]);
+});
+
+/// A circle of 200 m round `lat` on the fixes' meridian.
+async function circle(id: string, name: string, lat: number) {
+  await db.insert(zone).values({
+    id,
+    name,
+    kind: 'circle',
+    centerLat: lat,
+    centerLon: 18.06,
+    radiusM: 200,
+    colour: '#336699',
+  });
+}
+
+it('reports no end for a zone an end-only alert does not name, though the unit sat in it', async () => {
+  await unit('eo');
+  await circle('eo-depot', 'Depot', 59.33);
+  await circle('eo-shop', 'Shop', 59.3305);
+  const through = fixes('eo', 0, 500, () => 30).map((p) => ({
+    ...p,
+    'position.latitude': 59.327 + ((Date.parse(p.timestamp) - START) / S) * 0.00002,
+  }));
+  await send({ positions: through }, 500);
+  const test = await testAlert(
+    body({
+      trigger: { kind: 'zone', zoneIds: ['eo-depot'], groupIds: [], inside: true },
+      edges: ['end'],
+      timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    }),
+    'eo',
+    1,
+    at(3600),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  expect(test.firings.map((f) => [f.edge, f.trigger.zoneId])).toEqual([['end', 'eo-depot']]);
+});
+
+it('holds a speed trigger to an inside zone filter over stored fixes', async () => {
+  await unit('sz');
+  /// A UUID: the engine's geofence selector names zones by one.
+  const depot = randomUUID();
+  await circle(depot, 'Depot', 59.33);
+  /// 100 km/h all the way, through the zone and out of it.
+  const through = fixes('sz', 0, 500, () => 100).map((p) => ({
+    ...p,
+    'position.latitude': 59.327 + ((Date.parse(p.timestamp) - START) / S) * 0.00002,
+  }));
+  await send({ positions: through }, 500);
+  const test = await testAlert(
+    body({
+      trigger: { kind: 'speed', test: 'above', above: 90 },
+      filters: [{ kind: 'zone', zoneIds: [depot], groupIds: [], inside: true }],
+      edges: ['start', 'end'],
+      timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    }),
+    'sz',
+    1,
+    at(3600),
+  );
+  if (!test || 'error' in test) throw new Error(JSON.stringify(test));
+  /// Inside the 200 m round the centre: from about 60 s to about 240 s.
+  const seen = test.firings.map((f) => [f.edge, (Date.parse(f.at) - START) / S]);
+  expect(seen.map(([edge]) => edge)).toEqual(['start', 'end']);
+  const [start, end] = seen.map(([, s]) => s as number);
+  expect(start).toBeGreaterThanOrEqual(50);
+  expect(start).toBeLessThanOrEqual(70);
+  expect(end).toBeGreaterThanOrEqual(230);
+  expect(end).toBeLessThanOrEqual(250);
 });

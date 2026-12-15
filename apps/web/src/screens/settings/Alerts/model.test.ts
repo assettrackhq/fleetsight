@@ -13,6 +13,8 @@ import {
   holds,
   keptEnd,
   shownEnd,
+  triggerOf,
+  triggerText,
   withDays,
   withWindow,
 } from './model';
@@ -269,5 +271,31 @@ describe('the channels an action offers', () => {
       '2',
       '3',
     ]);
+  });
+});
+
+describe('a zone trigger', () => {
+  it('starts inside with no zone, and Save waits for one', () => {
+    expect(triggerOf('zone')).toEqual({ kind: 'zone', zoneIds: [], groupIds: [], inside: true });
+    expect(bodyOf({ ...blank(), name: 'Depot', trigger: triggerOf('zone') })).toBeNull();
+  });
+  it('takes a schedule but no zone filter, and other triggers take a zone filter', () => {
+    expect(filterKindsOf('zone')).toEqual(['schedule']);
+    expect(filterKindsOf('trip')).toEqual(['schedule', 'zone']);
+    expect(filterKindsOf('event')).toEqual(['speed', 'sensor', 'schedule', 'zone']);
+    expect(filterKindsOf('connection')).toEqual([]);
+  });
+  it('reads as inside or outside the zones by name', () => {
+    const places = new Map([
+      ['a', 'Depot'],
+      ['b', 'Yard'],
+      ['g', 'Sites'],
+    ]);
+    expect(
+      triggerText({ kind: 'zone', zoneIds: ['a'], groupIds: ['g'], inside: true }, places),
+    ).toBe('Inside Depot, Sites');
+    expect(
+      filterText({ kind: 'zone', zoneIds: ['a', 'b'], groupIds: [], inside: false }, places),
+    ).toBe('Outside Depot, Yard');
   });
 });

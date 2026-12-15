@@ -24,6 +24,7 @@ import {
   turnedAt,
 } from './feed.js';
 import { storedFixes } from './jobContext.js';
+import { judgedOf } from './judged.js';
 import { forgetSpans } from './spans.js';
 import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
 
@@ -128,7 +129,8 @@ async function step(
     return stored && fixOf(stored);
   };
 
-  let { next, after = false, held = false, prior: priorAt = null } = pending;
+  let { next, after = false, held = false, prior: priorAt = null, began } = pending;
+  const { live, liveFrom, unheard } = pending;
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
@@ -140,7 +142,11 @@ async function step(
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
     const { ask, reached, failures } = pending;
-    await saved(vehicleId, { from: pending.from, ask, next, prior: priorAt, reached, failures });
+    began = start.toISOString();
+    await saved(vehicleId, {
+      ...{ from: pending.from, ask, next, prior: priorAt, reached, failures },
+      ...{ began, live, liveFrom, unheard },
+    });
   }
   const prior = priorAt ? await fixAt(priorAt) : undefined;
   const most = limits.units.replayChunk + (held ? 1 : 0);
@@ -171,7 +177,12 @@ async function step(
   /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
   /// firings go with it: one already written by the live feed or an earlier turn has its key.
   await db.transaction(async () => {
-    await fireTransitions(await feedVehicle({ ...entry, messages }, prior, settings), now);
+    await fireTransitions(
+      await feedVehicle({ ...entry, messages }, prior, settings),
+      now,
+      undefined,
+      judgedOf({ ...pending, began }),
+    );
     await saved(vehicleId, {
       from: pending.from,
       ask: pending.ask,
@@ -181,6 +192,10 @@ async function step(
       prior: keptAt ?? priorAt,
       reached: further ? cursor : pending.reached,
       failures: further ? undefined : pending.failures,
+      began,
+      live,
+      liveFrom,
+      unheard,
     });
   });
   return true;

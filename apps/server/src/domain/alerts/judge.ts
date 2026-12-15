@@ -25,7 +25,8 @@ const inside = (draft: Pick<Draft, 'activeFrom' | 'activeTo'>, at: Date) =>
  * moment. Edges the alert does not act on go, and so does an episode that began outside its dates;
  * an end goes when the alert acts on starts and its start is not in the list. Then `cooled` inside
  * the cooldown of the last fired one of the same edge, `fired` without a cap, an end as its start
- * went, and `capped` once the local day holds as many fired episodes as the alert allows.
+ * went, and `capped` once the local day holds as many fired episodes as the alert allows; for an
+ * inside zone trigger each of those counts the candidate's own zone only.
  */
 export function judge(
   found: Candidate[],
@@ -39,8 +40,9 @@ export function judge(
   const dayOf = (at: Date) =>
     Math.floor((at.getTime() + localAt(at.getTime(), zone).offset) / DAY_MS);
   const out: TestFiring[] = [];
-  const lastFired = new Map<AlertEdge, number>();
-  const firedOn = new Map<number, number>();
+  /// Keyed by zone too: an inside zone trigger cools and caps each zone's episodes on their own.
+  const lastFired = new Map<string, number>();
+  const firedOn = new Map<string, number>();
   for (const c of [...found].sort(order)) {
     if (!draft.edges.includes(c.edge)) continue;
     if (draft.activeTo && c.at >= draft.activeTo) continue;
@@ -49,20 +51,27 @@ export function judge(
       if (!inside(draft, c.edge === 'start' ? c.at : (c.began ?? c.at))) continue;
     } else {
       start = out.findLast(
-        (f) => f.edge === 'start' && f.at <= c.at && (!c.began || f.at >= c.began),
+        (f) =>
+          f.edge === 'start' &&
+          f.at <= c.at &&
+          (!c.began || f.at >= c.began) &&
+          f.trigger.zoneId === c.trigger.zoneId,
       );
       if (!start) continue;
     }
-    const last = lastFired.get(c.edge);
+    const zoneId = typeof c.trigger.zoneId === 'string' ? c.trigger.zoneId : '';
+    const edgeKey = `${c.edge}:${zoneId}`;
+    const dayKey = `${dayOf(c.at)}:${zoneId}`;
+    const last = lastFired.get(edgeKey);
     let status: TestFiring['status'];
     if (cooldownMin > 0 && last !== undefined && last > c.at.getTime() - cooldownMin * MINUTE_MS)
       status = 'cooled';
     else if (capPerDay === null) status = 'fired';
     else if (start) status = start.status === 'capped' ? 'capped' : 'fired';
-    else status = (firedOn.get(dayOf(c.at)) ?? 0) >= capPerDay ? 'capped' : 'fired';
+    else status = (firedOn.get(dayKey) ?? 0) >= capPerDay ? 'capped' : 'fired';
     if (status === 'fired') {
-      lastFired.set(c.edge, c.at.getTime());
-      if (c.edge === counted) firedOn.set(dayOf(c.at), (firedOn.get(dayOf(c.at)) ?? 0) + 1);
+      lastFired.set(edgeKey, c.at.getTime());
+      if (c.edge === counted) firedOn.set(dayKey, (firedOn.get(dayKey) ?? 0) + 1);
     }
     out.push({ at: c.at, edge: c.edge, status, trigger: c.trigger });
   }

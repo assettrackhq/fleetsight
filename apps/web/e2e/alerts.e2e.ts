@@ -2,7 +2,14 @@
 // a speeding run fed through the ingest a gateway posts to, its card on the board and its firing in
 // the Firings tab with the way to the card, the same run found again by the panel's Test, then the
 // alert switched off from the table.
-import type { Alert, AlertFirings, Alerts, EventPage, Units } from '@fleetsight-core/contract';
+import type {
+  Alert,
+  AlertFirings,
+  Alerts,
+  EventPage,
+  Units,
+  Zone,
+} from '@fleetsight-core/contract';
 import { expect, test } from '@playwright/test';
 import { read } from './read.ts';
 
@@ -130,6 +137,43 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   await expect(on).not.toBeChecked();
   const { alerts } = await read<Alerts>(page, '/v1/alerts');
   expect(alerts.find((a) => a.id === alert.id)?.enabled).toBe(false);
+});
+
+test('a zone alert is made from the panel and reads inside its zone', async ({ page }) => {
+  const label = Date.now().toString(36);
+  const made = await page.request.post('/v1/zones', {
+    data: {
+      name: `Yard ${label}`,
+      colour: '#2266cc',
+      shape: { kind: 'circle', lat: 59.33, lon: 18.07, radiusM: 200 },
+    },
+  });
+  expect(made.status()).toBe(201);
+  const zone = (await made.json()) as Zone;
+  const name = `Zone probe ${label}`;
+  try {
+    await page.goto('/settings/alerts');
+    await page.getByRole('button', { name: 'New alert' }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill(name);
+    await page.getByRole('button', { name: /^Trigger/ }).click();
+    await page.getByRole('button', { name: 'Zone', exact: true }).click();
+    await page.getByRole('button', { name: /^Zones/ }).click();
+    await page.getByRole('button', { name: zone.name, exact: true }).click();
+    await page.keyboard.press('Escape');
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith('/v1/alerts') && r.request().method() === 'POST',
+    );
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    expect((await saved).status()).toBe(201);
+    await expect(page.getByRole('row').filter({ hasText: name })).toContainText(
+      `Inside ${zone.name}`,
+    );
+  } finally {
+    const { alerts } = await read<Alerts>(page, '/v1/alerts');
+    for (const a of alerts.filter((x) => x.name === name))
+      await page.request.delete(`/v1/alerts/${a.id}`);
+    await page.request.delete(`/v1/zones/${zone.id}`);
+  }
 });
 
 test('a saved webhook shows its signing secret and rolls it, keeping the old one a while', async ({

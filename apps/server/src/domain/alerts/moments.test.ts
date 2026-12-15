@@ -20,7 +20,9 @@ vi.mock('./moments.js', async (original) => {
 });
 
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, event, vehicle } = await import('../../db/schema.js');
+const { alert, alertAction, alertFiring, event, vehicle, zone } = await import(
+  '../../db/schema.js'
+);
 const { limits } = await import('../../config/limits.js');
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { queueBatch } = await import('../ingest/index.js');
@@ -398,4 +400,60 @@ it('pairs an offline end with its start when a notice moved the onset in between
   const [start, end] = await firings(id);
   expect(end?.key).toBe(`${start?.key}:end`);
   expect(end?.trigger).toMatchObject({ since: iso(0), duration: quiet + 120 });
+});
+
+/// A circle of 200 m round the fixes' point, named `Depot`.
+async function depot(id: string) {
+  await db.insert(zone).values({
+    id,
+    name: 'Depot',
+    kind: 'circle',
+    centerLat: 59.33,
+    centerLon: 18.06,
+    radiusM: 200,
+    colour: '#336699',
+  });
+  return id;
+}
+
+it("checks a zone filter at the event's fix, and an event with no fix holds neither side", async () => {
+  await unit('zev');
+  const place = await depot('zev-depot');
+  const where = (inside: boolean) => ({
+    kind: 'zone' as const,
+    zoneIds: [place],
+    groupIds: [],
+    inside,
+  });
+  const trigger = { kind: 'event' as const, types: ['fatigue'] };
+  const inside = await made({ trigger, units: only('zev'), filters: [where(true)] });
+  const outside = await made({ trigger, units: only('zev'), filters: [where(false)] });
+  await send(
+    {
+      events: [
+        alarm('zev', 'z-in', 10, { lat: 59.33, lon: 18.06 }),
+        alarm('zev', 'z-out', 20),
+        alarm('zev', 'z-none', 30, { lat: null, lon: null }),
+      ],
+    },
+    30,
+  );
+  expect(await seen(inside)).toEqual([['start', 10, 'fired']]);
+  expect((await firings(inside))[0]?.trigger).toMatchObject({ zone: 'Depot' });
+  expect(await seen(outside)).toEqual([['start', 20, 'fired']]);
+  expect((await firings(outside))[0]?.trigger).not.toHaveProperty('zone');
+});
+
+it('reads the fix nearest a camera moment for its zone filter', async () => {
+  await unit('zcam');
+  const place = await depot('zcam-depot');
+  const id = await made({
+    trigger: { kind: 'camera', reasons: ['storage'] },
+    units: only('zcam'),
+    filters: [{ kind: 'zone', zoneIds: [place], groupIds: [], inside: true }],
+  });
+  await send({ positions: [fix('zcam', 5)] }, 5);
+  await send(health('zcam', 10, { sd: 'failing' }), 10);
+  expect(await seen(id)).toEqual([['start', 10, 'fired']]);
+  expect((await firings(id))[0]?.trigger).toMatchObject({ reason: 'storage', zone: 'Depot' });
 });

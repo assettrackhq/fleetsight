@@ -229,3 +229,22 @@ it('tests a saved alert by id or a draft, and refuses neither or both', async ()
     'not_found',
   );
 });
+
+it('saves a zone alert through save_alert', async () => {
+  const zone = await run('save_zone', {
+    name: 'Depot',
+    colour: '#336699',
+    shape: { kind: 'circle', lat: 59.34, lon: 18.06, radiusM: 150 },
+  });
+  const made = await run('save_alert', {
+    ...fatigue,
+    name: 'Leaves the depot',
+    trigger: { kind: 'zone', zoneIds: [zone.data.id], groupIds: [], inside: true },
+  });
+  expect(made.err.error).toBeUndefined();
+  const rows = (await run('list_alerts', {})).data.rows as { id: unknown; trigger: unknown }[];
+  expect(rows.find((one) => one.id === made.data.id)?.trigger).toMatchObject({
+    kind: 'zone',
+    inside: true,
+  });
+});

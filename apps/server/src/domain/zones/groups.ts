@@ -2,6 +2,7 @@
 // changes no visit, so nothing is recomputed when it changes.
 import type { ZoneGroup } from '@fleetsight-core/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
+import { serially } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import { zone, zoneGroup, zoneGroupZone } from '../../db/schema.js';
@@ -137,9 +138,20 @@ export async function updateZoneGroup(
 }
 
 /** The group that went, or undefined when there was none. Its zones stay. */
-export async function deleteZoneGroup(id: string): Promise<ZoneGroup | undefined> {
+/// The group gone, with each alert it was taken out of in the same transaction.
+export async function deleteZoneGroup(
+  id: string,
+): Promise<(ZoneGroup & { forgotten: { id: string; enabled: boolean }[] }) | undefined> {
   const found = await getZoneGroup(id);
   if (!found) return undefined;
-  await db.delete(zoneGroup).where(eq(zoneGroup.id, id));
-  return found;
+  // Loaded here: the alerts module reaches this one through fleet, and a static import is a cycle.
+  const { forgetZone } = await import('../alerts/index.js');
+  /// In the engine's line: stripping an alert switched off drops engine state a turn would write.
+  const forgotten = await serially(() =>
+    db.transaction(async (tx) => {
+      await tx.delete(zoneGroup).where(eq(zoneGroup.id, id));
+      return await forgetZone({ groupId: id });
+    }),
+  );
+  return { ...found, forgotten };
 }

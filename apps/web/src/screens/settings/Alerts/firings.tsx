@@ -49,6 +49,20 @@ export const FIRING_NAME: Record<(typeof FIRING_STATUS)[number], () => string> =
   capped: m.settings_badge_firing_capped,
 };
 
+/** The zone a zone trigger fired for, or empty for any other trigger. */
+export const zoneOf = (f: { trigger: Record<string, unknown> }) =>
+  typeof f.trigger.zone === 'string' ? f.trigger.zone : '';
+
+/** Shown only when a listed firing carries a zone. */
+export const zoneColumn = <
+  T extends { id: string; trigger: Record<string, unknown> },
+>(): Column<T> => ({
+  key: 'zone',
+  header: m.settings_table_zone(),
+  hide: 'sm',
+  cell: (f) => <span className="text-muted-foreground">{zoneOf(f)}</span>,
+});
+
 /** The card a task action put on the board, once the job has made it. */
 export const cardOf = (f: AlertFiring): string | null => {
   for (const a of f.actions) {
@@ -105,6 +119,7 @@ export function AlertFiringsPage() {
     alertId ? `/alerts/${encodeURIComponent(alertId)}/firings?${query}` : `/firings?${query}`,
   );
   const alerts = list?.alerts ?? [];
+  const firings = data?.firings ?? [];
   const picked = alerts.find((a) => a.id === alertId);
 
   const columns: Column<AlertFiring>[] = [
@@ -133,6 +148,7 @@ export function AlertFiringsPage() {
         </span>
       ),
     },
+    ...(firings.some((f) => zoneOf(f) !== '') ? [zoneColumn<AlertFiring>()] : []),
     { key: 'result', header: m.settings_table_result(), cell: (f) => <Result firing={f} /> },
     {
       key: 'card',

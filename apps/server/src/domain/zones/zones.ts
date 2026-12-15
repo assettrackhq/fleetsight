@@ -207,20 +207,31 @@ export async function replaceZone(id: string, body: unknown): Promise<Zone | Ref
 }
 
 /** The zone that went, with every visit recorded for it; undefined when there was none. */
-export async function deleteZone(id: string): Promise<Zone | undefined> {
+/// Each alert a deleted zone or zone group was taken out of, and whether it is still on.
+export type Forgotten = { id: string; enabled: boolean }[];
+
+export async function deleteZone(
+  id: string,
+): Promise<(Zone & { forgotten: Forgotten }) | undefined> {
   const found = await getZone(id);
   if (!found) return undefined;
-  await db.transaction(async (tx) => {
-    await tx.delete(zone).where(eq(zone.id, id));
-    /// The recompute keeps what lies before the install's retention, so those visits go here.
-    await tx
-      .delete(interval)
-      .where(and(eq(interval.type, VISIT_TYPE), eq(interval.partitionKey, id)));
-  });
+  // Loaded here: the alerts module reaches this one through fleet, and a static import is a cycle.
+  const { forgetZone } = await import('../alerts/index.js');
+  /// In the engine's line: stripping an alert switched off drops engine state a turn would write.
+  const forgotten = await serially(() =>
+    db.transaction(async (tx) => {
+      await tx.delete(zone).where(eq(zone.id, id));
+      /// The recompute keeps what lies before the install's retention, so those visits go here.
+      await tx
+        .delete(interval)
+        .where(and(eq(interval.type, VISIT_TYPE), eq(interval.partitionKey, id)));
+      return await forgetZone({ zoneId: id });
+    }),
+  );
   /// A visit still open in the engine's state would close later and be written for a zone that is
   /// gone, so the units it covered are recomputed too.
   await recompute(found.unitGroups);
-  return found;
+  return { ...found, forgotten };
 }
 
 /**

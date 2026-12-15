@@ -523,3 +523,27 @@ it('writes a video action due after its after-part and the margin, and a task du
     ['image', T + 30 * S, 0],
   ]);
 });
+
+it('fires live while a recompute waits to begin, and the recompute fires nothing twice', async () => {
+  await unit('waits');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 30 },
+    units: { unitIds: ['waits'], groupIds: [] },
+  });
+  /// As a zone saved or deleted asks for every unit it covers.
+  await requestReplay('waits', new Date(0));
+  await send(fixes('waits', 0, 200, (s) => (s <= 120 ? 100 : 50)));
+
+  expect(await seen(id)).toEqual([
+    ['start', 40, 'fired'],
+    ['end', 120, 'fired'],
+  ]);
+  const actions = (await db.select().from(alertAction)).length;
+  await replayAll('waits');
+  expect(await seen(id)).toEqual([
+    ['start', 40, 'fired'],
+    ['end', 120, 'fired'],
+  ]);
+  expect((await db.select().from(alertAction)).length).toBe(actions);
+});

@@ -66,6 +66,11 @@ export const ZONE_WRITES: Record<string, ToolShape> = {
       const gone = await deleteZone(id);
       if (!gone) return noZone(id, true);
       await audited(caller, 'zones.delete', gone.id, { name: gone.name });
+      for (const one of gone.forgotten)
+        await audited(caller, 'alerts.replace', one.id, {
+          zoneRemoved: gone.id,
+          enabled: one.enabled,
+        });
       return ok(`${gone.name} is gone, with its visits.`, { id: gone.id, name: gone.name });
     },
   },

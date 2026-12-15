@@ -401,6 +401,145 @@ it('takes a removed unit, group or person out of the alerts naming them, audited
     expect(rows).toContainEqual({ action: 'alerts.replace', target: id });
 });
 
+const depotBody = {
+  name: 'Depot',
+  colour: '#336699',
+  shape: { kind: 'circle', lat: 59.34, lon: 18.06, radiusM: 150 },
+};
+/// The operator the earlier tests drop is gone, so these alerts act on the owner.
+const toOwner = [{ kind: 'task', assignee: 'owner', note: '' }];
+const idOf = async (res: Response) => ((await res.json()) as { id: string }).id;
+const zoneCond = (more: Record<string, unknown>) => ({
+  kind: 'zone',
+  zoneIds: [],
+  groupIds: [],
+  inside: true,
+  ...more,
+});
+
+it('refuses a zone trigger or filter that names no zone, a zone not there, or two place conditions', async () => {
+  const depot = await idOf(await call('POST', '/v1/zones', asOwner, depotBody));
+  const refusal = async (change: Record<string, unknown>) => {
+    const res = await call('POST', '/v1/alerts', asOwner, { ...speeding, ...change });
+    expect(res.status).toBe(400);
+    return await errorOf(res);
+  };
+  expect(await refusal({ trigger: zoneCond({}) })).toBe(
+    'trigger: a zone condition needs a zone or a zone group',
+  );
+  expect(await refusal({ trigger: zoneCond({ zoneIds: ['nope'] }) })).toBe(
+    'trigger.zoneIds: no zone with id nope',
+  );
+  expect(await refusal({ trigger: zoneCond({ groupIds: ['nope'] }) })).toBe(
+    'trigger.groupIds: no zone group with id nope',
+  );
+  expect(
+    await refusal({
+      trigger: zoneCond({ zoneIds: [depot] }),
+      filters: [zoneCond({ zoneIds: [depot] })],
+    }),
+  ).toBe('filters.0: a zone trigger takes no zone filter');
+  expect(
+    await refusal({
+      trigger: zoneCond({ zoneIds: [depot] }),
+      filters: [{ kind: 'speed', test: 'above', above: 50 }],
+    }),
+  ).toBe('filters.0: a speed or sensor filter goes with an event or camera trigger only');
+  expect(
+    await refusal({
+      trigger: { kind: 'connection' },
+      timing: {},
+      filters: [zoneCond({ zoneIds: [depot] })],
+    }),
+  ).toBe('filters: a connection takes no filters');
+  const most = limits.alertParts;
+  const was = most.zones;
+  (most as { zones: number }).zones = 1;
+  try {
+    expect(await refusal({ trigger: zoneCond({ zoneIds: [depot, depot, 'x'] }) })).toBe(
+      'trigger: at most 1 zone ids and 1 zone group ids',
+    );
+  } finally {
+    (most as { zones: number }).zones = was;
+  }
+});
+
+it('saves a zone trigger with a schedule, and a zone filter beside a speed trigger', async () => {
+  const depot = await idOf(await call('POST', '/v1/zones', asOwner, depotBody));
+  const schedule = {
+    kind: 'schedule',
+    days: [1, 2, 3, 4, 5],
+    from: '08:00',
+    to: '17:00',
+    inside: true,
+  };
+  const entering = {
+    ...speeding,
+    actions: toOwner,
+    trigger: zoneCond({ zoneIds: [depot, depot] }),
+    filters: [schedule],
+    timing: {},
+  };
+  const first = await call('POST', '/v1/alerts', asOwner, entering);
+  expect(first.status).toBe(201);
+  expect(await first.json()).toMatchObject({
+    trigger: zoneCond({ zoneIds: [depot] }),
+    filters: [schedule],
+  });
+  const beside = {
+    ...speeding,
+    actions: toOwner,
+    filters: [zoneCond({ zoneIds: [depot], inside: false })],
+  };
+  const second = await call('POST', '/v1/alerts', asOwner, beside);
+  expect(second.status).toBe(201);
+  expect(await second.json()).toMatchObject({ filters: beside.filters });
+});
+
+it('takes a removed zone or zone group out of the alerts naming them, audited', async () => {
+  const depot = await idOf(await call('POST', '/v1/zones', asOwner, depotBody));
+  const yard = await idOf(await call('POST', '/v1/zones', asOwner, { ...depotBody, name: 'Yard' }));
+  const g = await idOf(await call('POST', '/v1/zone-groups', asOwner, { name: 'Roads' }));
+  const save = async (body: object) =>
+    idOf(
+      await call('POST', '/v1/alerts', asOwner, {
+        ...speeding,
+        actions: toOwner,
+        timing: {},
+        ...body,
+      }),
+    );
+  const onlyDepot = await save({ trigger: zoneCond({ zoneIds: [depot] }) });
+  const both = await save({ trigger: zoneCond({ zoneIds: [depot, yard] }) });
+  const filtered = await save({ filters: [zoneCond({ groupIds: [g] })] });
+
+  expect((await call('DELETE', `/v1/zones/${depot}`, asOwner)).status).toBe(200);
+  expect((await call('DELETE', `/v1/zone-groups/${g}`, asOwner)).status).toBe(200);
+
+  const read = async (id: string) =>
+    (await (await call('GET', `/v1/alerts/${id}`, asOwner)).json()) as {
+      enabled: boolean;
+      trigger: { zoneIds: string[] };
+      filters: unknown[];
+    };
+  expect(await read(onlyDepot)).toMatchObject({ enabled: false, trigger: { zoneIds: [] } });
+  expect(await read(both)).toMatchObject({ enabled: true, trigger: { zoneIds: [yard] } });
+  expect(await read(filtered)).toMatchObject({ enabled: true, filters: [] });
+  const rows = await db
+    .select({ action: audit.action, target: audit.target, detail: audit.detail })
+    .from(audit);
+  expect(rows).toContainEqual({
+    action: 'alerts.replace',
+    target: onlyDepot,
+    detail: { zoneRemoved: depot, enabled: false },
+  });
+  expect(rows).toContainEqual({
+    action: 'alerts.replace',
+    target: filtered,
+    detail: { zoneGroupRemoved: g, enabled: true },
+  });
+});
+
 it('leaves outside addresses out for whoever may not change alerts', async () => {
   const mail = {
     kind: 'email',

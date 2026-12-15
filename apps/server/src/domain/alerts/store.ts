@@ -2,7 +2,7 @@
 // from the next batch on: nothing already stored fires because an alert changed.
 
 import { isDeepStrictEqual } from 'node:util';
-import type { Alert, AlertFiring } from '@fleetsight-core/contract';
+import type { Alert, AlertCondition, AlertFilter, AlertFiring } from '@fleetsight-core/contract';
 import { asc, count, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { alertSlug, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';
@@ -211,6 +211,49 @@ export async function forgetScope(
         }
       }),
     );
+    changed.push({ id: row.id, enabled });
+  }
+  return changed;
+}
+
+/**
+ * Takes a removed zone or zone group out of every zone trigger and filter naming it. A filter left
+ * with no zone goes; a trigger left with none has nothing to watch, so the alert is switched off,
+ * dropping what a save switching it off drops. Answers each alert changed and whether it is still on.
+ * Runs inside the caller's `serially` and transaction, the delete it follows, so the zone and the
+ * alerts naming it go together.
+ */
+export async function forgetZone(
+  gone: { zoneId: string } | { groupId: string },
+): Promise<{ id: string; enabled: boolean }[]> {
+  const [field, ref] =
+    'zoneId' in gone ? (['zoneIds', gone.zoneId] as const) : (['groupIds', gone.groupId] as const);
+  const rows = await db
+    .select(columns(alert))
+    .from(alert)
+    .where(sql`${alert.trigger}->>'kind' = 'zone' or ${alert.filters} @> '[{"kind":"zone"}]'`);
+  const names = (one: AlertCondition | AlertFilter) =>
+    one.kind === 'zone' && one[field].includes(ref);
+  const strip = <T extends AlertCondition | AlertFilter>(one: T): T =>
+    one.kind === 'zone' ? { ...one, [field]: one[field].filter((id) => id !== ref) } : one;
+  const changed: { id: string; enabled: boolean }[] = [];
+  for (const row of rows) {
+    if (!names(row.trigger) && !row.filters.some(names)) continue;
+    const trigger = strip(row.trigger);
+    const filters = row.filters
+      .map(strip)
+      .filter((one) => one.kind !== 'zone' || one.zoneIds.length + one.groupIds.length > 0);
+    const enabled =
+      row.enabled &&
+      (trigger.kind !== 'zone' || trigger.zoneIds.length + trigger.groupIds.length > 0);
+    await db
+      .update(alert)
+      .set({ trigger, filters, enabled, updatedAt: new Date() })
+      .where(eq(alert.id, row.id));
+    if (row.enabled && !enabled) {
+      await dropEngine(row.id, false);
+      await cancelOwed(firingsOf_(row.id));
+    }
     changed.push({ id: row.id, enabled });
   }
   return changed;

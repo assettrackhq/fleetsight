@@ -69,6 +69,11 @@ export const ZONE_GROUP_WRITES: Record<string, ToolShape> = {
         );
       }
       await audited(caller, 'zone-groups.delete', gone.id, { name: gone.name });
+      for (const one of gone.forgotten)
+        await audited(caller, 'alerts.replace', one.id, {
+          zoneGroupRemoved: gone.id,
+          enabled: one.enabled,
+        });
       return ok(`${gone.name} is gone; its zones stay.`, { id: gone.id, name: gone.name });
     },
   },
