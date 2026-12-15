@@ -140,8 +140,10 @@ export const telemetry = pgTable(
   (t) => [
     /// (ident, at) is the row: a redelivered batch inserts nothing.
     primaryKey({ columns: [t.ident, t.at] }),
-    /// Retention deletes by time across every vehicle, and the primary key leads on ident.
-    index('telemetry_at').on(t.at),
+    /// Retention deletes by time across every vehicle, and the primary key leads on ident. BRIN, not
+    /// btree: a btree on `at` alone is a plan for "a unit's latest message" that walks the whole
+    /// table back for a unit with no recent row, and BRIN serves a range but never an ordered walk.
+    index('telemetry_at').using('brin', t.at),
     byOrg('telemetry', t),
     /// The messages of an engine that is running. The board asks when a unit last moved, and for a
     /// unit parked for weeks that is a walk back past every heartbeat it sent since; this index

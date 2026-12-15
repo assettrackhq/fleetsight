@@ -27,10 +27,11 @@ it('files each tool on the side that holds its handler', () => {
     expect(tool.name in WRITES, `${tool.name} writes: ${tool.writes}`).toBe(tool.writes);
 });
 
-/// An action the contract does not name would pass `guard()` and mean nothing to a key.
-it('asks only for actions the contract names', async () => {
-  const { ACTIONS } = await import('@fleetsight-core/contract');
-  for (const tool of MCP_TOOLS) if (tool.action !== null) expect(ACTIONS).toContain(tool.action);
+/// `guard()` refuses any key an action outside `KEY_ACTIONS`, so a tool asking for one is served to nobody.
+it('asks only for actions a key may hold', async () => {
+  const { KEY_ACTIONS } = await import('@fleetsight-core/contract');
+  for (const tool of MCP_TOOLS)
+    if (tool.action !== null) expect(KEY_ACTIONS, tool.name).toContain(tool.action);
 });
 
 it('shows every tool in the skill an agent installs', () => {

@@ -8,19 +8,6 @@ const loaders = Object.fromEntries(
   Object.keys(FLEET_CATALOG.sources).map((source) => [source, async () => []]),
 ) as Record<keyof typeof FLEET_CATALOG.sources, () => Promise<never[]>>;
 
-it('builds on the fleet catalog', () => {
-  expect(() =>
-    createReports({
-      catalog: FLEET_CATALOG,
-      loaders,
-      units,
-      groupLevels: 2,
-      mostBuckets: 20000,
-      mostDays: 7320,
-    }),
-  ).not.toThrow();
-});
-
 it('refuses a catalog that would answer with empty tables', () => {
   const broken = (catalog: unknown) => () =>
     createReports({

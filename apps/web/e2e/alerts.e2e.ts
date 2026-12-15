@@ -93,6 +93,10 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   expect(firing?.status).toBe('fired');
   expect(firing?.unitName).toBe(unit.name);
 
+  // The card is stamped at the fix that fired it, which runs ahead of the clock, and the board lists
+  // nothing later than now: wait for the clock to pass it. The runner and the server share one clock.
+  const due = Date.parse(firing?.at ?? '') + S - Date.now();
+  if (due > 0) await page.waitForTimeout(due);
   const { events } = await read<EventPage>(page, '/v1/events?pageSize=50');
   expect(events.some((r) => r.event.id === card)).toBe(true);
   await page.goto('/events');
@@ -170,4 +174,35 @@ test('a zone alert is made from the panel and reads inside its zone', async ({ p
       await page.request.delete(`/v1/alerts/${a.id}`);
     await page.request.delete(`/v1/zones/${zone.id}`);
   }
+});
+
+test('a saved webhook shows its signing secret and rolls it, keeping the old one a while', async ({
+  page,
+}) => {
+  const name = `Webhook probe ${Date.now().toString(36)}`;
+  const url = `https://hooks.example.com/${Date.now().toString(36)}`;
+  const made = await page.request.post('/v1/alerts', {
+    data: {
+      name,
+      level: 'low',
+      trigger: { kind: 'speed', test: 'above', above: 200 },
+      timing: { forAtLeastS: 0 },
+      edges: ['start'],
+      actions: [{ kind: 'webhook', url }],
+    },
+  });
+  expect(made.status()).toBe(201);
+
+  await page.goto('/settings/alerts');
+  await page.getByRole('row').filter({ hasText: name }).click();
+  await page.getByRole('button', { name: /^Webhook/ }).click();
+  await page.getByRole('button', { name: /^Signing secret/ }).click();
+  const secret = page.getByRole('button', { name: /^Signing secret/ });
+  await expect(secret).toContainText(/whsec_[A-Za-z0-9+/]{43}=/);
+  const before = await secret.textContent();
+  await page.getByRole('button', { name: /^Roll secret/ }).click();
+  await expect(page.getByRole('button', { name: /^Roll secret/ })).toContainText(
+    'The old secret also signs until',
+  );
+  await expect(secret).not.toHaveText(before ?? '');
 });

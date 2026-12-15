@@ -111,5 +111,11 @@ export const notifyLimits = {
     /// longest wait of ten minutes, so twelve tries span only about an hour and fifteen make it
     /// about an hour and a half: a receiver down for an hour loses nothing.
     tries: num('FS_WEBHOOK_TRIES', 15),
+    /// After a roll the old secret signs beside the new one for this long unless the roll says
+    /// otherwise: a day lets a receiver's owner put the new secret in place without a lost delivery.
+    keepHours: num('FS_WEBHOOK_KEEP_HOURS', 24),
+    /// The longest a roll may keep the old secret: a leaked secret goes on working for as long, and
+    /// a week is what Stripe allows for the same switch.
+    keepHoursMost: num('FS_WEBHOOK_KEEP_HOURS_MOST', 168),
   },
 } as const;

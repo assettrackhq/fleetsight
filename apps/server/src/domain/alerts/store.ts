@@ -18,6 +18,7 @@ import {
 import { newLowerId } from '../../infra/id.js';
 import type { Actor } from '../core/index.js';
 import { cancelOwed } from './act.js';
+import { endpointOf } from './endpoints.js';
 import { draftOf, type Refusal } from './validate.js';
 
 const iso = (at: Date | null) => at?.toISOString() ?? null;
@@ -106,6 +107,7 @@ export async function saveAlert(
   if (id && !before) return undefined;
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
+  for (const one of draft.actions) if (one.kind === 'webhook' && one.url) await endpointOf(one.url);
   if (id && before) {
     const now = new Date();
     /// Switched on again, an alert listens from now: what came while it was off is not news to it.

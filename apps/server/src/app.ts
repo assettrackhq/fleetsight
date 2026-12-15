@@ -43,6 +43,7 @@ import { unitGroups } from './routes/unitGroups.js';
 import { unitViewsRoute } from './routes/unitViews.js';
 import { users } from './routes/users.js';
 import { cameras, vehicles } from './routes/vehicles.js';
+import { webhooks } from './routes/webhooks.js';
 import { zoneGroups } from './routes/zoneGroups.js';
 import { zones } from './routes/zones.js';
 
@@ -178,6 +179,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/zones', zones);
   app.route('/v1/zone-groups', zoneGroups);
   app.route('/v1/alerts', alerts);
+  app.route('/v1/webhooks', webhooks);
   app.route('/v1/firings', firings);
   app.route('/v1/users', users);
   app.route('/v1/keys', keys);

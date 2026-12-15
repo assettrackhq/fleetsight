@@ -15,7 +15,6 @@ import { and, inArray, ne, type SQL } from 'drizzle-orm';
 import { compile } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import { alertExpression } from '../../adapters/engine/index.js';
-import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, unitGroup, user, vehicle, zone, zoneGroup } from '../../db/schema.js';
@@ -184,7 +183,7 @@ function mediaError(where: string, one: AlertAction): string | undefined {
   if (url?.protocol !== 'https:') return `${where}: a webhook url is https`;
   if (url.username || url.password) return `${where}: a webhook url carries no credentials`;
   if (refusedHost(url.hostname)) return `${where}: a webhook may not reach a private address`;
-  return env.webhookSecret ? undefined : `${where}: set FS_WEBHOOK_SECRET on the server`;
+  return undefined;
 }
 
 async function actionError(where: string, one: AlertAction): Promise<string | undefined> {

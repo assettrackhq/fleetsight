@@ -83,6 +83,8 @@ it('answers its history with its own alerts only, never one a person made', asyn
     { id: 'u-someone', name: 'Someone' },
   );
   if (!mine || 'error' in mine) throw new Error(JSON.stringify(mine));
+  /// The stand drove harsh brakes, so an empty answer below is the filter at work, not an empty fleet.
+  expect(await db.select().from(event).where(eq(event.type, 'harsh_brake'))).not.toEqual([]);
   await db
     .update(alert)
     .set({ createdAt: new Date(0), triggerEditedAt: new Date(0) })

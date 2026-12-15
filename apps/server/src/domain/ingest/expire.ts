@@ -4,12 +4,14 @@ import { deleteInBites } from '../../db/bites.js';
 import { sensorChange, telemetry } from '../../db/schema.js';
 
 export async function dropPositionsBefore(cut: Date): Promise<number> {
+  // By ctid: the bite is found through the BRIN on `at`, and joining it back on (ident, at) left
+  // the planner a hash join over every row of telemetry, once per bite.
   const positions = await deleteInBites(
     (bite) => sql`
       delete from ${telemetry}
-      where (${telemetry.ident}, ${telemetry.at}) in (
-        select t.ident, t.at from ${telemetry} t where t.at < ${cut} limit ${bite}
-      )`,
+      where ctid = any(array(
+        select t.ctid from ${telemetry} t where t.at < ${cut} limit ${bite}
+      ))`,
   );
   // The last change before the cut stays: it is the value the first kept message reads. Only rows
   // before the cut can be older than that last change, so the walk never leaves them.

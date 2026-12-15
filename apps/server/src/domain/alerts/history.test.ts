@@ -12,7 +12,8 @@ const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { readSettings, updateSettings } = await import('../settings/index.js');
-const { judge, saveAlert, testAlert } = await import('./index.js');
+const { saveAlert, testAlert } = await import('./index.js');
+const { judge } = await import('./judge.js');
 const { count } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
@@ -78,7 +79,7 @@ const rows = async () => ({
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
 afterEach(() => vi.useRealTimers());
 
-it('judges cooldown, cap and ends in memory as the live firings do', () => {
+it('judges cooldown, cap and ends in memory', () => {
   const day = (hhmm: string) => new Date(`2026-05-04T${hhmm}:00.000Z`);
   const found = ['08:00', '08:05', '08:30', '09:00'].flatMap((hhmm) => {
     const began = day(hhmm);
