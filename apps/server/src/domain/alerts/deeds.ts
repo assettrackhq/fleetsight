@@ -35,6 +35,7 @@ import { brandOf, envelope, readSettings } from '../settings/index.js';
 import { image, video } from './media.js';
 import { each, Hopeless, type Keep, type Result, Skipped } from './tries.js';
 import { num, valuesOf } from './values.js';
+import { webhook } from './webhook.js';
 
 /// The person a firing recorded, or null once they are removed: the action was recorded when it
 /// fired, and an id that no longer resolves would refuse the card on every try.
@@ -293,6 +294,7 @@ export async function perform(
   result: Result,
   now: Date,
   keep: Keep,
+  id: string,
 ): Promise<Result> {
   switch (action.kind) {
     case 'task':
@@ -308,6 +310,6 @@ export async function perform(
     case 'image':
       return await image(action, scene, result, now);
     case 'webhook':
-      throw new Hopeless(`${action.kind} actions are not run yet`);
+      return await webhook(action, scene, id, now);
   }
 }

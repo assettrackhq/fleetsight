@@ -98,5 +98,9 @@ export const notifyLimits = {
     /// A receiver that answers in under a second is normal; past this it is not answering, and a
     /// try holds a job slot while it waits.
     deadline: num('FS_WEBHOOK_DEADLINE_SECONDS', 10) * SECOND_MS,
+    /// Tries a webhook gets before it is recorded failed. More than other actions get, because the
+    /// webhooks queued behind it wait for it: twelve, past the longest wait, span about an hour and
+    /// a half, so a receiver down for an hour loses nothing.
+    tries: num('FS_WEBHOOK_TRIES', 12),
   },
 } as const;

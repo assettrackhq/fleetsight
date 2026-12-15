@@ -30,6 +30,8 @@ const shouts = vi.hoisted(() => [] as Shout[]);
 vi.mock('../../infra/stream.js', () => ({ publish: (shout: Shout) => shouts.push(shout) }));
 const camera = vi.hoisted(() => ({ requestFootage: vi.fn(), frameAt: vi.fn() }));
 vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...camera }));
+const outbound = vi.hoisted(() => ({ postSigned: vi.fn() }));
+vi.mock('../../infra/outbound.js', async (real) => ({ ...(await real<object>()), ...outbound }));
 
 const { PLAIN_NOTIFYING } = await import('@fleetsight-core/contract');
 const { asc, eq } = await import('drizzle-orm');
@@ -38,6 +40,8 @@ const schema = await import('../../db/schema.js');
 const { alert, alertAction, alertFiring, audit, event, eventComment, pushSubscription } = schema;
 const { unitGroup, unitGroupMember, user, vehicle } = schema;
 const { limits } = await import('../../config/limits.js');
+const { env } = await import('../../config/env.js');
+const { sign } = await import('../../infra/signature.js');
 const { updateSettings } = await import('../settings/index.js');
 const { sweep } = await import('../../jobs/retention.js');
 const { forgetPerson, forgetScope, getAlert, saveAlert, runFirings, latestAlertAlarm } =
@@ -151,6 +155,7 @@ beforeEach(() => {
   onPush.run = null;
   camera.requestFootage.mockReset();
   camera.frameAt.mockReset();
+  outbound.postSigned.mockReset();
 });
 
 it('puts the received event itself on the board at the alert level, audited as the alert', async () => {
@@ -701,3 +706,125 @@ it("skips a pull past the unit's pulls a day, saying so", async () => {
     (limits.firings as { pullsPerDay: number }).pullsPerDay = cap;
   }
 });
+
+const HOOK: AlertAction = { kind: 'webhook', url: 'https://hooks.example.com/fleet' };
+/// Runs `body` with a webhook secret set, as saving a webhook action requires one.
+async function signed(body: () => Promise<void>) {
+  const was = env.webhookSecret;
+  (env as { webhookSecret: string }).webhookSecret = 'test-secret';
+  try {
+    await body();
+  } finally {
+    (env as { webhookSecret: string }).webhookSecret = was;
+  }
+}
+
+it('posts the fixed payload signed with the secret, the delivery stable across retries', () =>
+  signed(async () => {
+    outbound.postSigned
+      .mockResolvedValueOnce({ status: 503 })
+      .mockResolvedValueOnce({ status: 204 });
+    const id = await made([HOOK]);
+    const firing = await fired(id);
+    await runFirings(NOW);
+    const [waiting] = await actionsOf(firing);
+    expect(waiting).toMatchObject({
+      status: 'waiting',
+      tries: 1,
+      error: 'the endpoint answered 503',
+    });
+    await runFirings(waiting?.retryAt ?? NOW);
+
+    const calls = outbound.postSigned.mock.calls as [string, string, Record<string, string>][];
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.[1]).toBe(calls[0]?.[1]);
+    for (const [url, body, headers] of calls) {
+      expect(url).toBe('https://hooks.example.com/fleet');
+      expect(JSON.parse(body)).toMatchObject({
+        version: 1,
+        delivery: `${firing}-a0`,
+        alert: { id, name: 'Speeding', level: 'high' },
+        firing: { id: firing, edge: 'start', status: 'fired' },
+        unit: { id: 'van', name: 'Van 7', plate: 'ABC 123' },
+        card: null,
+      });
+      expect(headers['content-type']).toBe('application/json');
+      expect(headers['x-fleetsight-signature']).toBe(
+        sign('test-secret', headers['x-fleetsight-timestamp'] ?? '', body),
+      );
+    }
+    expect((await actionsOf(firing))[0]).toMatchObject({
+      status: 'done',
+      result: { status: 204 },
+      tries: 2,
+    });
+  }));
+
+it('fails at once on a 404, a redirect or a private address', () =>
+  signed(async () => {
+    const id = await made([HOOK]);
+    for (const [answer, error] of [
+      [{ status: 404 }, 'the endpoint answered 404'],
+      [{ status: 302 }, 'the endpoint answered 302'],
+      [
+        { refused: 'the host resolves to a private address' },
+        'the host resolves to a private address',
+      ],
+    ] as const) {
+      outbound.postSigned.mockResolvedValueOnce(answer);
+      const firing = await fired(id);
+      await runFirings(NOW);
+      const [one] = await actionsOf(firing);
+      expect(one).toMatchObject({ status: 'failed', tries: 1, error });
+      expect(JSON.stringify(one?.result)).not.toContain('hooks.example.com');
+    }
+  }));
+
+it('retries a receiver that cannot be reached, without its address in the error', () =>
+  signed(async () => {
+    outbound.postSigned.mockRejectedValueOnce(
+      Object.assign(new Error('getaddrinfo ENOTFOUND hooks.example.com'), { code: 'ENOTFOUND' }),
+    );
+    const firing = await fired(await made([HOOK]));
+    await runFirings(NOW);
+    const [one] = await actionsOf(firing);
+    expect(one).toMatchObject({ status: 'waiting', tries: 1 });
+    expect(one?.error).not.toContain('hooks.example.com');
+  }));
+
+it("sends one alert's webhooks in firing order, the next only once the one before is final", () =>
+  signed(async () => {
+    outbound.postSigned.mockResolvedValue({ status: 500 });
+    const id = await made([HOOK]);
+    const older = await fired(id, {}, NOW, later(-120_000));
+    const newer = await fired(id, {}, NOW, later(-60_000));
+    await runFirings(NOW);
+    expect(outbound.postSigned).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(outbound.postSigned.mock.calls[0]?.[1]).delivery).toBe(`${older}-a0`);
+    expect((await actionsOf(newer))[0]).toMatchObject({ status: 'waiting', tries: 0 });
+
+    let at = NOW;
+    for (let i = 1; i < limits.webhook.tries; i += 1) {
+      at = new Date(at.getTime() + limits.firings.longestWait);
+      await runFirings(at);
+      if (i < limits.webhook.tries - 1)
+        expect((await actionsOf(newer))[0]).toMatchObject({ tries: 0 });
+    }
+    expect((await actionsOf(older))[0]).toMatchObject({
+      status: 'failed',
+      tries: limits.webhook.tries,
+    });
+    expect((await actionsOf(newer))[0]?.tries).toBe(1);
+    expect(JSON.parse(outbound.postSigned.mock.calls.at(-1)?.[1]).delivery).toBe(`${newer}-a0`);
+  }));
+
+it('keeps a webhook waiting past the latest a firing is news, where other actions are skipped', () =>
+  signed(async () => {
+    const id = await made([{ kind: 'popup', to: { ...nobody, userIds: ['olga'] } }, HOOK]);
+    const firing = await fired(id, {}, new Date(NOW.getTime() - limits.firings.latest - 60_000));
+    outbound.postSigned.mockRejectedValue(new Error('the endpoint did not answer'));
+    await runFirings(NOW);
+    const [popup, hook] = await actionsOf(firing);
+    expect(popup).toMatchObject({ status: 'skipped', error: 'no longer news' });
+    expect(hook).toMatchObject({ status: 'waiting', tries: 1 });
+  }));
