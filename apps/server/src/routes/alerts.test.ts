@@ -465,7 +465,9 @@ it('refuses a zone trigger or filter that names no zone, a zone not there, or tw
 });
 
 it('saves a zone trigger with a schedule, and a zone filter beside a speed trigger', async () => {
-  const depot = await idOf(await call('POST', '/v1/zones', asOwner, depotBody));
+  const depot = await idOf(
+    await call('POST', '/v1/zones', asOwner, { ...depotBody, name: 'Depot 2' }),
+  );
   const schedule = {
     kind: 'schedule',
     days: [1, 2, 3, 4, 5],
@@ -497,7 +499,9 @@ it('saves a zone trigger with a schedule, and a zone filter beside a speed trigg
 });
 
 it('takes a removed zone or zone group out of the alerts naming them, audited', async () => {
-  const depot = await idOf(await call('POST', '/v1/zones', asOwner, depotBody));
+  const depot = await idOf(
+    await call('POST', '/v1/zones', asOwner, { ...depotBody, name: 'Depot 3' }),
+  );
   const yard = await idOf(await call('POST', '/v1/zones', asOwner, { ...depotBody, name: 'Yard' }));
   const g = await idOf(await call('POST', '/v1/zone-groups', asOwner, { name: 'Roads' }));
   const save = async (body: object) =>

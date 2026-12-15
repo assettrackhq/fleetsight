@@ -4,7 +4,7 @@
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import { dayIn } from '../day.js';
 import type { Raw, Scope } from '../engine/index.js';
-import { ENGINE_TYPE } from '../geofence.js';
+import { ENGINE_TYPE, type Geometry, testedGeometry } from '../geofence.js';
 
 type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
 /// A point as the engine tests it.
@@ -97,7 +97,7 @@ export async function zoneNamer(
       groups: (json(one.groups) as string[] | null) ?? [],
       shape: {
         type: ENGINE_TYPE[one.kind as keyof typeof ENGINE_TYPE] ?? '',
-        geometry: json(one.geometry),
+        geometry: testedGeometry(json(one.geometry) as Geometry),
         centerLat: one.center_lat as number | null,
         centerLon: one.center_lon as number | null,
         radius: one.radius_m as number | null,

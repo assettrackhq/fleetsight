@@ -2,16 +2,17 @@
 // every kind, a circle's centre and a line's route being the first part's outline, so a half-drawn
 // shape has somewhere to live before the contract's ZoneShape can describe it.
 
+import { wrapped } from '@fleetsight-core/contract';
 import type { ZoneShape } from '@/api';
+import { area, framed, inPlace, type Part, type Point } from './rings';
 
-export type Point = { lat: number; lon: number };
+export { crosses, holeInside, type Part, type Point, problemOf } from './rings';
+
 export type ZoneKind = ZoneShape['kind'];
-export type Part = { points: Point[]; holes: Point[][] };
 /** A ring of a draft: a part's outline when `hole` is null, else one of that part's holes. */
 export type At = { part: number; hole: number | null };
 /** `at` is the ring a click on the map adds a corner to; `widthM` is 0 until a line is given one. */
 export type Draft = { kind: ZoneKind; parts: Part[]; radiusM: number; widthM: number; at: At };
-type Polygon = Extract<ZoneShape, { kind: 'polygon' }>;
 
 /** Metres per radian of latitude: the mean Earth radius, as the engine's point tests take it. */
 const EARTH_M = 6_371_008.8;
@@ -74,20 +75,12 @@ export function polygonsOf(shape: ZoneShape): [number, number][][][] {
         ),
       ],
     ];
-  return shape.parts.map((part) => [close(part.points), ...part.holes.map(close)]);
+  return shape.parts.map(framed).map((part) => [close(part.points), ...part.holes.map(close)]);
 }
 
 /** Every corner of a shape, for framing a map on it. */
 export const cornersOf = (shape: ZoneShape): [number, number][] =>
   shape.kind === 'line' ? shape.points.map((p) => [p.lon, p.lat]) : polygonsOf(shape).flat(2);
-
-const area = (ring: Point[]) =>
-  Math.abs(
-    ring.reduce((s, a, i) => {
-      const b = ring[(i + 1) % ring.length] as Point;
-      return s + a.lon * b.lat - b.lon * a.lat;
-    }, 0),
-  );
 
 /** Where a zone's name goes: in its largest part. shortcut: that part's corner average, which can
  * fall outside a concave one or in a hole; a pole of inaccessibility is the upgrade when a real
@@ -96,27 +89,14 @@ export function centreOf(shape: ZoneShape): Point {
   if (shape.kind === 'circle') return shape;
   if (shape.kind === 'line')
     return shape.points[Math.floor((shape.points.length - 1) / 2)] as Point;
-  const ring = shape.parts.reduce((a, b) => (area(b.points) > area(a.points) ? b : a)).points;
+  const ring = shape.parts
+    .map(framed)
+    .reduce((a, b) => (area(b.points) > area(a.points) ? b : a)).points;
   const n = ring.length;
   return {
     lat: ring.reduce((s, p) => s + p.lat, 0) / n,
-    lon: ring.reduce((s, p) => s + p.lon, 0) / n,
+    lon: wrapped(ring.reduce((s, p) => s + p.lon, 0) / n),
   };
-}
-
-/** Whether a point is an odd number of the ring's edges east of it. */
-function inRing(ring: Point[], p: Point): boolean {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
-    const a = ring[i] as Point;
-    const b = ring[j] as Point;
-    if (
-      a.lat > p.lat !== b.lat > p.lat &&
-      p.lon < ((b.lon - a.lon) * (p.lat - a.lat)) / (b.lat - a.lat) + a.lon
-    )
-      inside = !inside;
-  }
-  return inside;
 }
 
 /** Metres from `p` to the segment a–b, on a plane laid flat at `p`: zones are small enough for it. */
@@ -142,46 +122,8 @@ export function contains(shape: ZoneShape, p: Point): boolean {
       .slice(1)
       .some((b, i) => metresToSegment(p, shape.points[i] as Point, b) <= shape.widthM / 2);
   return shape.parts.some(
-    (part) => inRing(part.points, p) && !part.holes.some((h) => inRing(h, p)),
+    (part) => inPlace(part.points, p) && !part.holes.some((h) => inPlace(h, p)),
   );
-}
-
-const side = (a: Point, b: Point, c: Point) =>
-  Math.sign((b.lon - a.lon) * (c.lat - a.lat) - (b.lat - a.lat) * (c.lon - a.lon));
-
-const edgesOf = (ring: Point[]) =>
-  ring.map((a, i) => [a, ring[(i + 1) % ring.length] as Point] as const);
-
-const cut = ([a, b]: readonly [Point, Point], [c, d]: readonly [Point, Point]) =>
-  side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-
-/** Whether two edges of the closed ring cross; neighbours share a corner and do not count. */
-export function crosses(points: Point[]): boolean {
-  const edges = edgesOf(points);
-  const n = edges.length;
-  for (let i = 0; i < n; i += 1)
-    for (let j = i + 2; j < n; j += 1) {
-      if (i === 0 && j === n - 1) continue;
-      if (cut(edges[i] as (typeof edges)[0], edges[j] as (typeof edges)[0])) return true;
-    }
-  return false;
-}
-
-/** Whether a hole lies wholly inside its outline: every corner in, no edge across. */
-export function holeInside(outline: Point[], hole: Point[]): boolean {
-  const rim = edgesOf(outline);
-  return (
-    hole.every((p) => inRing(outline, p)) && !edgesOf(hole).some((e) => rim.some((r) => cut(e, r)))
-  );
-}
-
-/** What is wrong with a polygon as the server sees it, bar overlapping parts and the point limit. */
-export function problemOf(shape: Polygon): 'crosses' | 'hole_outside' | null {
-  for (const part of shape.parts) {
-    if ([part.points, ...part.holes].some(crosses)) return 'crosses';
-    if (!part.holes.every((h) => holeInside(part.points, h))) return 'hole_outside';
-  }
-  return null;
 }
 
 export function toDraft(shape: ZoneShape): Draft {
@@ -307,7 +249,7 @@ const withHoles = (draft: Draft, part: number, edit: (holes: Point[][]) => Point
  * being drawn is unfinished, as a new hole's corners land inside its outline. */
 export function ringUnder(draft: Draft, p: Point): At | null {
   if (ringAt(draft).length < MIN_RING) return null;
-  const done = (ring: Point[]) => ring.length >= MIN_RING && inRing(ring, p);
+  const done = (ring: Point[]) => ring.length >= MIN_RING && inPlace(ring, p);
   const hit =
     ringsOf(draft).find((at) => at.hole !== null && done(ringAt(draft, at))) ??
     ringsOf(draft).find((at) => at.hole === null && done(ringAt(draft, at)));

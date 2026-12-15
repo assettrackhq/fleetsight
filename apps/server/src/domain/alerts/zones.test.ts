@@ -11,7 +11,7 @@ const { alert, alertFiring, vehicle, zone, zoneGroup, zoneGroupZone } = await im
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const { deleteZone, deleteZoneGroup } = await import('../zones/index.js');
-const { asc, eq } = await import('drizzle-orm');
+const { asc, eq, sql } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const S = 1_000;
@@ -52,6 +52,11 @@ async function unit() {
 
 /// A circle of 200 m round `lat`, on the fixes' meridian.
 async function place(name: string, lat: number, unitGroups: string[] = []) {
+  /// Names are unique: an earlier test's zone of this name steps aside, keeping its place.
+  await db
+    .update(zone)
+    .set({ name: sql`${zone.name} || ' ' || ${zone.id}` })
+    .where(sql`lower(${zone.name}) = lower(${name})`);
   const id = randomUUID();
   await db.insert(zone).values({
     id,

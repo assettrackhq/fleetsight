@@ -1,7 +1,8 @@
 // A zone's shape between the contract and the table: a polygon or a line is refused rather than
 // repaired, so what is stored is exactly what was drawn: each ring closed, as a GeoJSON Polygon or
-// MultiPolygon, and a line's route as a LineString with half its width as the radius.
-import type { ZonePart, ZoneShape } from '@fleetsight-core/contract';
+// MultiPolygon, and a line's route as a LineString with half its width as the radius. Every edge
+// runs the short way round, across the 180° meridian when that is shorter.
+import { unwrapped, wrapped, type ZonePart, type ZoneShape } from '@fleetsight-core/contract';
 import { isPointInPolygon } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import type { ZoneGeometry, ZoneRow } from '../../db/schema.js';
@@ -71,14 +72,22 @@ function flat(points: Point[]): boolean {
   return Math.abs(sum) <= 8 * Number.EPSILON * most * spread;
 }
 
-/// An edge whose ends lie more than half the globe apart in longitude: drawn across the 180° meridian,
-/// while every test here reads it the long way round. A ring's closing edge counts; a route has none.
-const wraps = (points: Point[], ring = true) =>
-  points.some(
-    (p, i) =>
-      (ring || i < points.length - 1) &&
-      Math.abs((points[(i + 1) % points.length] as Point).lon - p.lon) > 180,
-  );
+/// A ring that goes round a pole: walked the short way round edge by edge, it comes back a whole turn
+/// away from where it began. Asked of a ring already unwrapped.
+const circles = (ring: Ring) => Math.abs((ring.at(-1) as Point).lon - (ring[0] as Point).lon) > 180;
+
+/// A part in one frame, its outline the short way round and each hole beside it, so a part drawn
+/// across the 180° meridian is tested on the plane as it lies on the globe.
+const framed = (part: ZonePart): ZonePart => {
+  const points = unwrapped(part.points);
+  return { points, holes: part.holes.map((hole) => unwrapped(hole, points[0]?.lon)) };
+};
+
+/// The part a whole number of turns east.
+const turned = (part: ZonePart, turns: number): ZonePart => {
+  const move = (ring: Ring) => ring.map((p) => ({ ...p, lon: p.lon + 360 * turns }));
+  return { points: move(part.points), holes: part.holes.map(move) };
+};
 
 /// Repeated corners dropped, and a ring sent already closed is the same ring.
 const once = (points: Point[]) =>
@@ -109,7 +118,8 @@ const inPart = (ring: Ring, part: ZonePart) =>
   inside(ring, part.points) && !part.holes.some((hole) => inside(ring, hole));
 
 /// The first thing wrong with a polygon's parts, as a person reads it; undefined when nothing is.
-function refusal(parts: ZonePart[]): string | undefined {
+function refusal(drawn: ZonePart[]): string | undefined {
+  const parts = drawn.map(framed);
   const most = limits.zones.points;
   const count = parts.reduce(
     (sum, part) => sum + part.points.length + part.holes.reduce((n, hole) => n + hole.length, 0),
@@ -124,7 +134,7 @@ function refusal(parts: ZonePart[]): string | undefined {
     for (const [r, ring] of rings.entries()) {
       const name = r === 0 ? outline : `${whose(p)}hole ${r}`;
       if (ring.length < 3) return `${name} needs at least three different points`;
-      if (wraps(ring)) return `${name} crosses the 180° meridian; split it into two parts`;
+      if (circles(ring)) return `${name} goes round a pole; draw it without circling the pole`;
       if (selfIntersects(ring)) return `${name}’s edges cross; draw it without crossings`;
       if (flat(ring)) return `${name} needs an area: its points lie on one line`;
     }
@@ -140,8 +150,11 @@ function refusal(parts: ZonePart[]): string | undefined {
   for (const [b, later] of parts.entries())
     for (const [a, part] of parts.slice(0, b).entries()) {
       const rings = (one: ZonePart) => [one.points, ...one.holes];
-      const touching = rings(part).some((ring) => rings(later).some((other) => touch(ring, other)));
-      if (touching || inPart(later.points, part) || inPart(part.points, later))
+      const meet = (other: ZonePart) =>
+        rings(part).some((ring) => rings(other).some((one) => touch(ring, one))) ||
+        inPart(other.points, part) ||
+        inPart(part.points, other);
+      if ([-1, 0, 1].some((turns) => meet(turned(later, turns))))
         return `parts ${a + 1} and ${b + 1} touch or overlap; draw them apart`;
     }
   return undefined;
@@ -154,12 +167,19 @@ function routeRefusal(points: Point[]): string | undefined {
     return `a line may have at most ${most} points; this one has ${points.length}`;
   if (points.every((p) => same(p, points[0] as Point)))
     return 'the line needs a length: its points are all the same place';
-  if (wraps(points, false)) return 'the line crosses the 180° meridian; draw it as two zones';
+  /// The engine measures a fix's distance to each step relative to the fix, so a step across the
+  /// 180° meridian would read the long way round from the far side of the globe.
+  if (points.some((p, i) => i > 0 && Math.abs(p.lon - (points[i - 1] as Point).lon) > 180))
+    return 'the line crosses the 180° meridian; draw it as two zones';
   return undefined;
 }
 
-const mean = (points: Point[], of: 'lat' | 'lon') =>
-  points.reduce((sum, p) => sum + p[of], 0) / points.length;
+/// The mean of the points, taken the short way round between each one and the next.
+const mean = (points: Point[]): Point => {
+  const path = unwrapped(points);
+  const sum = (of: 'lat' | 'lon') => path.reduce((total, p) => total + p[of], 0) / path.length;
+  return { lat: sum('lat'), lon: wrapped(sum('lon')) };
+};
 
 const closed = (ring: Ring): LonLat[] => lonLat([...ring, ring[0] as Point]);
 const opened = (ring: LonLat[]): Ring => ring.slice(0, -1).map(([lon, lat]) => ({ lat, lon }));
@@ -179,11 +199,12 @@ export function toStored(shape: ZoneShape): Stored | { error: string } {
     const points = once(shape.points);
     const error = routeRefusal(points);
     if (error) return { error };
+    const centre = mean(points);
     return {
       kind: 'line',
       geometry: { type: 'LineString', coordinates: lonLat(points) },
-      centerLat: mean(points, 'lat'),
-      centerLon: mean(points, 'lon'),
+      centerLat: centre.lat,
+      centerLon: centre.lon,
       radiusM: shape.widthM / 2,
     };
   }
@@ -198,14 +219,14 @@ export function toStored(shape: ZoneShape): Stored | { error: string } {
     polygons.length === 1
       ? { type: 'Polygon', coordinates: polygons[0] as LonLat[][] }
       : { type: 'MultiPolygon', coordinates: polygons };
-  const corners = parts.flatMap((part) => part.points);
+  /// The mean of the outlines' corners: where the map writes the name, not a centroid anything
+  /// measures by.
+  const centre = mean(parts.flatMap((part) => part.points));
   return {
     kind: 'polygon',
     geometry,
-    /// The mean of the outlines' corners: where the map writes the name, not a centroid anything
-    /// measures by.
-    centerLat: mean(corners, 'lat'),
-    centerLon: mean(corners, 'lon'),
+    centerLat: centre.lat,
+    centerLon: centre.lon,
     radiusM: null,
   };
 }

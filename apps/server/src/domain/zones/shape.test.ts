@@ -2,7 +2,9 @@
 // table and back: one part is a GeoJSON Polygon, several a MultiPolygon, a row saved as one ring
 // before parts existed reads as one part.
 import type { ZonePart, ZoneShape } from '@fleetsight-core/contract';
+import { isPointInGeofence } from 'fleet-telematics-engine';
 import { expect, it } from 'vitest';
+import { geofenceOf } from '../../adapters/engine/zones.js';
 import { limits } from '../../config/limits.js';
 import { shapeOf, toStored } from './shape.js';
 
@@ -55,14 +57,13 @@ it('refuses each ring that is not one, naming it', () => {
   expect(why(polygon({ points: almost, holes: [] }))).toBe(
     'the outline needs an area: its points lie on one line',
   );
-  const across = [
-    { lat: 10, lon: 179 },
-    { lat: 10, lon: -179 },
-    { lat: 11, lon: -179 },
-    { lat: 11, lon: 179 },
+  const round = [
+    { lat: 80, lon: 0 },
+    { lat: 80, lon: 120 },
+    { lat: 80, lon: -120 },
   ];
-  expect(why(polygon({ points: across, holes: [] }))).toBe(
-    'the outline crosses the 180° meridian; split it into two parts',
+  expect(why(polygon({ points: round, holes: [] }))).toBe(
+    'the outline goes round a pole; draw it without circling the pole',
   );
   expect(why(polygon({ points: outline, holes: [twice] }))).toBe(
     'hole 1 needs at least three different points',
@@ -241,4 +242,42 @@ it('refuses a line with no length, a wrap or too many points', () => {
   expect(why(route(...many))).toBe(
     `a line may have at most ${limits.zones.points} points; this one has ${many.length}`,
   );
+});
+
+it('keeps a zone drawn across the 180° meridian as drawn and tests it the short way round', () => {
+  const across = [
+    { lat: 10, lon: 179 },
+    { lat: 10, lon: -179 },
+    { lat: 12, lon: -179 },
+    { lat: 12, lon: 179 },
+  ];
+  const hole = [
+    { lat: 10.5, lon: 179.8 },
+    { lat: 10.5, lon: -179.8 },
+    { lat: 11.5, lon: -179.8 },
+    { lat: 11.5, lon: 179.8 },
+  ];
+  const shape = polygon({ points: across, holes: [hole] });
+  const stored = toStored(shape);
+  if ('error' in stored) throw new Error(stored.error);
+  expect(shapeOf(stored)).toEqual(shape);
+  expect(Math.abs(stored.centerLon)).toBeGreaterThan(179);
+  const zone = geofenceOf({ id: 'z', ...stored });
+  const inside = (lat: number, lon: number) => isPointInGeofence(lat, lon, zone);
+  expect([inside(10.2, 179.5), inside(10.2, -179.5), inside(11, 180), inside(11, -180)]).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ]);
+  expect([inside(10.2, 0), inside(10.2, 178.5), inside(10.2, -178.5)]).toEqual([
+    false,
+    false,
+    false,
+  ]);
+
+  /// The same part a whole turn away still overlaps it.
+  expect(
+    why(polygon({ points: across, holes: [] }, { points: box(10.5, -179.5, 1), holes: [] })),
+  ).toBe('parts 1 and 2 touch or overlap; draw them apart');
 });

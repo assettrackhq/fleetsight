@@ -6,7 +6,7 @@ import type { EngineGeofenceShape } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { unitGroupMember, type ZoneRow, zone, zoneGroupZone } from '../../db/schema.js';
-import { ENGINE_TYPE } from '../../reports/geofence.js';
+import { ENGINE_TYPE, testedGeometry } from '../../reports/geofence.js';
 
 type Shaped = Pick<ZoneRow, 'id' | 'kind' | 'geometry' | 'centerLat' | 'centerLon' | 'radiusM'>;
 
@@ -15,7 +15,7 @@ type Shaped = Pick<ZoneRow, 'id' | 'kind' | 'geometry' | 'centerLat' | 'centerLo
 export const geofenceOf = (row: Shaped): EngineGeofenceShape => ({
   id: row.id,
   type: ENGINE_TYPE[row.kind],
-  geometry: row.geometry,
+  geometry: testedGeometry(row.geometry),
   centerLat: row.centerLat,
   centerLon: row.centerLon,
   radius: row.radiusM,

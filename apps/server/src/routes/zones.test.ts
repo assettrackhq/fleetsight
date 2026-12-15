@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { audit, unitGroup, unitGroupMember, user, vehicle } = await import('../db/schema.js');
+const { audit, calcState, user, vehicle } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -135,36 +135,49 @@ it('refuses a polygon past the install limit, saying the limit, rather than cutt
   expect((await call('POST', '/v1/zones', asOwner, { ...depot, colour: 'blue' })).status).toBe(400);
 });
 
-it('names on each unit the zones its last position is inside, as the zone groups allow', async () => {
-  await db.insert(unitGroup).values({ id: 'g-vans', name: 'Vans' });
+it('names on each unit the zones it has a visit open in, by name, leaving out a zone that went', async () => {
   const here = { lat: 59.34, lon: 18.06, lastSeenAt: new Date() };
   await db.insert(vehicle).values([
     { id: 'u-van', ident: 'u-van', name: 'Van', ...here },
     { id: 'u-car', ident: 'u-car', name: 'Car', ...here },
     { id: 'u-new', ident: 'u-new', name: 'New', lat: 59.34, lon: 18.06 },
   ]);
-  await db.insert(unitGroupMember).values({ groupId: 'g-vans', unitId: 'u-van' });
-  const yard = (await (
-    await call('POST', '/v1/zones', asOwner, { ...depot, name: 'Yard', unitGroups: ['g-vans'] })
-  ).json()) as { id: string };
-  const all = (await (await call('POST', '/v1/zones', asOwner, depot)).json()) as { id: string };
-  await call('POST', '/v1/zones', asOwner, {
-    ...depot,
-    name: 'Elsewhere',
-    shape: { ...depot.shape, lat: 60 },
-  });
+  const made = async (name: string) =>
+    (
+      (await (await call('POST', '/v1/zones', asOwner, { ...depot, name })).json()) as {
+        id: string;
+      }
+    ).id;
+  const [yard, all] = [await made('Yard'), await made('Depot')];
+  const open = (unitId: string, zoneIds: string[]) =>
+    db.insert(calcState).values({
+      deviceKey: unitId,
+      name: 'interval:geofence-visit',
+      state: Object.fromEntries(
+        zoneIds.map((id) => [id, { openedAt: here.lastSeenAt.toISOString() }]),
+      ),
+    });
+  await open('u-van', [yard, all]);
+  await open('u-car', [all, 'gone']);
 
   const chip = (id: string, name: string) => ({ id, name, colour: depot.colour });
   const list = (await (await call('GET', '/v1/vehicles', asViewer)).json()) as {
     vehicles: { id: string; zones: unknown }[];
   };
   expect(Object.fromEntries(list.vehicles.map((one) => [one.id, one.zones]))).toEqual({
-    'u-van': [chip(all.id, 'Depot'), chip(yard.id, 'Yard')],
-    'u-car': [chip(all.id, 'Depot')],
+    'u-van': [chip(all, 'Depot'), chip(yard, 'Yard')],
+    'u-car': [chip(all, 'Depot')],
     'u-new': [],
   });
   const one = (await (await call('GET', '/v1/vehicles/u-car', asViewer)).json()) as {
     zones: unknown;
   };
-  expect(one.zones).toEqual([chip(all.id, 'Depot')]);
+  expect(one.zones).toEqual([chip(all, 'Depot')]);
+  const zones = (await (await call('GET', '/v1/zones', asViewer)).json()) as {
+    zones: { name: string; unitsInside: number }[];
+  };
+  expect(zones.zones.map((z) => [z.name, z.unitsInside])).toEqual([
+    ['Depot', 2],
+    ['Yard', 1],
+  ]);
 });

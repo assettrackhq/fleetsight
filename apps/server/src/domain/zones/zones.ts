@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { type Unit, type Zone, zoneBody } from '@fleetsight-core/contract';
-import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
+import { and, eq, inArray, ne, sql } from 'drizzle-orm';
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import {
@@ -15,7 +15,7 @@ import {
   zoneRows,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { columns, db, type Tx } from '../../db/client.js';
+import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import {
   interval,
   unitGroup,
@@ -26,9 +26,7 @@ import {
 } from '../../db/schema.js';
 import { setZoneGroups, zoneGroupIds, zoneGroupsOf } from './groups.js';
 import { type Stored, shapeOf, toStored } from './shape.js';
-
-/// The engine's name for the calculator whose intervals are visits, partitioned by zone id.
-export const VISIT_TYPE = 'geofence-visit';
+import { openVisits, VISIT_TYPE } from './visits.js';
 
 type Refusal = { error: string };
 
@@ -40,22 +38,18 @@ const firstIssue = (error: z.ZodError): string => {
   return path === '' ? issue.message : `${path}: ${issue.message}`;
 };
 
-/// Each unit with a fix, where it last was and the groups it is in.
-async function lastFixes() {
-  const units = await db
-    .select({ id: vehicle.id, lat: vehicle.lat, lon: vehicle.lon })
-    .from(vehicle)
-    .where(isNotNull(vehicle.lastSeenAt));
-  const groups = await groupIdsOf(units.map((unit) => unit.id));
-  return units.map((unit) => ({ ...unit, groups: groups.get(unit.id) }));
+/// How many units are inside each zone now.
+async function insideCounts(): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (const { zoneId } of await openVisits()) counts.set(zoneId, (counts.get(zoneId) ?? 0) + 1);
+  return counts;
 }
 
 function zoneOf(
   row: ZoneRow,
-  fixes: Awaited<ReturnType<typeof lastFixes>>,
+  inside: Map<string, number>,
   zoneGroups: Map<string, string[]>,
 ): Zone {
-  const shape = geofenceOf(row);
   return {
     id: row.id,
     name: row.name,
@@ -64,9 +58,7 @@ function zoneOf(
     description: row.description,
     unitGroups: row.unitGroups,
     zoneGroups: zoneGroups.get(row.id) ?? [],
-    unitsInside: fixes.filter(
-      (fix) => covers(row, fix.groups) && isPointInGeofence(fix.lat, fix.lon, shape),
-    ).length,
+    unitsInside: inside.get(row.id) ?? 0,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -76,19 +68,20 @@ function zoneOf(
 export async function listZones(): Promise<Zone[]> {
   const rows = [...(await zoneRows())].sort((a, b) => a.name.localeCompare(b.name));
   if (rows.length === 0) return [];
-  const fixes = await lastFixes();
-  const zoneGroups = await zoneGroupsOf();
-  return rows.map((row) => zoneOf(row, fixes, zoneGroups));
+  const [inside, zoneGroups] = await Promise.all([insideCounts(), zoneGroupsOf()]);
+  return rows.map((row) => zoneOf(row, inside, zoneGroups));
 }
 
 export async function getZone(id: string): Promise<Zone | undefined> {
   const row = (await zoneRows()).find((one) => one.id === id);
-  return row && zoneOf(row, await lastFixes(), await zoneGroupsOf());
+  return row && zoneOf(row, await insideCounts(), await zoneGroupsOf());
 }
 
 /// Whether the zone is kept, without counting who stands in it.
 export const zoneExists = async (id: string): Promise<boolean> =>
   (await zoneRows()).some((one) => one.id === id);
+
+const taken = (name: string) => ({ error: `there is already a zone called ${name}` });
 
 /// A body as the row it would save, or the first refusal.
 async function draftOf(body: unknown) {
@@ -211,16 +204,32 @@ export async function strikeGroup(
   return struck.length === 0 ? async () => {} : () => replay(unitIds);
 }
 
+/// The write, or the refusal when the name is another zone's, lower-cased: `zone_name` decides
+/// that, so a race between two saves cannot slip past a read made first.
+async function unlessTaken(name: string, write: () => Promise<void>): Promise<Refusal | null> {
+  try {
+    await write();
+    return null;
+  } catch (error) {
+    const index = violatedUnique(error);
+    if (index === 'zone_name' || index === '') return taken(name);
+    throw error;
+  }
+}
+
 export async function createZone(body: unknown, by: string | null): Promise<Zone | Refusal> {
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
   if ((await zoneRows()).length >= limits.zones.count)
     return { error: `an organisation may keep at most ${limits.zones.count} zones` };
   const id = randomUUID();
-  await db.transaction(async (tx) => {
-    await tx.insert(zone).values({ id, ...draft.row, createdBy: by });
-    await setZoneGroups(tx, id, draft.zoneGroups);
-  });
+  const saved = await unlessTaken(draft.row.name, () =>
+    db.transaction(async (tx) => {
+      await tx.insert(zone).values({ id, ...draft.row, createdBy: by });
+      await setZoneGroups(tx, id, draft.zoneGroups);
+    }),
+  );
+  if (saved) return saved;
   await recompute(draft.row.unitGroups);
   return (await getZone(id)) as Zone;
 }
@@ -231,13 +240,16 @@ export async function replaceZone(id: string, body: unknown): Promise<Zone | Ref
   if (!old) return undefined;
   const draft = await draftOf(body);
   if ('error' in draft) return draft;
-  await db.transaction(async (tx) => {
-    await tx
-      .update(zone)
-      .set({ ...draft.row, updatedAt: new Date() })
-      .where(eq(zone.id, id));
-    await setZoneGroups(tx, id, draft.zoneGroups);
-  });
+  const saved = await unlessTaken(draft.row.name, () =>
+    db.transaction(async (tx) => {
+      await tx
+        .update(zone)
+        .set({ ...draft.row, updatedAt: new Date() })
+        .where(eq(zone.id, id));
+      await setZoneGroups(tx, id, draft.zoneGroups);
+    }),
+  );
+  if (saved) return saved;
   await recomputeChange(old, draft.row);
   return (await getZone(id)) as Zone;
 }
@@ -270,32 +282,23 @@ export async function deleteZone(
   return { ...found, forgotten };
 }
 
-/**
- * The zones each unit stands in now, by name: the ones that cover it and contain its last position.
- * A unit without a position is in none. One read of the kept zones serves the whole list.
- */
-export async function zonesNow(
-  units: { id: string; lat: number; lon: number; lastSeenAt: Date | null }[],
-): Promise<Map<string, Unit['zones']>> {
+/** The zones each unit is inside now, by name, from its open visits; see `openVisits`. */
+export async function zonesNow(units: { id: string }[]): Promise<Map<string, Unit['zones']>> {
   const out = new Map<string, Unit['zones']>();
-  const placed = units.filter((unit) => unit.lastSeenAt !== null);
-  const rows = placed.length > 0 ? await zoneRows() : [];
+  const rows = units.length > 0 ? await zoneRows() : [];
   if (rows.length === 0) return out;
-  const groups = rows.some((row) => row.unitGroups.length > 0)
-    ? await groupIdsOf(placed.map((unit) => unit.id))
-    : new Map<string, string[]>();
-  const shaped = [...rows]
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((row) => ({ row, shape: geofenceOf(row) }));
-  for (const unit of placed) {
-    const inside = shaped
-      .filter(
-        ({ row, shape }) =>
-          covers(row, groups.get(unit.id)) && isPointInGeofence(unit.lat, unit.lon, shape),
-      )
-      .map(({ row }) => ({ id: row.id, name: row.name, colour: row.colour }));
-    if (inside.length > 0) out.set(unit.id, inside);
+  const wanted = new Set(units.map((unit) => unit.id));
+  const open = await openVisits();
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  for (const { unitId, zoneId } of open) {
+    const row = byId.get(zoneId);
+    if (!row || !wanted.has(unitId)) continue;
+    out.set(unitId, [
+      ...(out.get(unitId) ?? []),
+      { id: row.id, name: row.name, colour: row.colour },
+    ]);
   }
+  for (const zones of out.values()) zones.sort((a, b) => a.name.localeCompare(b.name));
   return out;
 }
 

@@ -20,7 +20,10 @@ const {
   zoneNamesAt,
   zoneVisits,
 } = await import('./zones/index.js');
-const { pendingReplays, runReplays, zonesFor } = await import('../adapters/engine/index.js');
+const { geofenceOf, pendingReplays, runReplays, zonesFor } = await import(
+  '../adapters/engine/index.js'
+);
+const { isPointInGeofence } = await import('fleet-telematics-engine');
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
 const { deleteUnitGroup, importUnits, updateUnitGroup } = await import('./fleet/index.js');
@@ -325,7 +328,8 @@ it('reads a polygon saved as one ring before zones had parts', async () => {
   });
   const old = await getZone(id);
   expect(old?.shape).toEqual(polygon([square]));
-  expect(old?.unitsInside).toBe(1);
+  const [row] = await db.select().from(zone).where(eq(zone.id, id));
+  expect(isPointInGeofence(DEPOT.lat, DEPOT.lon, geofenceOf(row!))).toBe(true);
 });
 
 it('recomputes a unit that joins or leaves a group a zone names, and strikes a group that goes', async () => {
@@ -420,4 +424,19 @@ it('refuses a zone past the most an organisation keeps', async () => {
   } finally {
     (limits.zones as { count: number }).count = most;
   }
+});
+
+it('refuses a name another zone holds, whatever its case and spaces, and keeps a zone its own', async () => {
+  const body = (name: string) => ({ name, colour: '#336699', shape: circle });
+  const twin = made(await createZone(body('Twin Gate'), null)).id;
+  expect(await createZone(body('  twin gate '), null)).toEqual({
+    error: 'there is already a zone called twin gate',
+  });
+  const other = made(await createZone(body('Other Gate'), null)).id;
+  expect(await replaceZone(other, body('TWIN GATE'))).toEqual({
+    error: 'there is already a zone called TWIN GATE',
+  });
+  expect(made(await replaceZone(twin, body('twin gate'))).name).toBe('twin gate');
+  await deleteZone(twin);
+  await deleteZone(other);
 });
