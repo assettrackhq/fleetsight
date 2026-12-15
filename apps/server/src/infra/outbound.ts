@@ -14,11 +14,15 @@ for (const [net, bits] of [
   ['192.168.0.0', 16],
   ['224.0.0.0', 4],
   ['240.0.0.0', 4],
+  ['198.18.0.0', 15],
+  ['192.0.0.0', 24],
 ] as const)
   PRIVATE.addSubnet(net, bits, 'ipv4');
-PRIVATE.addAddress('::', 'ipv6');
-PRIVATE.addAddress('::1', 'ipv6');
+// ::/96 also holds :: and ::1; the others are v4 addresses in a v6 wrapper (NAT64, 6to4).
 for (const [net, bits] of [
+  ['::', 96],
+  ['64:ff9b::', 96],
+  ['2002::', 16],
   ['fc00::', 7],
   ['fe80::', 10],
   ['ff00::', 8],
@@ -52,22 +56,21 @@ export type LookupFn = (
 ) => void;
 
 const REFUSED = 'the host resolves to a private address';
+const NO_ANSWER = 'the host resolves to no address';
 
 /**
  * Every answer is checked and the connection is made to the answer that was checked, so a name
  * whose DNS changes between a check and a connect cannot lead inside. TLS still verifies the
  * certificate against the hostname.
  */
-function pinned(resolve: LookupFn): LookupFn {
+export function pinned(resolve: LookupFn): LookupFn {
   return (hostname, options, callback) =>
     resolve(hostname, { ...options, all: true }, (err, answers) => {
       if (err) return callback(err);
       const all = (Array.isArray(answers) ? answers : []) as LookupAddress[];
-      if (all.some((a) => privateAddress(a.address)) || !all.length) {
-        const refusal: NodeJS.ErrnoException = Object.assign(new Error(REFUSED), {
-          code: 'PRIVATE',
-        });
-        return callback(refusal);
+      if (!all.length || all.some((a) => privateAddress(a.address))) {
+        const why = all.length ? REFUSED : NO_ANSWER;
+        return callback(Object.assign(new Error(why), { code: 'PRIVATE' }));
       }
       if (options.all) return callback(null, all);
       return callback(null, all[0]?.address, all[0]?.family);
@@ -82,6 +85,9 @@ export function postSigned(
   deadlineMs: number,
   resolve: LookupFn = dnsLookup as LookupFn,
 ): Promise<{ status: number } | { refused: string }> {
+  const literal = refusedHost(new URL(url).hostname);
+  // Node skips `lookup` for an IP literal, so the name check is the only one such a URL gets.
+  if (literal) return Promise.resolve({ refused: literal });
   return new Promise((done, fail) => {
     const req = request(
       url,
@@ -93,11 +99,11 @@ export function postSigned(
       },
       (res) => {
         res.resume();
-        res.on('end', () => done({ status: res.statusCode ?? 0 }));
+        done({ status: res.statusCode ?? 0 });
       },
     );
     req.on('error', (e: NodeJS.ErrnoException) =>
-      e.code === 'PRIVATE' ? done({ refused: REFUSED }) : fail(e),
+      e.code === 'PRIVATE' ? done({ refused: e.message }) : fail(e),
     );
     req.end(body);
   });
