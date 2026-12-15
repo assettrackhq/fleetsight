@@ -1,7 +1,6 @@
 // Zone groups over HTTP: every signed-in person reads them, whoever may draw a zone writes them,
 // and every write leaves an audit row.
 import { Hono } from 'hono';
-import { forgetZone } from '../domain/alerts/index.js';
 import {
   createZoneGroup,
   deleteZoneGroup,
@@ -38,7 +37,7 @@ zoneGroups.delete('/:id', may('zones.write'), async (c) => {
   const gone = await deleteZoneGroup(c.req.param('id'));
   if (!gone) return c.json({ error: 'no such zone group' }, 404);
   await audited(c, 'zone-groups.delete', gone.id, { name: gone.name });
-  for (const one of await forgetZone({ groupId: gone.id }))
+  for (const one of gone.forgotten)
     await audited(c, 'alerts.replace', one.id, { zoneGroupRemoved: gone.id, enabled: one.enabled });
   return c.json({ ok: true });
 });

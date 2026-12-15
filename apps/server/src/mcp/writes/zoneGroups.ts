@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { forgetZone } from '../../domain/alerts/index.js';
 import { createZoneGroup, deleteZoneGroup, updateZoneGroup } from '../../domain/zones/index.js';
 import { audited } from '../caller.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -70,7 +69,7 @@ export const ZONE_GROUP_WRITES: Record<string, ToolShape> = {
         );
       }
       await audited(caller, 'zone-groups.delete', gone.id, { name: gone.name });
-      for (const one of await forgetZone({ groupId: gone.id }))
+      for (const one of gone.forgotten)
         await audited(caller, 'alerts.replace', one.id, {
           zoneGroupRemoved: gone.id,
           enabled: one.enabled,

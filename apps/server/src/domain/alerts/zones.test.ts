@@ -10,6 +10,7 @@ const { alert, alertFiring, vehicle, zone, zoneGroup, zoneGroupZone } = await im
 );
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
+const { deleteZone, deleteZoneGroup } = await import('../zones/index.js');
 const { asc, eq } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
@@ -232,4 +233,17 @@ it('holds a speed trigger to a zone filter, speeding outside the zone firing not
 
   const rows = await firings(id);
   expect(rows.map((f) => [f.vehicleId, f.edge])).toEqual([[inside, 'start']]);
+});
+
+it('takes a deleted zone and zone group out of the alerts naming them, in the same delete', async () => {
+  const depot = await place('Depot', 59.33);
+  const yard = await place('Yard', 59.34);
+  await db.insert(zoneGroup).values({ id: 'gone-g', name: 'Gone' });
+  const id = await made({
+    trigger: { kind: 'zone', zoneIds: [depot, yard], groupIds: ['gone-g'], inside: true },
+  });
+  expect((await deleteZone(depot))?.forgotten).toEqual([{ id, enabled: true }]);
+  expect((await deleteZoneGroup('gone-g'))?.forgotten).toEqual([{ id, enabled: true }]);
+  const [row] = await db.select().from(alert).where(eq(alert.id, id));
+  expect(row?.trigger).toEqual({ kind: 'zone', zoneIds: [yard], groupIds: [], inside: true });
 });

@@ -218,6 +218,8 @@ export async function forgetScope(
  * Takes a removed zone or zone group out of every zone trigger and filter naming it. A filter left
  * with no zone goes; a trigger left with none has nothing to watch, so the alert is switched off,
  * dropping what a save switching it off drops. Answers each alert changed and whether it is still on.
+ * Runs inside the caller's `serially` and transaction, the delete it follows, so the zone and the
+ * alerts naming it go together.
  */
 export async function forgetZone(
   gone: { zoneId: string } | { groupId: string },
@@ -242,18 +244,14 @@ export async function forgetZone(
     const enabled =
       row.enabled &&
       (trigger.kind !== 'zone' || trigger.zoneIds.length + trigger.groupIds.length > 0);
-    await serially(() =>
-      db.transaction(async () => {
-        await db
-          .update(alert)
-          .set({ trigger, filters, enabled, updatedAt: new Date() })
-          .where(eq(alert.id, row.id));
-        if (row.enabled && !enabled) {
-          await dropEngine(row.id, false);
-          await cancelOwed(firingsOf_(row.id));
-        }
-      }),
-    );
+    await db
+      .update(alert)
+      .set({ trigger, filters, enabled, updatedAt: new Date() })
+      .where(eq(alert.id, row.id));
+    if (row.enabled && !enabled) {
+      await dropEngine(row.id, false);
+      await cancelOwed(firingsOf_(row.id));
+    }
     changed.push({ id: row.id, enabled });
   }
   return changed;
