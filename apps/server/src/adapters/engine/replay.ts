@@ -1,6 +1,6 @@
 // A recompute: a unit's intervals and engine states dropped from a moment on and its stored fixes
 // fed again, a chunk per turn of the engine's queue so every other unit's batches go between them.
-import { and, asc, eq, gte, lt, min, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, min, ne, or } from 'drizzle-orm';
 import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
@@ -88,7 +88,12 @@ const saved = (vehicleId: string, state: Pending | null) =>
  */
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/// The intervals that began at `start` or later and every state the engine holds for the unit.
+/// What the engine keeps per unit outside its intervals, by names it does not export. Both hold a
+/// moment, so a recompute that kept them would read every fix as older than what they remember.
+const ENGINE_MEMORIES = ['gps-harsh-fallback', 'geofence-memory'];
+
+/// The intervals that began at `start` or later and every state and memory the engine holds for the
+/// unit.
 async function dropSince(tx: Tx, vehicleId: string, start: Date | null): Promise<void> {
   if (start)
     await tx
@@ -100,7 +105,14 @@ async function dropSince(tx: Tx, vehicleId: string, start: Date | null): Promise
           gte(interval.begin, start),
         ),
       );
-  await tx.delete(calcState).where(statesOf(vehicleId));
+  await tx
+    .delete(calcState)
+    .where(
+      or(
+        statesOf(vehicleId),
+        and(eq(calcState.deviceKey, vehicleId), inArray(calcState.name, ENGINE_MEMORIES)),
+      ),
+    );
 }
 
 async function step(

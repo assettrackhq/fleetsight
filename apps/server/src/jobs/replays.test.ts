@@ -56,3 +56,21 @@ it('never recomputes further back than the install keeps its fixes', async () =>
 
   expect((await db.select().from(interval)).map((r) => r.id)).toEqual(['rp-kept']);
 });
+
+it('forgets what the engine remembers past the moment it recomputes from', async () => {
+  const later = { at: NOW.toISOString(), lat: 59.33, lon: 18.06 };
+  await db.insert(calcState).values([
+    { deviceKey: 'veh-good', name: 'geofence-memory', state: { last: later, inside: ['depot'] } },
+    { deviceKey: 'veh-good', name: 'gps-harsh-fallback', state: { at: later.at } },
+    { deviceKey: 'veh-bad', name: 'geofence-memory', state: { last: later, inside: [] } },
+  ]);
+  await requestReplay('veh-good', ago(HOUR_MS));
+
+  await runReplays(NOW);
+
+  const left = await db.select().from(calcState).where(eq(calcState.name, 'geofence-memory'));
+  expect(left.map((r) => r.deviceKey)).toEqual(['veh-bad']);
+  expect(await db.select().from(calcState).where(eq(calcState.name, 'gps-harsh-fallback'))).toEqual(
+    [],
+  );
+});

@@ -54,7 +54,8 @@ function toRow(row: TelemetrySelect): TelemetryRow {
     /// The column stores a unit that sent no odometer as zero, which the trip would read as a reading.
     mileage: row.odometerKm || null,
     altitude: row.altitudeM,
-    satellites: row.satellites,
+    /// Zero as well for a unit that sent no count, which the engine's zones would read as no fix.
+    satellites: row.satellites || null,
     hdop: null,
     gsm_signal: row.rssi,
     battery_voltage: null,

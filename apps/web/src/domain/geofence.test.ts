@@ -5,6 +5,7 @@ import {
   addPoint,
   centreOf,
   contains,
+  cornersOf,
   crosses,
   type Draft,
   dropPoint,
@@ -51,6 +52,20 @@ describe('geometry', () => {
     ]).toEqual([true, true, false]);
     expect(problemOf(shape)).toBeNull();
     expect(Math.abs(centreOf(shape).lon)).toBe(180);
+  });
+
+  it('draws and tests a line across the 180° meridian the short way round', () => {
+    const points = [
+      { lat: 10, lon: 179.99 },
+      { lat: 10, lon: -179.99 },
+    ];
+    const shape = { kind: 'line' as const, points, widthM: 200 };
+    expect(cornersOf(shape).map(([lon]) => lon)).toEqual([179.99, 180.01]);
+    expect([
+      contains(shape, { lat: 10, lon: 180 }),
+      contains(shape, { lat: 10, lon: -179.995 }),
+      contains(shape, { lat: 10, lon: 0 }),
+    ]).toEqual([true, true, false]);
   });
 
   it('offsets a point by the distance it then measures', () => {
