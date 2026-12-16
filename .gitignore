@@ -26,8 +26,7 @@ coverage/
 # editor and OS
 .DS_Store
 .idea/
-.vscode/*
-!.vscode/extensions.json
+.vscode/
 *.swp
 
 # local agent state
