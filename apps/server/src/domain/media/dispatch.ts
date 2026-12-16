@@ -124,14 +124,16 @@ async function tell(
   });
 
   /// A gateway that is down or unwell has not refused anything: the camera may be perfectly
-  /// reachable, so the pull waits and is told again. A camera away or busy with another pull spends
-  /// an attempt. A refusal that is final is this pull being refused — telling it four more times
-  /// would collect the same answer four more times.
+  /// reachable, so the pull waits and is told again. A camera away, busy with another pull, or
+  /// declining the order spends an attempt: a camera that refuses a playback takes the same order
+  /// a few tries later, the way live view gets through. Any other final refusal is this pull being
+  /// refused — telling it four more times would collect the same answer four more times.
   if (!answer) return { offline: true, gateway: true };
   if (!answer.ok) {
-    const refusal = await gatewayRefusal(answer);
-    if (refusal.code === 'not_connected' || refusal.code === 'busy') return { offline: true };
-    if (isFinal(refusal.code) || refusal.code === 'not_found') return { error: refusal.error };
+    const { code, error } = await gatewayRefusal(answer);
+    if (code === 'not_connected') return { offline: true };
+    if (code === 'busy' || code === 'refused') return { offline: true, error };
+    if (code === 'not_found' || isFinal(code, answer.status)) return { error };
     return { offline: true, gateway: true };
   }
   /// A 2xx is the camera's acknowledgement: the order was taken. The gateway answers with the
@@ -218,7 +220,7 @@ async function settle(row: Open, answer: Tell, now: Date): Promise<'told' | 'fai
         : WAITING
       : answer.gateway
         ? GATEWAY_DOWN
-        : 'camera offline',
+        : (answer.error ?? 'camera offline'),
     attempts,
   });
   return noted && gaveUp ? 'failed' : 'open';

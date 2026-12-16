@@ -28,9 +28,7 @@ func (o Options) command(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeRefused, Ident: ident})
 	case errors.Is(err, device.ErrInvalid):
 		refuse(w, http.StatusBadRequest, refusal{Error: err.Error(), Code: CodeInvalid, Ident: ident})
-	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
-		refuse(w, http.StatusGatewayTimeout, refusal{Error: err.Error(), Code: CodeNoAnswer, Ident: ident})
 	default:
-		refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeFailed, Ident: ident})
+		fail(w, ident, err)
 	}
 }

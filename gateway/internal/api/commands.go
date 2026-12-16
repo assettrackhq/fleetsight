@@ -93,7 +93,7 @@ func (o Options) record(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Nothing is streaming, or nothing is being recorded: a fact for the screen, not
 		// a failure of the gateway.
-		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeBusy, Ident: ident})
+		refuse(w, http.StatusNotFound, refusal{Error: err.Error(), Code: CodeNotFound, Ident: ident})
 		return
 	}
 	answer := map[string]any{"ident": ident, "channel": in.Channel, "recording": !in.Stop}

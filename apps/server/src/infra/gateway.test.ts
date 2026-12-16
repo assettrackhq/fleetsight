@@ -18,7 +18,9 @@ process.env.FS_GATEWAY_URL = `http://127.0.0.1:${port}`;
 process.env.FS_GATEWAY_DEADLINE_SECONDS = '0.1';
 process.env.FS_GATEWAY_TOKEN = 'gateway-token';
 
-const { GATEWAY_CODES, askGateway, gatewayRefusal, gatewayState } = await import('./gateway.js');
+const { GATEWAY_CODES, askGateway, commandOutcome, gatewayRefusal, gatewayState } = await import(
+  './gateway.js'
+);
 
 afterAll(() => silent.close());
 
@@ -61,4 +63,18 @@ it('reads the fault from the code alone, never from the words or the status', as
 
 it('reads a gateway that answers its liveness check to the token as up', async () => {
   expect(await gatewayState()).toBe('up');
+});
+
+it.each([
+  [409, 'not_connected', 'offline'],
+  [409, 'refused', 'refused'],
+  [400, 'invalid', 'refused'],
+  [503, 'unavailable', 'refused'],
+  [504, 'no_answer', 'retry'],
+  [409, 'busy', 'retry'],
+  [404, undefined, 'refused'],
+  [502, undefined, 'retry'],
+])('reads a command answered %i %s as %s', async (status, code, kind) => {
+  const body = JSON.stringify(code ? { error: 'no', code } : { error: 'no' });
+  expect((await commandOutcome(new Response(body, { status }))).kind).toBe(kind);
 });

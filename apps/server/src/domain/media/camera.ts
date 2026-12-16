@@ -58,7 +58,7 @@ export async function askCamera(
   if (code === 'not_connected') return { reason: 'offline', ...said };
   if (code === 'not_found') return { reason: 'not_found', ...said };
   if (code === 'busy') return { reason: 'busy', ...said };
-  if (isFinal(code)) return { reason: 'refused', ...said };
+  if (isFinal(code, answer.status)) return { reason: 'refused', ...said };
   // A gateway that fails, or a camera that went quiet, is not the camera refusing: the order is
   // worth sending again.
   return { reason: 'unreachable', ...said };

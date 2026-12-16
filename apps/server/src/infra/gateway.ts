@@ -53,10 +53,16 @@ export const GATEWAY_CODES = [
 ] as const;
 export type GatewayCode = (typeof GATEWAY_CODES)[number];
 
-/// Codes that sending the same request again will not change.
-const FINAL: ReadonlySet<GatewayCode> = new Set(['invalid', 'refused', 'unsupported']);
-export const isFinal = (code: GatewayCode | undefined): boolean =>
-  code !== undefined && FINAL.has(code);
+/// Codes that sending the same request again will not change. A refusal with no code is not
+/// the gateway's own (a proxy's page): its status says it, a 4xx being as final as `invalid`.
+const FINAL: ReadonlySet<GatewayCode> = new Set([
+  'invalid',
+  'refused',
+  'unsupported',
+  'unavailable',
+]);
+export const isFinal = (code: GatewayCode | undefined, status: number): boolean =>
+  code === undefined ? status < 500 : FINAL.has(code);
 
 export type GatewayRefusal = { error: string; code?: GatewayCode; fault?: CameraFault };
 
@@ -108,7 +114,10 @@ export async function commandOutcome(answer: Response | null): Promise<CommandOu
   if (answer.status !== 200) {
     const refusal = await gatewayRefusal(answer);
     if (refusal.code === 'not_connected') return { kind: 'offline' };
-    return { kind: isFinal(refusal.code) ? 'refused' : 'retry', error: refusal.error };
+    return {
+      kind: isFinal(refusal.code, answer.status) ? 'refused' : 'retry',
+      error: refusal.error,
+    };
   }
   const said = (await answer.json().catch(() => ({}))) as { text?: unknown; rttMs?: unknown };
   return {

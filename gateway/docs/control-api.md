@@ -63,13 +63,13 @@ kept in `internal/api/testdata/error-codes.json` for a client to test against.
 | Code | Status | Means | Worth asking again |
 |---|---|---|---|
 | `invalid` | 400 | the request cannot be read or names something out of range | no |
-| `unauthorized` | 401 | the bearer token is missing or wrong | no |
+| `unauthorized` | 401 | the bearer token is missing or wrong | once the token matches |
 | `not_connected` | 409 | the camera has no session to this gateway | when it dials in |
-| `no_answer` | 504 | the order went out and nothing came back in time | yes |
-| `refused` | 409, 502 | the camera heard the order and declined it | no |
+| `no_answer` | 504 | the order went out and nothing came back in time, or the caller hung up | yes |
+| `refused` | 409, 502 | the camera heard the order and declined it | a playback, a few times; a command, no |
 | `unsupported` | 409 | the camera's protocol has no such order | no |
 | `busy` | 409, 429 | something already running on the camera excludes this | later |
-| `not_found` | 404 | the camera answered and had nothing for it | no |
+| `not_found` | 404 | the camera had nothing for it, or nothing is streaming to record | no |
 | `unavailable` | 503 | this gateway runs without the part the request needs | no |
 | `failed` | 502 | anything else between the gateway and the camera | yes |
 

@@ -233,6 +233,34 @@ it('counts only a camera that is away against a now pull, and fails it after its
   expect((await row('absent'))?.error).toBe('camera offline');
 });
 
+/// What one telling does to a now pull, by the gateway's answer: a status, its code, then the
+/// row's status, its tries and its error after one run.
+const TOLD: Array<[number, string | undefined, string, number, string]> = [
+  [409, 'busy', 'queued', 1, 'card busy'],
+  [502, 'refused', 'queued', 1, 'camera refused'],
+  [404, 'not_found', 'failed', 0, 'nothing for that window'],
+  [503, 'unavailable', 'failed', 0, 'no media server'],
+  [504, 'no_answer', 'queued', 0, 'the gateway is unreachable'],
+  [401, 'unauthorized', 'queued', 0, 'the gateway is unreachable'],
+  [400, undefined, 'failed', 0, 'proxy said no'],
+  [502, undefined, 'queued', 0, 'the gateway is unreachable'],
+];
+
+it.each(TOLD)(
+  'reads a %i %s as a pull %s after %i tries',
+  async (status, code, after, tries, why) => {
+    await db.delete(sdRequest);
+    await queued('told', 'veh2', { askedAt: new Date('2026-05-01T12:00:00.000Z') });
+    gateway = () => json(code ? { error: why, code } : { error: why }, status);
+
+    await dispatch(new Date('2026-05-01T12:01:00.000Z'));
+    const told = await row('told');
+    expect(told?.status).toBe(after);
+    expect(told?.attempts).toBe(tries);
+    expect(told?.error).toBe(why);
+  },
+);
+
 it('lets a link pull wait for a parked camera and gives up on it after a day', async () => {
   await db.delete(sdRequest);
   await queued('link', 'veh4', {

@@ -19,8 +19,10 @@ it.each([
   [409, 'unsupported', 'refused'],
   [502, 'failed', 'unreachable'],
   [504, 'no_answer', 'unreachable'],
-  [503, 'unavailable', 'unreachable'],
+  [503, 'unavailable', 'refused'],
+  [401, 'unauthorized', 'unreachable'],
   [503, undefined, 'unreachable'],
+  [404, undefined, 'refused'],
 ])('turns a gateway %i %s into %s', async (status, code, reason) => {
   gateway.askGateway.mockResolvedValue(Response.json({ error: 'no', code }, { status }));
   expect(await askCamera('cam-1', '/image')).toMatchObject({ reason });
