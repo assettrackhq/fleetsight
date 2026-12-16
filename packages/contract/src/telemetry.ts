@@ -1,6 +1,7 @@
 // What the messages behind a unit add up to: trips, the track under them, the day strip, the
 // sensors, and the raw messages themselves.
 import { z } from 'zod';
+import { tripDriver } from './drivers.js';
 import { SENSOR_ICONS, SENSOR_TONES } from './plain/sensors.js';
 import { answer, apiError, groupsParam, isoDate, position } from './primitives.js';
 import type { Route } from './route.js';
@@ -27,6 +28,11 @@ export const trip = answer({
     .string()
     .nullable()
     .describe('The latest of its notes, for a row that shows one line; null when there is none.'),
+  driver: tripDriver
+    .nullable()
+    .describe(
+      'Who drove, from the driver assignments at its start; null when nobody was assigned or the caller may not read drivers.',
+    ),
 }).meta({ id: 'Trip' });
 export type Trip = z.infer<typeof trip>;
 

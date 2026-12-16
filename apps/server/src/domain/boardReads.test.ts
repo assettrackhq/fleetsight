@@ -12,6 +12,8 @@ const { limits } = await import('../config/limits.js');
 const { listUnits } = await import('./fleet/units.js');
 const { nearestUnits } = await import('./fleet/nearest.js');
 const { trackBetween, tripsBetween } = await import('./ingest/trips.js');
+/// These reads are about the trips, not who drove them.
+const NOBODY = { withDrivers: false };
 const { fleetReadings } = await import('./ingest/sensors.js');
 
 const MIN = 60_000;
@@ -560,13 +562,14 @@ describe('the nearest units', () => {
 describe('trips', () => {
   const window = [Date.UTC(2026, 4, 5), Date.UTC(2026, 4, 7)] as const;
   it('lists a unit trips with their addresses, idle time and notes', async () => {
-    expect(await tripsBetween('u-a', ...window)).toMatchInlineSnapshot(`
+    expect(await tripsBetween('u-a', ...window, NOBODY)).toMatchInlineSnapshot(`
       [
         {
           "avgSpeedKmh": 20,
           "begin": "2026-05-05T23:00:00.000Z",
           "co2Kg": 7.2,
           "distanceKm": 40,
+          "driver": null,
           "end": "2026-05-06T01:00:00.000Z",
           "endAddress": null,
           "id": "trip-u-a-1778022000000",
@@ -581,6 +584,7 @@ describe('trips', () => {
           "begin": "2026-05-06T07:00:00.000Z",
           "co2Kg": 5.4,
           "distanceKm": 30,
+          "driver": null,
           "end": "2026-05-06T08:00:00.000Z",
           "endAddress": null,
           "id": "trip-u-a-1778050800000",
@@ -592,13 +596,14 @@ describe('trips', () => {
         },
       ]
     `);
-    expect(await tripsBetween('u-c', ...window)).toMatchInlineSnapshot(`
+    expect(await tripsBetween('u-c', ...window, NOBODY)).toMatchInlineSnapshot(`
       [
         {
           "avgSpeedKmh": 22.2,
           "begin": "2026-05-06T08:00:00.000Z",
           "co2Kg": 3.996,
           "distanceKm": 22.2,
+          "driver": null,
           "end": "2026-05-06T09:00:00.000Z",
           "endAddress": null,
           "id": "trip-u-c-1778054400000",
@@ -610,7 +615,7 @@ describe('trips', () => {
         },
       ]
     `);
-    expect(await tripsBetween('nobody', ...window)).toBeNull();
+    expect(await tripsBetween('nobody', ...window, NOBODY)).toBeNull();
   });
 
   it('draws a track, thinned when it holds more than the cap', async () => {
@@ -772,12 +777,13 @@ describe('statements per call', () => {
 
   it('asks for a unit trips in a few statements however many it made', async () => {
     const day = [Date.UTC(2026, 4, 5), Date.UTC(2026, 4, 7)] as const;
-    const several = await asked(async () => (await tripsBetween('u-a', ...day)) ?? []);
+    const several = await asked(async () => (await tripsBetween('u-a', ...day, NOBODY)) ?? []);
     const first = several.value[0];
     expect(several.value.length).toBeGreaterThan(1);
     const one = await asked(async () =>
       first
-        ? ((await tripsBetween('u-a', Date.parse(first.begin), Date.parse(first.end))) ?? [])
+        ? ((await tripsBetween('u-a', Date.parse(first.begin), Date.parse(first.end), NOBODY)) ??
+          [])
         : [],
     );
     expect(one.value).toHaveLength(1);

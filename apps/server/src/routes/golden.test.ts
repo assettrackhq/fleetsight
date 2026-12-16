@@ -177,6 +177,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     dashboards: firstId(bodyOf(answers['/v1/dashboards'])),
     zones: firstId(bodyOf(answers['/v1/zones'])),
     alerts: firstId(bodyOf(answers['/v1/alerts'])),
+    drivers: firstId(bodyOf(answers['/v1/drivers'])),
     // A device code is random and lives minutes, so the file holds the answer to one nobody asked for.
     device: 'BCDF-GHJK',
   };

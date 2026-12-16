@@ -1,4 +1,5 @@
 // A unit's trips, its track and day strip, and what people say of a trip: its purpose and notes.
+import { can } from '@fleetsight-core/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { DAY_MS } from '../config/time.js';
@@ -21,10 +22,12 @@ import { audited, bodyOf, may, signedIn, type Vars, windowOf, withUnits } from '
 export const trips = new Hono<Vars>();
 
 trips.get('/:id/trips', signedIn, async (c) => {
+  const role = c.get('user')?.role;
+  const reading = { withDrivers: role !== undefined && can(role, 'drivers.read') };
   if (c.req.query('from') || c.req.query('to')) {
     const w = windowOf(c, limits.trips.longestWindow);
     if ('error' in w) return c.json(w, 400);
-    const found = await tripsBetween(c.req.param('id'), w.from, w.to + 1);
+    const found = await tripsBetween(c.req.param('id'), w.from, w.to + 1, reading);
     if (!found) return c.json({ error: 'no such vehicle' }, 404);
     return c.json({ trips: found });
   }
@@ -32,7 +35,7 @@ trips.get('/:id/trips', signedIn, async (c) => {
   const day = dayOf(c.req.query('day'));
   if (!day) return c.json({ error: 'day must be YYYY-MM-DD, or from and to' }, 400);
 
-  const found = await tripsOfDay(c.req.param('id'), day.day);
+  const found = await tripsOfDay(c.req.param('id'), day.day, reading);
   if (!found) return c.json({ error: 'no such vehicle' }, 404);
   return c.json({ trips: found });
 });

@@ -1,4 +1,4 @@
-// Who looked at a clip or an event: the audit's views, downloads and opens of its ids, and what an
+// Who looked at a clip, an event or a driver: the audit's views, downloads and opens of its ids, and what an
 // agent asked about them. Only the people who may read the audit are shown it.
 
 import { can } from '@/access';
@@ -8,7 +8,14 @@ import { ArrowDownToLine, Bot, Eye, FileText } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { m } from '@/paraglide/messages.js';
 
-const LOOKS = ['media.view', 'media.download', 'media.package', 'card.open', 'agent.'];
+const LOOKS = [
+  'media.view',
+  'media.download',
+  'media.package',
+  'card.open',
+  'drivers.open',
+  'agent.',
+];
 const SHOWN = 30;
 
 /** The looks at these ids, newest first; null for someone the audit is not shown to. */
@@ -29,7 +36,7 @@ function line(entry: AuditEntry) {
     return { icon: Bot, text: m.parts_text_looked_asked({ name, tool: entry.action.slice(6) }) };
   if (entry.action === 'media.download' || entry.action === 'media.package')
     return { icon: ArrowDownToLine, text: m.parts_text_looked_downloaded({ name }) };
-  if (entry.action === 'card.open')
+  if (entry.action === 'card.open' || entry.action === 'drivers.open')
     return { icon: FileText, text: m.parts_text_looked_opened({ name }) };
   return { icon: Eye, text: m.parts_text_looked_watched({ name }) };
 }

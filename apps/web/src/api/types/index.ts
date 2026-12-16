@@ -3,6 +3,7 @@
 
 export type * from './access.js';
 export type * from './dashboards.js';
+export type * from './drivers.js';
 export type * from './events.js';
 export type * from './fleet.js';
 export type * from './media.js';

@@ -249,7 +249,7 @@ it("counts an idle after midnight in the idle time of the night's trip", async (
     },
   ]);
 
-  const [trip] = (await tripsBetween('midnight', day - DAY, day)) ?? [];
+  const [trip] = (await tripsBetween('midnight', day - DAY, day, { withDrivers: false })) ?? [];
   expect(trip?.idleMs).toBe(5 * MIN);
 });
 

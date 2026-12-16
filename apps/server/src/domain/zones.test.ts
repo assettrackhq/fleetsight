@@ -159,7 +159,8 @@ it('gives a unit that drives into a zone a visit, open while it is inside and cl
 });
 
 it('says the zone before the street address where a trip ends inside one', async () => {
-  const [trip] = (await tripsBetween('z1', at(0).getTime(), at(60).getTime())) ?? [];
+  const [trip] =
+    (await tripsBetween('z1', at(0).getTime(), at(60).getTime(), { withDrivers: false })) ?? [];
   expect(trip?.endAddress).toBe('Depot');
   expect(trip?.startAddress).toBeNull();
 });
