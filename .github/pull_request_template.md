@@ -17,7 +17,8 @@
 
 <!-- The last paragraph is the squash commit's trailers, and CI refuses a pull request that changes
      code without `Checked:` there: the commands that ran and their result, not "tests pass", or
-     `Checked: none` and why. Screenshots for the console go above. `Fixes:` and `Link:` go here too.
+     `Checked: none` and why. Screenshots for the console go above. `Link:` goes here too, and
+     `Fixes: <12-char sha> ("<subject>")` when this repairs a change already merged, however recent.
      What CI runs: pnpm check, pnpm -r type-check, pnpm -r test, the web build, and the gateway's
      gofmt, go vet and go test when gateway/ changed. -->
 

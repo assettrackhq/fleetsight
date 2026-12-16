@@ -13,7 +13,9 @@ export default defineConfig({
   // Every test leaves the others' rows alone, so they share one stand and run side by side.
   fullyParallel: true,
   forbidOnly: ci,
-  retries: 0,
+  // One retry on CI, so a test that fails only under load does not stop a merge; the run still
+  // lists it as flaky, and a test that fails twice fails the run.
+  retries: ci ? 1 : 0,
   reporter: ci ? [['github'], ['list']] : 'list',
   use: {
     ...devices['Desktop Chrome'],

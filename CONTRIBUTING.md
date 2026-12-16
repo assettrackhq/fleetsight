@@ -65,7 +65,8 @@ trailers, and `Checked:` names the commands you ran. `pnpm install` installs a `
 hook that checks this as you commit; AGENTS.md, "Commits and pull requests", has the whole rule.
 
 A pull request is squash-merged, so its title and description become the commit: the template
-asks for why, what changes and what is not covered.
+asks for why, what changes and what is not covered. A maintainer reviews it and merges it
+through the merge queue, which runs CI once more on top of the current `main`.
 
 ## Licensing of contributions
 
