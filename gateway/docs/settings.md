@@ -30,6 +30,7 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | `FS_FTP_USER` / `FS_FTP_PASS` | `fleetsight` / — | FTP login sent with the command; an empty password accepts anyone and warns at startup |
 | `FS_FTP_PASSIVE_FROM` / `FS_FTP_PASSIVE_TO` | `0` / `0` | passive data port range; behind NAT, the forwarded ports |
 | `FS_DIALECT_FILE` | — | dialect files, comma-separated; see [`dialects/`](../dialects/) |
+| `FS_TELTONIKA_IO_FILE` | — | extra Teltonika IO rows, JSON; a bad file stops the gateway at start; see [teltonika](teltonika.md) |
 | `FS_PROFILE_IDENTS` / `FS_PROFILE_FILE` | — | vendor profile per device: `jimi=358001,358002;streamax-bus=2080229926`; empty turns profiles off |
 | `FS_PROFILE_DEFAULT` | — | profile for every camera no list names |
 | `FS_BUS_IDENTS` / `FS_BUS_FILE` | — | aliases for the `streamax-bus` list |

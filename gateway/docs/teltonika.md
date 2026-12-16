@@ -12,6 +12,10 @@ An IO element the table does not name is kept as `teltonika.<id>`, so nothing a 
 lost. A fix is invalid when the record has no satellites or no coordinates, or IO 69 (GNSS status)
 is 2.
 
+`FS_TELTONIKA_IO_FILE` names more IO elements without a release, as a JSON list of
+`{"id", "name", "as"}` rows; a row overrides a built-in id, and a bad file stops the gateway at
+start. The format is in [Devices](../../docs/devices.md#teltonika-codec-8-8e-16-12).
+
 The record's event IO becomes a product event:
 
 | Event IO | Value | Event type |

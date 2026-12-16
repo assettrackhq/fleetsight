@@ -45,7 +45,7 @@ func TestTraccarL0209(t *testing.T) {
 		t.Fatalf("records = %d", len(avl.Records))
 	}
 	received := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
-	pos, evs := Map("863165000000001", &avl.Records[0], "live", received)
+	pos, evs := Default().Map("863165000000001", &avl.Records[0], "live", received)
 	if pos.OccurredAt.UnixMilli() != 1796212570000 || pos.ReceivedAt != received || pos.Kind != "live" {
 		t.Errorf("position header = %+v", pos)
 	}
@@ -91,7 +91,7 @@ func TestEventRules(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			r := &teltonika.Record{Timestamp: ts, Priority: c.priority, GPS: fixGPS, EventID: c.eventID, IOs: c.ios}
-			pos, evs := Map("id", r, "batch", received)
+			pos, evs := Default().Map("id", r, "batch", received)
 			if len(evs) != 1 {
 				t.Fatalf("events = %d", len(evs))
 			}
@@ -106,10 +106,10 @@ func TestEventRules(t *testing.T) {
 		})
 	}
 	r := &teltonika.Record{Timestamp: ts, EventID: 247, GPS: teltonika.GPS{Satellites: 0}, IOs: []teltonika.IO{io(247, 1)}}
-	_, evs := Map("id", r, "batch", received)
+	_, evs := Default().Map("id", r, "batch", received)
 	eq(t, "no-fix event", len(evs) == 1 && evs[0].Lat == nil && evs[0].Lon == nil, true)
 	r = &teltonika.Record{Timestamp: ts, EventID: 253, GPS: fixGPS, IOs: []teltonika.IO{io(253, 1)}}
-	_, evs = Map("id", r, "batch", received)
+	_, evs = Default().Map("id", r, "batch", received)
 	eq(t, "harsh event without 254", len(evs) == 1 && evs[0].Detail == nil, true)
 }
 
@@ -123,7 +123,7 @@ func TestParams(t *testing.T) {
 		},
 		NXs: []teltonika.NX{{ID: 385, Value: []byte{0xAB, 0x01}}, {ID: 999, Value: []byte{0x0A, 0xFF}}},
 	}
-	pos, _ := Map("id", r, "batch", received)
+	pos, _ := Default().Map("id", r, "batch", received)
 	for k, want := range map[string]any{
 		"position.valid": true, "sensor.temperature.1": -10.0, "harsh.cornering.angle": 5.0,
 		"teltonika.9999": 123.0, "ble.beacons": "ab01", "teltonika.999": "0aff",
@@ -136,7 +136,7 @@ func TestParams(t *testing.T) {
 		Timestamp: 1000, GPS: fixGPS,
 		IOs: []teltonika.IO{{ID: 78, Width: 8, Value: 0x0102030405060708}, {ID: 254, Width: 1, Value: 7}},
 	}
-	pos, _ = Map("id", r, "batch", received)
+	pos, _ = Default().Map("id", r, "batch", received)
 	eq(t, "ibutton.code", pos.Params["ibutton.code"], "0807060504030201")
 	eq(t, "absolute.acceleration", pos.Params["absolute.acceleration"], 7.0)
 }

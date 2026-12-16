@@ -18,6 +18,8 @@ type Config struct {
 	JT808Addr string
 	// TeltonikaAddr is where Teltonika trackers connect.
 	TeltonikaAddr string
+	// TeltonikaIOFile names extra Teltonika IO rows, JSON; empty uses the built-in table.
+	TeltonikaIOFile string
 	// HowenAddr is where Howen recorders on their own H-protocol connect. Empty keeps
 	// the listener off: a recorder is pointed at it on purpose, never found by default.
 	HowenAddr  string
@@ -167,6 +169,7 @@ func Load() (Config, error) {
 	c := Config{
 		JT808Addr:         env("FS_JT808_ADDR", "0.0.0.0:8808"),
 		TeltonikaAddr:     env("FS_TELTONIKA_ADDR", "0.0.0.0:5027"),
+		TeltonikaIOFile:   os.Getenv("FS_TELTONIKA_IO_FILE"),
 		HowenAddr:         env("FS_HOWEN_ADDR", ""),
 		AttachAddr:        env("FS_ATTACH_ADDR", "0.0.0.0:8809"),
 		APIAddr:           env("FS_API_ADDR", "127.0.0.1:8080"),

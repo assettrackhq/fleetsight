@@ -28,6 +28,17 @@ type ioRow struct {
 	conv conversion
 }
 
+type Table struct{ rows map[uint16]ioRow }
+
+func Default() Table { return Table{rows: ioTable} }
+
+func (t Table) Len() int {
+	if len(t.rows) == 0 {
+		return len(ioTable)
+	}
+	return len(t.rows)
+}
+
 var ioTable = map[uint16]ioRow{
 	239: {"engine.ignition.status", truth},
 	240: {"movement.status", truth},
