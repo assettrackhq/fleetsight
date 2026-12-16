@@ -155,7 +155,7 @@ assistance) by the sub-code as well:
 An alarm takes the recorder's last reported position. Its end is not sent on: the start already
 carried everything. A code without a row here is kept in the gateway's raw journal with its JSON.
 
-## Teltonika (Codec 8, 8E, 12)
+## Teltonika (Codec 8, 8E, 16, 12)
 
 `gateway/internal/teltonika/` and `gateway/internal/teltonika/mapping/`, over the wire library at
 `github.com/assettrackhq/teltonika`. Trackers connect by TCP to `FS_TELTONIKA_ADDR`, default
@@ -164,11 +164,11 @@ carried everything. A code without a row here is kept in the gateway's raw journ
 IMEI goes on the knocking list. The allowlist, pre-auth gate, connection meter and raw log are the
 ones JT/T 808 uses.
 
-Codec 8 and 8E carry the AVL records. A packet with one record is `live`; one with several is
-`batch`. The gateway acknowledges the record count, in four bytes, once every record has reached the
-sink, so a record stays on the device's flash until then. A bad CRC or a mismatched record count gets
-no acknowledgement and the device resends. Record time is UTC milliseconds, so `FS_DEVICE_TZ` does
-not apply.
+Codec 8, 8E and 16 carry the AVL records; Codec 16 ids are two bytes wide. A packet with one record
+is `live`; one with several is `batch`. The gateway acknowledges the record count, in four bytes,
+once every record has reached the sink, so a record stays on the device's flash until then. A bad
+CRC or a mismatched record count gets no acknowledgement and the device resends. Record time is UTC
+milliseconds, so `FS_DEVICE_TZ` does not apply.
 
 `position.valid` is true when the fix has satellites, the latitude is not `0x7FFFFFFF` and IO 69 is
 not `2` (no fix). Every other value takes the name below, converted to the unit shown; an unmapped
