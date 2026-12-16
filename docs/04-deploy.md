@@ -7,6 +7,7 @@ The console is an ordinary web app. The gateway is not: it accepts raw TCP on
 | Port      | What connects               |
 | --------- | --------------------------- |
 | 8808      | JT/T 808 terminal link      |
+| 5027      | Teltonika tracker link      |
 | 8809      | T/JSATL12 attachment upload |
 | 1078      | JT/T 1078 video             |
 | 8821      | FTP control                 |

@@ -38,6 +38,7 @@ services:
     ports:
       # Raw TCP, not HTTP, which is why this product needs a box and not a platform.
       - "${FS_JT808_PORT:-8808}:8808"
+      - "${FS_TELTONIKA_PORT:-5027}:5027"
       - "${FS_ATTACH_PORT:-8809}:8809"
       - "${FS_MEDIA_TCP_PORT:-1078}:1078"
       - "${FS_FTP_PORT:-8821}:8821"

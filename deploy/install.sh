@@ -89,4 +89,10 @@ What to type into a camera:
   ftp pass    $FS_FTP_PASS
 
 Add the camera's device number in Settings before it will be accepted.
+
+What to type into a Teltonika tracker:
+  server      $FS_PUBLIC_HOST
+  port        5027
+
+Add the tracker's IMEI in Settings the same way.
 DONE
