@@ -12,6 +12,7 @@ export let settings: Settings = {
   camera: {
     host: 'fleet.example.com',
     jt808: 7611,
+    teltonika: 5027,
     attachments: 7612,
     video: 1078,
     ftp: 21,
@@ -23,6 +24,7 @@ export let settings: Settings = {
   brand: PLAIN_BRAND,
   // The demo opens on the fleet, not on the first-visit brand setup.
   brandSetUp: true,
+  unitsLocked: false,
   eventTypes: [...TYPES],
 };
 

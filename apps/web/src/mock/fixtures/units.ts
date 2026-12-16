@@ -147,6 +147,7 @@ export function unit(
     connected: !offline,
     lastActiveAt: offline ? back(31 * HOUR) : back(i * MIN),
     protocol: 'jt808',
+    expectedProtocol: 'jt808',
     cameraChannels: i % 3 === 0 ? 4 : 2,
     cameraSd: offline ? 'unknown' : i === 4 ? 'failing' : 'ok',
     cameraObstructed: i === 2,

@@ -33,29 +33,12 @@ export function importAnswer(body: Record<string, unknown>): UnitImported {
     if (group && !g) newGroups.add(group);
     if (!known) {
       if (dryRun) return { ...line, outcome: 'add' };
-      const made = unit(
-        `v${units.length + 100}`,
-        row.name || row.plate || ident,
-        row.plate ?? '',
-        'offline',
-        {
-          ident,
-          model: row.model ?? '',
-          cameraChannels: ch ?? 2,
-          lastSeenAt: null,
-          connected: false,
-          lastActiveAt: null,
-          cameraSd: 'unknown',
-          cameraObstructed: false,
-          cameraLostChannels: [],
-          cameraLastClipAt: null,
-          cameraHealthAt: null,
-          cameraSdSince: null,
-          cameraObstructedSince: null,
-          cameraLostSince: {},
-          createdAt: back(0),
-        },
-      );
+      const made = unheard(row.name || row.plate || ident, row.plate ?? '', {
+        ident,
+        model: row.model ?? '',
+        cameraChannels: ch ?? 2,
+        expectedProtocol: null,
+      });
       units.push(made);
       return { ...line, outcome: 'add', unitId: made.id };
     }
@@ -67,4 +50,23 @@ export function importAnswer(body: Record<string, unknown>): UnitImported {
     return { ...line, outcome: changes.length ? 'update' : 'same', changes };
   });
   return { lines, newGroups: [...newGroups], applied: !dryRun };
+}
+
+/// A unit just registered, its device not heard yet: what an import or a new unit adds.
+export function unheard(name: string, plate: string, own: Partial<Parameters<typeof unit>[4]>) {
+  return unit(`v${units.length + 100}`, name, plate, 'offline', {
+    lastSeenAt: null,
+    connected: false,
+    lastActiveAt: null,
+    cameraSd: 'unknown',
+    cameraObstructed: false,
+    cameraLostChannels: [],
+    cameraLastClipAt: null,
+    cameraHealthAt: null,
+    cameraSdSince: null,
+    cameraObstructedSince: null,
+    cameraLostSince: {},
+    createdAt: back(0),
+    ...own,
+  });
 }

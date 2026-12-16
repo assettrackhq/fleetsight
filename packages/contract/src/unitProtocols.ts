@@ -5,15 +5,17 @@ import { DEVICE_PROTOCOLS, type DeviceProtocol } from './ingest.js';
 
 export const DEVICE_KINDS: Record<
   DeviceProtocol,
-  { label: string; idLabel: string; idRule: string; camera: boolean }
+  { name: string; label: string; idLabel: string; idRule: string; camera: boolean }
 > = {
   jt808: {
+    name: 'JT/T 808',
     label: 'JT/T 808 camera (BSJ, Jimi, Streamax…)',
     idLabel: 'Terminal ID',
     idRule: '6 to 20 digits',
     camera: true,
   },
   teltonika: {
+    name: 'Teltonika',
     label: 'Teltonika tracker',
     idLabel: 'IMEI',
     idRule: '15 digits',
