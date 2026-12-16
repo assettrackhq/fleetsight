@@ -4,7 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { Role } from '../access/rbac.js';
 import type { ApiKey } from '../db/schema.js';
 
-const broken = vi.hoisted(() => ({ audit: false }));
+const broken = vi.hoisted(() => ({ audit: false, units: false }));
 vi.mock('../infra/audit.js', async (original) => {
   const real = await original<typeof import('../infra/audit.js')>();
   return {
@@ -12,6 +12,17 @@ vi.mock('../infra/audit.js', async (original) => {
     writeAudit: (deed: Parameters<typeof real.writeAudit>[0]) => {
       if (broken.audit) throw new Error('audit table on 10.0.0.5 is gone');
       return real.writeAudit(deed);
+    },
+  };
+});
+
+vi.mock('../domain/fleet/index.js', async (original) => {
+  const real = await original<typeof import('../domain/fleet/index.js')>();
+  return {
+    ...real,
+    listUnits: (...args: Parameters<typeof real.listUnits>) => {
+      if (broken.units) throw new Error('connection to 10.0.0.5:5432 refused');
+      return real.listUnits(...args);
     },
   };
 });
@@ -551,6 +562,23 @@ it('turns a throw in the domain into a refusal with a hint, keeps the cause in t
     expect(line?.detail).toMatchObject({ keyId: 'k-viewer', refused: 'internal' });
   } finally {
     shape.run = real;
+    logged.mockRestore();
+  }
+});
+
+it('turns a throw behind a resource into the same refusal, and keeps the cause in the log', async () => {
+  const { log } = await import('../infra/log.js');
+  const logged = vi.spyOn(log, 'error').mockImplementation(() => undefined);
+  broken.units = true;
+  try {
+    const answer = await (await connect(keyFor('viewer'))).readResource({
+      uri: 'fleetsight://unit/veh-1',
+    });
+    expect(read(answer).code).toBe('internal');
+    expect(JSON.stringify(answer)).not.toContain('10.0.0.5');
+    expect(logged.mock.calls[0]?.[0]).toMatchObject({ tool: 'resource.unit' });
+  } finally {
+    broken.units = false;
     logged.mockRestore();
   }
 });

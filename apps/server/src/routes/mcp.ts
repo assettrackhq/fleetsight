@@ -83,12 +83,14 @@ async function speakMcp(c: Context<Vars>): Promise<Response> {
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
   });
-  await server.connect(transport);
-  const response = await transport.handleRequest(c.req.raw);
   /// Nothing is resumable and nothing is streamed back later, so the pair is finished with the
-  /// response: left open, each request would leak a server.
-  await server.close();
-  return response;
+  /// response, or with the throw: left open, each request would leak a server.
+  try {
+    await server.connect(transport);
+    return await transport.handleRequest(c.req.raw);
+  } finally {
+    await server.close();
+  }
 }
 
 mcp.post('/', speakMcp);

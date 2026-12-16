@@ -151,41 +151,54 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
     'unit',
     new ResourceTemplate('fleetsight://unit/{id}', { list: undefined }),
     { title: 'A unit', description: 'One vehicle with where it is and what it is doing.' },
-    async (uri, variables) => {
-      const caller = await current();
-      const denied = guard(null, caller);
-      const id = String(variables.id);
-      const found = denied ? undefined : (await listUnits([id]))[0];
-      if (!found) {
-        const refusal = denied ?? missing('unit', id);
-        if (caller.key) await askedOf(caller, 'resource.unit', { id }, refusal);
-        return contents(uri.href, refusal);
-      }
-      if (caller.key) await askedOf(caller, 'resource.unit', { id }, undefined);
-      return contents(uri.href, scrub(unitAnswer(found)));
-    },
+    addressed('unit', current, async (id) => {
+      const found = (await listUnits([id]))[0];
+      return found && unitAnswer(found);
+    }),
   );
 
   server.registerResource(
     'event',
     new ResourceTemplate('fleetsight://event/{id}', { list: undefined }),
     { title: 'A card', description: 'One card on the board, with the unit it happened on.' },
-    async (uri, variables) => {
-      const caller = await current();
-      const denied = guard(null, caller);
-      const id = String(variables.id);
-      const row = denied ? undefined : await findCard(id);
-      if (!row) {
-        const refusal = denied ?? missing('event', id);
-        if (caller.key) await askedOf(caller, 'resource.event', { id }, refusal);
-        return contents(uri.href, refusal);
-      }
-      if (caller.key) await askedOf(caller, 'resource.event', { id }, undefined);
-      return contents(uri.href, scrub(await toCard(row)));
-    },
+    addressed('event', current, async (id) => {
+      const row = await findCard(id);
+      return row && (await toCard(row));
+    }),
   );
 
   return server;
+}
+
+/// One addressed read: guarded, audited and logged like a tool call, so a lookup that throws
+/// answers `internal` instead of the error's own text.
+function addressed(
+  what: 'unit' | 'event',
+  current: () => Promise<Caller>,
+  find: (id: string) => Promise<Record<string, unknown> | undefined>,
+) {
+  const tool = `resource.${what}`;
+  return async (uri: URL, variables: Record<string, string | string[]>) => {
+    const caller = await current();
+    const id = String(variables.id);
+    let answer: Answer | undefined;
+    let found: Record<string, unknown> | undefined;
+    try {
+      answer = guard(null, caller) ?? undefined;
+      found = answer ? undefined : await find(id);
+      if (!answer && !found) answer = missing(what, id);
+    } catch (err) {
+      failed('mcp resource', err, { tool, keyId: caller.key?.id });
+      answer = refusedInside(tool);
+    }
+    try {
+      if (caller.key) await askedOf(caller, tool, { id }, answer);
+    } catch (err) {
+      failed('mcp audit', err, { tool, keyId: caller.key?.id });
+      return contents(uri.href, refusedInside(tool));
+    }
+    return contents(uri.href, answer ?? scrub(found ?? {}));
+  };
 }
 
 /// The id a read was about, so "who looked at this card" finds agents too.
