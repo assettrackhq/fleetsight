@@ -202,7 +202,7 @@ function addressed(
 }
 
 /// The id a read was about, so "who looked at this card" finds agents too.
-const ABOUT = ['id', 'eventId', 'unitId', 'unit'] as const;
+const ABOUT = ['id', 'eventId', 'unitId', 'vehicleId', 'unit', 'zoneId', 'alertId'] as const;
 
 /// A read by an agent, tool or resource, leaves a row naming the key, what it asked and the refusal
 /// code if refused. Writes leave their own row in `writes/`. No key, no row: nobody is named and no
