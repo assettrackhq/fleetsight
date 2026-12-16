@@ -108,20 +108,14 @@ func (c *client) passive() net.Conn {
 }
 
 type recorder struct {
-	mu      sync.Mutex
-	started []Upload
-	stored  []Upload
-	files   map[string][]byte
+	mu     sync.Mutex
+	stored []Upload
+	files  map[string][]byte
 }
 
 func serve(t *testing.T, o Options) (*Server, *recorder, string) {
 	t.Helper()
 	rec := &recorder{files: map[string][]byte{}}
-	o.Started = func(u Upload) {
-		rec.mu.Lock()
-		defer rec.mu.Unlock()
-		rec.started = append(rec.started, u)
-	}
 	o.Stored = func(u Upload) {
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
@@ -170,10 +164,7 @@ func TestUploadLandsUnderItsRequest(t *testing.T) {
 
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.started) != 1 || rec.started[0].Dir != "/sd/req_42" {
-		t.Fatalf("started: %+v", rec.started)
-	}
-	if len(rec.stored) != 1 || rec.stored[0].Size != int64(len(clip)) {
+	if len(rec.stored) != 1 || rec.stored[0].Dir != "/sd/req_42" || rec.stored[0].Size != int64(len(clip)) {
 		t.Fatalf("stored: %+v", rec.stored)
 	}
 	got := rec.files["/sd/req_42/12345678_1_2_0_alarm.mp4"]
@@ -193,8 +184,8 @@ func TestLoginIsRequiredBeforeAnythingHappens(t *testing.T) {
 
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.started) != 0 {
-		t.Fatalf("a transfer started without a login: %+v", rec.started)
+	if len(rec.stored) != 0 {
+		t.Fatalf("a file was stored without a login: %+v", rec.stored)
 	}
 }
 

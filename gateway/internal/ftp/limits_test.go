@@ -17,8 +17,8 @@ func TestDotDotIsNotAFileName(t *testing.T) {
 	data := c.passive()
 	defer data.Close()
 	c.must(553, c.say("STOR .."))
-	if len(rec.started) != 0 {
-		t.Fatalf("a transfer started for ..: %+v", rec.started)
+	if len(rec.files) != 0 {
+		t.Fatalf("a transfer started for ..: %+v", rec.files)
 	}
 }
 

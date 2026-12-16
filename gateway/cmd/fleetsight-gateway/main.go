@@ -200,7 +200,7 @@ func main() {
 			Addr: cfg.FTPAddr, User: cfg.FTPUser, Pass: cfg.FTPPass,
 			PublicIP:    cfg.FTPPublicHost,
 			PassiveFrom: cfg.FTPPassiveFrom, PassiveTo: cfg.FTPPassiveTo,
-			Started: collector.Started, Stored: collector.Stored, Store: collector.Put,
+			Stored: collector.Stored, Store: collector.Put,
 			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
 			Idle: cfg.FTPIdle, MaxBytes: int64(cfg.FTPMaxMB) << 20,
 		})

@@ -5,6 +5,7 @@ package ftp
 import (
 	"bufio"
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
@@ -49,7 +50,7 @@ type Upload struct {
 	At   time.Time
 }
 
-// Options is everything the receiver needs. Store and Started/Stored are the seams: this
+// Options is everything the receiver needs. Store and Stored are the seams: this
 // package speaks FTP and nothing else — where bytes go and what they mean is the caller's.
 type Options struct {
 	Addr string
@@ -62,10 +63,9 @@ type Options struct {
 	// PassivePorts is the inclusive range passive listeners are opened in. Zero means the
 	// operating system picks, which only works when nothing is between us and the camera.
 	PassiveFrom, PassiveTo int
-	// Started is called when a transfer begins and Stored when it ends whole. A partial
-	// upload calls neither a second time: the platform hears about it from the timeout.
-	Started func(u Upload)
-	Stored  func(u Upload)
+	// Stored is called when a file has arrived whole. A cut or refused transfer reports
+	// nothing: the platform hears about it from the pull's own timeout.
+	Stored func(u Upload)
 	// Sink is where the bytes go. The reader is consumed once, streaming, because a
 	// window off a card does not fit in memory twice.
 	Store func(u Upload, r io.Reader) (int64, error)
@@ -254,7 +254,7 @@ func (c *session) command(verb, arg string) bool {
 		}
 	case "PASS":
 		want := c.srv.opts.User == "" || c.user == c.srv.opts.User
-		if want && (c.srv.opts.Pass == "" || arg == c.srv.opts.Pass) {
+		if want && (c.srv.opts.Pass == "" || subtle.ConstantTimeCompare([]byte(arg), []byte(c.srv.opts.Pass)) == 1) {
 			c.authed = true
 			c.admitted()
 			c.reply(230, "logged in")
@@ -397,9 +397,6 @@ func (c *session) store(name string) {
 	}
 	defer conn.Close()
 
-	if c.srv.opts.Started != nil {
-		c.srv.opts.Started(up)
-	}
 	n, err := c.srv.opts.Store(up, &transfer{conn: conn, left: c.srv.opts.MaxBytes})
 	up.Size = n
 	if errors.Is(err, errTooLarge) {
