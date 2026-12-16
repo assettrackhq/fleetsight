@@ -15,7 +15,7 @@ const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
 const { event, media, telemetry, vehicle } = await import('../db/schema.js');
 const { heldTotals, holdClips, releaseClips } = await import('./media/media.js');
-const { incidentFiles, incidentPackage } = await import('./media/incident.js');
+const { canonical, incidentFiles, incidentPackage } = await import('./media/incident.js');
 const { sweep } = await import('../jobs/retention.js');
 
 const WHO = { id: 'u1', name: 'An Owner' };
@@ -95,6 +95,7 @@ it('answers an incident with its clips hashed and a digest over the manifest', a
     severity: 2,
     occurredAt: at,
     receivedAt: at,
+    ingestedAt: at,
     onBoard: true,
   });
   await db
@@ -111,7 +112,9 @@ it('answers an incident with its clips hashed and a digest over the manifest', a
     createHash('sha256').update(Buffer.alloc(2048, 7)).digest('hex'),
   );
   expect(pack.manifest.track.positions).toHaveLength(1);
-  expect(pack.digest).toHaveLength(64);
+  // A reader holding only report.json gets the same digest back from it.
+  const fromFile = JSON.parse(JSON.stringify(pack.manifest));
+  expect(createHash('sha256').update(canonical(fromFile)).digest('hex')).toBe(pack.digest);
 
   // The same incident digests the same way whatever order the keys arrive in.
   const again = await incidentPackage('e9', WHO);
