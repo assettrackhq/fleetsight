@@ -67,9 +67,13 @@ Environment: FS_DATABASE_URL or FS_DATABASE_DIR, FS_PUBLIC_HOST, FLEETSIGHT_KEY,
 /// stray line on it is a client that cannot parse the handshake.
 const say = (line: string) => process.stderr.write(`${line}\n`);
 
-function stop(line: string): never {
+function stop(line: string, exit: number = EXIT.refused): never {
   say(line);
-  process.exit(1);
+  process.exit(exit);
+}
+
+function misuse(line: string): never {
+  stop(line, EXIT.usage);
 }
 
 /**
@@ -138,7 +142,7 @@ async function seed(_words: string[], flags: Flags): Promise<void> {
 
 async function password(words: string[], flags: Flags): Promise<void> {
   const email = (words[0] ?? '').trim();
-  if (!email) stop('Whose? `fleetsight password <email> [--password …]`');
+  if (!email) misuse('Whose? `fleetsight password <email> [--password …]`');
   const done = await setPassword(
     email,
     typeof flags.password === 'string' ? flags.password : undefined,
@@ -153,7 +157,7 @@ async function password(words: string[], flags: Flags): Promise<void> {
 
 async function twostep(words: string[]): Promise<void> {
   const email = (words[1] ?? '').trim();
-  if (words[0] !== 'clear' || !email) stop('`fleetsight twostep clear <email>`');
+  if (words[0] !== 'clear' || !email) misuse('`fleetsight twostep clear <email>`');
   const done = await clearTwoFactor(email);
   if (!done.ok) stop(done.why);
   say(`${email.toLowerCase()}  two-step off, signed out everywhere`);
@@ -191,11 +195,11 @@ async function backup(words: string[]): Promise<void> {
 }
 
 async function key(words: string[], flags: Flags): Promise<void> {
-  if (words[0] !== 'issue') stop('Only `fleetsight key issue <name> --role <role>` for now.');
+  if (words[0] !== 'issue') misuse('Only `fleetsight key issue <name> --role <role>` for now.');
   const name = (words[1] ?? '').trim();
-  if (!name) stop('A key needs a name: the thing that will carry it.');
+  if (!name) misuse('A key needs a name: the thing that will carry it.');
   const role = roleOf(flags.role);
-  if (!role) stop('--role must be owner, operator or viewer.');
+  if (!role) misuse('--role must be owner, operator or viewer.');
   const made = await issueKey(name, role);
   say(`${name}  ${role}  ${made.prefix}…`);
   /// The token is the one thing a person came here to copy, so it goes to stdout on its own line
@@ -205,7 +209,7 @@ async function key(words: string[], flags: Flags): Promise<void> {
 }
 
 async function intake(words: string[]): Promise<void> {
-  if (words[0] !== 'retry') stop('Only `fleetsight intake retry` for now.');
+  if (words[0] !== 'retry') misuse('Only `fleetsight intake retry` for now.');
   const { retrySetAside } = await import('../domain/ingest/index.js');
   const back = await retrySetAside();
   say(`${back} batches back in the queue; the server's intake takes them on its next tick`);
@@ -213,7 +217,7 @@ async function intake(words: string[]): Promise<void> {
 
 async function recompute(words: string[]): Promise<void> {
   const word = (words[0] ?? '').trim();
-  if (!word) stop('Which unit? `fleetsight recompute <id, ident or name>`');
+  if (!word) misuse('Which unit? `fleetsight recompute <id, ident or name>`');
   const asked = await askRecompute(word);
   if (!asked.ok) stop(asked.why);
   say(`${asked.name}  recompute asked; the server's next sweep starts it`);
@@ -270,9 +274,9 @@ if (Object.hasOwn(REMOTE, command)) {
   process.exit(EXIT.ok);
 }
 const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
-if (!run) stop(`No such command: ${command}\n\n${HELP}`);
+if (!run) misuse(`No such command: ${command}\n\n${HELP}`);
 const stray = strayFlag();
-if (stray) stop(`${command || 'help'} takes no --${stray}. \`fleetsight help\` lists the flags.`);
+if (stray) misuse(`${command || 'help'} takes no --${stray}. \`fleetsight help\` lists the flags.`);
 const opened = run === help ? null : await openDeps();
 if (opened) install(opened);
 await run(words, flags);
