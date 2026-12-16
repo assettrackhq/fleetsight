@@ -1,5 +1,6 @@
 // What the charts that draw their own svg share: the point under the pointer, a value scale and a
 // path through the values. Recharts draws the report views; these are for the timelines beside them.
+import { DAY_MS, MINUTE_MS, SECOND_MS } from '@/domain/time';
 
 /** How much of the range is left free above and below a line read against its own values. */
 const HEADROOM = 0.08;
@@ -74,16 +75,16 @@ export function onRuns(values: (number | null)[]): [number, number][] {
 
 const STEPS_MS = [
   1, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200,
-].map((s) => s * 1000);
+].map((s) => s * SECOND_MS);
 
 /**
  * Times on a round local clock step inside the span, at most `count` of them, for the time axis.
  * Never on an edge, where a centred label would hang outside the plot.
  */
 export function timeTicks(from: number, to: number, count = 5): { at: number; step: number }[] {
-  const step = STEPS_MS.find((s) => (to - from) / s <= count) ?? 86_400_000;
+  const step = STEPS_MS.find((s) => (to - from) / s <= count) ?? DAY_MS;
   // Local time, so an hour tick lands on 06:00 on the reader's clock rather than UTC's.
-  const offset = -new Date(from).getTimezoneOffset() * 60_000;
+  const offset = -new Date(from).getTimezoneOffset() * MINUTE_MS;
   const out: { at: number; step: number }[] = [];
   for (let t = (Math.floor((from + offset) / step) + 1) * step - offset; t < to; t += step) {
     out.push({ at: t, step });

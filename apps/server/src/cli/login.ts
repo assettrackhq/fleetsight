@@ -6,6 +6,7 @@ import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { DeviceCode, DevicePending, KeyMade } from '@fleetsight-core/contract';
+import { SECOND_MS } from '../config/time.js';
 import type { Flags } from './fields.js';
 import { agentOf, answer, EXIT, forMachine, note, refuse, usage } from './output.js';
 
@@ -124,14 +125,14 @@ export async function login(_words: string[], flags: Flags): Promise<void> {
     note(`and check the code there reads ${userCode}. Waiting for approval…`);
   }
 
-  const deadline = Date.now() + expiresIn * 1000;
-  let every = interval * 1000;
+  const deadline = Date.now() + expiresIn * SECOND_MS;
+  let every = interval * SECOND_MS;
   while (Date.now() < deadline) {
     await wait(every);
     /// A poll that does not arrive changes nothing on the server, so it is simply sent again.
     const got = await post<Polled>(`${install}/v1/device/token`, { deviceCode }).catch(() => null);
     if (!got || got.status === 202) {
-      every = (got?.data.interval ?? interval) * 1000;
+      every = (got?.data.interval ?? interval) * SECOND_MS;
       continue;
     }
     if (got.status !== 200) {

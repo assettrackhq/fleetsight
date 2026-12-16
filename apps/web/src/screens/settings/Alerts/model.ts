@@ -14,6 +14,7 @@ import type {
   Channel,
 } from '@fleetsight-core/contract';
 import { eventName } from '@/domain/meta';
+import { SECOND_MS } from '@/domain/time';
 import { LOCALE, span } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
@@ -297,7 +298,7 @@ export function conditionText(
   if (isMoment(trigger.kind)) return what;
   const held =
     holds(trigger.kind) && timing.forAtLeastS > 0
-      ? m.settings_text_alert_longer({ what, span: span(timing.forAtLeastS * 1000) })
+      ? m.settings_text_alert_longer({ what, span: span(timing.forAtLeastS * SECOND_MS) })
       : what;
   if (edges.length === 2) return m.settings_text_alert_both_edges({ what: held });
   return edges[0] === 'end' ? m.settings_text_alert_end_edge({ what: held }) : held;

@@ -5,15 +5,18 @@ import { type Message, type Messages, type Unit, useLoad } from '@/api';
 import { Fact } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { PaneSection } from '@/components/ui/panel';
+import { HOUR_S, MINUTE_S, SECOND_MS } from '@/domain/time';
 import { atExact, coords, dist, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 /** How long after the device wrote it the server had it, when that is worth saying. */
 export function delay(msg: Message): string | null {
   if (!msg.receivedAt) return null;
-  const s = Math.round((Date.parse(msg.receivedAt) - Date.parse(msg.timestamp)) / 1000);
-  if (s < 60) return null;
-  return s < 3600 ? `+${Math.round(s / 60)} min` : `+${Math.round(s / 360) / 10} h`;
+  const s = Math.round((Date.parse(msg.receivedAt) - Date.parse(msg.timestamp)) / SECOND_MS);
+  if (s < MINUTE_S) return null;
+  return s < HOUR_S
+    ? `+${Math.round(s / MINUTE_S)} min`
+    : `+${Math.round((s / HOUR_S) * 10) / 10} h`;
 }
 
 export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {

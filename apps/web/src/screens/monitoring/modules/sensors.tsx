@@ -1,4 +1,5 @@
 import { type Sensors, type Unit, useLoad, type VinInfo } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { Loading } from '@/components/domain/modules/parts.js';
 import { SensorValue } from '@/components/domain/sensors/look';
 import { Fact } from '@/components/ui/card';
@@ -16,7 +17,7 @@ export function SensorsModule({
   picked: string[];
   onSensor: (key: string) => void;
 }) {
-  const { data } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, 30_000);
+  const { data } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, POLL_MS.steady);
   if (!data) return <Loading n={5} />;
   if (data.sensors.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
   return (
@@ -56,7 +57,7 @@ export function SensorsModule({
 
 /** Every reading as a plain row, each value copying as it reads. */
 export function SensorFacts({ unit }: { unit: Unit }) {
-  const { data } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, 30_000);
+  const { data } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, POLL_MS.steady);
   if (!data) return <Loading n={5} />;
   if (data.sensors.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
   return (

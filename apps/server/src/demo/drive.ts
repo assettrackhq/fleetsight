@@ -10,13 +10,13 @@ import type {
   IngestPosition,
   IngestUsage,
 } from '@fleetsight-core/contract';
+import { METRES_PER_KM } from '@fleetsight-core/contract';
+import { HOUR_MS, MINUTE_MS, SECOND_MS } from '../config/time.js';
 import type { Fault, Unit } from './fleet.js';
 import { roadOf } from './road.js';
 
 /// A report every half minute while the engine runs, which is what the cameras send.
 const EVERY_MS = 30_000;
-
-const MINUTE = 60_000;
 
 /// What a camera shouts about, how often, and how bad it is when it does. Weights are the shape of a
 /// real month: hard braking all day, a rollover almost never.
@@ -69,7 +69,7 @@ const parked = (unit: Unit, midnight: number, fault: Fault): Day => ({
   health: [
     {
       ident: unit.ident,
-      at: new Date(midnight + 8 * 60 * MINUTE).toISOString(),
+      at: new Date(midnight + 8 * 60 * MINUTE_MS).toISOString(),
       online: fault !== 'offline',
       sd: sdOf(fault),
       obstructed: fault === 'obstructed',
@@ -106,17 +106,17 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
   /// where the last one parked, so the map shows one unit's day rather than teleports.
   let metres = 0;
   let here = road.at(metres);
-  let clock = midnight + (6 * 60 + between(random, 0, 90)) * MINUTE;
+  let clock = midnight + (6 * 60 + between(random, 0, 90)) * MINUTE_MS;
   for (let trip = 0; trip < trips; trip += 1) {
     const minutes = between(random, 22, 74);
     const start = clock;
 
-    for (let ms = 0; ms <= minutes * MINUTE; ms += EVERY_MS) {
+    for (let ms = 0; ms <= minutes * MINUTE_MS; ms += EVERY_MS) {
       /// A stop at a light or a delivery: a flat 50 km/h all day makes every speed chart a line.
       const stopped = random() < 0.12;
       const speedKmh = stopped ? 0 : between(random, 18, 68);
-      odometerKm += speedKmh * (EVERY_MS / 3_600_000);
-      metres += (speedKmh / 3.6) * (EVERY_MS / 1000);
+      odometerKm += speedKmh * (EVERY_MS / HOUR_MS);
+      metres += (speedKmh * METRES_PER_KM * EVERY_MS) / HOUR_MS;
       here = road.at(metres);
       const when = new Date(start + ms).toISOString();
       const valid = random() > 0.01;
@@ -168,9 +168,9 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
     /// The key out, reported a few times while the unit stands. Without these the day is one long
     /// drive to the engine: a gap in the reports is a unit out of coverage, not a unit parked, and
     /// the trip would not close until the next morning.
-    const parkedAt = start + minutes * MINUTE;
+    const parkedAt = start + minutes * MINUTE_MS;
     for (let n = 1; n <= between(random, 2, 4); n += 1) {
-      const when = new Date(parkedAt + n * 5 * MINUTE).toISOString();
+      const when = new Date(parkedAt + n * 5 * MINUTE_MS).toISOString();
       positions.push({
         ident: unit.ident,
         timestamp: when,
@@ -190,7 +190,7 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
         },
       });
     }
-    clock = parkedAt + between(random, 40, 200) * MINUTE;
+    clock = parkedAt + between(random, 40, 200) * MINUTE_MS;
   }
 
   return {
@@ -200,7 +200,7 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
     health: [
       {
         ident: unit.ident,
-        at: new Date(midnight + 8 * 60 * MINUTE).toISOString(),
+        at: new Date(midnight + 8 * 60 * MINUTE_MS).toISOString(),
         online: true,
         sd: sdOf(unit.fault),
         obstructed: unit.fault === 'obstructed',
@@ -231,7 +231,7 @@ function clipFor(unit: Unit, alarmNo: string, when: string, random: () => number
     kind: 'event_clip',
     channel: between(random, 1, unit.channels),
     startedAt: when,
-    durationMs: seconds * 1000,
+    durationMs: seconds * SECOND_MS,
     sizeBytes: seconds * 240_000,
     status: 'pending',
     storageKey: `demo/${unit.ident}/${alarmNo}.mp4`,

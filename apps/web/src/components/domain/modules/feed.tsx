@@ -12,7 +12,7 @@ import {
 } from '@/components/icons';
 import { ScrollArea } from '@/components/ui/scroll';
 import { addDays, type When } from '@/domain/period';
-import { todayYmd } from '@/domain/time';
+import { DAY_MS, todayYmd } from '@/domain/time';
 import { clock, coords, spotOf } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -166,7 +166,7 @@ export function DayFeed({
 }) {
   // The list always begins today; a day further back is loaded down to and scrolled to.
   const start = todayYmd();
-  const back = (d: string) => Math.round((Date.parse(start) - Date.parse(d)) / 86_400_000);
+  const back = (d: string) => Math.round((Date.parse(start) - Date.parse(d)) / DAY_MS);
   const [count, setCount] = useState(() => Math.max(3, back(when.ymd) + 2));
   const [visible, setVisible] = useState(when.ymd);
   const days = Array.from({ length: count }, (_, i) => addDays(start, -i));

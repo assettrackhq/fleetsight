@@ -30,6 +30,7 @@ export * from './plain/letter-html.js';
 export * from './plain/notifying.js';
 export * from './plain/sensors.js';
 export * from './plain/trip.js';
+export * from './plain/units.js';
 export * from './plain/zones.js';
 export * from './primitives.js';
 export * from './push.js';

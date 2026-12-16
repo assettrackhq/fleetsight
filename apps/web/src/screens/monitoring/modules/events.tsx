@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { type EventPage, type EventRow, type People, type Unit, useLoad } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { timeColumn } from '@/components/domain/columns';
 import { Beat, eventLine } from '@/components/domain/modules/feed.js';
 import { DayBar } from '@/components/domain/modules/parts.js';
@@ -25,8 +26,8 @@ type EventsProps = {
 /** Both views of the day read the same page, so they share one cache entry. */
 const useEvents = (unit: Unit, when: When) =>
   useLoad<EventPage>(
-    `/events?unit=${unit.id}&from=${when.period.from}&to=${when.period.to}&pageSize=100`,
-    60_000,
+    `/events?unit=${unit.id}&from=${when.period.from}&to=${when.period.to}&pageSize=${PAGE_SIZE.period}`,
+    POLL_MS.slow,
   );
 
 export function EventsModule({ unit, when, picked, onEvent }: EventsProps) {

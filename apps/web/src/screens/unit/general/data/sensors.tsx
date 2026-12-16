@@ -12,6 +12,7 @@ import {
   useLoad,
   type Widget,
 } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { SensorValue } from '@/components/domain/sensors/look';
 import { Dial, Sigma } from '@/components/icons';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
@@ -36,8 +37,11 @@ import type { Run } from './number';
 /** One unit's latest readings, or each of many units'; the other is not asked. */
 function useSensors(scope: Scope) {
   const { unit } = scope;
-  const one = useLoad<Sensors>(unit ? `/vehicles/${unit.id}/sensors` : null, 30_000).data;
-  const many = useLoad<UnitSensors>(unit ? null : `/sensors?${unitsQuery(scope)}`, 30_000).data;
+  const one = useLoad<Sensors>(unit ? `/vehicles/${unit.id}/sensors` : null, POLL_MS.steady).data;
+  const many = useLoad<UnitSensors>(
+    unit ? null : `/sensors?${unitsQuery(scope)}`,
+    POLL_MS.steady,
+  ).data;
   return { one, many };
 }
 
@@ -178,9 +182,9 @@ function ManyBody({ scope, config }: BodyProps) {
     items: many,
     total,
     more,
-  } = useInfinite<Latest>(`/sensors?${unitsQuery(scope)}`, 'units', 30_000);
+  } = useInfinite<Latest>(`/sensors?${unitsQuery(scope)}`, 'units', POLL_MS.steady);
   const fields = useFields(scope);
-  const { data: fleet } = useLoad<Units>('/vehicles', 30_000);
+  const { data: fleet } = useLoad<Units>('/vehicles', POLL_MS.steady);
   if (!many) return <Skeletons n={3} className={ROW_SKELETON} />;
   const name = (id: string) => fleet?.vehicles.find((u) => u.id === id)?.name ?? id;
   const value = (row: Latest, key: string) => row.sensors.find((s) => s.key === key)?.value;

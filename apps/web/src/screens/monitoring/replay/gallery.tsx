@@ -2,8 +2,10 @@
 // anywhere, live recordings and footage pulled off the card. The one picked is drawn large, a still
 // as a picture and a clip played from storage, so watching it again asks nothing of the camera.
 
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { useEffect, useState } from 'react';
 import { type Media, type MediaPage, type Unit, useLoad } from '@/api';
+import { PAGE_SIZE } from '@/api/rhythm';
 import { Frames } from '@/components/domain/Frames';
 import { Clip, SyncedClips } from '@/components/domain/Player';
 import { filesOf, many, storyTitle } from '@/components/domain/story-media';
@@ -17,12 +19,12 @@ import { m } from '@/paraglide/messages.js';
 import { ScrollFade } from '../../events/ScrollFade';
 
 /** How long to wait before asking again while the camera is still sending an earlier picture. */
-const BUSY_RETRY_MS = 2_000;
+const BUSY_RETRY_MS = 2 * SECOND_MS;
 const BUSY_TRIES = 10;
 
 /** The one list the gallery and the unit's lane both read, so a reload refreshes both. */
 export const keptPath = (unitId: string, period: Period) =>
-  `/media?unit=${unitId}&from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}&pageSize=100`;
+  `/media?unit=${unitId}&from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}&pageSize=${PAGE_SIZE.period}`;
 
 type Asked = { at: number; channel: number };
 type State = { kind: 'loading' | 'none' | 'error'; error?: string } | null;

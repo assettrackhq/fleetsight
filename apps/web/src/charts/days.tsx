@@ -2,12 +2,11 @@
 
 import type { CSSProperties, ReactNode } from 'react';
 import type { ReportResult } from '@/api';
+import { DAY_MS } from '@/domain/time';
 import { LOCALE } from '@/format';
 import { cn } from '@/lib/cn';
 import { chartValue, measureKey } from './rows';
 import { type ChartStyle, hatchCss, INK, mix, useStyle } from './style';
-
-const DAY_MS = 86_400_000;
 
 /// Monday first, as ISO weeks and the report engine's own weeks start.
 const WEEKDAYS = Array.from({ length: 7 }, (_, at) => {

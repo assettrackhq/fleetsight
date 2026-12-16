@@ -5,6 +5,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { stillness } from '@/app/appearance';
+import { SECOND_MS } from '@/domain/time';
 import { cn } from '@/lib/cn';
 
 const SPEED = 40; // px a second
@@ -38,7 +39,7 @@ export function Marquee({ text, className }: { text: string; className?: string 
       run = strip.animate(
         [{ transform: 'translateX(0)' }, { transform: `translateX(-${far}px)` }],
         {
-          duration: (far / SPEED) * 1000,
+          duration: (far / SPEED) * SECOND_MS,
           iterations: Number.POSITIVE_INFINITY,
         },
       );

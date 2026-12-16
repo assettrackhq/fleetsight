@@ -16,6 +16,7 @@ import { compile } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import { alertExpression } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
+import { SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, unitGroup, user, vehicle, zone, zoneGroup } from '../../db/schema.js';
 import { refusedHost } from '../../infra/outbound.js';
@@ -172,7 +173,7 @@ function mediaError(where: string, one: AlertAction): string | undefined {
   if (one.kind === 'video' || one.kind === 'image') {
     if (!one.channels.every(isChannelNumber)) return `${where}: a channel is a number from 1 to 16`;
     if (one.kind === 'image') return undefined;
-    const span = (one.beforeS + one.afterS) * 1000;
+    const span = (one.beforeS + one.afterS) * SECOND_MS;
     if (span === 0) return `${where}: a clip needs seconds before or after the moment`;
     if (span > limits.footage.longestPull) return `${where}: five minutes at the most in one pull`;
     return undefined;

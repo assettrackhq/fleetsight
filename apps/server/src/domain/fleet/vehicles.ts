@@ -19,6 +19,7 @@ import {
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { columns, db, rowsOf } from '../../db/client.js';
+import { epochMs } from '../../db/epoch.js';
 import {
   dataUsage,
   event,
@@ -279,8 +280,8 @@ export async function knockingIdents(): Promise<
       from seen where seen.ident is not null
     )
     select seen.ident as ident,
-      (select extract(epoch from min(${telemetry.at})) * 1000 from ${telemetry} where ${telemetry.ident} = seen.ident)::float8 as "firstSeenAt",
-      (select extract(epoch from max(${telemetry.at})) * 1000 from ${telemetry} where ${telemetry.ident} = seen.ident)::float8 as "lastSeenAt"
+      (select ${epochMs(sql`min(${telemetry.at})`)} from ${telemetry} where ${telemetry.ident} = seen.ident)::float8 as "firstSeenAt",
+      (select ${epochMs(sql`max(${telemetry.at})`)} from ${telemetry} where ${telemetry.ident} = seen.ident)::float8 as "lastSeenAt"
     from seen
     where seen.ident is not null and seen.ident not in (select ${vehicle.ident} from ${vehicle})
   `);

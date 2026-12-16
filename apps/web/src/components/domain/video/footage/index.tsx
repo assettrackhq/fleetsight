@@ -13,6 +13,7 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import { PAGE_SIZE } from '@/api/rhythm';
 import { fixOfPoint } from '@/components/domain/event/series';
 import { DayTimeline, ZoomBar } from '@/components/domain/video/DayTimeline';
 import { Skeleton } from '@/components/ui/feedback';
@@ -63,7 +64,9 @@ export function UnitFootage({
     card?.clips ?? [],
   );
   const { data: series } = useLoad<SensorSeries>(`/vehicles/${unit.id}/sensors/series?${q}`);
-  const { data: events } = useLoad<EventPage>(`/events?unit=${unit.id}&${q}&pageSize=200`);
+  const { data: events } = useLoad<EventPage>(
+    `/events?unit=${unit.id}&${q}&pageSize=${PAGE_SIZE.strip}`,
+  );
   const { send, busy, error: askError } = useSend();
 
   // A new period starts from its own footage, not from where the last one was left.

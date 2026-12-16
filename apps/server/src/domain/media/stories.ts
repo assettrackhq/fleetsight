@@ -1,6 +1,7 @@
 // A story is what one thing that happened left behind: every file of one live recording, else of
 // one pull off the card, else of one event, else the file alone. The library lists stories.
 import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-orm';
+import { MINUTE_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import {
   event,
@@ -140,7 +141,7 @@ export async function makeStoryEvent(
 }
 
 /** A fix this far before a file started still says where it was taken. */
-const FIX_BEFORE_MS = 10 * 60_000;
+const FIX_BEFORE_MS = 10 * MINUTE_MS;
 
 export type IndexLine = {
   file: string;

@@ -1,3 +1,4 @@
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { type RefObject, useRef, useState } from 'react';
 import {
   type EventDetails,
@@ -10,17 +11,19 @@ import {
   type TrackPoint,
   useLoad,
 } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
+import { MINUTE_MS } from '@/domain/time';
 import { label, spotOf } from '@/format';
 import type { PlayerControl } from './player';
 
 /** Others' changes show up within this, without anyone reloading. */
-export const EVENT_REFRESH_MS = 5000;
+export const EVENT_REFRESH_MS = POLL_MS.live;
 /** An alarm with no clip to time it by: this much either side of the moment. */
-const AROUND_MS = 30_000;
+const AROUND_MS = 30 * SECOND_MS;
 /** The route reaches this far before and after, so where the unit came from shows too. */
-export const CONTEXT_MS = 60_000;
+export const CONTEXT_MS = MINUTE_MS;
 /** How far either side of the event the sensor window may be zoomed out or panned. */
-export const OUTER_MS = 10 * 60_000;
+export const OUTER_MS = 10 * MINUTE_MS;
 
 /** The stretch of time the event covers: the recording, the clips, or the moment and around it. */
 export function eventWindow(data: EventDetails): { from: number; to: number } {
@@ -107,7 +110,7 @@ export function useNearby(source: FootageSource): EventRow[] {
   const w = { from: base.from - OUTER_MS, to: base.to + OUTER_MS };
   const { data: page } = useLoad<EventPage>(
     source.vehicleId
-      ? `/events?unit=${source.vehicleId}&from=${new Date(w.from).toISOString()}&to=${new Date(w.to).toISOString()}&pageSize=50`
+      ? `/events?unit=${source.vehicleId}&from=${new Date(w.from).toISOString()}&to=${new Date(w.to).toISOString()}&pageSize=${PAGE_SIZE.list}`
       : null,
   );
   return [...(page?.events ?? [])].sort(

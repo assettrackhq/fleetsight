@@ -1,9 +1,10 @@
 // The fleet's sources over this install's Postgres tables, written as plain SQL through an executor
 // the install hands in, so nothing here opens a database or knows which driver runs it.
-import { cameraHealthOf, sensedCamera } from '@fleetsight-core/contract';
-import { dayIn, daySpan, HOUR_MS, shiftDay } from '../day.js';
+import { cameraHealthOf, HOUR_MS, SECOND_MS, sensedCamera } from '@fleetsight-core/contract';
+import { dayIn, daySpan, shiftDay } from '../day.js';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';
+import { at, ms } from './epoch.js';
 import { type Addresses, stopRows } from './stops.js';
 import { withTripZones, zoneVisitRows } from './zones.js';
 
@@ -12,10 +13,9 @@ export type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
 /// Placeholders $1…$n, one per id.
 const marks = (ids: string[]) => ids.map((_, at) => `$${at + 1}`).join(', ');
 /// A moment as the engine counts it, epoch milliseconds.
-const ms = (column: string) => `(extract(epoch from ${column}) * 1000)::float8`;
 /// The window's bounds follow the ids, as `[...ids, start, end]` puts them.
 const within = (column: string, ids: string[]) =>
-  `${column} >= to_timestamp($${ids.length + 1}::float8 / 1000) and ${column} < to_timestamp($${ids.length + 2}::float8 / 1000)`;
+  `${column} >= ${at(ids.length + 1)} and ${column} < ${at(ids.length + 2)}`;
 
 /// The interval's metrics column comes back as JSON text; a calculator whose counter did not fire
 /// left the key out, so a missing name reads as zero.
@@ -60,8 +60,8 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
     `select vehicle_id as "unitId", type, severity, ${ms('"begin"')} as "begin", ${ms('"end"')} as "end",
         metrics from "interval"
       where vehicle_id in (${marks(ids)}) and type in ('trip', 'idle')
-        and "begin" < to_timestamp($${ids.length + 2}::float8 / 1000)
-        and "end" >= to_timestamp($${ids.length + 1}::float8 / 1000)
+        and "begin" < ${at(ids.length + 2)}
+        and "end" >= ${at(ids.length + 1)}
       order by "interval"."begin"`,
     [...ids, start, end],
   );
@@ -161,7 +161,7 @@ async function media(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
     ...one,
     day: dayIn(Number(one.at), zone),
     clips: 1,
-    durationSec: Number(durationMs ?? 0) / 1000,
+    durationSec: Number(durationMs ?? 0) / SECOND_MS,
     dataBytes: Number(one.dataBytes ?? 0),
   }));
 }

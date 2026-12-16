@@ -1,16 +1,23 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { HOUR_MS, MINUTE_MS, SECOND_MS } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
 
 const PARTS = [
-  { name: 'hours', tip: m.unit_tip_hours, ms: 3_600_000, max: 23, of: (d: Date) => d.getHours() },
+  { name: 'hours', tip: m.unit_tip_hours, ms: HOUR_MS, max: 23, of: (d: Date) => d.getHours() },
   {
     name: 'minutes',
     tip: m.unit_tip_minutes,
-    ms: 60_000,
+    ms: MINUTE_MS,
     max: 59,
     of: (d: Date) => d.getMinutes(),
   },
-  { name: 'seconds', tip: m.unit_tip_seconds, ms: 1_000, max: 59, of: (d: Date) => d.getSeconds() },
+  {
+    name: 'seconds',
+    tip: m.unit_tip_seconds,
+    ms: SECOND_MS,
+    max: 59,
+    of: (d: Date) => d.getSeconds(),
+  },
 ] as const;
 
 /** A moment as hours, minutes and seconds: each part takes typing, the arrow keys or a scroll. */

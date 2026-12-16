@@ -1,10 +1,8 @@
 // Days as a calendar names them, and where one begins and ends in a time zone. Intl is the only
 // zone database here, so a zone means whatever the tzdata this runtime was built with says.
+import { DAY_MS, SECOND_MS } from '@fleetsight-core/contract';
 
 const SHAPE = /^\d{4}-\d{2}-\d{2}$/;
-
-export const HOUR_MS = 3_600_000;
-export const DAY_MS = 86_400_000;
 
 /**
  * The day and the epoch millisecond its UTC midnight falls on, or null when the value is not a day.
@@ -75,7 +73,7 @@ export function localAt(ms: number, zone: string): Local {
     day,
     hour,
     weekday: WEEKDAY.indexOf(part.weekday ?? ''),
-    offset: wall - Math.floor(ms / 1000) * 1000,
+    offset: wall - Math.floor(ms / SECOND_MS) * SECOND_MS,
   };
 }
 

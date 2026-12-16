@@ -1,6 +1,7 @@
 // What the playback's one clock reads off several units at once.
 
 import { useEffect, useState } from 'react';
+import { SECOND_MS } from '@/domain/time';
 import type { Range } from '../../unit/chronology/player/scrubber';
 
 /** Every unit's fix times as one sorted list: the clock skips only where none of them moved. */
@@ -20,7 +21,7 @@ export function union(ranges: Range[]): Range[] {
 }
 
 /** The whole second a moment falls in: a still is asked by the second, so the browser keeps it. */
-export const secondOf = (t: number) => Math.floor(t / 1000) * 1000;
+export const secondOf = (t: number) => Math.floor(t / SECOND_MS) * SECOND_MS;
 
 /** How long the clock must stay still before its moment goes into the address. */
 export const REST_MS = 600;

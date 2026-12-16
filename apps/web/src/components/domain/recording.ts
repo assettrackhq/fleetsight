@@ -1,5 +1,6 @@
 // Live recordings, held by the app rather than a page, so one keeps going while you look elsewhere.
 // One per unit at a time; a camera turned on while it runs joins it, the last one off ends it.
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { useSyncExternalStore } from 'react';
 import { ApiError, api, type Event, say, type Unit } from '@/api';
 import { limits } from '@/app/limits';
@@ -10,14 +11,14 @@ import { fresh, type Rec } from './recording-rec';
 
 /** The gateway drops an idle session ~45 s after the last order (a camera stopped publishing at
  * 45.8 s); two orders inside that window keep the pictures coming, one arrives too late. */
-export const KEEPALIVE_MS = 25_000;
+export const KEEPALIVE_MS = 25 * SECOND_MS;
 /** The terminal ignores the first order after a quiet spell; by the third it takes it. */
 const START_TRIES = 3;
 const START_AGAIN_MS = 2_500;
 /** A recording left running stops by itself: a forgotten one would spend the camera's data all day. */
 export const longestRecording = () => limits().recordingLongestMinutes * MINUTE_MS;
 /** Less footage than this is thrown away on stop instead of offered for saving. */
-const NOTHING_MS = 1000;
+const NOTHING_MS = SECOND_MS;
 /** A recording not set to stay on stops this long after its first picture. */
 export const AUTO_STOP_MS = MINUTE_MS;
 
@@ -94,7 +95,7 @@ export async function setQuality(
   await new Promise((done) => window.setTimeout(done, SWITCH_WAIT_MS));
   await openStream(unitId, channel, card ? { from: card.from, record: held } : { record: held });
 }
-const SWITCH_WAIT_MS = 2_000;
+const SWITCH_WAIT_MS = 2 * SECOND_MS;
 
 /**
  * Ask the camera to dial out. A terminal that did not answer (502) or has not dialled in yet (409)

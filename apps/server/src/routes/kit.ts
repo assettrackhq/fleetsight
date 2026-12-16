@@ -6,7 +6,7 @@ import { createMiddleware } from 'hono/factory';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { type Action, can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
-import { DAY_MS } from '../config/time.js';
+import { DAY_MS, SECOND_MS } from '../config/time.js';
 import { withOrg } from '../db/org.js';
 import type { ApiKey, User } from '../db/schema.js';
 import type { CameraRefusal } from '../domain/media/index.js';
@@ -182,7 +182,7 @@ export async function oneTry<T>(
 ): Promise<T | Response> {
   const wait = await waitLeft(key);
   if (wait > 0) {
-    c.header('retry-after', String(Math.ceil(wait / 1000)));
+    c.header('retry-after', String(Math.ceil(wait / SECOND_MS)));
     return c.json(TOO_MANY, 429);
   }
   const release = await takeTurn(key);

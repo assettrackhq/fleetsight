@@ -2,6 +2,7 @@
 
 import { useRef, useState, type VideoHTMLAttributes } from 'react';
 import { Camera, Maximize2, Pause, Play, VideoOff, Volume2, VolumeX } from '@/components/icons';
+import { SECOND_MS } from '@/domain/time';
 import { clockExact, mmss } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -132,14 +133,14 @@ export function FilePlayer({
           <span className="tabular-nums text-caption font-medium text-white/90">
             {startedAt ? (
               <>
-                {clockExact(new Date(Date.parse(startedAt) + t * 1000).toISOString())}
+                {clockExact(new Date(Date.parse(startedAt) + t * SECOND_MS).toISOString())}
                 <span className="text-white/60">
                   {' '}
-                  · {mmss(t * 1000)} / {mmss(length * 1000)}
+                  · {mmss(t * SECOND_MS)} / {mmss(length * SECOND_MS)}
                 </span>
               </>
             ) : (
-              `${mmss(t * 1000)} / ${mmss(length * 1000)}`
+              `${mmss(t * SECOND_MS)} / ${mmss(length * SECOND_MS)}`
             )}
           </span>
           <span className="flex-1" />

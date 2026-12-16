@@ -1,5 +1,6 @@
 // Several cameras of one recording, one leading with the controls and the rest following it.
 import { useRef } from 'react';
+import { SECOND_MS } from '@/domain/time';
 import { cn } from '@/lib/cn';
 import { FilePlayer } from './file';
 
@@ -19,11 +20,11 @@ export function SyncedClips({
   function follow() {
     const leader = refs.current[lead];
     if (!leader) return;
-    const t = leader.currentTime + (Date.parse(parts[lead]?.startedAt ?? '') - zero) / 1000;
+    const t = leader.currentTime + (Date.parse(parts[lead]?.startedAt ?? '') - zero) / SECOND_MS;
     for (const [i, p] of parts.entries()) {
       const v = refs.current[i];
       if (!v || i === lead) continue;
-      const want = t - (Date.parse(p.startedAt) - zero) / 1000;
+      const want = t - (Date.parse(p.startedAt) - zero) / SECOND_MS;
       const inside = want >= 0 && (!v.duration || want <= v.duration);
       if (!inside) {
         v.pause();

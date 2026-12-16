@@ -2,11 +2,12 @@
 // and keys of a plot that is navigated in place.
 
 import { type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useRef } from 'react';
+import { MINUTE_MS } from '@/domain/time';
 
 export type Span = { from: number; to: number };
 
 /** The narrowest view unless a chart names its own: a minute across the whole width. */
-const MIN_VIEW_MS = 60_000;
+const MIN_VIEW_MS = MINUTE_MS;
 /** Below this many pixels a press that moved is still a click. */
 const DRAG_PX = 4;
 /** What a key press scales the view by: + halves it, − doubles it. */

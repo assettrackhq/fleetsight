@@ -2,6 +2,7 @@
 // the list, so the pane reads its day again and shows that copy: a lock or a name shows at once.
 
 import { type Me, type Media, type MediaPage, type Unit, useLoad } from '@/api';
+import { PAGE_SIZE } from '@/api/rhythm';
 import { mediaChanged } from '@/components/domain/modules/media.js';
 import { ofDay } from '@/domain/period';
 import { day } from '@/format';
@@ -22,7 +23,7 @@ export function MediaPane({
 }) {
   const period = ofDay(day(new Date(media.startedAt)));
   const { data, reload } = useLoad<MediaPage>(
-    `/media?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=100`,
+    `/media?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`,
   );
   const item = data ? data.media.find((m) => m.id === media.id) : media;
   if (!item) return null;

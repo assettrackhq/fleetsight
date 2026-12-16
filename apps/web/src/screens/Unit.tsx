@@ -3,6 +3,7 @@
 
 import { Navigate, useParams, useSearchParams } from 'react-router-dom';
 import { type Me, type Unit, useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import {
   Dial,
@@ -68,7 +69,7 @@ export function UnitScreen({ me }: { me: Me }) {
       { replace: true },
     );
   const when = useSpan();
-  const { data: unit, error, reload } = useLoad<Unit>(`/vehicles/${id}`, 15_000, 'units');
+  const { data: unit, error, reload } = useLoad<Unit>(`/vehicles/${id}`, POLL_MS.near, 'units');
   const noCamera = unit?.cameraChannels === null;
   const tabs = noCamera ? TABS.filter((t) => t.key !== 'video') : TABS;
   const shown: Tab = noCamera && tab === 'video' ? 'general' : tab;

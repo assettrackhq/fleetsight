@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { LoadMore, type Me, type Media, type Units, useInfinite, useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { CARD_GRID, IssueSkeletons } from '@/components/domain/IssueCard';
 import { MediaCard } from '@/components/domain/media/card';
 import { Reel } from '@/components/icons';
@@ -41,7 +42,7 @@ export function LibraryBody({
   const { items, total, error, more, reload } = useInfinite<Media>(
     `/media?${libraryQuery(unit, source)}`,
     'media',
-    60_000,
+    POLL_MS.slow,
   );
   const unitOf = (item: Media) => units?.vehicles.find((u) => u.id === item.vehicleId) ?? null;
   // The story beside the list is in the address, so a reload or a shared link keeps it open.

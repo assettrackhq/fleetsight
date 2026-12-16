@@ -5,13 +5,13 @@ import { isPointInGeofence } from 'fleet-telematics-engine';
 import { dayIn } from '../day.js';
 import type { Raw, Scope } from '../engine/index.js';
 import { ENGINE_TYPE, type Geometry, testedGeometry } from '../geofence.js';
+import { at, ms } from './epoch.js';
 
 type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
 /// A point as the engine tests it.
 export type Spot = { lat: number; lon: number };
 
 const marks = (ids: string[]) => ids.map((_, at) => `$${at + 1}`).join(', ');
-const ms = (column: string) => `(extract(epoch from ${column}) * 1000)::float8`;
 
 /// One row per visit the engine closed that overlaps the window; one still open has no row yet.
 export async function zoneVisitRows(query: Query, { ids, start, end, zone }: Scope) {
@@ -20,8 +20,8 @@ export async function zoneVisitRows(query: Query, { ids, start, end, zone }: Sco
         ${ms('i."end"')} as "left"
       from "interval" i join zone z on z.id = i.partition_key
       where i.vehicle_id in (${marks(ids)}) and i.type = 'geofence-visit'
-        and i."begin" < to_timestamp($${ids.length + 2}::float8 / 1000)
-        and i."end" >= to_timestamp($${ids.length + 1}::float8 / 1000)
+        and i."begin" < ${at(ids.length + 2)}
+        and i."end" >= ${at(ids.length + 1)}
       order by i."begin"`,
     [...ids, start, end],
   );

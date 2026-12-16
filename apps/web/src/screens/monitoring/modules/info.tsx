@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { type Trips, type Unit, useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { Loading } from '@/components/domain/modules/parts.js';
 import type { Icon } from '@/components/icons';
 import { Fact } from '@/components/ui/card';
@@ -32,7 +33,7 @@ function TripsToday({ unit }: { unit: Unit }) {
   const today = ofDay(todayYmd());
   const { data } = useLoad<Trips>(
     `/vehicles/${unit.id}/trips?from=${today.from}&to=${today.to}`,
-    60_000,
+    POLL_MS.slow,
   );
   if (!data) return <Loading n={5} />;
   return (

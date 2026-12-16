@@ -3,6 +3,7 @@
 
 import { type ReactNode, useMemo } from 'react';
 import { type EventPage, type EventRow, type People, type Trips, type Unit, useLoad } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { PURPOSE } from '@/components/domain/modules/feed.js';
 import { DayHead } from '@/components/domain/modules/parts.js';
 import { periodText } from '@/components/domain/PeriodField';
@@ -212,8 +213,8 @@ export function Rows({
   const trips = given ?? loaded;
   // shortcut: the newest 100 of the period only; page through once a unit holds more in a month.
   const { data: events } = useLoad<EventPage>(
-    `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=100`,
-    60_000,
+    `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=${PAGE_SIZE.period}`,
+    POLL_MS.slow,
   );
   const { data: people } = useLoad<People>('/users');
   const legs = useMemo(
@@ -271,7 +272,7 @@ export const STATUS: Only = {
 /** The task types the scope's units have had. */
 export function useTaskTypes(scope: Scope): Only {
   // shortcut: the types among the newest 100 tasks; a type older than those is not offered.
-  const { data } = useLoad<EventPage>(`/events?${unitsQuery(scope)}&pageSize=100`);
+  const { data } = useLoad<EventPage>(`/events?${unitsQuery(scope)}&pageSize=${PAGE_SIZE.period}`);
   const types = useMemo(
     () => [...new Set((data?.events ?? []).map((r) => r.event.type))].sort(),
     [data],

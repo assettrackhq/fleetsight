@@ -2,6 +2,7 @@
 // trips and parking of its events. Across many units, one table with the unit each task is on.
 
 import { type EventPage, type People, useLoad } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { ClipStack } from '@/components/icons';
 import { useGo } from '@/components/nav';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
@@ -17,8 +18,8 @@ function ManyRows({ scope, config, period }: BodyProps) {
   const navigate = useGo();
   // shortcut: the newest 100 of the period only; page through once a fleet holds more in a span.
   const { data } = useLoad<EventPage>(
-    `/events?${unitsQuery(scope)}&from=${period.from}&to=${period.to}&pageSize=100`,
-    60_000,
+    `/events?${unitsQuery(scope)}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`,
+    POLL_MS.slow,
   );
   const { data: people } = useLoad<People>('/users');
   if (!data) return <Skeletons n={4} className={ROW_SKELETON} />;

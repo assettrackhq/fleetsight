@@ -1,4 +1,5 @@
 import { limits } from '../../config/limits.js';
+import { DAY_MS } from '../../config/time.js';
 import { latestReadings, sensorSeries } from '../../domain/ingest/index.js';
 import { listSensors } from '../../domain/sensors/index.js';
 import { noUnit } from '../common.js';
@@ -38,7 +39,7 @@ export const SENSOR_READS: Record<string, ToolShape> = {
       if (to - from > limits.sensors.longestWindow) {
         return fail(
           'bad_request',
-          `a series reaches ${Math.round(limits.sensors.longestWindow / 86_400_000)} days at the most`,
+          `a series reaches ${Math.round(limits.sensors.longestWindow / DAY_MS)} days at the most`,
           'Ask for a shorter window, or run a report for the whole period instead.',
         );
       }

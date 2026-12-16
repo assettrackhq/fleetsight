@@ -1,6 +1,7 @@
 // Reach: whether a connected camera answers now, asked once as the card showing it opens, and the
 // camera's line in words.
 
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { useEffect, useState } from 'react';
 import { api, type Reach, type Unit } from '@/api';
 import { ago, num } from '@/format';
@@ -40,7 +41,7 @@ export function cameraText(unit: Unit, reach: Reach | null): string {
   if (!unit.connected)
     return m.unit_badge_quiet_since({ ago: ago(unit.lastActiveAt ?? unit.lastSeenAt) });
   if (reach?.state === 'answered' && reach.rttMs !== null)
-    return m.unit_badge_online_answers({ seconds: num(reach.rttMs / 1000, 1) });
+    return m.unit_badge_online_answers({ seconds: num(reach.rttMs / SECOND_MS, 1) });
   if (reach?.state === 'silent' || reach?.state === 'not_connected')
     return m.unit_badge_online_silent();
   return unit.lastActiveAt

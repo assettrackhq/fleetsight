@@ -1,6 +1,7 @@
 // The HMAC the gateway puts on every batch, which must match gateway/internal/sink/transport.go,
 // and the Standard Webhooks signature on every alert webhook.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { SECOND_MS } from '../config/time.js';
 import { state } from '../ports/index.js';
 
 export const MAX_SKEW_S = 300;
@@ -12,7 +13,7 @@ export const MAX_SKEW_S = 300;
  */
 export function firstTime(signature: string): Promise<boolean> {
   /// Kept only while its timestamp would still pass the skew check either side of ours.
-  return state().add(`sig:${signature}`, true, MAX_SKEW_S * 2 * 1000);
+  return state().add(`sig:${signature}`, true, MAX_SKEW_S * 2 * SECOND_MS);
 }
 
 /** Lets the signature be used again, for a batch the install failed to keep. */
@@ -43,7 +44,7 @@ export function verify(
 
   const sent = Number(timestamp);
   if (!Number.isFinite(sent)) return { ok: false, why: 'timestamp is not a number' };
-  if (Math.abs(now / 1000 - sent) > MAX_SKEW_S)
+  if (Math.abs(now / SECOND_MS - sent) > MAX_SKEW_S)
     return { ok: false, why: 'timestamp too far from ours' };
 
   const want = Buffer.from(sign(secret, timestamp, body));

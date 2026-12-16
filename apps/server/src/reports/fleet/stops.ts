@@ -1,7 +1,9 @@
 // The fleet's stops: the engine's short stops and its parkings, each where the unit stood, by the
 // zone it stood in and the street address the install knows for the spot.
+
 import { dayIn } from '../day.js';
 import type { Raw, Scope } from '../engine/index.js';
+import { at, ms } from './epoch.js';
 import { type Spot, zoneNamer } from './zones.js';
 
 type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
@@ -9,7 +11,6 @@ type Query = (sql: string, params: unknown[]) => Promise<Raw[]>;
 export type Addresses = (spots: Spot[]) => Promise<(string | null)[]>;
 
 const marks = (ids: string[]) => ids.map((_, at) => `$${at + 1}`).join(', ');
-const ms = (column: string) => `(extract(epoch from ${column}) * 1000)::float8`;
 
 /**
  * One row per stop or parking the engine closed that overlaps the window; one still open has no
@@ -30,8 +31,8 @@ export async function stopRows(
         where t.ident = v.ident and t.valid and t.at <= i."end"
         order by t.at desc limit 1) f on true
       where i.vehicle_id in (${marks(ids)}) and i.type in ('stop', 'parking')
-        and i."begin" < to_timestamp($${ids.length + 2}::float8 / 1000)
-        and i."end" >= to_timestamp($${ids.length + 1}::float8 / 1000)
+        and i."begin" < ${at(ids.length + 2)}
+        and i."end" >= ${at(ids.length + 1)}
       order by i."begin"`,
     [...ids, start, end],
   );

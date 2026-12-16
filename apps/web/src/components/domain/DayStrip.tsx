@@ -3,6 +3,7 @@
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { type DayCounts, useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { ChevronLeft, ChevronRight, Ellipsis } from '@/components/icons';
 import { DateField } from '@/components/ui/field/date';
 import { addDays } from '@/domain/period';
@@ -54,7 +55,7 @@ export function DayStrip({
   const days = Array.from({ length: size }, (_, i) => addDays(end, i - (size - 1)));
   const { data } = useLoad<DayCounts>(
     metric ? `/vehicles/${unitId}/days?from=${days[0]}&to=${end}` : null,
-    60_000,
+    POLL_MS.slow,
   );
   const count = new Map((data?.days ?? []).map((d) => [d.day, metric ? d[metric] : 0]));
 
@@ -66,7 +67,7 @@ export function DayStrip({
     metric && `${shownMonth}-01` <= today
       ? `/vehicles/${unitId}/days?from=${shownMonth}-01&to=${[monthEnd, today].sort()[0]}`
       : null,
-    60_000,
+    POLL_MS.slow,
   );
   const marked = new Set(
     (inMonth?.days ?? []).filter((d) => metric && d[metric] > 0).map((d) => d.day),

@@ -6,7 +6,7 @@
 import { join } from 'node:path';
 import { sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
-import { DAY_MS } from '../../config/time.js';
+import { DAY_MS, SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { media } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
@@ -24,7 +24,7 @@ export async function frameAt(
   const found = await cameraOf(vehicleId, channel);
   if (isRefusal(found)) return found;
 
-  const second = Math.floor(at.getTime() / 1000);
+  const second = Math.floor(at.getTime() / SECOND_MS);
   const storageKey = join('frames', vehicleId, String(channel), `${second}.jpg`);
   const kept = await storage().read(storageKey);
   if (kept) {
@@ -43,7 +43,7 @@ export async function frameAt(
   const answer = await askCamera(
     found.ident,
     '/frame',
-    { channel, at: await onCamera(vehicleId, new Date(second * 1000)) },
+    { channel, at: await onCamera(vehicleId, new Date(second * SECOND_MS)) },
     limits.gateway.frameDeadline,
   );
   if (isRefusal(answer)) {
@@ -81,7 +81,7 @@ async function keep(
   sizeBytes: number,
   eventId: string | null,
 ): Promise<string> {
-  const startedAt = new Date(second * 1000);
+  const startedAt = new Date(second * SECOND_MS);
   const expiresAt = new Date(startedAt.getTime() + (await readSettings()).retentionDays * DAY_MS);
   const id = newId();
   const [row] = await db

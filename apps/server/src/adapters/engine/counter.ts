@@ -1,4 +1,5 @@
 // How far a trip went: by the unit's Mileage counter when it read sensibly at both ends, else by GPS.
+import { METRES_PER_KM } from '@fleetsight-core/contract';
 import { limits } from '../../config/limits.js';
 
 /**
@@ -13,6 +14,6 @@ export function countedKm(start: unknown, end: unknown, gpsKm: number): number {
   const km = end - start;
   const { counterGpsRatio: ratio, counterGpsSlackKm: slack } = limits.trips;
   return km <= gpsKm * ratio + slack && km >= gpsKm / ratio - slack
-    ? Math.round(km * 1000) / 1000
+    ? Math.round(km * METRES_PER_KM) / METRES_PER_KM
     : gpsKm;
 }

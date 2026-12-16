@@ -2,13 +2,14 @@
 // makes it, its body moves it, a grip at either end stretches it, and a click makes a minute around
 // the moment. What lies outside it is dimmed.
 
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { type PointerEvent, type RefObject, useRef } from 'react';
 import type { Span } from '@/charts/zoom';
 import { MINUTE_MS } from '@/domain/time';
 import { cn } from '@/lib/cn';
 
 /** The shortest selection a drag leaves. */
-const MIN_MS = 10_000;
+const MIN_MS = 10 * SECOND_MS;
 
 /** A time, and a stretch of time, as the share of the view it covers, for CSS left and width. */
 export function percentOf(view: Span) {

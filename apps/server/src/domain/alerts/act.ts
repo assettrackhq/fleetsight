@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { limits } from '../../config/limits.js';
+import { SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { alert, alertAction, alertFiring } from '../../db/schema.js';
 import { perform, sceneOf } from './deeds.js';
@@ -123,7 +124,7 @@ async function runOne(id: string, now: Date): Promise<boolean> {
     .update(alertAction)
     .set({
       tries: sql`${alertAction.tries} + 1`,
-      retryAt: sql`${now.toISOString()}::timestamptz + make_interval(secs => least(${limits.firings.longestWait / 1000}, ${limits.firings.every / 1000} * power(2, ${alertAction.tries})))`,
+      retryAt: sql`${now.toISOString()}::timestamptz + make_interval(secs => least(${limits.firings.longestWait / SECOND_MS}, ${limits.firings.every / SECOND_MS} * power(2, ${alertAction.tries})))`,
       updatedAt: now,
     })
     .where(

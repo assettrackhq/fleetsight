@@ -3,6 +3,7 @@
 
 import { type ReactNode, useState } from 'react';
 import { api, LoadMore, useInfinite, useLoad, useSend } from '@/api';
+import { PAGE_SIZE } from '@/api/rhythm';
 import { limits } from '@/app/limits';
 import { byColumn, stateColumn } from '@/components/domain/columns';
 import { Check, Copy, Trash2 } from '@/components/icons';
@@ -182,7 +183,7 @@ export function SharedLinksSection<T extends Given>({
   const { send, busy, error } = useSend();
   const links = items ?? [];
   // The count spans every page, so it comes from the server, not from the pages loaded so far.
-  const counted = useLoad<{ active: number }>(`${path}?pageSize=1`);
+  const counted = useLoad<{ active: number }>(`${path}?pageSize=${PAGE_SIZE.count}`);
 
   if (title && items && links.length === 0) return null;
 

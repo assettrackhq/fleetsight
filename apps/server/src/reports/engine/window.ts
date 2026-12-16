@@ -1,5 +1,6 @@
 // How much a report's window holds before anything runs.
-import { DAY_MS, type dayOf } from '../day.js';
+import { DAY_MS } from '@fleetsight-core/contract';
+import type { dayOf } from '../day.js';
 import type { Grouping, Source } from '../spec.js';
 import type { Shapes } from './catalog.js';
 

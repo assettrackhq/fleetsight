@@ -3,6 +3,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
+import { SECOND_MS } from '../config/time.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, currentOrg, withOrg } from '../db/org.js';
 import { type ApiKey, type DeviceLogin, deviceLogin } from '../db/schema.js';
@@ -33,7 +34,7 @@ function normalUserCode(typed: string): string {
 export async function startWait(ip: string, now = Date.now()): Promise<number> {
   const run = await state().count(`device-start:${ip || 'anon'}`, limits.access.deviceStartWindow);
   if (run.count <= limits.access.deviceStarts) return 0;
-  return Math.max(1, Math.ceil((run.until - now) / 1000));
+  return Math.max(1, Math.ceil((run.until - now) / SECOND_MS));
 }
 
 export async function startDevice(input: { client: string; ip: string }) {

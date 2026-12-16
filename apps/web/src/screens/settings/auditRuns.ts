@@ -2,9 +2,10 @@
 // opens onto its questions, so a person's actions are not buried under them.
 
 import type { AuditEntry } from '@/api';
+import { MINUTE_MS } from '@/domain/time';
 
 /** Reads by one key closer than this to the next one belong to the same run. */
-const GAP_MS = 5 * 60_000;
+const GAP_MS = 5 * MINUTE_MS;
 /** Fewer reads in a row than this stay as they are. */
 const SHORTEST = 3;
 

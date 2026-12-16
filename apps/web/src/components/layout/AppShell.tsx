@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { type BoardCounts, type Me, type Settings, type Units, useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { tabName, useBrand } from '@/app/brand';
 import { CONSOLE_NAV, consoleCard } from '@/app/frame';
 import { FleetUnits } from '@/components/domain/vehicle-icon';
@@ -22,8 +23,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const { data: settings } = useLoad<Settings>('/settings');
-  const { data: units } = useLoad<Units>('/vehicles', 30_000);
-  const { data: cards } = useLoad<BoardCounts>('/events/counts', 30_000);
+  const { data: units } = useLoad<Units>('/vehicles', POLL_MS.steady);
+  const { data: cards } = useLoad<BoardCounts>('/events/counts', POLL_MS.steady);
   const installName = settings?.installName ?? m.shell_text_default_install_name();
   const brand = useBrand();
   useDistanceUnit(settings?.distance);

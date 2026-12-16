@@ -1,5 +1,6 @@
 // What the engine is fed and in what order: fixes cleaned of jumps, a silence that ends whatever was
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
+import { METRES_PER_KM, SECOND_MS } from '@fleetsight-core/contract';
 import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
 import {
   haversineDistance,
@@ -95,8 +96,8 @@ export const fixOf = (m: NormalizedMessage): Fix | undefined =>
 function plausible(a: Fix, b: Fix, gap: number): boolean {
   const ms = b.at.getTime() - a.at.getTime();
   if (ms >= gap) return true;
-  const km = haversineDistance(a.lat, a.lon, b.lat, b.lon) / 1000;
-  return km <= (limits.units.jumpKmh * Math.max(ms, 1000)) / HOUR_MS;
+  const km = haversineDistance(a.lat, a.lon, b.lat, b.lon) / METRES_PER_KM;
+  return km <= (limits.units.jumpKmh * Math.max(ms, SECOND_MS)) / HOUR_MS;
 }
 
 /**

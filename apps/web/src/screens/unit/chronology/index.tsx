@@ -13,6 +13,7 @@ import {
   type Unit,
   useLoad,
 } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { SplitView } from '@/components/layout/SplitView';
 import { Segmented } from '@/components/ui/tabs';
 import type { When } from '@/domain/period';
@@ -60,8 +61,8 @@ export function UnitChronology({ unit, me, when }: { unit: Unit; me: Me; when: W
     `/vehicles/${unit.id}/trips?from=${from}&to=${to}`,
   );
   const { data: events } = useLoad<EventPage>(
-    `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=100`,
-    60_000,
+    `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=${PAGE_SIZE.period}`,
+    POLL_MS.slow,
   );
   const { data: people } = useLoad<People>('/users');
   const { data: track } = useLoad<Track>(

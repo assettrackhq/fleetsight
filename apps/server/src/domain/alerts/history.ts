@@ -26,7 +26,7 @@ import {
   tripSettingsOf,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { DAY_MS } from '../../config/time.js';
+import { DAY_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { event, vehicle } from '../../db/schema.js';
 import { installZone, readSettings } from '../settings/index.js';
@@ -151,12 +151,17 @@ async function fromSilences(unit: Unit, from: Date, to: Date): Promise<Candidate
   const silences = await jobContext.telemetry.silences(new Map([[unit.ident, from]]), least);
   for (const { begin, end } of silences.get(unit.ident) ?? []) {
     if (end >= to) continue;
-    const duration = Math.round((end.getTime() - begin.getTime()) / 1000);
+    const duration = Math.round((end.getTime() - begin.getTime()) / SECOND_MS);
     found.push(firing('start', begin, {}), firing('end', end, { duration }));
   }
   const latest = (await jobContext.telemetry.latestPositions([unit.ident])).get(unit.ident);
   const lastAt = latest && new Date(latest.timestamp);
-  if (lastAt && lastAt >= from && lastAt < to && to.getTime() - lastAt.getTime() >= least * 1000)
+  if (
+    lastAt &&
+    lastAt >= from &&
+    lastAt < to &&
+    to.getTime() - lastAt.getTime() >= least * SECOND_MS
+  )
     found.push(firing('start', lastAt, {}, { lat: latest.lat, lon: latest.lon }));
   return found;
 }

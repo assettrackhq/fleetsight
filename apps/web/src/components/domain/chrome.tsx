@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { useRef } from 'react';
+import { SECOND_MS } from '@/domain/time';
 import { mmss } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -101,7 +102,10 @@ export function Scrubber({
       aria-valuemin={0}
       aria-valuemax={Math.round(max)}
       aria-valuenow={Math.round(value)}
-      aria-valuetext={m.parts_text_time_of({ at: mmss(value * 1000), total: mmss(max * 1000) })}
+      aria-valuetext={m.parts_text_time_of({
+        at: mmss(value * SECOND_MS),
+        total: mmss(max * SECOND_MS),
+      })}
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => {
         e.stopPropagation();
@@ -136,7 +140,7 @@ export function Scrubber({
           <button
             type="button"
             key={`${mark.at}-${mark.label}`}
-            title={`${mark.label} · ${mmss(mark.at * 1000)}`}
+            title={`${mark.label} · ${mmss(mark.at * SECOND_MS)}`}
             aria-label={mark.label}
             onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => {

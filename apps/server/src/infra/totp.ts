@@ -1,6 +1,7 @@
 // The six digits from an authenticator app: RFC 6238 over RFC 4226, and base32 to carry the secret.
 // Twenty lines of HMAC against a dependency in the sign-in path — the standard is short and frozen.
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { SECOND_MS } from '../config/time.js';
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
@@ -77,7 +78,7 @@ export function totpStep(secret: string | null, code: string, now = Date.now()):
   if (!secret) return null;
   const given = code.replace(/\D/g, '');
   if (given.length !== DIGITS) return null;
-  const step = Math.floor(now / 1000 / STEP_S);
+  const step = Math.floor(now / SECOND_MS / STEP_S);
   for (const drift of [0, -1, 1]) {
     const want = Buffer.from(codeAt(secret, step + drift));
     const got = Buffer.from(given);

@@ -8,6 +8,7 @@ import {
   type Unit,
   useLoad,
 } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import {
   Beat,
   DayFeed,
@@ -24,7 +25,7 @@ import { MenuCheck } from '@/components/ui/menu';
 import { type Column, ColumnPicker, DataTable, useShownColumns } from '@/components/ui/table';
 import { CARD_META } from '@/domain/meta';
 import { addDays, ofDay, type When } from '@/domain/period';
-import { todayYmd } from '@/domain/time';
+import { MINUTE_MS, todayYmd } from '@/domain/time';
 import { ago, dist, label, span, speed, spotOf, stamp } from '@/format';
 import { cn } from '@/lib/cn';
 import { type Codec, commaList, usePersisted } from '@/lib/persist';
@@ -60,7 +61,7 @@ export function TripsModule({
   const half = TIMELINE_DAYS / 2;
   const recent = useLoad<DayCounts>(
     `/vehicles/${unit.id}/days?from=${addDays(today, 1 - half)}&to=${today}`,
-    60_000,
+    POLL_MS.slow,
   );
   const older = useLoad<DayCounts>(
     `/vehicles/${unit.id}/days?from=${addDays(today, 1 - TIMELINE_DAYS)}&to=${addDays(today, -half)}`,
@@ -166,13 +167,13 @@ function TimelineDay({
       ? `/vehicles/${unit.id}/trips?from=${period.from}&to=${period.to}`
       : null,
     // A purpose set on an event card of a trip reaches its line here without a reload.
-    60_000,
+    MINUTE_MS,
   );
   const { data: events } = useLoad<EventPage>(
     reads && kinds.includes('event')
-      ? `/events?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=100`
+      ? `/events?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`
       : null,
-    60_000,
+    POLL_MS.slow,
   );
   const { data: people } = useLoad<People>(reads && kinds.includes('event') ? '/users' : null);
   const loading = (kinds.includes('trip') && !data) || (kinds.includes('event') && !events);

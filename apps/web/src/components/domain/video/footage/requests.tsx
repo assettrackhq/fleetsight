@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { type SdRequest, type SdRequests, type Unit, useLoad } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { byColumn, stateColumn } from '@/components/domain/columns';
 import { PART_HEAD } from '@/components/domain/modules/parts.js';
 import { Badge } from '@/components/ui/badge';
@@ -11,7 +12,10 @@ import { m } from '@/paraglide/messages.js';
 
 /** This unit's latest pulls off the card, newest first, with how each one stands. */
 export function RecentRequests({ unit, asked }: { unit: Unit; asked: number }) {
-  const { data, reload } = useLoad<SdRequests>(`/sd/requests?units=${unit.id}&pageSize=10`, 5_000);
+  const { data, reload } = useLoad<SdRequests>(
+    `/sd/requests?units=${unit.id}&pageSize=${PAGE_SIZE.few}`,
+    POLL_MS.live,
+  );
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new request is the reload trigger
   useEffect(() => {
     if (asked) reload();

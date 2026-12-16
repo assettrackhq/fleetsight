@@ -1,7 +1,13 @@
 // The organisation's brand as one settings row: read forgivingly, because a row an older build
 // wrote must not break the sign-in page, and checked strictly, because an owner should be told
 // why a logo or a link was refused rather than watch it vanish.
-import { BRAND_IMAGE_TYPES, type Brand, isHexColour, PLAIN_BRAND } from '@fleetsight-core/contract';
+import {
+  BRAND_IMAGE_TYPES,
+  type Brand,
+  BYTES_PER_KB,
+  isHexColour,
+  PLAIN_BRAND,
+} from '@fleetsight-core/contract';
 import { limits } from '../../config/limits.js';
 
 const IMAGES = ['logo', 'logoDark', 'mark'] as const;
@@ -53,7 +59,7 @@ export function brandIn(current: Brand, asked: unknown): Brand | { error: string
     if (got === null) next[key] = null;
     else if (!isImage(got)) return { error: `${key} is a PNG, JPEG, WebP or SVG data URL` };
     else if (bytesOf(got) > limits.brand.imageBytes) {
-      return { error: `${key} is over ${Math.round(limits.brand.imageBytes / 1000)} kB` };
+      return { error: `${key} is over ${Math.round(limits.brand.imageBytes / BYTES_PER_KB)} kB` };
     } else next[key] = got;
   }
   for (const key of COLOURS) {

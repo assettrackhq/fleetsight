@@ -5,13 +5,14 @@ import { type BoardCounts, type EventPage, type Me, type Unit, useLoad } from '@
 import { FleetUnits } from '@/components/domain/vehicle-icon';
 import type { FrameNav, SidebarCard } from '@/components/layout/Frame';
 import { CAMERAS, camerasToLook } from '@/domain/camera';
+import { DAY_MS } from '@/domain/time';
 import { label, at as when } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { type Hit, hitsFor, NAV, SETTINGS, screenName } from './nav';
 import { recentHits, remember, unitSteps } from './recent';
 
 /** How far back events are searched, and how many are shown. */
-const EVENT_REACH_MS = 90 * 24 * 3600_000;
+const EVENT_REACH_MS = 90 * DAY_MS;
 const MAX_EVENTS = 6;
 
 /** The value once it has stopped changing for a moment, so typing does not fire a request a key. */

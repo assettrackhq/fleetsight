@@ -3,6 +3,7 @@
 
 import { EVENT_TYPES } from '@fleetsight-core/contract';
 import { type BoardCounts, type Me, type People, type Settings, type Units, useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { FindBar, Setting } from '@/components/domain/FindBar';
 import { ClipStack, Columns3, List } from '@/components/icons';
 import { Page } from '@/components/layout/Page';
@@ -53,7 +54,7 @@ export function Events({ me }: { me: Me }) {
   const { data: settings } = useLoad<Settings>('/settings');
   const { data: counts, reload: reloadCounts } = useLoad<BoardCounts>(
     '/events/counts',
-    30_000,
+    POLL_MS.steady,
     'events',
   );
 
