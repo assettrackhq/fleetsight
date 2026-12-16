@@ -54,6 +54,12 @@ export const OBJECTS: NavItem = {
       note: m.shell_nav_drivers_note(),
       may: 'drivers.read',
     },
+    {
+      to: '/objects/tacho',
+      label: m.shell_nav_tacho(),
+      note: m.shell_nav_tacho_note(),
+      may: 'tacho.read',
+    },
   ],
 };
 

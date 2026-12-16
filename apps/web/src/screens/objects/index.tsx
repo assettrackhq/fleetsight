@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import type { Me } from '@/api';
 import { DriversPage } from './Drivers';
 import { ObjectsShell } from './Shell.tsx';
+import { DuePage, FilesPage } from './Tacho';
 import { UnitGroupsPage } from './UnitGroups';
 import { ZoneGroupsPage } from './ZoneGroups';
 import { ZonesPage } from './Zones';
@@ -16,6 +17,10 @@ export function ObjectsRoutes({ me }: { me: Me }) {
         <Route path="zones/groups" element={<ZoneGroupsPage />} />
         <Route path="unit-groups" element={<UnitGroupsPage />} />
         <Route path="drivers" element={<DriversPage />} />
+        <Route path="tacho" element={<DuePage />} />
+        <Route path="tacho/files" element={<FilesPage />} />
+        <Route path="tacho/unmatched" element={<FilesPage unmatched />} />
+        <Route path="tacho/cards" element={<DuePage cards />} />
       </Route>
     </Routes>
   );

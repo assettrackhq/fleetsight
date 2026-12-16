@@ -293,6 +293,7 @@
   "settings_text_audit_drivers_open": "Driver opened",
   "settings_text_audit_drivers_update": "Driver changed",
   "settings_text_audit_tacho_assign": "Tachograph file assigned",
+  "settings_text_audit_tacho_export": "Tachograph files exported",
   "settings_text_audit_tacho_open": "Tachograph file opened",
   "settings_text_audit_tacho_original": "Tachograph file downloaded",
   "settings_text_audit_tacho_track": "Tachograph tracking date set",

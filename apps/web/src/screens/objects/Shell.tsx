@@ -1,5 +1,6 @@
 // Objects is a few pages, as Settings is: the sidebar picks which, the Outlet renders it, and every
-// page reads `me` off the outlet context. Zones holds its groups as a second tab, its own address.
+// page reads `me` off the outlet context. Zones holds its groups as a second tab, its own address,
+// and Tachograph its four views the same way.
 import { Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import type { Me } from '@/api';
 import { OBJECTS } from '@/app/nav';
@@ -10,12 +11,26 @@ import { m } from '@/paraglide/messages.js';
 
 const ZONES = '/objects/zones';
 const ZONE_GROUPS = '/objects/zones/groups';
+const TACHO = '/objects/tacho';
+const TACHO_TABS = [
+  { value: TACHO, label: () => m.tacho_tab_due() },
+  { value: `${TACHO}/files`, label: () => m.tacho_tab_files() },
+  { value: `${TACHO}/unmatched`, label: () => m.tacho_tab_unmatched() },
+  { value: `${TACHO}/cards`, label: () => m.tacho_tab_cards() },
+];
 
 export function ObjectsShell({ me }: { me: Me }) {
   const { pathname } = useLocation();
   const go = useGo();
   const title = OBJECTS.pages?.find((p) => pathname.startsWith(p.to))?.label ?? OBJECTS.label;
-  const tabs = pathname.startsWith(ZONES) ? (
+  const tacho = TACHO_TABS.filter((tab) => pathname.startsWith(tab.value)).at(-1);
+  const tabs = tacho ? (
+    <Segmented<string>
+      value={tacho.value}
+      onChange={(to) => go(to)}
+      options={TACHO_TABS.map((tab) => ({ value: tab.value, label: tab.label() }))}
+    />
+  ) : pathname.startsWith(ZONES) ? (
     <Segmented<string>
       value={pathname.startsWith(ZONE_GROUPS) ? ZONE_GROUPS : ZONES}
       onChange={(to) => go(to)}

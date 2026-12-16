@@ -10,10 +10,11 @@ import {
   intake,
   listFiles,
   originalOf,
+  tachoExport,
   trackUnit,
   untrackUnit,
 } from '../domain/tacho/index.js';
-import { contentDisposition } from '../infra/zip.js';
+import { contentDisposition, zipFits, zipResponse } from '../infra/zip.js';
 import { media } from '../ports/index.js';
 import { audited, bodyOf, may, pageOf, type Vars, viewed } from './kit.js';
 
@@ -112,4 +113,33 @@ tacho.delete('/units/:id', may('tacho.upload'), async (c) => {
     return c.json({ error: 'this vehicle is not tracked' }, 404);
   await audited(c, 'tacho.untrack', c.req.param('id'));
   return c.json({ ok: true as const });
+});
+
+tacho.get('/export', may('tacho.export'), async (c) => {
+  const query = {
+    from: c.req.query('from'),
+    to: c.req.query('to'),
+    vehicleId: c.req.query('vehicleId'),
+    driverId: c.req.query('driverId'),
+  };
+  const made = await tachoExport(query);
+  if ('error' in made) return c.json({ error: made.error }, 400);
+  if ('tooMany' in made)
+    return c.json(
+      {
+        error: `${made.tooMany} files overlap this period, over the ${limits.tacho.exportFiles} an export holds: ask for a shorter one`,
+      },
+      413,
+    );
+  const sizes = made.entries.map((e) => ({ name: e.name, size: e.data.byteLength }));
+  if (!zipFits(sizes))
+    return c.json({ error: 'this export is over 4 GB: ask for a shorter period' }, 413);
+  await audited(c, 'tacho.export', query.driverId ?? query.vehicleId ?? 'fleet', {
+    from: made.from,
+    to: made.to,
+    files: made.files,
+    ...(query.vehicleId ? { vehicleId: query.vehicleId } : {}),
+    ...(query.driverId ? { driverId: query.driverId } : {}),
+  });
+  return zipResponse(made.entries, `tachograph_${made.from}_${made.to}.zip`);
 });

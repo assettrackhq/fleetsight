@@ -6063,6 +6063,7 @@
         "drivers.write",
         "tacho.read",
         "tacho.upload",
+        "tacho.export",
         "users.write",
         "keys.write",
         "audit.read"
@@ -6088,6 +6089,7 @@
         "drivers.write",
         "tacho.read",
         "tacho.upload",
+        "tacho.export",
         "users.write",
         "keys.write",
         "audit.read"

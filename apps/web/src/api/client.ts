@@ -55,6 +55,13 @@ export const api = {
     call<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
   put: <T>(path: string, body: unknown) =>
     call<T>(path, { method: 'PUT', body: JSON.stringify(body) }),
+  /** A file as it is, for a route that reads the body as bytes. */
+  upload: <T>(path: string, file: Blob) =>
+    call<T>(path, {
+      method: 'POST',
+      body: file,
+      headers: { 'content-type': 'application/octet-stream' },
+    }),
   del: <T>(path: string, body?: unknown) =>
     call<T>(path, {
       method: 'DELETE',
