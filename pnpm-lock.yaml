@@ -210,8 +210,8 @@ importers:
         specifier: ^11.24.0
         version: 11.24.0
       dddparser:
-        specifier: 0.2.1
-        version: 0.2.1
+        specifier: 0.3.0
+        version: 0.3.0
       drizzle-orm:
         specifier: ^0.45.4
         version: 0.45.4(@electric-sql/pglite@0.6.3)(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.28.20)(pg@8.23.1)
@@ -2551,8 +2551,8 @@ packages:
   date-fns@4.4.0:
     resolution: {integrity: sha512-+1UMbeh68lH1SegH83CGWwpb6OHHbpSgr3+s5Eww5M4CAgswBpoWS0AjTOfEJ33HiYKz1hdj/KTFprzXHmq/6w==}
 
-  dddparser@0.2.1:
-    resolution: {integrity: sha512-m5eUPVQH/z45kZ/bQKJdyBqfntLCjDvMtLisUicBoMnuj05PuEmgQXLUH5w61aRqHYALdIRG0k7jJ+tPbXVk8w==}
+  dddparser@0.3.0:
+    resolution: {integrity: sha512-+j7uUhG0vYhruShQqa3wcUFtP4RUf5qY+JjA5amt11tLhGkWJ10lxZbVncmTcUuvbUy40jIzFWaXQZGkbYJs+g==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -5446,7 +5446,7 @@ snapshots:
 
   date-fns@4.4.0: {}
 
-  dddparser@0.2.1: {}
+  dddparser@0.3.0: {}
 
   debug@4.4.3:
     dependencies:

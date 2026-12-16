@@ -20256,7 +20256,8 @@
               "two_week_driving",
               "daily_rest",
               "daily_rest_reduced_limit",
-              "weekly_rest"
+              "weekly_rest",
+              "weekly_rest_reduced_consecutive"
             ]
           },
           "severity": {

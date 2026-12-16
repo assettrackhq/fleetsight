@@ -130,6 +130,18 @@ it('keeps a file it cannot read as damaged, and refuses an empty body', async ()
   expect(detail.verifier).toMatch(/^dddparser \d/);
 });
 
+it('keeps a VU file cut short as partial and leaves its signature unchecked', async () => {
+  const sample = fixture('vu-gen1.ddd');
+  const cut = sample.subarray(0, Math.floor(sample.length * 0.7));
+  const file = await json<File>(upload(cut, asOperator, 'cut.ddd'));
+  expect(file).toMatchObject({ kind: 'vu', completeness: 'partial', signature: 'unchecked' });
+  expect(file.vehicle).toBeNull();
+  const detail = await json<{ warnings: string[] }>(
+    call('GET', `/v1/tacho/files/${file.id}`, asOperator),
+  );
+  expect(detail.warnings.join(' ')).toMatch(/rest of the file was ignored/);
+});
+
 it('matches a VU file by VIN and a card file once its card is an ident', async () => {
   const vu = await json<File>(upload(VU, asOperator, 'vu.ddd'));
   expect(vu).toMatchObject({ kind: 'vu', completeness: 'partial', vehicle: { id: 'u-truck' } });

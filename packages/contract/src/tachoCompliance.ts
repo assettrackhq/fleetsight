@@ -13,6 +13,7 @@ export const TACHO_INFRINGEMENT_RULES = [
   'daily_rest',
   'daily_rest_reduced_limit',
   'weekly_rest',
+  'weekly_rest_reduced_consecutive',
 ] as const;
 export const TACHO_SEVERITIES = ['minor', 'serious', 'very_serious'] as const;
 export type TachoInfringementRule = (typeof TACHO_INFRINGEMENT_RULES)[number];

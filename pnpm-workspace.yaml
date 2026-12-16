@@ -8,3 +8,6 @@ overrides:
 
 allowBuilds:
   esbuild: true
+
+minimumReleaseAgeExclude:
+  - dddparser@0.3.0

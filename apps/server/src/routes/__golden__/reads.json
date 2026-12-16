@@ -5978,7 +5978,7 @@
         "source": "upload",
         "vehicle": null
       },
-      "verifier": "dddparser 0.2.1",
+      "verifier": "dddparser 0.3.0",
       "warnings": []
     },
     "status": 200

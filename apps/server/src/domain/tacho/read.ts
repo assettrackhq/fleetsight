@@ -87,6 +87,7 @@ export const looksLikeVu = (bytes: Uint8Array) => bytes[0] === 0x76;
 function vuCompleteness(download: VehicleUnitDownload): TachoCompleteness {
   const days = new Set(download.activities.map((d) => d.date));
   if (days.size === 0) return download.overview ? 'overview_only' : 'damaged';
+  if (download.incomplete) return 'partial';
   const { begin, end } = download.overview?.downloadablePeriod ?? { begin: null, end: null };
   if (!begin || !end) return 'full';
   const first = Date.parse(begin.slice(0, 10));
@@ -99,7 +100,11 @@ function vuCompleteness(download: VehicleUnitDownload): TachoCompleteness {
 async function readVu(bytes: Uint8Array, received: Date): Promise<Reading> {
   const download = parseVehicleUnit(bytes);
   const overview = download.overview;
-  const report = await verified(() => verifyVehicleUnit(download, { at: received }));
+  // A download the parser stopped inside fails verification whatever its signatures say, so its
+  // signature is left unchecked rather than called invalid.
+  const report = download.incomplete
+    ? null
+    : await verified(() => verifyVehicleUnit(download, { at: received }));
   const sessions: Session[] = [];
   for (const day of download.activities)
     for (const s of day.sessions) {
