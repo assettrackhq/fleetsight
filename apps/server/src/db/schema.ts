@@ -3,6 +3,7 @@
 
 export * from './schema/access.js';
 export * from './schema/alerts.js';
+export * from './schema/commands.js';
 export * from './schema/drivers.js';
 export * from './schema/events.js';
 export * from './schema/fleet.js';

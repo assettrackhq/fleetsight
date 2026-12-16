@@ -13,6 +13,8 @@ const OWNER_ONLY: Action[] = [
   'audit.read',
   'zones.write',
   'alerts.write',
+  'unit.output',
+  'unit.configure',
 ];
 const VIEWER_MAY: Action[] = ['video.watch', 'report.run', 'alerts.read'];
 
@@ -50,6 +52,8 @@ it('counts the actions the way the README says', () => {
     'twenty-two',
     'twenty-three',
     'twenty-four',
+    'twenty-five',
+    'twenty-six',
   ];
   const word = words[ACTIONS.length - 13];
   expect(word, `no word for ${ACTIONS.length} actions`).toBeDefined();

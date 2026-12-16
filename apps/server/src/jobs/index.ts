@@ -3,6 +3,7 @@ import { env } from '../config/env.js';
 import { liveJob } from '../demo/live.js';
 import { eachOrg } from '../domain/core/index.js';
 import type { Jobs } from '../ports/index.js';
+import { commandJob } from './commands.js';
 import { connectionJob } from './connection.js';
 import { firingsJob } from './firings.js';
 import { intakeJob } from './intake.js';
@@ -20,6 +21,7 @@ export function schedule(jobs: Jobs): void {
     sweepJob,
     intervalJob,
     dispatchJob,
+    commandJob,
     alertJob,
     connectionJob,
     firingsJob,
