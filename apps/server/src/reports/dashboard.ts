@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { shiftDay } from './day.js';
 import type { Memo, Reports } from './engine/index.js';
 import type { Answer } from './spec.js';
+import { typedOf } from './typed.js';
 
 /// How a report widget draws its answer; the contract owns the list, this only re-exports it under
 /// the name the engine's callers use.
@@ -162,10 +163,7 @@ const byTime = (time: Group) => ({
 export function drawnOf(config: CardConfig, query: unknown, time: Group | undefined): unknown {
   if (!query || typeof query !== 'object') return query;
   const asked = { ...(query as Record<string, unknown>) };
-  if (Array.isArray(asked.filter))
-    asked.filter = asked.filter.filter(
-      (c: { value?: unknown }) => c.value !== '' && c.value !== undefined,
-    );
+  if (Array.isArray(asked.filter)) asked.filter = typedOf(asked.filter);
   if (config.show !== 'line' && config.show !== 'bars') return asked;
   const first = (asked.groupBy as { field?: string }[] | undefined)?.[0];
   if (!first) return { ...asked, ...byTime(time ?? 'day') };
