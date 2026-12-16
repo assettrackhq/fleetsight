@@ -13,6 +13,8 @@ import { writeClips } from './clips.js';
 import { driveDay } from './drive.js';
 import { assignDrivers } from './drivers.js';
 import { makeFleet, rng } from './fleet.js';
+import { reviewBoard } from './review.js';
+import { makeTeam } from './team.js';
 
 /// Enough to fill a dashboard and still finish while somebody watches: twelve units over a
 /// fortnight is about thirty thousand reports, which intake takes in well under a minute.
@@ -103,6 +105,7 @@ export async function fillDemo(
   const vehicleIds = fleet.map((unit) => unit.id);
   await answerWithAlerts(since, vehicleIds);
   await assignDrivers(since, vehicleIds);
+  await reviewBoard(await makeTeam(), now);
   const count = async (type: string): Promise<number> =>
     (await db.select(columns(interval)).from(interval).where(eq(interval.type, type))).length;
   filled.trips = await count('trip');
