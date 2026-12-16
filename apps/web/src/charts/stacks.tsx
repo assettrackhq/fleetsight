@@ -162,7 +162,7 @@ export function Field({ result, field, plain }: Twice) {
                     <span
                       className="block h-5 w-full min-w-3 rounded-sm ring-1 ring-border/60"
                       style={{
-                        background: 'var(--ink, var(--ink, var(--chart-1)))',
+                        background: 'var(--ink, var(--chart-1))',
                         opacity: 0.06 + (value / top) * 0.94,
                       }}
                       title={`${label} · ${band} · ${value}`}

@@ -104,7 +104,7 @@ export function Uptime({ result, field }: { result: ReportResult; field?: string
           <div
             className={cn(
               GRID,
-              'sticky top-0 z-10 h-9 border-b border-border bg-card text-caption text-muted-foreground',
+              'sticky top-0 z-10 h-row border-b border-border bg-card text-caption text-muted-foreground',
             )}
           >
             <span>{m.common_term_unit()}</span>
@@ -154,7 +154,7 @@ function Row({
   const meta = META[row.health];
   const Icon = meta.icon;
   return (
-    <div className={cn(GRID, 'h-10 border-b border-border/60 last:border-b-0')}>
+    <div className={cn(GRID, 'h-row border-b border-border/60 last:border-b-0')}>
       <span className="flex min-w-0 items-baseline gap-1.5">
         <span className="truncate font-semibold" title={row.unit}>
           {row.unit}

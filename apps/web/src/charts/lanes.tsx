@@ -173,7 +173,7 @@ function Row({
   const until = now ?? end;
   return (
     <div className="contents [&>*]:border-b [&>*]:border-border/60">
-      <div className="flex h-[34px] min-w-0 items-center gap-2 pr-3">
+      <div className="flex h-row min-w-0 items-center gap-2 pr-3">
         <span
           className={cn('size-2 shrink-0 rounded-full', offline ? 'bg-subtle' : 'bg-success')}
           aria-hidden
@@ -190,7 +190,7 @@ function Row({
           </span>
         ) : null}
       </div>
-      <div className="relative h-[34px]">
+      <div className="relative h-row">
         {marks.map((ms) => (
           <span
             key={ms}
@@ -201,14 +201,14 @@ function Row({
         {lane.parked(start, until).map(([from, to]) => (
           <span
             key={`p${from}`}
-            className="absolute top-2.5 h-3.5 rounded-[3px]"
+            className="absolute top-1/2 -translate-y-1/2 h-3.5 rounded-[3px]"
             style={{ left: at(from), width: wide(from, to), background: INK.parked }}
           />
         ))}
         {lane.spans.map((span) => (
           <span
             key={`${span.from}${span.kind}`}
-            className="absolute top-2.5 h-3.5 min-w-0.5 rounded-[3px]"
+            className="absolute top-1/2 -translate-y-1/2 h-3.5 min-w-0.5 rounded-[3px]"
             style={{
               left: at(span.from),
               width: `max(2px, ${wide(span.from, span.to)})`,
@@ -236,7 +236,7 @@ function Row({
               aria-label={`${eventName(card.event.type)} ${clock(card.event.occurredAt)}`}
               onClick={() => onPick(on ? null : card.event.id)}
               className={cn(
-                'absolute top-1/2 z-[1] -translate-1/2 rounded-full ring-2 ring-card transition-[width,height]',
+                'absolute top-1/2 z-1 -translate-1/2 rounded-full ring-2 ring-card transition-[width,height]',
                 on ? 'size-3.5' : 'size-2.5 hover:size-3',
               )}
               style={{
@@ -255,7 +255,7 @@ function Row({
           />
         ) : null}
       </div>
-      <span className="flex h-[34px] items-center justify-end text-right font-medium tabular-nums">
+      <span className="flex h-row items-center justify-end text-right font-medium tabular-nums">
         {driven(lane.driving)}
       </span>
     </div>

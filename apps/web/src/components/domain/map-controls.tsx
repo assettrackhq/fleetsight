@@ -5,6 +5,7 @@ import type { Map as GlMap } from 'maplibre-gl';
 import { useEffect, useState } from 'react';
 import { Compass, Layers, Loader2, Maximize2, Minus, Plus } from '@/components/icons';
 import { Button, type ButtonProps } from '@/components/ui/button';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { MapViewMenu } from './map-view-menu';
 
@@ -54,7 +55,7 @@ function Ctrl({ label, className, ...props }: ButtonProps & { label: string }) {
       size="icon"
       aria-label={label}
       title={label}
-      className={`pointer-events-auto shadow-pop [&_svg]:size-4 ${className ?? ''}`}
+      className={cn('pointer-events-auto shadow-pop [&_svg]:size-4', className)}
       {...props}
     />
   );

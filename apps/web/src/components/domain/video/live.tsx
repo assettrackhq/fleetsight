@@ -101,7 +101,7 @@ export function UnitLive({
                 disabled={!on && (full || !unit.connected)}
                 onClick={() => (mayRecord && !on && !rec ? pick(c.n) : onCamera(c.n))}
                 className={cn(
-                  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 text-label @max-[24rem]:px-1.5 transition-colors disabled:opacity-50 pointer-coarse:h-10',
+                  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 text-label @max-[24rem]:px-1.5 transition-colors disabled:opacity-50 pointer-coarse:h-11',
                   recorded
                     ? 'border-danger/40 bg-danger/10 text-danger'
                     : picked

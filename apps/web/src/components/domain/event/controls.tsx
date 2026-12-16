@@ -5,7 +5,7 @@ import { cn } from '@/lib/cn';
 /** A row of switches in one box, squared like the view switch at the top of a page. */
 export function Bar({ children }: { children: ReactNode }) {
   return (
-    <div className="inline-flex h-8 max-w-full items-stretch divide-x divide-border overflow-x-auto rounded-md border border-border bg-card empty:hidden">
+    <div className="inline-flex h-control max-w-full items-stretch divide-x divide-border overflow-x-auto rounded-md border border-border bg-card empty:hidden">
       {children}
     </div>
   );

@@ -207,7 +207,7 @@ function Tool({
       onMouseDown={(e) => e.preventDefault()}
       onClick={onPress}
       className={cn(
-        'grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:size-10 [&_svg]:size-3.5',
+        'grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground pointer-coarse:size-11 [&_svg]:size-3.5',
         on && 'bg-muted text-foreground',
       )}
     >

@@ -37,7 +37,7 @@ export function ZoomBar({
   return (
     <div className={cn('flex items-center justify-end gap-2', className)}>
       <span className="tabular-nums text-label text-muted-foreground">{span}</span>
-      <div className="inline-flex h-8 items-center rounded-md border border-border bg-card p-0.5">
+      <div className="inline-flex h-control items-center rounded-md border border-border bg-card p-0.5">
         <Button
           variant="ghost"
           size="icon"
