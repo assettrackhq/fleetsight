@@ -84,7 +84,7 @@ The console is at https://$FS_DOMAIN — the certificate takes a few seconds the
 
 What to type into a camera:
   server      $FS_PUBLIC_HOST
-  port        8808 (a Teltonika tracker: 5027)
+  port        ${FS_JT808_PORT:-8808} (a Teltonika tracker: ${FS_TELTONIKA_PORT:-5027})
   ftp user    fleetsight
   ftp pass    $FS_FTP_PASS
 

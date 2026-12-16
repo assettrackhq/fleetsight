@@ -56,11 +56,10 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 			s.opts.Raw.Note("unreadable", sess.Ident(), uint32(m.Header.ID), m.Body)
 			return
 		}
-		if st.loc.Fix() {
-			// Only a live report with a fix says what the camera's clock is: a backlog is late
-			// on purpose, and without satellites the camera has nothing to set its clock by.
-			s.opts.Decoder.Clocks.Observe(sess.Ident(), st.loc.Time.In(time.UTC), s.opts.Decoder.Now())
-		}
+		// A live report says what the camera's clock is; a backlog is late on purpose. A fix is
+		// not required: a camera indoors keeps a set clock, and one never set is years off,
+		// which the book refuses.
+		s.opts.Decoder.Clocks.Observe(sess.Ident(), st.loc.Time.In(time.UTC), s.opts.Decoder.Now())
 		res := s.opts.Decoder.Location(sess.Ident(), &st.loc, st.prevAlarm)
 		st.prevAlarm = st.loc.Alarm
 		s.emit(sess.Ident(), res)

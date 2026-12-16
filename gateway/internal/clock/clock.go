@@ -96,8 +96,8 @@ func (b *Book) Offset(ident string) (time.Duration, bool) {
 }
 
 // Observe takes one live report: wall is what the camera's clock read, as if it were UTC, and
-// received is when the gateway got it. Only a live report with a satellite fix is a reading:
-// a backlog is late by design, and a camera without a fix has no source for its clock.
+// received is when the gateway got it. Only a live report is a reading: a backlog is late by
+// design. A clock never set is years from any zone, and three readings must agree.
 func (b *Book) Observe(ident string, wall, received time.Time) {
 	if b == nil || wall.IsZero() {
 		return
