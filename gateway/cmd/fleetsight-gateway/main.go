@@ -32,7 +32,6 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika"
-	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika/mapping"
 	"github.com/assettrackhq/fleetsight/gateway/internal/upload"
 )
 
@@ -94,6 +93,20 @@ func main() {
 	// Which cameras run which vendor profile. Nothing on the wire says a camera's vendor,
 	// and a profile can read an id the standard also uses, so an unnamed camera is read
 	// as plain 808 and 1078 — which costs nothing until a deployment names one.
+	tIdents := map[string][]string{}
+	tFiles := map[string]string{}
+	for name, ids := range cfg.ProfileIdents {
+		if teltonika.IsProfile(name) {
+			tIdents[name] = ids
+			delete(cfg.ProfileIdents, name)
+		}
+	}
+	for name, path := range cfg.ProfileFiles {
+		if teltonika.IsProfile(name) {
+			tFiles[name] = path
+			delete(cfg.ProfileFiles, name)
+		}
+	}
 	profiles, err := ingest.NewProfiles(cfg.ProfileIdents, cfg.ProfileFiles, cfg.ProfileDefault)
 	if err != nil {
 		slog.Error("profiles", slog.Any("err", err))
@@ -151,21 +164,17 @@ func main() {
 		}
 	}()
 
-	table := mapping.Default()
-	if cfg.TeltonikaIOFile != "" {
-		t, err := mapping.LoadIOFile(cfg.TeltonikaIOFile)
-		if err != nil {
-			slog.Error("teltonika io file", slog.Any("err", err))
-			os.Exit(1)
-		}
-		table = t
-		slog.Info("teltonika io file", slog.String("path", cfg.TeltonikaIOFile), slog.Int("rows", table.Len()))
+	trackerProfiles, err := teltonika.NewProfiles(tIdents, tFiles, cfg.TeltonikaIOFile)
+	if err != nil {
+		slog.Error("teltonika profiles", slog.Any("err", err))
+		os.Exit(1)
 	}
+	slog.Info("teltonika profiles", slog.String("assigned", trackerProfiles.Describe()), slog.String("ioFile", cfg.TeltonikaIOFile))
 	trackers := teltonika.New(teltonika.Options{
 		Addr: cfg.TeltonikaAddr, Sink: out, Allow: allow, Meter: traffic,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP,
 		PreAuthTimeout: cfg.PreAuthTimeout, SessionIdle: cfg.SessionIdle,
-		Table: table,
+		Tables: trackerProfiles.For,
 	})
 	go func() {
 		if err := trackers.Run(); err != nil {

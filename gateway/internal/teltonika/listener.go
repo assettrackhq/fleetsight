@@ -26,7 +26,7 @@ type Options struct {
 	PreAuthTimeout time.Duration
 	SessionIdle    time.Duration
 	Now            func() time.Time
-	Table          mapping.Table
+	Tables         func(imei string) mapping.Table
 }
 
 type Listener struct {
@@ -42,6 +42,9 @@ func New(o Options) *Listener {
 	}
 	if o.Allow == nil {
 		o.Allow = &admit.Allowlist{}
+	}
+	if o.Tables == nil {
+		o.Tables = func(string) mapping.Table { return mapping.Default() }
 	}
 	l := &Listener{
 		opts: o, conns: o.Meter.Conns(),

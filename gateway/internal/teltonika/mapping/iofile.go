@@ -17,7 +17,10 @@ type ioFileRow struct {
 }
 
 // LoadIOFile reads extra IO rows from a JSON file, overriding any built-in row with the same id.
-func LoadIOFile(path string) (Table, error) {
+func LoadIOFile(path string, base Table) (Table, error) {
+	if base.rows == nil {
+		base = Default()
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return Table{}, fmt.Errorf("io file %s: %w", path, err)
@@ -32,8 +35,8 @@ func LoadIOFile(path string) (Table, error) {
 	if len(file) == 0 {
 		return Table{}, fmt.Errorf("io file %s: empty list", path)
 	}
-	rows := make(map[uint16]ioRow, len(ioTable)+len(file))
-	for id, row := range ioTable {
+	rows := make(map[uint16]ioRow, len(base.rows)+len(file))
+	for id, row := range base.rows {
 		rows[id] = row
 	}
 	seen := make(map[uint16]bool, len(file))
@@ -55,7 +58,7 @@ func LoadIOFile(path string) (Table, error) {
 		seen[id] = true
 		rows[id] = ioRow{name: r.Name, conv: conv}
 	}
-	return Table{rows: rows}, nil
+	return Table{rows: rows, gnss: base.gnss, fixed: base.fixed}, nil
 }
 
 func ioConversion(as string) (conversion, bool) {

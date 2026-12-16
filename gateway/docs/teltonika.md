@@ -10,7 +10,8 @@ ignition, movement, external and battery voltage, mileage, GSM signal and cell, 
 trip and idle state, and the CAN fuel, RPM and mileage values.
 An IO element the table does not name is kept as `teltonika.<id>`, so nothing a tracker sends is
 lost. A fix is invalid when the record has no satellites or no coordinates, or IO 69 (GNSS status)
-is 2.
+is 2. A tracker named under the `fmc6xx` profile (FMC640, FMC650) reads GNSS status from IO 71
+instead, where only 3 is a fix, and leaves ids 81–89 as `teltonika.<id>`.
 
 `FS_TELTONIKA_IO_FILE` names more IO elements without a release, as a JSON list of
 `{"id", "name", "as"}` rows; a row overrides a built-in id, and a bad file stops the gateway at
