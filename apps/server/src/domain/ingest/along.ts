@@ -34,7 +34,8 @@ export type MessageRow = Omit<Row<typeof telemetry>, 'keysId'> & { keys: string[
 
 /** The four parameters the server keeps columns for, as a message's params show them. */
 export const namedColumns = (row: MessageRow): Params => ({
-  [NAMED.valid]: row.valid,
+  // The device's word on its fix; rows from before it was kept hold it in `valid` alone.
+  [NAMED.valid]: row.fix ?? row.valid,
   [NAMED.ignition]: row.acc,
   [NAMED.mileage]: row.odometerKm,
   [NAMED.signal]: row.rssi,

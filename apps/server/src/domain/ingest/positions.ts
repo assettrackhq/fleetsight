@@ -5,7 +5,7 @@ import type { IngestPosition } from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { telemetry, vehicle } from '../../db/schema.js';
-import { namedOf } from '../core/index.js';
+import { namedOf, placeable } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
 import { ms, type Part } from './ingestRows.js';
 import { keySetIdOf, keySetIds, keysOf } from './keySets.js';
@@ -24,23 +24,6 @@ export interface Written {
   prior: Map<string, Prior>;
   added: IngestPosition[];
   heardBefore: Map<string, Date>;
-}
-
-/// A receiver with no fix often reports 0,0 and calls it valid; nobody drives in the Gulf of Guinea.
-function atNullIsland(p: IngestPosition): boolean {
-  return Math.abs(p['position.latitude']) < 1e-3 && Math.abs(p['position.longitude']) < 1e-3;
-}
-
-/// Coordinates outside the globe and a negative or non-finite speed are a receiver's garbage.
-function outOfRange(p: IngestPosition): boolean {
-  return (
-    !Number.isFinite(p['position.latitude']) ||
-    !Number.isFinite(p['position.longitude']) ||
-    Math.abs(p['position.latitude']) > 90 ||
-    Math.abs(p['position.longitude']) > 180 ||
-    !Number.isFinite(p['position.speed']) ||
-    p['position.speed'] < 0
-  );
 }
 
 export async function writePositions(tx: Tx, positions: Part<'positions'>): Promise<Written> {
@@ -84,14 +67,14 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
   );
 
   const newest = Date.now() + limits.units.fixAhead;
-  /// The device's word on its fix is where the server's starts: its own garbage checks come after.
+  /// A position without a satellite fix is still where the device says it is: its fix is kept as a
+  /// reading and decides nothing here, only garbage and a time ahead of this clock do.
   const rows = positions.map((p) => ({
     p,
-    valid:
-      namedOf(p).valid && !outOfRange(p) && !atNullIsland(p) && ms(p.timestamp).getTime() <= newest,
+    valid: placeable(p) && ms(p.timestamp).getTime() <= newest,
   }));
-  /// A bad fix is stored too, marked: the reads that draw a position filter it out, and a report
-  /// over messages is where a device's bad fixes are counted.
+  /// Garbage is stored too, marked: the reads that draw a position filter it out, and a report over
+  /// messages is where it is counted.
   const keepParams = paramWriter(tx);
   await keepParams.load(
     rows.flatMap(({ p }) => (p.params ? [{ ident: p.ident, at: ms(p.timestamp) }] : [])),
@@ -170,6 +153,7 @@ async function storeFixes(
             satellites: p['position.satellites'] ?? 0,
             rssi: named.rssi ?? 0,
             valid,
+            fix: named.valid,
             alarms: p.alarms ?? [],
             receivedAt: ms(p.receivedAt),
             kind: p.kind ?? null,

@@ -260,6 +260,13 @@
       "when": 1797433193448,
       "tag": "0036_data_usage_per_org",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797461337034,
+      "tag": "0037_device_fix",
+      "breakpoints": true
     }
   ]
 }

@@ -7104,10 +7104,13 @@
           },
           "receivedAt": "2026-06-15T09:03:00.000Z",
           "sensors": {
+            "altitude": 138,
+            "heading": 27,
             "ignition": 1,
             "odometer": 47929.9,
             "satellites": 13,
-            "signal": 21
+            "signal": 21,
+            "speed": 50
           },
           "timestamp": "2026-06-15T09:03:00.000Z"
         },
@@ -9595,10 +9598,13 @@
           },
           "receivedAt": "2026-06-15T06:25:00.000Z",
           "sensors": {
+            "altitude": 182,
+            "heading": 78,
             "ignition": 1,
             "odometer": 47902.8,
             "satellites": 7,
-            "signal": 15
+            "signal": 15,
+            "speed": 46
           },
           "timestamp": "2026-06-15T06:25:00.000Z"
         },
@@ -11124,12 +11130,18 @@
           "params": {
             "engine.ignition.status": true
           },
-          "position": null,
+          "position": {
+            "latitude": 50.091238,
+            "longitude": 19.925189
+          },
           "values": {
+            "altitude": 182,
+            "heading": 78,
             "ignition": 1,
             "odometer": 47902.8,
             "satellites": 7,
-            "signal": 15
+            "signal": 15,
+            "speed": 46
           }
         },
         {
@@ -12838,12 +12850,18 @@
           "params": {
             "engine.ignition.status": true
           },
-          "position": null,
+          "position": {
+            "latitude": 50.054071,
+            "longitude": 19.943886
+          },
           "values": {
+            "altitude": 138,
+            "heading": 27,
             "ignition": 1,
             "odometer": 47929.9,
             "satellites": 13,
-            "signal": 21
+            "signal": 21,
+            "speed": 50
           }
         },
         {
@@ -13800,6 +13818,14 @@
           }
         },
         {
+          "at": "2026-06-15T06:25:00.000Z",
+          "position": {
+            "latitude": 50.091238,
+            "longitude": 19.925189,
+            "speed": 46
+          }
+        },
+        {
           "at": "2026-06-15T06:25:30.000Z",
           "position": {
             "latitude": 50.091325,
@@ -14477,6 +14503,14 @@
             "latitude": 50.050907,
             "longitude": 19.940814,
             "speed": 18
+          }
+        },
+        {
+          "at": "2026-06-15T09:03:00.000Z",
+          "position": {
+            "latitude": 50.054071,
+            "longitude": 19.943886,
+            "speed": 50
           }
         },
         {

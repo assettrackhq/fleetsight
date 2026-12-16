@@ -123,9 +123,13 @@ export const telemetry = pgTable(
     satellites: integer('satellites').notNull().default(0),
     rssi: integer('rssi').notNull().default(0),
 
-    /// A fix the device itself called bad. The row is kept — a gap in the track is an answer, and a
-    /// report over messages is the only place to see one — so every read of a position filters on it.
+    /// Coordinates the server can place: inside the globe, not 0,0, not ahead of its clock. Whether
+    /// the device had a satellite fix does not decide it, so a unit indoors still has a position; every
+    /// read of a position filters on this.
     valid: boolean('valid').notNull().default(true),
+    /// The device's own word on its satellite fix, a reading like any other. Null on rows from before
+    /// it was kept, where `valid` held both.
+    fix: boolean('fix'),
 
     /// What the device raised on this message, by the gateway's own names. Empty on almost every row.
     alarms: jsonb('alarms').$type<string[]>().notNull().default([]),

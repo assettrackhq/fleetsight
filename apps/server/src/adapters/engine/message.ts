@@ -3,7 +3,7 @@
 
 import type { IngestPosition } from '@fleetsight/contract';
 import type { IntervalEngine, NormalizedMessage } from 'fleet-telematics-engine';
-import { namedOf } from '../../domain/core/index.js';
+import { namedOf, placeable } from '../../domain/core/index.js';
 
 /**
  * The batch shape the engine's runner takes.
@@ -33,7 +33,8 @@ export function toMessage(position: IngestPosition, vehicleId: string): Normaliz
     course: position['position.direction'],
     satellites: position['position.satellites'] ?? null,
     hdop: null,
-    positionValid: named.valid,
+    // The engine skips what it is told has no fix; a position without one still counts here.
+    positionValid: placeable(position),
     // The columns' ignition and odometer; the engine reads the unit's Ignition and Mileage sensors
     // instead, which `engineInputs` puts here on the live feed and in a recompute alike.
     ignition: named.acc ?? false,
