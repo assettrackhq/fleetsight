@@ -28,15 +28,19 @@ type ioRow struct {
 	conv conversion
 }
 
-type Table struct{ rows map[uint16]ioRow }
+type Table struct {
+	rows  map[uint16]ioRow
+	gnss  uint16
+	fixed func(v uint64) bool
+}
 
-func Default() Table { return Table{rows: ioTable} }
-
-func (t Table) Len() int {
-	if len(t.rows) == 0 {
-		return len(ioTable)
+func Default() Table {
+	return Table{
+		rows: ioTable,
+		gnss: 69,
+		// Traccar reads gnss.state 2 as no fix.
+		fixed: func(v uint64) bool { return v != 2 },
 	}
-	return len(t.rows)
 }
 
 var ioTable = map[uint16]ioRow{

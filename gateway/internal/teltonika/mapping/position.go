@@ -18,8 +18,8 @@ func (t Table) Map(ident string, r *teltonika.Record, kind string, received time
 	at := time.UnixMilli(int64(r.Timestamp)).UTC()
 	lat, lon := r.Degrees()
 	fix := r.Valid()
-	if v, _, ok := r.IO(69); ok && v == 2 {
-		fix = false // Traccar reads gnss.state 2 as no fix.
+	if v, _, ok := r.IO(t.gnss); ok && !t.fixed(v) {
+		fix = false
 	}
 	n := int(r.GPS.Satellites)
 	pos := contract.Position{

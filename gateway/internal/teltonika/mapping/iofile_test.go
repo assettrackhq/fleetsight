@@ -20,7 +20,7 @@ func TestLoadIOFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte(write), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tab, err := LoadIOFile(path)
+	tab, err := LoadIOFile(path, Default())
 	if err != nil {
 		t.Fatalf("LoadIOFile: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestLoadIOFileErrors(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := LoadIOFile(tc.path)
+			_, err := LoadIOFile(tc.path, Default())
 			if err == nil {
 				t.Fatal("want error, got nil")
 			}

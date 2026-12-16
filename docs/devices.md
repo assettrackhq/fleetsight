@@ -219,6 +219,11 @@ An install names the IOs it configured in the Teltonika Configurator in a JSON f
 row overrides a built-in id of the same number. A bad file, an unknown key among them, stops the
 gateway at start and names the file.
 
+An FMC640 or FMC650 is named under the `fmc6xx` profile in `FS_PROFILE_IDENTS` or
+`FS_PROFILE_FILE`, as the 808 profiles are (`FS_PROFILE_IDENTS=fmc6xx=356307042441013`). It
+reads GNSS status from IO 71 and leaves ids 81–89 unnamed, since they mean other things on that
+family; every other tracker reads the table above.
+
 A record with priority 2 raises `sos`. When the record's event IO is set, it raises an event from
 these ids:
 
