@@ -145,7 +145,7 @@ func (s *Server) message(ln *link, f howen.Frame) error {
 }
 
 func (s *Server) status(ln *link, payload []byte) {
-	// A Howen recorder declares no zone, so it is read in FS_DEVICE_TZ unless it is pinned.
+	// A Howen recorder declares no zone, so it is read in FS_DEVICE_TZ.
 	st, err := howen.ParseStatus(payload, s.opts.Decoder.LocOf(ln.ident))
 	switch {
 	case st.Incomplete != nil:

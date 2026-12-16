@@ -18,8 +18,8 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | `FS_S3_BUCKET` | — | empty keeps files on disk; set, files go to S3-compatible storage under the same key |
 | `FS_S3_ENDPOINT` / `FS_S3_REGION` | — / `eu-central-1` | storage endpoint without the bucket, e.g. `https://fsn1.your-objectstorage.com` |
 | `FS_S3_KEY` / `FS_S3_SECRET` | — | storage credentials |
-| `FS_DEVICE_TZ` | `Asia/Shanghai` | zone a camera's clock is read in until its own is known ([delivery](delivery.md)) |
-| `FS_CLOCKS_FILE` | `<FS_MEDIA_DIR>/clocks.json` | each camera's clock zone, pinned and declared, kept across restarts; empty keeps none |
+| `FS_DEVICE_TZ` | `Asia/Shanghai` | zone a camera's clock is read in unless it declares its own ([delivery](delivery.md)); the standard's GMT+8 |
+| `FS_CLOCKS_FILE` | `<FS_MEDIA_DIR>/clocks.json` | each camera's declared clock zone, kept across restarts; empty keeps none |
 | `FS_MEDIA_SERVER`, `FS_MEDIA_TCP_PORT` | `127.0.0.1`, `1078` | where the camera is told to send live video in `0x9101` |
 | `FS_LIVE_ADDR` | `0.0.0.0:<FS_MEDIA_TCP_PORT>` | where live video is received |
 | `FS_LIVE_DIR` | `<FS_MEDIA_DIR>/live` | HLS playlists and segments |

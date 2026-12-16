@@ -14973,17 +14973,6 @@
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
-          },
-          "clockOffsetMinutes": {
-            "description": "The zone the camera's clock runs in, minutes east of UTC; the gateway has already turned every time in this batch into UTC with it.",
-            "type": "integer",
-            "minimum": -720,
-            "maximum": 840
-          },
-          "clockSource": {
-            "description": "Where the zone came from: pinned by a person, or declared by the camera.",
-            "type": "string",
-            "enum": ["pinned", "declared"]
           }
         },
         "required": ["ident", "at"],
@@ -21844,29 +21833,6 @@
               }
             ]
           },
-          "cameraClockOffsetMin": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "cameraClockSource": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": ["pinned", "declared"]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "cameraHealthAt": {
             "anyOf": [
               {
@@ -22006,8 +21972,6 @@
           "cameraObstructed",
           "cameraLostChannels",
           "cameraLastClipAt",
-          "cameraClockOffsetMin",
-          "cameraClockSource",
           "cameraHealthAt",
           "cameraSdSince",
           "cameraObstructedSince",
@@ -22982,29 +22946,6 @@
               }
             ]
           },
-          "cameraClockOffsetMin": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": -9007199254740991,
-                "maximum": 9007199254740991
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "cameraClockSource": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": ["pinned", "declared"]
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "cameraHealthAt": {
             "anyOf": [
               {
@@ -23090,8 +23031,6 @@
           "cameraObstructed",
           "cameraLostChannels",
           "cameraLastClipAt",
-          "cameraClockOffsetMin",
-          "cameraClockSource",
           "cameraHealthAt",
           "cameraSdSince",
           "cameraObstructedSince",

@@ -12,14 +12,14 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 )
 
-// LocOf is the zone ident's clock runs in: pinned or declared, or Loc until one is known.
+// LocOf is the zone ident's clock runs in: the one it declared, or Loc.
 func (d *Decoder) LocOf(ident string) *time.Location { return d.Clocks.Loc(ident, d.Loc) }
 
 type Decoder struct {
 	// Loc is the zone a camera's clock is read in until Clocks knows its own. JT/T 808
 	// fixes it at GMT+8, but cameras are set by whoever installed them.
 	Loc *time.Location
-	// Clocks holds each camera's pinned or declared zone. Nil reads every camera in Loc.
+	// Clocks holds each camera's declared zone. Nil reads every camera in Loc.
 	Clocks *clock.Book
 	Now    func() time.Time
 	Dial   []Dialect

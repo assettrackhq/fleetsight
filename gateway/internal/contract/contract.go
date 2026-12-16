@@ -133,17 +133,6 @@ type Health struct {
 	// LastActiveAt is the camera's last traffic of any kind, heartbeats included. It rides on
 	// Online=true and then goes out at most once a minute while the session has traffic.
 	LastActiveAt *time.Time `json:"lastActiveAt,omitempty"`
-	// ClockOffsetMinutes is the zone the camera's clock runs in, as minutes east of UTC, and
-	// ClockSource where it came from: "pinned" by a person or "declared" by the camera. Both are
-	// absent until a zone is known.
-	ClockOffsetMinutes *int    `json:"clockOffsetMinutes,omitempty"`
-	ClockSource        *string `json:"clockSource,omitempty"`
-}
-
-// ClockHealth is the health that says a camera's clock, for a change or a connect.
-func ClockHealth(ident string, at time.Time, offset time.Duration, source string) Health {
-	minutes := int(offset / time.Minute)
-	return Health{Ident: ident, At: at, ClockOffsetMinutes: &minutes, ClockSource: &source}
 }
 
 // LogEntry is one thing that happened to a camera's connection or to a command sent to it,

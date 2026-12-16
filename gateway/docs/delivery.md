@@ -28,24 +28,17 @@ A batch the platform receives:
 ```
 
 Everything the gateway sends on is UTC. A JT/T 808 time carries no zone (`YYMMDDhhmmss`) and the
-standard fixes it at GMT+8, but a camera runs on whatever its installer set: a BSJ EH26 set to GMT+1
-reports in GMT+1. So each camera's zone is kept apart, and only a zone known for certain is used;
-none is worked out from when reports arrive, which a late report or a camera's own wrong clock
-would mislead. Two sources, the first present winning:
+standard fixes it at GMT+8, but a camera runs on whatever its installer set. The gateway uses only
+a zone the camera states: BSJ's item `0x0131` in the `0xEB` block (Device Timezone Status: the hour
+east of UTC as a signed byte, then minutes, then a flag; flag 1 means the clock itself runs on UTC
+and the zone only moves the video watermark). It dates the report that carries it and every one
+after. No zone is worked out from when reports arrive: a late report or a clock changed on the
+camera would shift every time after it, and nothing would show it.
 
-1. **Pinned**: set by a person from the camera's own configuration, through
-   `POST /v1/devices/{ident}/clock` ([control API](control-api.md)). A declaration does not move it;
-   `{"offsetMinutes": null}` releases it.
-2. **Declared**: what the camera states in its `0xEB` block, item `0x0131` (BSJ's Device Timezone
-   Status: the hour east of UTC as a signed byte, then minutes, then a flag; flag 1 means the clock
-   itself runs on UTC and the zone only moves the video watermark). It dates the report that carries
-   it, and every one after.
-
-A camera with neither is read in `FS_DEVICE_TZ`, the standard's GMT+8. A backlog (`0x0704`), uploaded
-files and alarm clocks are read in the camera's zone, and a card search, playback, pull or frame
-window goes out from UTC into it. Each change reaches the platform as health (`clockOffsetMinutes`,
-`clockSource`), and again on every connect. Zones are kept in `FS_CLOCKS_FILE`, so a restart starts
-from them.
+A camera that states nothing is read in `FS_DEVICE_TZ`. Set every such camera's clock to the same
+zone and `FS_DEVICE_TZ` to it, UTC being the simplest. A backlog (`0x0704`), uploaded files and
+alarm clocks are read in the camera's zone, and a card search, playback, pull or frame window goes
+out from UTC into it. Declared zones are kept in `FS_CLOCKS_FILE`, so a restart starts from them.
 
 A camera that asks the time (`0x0004`, JT/T 808-2019) is answered with UTC in `0x8004`, not with a
 general reply.

@@ -5,8 +5,8 @@ which is empty, and so closed, by default. The recorder registers with its devic
 gateway checks the allowlist, answers the registration and subscribes it to status and alarms;
 nothing but heartbeats arrives until that subscription is sent.
 
-Status frames become positions and device health. The recorder's clock is read in `FS_DEVICE_TZ`;
-its offset is not learned the way a JT/T 808 camera's is. Alarms become product events, placed at the last position the
+Status frames become positions and device health. The recorder's clock is read in `FS_DEVICE_TZ`:
+it declares no zone. Alarms become product events, placed at the last position the
 recorder reported, since an alarm carries none the gateway reads. The alarm codes are those of
 H-protocol V2.6 (`internal/decode/howen_alarm.go`): emergency, overspeed, harsh driving, door,
 storage and GPS faults, fatigue, ignition, towing, and the ADAS, DMS and BSD alarms

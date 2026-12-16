@@ -4,7 +4,7 @@ Trackers connect on `FS_TELTONIKA_ADDR` (`0.0.0.0:5027`) over TCP. The tracker s
 every AVL packet after that is acknowledged with its record count. A packet with one record is a
 `live` position, a packet with several is a `batch` of records the tracker stored while offline.
 
-Each record becomes one position. Record timestamps are UTC by the protocol, so no clock learning
+Each record becomes one position. Record timestamps are UTC by the protocol, so no camera zone
 applies. Known IO elements get FleetSight parameter names (`internal/teltonika/mapping/table.go`):
 ignition, movement, external and battery voltage, mileage, GSM signal and cell, SIM ICCID, iButton,
 trip and idle state, and the CAN fuel, RPM and mileage values.

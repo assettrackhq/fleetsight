@@ -78,7 +78,7 @@ func TestACameraThatStatesItsZoneReportsInUTC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if off, source, _ := again.State(ident); off != time.Hour || source != clock.Declared {
-		t.Fatalf("after a restart the camera reads %v %v, want UTC+1 declared", off, source)
+	if off, ok := again.Offset(ident); !ok || off != time.Hour {
+		t.Fatalf("after a restart the camera reads %v %v, want UTC+1", off, ok)
 	}
 }

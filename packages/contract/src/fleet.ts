@@ -1,7 +1,7 @@
 // The fleet: a unit as the console shows it, the cameras nobody has claimed, and the install's
 // one-screen summary.
 import { z } from 'zod';
-import { CLOCK_SOURCES, DEVICE_LOG_LINES, DEVICE_LOG_REASONS, DEVICE_PROTOCOLS } from './ingest.js';
+import { DEVICE_LOG_LINES, DEVICE_LOG_REASONS, DEVICE_PROTOCOLS } from './ingest.js';
 import { CAMERA_REASONS, CAMERA_STATUS } from './plain/camera.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer, apiError, isoDate, okAnswer, position } from './primitives.js';
@@ -56,9 +56,6 @@ export const vehicleRow = answer({
     .array(z.number().int())
     .describe('The channels, 1-based, whose video signal the camera last reported lost.'),
   cameraLastClipAt: isoDate.nullable(),
-  /// The camera clock's zone, minutes east of UTC, and its source; null in the gateway's default.
-  cameraClockOffsetMin: z.number().int().nullable(),
-  cameraClockSource: z.enum(CLOCK_SOURCES).nullable(),
   cameraHealthAt: isoDate
     .nullable()
     .describe(

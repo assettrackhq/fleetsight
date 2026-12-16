@@ -3522,8 +3522,6 @@
         {
           "acc": false,
           "cameraChannels": 4,
-          "cameraClockOffsetMin": null,
-          "cameraClockSource": null,
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": null,
           "cameraLostChannels": [],
@@ -3557,8 +3555,6 @@
         {
           "acc": false,
           "cameraChannels": 2,
-          "cameraClockOffsetMin": null,
-          "cameraClockSource": null,
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": "2026-06-15T09:01:30.000Z",
           "cameraLostChannels": [],
@@ -3592,8 +3588,6 @@
         {
           "acc": false,
           "cameraChannels": 4,
-          "cameraClockOffsetMin": null,
-          "cameraClockSource": null,
           "cameraHealthAt": "2026-06-15T08:00:00.000Z",
           "cameraLastClipAt": "2026-06-15T07:46:00.000Z",
           "cameraLostChannels": [],
@@ -5635,8 +5629,6 @@
           "acc": false,
           "address": null,
           "cameraChannels": 4,
-          "cameraClockOffsetMin": null,
-          "cameraClockSource": null,
           "cameraHealth": {
             "reasons": [],
             "status": "no_data"
@@ -5716,8 +5708,6 @@
           "acc": false,
           "address": null,
           "cameraChannels": 2,
-          "cameraClockOffsetMin": null,
-          "cameraClockSource": null,
           "cameraHealth": {
             "reasons": [
               {
@@ -5795,8 +5785,6 @@
           "acc": false,
           "address": null,
           "cameraChannels": 4,
-          "cameraClockOffsetMin": null,
-          "cameraClockSource": null,
           "cameraHealth": {
             "reasons": [],
             "status": "working"
@@ -5881,8 +5869,6 @@
       "acc": false,
       "address": null,
       "cameraChannels": 2,
-      "cameraClockOffsetMin": null,
-      "cameraClockSource": null,
       "cameraHealth": {
         "reasons": [
           {

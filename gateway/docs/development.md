@@ -15,7 +15,7 @@ cmd/fleetsight-gateway   wires the listeners and shuts down on a signal
 cmd/fake-camera          a simulated camera, including an H.264 stream on 0x9101
 cmd/loadgen              N simulated cameras at once, for capacity tests
 internal/admit           the allowlist, the refused numbers, the connection gate every listener shares
-internal/clock           each camera's learned clock offset
+internal/clock           each camera's declared clock zone
 internal/contract        what is sent to the platform
 internal/device          the neutral command and its routing to the listener that holds the device
 internal/hangup          why a device's socket ended

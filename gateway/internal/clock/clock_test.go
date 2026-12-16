@@ -1,7 +1,6 @@
 package clock
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,59 +9,38 @@ import (
 
 var shanghai = time.FixedZone("GMT+8", 8*3600)
 
-func TestAPinOutranksADeclarationUntilReleased(t *testing.T) {
+func TestADeclaredZoneIsKeptAcrossARestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "clocks.json")
 	b, _ := Open(path)
-	var told []string
-	b.Changed = func(ident string, offset time.Duration, source Source) {
-		told = append(told, ident+" "+offset.String()+" "+string(source))
-	}
 	b.Declare("cam", 2*time.Hour)
-	one := time.Hour
-	if err := b.Pin("cam", &one); err != nil {
+	b.Declare("cam", time.Hour)
+	again, err := Open(path)
+	if err != nil {
 		t.Fatal(err)
 	}
-	b.Declare("cam", 3*time.Hour)
-	if off, source, _ := b.State("cam"); off != time.Hour || source != Pinned {
-		t.Fatalf("a declaration moved a pin: %v %v", off, source)
+	if off, ok := again.Offset("cam"); !ok || off != time.Hour {
+		t.Fatalf("after a restart: %v %v, want the last declaration", off, ok)
 	}
-	again, _ := Open(path)
-	if off, source, _ := again.State("cam"); off != time.Hour || source != Pinned {
-		t.Fatalf("after a restart: %v %v", off, source)
-	}
-	if err := b.Pin("cam", nil); err != nil {
-		t.Fatal(err)
-	}
-	if off, source, _ := b.State("cam"); off != 3*time.Hour || source != Declared {
-		t.Fatalf("after release: %v %v, want the camera's last declaration", off, source)
-	}
-	want := []string{"cam 2h0m0s declared", "cam 1h0m0s pinned", "cam 3h0m0s declared"}
-	if fmt.Sprint(told) != fmt.Sprint(want) {
-		t.Fatalf("told %v, want %v", told, want)
+	if name := again.Loc("cam", shanghai).String(); name != "UTC+01:00" {
+		t.Fatalf("zone %q", name)
 	}
 }
 
 func TestOnlyWholeQuarterHoursInsideTheZonesAreTaken(t *testing.T) {
 	b, _ := Open("")
 	for _, bad := range []time.Duration{7 * time.Minute, 15 * time.Hour, -13 * time.Hour} {
-		if err := b.Pin("cam", &bad); err == nil {
-			t.Errorf("pinned %v", bad)
-		}
 		b.Declare("cam", bad)
 	}
 	if _, ok := b.Offset("cam"); ok {
 		t.Fatal("an impossible zone was kept")
 	}
-	nepal := 5*time.Hour + 45*time.Minute
-	if err := b.Pin("cam", &nepal); err != nil {
-		t.Fatal(err)
-	}
+	b.Declare("cam", 5*time.Hour+45*time.Minute)
 	if name := b.Loc("cam", shanghai).String(); name != "UTC+05:45" {
 		t.Fatalf("zone %q", name)
 	}
 }
 
-func TestACameraWithNothingCertainIsReadInTheDefault(t *testing.T) {
+func TestACameraThatStatesNothingIsReadInTheDefault(t *testing.T) {
 	b, _ := Open("")
 	if b.Loc("unknown", shanghai) != shanghai {
 		t.Fatal("an unknown camera was not read in the default")
@@ -74,12 +52,11 @@ func TestACameraWithNothingCertainIsReadInTheDefault(t *testing.T) {
 	}
 }
 
-// The build before this one guessed zones from traffic and wrote them as a bare number or a
-// "learned" key. A guess is not kept: the camera goes back to the default until it is pinned
-// or declares its zone.
+// The build before this one guessed zones from traffic and wrote them as a bare number, a
+// "learned" or a "pinned" key. None is kept: only what a camera declares is.
 func TestGuessesFromAnOlderFileAreDropped(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "clocks.json")
-	old := `{"2081107352":3600,"2080229926":{"learned":28800},"pinned-cam":{"pinned":7200}}`
+	old := `{"a":3600,"b":{"learned":28800},"c":{"pinned":7200},"d":{"declared":3600}}`
 	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -87,12 +64,12 @@ func TestGuessesFromAnOlderFileAreDropped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, ident := range []string{"2081107352", "2080229926"} {
+	for _, ident := range []string{"a", "b", "c"} {
 		if _, ok := b.Offset(ident); ok {
-			t.Errorf("%s kept a guessed zone", ident)
+			t.Errorf("%s kept a zone it never declared", ident)
 		}
 	}
-	if off, source, _ := b.State("pinned-cam"); off != 2*time.Hour || source != Pinned {
-		t.Fatalf("a pin from the older file was lost: %v %v", off, source)
+	if off, ok := b.Offset("d"); !ok || off != time.Hour {
+		t.Fatalf("a declaration was lost: %v %v", off, ok)
 	}
 }

@@ -57,7 +57,7 @@ func TestAStatedZoneTimesTheReportThatCarriesIt(t *testing.T) {
 	if want := time.Date(2026, 12, 16, 14, 24, 48, 0, time.UTC); !got.Equal(want) {
 		t.Fatalf("at %v, want %v", got, want)
 	}
-	if _, source, _ := clocks.State("eh26"); source != clock.Declared {
-		t.Fatalf("source %q", source)
+	if off, ok := clocks.Offset("eh26"); !ok || off != time.Hour {
+		t.Fatalf("declared %v %v, want UTC+1", off, ok)
 	}
 }

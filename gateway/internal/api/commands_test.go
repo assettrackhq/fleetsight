@@ -520,10 +520,7 @@ func TestReachAsksForTheHeartbeatAndIsLogged(t *testing.T) {
 // to UTC+1, and the same window sent as 14:00 would play the hour before.
 func TestACardWindowIsSentInTheCameraClock(t *testing.T) {
 	clocks, _ := clock.Open("")
-	one := time.Hour
-	if err := clocks.Pin(ident, &one); err != nil {
-		t.Fatal(err)
-	}
+	clocks.Declare(ident, time.Hour)
 	r := setupWith(t, clocks)
 	body := `{"channel":1,"from":"2026-12-16T14:00:00Z","to":"2026-12-16T14:05:00Z"}`
 	if code, out := r.post(t, "/playback", body); code != http.StatusOK {

@@ -77,10 +77,10 @@ type Config struct {
 	FTPPassiveFrom int
 	FTPPassiveTo   int
 
-	// DeviceTZ is the zone a camera's clock is read in until its own is pinned or declared.
+	// DeviceTZ is the zone a camera's clock is read in unless it declares its own.
 	// JT/T 808 says GMT+8.
 	DeviceTZ *time.Location
-	// ClocksFile keeps each camera's pinned and declared zone across restarts; empty keeps none.
+	// ClocksFile keeps each camera's declared zone across restarts; empty keeps none.
 	ClocksFile string
 
 	// MediaServer is the host:port a camera streams live video to (JT/T 1078).

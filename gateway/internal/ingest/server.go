@@ -282,13 +282,7 @@ func (s *Server) online(sess *server.Session) {
 	s.mu.Unlock()
 
 	online := true
-	h := contract.Health{Ident: sess.Ident(), At: now, Online: &online, LastActiveAt: &now}
-	// Said again on every connect, so a platform that missed the change still learns the clock.
-	if offset, source, known := s.opts.Decoder.Clocks.State(sess.Ident()); known {
-		c := contract.ClockHealth(sess.Ident(), now, offset, string(source))
-		h.ClockOffsetMinutes, h.ClockSource = c.ClockOffsetMinutes, c.ClockSource
-	}
-	s.opts.Sink.Health(h)
+	s.opts.Sink.Health(contract.Health{Ident: sess.Ident(), At: now, Online: &online, LastActiveAt: &now})
 	s.opts.Sink.Log(contract.LogEntry{Ident: sess.Ident(), At: now, Event: "session.opened", Detail: sess.RemoteAddr().String(), Protocol: "jt808"})
 	slog.Info("camera online",
 		slog.String("ident", sess.Ident()), slog.String("addr", sess.RemoteAddr().String()))
