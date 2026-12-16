@@ -124,6 +124,10 @@ func (s *Server) EndPull(ident string, channel int, requestID string) {
 // Record starts or stops keeping this channel. It is a button rather than a setting on
 // purpose: a stream nobody asked to keep costs a segment's disk for six seconds and then
 // nothing, and one that is kept costs storage for as long as the client's retention says.
+// ErrNothingToRecord is a record order with nothing under it: no stream on the channel, or a
+// stop for a channel nobody is recording. Any other error from Record is a fault.
+var ErrNothingToRecord = errors.New("nothing to record")
+
 func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) {
 	s.mu.Lock()
 	w := s.writers[chanKey(ident, channel)]
@@ -136,7 +140,7 @@ func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) 
 			s.DisarmRecord(ident, channel)
 			return nil, nil
 		}
-		return nil, fmt.Errorf("no live stream for %s channel %d", ident, channel)
+		return nil, fmt.Errorf("%w: no live stream for %s channel %d", ErrNothingToRecord, ident, channel)
 	}
 	if on {
 		return nil, w.startRecording(s.opts.recordDir(), ident, channel, Arm{})
@@ -201,7 +205,7 @@ func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.done {
-		return errors.New("the stream has ended")
+		return fmt.Errorf("%w: the stream has ended", ErrNothingToRecord)
 	}
 	if w.rec != nil {
 		return nil // Pressing record twice is one recording, not two.
@@ -237,7 +241,7 @@ func (w *writer) stopRecording() (*Recording, error) {
 	w.rec = nil
 	w.mu.Unlock()
 	if rec == nil {
-		return nil, errors.New("this channel is not being recorded")
+		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
 	}
 	return rec.finish(w.log, w.onRecorded), nil
 }

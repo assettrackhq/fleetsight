@@ -115,12 +115,13 @@ it('reads the card for a window and drops a clip it could not render', async () 
 });
 
 it('reads an offline camera as offline, and quotes any other refusal by its sentence', async () => {
-  gateway = () => json({ error: 'camera is not connected', ident: 'cam-1' }, 404);
+  gateway = () =>
+    json({ error: 'camera is not connected', code: 'not_connected', ident: 'cam-1' }, 409);
   const away = await appFor(owner).request(`/vehicles/veh1/sd?from=${WINDOW.from}&to=${WINDOW.to}`);
   expect(away.status).toBe(200);
   expect(await away.json()).toEqual({ clips: [], offline: true });
 
-  gateway = () => json({ error: 'card busy', ident: 'cam-1' }, 400);
+  gateway = () => json({ error: 'card busy', code: 'refused', ident: 'cam-1' }, 502);
   const busy = await appFor(owner).request(`/vehicles/veh1/sd?from=${WINDOW.from}&to=${WINDOW.to}`);
   expect(busy.status).toBe(502);
   expect(await busy.json()).toEqual({ error: 'card busy' });
@@ -184,7 +185,7 @@ it('tells one camera one pull at a time, and the next one once the first is in',
 it('fails a pull the gateway refused at once, and keeps a pull waiting on a gateway that is down', async () => {
   await db.delete(sdRequest);
   await queued('refused', 'veh2');
-  gateway = () => new Response('that window is on no card', { status: 400 });
+  gateway = () => json({ error: 'that window is on no card', code: 'invalid' }, 400);
 
   await dispatch(new Date('2026-05-01T12:00:00.000Z'));
   /// A refusal is not unreachability: telling it four more times collects the same answer.
@@ -217,7 +218,8 @@ it('fails a pull the gateway refused at once, and keeps a pull waiting on a gate
 it('counts only a camera that is away against a now pull, and fails it after its tries', async () => {
   await db.delete(sdRequest);
   await queued('absent', 'veh3');
-  gateway = () => json({ error: 'camera is not connected', ident: 'cam-3' }, 409);
+  gateway = () =>
+    json({ error: 'camera is not connected', code: 'not_connected', ident: 'cam-3' }, 409);
 
   for (let turn = 1; turn <= 4; turn += 1) {
     await dispatch(new Date(`2026-05-01T12:0${turn}:00.000Z`));
@@ -230,6 +232,34 @@ it('counts only a camera that is away against a now pull, and fails it after its
   expect((await row('absent'))?.status).toBe('failed');
   expect((await row('absent'))?.error).toBe('camera offline');
 });
+
+/// What one telling does to a now pull, by the gateway's answer: a status, its code, then the
+/// row's status, its tries and its error after one run.
+const TOLD: Array<[number, string | undefined, string, number, string]> = [
+  [409, 'busy', 'queued', 1, 'card busy'],
+  [502, 'refused', 'queued', 1, 'camera refused'],
+  [404, 'not_found', 'failed', 0, 'nothing for that window'],
+  [503, 'unavailable', 'failed', 0, 'no media server'],
+  [504, 'no_answer', 'queued', 0, 'the gateway is unreachable'],
+  [401, 'unauthorized', 'queued', 0, 'the gateway is unreachable'],
+  [400, undefined, 'failed', 0, 'proxy said no'],
+  [502, undefined, 'queued', 0, 'the gateway is unreachable'],
+];
+
+it.each(TOLD)(
+  'reads a %i %s as a pull %s after %i tries',
+  async (status, code, after, tries, why) => {
+    await db.delete(sdRequest);
+    await queued('told', 'veh2', { askedAt: new Date('2026-05-01T12:00:00.000Z') });
+    gateway = () => json(code ? { error: why, code } : { error: why }, status);
+
+    await dispatch(new Date('2026-05-01T12:01:00.000Z'));
+    const told = await row('told');
+    expect(told?.status).toBe(after);
+    expect(told?.attempts).toBe(tries);
+    expect(told?.error).toBe(why);
+  },
+);
 
 it('lets a link pull wait for a parked camera and gives up on it after a day', async () => {
   await db.delete(sdRequest);

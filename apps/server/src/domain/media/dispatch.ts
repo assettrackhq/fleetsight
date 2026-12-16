@@ -5,7 +5,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { type SdRequest as SdRequestRow, sdRequest, vehicle } from '../../db/schema.js';
-import { askGateway, gatewayConfigured, gatewayRefusal } from '../../infra/gateway.js';
+import { askGateway, gatewayConfigured, gatewayRefusal, isFinal } from '../../infra/gateway.js';
 import { newId } from '../../infra/id.js';
 import { onCamera } from '../core/index.js';
 
@@ -124,12 +124,17 @@ async function tell(
   });
 
   /// A gateway that is down or unwell has not refused anything: the camera may be perfectly
-  /// reachable, so the pull waits and is told again. A 4xx is this pull being refused — telling
-  /// it four more times would collect the same answer four more times.
-  if (!answer || answer.status >= 500) return { offline: true, gateway: true };
-  if (answer.status === 409) return { offline: true };
+  /// reachable, so the pull waits and is told again. A camera away, busy with another pull, or
+  /// declining the order spends an attempt: a camera that refuses a playback takes the same order
+  /// a few tries later, the way live view gets through. Any other final refusal is this pull being
+  /// refused — telling it four more times would collect the same answer four more times.
+  if (!answer) return { offline: true, gateway: true };
   if (!answer.ok) {
-    return { error: (await gatewayRefusal(answer)).error };
+    const { code, error } = await gatewayRefusal(answer);
+    if (code === 'not_connected') return { offline: true };
+    if (code === 'busy' || code === 'refused') return { offline: true, error };
+    if (code === 'not_found' || isFinal(code, answer.status)) return { error };
+    return { offline: true, gateway: true };
   }
   /// A 2xx is the camera's acknowledgement: the order was taken. The gateway answers with the
   /// command it sent, not an `ok` flag, so the status is what counts.
@@ -215,7 +220,7 @@ async function settle(row: Open, answer: Tell, now: Date): Promise<'told' | 'fai
         : WAITING
       : answer.gateway
         ? GATEWAY_DOWN
-        : 'camera offline',
+        : (answer.error ?? 'camera offline'),
     attempts,
   });
   return noted && gaveUp ? 'failed' : 'open';
