@@ -23,6 +23,7 @@ so a number you report is the number the owner sees on screen.
 | Who was at the depot, the customer's yard, and for how long? | zone_visits |
 | What does the fleet ask to hear about, and who hears it? | list_alerts |
 | What did an alert fire, and did its letters and tasks go out? | alert_firings |
+| What was this unit's device asked, and what did it answer? | list_commands |
 | What happened — harsh braking, a blocked lens, a speeding alert? | list_events |
 | Which units are burning fuel standing still? | get_idling |
 | Who is closest to this address or incident? | find_nearest_units |

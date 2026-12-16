@@ -65,6 +65,12 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: false,
   },
   {
+    name: 'list_commands',
+    does: "A unit's commands, newest first: what was asked, its state and the device's reply.",
+    action: null,
+    writes: false,
+  },
+  {
     name: 'list_events',
     does: 'Cards, filtered the way the board filters them.',
     action: null,
