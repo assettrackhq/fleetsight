@@ -1,7 +1,7 @@
 // A unit given another device ID or protocol. The ID is the unit's key in every table a device
 // writes, so the unit's history moves with it: its track, sensors, alarms, clips and SIM traffic
 // stay the unit's instead of being left under an ID nothing claims any more.
-import { type DeviceProtocol, deviceIdOf } from '@fleetsight/contract';
+import { DEVICE_KINDS, type DeviceProtocol, deviceIdOf } from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { columns, type Tx } from '../../db/client.js';
 import {
@@ -35,8 +35,16 @@ export async function rekeyed(tx: Tx, id: string, patch: UnitPatch): Promise<Rek
   if ('error' in read) return { error: read.error };
   if (!read.ident) return { error: 'a unit needs a device number' };
   const set: UnitPatch = { ...patch, ident: read.ident };
-  // A tracker carries no camera, whatever the patch said about channels.
-  if (patch.expectedProtocol === 'teltonika') set.cameraChannels = null;
+  // A tracker carries no camera, whatever the patch said; a device made a camera gets the two
+  // channels a new camera gets, unless the patch counts them.
+  if (patch.expectedProtocol && !DEVICE_KINDS[patch.expectedProtocol].camera)
+    set.cameraChannels = null;
+  else if (
+    patch.expectedProtocol &&
+    patch.cameraChannels === undefined &&
+    unit.cameraChannels === null
+  )
+    set.cameraChannels = 2;
   if (read.ident === unit.ident) return { set };
 
   await lockKey(`unit-ident:${read.ident}`);

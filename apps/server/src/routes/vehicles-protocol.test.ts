@@ -157,6 +157,19 @@ describe('a unit whose ID changes', () => {
     expect(res.status).toBe(400);
   });
 
+  it('gives a tracker made a camera two channels, as a new camera gets', async () => {
+    const made = (await (
+      await send('POST', '/vehicles', {
+        name: 'R5',
+        ident: '356789012340006',
+        protocol: 'teltonika',
+      })
+    ).json()) as Made;
+    const res = await send('PATCH', `/vehicles/${made.id}`, { protocol: 'jt808' });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as Made).cameraChannels).toBe(2);
+  });
+
   it('changes what the unit was added as, and its channels with it', async () => {
     const made = (await (
       await send('POST', '/vehicles', { name: 'R4', ident: '22334455', protocol: 'jt808' })
