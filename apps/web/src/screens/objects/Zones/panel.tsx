@@ -298,6 +298,7 @@ export function ZonePanel({
         onClose={() => setDropping(false)}
         onConfirm={() => void onDelete()}
         title={m.common_dialog_delete_name({ name: edit.name })}
+        body={m.objects_dialog_delete_zone_body()}
         verb={m.common_dialog_delete_confirm()}
         danger
       />

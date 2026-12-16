@@ -97,6 +97,7 @@ export function ZoneGroupsPage() {
               icon={MapPin}
               countLabel={m.common_term_zones()}
               placeholder={m.objects_button_new_group()}
+              dropBody={m.objects_dialog_delete_zone_group_body()}
               mayWrite={mayWrite}
               busy={busy}
               onClose={() => setOpen(null)}

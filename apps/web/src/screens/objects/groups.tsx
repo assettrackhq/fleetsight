@@ -21,6 +21,7 @@ export function GroupPanel({
   icon,
   countLabel,
   placeholder,
+  dropBody,
   mayWrite,
   busy = false,
   onClose,
@@ -34,6 +35,8 @@ export function GroupPanel({
   /** What it holds: Units, Zones. */
   countLabel: string;
   placeholder: string;
+  /** What else a delete takes with it, said in the confirmation. */
+  dropBody?: string;
   mayWrite: boolean;
   /** A write is in flight: Add waits for it, or a second click would make a second group. */
   busy?: boolean;
@@ -100,6 +103,7 @@ export function GroupPanel({
         onClose={() => setDropping(false)}
         onConfirm={() => void onDelete()}
         title={m.common_dialog_delete_name({ name: saved })}
+        {...(dropBody ? { body: dropBody } : {})}
         verb={m.common_dialog_delete_confirm()}
         danger
       />

@@ -217,9 +217,10 @@ export async function forgetScope(
 }
 
 /**
- * Takes a removed zone or zone group out of every zone trigger and filter naming it. A filter left
- * with no zone goes; a trigger left with none has nothing to watch, so the alert is switched off,
- * dropping what a save switching it off drops. Answers each alert changed and whether it is still on.
+ * Takes a removed zone or zone group out of every zone trigger and filter naming it. A trigger left
+ * with no zone has nothing to watch; a filter left with none goes, and the alert it narrowed would
+ * then fire everywhere, so either way the alert is switched off, dropping what a save switching it
+ * off drops. Answers each alert changed and whether it is still on.
  * Runs inside the caller's `serially` and transaction, the delete it follows, so the zone and the
  * alerts naming it go together.
  */
@@ -236,16 +237,18 @@ export async function forgetZone(
     one.kind === 'zone' && one[field].includes(ref);
   const strip = <T extends AlertCondition | AlertFilter>(one: T): T =>
     one.kind === 'zone' ? { ...one, [field]: one[field].filter((id) => id !== ref) } : one;
+  const namesAny = (one: { zoneIds: string[]; groupIds: string[] }) =>
+    one.zoneIds.length + one.groupIds.length > 0;
   const changed: { id: string; enabled: boolean }[] = [];
   for (const row of rows) {
     if (!names(row.trigger) && !row.filters.some(names)) continue;
     const trigger = strip(row.trigger);
-    const filters = row.filters
-      .map(strip)
-      .filter((one) => one.kind !== 'zone' || one.zoneIds.length + one.groupIds.length > 0);
+    const stripped = row.filters.map(strip);
+    const filters = stripped.filter((one) => one.kind !== 'zone' || namesAny(one));
     const enabled =
       row.enabled &&
-      (trigger.kind !== 'zone' || trigger.zoneIds.length + trigger.groupIds.length > 0);
+      (trigger.kind !== 'zone' || namesAny(trigger)) &&
+      filters.length === stripped.length;
     await db
       .update(alert)
       .set({ trigger, filters, enabled, updatedAt: new Date() })
