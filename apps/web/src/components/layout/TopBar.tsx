@@ -36,7 +36,7 @@ export function UserMenu({
       <PopoverPrimitive.Trigger
         title={compact ? me.email : undefined}
         className={cn(
-          'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-body transition-colors hover:bg-border/60',
+          'flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-body transition-colors hover:bg-border/60',
           compact && 'justify-center',
         )}
       >

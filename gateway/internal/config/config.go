@@ -37,9 +37,10 @@ type Config struct {
 	PublicHost string
 	AttachPort int
 
-	WebhookURL    string
-	WebhookSecret string
-	APIToken      string
+	// The three are named as the server names them, so one environment file serves both.
+	IngestURL    string
+	IngestSecret string
+	GatewayToken string
 
 	MediaDir string
 	// S3 is where clips go when there is a bucket: the gateway's disk holds nothing that
@@ -178,9 +179,9 @@ func Load() (Config, error) {
 		APIAddr:           env("FS_API_ADDR", "127.0.0.1:8080"),
 		PublicHost:        env("FS_PUBLIC_HOST", "127.0.0.1"),
 		AttachPort:        ev.port("FS_ATTACH_PORT", 8809, false),
-		WebhookURL:        os.Getenv("FS_WEBHOOK_URL"),
-		WebhookSecret:     os.Getenv("FS_WEBHOOK_SECRET"),
-		APIToken:          os.Getenv("FS_API_TOKEN"),
+		IngestURL:         os.Getenv("FS_INGEST_URL"),
+		IngestSecret:      os.Getenv("FS_INGEST_SECRET"),
+		GatewayToken:      os.Getenv("FS_GATEWAY_TOKEN"),
 		MediaDir:          env("FS_MEDIA_DIR", "./media"),
 		S3Endpoint:        os.Getenv("FS_S3_ENDPOINT"),
 		S3Bucket:          os.Getenv("FS_S3_BUCKET"),
@@ -241,8 +242,16 @@ func Load() (Config, error) {
 			c.ProfileFiles["streamax-bus"] = v
 		}
 	}
-	if c.WebhookURL == "" {
-		ev.add(errors.New("FS_WEBHOOK_URL is required"))
+	if c.IngestURL == "" {
+		ev.add(errors.New("FS_INGEST_URL is required"))
+	}
+	// The server refuses unsigned batches unless it is told FS_INGEST_UNSIGNED=yes, and the
+	// same word lets the gateway send them: a laptop says it on both sides.
+	if c.IngestSecret == "" && os.Getenv("FS_INGEST_UNSIGNED") != "yes" {
+		ev.add(errors.New("FS_INGEST_SECRET is required: set the server's, or FS_INGEST_UNSIGNED=yes on a laptop"))
+	}
+	if c.GatewayToken == "" {
+		ev.add(errors.New("FS_GATEWAY_TOKEN is required: the control API sends orders to every camera"))
 	}
 	if (c.FTPPassiveFrom == 0) != (c.FTPPassiveTo == 0) {
 		ev.add(errors.New("FS_FTP_PASSIVE_FROM and FS_FTP_PASSIVE_TO are set together or not at all"))
@@ -270,8 +279,8 @@ func Load() (Config, error) {
 	if err := ev.err(); err != nil {
 		return c, err
 	}
-	if c.WebhookSecret == "" {
-		slog.Warn("FS_WEBHOOK_SECRET is empty: batches reach the platform unsigned")
+	if c.IngestSecret == "" {
+		slog.Warn("FS_INGEST_UNSIGNED=yes: batches reach the platform unsigned")
 	}
 	return c, nil
 }

@@ -45,9 +45,7 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 		_ = sess.Close()
 		return
 	}
-	if at, due := s.active(st.ident); due {
-		s.opts.Sink.Health(contract.Health{Ident: st.ident, At: at, LastActiveAt: &at})
-	}
+	s.door.Active(sess, st.ident)
 	switch m.Header.ID {
 	case jt808.MsgLocation:
 		if err := st.loc.Decode(m.Body); err != nil {
@@ -62,7 +60,7 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 		s.opts.Decoder.Clocks.Observe(sess.Ident(), st.loc.Time.In(time.UTC), s.opts.Decoder.Now())
 		res := s.opts.Decoder.Location(sess.Ident(), &st.loc, st.prevAlarm)
 		st.prevAlarm = st.loc.Alarm
-		s.emit(sess.Ident(), res)
+		s.emit(sess, res)
 
 	case jt808.MsgLocationBatch:
 		// The blind-spot catch-up: everything the camera buffered while it had no
@@ -85,7 +83,7 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 			if st.batch.Stored == 1 {
 				res.Position.Kind = "stored"
 			}
-			s.emit(sess.Ident(), res)
+			s.emit(sess, res)
 		}
 
 	case jt808.MsgMultimedia:

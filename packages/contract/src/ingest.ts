@@ -129,7 +129,7 @@ export const ingestUpload = z
 export type IngestUpload = z.infer<typeof ingestUpload>;
 
 /// The wire protocol a device speaks to the gateway.
-export const DEVICE_PROTOCOLS = ['jt808', 'teltonika'] as const;
+export const DEVICE_PROTOCOLS = ['jt808', 'teltonika', 'howen'] as const;
 export type DeviceProtocol = (typeof DEVICE_PROTOCOLS)[number];
 
 /// What the gateway logs about a camera's connection and the commands sent to it, the same for every

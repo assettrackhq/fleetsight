@@ -51,17 +51,18 @@ export function Sidebar({
       className={cn(
         'flex h-full shrink-0 flex-col overflow-hidden bg-card',
         'transition-[width] duration-200 ease-out',
-        // The rail is the logo with the same 10px either side it has when the menu is open.
+        // The rail is the logo with the same 12px either side it has when the menu is open, so its
+        // centre, 26px in, is the line every icon, the search glyph and the avatar sit on.
         collapsed ? 'w-[52px]' : 'w-[220px]',
       )}
     >
       {collapsed ? (
         // Same row height as the open header, so the logo stays put when the menu folds.
-        <div className="flex h-head shrink-0 items-end px-2.5">
+        <div className="flex h-head shrink-0 items-end px-3">
           <Brand name={installName} onExpand={onToggle} />
         </div>
       ) : (
-        <div className="flex h-head shrink-0 items-end gap-1 px-2.5">
+        <div className="flex h-head shrink-0 items-end gap-1 pr-2.5 pl-3">
           <span className="min-w-0 flex-1">
             <Brand name={installName} />
           </span>

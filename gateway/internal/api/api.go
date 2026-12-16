@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -41,7 +40,8 @@ const (
 const maxBody = 1 << 16
 
 type Options struct {
-	Token  string
+	Token string // the bearer every call must carry; empty refuses every call
+	// Server is the JT/T 808 listener; its Sessions is the book every listener writes to.
 	Server *ingest.Server
 	Sink   *sink.Sink
 	// Devices routes each protocol-neutral command to the listener holding the ident.
@@ -81,16 +81,13 @@ type Options struct {
 }
 
 func Handler(o Options) http.Handler {
-	if o.Token == "" {
-		slog.Warn("the control API has no token: every caller is let in")
-	}
 	o.framing = new(sync.Map)
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		write(w, http.StatusOK, map[string]any{
 			"ok":      true,
-			"devices": len(o.Server.Devices()),
+			"devices": o.Server.Sessions().Len(),
 			"sink":    o.Sink.Stats(),
 			// Which cameras run which vendor profile. Read as plain 808 is a silent
 			// outcome, and this is where someone asking why checks first.
@@ -109,7 +106,7 @@ func Handler(o Options) http.Handler {
 		write(w, http.StatusOK, map[string]any{"rows": rows, "total": len(rows)})
 	})
 	mux.HandleFunc("GET /v1/devices", func(w http.ResponseWriter, r *http.Request) {
-		write(w, http.StatusOK, o.Server.Devices())
+		write(w, http.StatusOK, o.Server.Sessions().Devices())
 	})
 	mux.HandleFunc("POST /v1/devices/{ident}/live", o.live)
 	mux.HandleFunc("POST /v1/devices/{ident}/record", o.record)
@@ -337,8 +334,9 @@ func printable(v []byte) bool {
 
 func auth(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// An empty token refuses everyone: "Bearer " alone must not be a password.
 		given, want := []byte(r.Header.Get("Authorization")), []byte("Bearer "+token)
-		if token != "" && subtle.ConstantTimeCompare(given, want) != 1 {
+		if token == "" || subtle.ConstantTimeCompare(given, want) != 1 {
 			refuse(w, http.StatusUnauthorized, refusal{Error: "unauthorized", Code: CodeUnauthorized})
 			return
 		}

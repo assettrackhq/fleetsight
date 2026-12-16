@@ -127,5 +127,9 @@ func TestARefusalRetryingCannotChangeIsNotRetried(t *testing.T) {
 		if retried == (len(aside) == 1) || s.Stats().Waiting == 1 != retried {
 			t.Fatalf("status %d: set aside %v, waiting %d", status, aside, s.Stats().Waiting)
 		}
+		denied := status == http.StatusUnauthorized || status == http.StatusForbidden
+		if (s.Stats().Denied == 1) != denied {
+			t.Fatalf("status %d: denied %d, want it counted only for a signature refused", status, s.Stats().Denied)
+		}
 	}
 }

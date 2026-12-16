@@ -1,6 +1,6 @@
 # Control API
 
-Every route takes `Authorization: Bearer $FS_API_TOKEN`. Every command route but `/command` speaks
+Every route takes `Authorization: Bearer $FS_GATEWAY_TOKEN`. Every command route but `/command` speaks
 JT/T 808 to a camera. Commands are `POST` under
 `/v1/devices/{ident}`; times are UTC and converted to the device clock.
 
@@ -50,7 +50,9 @@ batch: `command.sent`, then `command.answered` with `rttMs` or `command.failed` 
 Heartbeats and positions are traffic and are not logged.
 
 Read-only routes: `GET /healthz` (device count, delivery counters including the spool's `waiting`,
-profiles), `GET /v1/devices` (connected JT/T 808 cameras), `GET /v1/knocking` (cameras dialling in that no
+profiles), `GET /v1/devices` (every connected device, whatever it speaks: `ident`, `protocol` (`jt808`, `teltonika`
+or `howen`), `since`, `lastSeen`, `version` when the device names one, and the `positions` and `events`
+counted this session), `GET /v1/knocking` (cameras dialling in that no
 vehicle has claimed yet) and `GET /v1/unknown` (the raw log; `overflow` counts what arrived after it held 1024 kinds).
 
 ## Refusals

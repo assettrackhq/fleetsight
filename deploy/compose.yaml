@@ -17,9 +17,9 @@ services:
     image: ghcr.io/assettrackhq/fleetsight-gateway:${FS_GATEWAY_TAG:-latest}
     restart: unless-stopped
     environment:
-      FS_WEBHOOK_URL: http://server:5181/v1/ingest
-      FS_WEBHOOK_SECRET: ${FS_INGEST_SECRET:?set the shared ingest secret}
-      FS_API_TOKEN: ${FS_GATEWAY_TOKEN:?set the gateway token}
+      FS_INGEST_URL: http://server:5181/v1/ingest
+      FS_INGEST_SECRET: ${FS_INGEST_SECRET:?set the shared ingest secret}
+      FS_GATEWAY_TOKEN: ${FS_GATEWAY_TOKEN:?set the gateway token}
       # What a camera is told to dial. Passive FTP announces this address, so it has to be
       # the one the camera can actually reach — a static public IPv4 or a name for it.
       FS_PUBLIC_HOST: ${FS_PUBLIC_HOST:?set the host cameras can reach}

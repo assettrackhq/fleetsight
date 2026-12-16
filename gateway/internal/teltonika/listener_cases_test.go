@@ -111,6 +111,10 @@ func TestTwoRecordsInOnePacketArriveAsTwoBatchPositions(t *testing.T) {
 			t.Fatalf("position = %+v, want %s batch", p, imei)
 		}
 	}
+	devs := r.srv.opts.Sessions.Devices()
+	if len(devs) != 1 || devs[0].Protocol != "teltonika" || devs[0].Positions != 2 {
+		t.Fatalf("the tracker is in the gateway's book with both records counted: %+v", devs)
+	}
 }
 
 func TestATrackerNotOnTheAllowlistIsRefusedAndKnocks(t *testing.T) {

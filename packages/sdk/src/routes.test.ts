@@ -1,10 +1,10 @@
 // Every call the client can make has to be a row of the contract's table, with the verb and the
-// path template the row names and, when it sends a query or a body, a row that takes one.
+// path template the row names, and a query and a body that the row's schemas accept.
 import { ROUTES, type Route } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { createClient, type EventQuery, type FleetSightClient } from './index.js';
 
-type Sent = { method: string; path: string; query: string[]; body: boolean };
+type Sent = { method: string; path: string; query: Record<string, string>; body: unknown };
 
 function recorder() {
   const sent: Sent[] = [];
@@ -13,21 +13,23 @@ function recorder() {
     sent.push({
       method: (init?.method ?? 'GET').toLowerCase(),
       path: at.pathname,
-      query: [...at.searchParams.keys()],
-      body: init?.body !== undefined,
+      query: Object.fromEntries(at.searchParams),
+      body: init?.body === undefined ? undefined : JSON.parse(String(init.body)),
     });
     return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
   }) as unknown as typeof globalThis.fetch;
   return { sent, client: createClient({ baseUrl: 'https://install.example', fetch }) };
 }
 
-/// Every filter the client knows, so a name the table does not take shows up.
+/// Every filter the client knows, so a value the table does not take shows up.
 const EVERY_FILTER: Required<EventQuery> = {
   review: 'new',
   assignee: 'a',
   type: 't',
   unit: 'u',
   severity: 1,
+  units: 'u1,u2',
+  groups: 'g1',
   q: 'q',
   from: '2026-01-01',
   to: '2026-01-02',
@@ -71,9 +73,14 @@ describe('the client against the route table', () => {
       const [one] = sent as [Sent];
       const row = rowFor(one.method, one.path);
       expect(row, `${one.method.toUpperCase()} ${one.path} is not in ROUTES`).toBeDefined();
-      if (one.body) expect(row?.body, `${row?.path} takes no body`).toBeDefined();
+      if (one.body !== undefined) {
+        expect(row?.body, `${row?.path} takes no body`).toBeDefined();
+        expect(row?.body?.safeParse(one.body).error).toBeUndefined();
+      }
       const known = Object.keys(row?.query?.shape ?? {});
-      for (const key of one.query) expect(known, `${row?.path} has no query ${key}`).toContain(key);
+      for (const key of Object.keys(one.query))
+        expect(known, `${row?.path} has no query ${key}`).toContain(key);
+      if (row?.query) expect(row.query.safeParse(one.query).error).toBeUndefined();
     });
   }
 

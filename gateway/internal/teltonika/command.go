@@ -24,17 +24,17 @@ func (l *Listener) Do(ctx context.Context, ident string, c device.Command) (devi
 	if fields := strings.Fields(text); len(fields) > 0 {
 		verb = fields[0]
 	}
-	l.note(contract.LogEntry{Ident: ident, Event: "command.sent", Command: verb})
+	l.door.Note(contract.LogEntry{Ident: ident, Event: "command.sent", Command: verb})
 	start := time.Now()
 	reply, err := s.Command(ctx, text)
 	rtt := int(time.Since(start).Milliseconds())
 	switch {
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
-		l.note(contract.LogEntry{Ident: ident, Event: "command.failed", Reason: "no_answer", Command: verb})
+		l.door.Note(contract.LogEntry{Ident: ident, Event: "command.failed", Reason: "no_answer", Command: verb})
 	case err != nil:
-		l.note(contract.LogEntry{Ident: ident, Event: "command.failed", Reason: "not_connected", Command: verb, Detail: err.Error()})
+		l.door.Note(contract.LogEntry{Ident: ident, Event: "command.failed", Reason: "not_connected", Command: verb, Detail: err.Error()})
 	default:
-		l.note(contract.LogEntry{Ident: ident, Event: "command.answered", Command: verb, RttMs: &rtt})
+		l.door.Note(contract.LogEntry{Ident: ident, Event: "command.answered", Command: verb, RttMs: &rtt})
 	}
 	if err != nil {
 		return device.Answer{}, err

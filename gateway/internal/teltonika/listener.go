@@ -9,6 +9,7 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
+	"github.com/assettrackhq/fleetsight/gateway/internal/session"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika/mapping"
 )
@@ -25,8 +26,11 @@ type Options struct {
 	MaxConnsPerIP  int
 	PreAuthTimeout time.Duration
 	SessionIdle    time.Duration
+	ActivityReport time.Duration
 	Now            func() time.Time
 	Tables         func(imei string) mapping.Table
+	// Sessions is the gateway's book of connected devices. Nil gives this listener its own.
+	Sessions *session.Book
 }
 
 type Listener struct {
@@ -34,6 +38,7 @@ type Listener struct {
 	srv   *tserver.Server
 	conns *meter.Conns
 	gate  *admit.Gate
+	door  *session.Door
 }
 
 func New(o Options) *Listener {
@@ -46,10 +51,14 @@ func New(o Options) *Listener {
 	if o.Tables == nil {
 		o.Tables = func(string) mapping.Table { return mapping.Default() }
 	}
+	if o.Sessions == nil {
+		o.Sessions = session.New(o.Sink, o.ActivityReport, o.Now)
+	}
 	l := &Listener{
 		opts: o, conns: o.Meter.Conns(),
 		gate: admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
 	}
+	l.door = o.Sessions.Door("teltonika", l.gate.Closing)
 	l.srv = tserver.New(tserver.Config{
 		TCP:         o.Addr,
 		ReadTimeout: o.SessionIdle,

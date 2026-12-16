@@ -29,7 +29,7 @@ func TestHalfASettingIsDropped(t *testing.T) {
 }
 
 func TestTheOlderBusNamesStillLand(t *testing.T) {
-	t.Setenv("FS_WEBHOOK_URL", "http://platform.invalid/v1/gateway")
+	platform(t)
 	t.Setenv("FS_BUS_IDENTS", "2080229926")
 	t.Setenv("FS_BUS_FILE", "/srv/buses.txt")
 	c, err := Load()
@@ -46,7 +46,7 @@ func TestTheOlderBusNamesStillLand(t *testing.T) {
 
 // Both names set is a deployment mid-migration, and the new name is the one it is moving to.
 func TestTheProfilesOwnNamesWin(t *testing.T) {
-	t.Setenv("FS_WEBHOOK_URL", "http://platform.invalid/v1/gateway")
+	platform(t)
 	t.Setenv("FS_BUS_IDENTS", "111")
 	t.Setenv("FS_PROFILE_IDENTS", "streamax-bus=222")
 	c, err := Load()
@@ -71,7 +71,7 @@ func TestASettingThatCannotBeReadIsAnErrorNamingIt(t *testing.T) {
 	}
 	for key, value := range cases {
 		t.Run(key, func(t *testing.T) {
-			t.Setenv("FS_WEBHOOK_URL", "http://platform.invalid/v1/gateway")
+			platform(t)
 			t.Setenv(key, value)
 			_, err := Load()
 			if err == nil || !strings.Contains(err.Error(), key) {
@@ -82,7 +82,7 @@ func TestASettingThatCannotBeReadIsAnErrorNamingIt(t *testing.T) {
 }
 
 func TestThePassiveRangeIsBothEndsInOrder(t *testing.T) {
-	t.Setenv("FS_WEBHOOK_URL", "http://platform.invalid/v1/gateway")
+	platform(t)
 	for name, set := range map[string][2]string{
 		"only from": {"50000", ""},
 		"only to":   {"", "50010"},
@@ -106,7 +106,7 @@ func TestThePassiveRangeIsBothEndsInOrder(t *testing.T) {
 }
 
 func TestEveryBadSettingIsReportedAtOnce(t *testing.T) {
-	t.Setenv("FS_WEBHOOK_URL", "http://platform.invalid/v1/gateway")
+	platform(t)
 	t.Setenv("FS_ATTACH_PORT", "x")
 	t.Setenv("FS_BATCH_MAX", "y")
 	_, err := Load()
@@ -116,7 +116,7 @@ func TestEveryBadSettingIsReportedAtOnce(t *testing.T) {
 }
 
 func TestHTTPTimeoutsAreSetAndMustBePositive(t *testing.T) {
-	t.Setenv("FS_WEBHOOK_URL", "http://platform.invalid/v1/gateway")
+	platform(t)
 	c, err := Load()
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -131,7 +131,7 @@ func TestHTTPTimeoutsAreSetAndMustBePositive(t *testing.T) {
 }
 
 func TestTheConnectionLimitsHaveDefaultsAndRefuseNonsense(t *testing.T) {
-	t.Setenv("FS_WEBHOOK_URL", "http://platform.invalid/v1/gateway")
+	platform(t)
 	c, err := Load()
 	if err != nil {
 		t.Fatalf("load: %v", err)
@@ -144,5 +144,44 @@ func TestTheConnectionLimitsHaveDefaultsAndRefuseNonsense(t *testing.T) {
 	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "FS_MAX_CONNS_PER_IP") ||
 		!strings.Contains(err.Error(), "FS_PREAUTH_TIMEOUT_SECONDS") {
 		t.Fatalf("a negative cap and a zero timeout were accepted: %v", err)
+	}
+}
+
+// platform sets what every start needs, so a test names only the setting it is about.
+func platform(t *testing.T) {
+	t.Helper()
+	t.Setenv("FS_INGEST_URL", "http://platform.invalid/v1/ingest")
+	t.Setenv("FS_INGEST_SECRET", "secret")
+	t.Setenv("FS_GATEWAY_TOKEN", "token")
+	t.Setenv("FS_INGEST_UNSIGNED", "")
+}
+
+func TestTheGatewayDoesNotStartOpen(t *testing.T) {
+	for _, c := range []struct{ unset, says string }{
+		{"FS_INGEST_URL", "FS_INGEST_URL is required"},
+		{"FS_INGEST_SECRET", "FS_INGEST_SECRET is required"},
+		{"FS_GATEWAY_TOKEN", "FS_GATEWAY_TOKEN is required"},
+	} {
+		t.Run(c.unset, func(t *testing.T) {
+			platform(t)
+			t.Setenv(c.unset, "")
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), c.says) {
+				t.Fatalf("started with %s unset: %v", c.unset, err)
+			}
+		})
+	}
+}
+
+// A laptop runs the server with FS_INGEST_UNSIGNED=yes, and the same word lets the gateway match.
+func TestALaptopSaysUnsignedOutLoud(t *testing.T) {
+	platform(t)
+	t.Setenv("FS_INGEST_SECRET", "")
+	t.Setenv("FS_INGEST_UNSIGNED", "true")
+	if _, err := Load(); err == nil {
+		t.Fatal("FS_INGEST_UNSIGNED=true started unsigned: only yes does")
+	}
+	t.Setenv("FS_INGEST_UNSIGNED", "yes")
+	if _, err := Load(); err != nil {
+		t.Fatalf("load: %v", err)
 	}
 }

@@ -88,7 +88,7 @@ func TestACameraAlarmReachesThePlatform(t *testing.T) {
 	if len(batch.Health) == 0 && len(platform.all()) < 2 {
 		t.Fatal("no health report for a camera that just connected")
 	}
-	if got := srv.Devices(); len(got) != 1 || got[0].Events != 1 {
+	if got := srv.Sessions().Devices(); len(got) != 1 || got[0].Events != 1 {
 		t.Fatalf("session bookkeeping: %+v", got)
 	}
 	if s := out.Stats(); s.Dropped != 0 || s.Failed != 0 {
