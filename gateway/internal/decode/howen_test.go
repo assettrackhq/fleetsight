@@ -88,7 +88,7 @@ func TestHowenAlarmTypes(t *testing.T) {
 		{`{"st":"2018-09-14 11:03:30","et":"2018-09-14 11:04:02","ec":"7"}`, "", false},
 	}
 	for _, c := range cases {
-		a, err := howen.ParseAlarm(howenAlarmPayload("s", c.body), d.Loc)
+		a, err := howen.ParseAlarm(howenAlarmPayload("s", c.body))
 		if err != nil {
 			t.Fatalf("%s: %v", c.body, err)
 		}
@@ -103,7 +103,7 @@ func TestHowenAlarmEvent(t *testing.T) {
 	d := newDecoder()
 	lat, lon := 22.5, 113.9
 	body := `{"st":"2018-09-14 11:03:30","ec":"30_33","det":{"ch":"1","vt":"80.5","tt":"80"}}`
-	a, err := howen.ParseAlarm(howenAlarmPayload("s", body), d.Loc)
+	a, err := howen.ParseAlarm(howenAlarmPayload("s", body))
 	if err != nil {
 		t.Fatal(err)
 	}

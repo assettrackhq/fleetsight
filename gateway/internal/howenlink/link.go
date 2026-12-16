@@ -131,7 +131,10 @@ func (s *Server) message(ln *link, f howen.Frame) error {
 		s.alarm(ln, f.Payload)
 	case howen.StatusSubscribeAck, howen.AlarmSubscribeAck:
 		var a howen.Ack
-		if err := json.Unmarshal(f.Payload, &a); err != nil || !a.Code.OK() {
+		if err := json.Unmarshal(f.Payload, &a); err != nil {
+			slog.Warn("recorder sent an unreadable subscription answer", slog.String("ident", ln.ident),
+				slog.String("type", f.Type.String()), slog.Any("err", err))
+		} else if !a.Code.OK() {
 			slog.Warn("recorder refused a subscription", slog.String("ident", ln.ident),
 				slog.String("type", f.Type.String()), slog.String("code", a.Code.String()))
 		}
@@ -163,7 +166,7 @@ func (s *Server) status(ln *link, payload []byte) {
 }
 
 func (s *Server) alarm(ln *link, payload []byte) {
-	a, err := howen.ParseAlarm(payload, s.opts.Decoder.Loc)
+	a, err := howen.ParseAlarm(payload)
 	if err != nil {
 		s.opts.Raw.Note("unreadable", ln.ident, uint32(howen.AlarmData), payload)
 		return
