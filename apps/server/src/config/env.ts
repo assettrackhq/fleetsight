@@ -79,6 +79,15 @@ export const env = {
     process.env.FS_VIN_DECODER_URL ??
     (process.env.VITEST ? '' : 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues'),
 
+  /// Seals third-party keys stored in the database (TachoSync's, so far). Any string of 32
+  /// characters or more; empty means no such key can be stored. Changing it loses the stored keys.
+  secretKey: process.env.FS_SECRET_KEY ?? '',
+
+  /// Teltonika TachoSync's REST API, where remote tachograph downloads are pulled from. Empty
+  /// switches the import off; off under vitest.
+  tachoSyncUrl:
+    process.env.FS_TACHOSYNC_URL ?? (process.env.VITEST ? '' : 'https://api.tacho.teltonika.lt'),
+
   /// The relay letters are handed to, as one URL: `smtps://user:pass@host:465` or
   /// `smtp://host:587`. Empty switches mail off, and both callers have somewhere else to go: an
   /// invitation is still a link the inviter copies, and an alert is still a card on Events.

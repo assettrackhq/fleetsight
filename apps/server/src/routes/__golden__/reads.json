@@ -5983,6 +5983,18 @@
     },
     "status": 200
   },
+  "/v1/tacho/sync": {
+    "body": {
+      "canStore": false,
+      "checkpoint": null,
+      "company": null,
+      "configured": false,
+      "imported": 0,
+      "lastError": null,
+      "lastRunAt": null
+    },
+    "status": 200
+  },
   "/v1/unit-groups": {
     "body": {
       "groups": [

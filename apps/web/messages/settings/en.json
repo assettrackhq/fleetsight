@@ -626,5 +626,8 @@
   "settings_button_roll_secret": "Roll secret",
   "settings_text_secret_save_first": "Save the alert first",
   "settings_text_old_secret_until": "The old secret also signs until {until}",
-  "settings_receipt_secret_rolled": "New signing secret ready."
+  "settings_receipt_secret_rolled": "New signing secret ready.",
+  "settings_text_audit_tacho_sync_link": "TachoSync linked",
+  "settings_text_audit_tacho_sync_run": "TachoSync import run",
+  "settings_text_audit_tacho_sync_unlink": "TachoSync unlinked"
 }
