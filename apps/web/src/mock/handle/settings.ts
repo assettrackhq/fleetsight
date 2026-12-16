@@ -4,10 +4,10 @@ import { TYPES } from '../fixtures';
 import type { Body } from './index.js';
 
 export let settings: Settings = {
-  installName: 'Demo fleet · Göteborg',
+  installName: 'Demo fleet · Miami',
   fleetName: 'Demo fleet',
-  timezone: 'Europe/Stockholm',
-  distance: 'km',
+  timezone: 'America/New_York',
+  distance: 'mi',
   retentionDays: 30,
   camera: {
     host: 'fleet.example.com',
