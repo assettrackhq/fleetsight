@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeft, type Icon } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { returnTo } from '@/lib/back';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
 export function Page({
@@ -73,7 +74,7 @@ export function PageHeader({
     // 12 + 32 + 8: the title sits on the sidebar's logo row and the sheet starts level with its search.
     <div className="shrink-0 px-4 pt-3 pb-2 sm:px-5">
       {/* Title, filters and actions in one row, left to right. */}
-      <div className="flex min-h-8 flex-wrap items-center gap-2">
+      <div className="flex min-h-control flex-wrap items-center gap-2">
         <h1 className="mr-2 flex items-center gap-2 text-heading font-semibold">
           {/* On a detail screen the way back takes the icon's place, so it costs no row. */}
           {back ? (
@@ -83,10 +84,10 @@ export function PageHeader({
               title={back.label}
               className="-ml-1.5 grid size-7 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <ArrowLeft className="size-[18px]" />
+              <ArrowLeft className="size-4.5" />
             </Link>
           ) : (
-            <Icon className="size-[18px] text-muted-foreground" />
+            <Icon className="size-4.5 text-muted-foreground" />
           )}
           {title}
         </h1>
@@ -103,7 +104,10 @@ export function Sheet({ className, children }: { className?: string; children: R
     <div
       // A pane grown to full screen covers this box: see components/ui/full.ts.
       data-sheet
-      className={`mx-1 mb-1 min-h-0 flex-1 rounded-xl bg-background max-lg:mx-0 max-lg:mb-0 max-lg:rounded-b-none ${className ?? ''}`}
+      className={cn(
+        'mx-1 mb-1 min-h-0 flex-1 rounded-xl bg-background max-lg:mx-0 max-lg:mb-0 max-lg:rounded-b-none',
+        className,
+      )}
     >
       {children}
     </div>
@@ -136,5 +140,5 @@ export function Grid({ cols = 4, children }: { cols?: 2 | 3 | 4; children: React
     3: 'sm:grid-cols-2 lg:grid-cols-3',
     4: 'sm:grid-cols-2 xl:grid-cols-4',
   };
-  return <div className={`grid grid-cols-1 gap-3 ${map[cols]}`}>{children}</div>;
+  return <div className={cn('grid grid-cols-1 gap-3', map[cols])}>{children}</div>;
 }

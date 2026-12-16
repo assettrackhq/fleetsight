@@ -27,7 +27,7 @@ export function OutputsCard({ unit, me, commands }: { unit: Unit; me: Me; comman
       <p className="px-4 pt-2.5 text-label text-muted-foreground">{m.commands_text_outputs()}</p>
       <ul className="divide-y divide-border">
         {INDEXES.map((index) => (
-          <li key={index} className="flex items-center gap-2 px-4 py-2">
+          <li key={index} className="flex items-center gap-3 px-4 py-2.5">
             <Power className="size-4 text-muted-foreground" />
             <span className="text-body">{m.commands_term_output({ index: String(index) })}</span>
             <span className="ml-auto flex gap-1.5" title={why ?? undefined}>

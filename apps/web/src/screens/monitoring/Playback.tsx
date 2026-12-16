@@ -162,7 +162,7 @@ export function Playback({
         onClick={() => setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? '1')}
         title={m.common_term_speed()}
         aria-label={m.common_term_speed()}
-        className="tabular-nums h-8 shrink-0 rounded-md px-1.5 text-label font-semibold hover:bg-muted"
+        className="tabular-nums h-control shrink-0 rounded-md px-1.5 text-label font-semibold hover:bg-muted"
       >
         {m.common_select_rate({ rate })}
       </button>

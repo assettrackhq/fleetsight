@@ -35,6 +35,7 @@ export function UserMenu({
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger
         title={compact ? me.email : undefined}
+        aria-label={compact ? me.name || me.email : undefined}
         className={cn(
           'flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1.5 text-body transition-colors hover:bg-border/60',
           compact && 'justify-center',
