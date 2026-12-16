@@ -1,19 +1,25 @@
 // Zones on a map: each part filled faintly and outlined in its own colour, holes left open, a line
-// as its route over a faint band its width across, and its name on one tag of that colour in its
-// largest part or the middle of its route. The tags are DOM markers, as the units' names are, so no glyphs need
-// to come from the basemap's font server.
+// as its route over a faint band its width across, and its name on one tag of that colour under its
+// southern edge, or on the middle of its route. The tags are DOM markers, as the units' names are, so
+// no glyphs need to come from the basemap's font server.
 
 import { inkOn } from '@fleetsight/contract';
 import * as maplibregl from 'maplibre-gl';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { ZoneShape } from '@/api';
-import { centreOf, polygonsOf, routeOf } from '@/domain/geofence';
+import { centreOf, cornersOf, polygonsOf, routeOf } from '@/domain/geofence';
 import { useRedraw } from './map';
 
 export type ZoneLook = { id: string; name: string; colour: string; shape: ZoneShape };
 
 const TAG =
   'pointer-events-none whitespace-nowrap rounded px-1 text-caption leading-4 font-medium shadow-pop';
+
+/** Pixels a zone must span on screen before its name shows: smaller, it is a speck under a tag
+ * that covers the units and clusters around it. */
+const NAMED_PX = 24;
+/** Pixels between a zone's edge and the top of its tag. */
+const TAG_GAP_PX = 4;
 
 /** Metres the equator spans at zoom 0, over the 512 pixels of a MapLibre tile. */
 const EQUATOR_M = 40_075_016.686;
@@ -88,24 +94,47 @@ export function drawOutlines(map: maplibregl.Map, id: string, data: ReturnType<t
 
 export function useZoneLayer(map: maplibregl.Map | null, zones: ZoneLook[], id = 'zones') {
   useRedraw(map, () => map && drawOutlines(map, id, outlines(zones)), [zones]);
-  const tags = useRef<maplibregl.Marker[]>([]);
   useEffect(() => {
     if (!map) return;
-    tags.current = zones.map((zone) => {
+    const tags = zones.map((zone) => {
       const el = document.createElement('span');
       el.className = TAG;
       el.textContent = zone.name;
       el.style.background = zone.colour;
       el.style.color = inkOn(zone.colour);
+      const corners = cornersOf(zone.shape);
+      const lats = corners.map(([, lat]) => lat);
+      const lons = corners.map(([lon]) => lon);
+      const box: [[number, number], [number, number]] = [
+        [Math.min(...lons), Math.min(...lats)],
+        [Math.max(...lons), Math.max(...lats)],
+      ];
       const { lat, lon } = centreOf(zone.shape);
-      const tag = new maplibregl.Marker({ element: el }).setLngLat([lon, lat]).addTo(map);
+      const line = zone.shape.kind === 'line';
+      const tag = new maplibregl.Marker({
+        element: el,
+        anchor: line ? 'center' : 'top',
+        offset: [0, line ? 0 : TAG_GAP_PX],
+      })
+        .setLngLat(line ? [lon, lat] : [lon, box[0][1]])
+        .addTo(map);
       // Markers stack in document order: right after the canvas, a name sits under every unit's.
       map.getCanvas().after(el);
-      return tag;
+      return { tag, el, box };
     });
+    const sized = () => {
+      for (const { el, box } of tags) {
+        const sw = map.project(box[0]);
+        const ne = map.project(box[1]);
+        const span = Math.max(Math.abs(ne.x - sw.x), Math.abs(ne.y - sw.y));
+        el.style.visibility = span >= NAMED_PX ? '' : 'hidden';
+      }
+    };
+    sized();
+    map.on('zoom', sized);
     return () => {
-      for (const tag of tags.current) tag.remove();
-      tags.current = [];
+      map.off('zoom', sized);
+      for (const { tag } of tags) tag.remove();
     };
   }, [map, zones]);
 }

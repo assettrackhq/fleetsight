@@ -4,7 +4,8 @@ import { createZone, listZones } from '../domain/zones/index.js';
 import { DEPOTS } from './depots.js';
 
 const YARD_M = 300;
-const COLOUR = '#2563eb';
+/// Teal, so a yard reads apart from the blue vans parked in it.
+const COLOUR = '#2a9d9a';
 
 /** A zone per depot; a second fill finds them by name and adds none. */
 export async function makeDepots(): Promise<void> {
