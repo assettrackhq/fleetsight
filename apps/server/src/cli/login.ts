@@ -180,6 +180,8 @@ export async function login(_words: string[], flags: Flags): Promise<void> {
 /// The key stays valid on the server: key routes refuse keys, so only the console revokes it.
 export async function logout(_words: string[], flags: Flags): Promise<void> {
   const machine = forMachine(flags.json === true);
+  if (flags.url === true)
+    usage(machine, '--url needs a value', 'e.g. --url https://fleet.example.com');
   const install = typeof flags.url === 'string' ? installOf(flags.url) : installUrl();
   const forgotten = forget(install);
   if (!machine) {
