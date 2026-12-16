@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"encoding/json"
+	"github.com/assettrackhq/fleetsight/gateway/internal/media"
 	"io"
 	"net"
 	"net/http"
@@ -107,7 +108,7 @@ func newRig(t *testing.T, o Options) *rig {
 	}
 	o.Decoder = &decode.Decoder{Loc: time.UTC, Now: time.Now}
 	o.Sink = out
-	o.Store = r.store
+	o.Files = media.Keeper{Store: r.store, Sink: out}
 	r.srv = New(o)
 	go func() { _ = r.srv.Serve(l) }()
 	t.Cleanup(func() { _ = r.srv.Close() })

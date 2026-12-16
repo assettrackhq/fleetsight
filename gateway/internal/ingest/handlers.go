@@ -3,6 +3,7 @@
 package ingest
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -186,35 +187,26 @@ func (s *Server) storeFile(sess *server.Session, st *state, m *jt808.Message) {
 	// lands on one row.
 	stamp := at.UTC().Unix()
 	name := fmt.Sprintf("%s_%d_%d_%d%s", ident, f.Channel, f.ID, stamp, f.Extension())
-	key := media.Key(ident, at, name)
-
-	if s.opts.Store == nil {
-		slog.Error("media upload with no store configured", slog.String("ident", ident))
-		return
+	channel := int(f.Channel)
+	kind, ok := mediaKinds[f.Kind]
+	if !ok {
+		kind = "snapshot"
 	}
-	if err := s.opts.Store.Put(key, f.Data); err != nil {
+	row, err := s.opts.Files.Keep(contract.Media{
+		Key:        fmt.Sprintf("%s:%d:%d", ident, f.ID, stamp),
+		Ident:      ident,
+		Kind:       kind,
+		Channel:    &channel,
+		StartedAt:  at.UTC(),
+		StorageKey: media.Key(ident, at, name),
+		FileName:   name,
+	}, bytes.NewReader(f.Data))
+	if err != nil {
 		slog.Error("storing media upload",
-			slog.String("ident", ident), slog.String("key", key), slog.Any("err", err))
+			slog.String("ident", ident), slog.String("file", name), slog.Any("err", err))
 	} else {
-		channel := int(f.Channel)
-		kind, ok := mediaKinds[f.Kind]
-		if !ok {
-			kind = "snapshot"
-		}
-		s.opts.Sink.Media(contract.Media{
-			Key:         fmt.Sprintf("%s:%d:%d", ident, f.ID, stamp),
-			Ident:       ident,
-			Kind:        kind,
-			Channel:     &channel,
-			StartedAt:   at.UTC(),
-			SizeBytes:   int64(len(f.Data)),
-			Status:      "ready",
-			StorageKey:  key,
-			ContentType: media.ContentType(name),
-			FileName:    name,
-		})
 		slog.Info("media stored",
-			slog.String("ident", ident), slog.String("key", key), slog.Int("bytes", len(f.Data)))
+			slog.String("ident", ident), slog.String("key", row.StorageKey), slog.Int64("bytes", row.SizeBytes))
 	}
 
 	if err := sess.Send(jt808.MsgMediaReply,

@@ -9,14 +9,12 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
 type Options struct {
-	Addr  string
-	Store media.Store
-	Sink  *sink.Sink
+	Addr string
+	// Files is where each file goes and who hears of it.
+	Files media.Keeper
 	// Loc reads the alarm clock inside the file until Clocks knows the camera's own zone,
 	// the same pair as the decoder's.
 	Loc    *time.Location
@@ -25,8 +23,6 @@ type Options struct {
 	// Allows says whether a device number may upload; nil lets every number in. A refused
 	// upload is read off the socket and dropped, never stored or announced.
 	Allows func(ident string) bool
-	// Meter counts each file against its camera. Nil counts nothing.
-	Meter *meter.Meter
 }
 
 type Server struct {

@@ -3,72 +3,49 @@
 package ftp
 
 import (
-	"errors"
 	"io"
 	"log/slog"
 	"path"
 	"strings"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/attach"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 )
-
-// Publisher is the sink, narrowed to the one thing this needs from it.
-type Publisher interface {
-	Media(contract.Media)
-}
 
 // Collector turns FTP uploads into the contract. It is wired into Options by the caller,
 // which is what keeps the protocol above testable without a store or a platform.
 type Collector struct {
-	Store media.Store
-	Sink  Publisher
+	// Files counts the file against the camera that asked for it. The FTP session itself
+	// is not counted: its commands are a few hundred bytes next to the file.
+	Files media.Keeper
 	// Pulls is what the directory name is looked up in: the camera knows nothing about
 	// vehicles, and the platform's request id is the only thing both ends share.
 	Pulls *pull.Registry
-	// Meter counts the file against the camera that asked for it. The FTP session itself is
-	// not counted: its commands are a few hundred bytes next to the file.
-	Meter *meter.Meter
 }
 
 // Started announces a clip that is on its way. The row exists before the bytes do so the
 // screen can say "transferring" from the first packet rather than from a guess.
-func (c Collector) Started(u Upload) {
-	if c.Sink == nil {
-		return
-	}
-	c.Sink.Media(c.media(u, 0, "uploading"))
-}
+func (c Collector) Started(u Upload) { c.Files.Publish(c.media(u, 0, "uploading")) }
 
-func (c Collector) Stored(u Upload) {
-	if c.Sink == nil {
-		return
-	}
-	c.Sink.Media(c.media(u, u.Size, "ready"))
-}
+func (c Collector) Stored(u Upload) { c.Files.Publish(c.media(u, u.Size, "ready")) }
 
 // Put streams the file into the store under the key the platform will be told about.
 func (c Collector) Put(u Upload, r io.Reader) (int64, error) {
-	if c.Store == nil {
+	if c.Files.Store == nil {
 		// Reading the body anyway would let the camera believe the file arrived. Refusing
 		// is what makes it try again against a gateway that has a shelf.
 		slog.Error("ftp upload with no store configured", slog.String("file", u.Name))
-		return 0, errors.New("no media store configured")
+		return 0, media.ErrNoStore
 	}
-	n, err := c.Store.PutStream(c.key(u), r)
-	// What arrived crossed the SIM whether or not the store kept it.
 	id := RequestID(u.Dir)
 	p, ok := c.pull(id)
 	if !ok {
 		slog.Debug("ftp upload matches no pull request, its bytes are not counted against a camera",
 			slog.String("requestId", id), slog.String("file", u.Name))
 	}
-	c.Meter.Add(p.Ident, n)
-	return n, err
+	return c.Files.Put(p.Ident, c.key(u), r)
 }
 
 func (c Collector) media(u Upload, size int64, status string) contract.Media {
@@ -106,7 +83,7 @@ func (c Collector) channel(p pull.Pull, u Upload) *int {
 		ch := p.Channel
 		return &ch
 	}
-	_, ch := attach.Classify(u.Name, p.Ident)
+	_, ch := media.Classify(u.Name, p.Ident)
 	return ch
 }
 

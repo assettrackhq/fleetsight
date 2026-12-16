@@ -29,9 +29,10 @@ type Options struct {
 	AttachPort int
 	Decoder    *decode.Decoder
 	Sink       *sink.Sink
-	// Store is where a file pushed over the control socket lands — the same place the
-	// attachment listener writes to, so one device has one shelf.
-	Store media.Store
+	// Files is where a file pushed over the control socket lands — the same shelf the
+	// attachment listener writes to, so one device has one. Its Meter is nil: the socket
+	// that carried the file is counted already.
+	Files media.Keeper
 	// Pulls is the register of card windows this gateway ordered. A 0x1206 answers one of
 	// them, and without the register there is nothing to answer about.
 	Pulls *pull.Registry

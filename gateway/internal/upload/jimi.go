@@ -34,7 +34,7 @@ type jimiBody struct {
 // names its device; Options.Spools caps how many such spools are open at once, because a
 // spool is disk written for a sender that has not been checked yet.
 func (o Options) jimi(w http.ResponseWriter, r *http.Request) {
-	if o.Store == nil {
+	if o.Files.Store == nil {
 		refuse(w, http.StatusServiceUnavailable, "no media store configured")
 		return
 	}
