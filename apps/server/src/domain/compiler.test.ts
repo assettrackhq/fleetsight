@@ -176,6 +176,23 @@ it('measures one source filtered two ways in one row', async () => {
   expect((await runSpec(parsed.spec)).rows[0]).toEqual({ unit: 'Van A', driving: 60, idling: 10 });
 });
 
+it('fills a dense report grouped by the unit field from the same buckets as by unitId', async () => {
+  const answer = async (groupBy: unknown) => {
+    const parsed = parseSpec({
+      source: 'trips',
+      window: DAY,
+      groupBy,
+      dense: true,
+      metrics: [{ field: 'durationMin', agg: 'sum', as: 'driving' }],
+    });
+    if ('error' in parsed) throw new Error(parsed.error);
+    return (await runSpec(parsed.spec)).rows;
+  };
+  const byId = await answer([{ field: 'unitId' }]);
+  expect(byId.some((row) => Number(row.driving) > 0)).toBe(true);
+  expect(await answer([{ field: 'unit' }])).toEqual(byId);
+});
+
 it('refuses a spec it cannot answer honestly', async () => {
   const refusals: [unknown, string][] = [
     [
