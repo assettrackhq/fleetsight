@@ -455,6 +455,14 @@ it('names a story for everyone, finds it by that name, and clears it', async () 
   expect(
     (await asOwner.request('/media/nope', { method: 'PATCH', body: '{"title":"a"}' })).status,
   ).toBe(404);
+  /// A body without a title is a mistake, not a request to clear the name.
+  expect((await asOwner.request('/media/m-name', { method: 'PATCH', body: '{}' })).status).toBe(
+    400,
+  );
+  const kept = (await (await asOwner.request('/media?q=x')).json()) as {
+    media: { id: string; title: string | null }[];
+  };
+  expect(kept.media.find((m) => m.id === 'm-name')?.title).toBe('x');
 });
 
 it('turns a password guesser away after a few misses, right password included, and stops writing refusals', async () => {

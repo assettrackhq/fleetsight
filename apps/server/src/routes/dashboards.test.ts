@@ -149,6 +149,16 @@ it('refuses a widget the compiler cannot answer, and a viewer who tries to save'
   expect((await send(asViewer, 'GET', '/dashboards')).status).toBe(200);
 });
 
+it('refuses a visibility it does not know instead of sharing the screen with the install', async () => {
+  const typo = await send(asOwner, 'POST', '/dashboards', {
+    name: 'Draft',
+    definition: screen,
+    visibility: 'Private',
+  });
+  expect(typo.status).toBe(400);
+  expect((await typo.json()) as unknown).toEqual({ error: 'visibility: install, private' });
+});
+
 it('keeps a private screen out of everyone else’s sight', async () => {
   const made = await send(asOwner, 'POST', '/dashboards', {
     name: 'Draft',
@@ -210,6 +220,10 @@ it('offers a catalogue whose every template answers', async () => {
 
 it('has no template under a name it does not know, and none for a viewer', async () => {
   expect((await send(asOwner, 'POST', '/dashboards/templates/nope')).status).toBe(404);
+  const typo = await send(asOwner, 'POST', '/dashboards/templates/driving-week', {
+    visibility: 'Private',
+  });
+  expect(typo.status).toBe(400);
   const refused = await send(asViewer, 'POST', '/dashboards/templates/driving-week');
   expect(refused.status).toBe(403);
   expect((await send(asViewer, 'GET', '/dashboards/templates')).status).toBe(200);

@@ -219,7 +219,8 @@ clips.post('/:id/event', may('video.record'), async (c) => {
 
 clips.patch('/:id', may('card.write'), async (c) => {
   const body = await bodyOf<{ title?: unknown }>(c);
-  const done = await nameStory(c.req.param('id'), body.title ?? null);
+  if (body.title === undefined) return c.json({ error: 'title: a name, or null to clear it' }, 400);
+  const done = await nameStory(c.req.param('id'), body.title);
   if (!done) return c.json({ error: 'no such file' }, 404);
   if ('error' in done) return c.json({ error: done.error }, 400);
   await audited(c, 'media.name', c.req.param('id'), { title: done.title });
