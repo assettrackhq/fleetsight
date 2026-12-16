@@ -4,6 +4,7 @@
 import { TRIP_RANGES } from '@fleetsight-core/contract';
 import { accessLimits } from './accessLimits.js';
 import { env, num, within } from './env.js';
+import { gatewayLimits } from './gatewayLimits.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
 import { shapeLimits } from './shapeLimits.js';
@@ -23,6 +24,7 @@ export const limits = {
   ...sensorLimits,
   ...shapeLimits,
   ...tachoLimits,
+  ...gatewayLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
@@ -234,20 +236,6 @@ export const limits = {
     poolIdle: num('FS_DB_POOL_IDLE_SECONDS', 30) * SECOND_MS,
     /// How long a request waits for a free connection before it fails instead of hanging.
     poolWait: num('FS_DB_POOL_WAIT_SECONDS', 5) * SECOND_MS,
-  },
-
-  /// Talking to the gateway about one camera.
-  gateway: {
-    /// A command the terminal takes answers in well under a second, and one it ignores comes back
-    /// as the gateway's own refusal after about four. Past this the gateway itself is the one not
-    /// answering, and a request nobody will ever reply to must not hold a route open.
-    deadline: num('FS_GATEWAY_DEADLINE_SECONDS', 10) * SECOND_MS,
-    /// How long `/health` waits for the gateway's own liveness answer. A probe runs every half
-    /// minute and has to finish well inside Docker's own timeout for it.
-    healthDeadline: num('FS_GATEWAY_HEALTH_SECONDS', 2) * SECOND_MS,
-    /// A still off the card: the camera dials the media server after the order, in about three
-    /// seconds and now and then in thirty, and the gateway itself gives up at 45.
-    frameDeadline: num('FS_GATEWAY_FRAME_SECONDS', 50) * SECOND_MS,
   },
 
   /// Stopping the process. Docker sends SIGKILL ten seconds after SIGTERM, so requests in flight

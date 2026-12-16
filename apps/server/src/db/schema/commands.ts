@@ -1,0 +1,34 @@
+import { COMMAND_NAMES, COMMAND_STATES } from '@fleetsight-core/contract';
+import { index, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
+import { vehicle } from './fleet.js';
+import { byOrg, orgId, type Row, stamp } from './shared.js';
+
+/// One command sent to a unit. It waits here until the unit is connected, then goes to the gateway
+/// until the device answers, refuses, or runs out of attempts.
+export const unitCommand = pgTable(
+  'unit_command',
+  {
+    id: text('id').primaryKey(),
+    orgId: orgId(),
+    vehicleId: text('vehicle_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    name: text('name', { enum: COMMAND_NAMES }).notNull(),
+    properties: jsonb('properties').notNull().$type<Record<string, unknown>>().default({}),
+    state: text('state', { enum: COMMAND_STATES }).notNull().default('queued'),
+    attempts: integer('attempts').notNull().default(0),
+    reply: text('reply'),
+    error: text('error'),
+    createdAt: stamp('created_at').notNull().defaultNow(),
+    expiresAt: stamp('expires_at').notNull(),
+    sentAt: stamp('sent_at'),
+    answeredAt: stamp('answered_at'),
+  },
+  (t) => [
+    index('unit_command_queue').on(t.state, t.createdAt),
+    index('unit_command_vehicle').on(t.vehicleId, t.createdAt),
+    byOrg('unit_command', t),
+  ],
+);
+
+export type UnitCommandRow = Row<typeof unitCommand>;

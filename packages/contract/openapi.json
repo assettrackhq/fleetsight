@@ -11637,6 +11637,8 @@
           "media.delete",
           "sd.request",
           "unit.control",
+          "unit.output",
+          "unit.configure",
           "report.run",
           "report.save",
           "settings.write",
