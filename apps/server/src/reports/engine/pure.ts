@@ -1,4 +1,4 @@
-import { DAY_MS } from '@fleetsight-core/contract';
+import { DAY_MS } from '@fleetsight/contract';
 import { dayOf, localAt } from '../day.js';
 import type { Agg, Condition, Filter, Granularity, Metric, Op, ReportSpec, Row } from '../spec.js';
 import type { Level, Raw } from './types.js';

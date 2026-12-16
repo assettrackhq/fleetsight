@@ -1,7 +1,7 @@
 // Camera status takes its card from a unit's Storage sensor and its lenses from its Lens covered
 // sensors, the same on the board, a unit's answer, what needs attention and the reports; a unit
 // without them keeps what its camera's notices said.
-import type { IngestPosition, SensorDef } from '@fleetsight-core/contract';
+import type { IngestPosition, SensorDef } from '@fleetsight/contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /// Every row the look back reads, by ident, so a test can hold how far a batch walks.

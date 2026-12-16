@@ -1,4 +1,4 @@
-import { liveMutes, type Mute } from '@fleetsight-core/contract';
+import { liveMutes, type Mute } from '@fleetsight/contract';
 import { say, type Units, useLoad } from '@/api';
 import { addMute, dropMute } from '@/app/notifying';
 import { VolumeX } from '@/components/icons';

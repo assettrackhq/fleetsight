@@ -1,4 +1,4 @@
-import { UNIT_COLORS, UNIT_ICONS } from '@fleetsight-core/contract';
+import { UNIT_COLORS, UNIT_ICONS } from '@fleetsight/contract';
 import { useEffect, useRef, useState } from 'react';
 import type { Channel, Unit, UnitPatch } from '@/api';
 import {

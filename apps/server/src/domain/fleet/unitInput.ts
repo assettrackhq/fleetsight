@@ -1,10 +1,5 @@
 // What a request to register or change a unit may say, read once for the console and an agent.
-import {
-  TRIP_DETECTION,
-  TRIP_RANGES,
-  type TripNumber,
-  type TripPatch,
-} from '@fleetsight-core/contract';
+import { TRIP_DETECTION, TRIP_RANGES, type TripNumber, type TripPatch } from '@fleetsight/contract';
 import { CHANNELS_MAX, parseChannels } from './channels.js';
 import {
   isUnitColor,

@@ -6,7 +6,7 @@ import {
   TACHO_SUBJECTS,
   type TachoDue,
   type TachoSubject,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { and, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';

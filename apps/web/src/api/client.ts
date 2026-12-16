@@ -1,7 +1,7 @@
 // Every call the console makes: one fetch helper, one load hook, one send hook.
 // No data library. The shapes these calls answer with live next door in types.ts.
 
-import { SECOND_MS } from '@fleetsight-core/contract';
+import { SECOND_MS } from '@fleetsight/contract';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { m } from '@/paraglide/messages.js';
 import { pollWhileVisible } from './poll';

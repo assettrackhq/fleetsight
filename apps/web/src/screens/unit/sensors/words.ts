@@ -1,6 +1,6 @@
 // What a sensor type and a preset are called in the console; the contract names them by key only.
 
-import type { SensorKind } from '@fleetsight-core/contract';
+import type { SensorKind } from '@fleetsight/contract';
 import { m } from '@/paraglide/messages.js';
 
 export const TYPE_WORD: Record<SensorKind, () => string> = {

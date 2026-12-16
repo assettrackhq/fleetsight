@@ -1,6 +1,6 @@
 // The TachoSync import: one linked company per organisation, its remote downloads pulled into the
 // archive as if uploaded, each remote id once.
-import type { TachoSyncCompany, TachoSyncState } from '@fleetsight-core/contract';
+import type { TachoSyncCompany, TachoSyncState } from '@fleetsight/contract';
 import { and, count, eq, isNotNull } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { limits } from '../../config/limits.js';

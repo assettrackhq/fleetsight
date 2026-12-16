@@ -1,7 +1,7 @@
 // Events as work, not as a log: a four-column board, and the full list by month.
 // The board is the default, because an event nobody has looked at is the thing that matters.
 
-import { EVENT_TYPES } from '@fleetsight-core/contract';
+import { EVENT_TYPES } from '@fleetsight/contract';
 import { type BoardCounts, type Me, type People, type Settings, type Units, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
 import { FindBar, Setting } from '@/components/domain/FindBar';

@@ -1,4 +1,4 @@
-import type { SensorBody } from '@fleetsight-core/contract';
+import type { SensorBody } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
 import { keepsFormula, latestWins, previewOf } from './preview';

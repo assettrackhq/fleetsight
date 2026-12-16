@@ -2,7 +2,7 @@
 // it is picked and there is no Save button. The install's alerts apply first — nothing no alert
 // carded reaches anybody, whatever is asked for here.
 
-import { LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@fleetsight-core/contract';
+import { LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@fleetsight/contract';
 import { useLoad } from '@/api';
 import {
   askToNotify,

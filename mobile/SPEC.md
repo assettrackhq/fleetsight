@@ -92,4 +92,4 @@ npx expo prebuild --platform ios && npx expo run:ios --device "Agent Slim"
 ```
 
 The repository's own gates must stay green too: `pnpm check`, `pnpm -r type-check`, `pnpm -r test`,
-`pnpm --filter @fleetsight-core/web build`.
+`pnpm --filter @fleetsight/web build`.

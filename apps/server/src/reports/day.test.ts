@@ -1,4 +1,4 @@
-import { HOUR_MS } from '@fleetsight-core/contract';
+import { HOUR_MS } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 import { dayIn, daySpan, isZone } from './day.js';
 

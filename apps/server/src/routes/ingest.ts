@@ -1,5 +1,5 @@
 // The gateway's only endpoint: one signed batch in, queued for the engine.
-import type { IngestBatch } from '@fleetsight-core/contract';
+import type { IngestBatch } from '@fleetsight/contract';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';

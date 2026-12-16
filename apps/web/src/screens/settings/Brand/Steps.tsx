@@ -1,7 +1,7 @@
 // What each step of the brand setup asks, kept to the few fields a first visit needs, and which
 // part of the sketch beside it the step changes. The rest of the brand waits in Settings › Brand.
 
-import { type Brand, inkOn } from '@fleetsight-core/contract';
+import { type Brand, inkOn } from '@fleetsight/contract';
 import { type ReactNode, useId } from 'react';
 import { BrandTile } from '@/components/layout/Brand';
 import { buttonStyles } from '@/components/ui/button';

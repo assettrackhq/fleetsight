@@ -3,7 +3,7 @@
 // stand carries no recording of anybody.
 
 import { readFile } from 'node:fs/promises';
-import type { IngestMedia } from '@fleetsight-core/contract';
+import type { IngestMedia } from '@fleetsight/contract';
 import { media as storage } from '../ports/index.js';
 
 /// How long both files run, so a clip's row says what its file holds.

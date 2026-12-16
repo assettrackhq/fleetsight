@@ -6,7 +6,7 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROUTES, type Route } from '@fleetsight-core/contract';
+import { ROUTES, type Route } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 
 const store = mkdtempSync(join(tmpdir(), 'fleetsight-elsewhere-'));

@@ -13,7 +13,7 @@ import type {
   SensorTemplateEntryBody,
   SensorTemplateEntryPatch,
   SensorTemplates,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { api } from '@/api';
 import { m } from '@/paraglide/messages.js';
 

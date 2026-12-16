@@ -1,6 +1,6 @@
 // The four parameters the server reads into columns of its own (`valid`, `acc`, `odometer_km`, `rssi`),
 // read off a message once, so intake, the clock and the engine agree on what a message said.
-import type { IngestPosition } from '@fleetsight-core/contract';
+import type { IngestPosition } from '@fleetsight/contract';
 
 export const NAMED = {
   valid: 'position.valid',

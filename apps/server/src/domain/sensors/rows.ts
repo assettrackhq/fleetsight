@@ -2,7 +2,7 @@
 // two writes to one unit one after the other, and the compile every set a write leaves goes through.
 // The module's own; its index does not re-export it.
 
-import type { SensorDef, SensorTemplateRef } from '@fleetsight-core/contract';
+import type { SensorDef, SensorTemplateRef } from '@fleetsight/contract';
 import { and, asc, eq } from 'drizzle-orm';
 import type { z } from 'zod';
 import { db, type Tx } from '../../db/client.js';

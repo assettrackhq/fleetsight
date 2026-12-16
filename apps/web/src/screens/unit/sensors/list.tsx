@@ -3,12 +3,7 @@
 // in the panel beside. A template's sensors lead and system sensors come last, both fixed in place
 // and opened read-only.
 
-import type {
-  SensorBody,
-  SensorDef,
-  SensorKind,
-  SensorTemplateRef,
-} from '@fleetsight-core/contract';
+import type { SensorBody, SensorDef, SensorKind, SensorTemplateRef } from '@fleetsight/contract';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { say, type Unit } from '@/api';
 import { sensorGlyph } from '@/components/domain/sensors/look';

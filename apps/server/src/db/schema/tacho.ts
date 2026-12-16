@@ -6,7 +6,7 @@ import {
   TACHO_SIGNATURE,
   TACHO_SOURCES,
   TACHO_SUBJECTS,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import {
   bigint,
   date,

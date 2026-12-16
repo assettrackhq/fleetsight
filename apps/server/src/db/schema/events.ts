@@ -1,4 +1,4 @@
-import { CARD_STATUS, EVENT_COMMENT_KINDS } from '@fleetsight-core/contract';
+import { CARD_STATUS, EVENT_COMMENT_KINDS } from '@fleetsight/contract';
 import {
   boolean,
   doublePrecision,

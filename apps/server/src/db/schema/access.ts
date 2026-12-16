@@ -1,4 +1,4 @@
-import { type Appearance, DEVICE_STATES, type Notifying } from '@fleetsight-core/contract';
+import { type Appearance, DEVICE_STATES, type Notifying } from '@fleetsight/contract';
 import { index, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import { type Action, ROLES } from '../../access/rbac.js';
 import { byOrg, organization, orgId, type Row, stamp } from './shared.js';

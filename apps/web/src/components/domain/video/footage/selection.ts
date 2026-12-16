@@ -1,4 +1,4 @@
-import { SECOND_MS } from '@fleetsight-core/contract';
+import { SECOND_MS } from '@fleetsight/contract';
 import { useState } from 'react';
 import type { SdClips } from '@/api';
 import { type Span, zoomed } from '@/components/domain/video/DayTimeline';

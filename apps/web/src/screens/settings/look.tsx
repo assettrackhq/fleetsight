@@ -1,7 +1,7 @@
 // What each appearance option does, shown rather than named: a glyph beside every choice, drawn
 // with the size, corner, shadow or separator it stands for.
 
-import { ACCENTS, BASES, type Appearance as Look } from '@fleetsight-core/contract';
+import { ACCENTS, BASES, type Appearance as Look } from '@fleetsight/contract';
 import type { ReactNode } from 'react';
 import { Activity, Monitor, Moon, Pause, Sun } from '@/components/icons';
 import { cn } from '@/lib/cn';

@@ -19,7 +19,7 @@ import {
   okAnswer,
   type SignInAnswer,
   signInAnswer,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import type { z } from 'zod';
 
 export type ClientOptions = {
@@ -179,4 +179,4 @@ export type {
   Me,
   MediaRow,
   Role,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';

@@ -4,7 +4,7 @@
 // template's sensor, or a role that may not write, reads, and is never previewed; a template's
 // sensor has Detach and the way to its template under the ⋯ instead.
 
-import type { Channel, SensorBody, SensorDef, SensorPatch } from '@fleetsight-core/contract';
+import type { Channel, SensorBody, SensorDef, SensorPatch } from '@fleetsight/contract';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, Split } from '@/components/icons';
 import { useGo } from '@/components/nav';

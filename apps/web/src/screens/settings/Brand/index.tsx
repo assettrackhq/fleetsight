@@ -2,7 +2,7 @@
 // row by row once the first setup is behind. A change is sent once the control under the pointer settles, so a colour dragged across the picker is one
 // write and one audit row rather than fifty.
 
-import type { Brand } from '@fleetsight-core/contract';
+import type { Brand } from '@fleetsight/contract';
 import { useEffect, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, type SettingsPatch, useLoad, useSend } from '@/api';

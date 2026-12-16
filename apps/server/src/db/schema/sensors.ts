@@ -5,7 +5,7 @@ import {
   type SensorInterval,
   type SensorValidation,
   type SensorWord,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import {
   boolean,

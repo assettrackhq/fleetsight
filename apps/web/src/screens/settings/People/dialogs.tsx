@@ -1,4 +1,4 @@
-import { PASSWORD_MIN } from '@fleetsight-core/contract';
+import { PASSWORD_MIN } from '@fleetsight/contract';
 import type { TwoFactorStart, User } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input, Row } from '@/components/ui/field';

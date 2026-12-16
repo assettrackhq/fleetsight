@@ -1,4 +1,4 @@
-import type { LetterEvent } from '@fleetsight-core/contract';
+import type { LetterEvent } from '@fleetsight/contract';
 import { speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 

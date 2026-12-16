@@ -5,7 +5,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
-import type { DeviceCode, DevicePending, KeyMade } from '@fleetsight-core/contract';
+import type { DeviceCode, DevicePending, KeyMade } from '@fleetsight/contract';
 import { SECOND_MS } from '../config/time.js';
 import type { Flags } from './fields.js';
 import { agentOf, answer, EXIT, forMachine, note, refuse, usage } from './output.js';

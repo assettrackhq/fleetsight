@@ -1,5 +1,5 @@
 // Rings on a flat lon/lat plane: the point and crossing tests behind the zone editor and the map.
-import { unwrapped } from '@fleetsight-core/contract';
+import { unwrapped } from '@fleetsight/contract';
 import type { ZoneShape } from '@/api';
 
 export type Point = { lat: number; lon: number };

@@ -46,7 +46,7 @@ pnpm max-lines
 pnpm -r type-check
 pnpm mobile-types
 pnpm -r test
-pnpm --filter @fleetsight-core/web build
+pnpm --filter @fleetsight/web build
 cd gateway && gofmt -l . && go vet ./... && go test ./...   # when gateway/ changed
 ```
 

@@ -7,7 +7,7 @@ import type {
   SensorTemplate,
   SensorTemplateBody,
   SensorTemplates,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { useState } from 'react';
 import { can } from '@/access';
 import { api, type Units, useLoad, useSend } from '@/api';

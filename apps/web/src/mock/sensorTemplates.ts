@@ -11,7 +11,7 @@ import {
   SINGLE_TYPES,
   TYPE_ICON,
   templateSensors,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { ownSensors, SENSOR_CONFIG, sensorConfigAnswer } from './sensors';
 
 const entry = (

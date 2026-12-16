@@ -8,7 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
-const { PLAIN_NOTIFYING } = await import('@fleetsight-core/contract');
+const { PLAIN_NOTIFYING } = await import('@fleetsight/contract');
 const { db } = await import('../db/client.js');
 const { alertAction, alertFiring, audit, event, pushSubscription, user, vehicle } = await import(
   '../db/schema.js'

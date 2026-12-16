@@ -1,7 +1,7 @@
 // Live fixes fed while a unit's recompute waits are judged once: the recompute writes what it
 // derives again for them without acting, and a recompute under way still holds the unit.
 import { randomUUID } from 'node:crypto';
-import type { AlertBody, IngestPosition } from '@fleetsight-core/contract';
+import type { AlertBody, IngestPosition } from '@fleetsight/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');

@@ -1,12 +1,7 @@
 // What a letter is made of: the markup the client draws, the text beside it, and the checks on
 // what an admin may set. The wire (relay, queue) is tested where it is spoken.
 
-import {
-  DEFAULT_LETTERS,
-  type LetterEvent,
-  letterBrand,
-  writeLetter,
-} from '@fleetsight-core/contract';
+import { DEFAULT_LETTERS, type LetterEvent, letterBrand, writeLetter } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 import { checkLetters } from './lettersStore.js';
 

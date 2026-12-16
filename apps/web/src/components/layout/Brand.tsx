@@ -1,7 +1,7 @@
 // The organisation's mark and name where the console shows its own: a wide logo where one was
 // given, else the square mark or the monogram beside the name, else the shipped mark.
 
-import { inkOn } from '@fleetsight-core/contract';
+import { inkOn } from '@fleetsight/contract';
 import { useThemeMode } from '@/app/appearance';
 import { type BrandLook, lookOf, useBrand } from '@/app/brand';
 import { Mark } from '@/components/icons';

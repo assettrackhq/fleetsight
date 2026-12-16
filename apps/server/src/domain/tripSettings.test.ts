@@ -1,6 +1,6 @@
 // A unit's own trip settings through the live feed, the sweeper and a recompute: each reads the
 // unit's values, and a recompute after a change gives the trips live ingestion would have.
-import type { IngestPosition } from '@fleetsight-core/contract';
+import type { IngestPosition } from '@fleetsight/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../db/client.js');

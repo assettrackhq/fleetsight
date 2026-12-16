@@ -1,10 +1,10 @@
-// Holds the MCP surface to @fleetsight-core/contract in every direction: a tool the contract names
+// Holds the MCP surface to @fleetsight/contract in every direction: a tool the contract names
 // and nothing serves, a handler no row names, a write filed as a read, and a tool missing from the
 // skill document or miscounted in the README all fail here. `SERVED` drops a tool without a
 // handler silently, which is why the first test exists at all.
 
 import { readFileSync } from 'node:fs';
-import { MCP_TOOLS } from '@fleetsight-core/contract';
+import { MCP_TOOLS } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 
 const { READS } = await import('./tools/index.js');
@@ -29,7 +29,7 @@ it('files each tool on the side that holds its handler', () => {
 
 /// `guard()` refuses any key an action outside `KEY_ACTIONS`, so a tool asking for one is served to nobody.
 it('asks only for actions a key may hold', async () => {
-  const { KEY_ACTIONS } = await import('@fleetsight-core/contract');
+  const { KEY_ACTIONS } = await import('@fleetsight/contract');
   for (const tool of MCP_TOOLS)
     if (tool.action !== null) expect(KEY_ACTIONS, tool.name).toContain(tool.action);
 });

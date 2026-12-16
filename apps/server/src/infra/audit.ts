@@ -1,6 +1,6 @@
 // One row for each thing somebody may have to answer for later: a clip shared, a link
 // opened by a stranger, a file pulled off a card. Written beside the action, never instead of it.
-import type { AuditActorKind } from '@fleetsight-core/contract';
+import type { AuditActorKind } from '@fleetsight/contract';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { and, eq, gte, isNull } from 'drizzle-orm';
 import type { Context } from 'hono';

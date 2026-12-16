@@ -10,7 +10,7 @@ import {
   type AlertUnits,
   FIRING_STATUS,
   LEVELS,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { vehicle } from './fleet.js';

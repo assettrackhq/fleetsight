@@ -8,7 +8,7 @@ import {
   type TachoFile,
   type TachoFileDetail,
   type TachoFileList,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { and, count, desc, eq, isNotNull, isNull, or, type SQL } from 'drizzle-orm';
 import { columns, db, violatedUnique } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';

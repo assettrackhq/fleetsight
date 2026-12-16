@@ -2,7 +2,7 @@
 // anywhere, live recordings and footage pulled off the card. The one picked is drawn large, a still
 // as a picture and a clip played from storage, so watching it again asks nothing of the camera.
 
-import { SECOND_MS } from '@fleetsight-core/contract';
+import { SECOND_MS } from '@fleetsight/contract';
 import { useEffect, useState } from 'react';
 import { type Media, type MediaPage, type Unit, useLoad } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';

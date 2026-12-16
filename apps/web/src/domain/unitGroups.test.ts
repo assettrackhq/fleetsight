@@ -1,4 +1,4 @@
-import { dashboard } from '@fleetsight-core/contract';
+import { dashboard } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { unitsLabel } from '@/components/domain/UnitsField';
 import { unitsQuery } from '@/screens/unit/general/data/model';

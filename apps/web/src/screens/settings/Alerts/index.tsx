@@ -2,7 +2,7 @@
 // opens an alert beside it; nothing is kept until Save, which sends the whole alert. Its switch
 // turns it on or off at once. An install starts with none.
 
-import type { Alert, AlertBody, Alerts } from '@fleetsight-core/contract';
+import type { Alert, AlertBody, Alerts } from '@fleetsight/contract';
 import { useEffect, useState } from 'react';
 import { can } from '@/access';
 import { api, type People, type Settings, type Units, useLoad, useSend } from '@/api';

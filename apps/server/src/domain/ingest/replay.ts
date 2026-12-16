@@ -1,6 +1,6 @@
 // The blocked sensors of a look-back, evaluated forward with the evaluator's memory carried from
 // page to page, so each reads what one pass over the whole history would.
-import type { SensorDef } from '@fleetsight-core/contract';
+import type { SensorDef } from '@fleetsight/contract';
 import { limits } from '../../config/limits.js';
 import { type EvalState, evaluateFrom, historyStart, readingOf } from '../sensors/index.js';
 import { inGroups, inputsFor, readRows, type Walk } from './lookBack.js';

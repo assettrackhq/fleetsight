@@ -1,4 +1,4 @@
-import type { IngestBatch, IngestPosition } from '@fleetsight-core/contract';
+import type { IngestBatch, IngestPosition } from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 

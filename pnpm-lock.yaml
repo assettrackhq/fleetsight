@@ -197,7 +197,7 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.6.3
         version: 0.6.3
-      '@fleetsight-core/contract':
+      '@fleetsight/contract':
         specifier: workspace:*
         version: link:../../packages/contract
       '@hono/node-server':
@@ -258,7 +258,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@fleetsight-core/contract':
+      '@fleetsight/contract':
         specifier: workspace:*
         version: link:../../packages/contract
       '@lexical/link':
@@ -392,7 +392,7 @@ importers:
 
   packages/sdk:
     dependencies:
-      '@fleetsight-core/contract':
+      '@fleetsight/contract':
         specifier: workspace:*
         version: link:../contract
       zod:

@@ -1,6 +1,6 @@
 // What reaches the board. Every event is stored; with no alert, none is a card, a letter, a push or
 // a shout, and reports still count them all. An alert's task action is the only way onto the board.
-import type { IngestEvent } from '@fleetsight-core/contract';
+import type { IngestEvent } from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';

@@ -10,7 +10,7 @@ import {
   letterBrand,
   typeName,
   writeLetter,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { type ReactNode, useMemo, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, useLoad, useSend } from '@/api';

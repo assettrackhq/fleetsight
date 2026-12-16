@@ -1,4 +1,4 @@
-import { DAY_MS } from '@fleetsight-core/contract';
+import { DAY_MS } from '@fleetsight/contract';
 import { inputsOf } from '../catalog.js';
 import { dayOf, isZone } from '../day.js';
 import {

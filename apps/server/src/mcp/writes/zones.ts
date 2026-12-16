@@ -1,4 +1,4 @@
-import { zoneShape } from '@fleetsight-core/contract';
+import { zoneShape } from '@fleetsight/contract';
 import { z } from 'zod';
 import { createZone, deleteZone, replaceZone } from '../../domain/zones/index.js';
 import { audited } from '../caller.js';

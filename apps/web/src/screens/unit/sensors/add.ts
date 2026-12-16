@@ -9,7 +9,7 @@ import {
   type SensorType,
   SINGLE_TYPES,
   TYPE_ICON,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { PRESET_NAME, type PresetKey, TYPE_WORD } from './words';
 
 export type AddChoice = {

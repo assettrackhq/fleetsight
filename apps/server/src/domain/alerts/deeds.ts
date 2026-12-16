@@ -11,7 +11,7 @@ import {
   isQuiet,
   LEVEL_FLOOR,
   notifyingOf,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { HOUR_MS } from '../../config/time.js';

@@ -6,7 +6,7 @@ import {
   type SensorKind,
   type SensorType,
   type SensorValidationMode,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { calibrate, type Value } from 'fleet-telematics-engine';
 import type { CompiledSet } from './compile.js';
 import { ON_OFF } from './defaults.js';

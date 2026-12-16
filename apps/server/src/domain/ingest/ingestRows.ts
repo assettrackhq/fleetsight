@@ -1,5 +1,5 @@
 // The rows one part of a gateway batch writes, each inside `apply`'s transaction.
-import type { IngestBatch } from '@fleetsight-core/contract';
+import type { IngestBatch } from '@fleetsight/contract';
 import { and, eq, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';

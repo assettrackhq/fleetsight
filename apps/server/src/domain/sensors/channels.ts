@@ -2,7 +2,7 @@
 // Storage and Lens covered sensors and every sensor their values come from. A write that changes
 // one of them is what reaches the engine and the unit's row.
 
-import type { SensorDef } from '@fleetsight-core/contract';
+import type { SensorDef } from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';

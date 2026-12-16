@@ -1,7 +1,7 @@
 // What this install allows wherever the console offers a choice, as `me` brings it. The console
 // draws nothing until `me` has answered, so a read before then is a bug and says so.
 
-import type { InstallLimits } from '@fleetsight-core/contract';
+import type { InstallLimits } from '@fleetsight/contract';
 
 let held: InstallLimits | null = null;
 

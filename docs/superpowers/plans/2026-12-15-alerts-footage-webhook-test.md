@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Contract first (`packages/contract/src`), then `pnpm --filter @fleetsight-core/contract openapi` (commit `openapi.json`), then server, then console. No wire shape declared twice.
+- Contract first (`packages/contract/src`), then `pnpm --filter @fleetsight/contract openapi` (commit `openapi.json`), then server, then console. No wire shape declared twice.
 - Domain modules are imported through their `index.ts`; no `.ts`/`.tsx` source file over 350 lines (`pnpm max-lines`). `config/limits.ts` is already at 347 lines: every new limit goes in `config/notifyLimits.ts`.
 - New limits, each with a comment saying why: `FS_ALERT_PULL_MARGIN_SECONDS` = 30, `FS_ALERT_PULLS_PER_DAY` = 20, `FS_WEBHOOK_DEADLINE_SECONDS` = 10, `FS_ALERT_TEST_DAYS` = 31, `FS_ALERT_TEST_MOST` = 500. New env `FS_WEBHOOK_SECRET` (`env.webhookSecret`, empty by default).
 - Every write by a person or key is audited (`audited`); the test is a read and is not audited. MCP errors via `fail(code, error, hint)`.
@@ -191,12 +191,12 @@ In `model.test.ts`: `bodyOf` of a draft whose only action is `actionOf('webhook'
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `cd apps/server && npx vitest run src/routes/alerts.test.ts --no-file-parallelism` and `pnpm --filter @fleetsight-core/web test -- model`
+Run: `cd apps/server && npx vitest run src/routes/alerts.test.ts --no-file-parallelism` and `pnpm --filter @fleetsight/web test -- model`
 Expected: FAIL, the contract rejects `kind: 'video'` with a zod message.
 
 - [ ] **Step 3: Implement**
 
-Contract variants, then `pnpm --filter @fleetsight-core/contract openapi`, `pnpm check --write` (biome format), `pnpm mobile-types`. In `actionError`: return before the `missingOf(user, …)` line for the three kinds (they name no people); video: `beforeS + afterS > 0`, `* 1000 <= limits.footage.longestPull` (message shared with `requestFootage`'s), every channel `isChannelNumber`; image: channels the same; webhook: the order of checks above, URL via `new URL()`, host via `refusedHost(url.hostname)`. Normaliser: video/image channels deduplicated and sorted; webhook `url` stored as `new URL(url).href`. Web: entries, defaults and messages `settings_select_action_video`, `settings_select_action_image`, `settings_select_action_webhook`. SKILL.md save_alert row lists `actions` kinds `task, email, push, popup, video, image, webhook`.
+Contract variants, then `pnpm --filter @fleetsight/contract openapi`, `pnpm check --write` (biome format), `pnpm mobile-types`. In `actionError`: return before the `missingOf(user, …)` line for the three kinds (they name no people); video: `beforeS + afterS > 0`, `* 1000 <= limits.footage.longestPull` (message shared with `requestFootage`'s), every channel `isChannelNumber`; image: channels the same; webhook: the order of checks above, URL via `new URL()`, host via `refusedHost(url.hostname)`. Normaliser: video/image channels deduplicated and sorted; webhook `url` stored as `new URL(url).href`. Web: entries, defaults and messages `settings_select_action_video`, `settings_select_action_image`, `settings_select_action_webhook`. SKILL.md save_alert row lists `actions` kinds `task, email, push, popup, video, image, webhook`.
 
 - [ ] **Step 4: Run to verify they pass**
 
@@ -538,7 +538,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts, engine adapter 
 Run: `cd apps/server && npx vitest run src/routes/alerts.test.ts src/mcp/alerts.test.ts --no-file-parallelism`
 Expected: FAIL, 404 on the route / no tool `test_alert`.
 
-- [ ] **Step 3: Implement** contract file, `pnpm --filter @fleetsight-core/contract openapi`, `pnpm check --write`, `pnpm mobile-types`, then route, tool, SKILL.md row (`| test_alert | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId`or`alert`, `unitId`, `days`) |`), README count in all three places, scope sentence.
+- [ ] **Step 3: Implement** contract file, `pnpm --filter @fleetsight/contract openapi`, `pnpm check --write`, `pnpm mobile-types`, then route, tool, SKILL.md row (`| test_alert | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId`or`alert`, `unitId`, `days`) |`), README count in all three places, scope sentence.
 
 - [ ] **Step 4: Run to verify they pass**, plus `npx vitest run src/routes/surface.test.ts src/routes/drift.test.ts src/routes/contract.test.ts src/mcp/surface.test.ts --no-file-parallelism`; then `pnpm check && pnpm -r type-check && pnpm max-lines`.
 
@@ -571,7 +571,7 @@ Dispatch the `ux-ui` agent with this task and the spec's Console section. It reu
 
 **Interfaces:**
 
-- Consumes: `AlertTest`, `AlertTestBody`, `TestFiring`, `TEST_FIRING_STATUS` from `@fleetsight-core/contract`; `POST /v1/alerts/test`.
+- Consumes: `AlertTest`, `AlertTestBody`, `TestFiring`, `TEST_FIRING_STATUS` from `@fleetsight/contract`; `POST /v1/alerts/test`.
 - Produces:
   - Video rows: Channels (the chosen unit's channel names when exactly one unit is chosen, else 1..n from the unit list's most channels), Before (s), After (s), Quality (SD/HD), When (now / when online). Image: Channels. Webhook: URL.
   - `linkOf(a: AlertFiring['actions'][number]): string | null` in `firings.tsx` — video with `result.eventId` → `/events/<id>`; video with `result.requestId` → `/video/requests`; image with `result.mediaIds[0]` → `/video/library` (the library item route the Library screen reads; use its existing query parameter if it has one).
@@ -586,13 +586,13 @@ Dispatch the `ux-ui` agent with this task and the spec's Console section. It reu
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `pnpm --filter @fleetsight-core/web test -- model` — FAIL, `linkOf` not exported.
+Run: `pnpm --filter @fleetsight/web test -- model` — FAIL, `linkOf` not exported.
 
 - [ ] **Step 3: Implement** (ux-ui agent). No helper sentences, no `" · "` joins, settings auto-apply.
 
 - [ ] **Step 4: Run to verify they pass**
 
-Run: `pnpm --filter @fleetsight-core/web test`, `pnpm --filter @fleetsight-core/web build`, `pnpm --filter @fleetsight-core/web e2e -- alerts`, then `pnpm check && pnpm -r type-check && pnpm max-lines`.
+Run: `pnpm --filter @fleetsight/web test`, `pnpm --filter @fleetsight/web build`, `pnpm --filter @fleetsight/web e2e -- alerts`, then `pnpm check && pnpm -r type-check && pnpm max-lines`.
 
 - [ ] **Step 5: Commit**
 

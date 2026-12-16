@@ -1,4 +1,4 @@
-import { SENSOR_PRESETS, SENSOR_TYPES, TYPE_ICON } from '@fleetsight-core/contract';
+import { SENSOR_PRESETS, SENSOR_TYPES, TYPE_ICON } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { addChoices, draftOf } from './add';
 

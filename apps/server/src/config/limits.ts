@@ -1,7 +1,7 @@
 // Every threshold an owner might want moved — how long a pull may wait, what counts as
 // moving, how many rows a page holds — in one table, each with its own FS_ variable.
 
-import { TRIP_RANGES } from '@fleetsight-core/contract';
+import { TRIP_RANGES } from '@fleetsight/contract';
 import { accessLimits } from './accessLimits.js';
 import { env, num, within } from './env.js';
 import { notifyLimits } from './notifyLimits.js';

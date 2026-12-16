@@ -5,7 +5,7 @@ import {
   type LetterKind,
   type Letters,
   TEMPLATE_KEYS,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { limits } from '../../config/limits.js';
 
 const KINDS = ['single', 'digest'] as const;

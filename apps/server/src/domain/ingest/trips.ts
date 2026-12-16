@@ -1,5 +1,5 @@
 // The trip list of a unit's day and the map track of a window.
-import { GRAMS_PER_KG } from '@fleetsight-core/contract';
+import { GRAMS_PER_KG } from '@fleetsight/contract';
 import { and, asc, eq, gte, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { HOUR_MS } from '../../config/time.js';

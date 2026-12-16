@@ -72,7 +72,7 @@ why a route the contract cannot describe is still listed.
 1. The schema and the route row in the area's file in `packages/contract/src`, with a schema for
    every status the route can answer with. A new area gets its own file and a line in `index.ts`.
 2. The route or tool in the server, calling the domain as always.
-3. `pnpm --filter @fleetsight-core/contract openapi`. The generated `openapi.json` is committed and
+3. `pnpm --filter @fleetsight/contract openapi`. The generated `openapi.json` is committed and
    the server imports it, so a surface change that skips this fails `routes/contract.test.ts`.
 4. The console and the SDK take the type from the contract, and a hand-written copy of a wire shape
    is the one thing this layout exists to prevent: `apps/web/src/api/types/contract.test.ts` holds
@@ -198,7 +198,7 @@ renamed message fails type-check.
   twice on purpose: from `node_modules`, so a build needs no network, and from the CDN, for
   inlang's Fink editor, which reads the repository on GitHub and has no `node_modules`.
 
-Storybook (`pnpm --filter @fleetsight-core/web storybook`, :6006) shows the kit and two
+Storybook (`pnpm --filter @fleetsight/web storybook`, :6006) shows the kit and two
 inventories read from the source on each load: Inventory/Icons (every icon, the lucide glyph
 behind it, the files using it) and Inventory/Texts (every message by module and element, and
 where it is used).
@@ -221,13 +221,13 @@ stdio (`fleetsight mcp`) and HTTP (`/v1/mcp`) share one server factory, `createF
 
 ```sh
 pnpm install
-pnpm --filter @fleetsight-core/server dev     # :5181; the database is created and migrated on import
-pnpm --filter @fleetsight-core/web dev        # :5182, proxies /v1 to the server
+pnpm --filter @fleetsight/server dev     # :5181; the database is created and migrated on import
+pnpm --filter @fleetsight/web dev        # :5182, proxies /v1 to the server
 cd apps/server && npx tsx src/cli/main.ts seed --password <pw>   # flags do not pass through `pnpm seed`
 cd apps/server && npx tsx src/cli/main.ts demo                   # a fleet and a fortnight behind it
-pnpm --filter @fleetsight-core/server db:generate                # after editing db/schema.ts
-pnpm --filter @fleetsight-core/contract openapi                  # after editing any contract file
-pnpm --filter @fleetsight-core/web storybook                     # :6006, the kit, the icons, every text
+pnpm --filter @fleetsight/server db:generate                # after editing db/schema.ts
+pnpm --filter @fleetsight/contract openapi                  # after editing any contract file
+pnpm --filter @fleetsight/web storybook                     # :6006, the kit, the icons, every text
 ```
 
 What CI runs, and what to run before handing work back:
@@ -237,7 +237,7 @@ pnpm check                                    # biome: format, lint, import boun
 pnpm -r type-check
 pnpm mobile-types                             # the mobile client's types, emitted from openapi.json
 pnpm -r test                                  # vitest in server and web
-pnpm --filter @fleetsight-core/web build
-pnpm --filter @fleetsight-core/web e2e     # the console on a demo fleet; once: playwright install --only-shell chromium
+pnpm --filter @fleetsight/web build
+pnpm --filter @fleetsight/web e2e     # the console on a demo fleet; once: playwright install --only-shell chromium
 cd gateway && gofmt -l . && go vet ./... && go test ./...   # when gateway/ changed
 ```

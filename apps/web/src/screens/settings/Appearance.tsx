@@ -14,7 +14,7 @@ import {
   SHADOWS,
   THEMES,
   THOUSANDS,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import type { ReactNode } from 'react';
 import { isPlainAppearance, resetAppearance, setAppearance, useAppearance } from '@/app/appearance';
 import {

@@ -1,4 +1,4 @@
-import type { UnitTrip } from '@fleetsight-core/contract';
+import type { UnitTrip } from '@fleetsight/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { TripRows, typedTrip } from './TripRows';

@@ -1,6 +1,6 @@
 // Unit groups: named sets of units, a unit in as many as it likes. A scope names groups by id and
 // is read as their members on the day, so a saved screen follows a group as it changes.
-import type { UnitGroup } from '@fleetsight-core/contract';
+import type { UnitGroup } from '@fleetsight/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, type Tx, violatedUnique } from '../../db/client.js';

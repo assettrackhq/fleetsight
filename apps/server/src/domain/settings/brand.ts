@@ -7,7 +7,7 @@ import {
   BYTES_PER_KB,
   isHexColour,
   PLAIN_BRAND,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { limits } from '../../config/limits.js';
 
 const IMAGES = ['logo', 'logoDark', 'mark'] as const;

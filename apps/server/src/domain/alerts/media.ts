@@ -1,6 +1,6 @@
 // The clip and the still an alert pulls off the unit's card around its firing. Both go through the
 // same footage path a person's request does, onto the card an earlier task of the firing made.
-import type { AlertAction } from '@fleetsight-core/contract';
+import type { AlertAction } from '@fleetsight/contract';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';

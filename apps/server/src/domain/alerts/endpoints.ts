@@ -1,7 +1,7 @@
 // The webhook addresses alerts post to, each with its own signing secret, so one receiver holding
 // its secret cannot sign as this install to another. The secret never travels with an alert: whoever
 // may change alerts reads or rolls it here, and the sender reads it at the moment it signs.
-import type { WebhookSecret } from '@fleetsight-core/contract';
+import type { WebhookSecret } from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { HOUR_MS } from '../../config/time.js';

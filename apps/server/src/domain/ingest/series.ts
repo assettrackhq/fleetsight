@@ -7,7 +7,7 @@ import {
   type SensorDef,
   type SensorSeries,
   type SensorType,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { and, asc, desc, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';

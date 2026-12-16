@@ -2,7 +2,7 @@
 // sign-in page, a shared link and the console itself all wear it, and applied to <html> as two
 // custom properties that styles/theme.css answers when a person's accent is `brand`.
 
-import { type Brand, inkOn, type PublicBrand } from '@fleetsight-core/contract';
+import { type Brand, inkOn, type PublicBrand } from '@fleetsight/contract';
 import { useEffect } from 'react';
 import { useLoad } from '@/api';
 import { useThemeMode } from './appearance';

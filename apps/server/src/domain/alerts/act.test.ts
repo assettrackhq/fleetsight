@@ -1,7 +1,7 @@
 // The firings job runs what each firing recorded: a card on the board, a letter, a push, a pop-up.
 // Each action runs once however many runs overlap, retries a relay that is down with a growing
 // wait, gives up after its tries, and is cancelled, not sent, once its alert is off or gone.
-import type { AlertAction, AlertBody, Shout } from '@fleetsight-core/contract';
+import type { AlertAction, AlertBody, Shout } from '@fleetsight/contract';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const sent = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...ca
 const outbound = vi.hoisted(() => ({ postSigned: vi.fn() }));
 vi.mock('../../infra/outbound.js', async (real) => ({ ...(await real<object>()), ...outbound }));
 
-const { PLAIN_NOTIFYING } = await import('@fleetsight-core/contract');
+const { PLAIN_NOTIFYING } = await import('@fleetsight/contract');
 const { asc, eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const schema = await import('../../db/schema.js');

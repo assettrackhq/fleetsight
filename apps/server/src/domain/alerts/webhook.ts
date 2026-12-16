@@ -1,7 +1,7 @@
 // The webhook: a fixed, versioned payload, signed by Standard Webhooks with the address's own
 // secret, posted to the address the alert holds. Neither the address nor anything the receiver answered goes in the
 // result: people who may not change alerts read the firing.
-import type { AlertAction } from '@fleetsight-core/contract';
+import type { AlertAction } from '@fleetsight/contract';
 import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';
 import { postSigned } from '../../infra/outbound.js';

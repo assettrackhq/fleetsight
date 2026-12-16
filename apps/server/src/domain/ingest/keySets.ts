@@ -2,7 +2,7 @@
 // a telemetry row names its set by id.
 
 import { createHash } from 'node:crypto';
-import type { IngestPosition } from '@fleetsight-core/contract';
+import type { IngestPosition } from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { paramKeys } from '../../db/schema.js';

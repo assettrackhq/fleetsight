@@ -1,4 +1,4 @@
-import type { SensorTemplateEntry } from '@fleetsight-core/contract';
+import type { SensorTemplateEntry } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 import { templateSensors } from './templates.js';
 

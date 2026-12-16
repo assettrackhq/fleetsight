@@ -2,7 +2,7 @@
 // The token is shown once; the row keeps its SHA-256, so a stolen database is not a stolen key.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { KEY_ACTIONS, keyCeiling } from '@fleetsight-core/contract';
+import { KEY_ACTIONS, keyCeiling } from '@fleetsight/contract';
 import { desc, eq } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';

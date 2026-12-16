@@ -1,6 +1,6 @@
 // Every call the client can make has to be a row of the contract's table, with the verb and the
 // path template the row names and, when it sends a query or a body, a row that takes one.
-import { ROUTES, type Route } from '@fleetsight-core/contract';
+import { ROUTES, type Route } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { createClient, type EventQuery, type FleetSightClient } from './index.js';
 

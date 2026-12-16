@@ -5,7 +5,7 @@ import {
   PULL_MODES,
   PULL_STATES,
   QUALITIES,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import {
   bigint,
   boolean,

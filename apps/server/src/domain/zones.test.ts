@@ -1,7 +1,7 @@
 // Zones end to end: a save refused as drawn rather than repaired, a unit that drives into a zone
 // getting a visit from the engine, a zone change recomputing the units it covers, and the trip
 // address saying the zone's name, and the stops report naming the zone a unit parked in.
-import type { IngestPosition } from '@fleetsight-core/contract';
+import type { IngestPosition } from '@fleetsight/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../db/client.js');

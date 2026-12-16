@@ -1,5 +1,5 @@
 // The template catalogue as the demo serves it, read from the data the server's own catalogue was
-// written to. `pnpm --filter @fleetsight-core/server gen:mock` writes that file; edit neither by hand.
+// written to. `pnpm --filter @fleetsight/server gen:mock` writes that file; edit neither by hand.
 import type { TemplateCatalog, TemplateGroup, ViewKind, Widget } from '@/api';
 import data from './templates.json';
 

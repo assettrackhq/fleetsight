@@ -1,6 +1,6 @@
 // Moments fire as they are stored: an event received and a camera-health reason beginning or
 // clearing, each once, checked against the alert's filters at the moment's own time.
-import type { AlertBody, IngestBatch, IngestPosition } from '@fleetsight-core/contract';
+import type { AlertBody, IngestBatch, IngestPosition } from '@fleetsight/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 /// Set to make the next firing of a camera moment throw, as a database gone away would.

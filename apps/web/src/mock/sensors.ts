@@ -7,7 +7,7 @@ import {
   type SensorPreview,
   type SensorType,
   TYPE_ICON,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import type { Sensor, SensorSeries, Unit } from '@/api';
 
 export function sensorsFor(u: Unit): Sensor[] {

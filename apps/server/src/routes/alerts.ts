@@ -1,7 +1,7 @@
 // Alerts over HTTP: every role reads them and their firings, whoever may change alerts writes them,
 // and every write leaves an audit row.
 
-import { type Alert, alertTestBody } from '@fleetsight-core/contract';
+import { type Alert, alertTestBody } from '@fleetsight/contract';
 import { Hono } from 'hono';
 import { can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';

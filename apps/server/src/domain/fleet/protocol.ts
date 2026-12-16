@@ -1,4 +1,4 @@
-import type { DeviceProtocol } from '@fleetsight-core/contract';
+import type { DeviceProtocol } from '@fleetsight/contract';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
