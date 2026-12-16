@@ -84,15 +84,9 @@ The console is at https://$FS_DOMAIN — the certificate takes a few seconds the
 
 What to type into a camera:
   server      $FS_PUBLIC_HOST
-  port        ${FS_JT808_PORT:-8808}
+  port        ${FS_JT808_PORT:-8808} (a Teltonika tracker: ${FS_TELTONIKA_PORT:-5027})
   ftp user    fleetsight
   ftp pass    $FS_FTP_PASS
 
 Add the camera's device number in Settings before it will be accepted.
-
-What to type into a Teltonika tracker:
-  server      $FS_PUBLIC_HOST
-  port        ${FS_TELTONIKA_PORT:-5027}
-
-Add the tracker's IMEI in Settings the same way.
 DONE

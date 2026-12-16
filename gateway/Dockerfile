@@ -20,7 +20,7 @@ RUN mkdir -p /media/live && chown -R gateway /media
 USER gateway
 WORKDIR /media
 ENV FS_MEDIA_DIR=/media FS_LIVE_DIR=/media/live FS_API_ADDR=0.0.0.0:8080
-EXPOSE 8808 5027 8809 8080 1078 8821
+EXPOSE 8808 8809 5027 8080 1078 8821
 # The control API is behind a bearer token, health included — the probe carries the same
 # token the process was given rather than the endpoint being opened up for it.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
