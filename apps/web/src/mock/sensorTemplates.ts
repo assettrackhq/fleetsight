@@ -61,6 +61,56 @@ const templates: SensorTemplate[] = [
       entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
     ],
   },
+  {
+    id: 'fmb920',
+    name: 'Teltonika FMB920',
+    units: 0,
+    entries: [
+      entry('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key', {
+        ...words('On', 'neutral', 'Off'),
+      }),
+      entry('mileage', 'Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
+      entry('power', 'Power', 'custom', 'external.powersource.voltage', 'V', 'plug'),
+      entry('battery', 'Battery', 'custom', 'battery.voltage', 'V', 'battery'),
+      entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
+    ],
+  },
+  {
+    id: 'fmb130',
+    name: 'Teltonika FMB130',
+    units: 0,
+    entries: [
+      entry('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key', {
+        ...words('On', 'neutral', 'Off'),
+      }),
+      entry('mileage', 'Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
+      entry('power', 'Power', 'custom', 'external.powersource.voltage', 'V', 'plug'),
+      entry('battery', 'Battery', 'custom', 'battery.voltage', 'V', 'battery'),
+      entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
+      entry('input1', 'Input 1', 'customDigital', 'din.1', '', 'power', {
+        ...words('On', 'neutral', 'Off'),
+      }),
+      entry('temperature', 'Temperature', 'custom', 'sensor.temperature.1', '°C', 'thermometer'),
+    ],
+  },
+  {
+    id: 'fmc130',
+    name: 'Teltonika FMC130',
+    units: 0,
+    entries: [
+      entry('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key', {
+        ...words('On', 'neutral', 'Off'),
+      }),
+      entry('mileage', 'Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
+      entry('power', 'Power', 'custom', 'external.powersource.voltage', 'V', 'plug'),
+      entry('battery', 'Battery', 'custom', 'battery.voltage', 'V', 'battery'),
+      entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
+      entry('input1', 'Input 1', 'customDigital', 'din.1', '', 'power', {
+        ...words('On', 'neutral', 'Off'),
+      }),
+      entry('temperature', 'Temperature', 'custom', 'sensor.temperature.1', '°C', 'thermometer'),
+    ],
+  },
 ];
 
 const refuse = (error: string) =>

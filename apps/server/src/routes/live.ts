@@ -154,6 +154,7 @@ live.get('/:vehicleId/:channel/:file', signedIn, async (c) => {
 
   const found = await findCamera(c.req.param('vehicleId'));
   if (!found) return c.json({ error: 'no such vehicle' }, 404);
+  if (found.cameraChannels === null) return c.json({ error: 'that unit has no camera' }, 404);
 
   const channel = Number(c.req.param('channel'));
   if (!Number.isInteger(channel) || channel < 1 || channel > found.cameraChannels) {

@@ -6,9 +6,12 @@ import { Panel } from '@/components/ui/panel';
 import { RowGroup, SegmentRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 
-export type Draft = { name: string; plate: string; ident: string; cameraChannels: number };
+export type Draft = { name: string; plate: string; ident: string; cameraChannels: number | null };
 
-const CHANNELS = [1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }));
+const CHANNELS = [
+  { value: 'none', label: m.settings_select_no_camera() },
+  ...[1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) })),
+];
 
 export function NewUnitPanel({
   draft,
@@ -67,8 +70,8 @@ export function NewUnitPanel({
           icon={Video}
           label={m.common_term_channels()}
           options={CHANNELS}
-          value={String(draft.cameraChannels)}
-          onChange={(n) => onDraft({ ...draft, cameraChannels: Number(n) })}
+          value={draft.cameraChannels === null ? 'none' : String(draft.cameraChannels)}
+          onChange={(n) => onDraft({ ...draft, cameraChannels: n === 'none' ? null : Number(n) })}
         />
       </RowGroup>
     </Panel>

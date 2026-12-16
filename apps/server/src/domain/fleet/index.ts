@@ -3,6 +3,7 @@ export * from './connection.js';
 export * from './deviceLog.js';
 export * from './layouts.js';
 export * from './nearest.js';
+export * from './protocol.js';
 export * from './unitGroups.js';
 export * from './unitImport.js';
 export * from './unitInput.js';

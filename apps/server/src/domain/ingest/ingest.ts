@@ -17,6 +17,7 @@ import {
   type Moment,
 } from '../alerts/index.js';
 import { toUtc } from '../core/index.js';
+import { noteProtocols } from '../fleet/index.js';
 import { failedOnCamera, finishPull } from '../media/index.js';
 import { readSettings } from '../settings/index.js';
 import { writeLog } from './deviceLog.js';
@@ -125,6 +126,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     await writeHealth(tx, batch.health ?? []);
     await writeUsage(tx, batch.usage ?? []);
     await writeLog(tx, batch.log ?? [], known);
+    await noteProtocols(tx, batch.log ?? [], known);
     /// Read against the rows before the batch: a fix brings a camera back online as a notice does,
     /// which is all a batch without notices can change. A notice is heard when it says; a reason
     /// without a time of its own clears with it.

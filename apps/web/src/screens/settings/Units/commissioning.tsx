@@ -10,8 +10,11 @@ import { SD_META } from '@/domain/meta';
 import { ago, at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
-const isReady = (u: Unit) =>
-  u.connected && u.fix && u.cameraSd === 'ok' && !u.cameraObstructed && !!u.cameraLastClipAt;
+export const isReady = (u: Unit) =>
+  u.connected &&
+  u.fix &&
+  (u.cameraChannels === null ||
+    (u.cameraSd === 'ok' && !u.cameraObstructed && !!u.cameraLastClipAt));
 
 export function Commissioning({
   units,
@@ -64,13 +67,20 @@ export function Commissioning({
     {
       key: 'sd',
       header: m.common_term_sd(),
-      cell: (u) => <Badge tone={SD_META[u.cameraSd].tone}>{SD_META[u.cameraSd].label}</Badge>,
+      cell: (u) =>
+        u.cameraChannels === null ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <Badge tone={SD_META[u.cameraSd].tone}>{SD_META[u.cameraSd].label}</Badge>
+        ),
     },
     {
       key: 'lens',
       header: m.settings_table_lens(),
       cell: (u) =>
-        u.cameraObstructed ? (
+        u.cameraChannels === null ? (
+          <span className="text-muted-foreground">—</span>
+        ) : u.cameraObstructed ? (
           <Badge tone="danger">{m.settings_badge_lens_covered()}</Badge>
         ) : u.lastSeenAt ? (
           <Badge tone="success">{m.settings_badge_lens_clear()}</Badge>
@@ -82,7 +92,9 @@ export function Commissioning({
       key: 'clip',
       header: m.settings_table_first_clip(),
       cell: (u) =>
-        u.cameraLastClipAt ? (
+        u.cameraChannels === null ? (
+          <span className="text-muted-foreground">—</span>
+        ) : u.cameraLastClipAt ? (
           <span className="text-muted-foreground" title={at(u.cameraLastClipAt)}>
             {ago(u.cameraLastClipAt)}
           </span>
