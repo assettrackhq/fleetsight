@@ -1,4 +1,11 @@
-import { UNIT_COLORS, UNIT_ICONS } from '@fleetsight/contract';
+import {
+  DEVICE_KINDS,
+  isDeviceProtocol,
+  UNIT_COLORS,
+  UNIT_ICONS,
+  UNIT_PROTOCOLS,
+  type UnitProtocol,
+} from '@fleetsight/contract';
 import { useEffect, useRef, useState } from 'react';
 import type { Channel, Unit, UnitPatch } from '@/api';
 import {
@@ -7,6 +14,7 @@ import {
   Hash,
   MapPin,
   Palette,
+  Satellite,
   Tag,
   VehicleFront as Truck,
   Video,
@@ -35,6 +43,7 @@ export function UnitRows({
   mayWrite,
   onUpdate,
   named = false,
+  locked = true,
 }: {
   unit: Unit;
   groups: string[];
@@ -42,10 +51,15 @@ export function UnitRows({
   onUpdate: (patch: UnitPatch) => void;
   /** A row for the name too, where no panel head holds it. */
   named?: boolean;
+  /** The device ID and type stay as they are: the install's provider adds units, or it is unknown. */
+  locked?: boolean;
 }) {
   // Each write sends the whole list, so it builds on the last one sent, not on the copy from the
   // last reload: a toggle then a rename in one menu would otherwise undo the toggle.
   const go = useGo();
+  const made = unit.expectedProtocol ?? unit.protocol;
+  // A device on a protocol no unit is added as yet (Howen) shows no type to pick.
+  const kind = isDeviceProtocol(made) ? made : null;
   const channels = useRef(unit.channels);
   const [shown, setShown] = useState(unit.channels);
   useEffect(() => {
@@ -110,10 +124,13 @@ export function UnitRows({
           disabled={!mayWrite}
           onChange={(color) => onUpdate({ color: color as Unit['color'] })}
         />
-        <ValueRow
+        <TextRow
           icon={Truck}
           label={m.common_term_model()}
-          value={unit.model || m.settings_text_not_reported()}
+          value={unit.model}
+          placeholder={m.settings_text_not_reported()}
+          disabled={!mayWrite}
+          onChange={(model) => onUpdate({ model })}
         />
         <ActionRow
           icon={Boxes}
@@ -125,13 +142,38 @@ export function UnitRows({
           }}
         />
       </RowGroup>
-      <RowGroup title={m.common_term_camera()}>
-        <ValueRow
-          icon={Fingerprint}
-          label={m.common_term_device_id()}
-          value={<span className="font-mono text-label">{unit.ident}</span>}
-          copy={unit.ident}
-        />
+      <RowGroup
+        title={
+          kind && !DEVICE_KINDS[kind].camera ? DEVICE_KINDS[kind].label : m.common_term_camera()
+        }
+      >
+        {mayWrite && !locked ? (
+          <>
+            <PickRow
+              icon={Satellite}
+              label={m.settings_field_device_type()}
+              options={UNIT_PROTOCOLS.map((p) => ({ value: p, label: DEVICE_KINDS[p].label }))}
+              value={kind ?? ''}
+              onChange={(p) => onUpdate({ protocol: p as UnitProtocol })}
+            />
+            <TextRow
+              icon={Fingerprint}
+              label={kind ? DEVICE_KINDS[kind].idLabel : m.common_term_device_id()}
+              value={unit.ident}
+              mono
+              onChange={(ident) => {
+                if (ident.trim() && ident !== unit.ident) onUpdate({ ident });
+              }}
+            />
+          </>
+        ) : (
+          <ValueRow
+            icon={Fingerprint}
+            label={m.common_term_device_id()}
+            value={<span className="font-mono text-label">{unit.ident}</span>}
+            copy={unit.ident}
+          />
+        )}
         {shown.map((channel, i) => (
           <MenuRow
             // biome-ignore lint/suspicious/noArrayIndexKey: a channel is its position on the camera

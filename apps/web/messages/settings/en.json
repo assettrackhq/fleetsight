@@ -631,5 +631,11 @@
   "settings_receipt_secret_rolled": "New signing secret ready.",
   "settings_text_audit_tacho_sync_link": "TachoSync linked",
   "settings_text_audit_tacho_sync_run": "TachoSync import run",
-  "settings_text_audit_tacho_sync_unlink": "TachoSync unlinked"
+  "settings_text_audit_tacho_sync_unlink": "TachoSync unlinked",
+  "settings_field_device_type": "Device type",
+  "settings_field_port_of": "{protocol} port",
+  "settings_panel_dials_into": "Where it dials",
+  "settings_text_dial_hint": "Set the device to send to this host and port.",
+  "settings_text_units_locked": "Units are added by your provider.",
+  "settings_text_protocol_mismatch": "This device speaks {heard}, not {added} as it was added"
 }

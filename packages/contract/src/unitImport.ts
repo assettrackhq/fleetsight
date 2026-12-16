@@ -3,11 +3,16 @@
 import { z } from 'zod';
 import { answer, apiError } from './primitives.js';
 import type { Route } from './route.js';
+import { UNIT_PROTOCOLS } from './unitProtocols.js';
 
 /// One row as the list had it. Only `ident` is required; an empty cell leaves a unit's field alone.
 export const unitImportRow = z
   .object({
     ident: z.string(),
+    protocol: z
+      .enum(UNIT_PROTOCOLS)
+      .optional()
+      .describe('What the device speaks; the ident is read for it. Today’s rules when absent.'),
     name: z.string().optional().describe('The plate, then the ident, when absent.'),
     plate: z.string().optional(),
     model: z.string().optional(),

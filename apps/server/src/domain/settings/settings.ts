@@ -43,6 +43,8 @@ export type Settings = {
   letters: Letters;
   brand: Brand;
   brandSetUp: boolean;
+  /// Written by whoever provides the install, never through a settings write: see fleet/locked.ts.
+  unitsLocked: boolean;
 };
 
 /// A write names only the brand fields it changes; every other key is replaced whole.
@@ -89,6 +91,7 @@ export async function readSettings(): Promise<Settings> {
     letters: lettersFrom(stored.get('letters')),
     brand: brandFrom(stored.get('brand')),
     brandSetUp: stored.get('brandSetUp') === true,
+    unitsLocked: stored.get('unitsLocked') === true,
   };
 }
 

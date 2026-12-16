@@ -6,6 +6,7 @@
 // the request that made it.
 
 import { ROUTES, type Route } from '@fleetsight/contract';
+import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
@@ -89,5 +90,27 @@ it('answers the reads that need no parameter with a status the table names', asy
       Object.keys(route.answers),
       `${route.method} ${route.path} -> ${answered.status}`,
     ).toContain(String(answered.status));
+  }
+});
+
+it('answers a refusal that names its reason, as the units lock does, within the table', async () => {
+  const { setting } = await import('../db/schema.js');
+  const signed = await app.request('/v1/auth/sign-in', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: owner.email, password: PASSWORD }),
+  });
+  const cookie = signed.headers.get('set-cookie') ?? '';
+  await db.insert(setting).values({ key: 'unitsLocked', value: true });
+  try {
+    const res = await app.request('/v1/vehicles', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ name: 'N', ident: 'cam-locked' }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: 'units_locked' });
+  } finally {
+    await db.delete(setting).where(eq(setting.key, 'unitsLocked'));
   }
 });

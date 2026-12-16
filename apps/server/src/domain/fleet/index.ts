@@ -2,6 +2,7 @@ export * from './channels.js';
 export * from './connection.js';
 export * from './deviceLog.js';
 export * from './layouts.js';
+export * from './locked.js';
 export * from './nearest.js';
 export * from './protocol.js';
 export * from './unitGroups.js';

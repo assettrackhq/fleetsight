@@ -11,6 +11,15 @@ const HEADERS: Record<keyof UnitImportRow, string[]> = {
   model: ['model'],
   cameraChannels: ['channels', 'camerachannels'],
   group: ['group', 'unitgroup'],
+  protocol: ['protocol', 'type', 'devicetype', 'device'],
+};
+
+/// A device type as a list writes it; anything else goes as written, for the server to refuse by name.
+const protocolOf = (value: string) => {
+  const word = value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (word.startsWith('teltonika')) return 'teltonika';
+  if (word.startsWith('jt808') || word.startsWith('jtt808') || word === 'bsj') return 'jt808';
+  return value as UnitImportRow['protocol'];
 };
 
 export type Parsed = { rows: UnitImportRow[] } | { error: 'no_ident' | 'empty' };
@@ -33,6 +42,7 @@ export function parseList(text: string): Parsed {
       const value = line[i]?.trim() ?? '';
       if (!f || !value) return;
       if (f === 'cameraChannels') row.cameraChannels = Number(value);
+      else if (f === 'protocol') row.protocol = protocolOf(value);
       else row[f] = value;
     });
     return row;

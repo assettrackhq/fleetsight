@@ -59,6 +59,8 @@ export const vehicle = pgTable(
     /// The last traffic of any kind from the camera, heartbeats included.
     lastActiveAt: stamp('camera_last_active_at'),
     protocol: text('protocol', { enum: DEVICE_PROTOCOLS }),
+    /// What the unit was added as. `protocol` is what the device was heard speaking, and wins.
+    expectedProtocol: text('expected_protocol', { enum: DEVICE_PROTOCOLS }),
     cameraChannels: integer('camera_channels').default(2),
     cameraSd: text('camera_sd', { enum: SD_STATES }).notNull().default('unknown'),
     cameraObstructed: boolean('camera_obstructed').notNull().default(false),

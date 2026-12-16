@@ -1,5 +1,5 @@
 {
-  "id": "1ece945e-fe12-4009-9975-9f2de4244f8f",
+  "id": "3caff090-da0d-49e2-a5a1-f328d67c31a4",
   "prevId": "fbea4a91-9dc1-41c7-b23e-d82eb619a909",
   "version": "7",
   "dialect": "postgresql",
@@ -3305,12 +3305,6 @@
           "notNull": true,
           "default": true
         },
-        "fix": {
-          "name": "fix",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
         "alarms": {
           "name": "alarms",
           "type": "jsonb",
@@ -4037,6 +4031,12 @@
         },
         "protocol": {
           "name": "protocol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expected_protocol": {
+          "name": "expected_protocol",
           "type": "text",
           "primaryKey": false,
           "notNull": false

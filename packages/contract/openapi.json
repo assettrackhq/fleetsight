@@ -12953,6 +12953,10 @@
         "properties": {
           "error": {
             "type": "string"
+          },
+          "code": {
+            "description": "A stable reason to branch on, where the refusal has one: `units_locked`.",
+            "type": "string"
           }
         },
         "required": ["error"],
@@ -13461,6 +13465,12 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
           },
+          "teltonika": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Where a Teltonika tracker dials in, on the same host."
+          },
           "attachments": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -13481,7 +13491,7 @@
             "description": "A port range, as a camera is configured with one."
           }
         },
-        "required": ["host", "jt808", "attachments", "video", "ftp", "ftpPassive"],
+        "required": ["host", "jt808", "teltonika", "attachments", "video", "ftp", "ftpPassive"],
         "additionalProperties": false
       },
       "CardConfig": {
@@ -16605,6 +16615,11 @@
                 "type": "null"
               }
             ]
+          },
+          "protocol": {
+            "description": "What the device speaks; its ID is then checked against that protocol.",
+            "type": "string",
+            "enum": ["jt808", "teltonika"]
           }
         },
         "required": ["name", "ident"],
@@ -19414,6 +19429,10 @@
             "items": {
               "type": "string"
             }
+          },
+          "unitsLocked": {
+            "type": "boolean",
+            "description": "Adding units, or changing their ID or protocol, is refused."
           }
         },
         "required": [
@@ -19428,7 +19447,8 @@
           "brandSetUp",
           "camera",
           "mail",
-          "eventTypes"
+          "eventTypes",
+          "unitsLocked"
         ],
         "additionalProperties": false
       },
@@ -21825,6 +21845,18 @@
             ],
             "description": "What the device speaks, from its first session; null until it connects."
           },
+          "expectedProtocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["jt808", "teltonika", "howen"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the unit was added as; null for a unit added without one."
+          },
           "cameraChannels": {
             "anyOf": [
               {
@@ -22001,6 +22033,7 @@
           "connected",
           "lastActiveAt",
           "protocol",
+          "expectedProtocol",
           "cameraChannels",
           "cameraSd",
           "cameraObstructed",
@@ -22449,6 +22482,11 @@
           "ident": {
             "type": "string"
           },
+          "protocol": {
+            "description": "What the device speaks; the ident is read for it. Today’s rules when absent.",
+            "type": "string",
+            "enum": ["jt808", "teltonika"]
+          },
           "name": {
             "description": "The plate, then the ident, when absent.",
             "type": "string"
@@ -22559,6 +22597,30 @@
           },
           "trip": {
             "$ref": "#/components/schemas/TripPatch"
+          },
+          "ident": {
+            "description": "A new device ID; the unit keeps its history.",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "What the unit is now added as.",
+            "type": "string",
+            "enum": ["jt808", "teltonika"]
+          },
+          "model": {
+            "type": "string"
+          },
+          "cameraChannels": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": false
@@ -22940,6 +23002,18 @@
             ],
             "description": "What the device speaks, from its first session; null until it connects."
           },
+          "expectedProtocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["jt808", "teltonika", "howen"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the unit was added as; null for a unit added without one."
+          },
           "cameraChannels": {
             "anyOf": [
               {
@@ -23062,6 +23136,7 @@
           "connected",
           "lastActiveAt",
           "protocol",
+          "expectedProtocol",
           "cameraChannels",
           "cameraSd",
           "cameraObstructed",

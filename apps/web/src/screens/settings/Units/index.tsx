@@ -7,6 +7,7 @@ import {
   api,
   type Knocking,
   type Knocks,
+  type Settings,
   type Unit,
   type UnitPatch,
   type Units,
@@ -36,6 +37,7 @@ import { useMe } from '../Shell';
 import { UnitsBulk } from './bulk';
 import { Commissioning } from './commissioning';
 import { ImportUnits } from './import';
+import { mayAddUnits } from './locked';
 import { type Draft, NewUnitPanel } from './new';
 import { UnitPanel } from './panel';
 
@@ -54,6 +56,9 @@ export function UnitsSettings() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dropping, setDropping] = useState<Unit | null>(null);
   const mayWrite = can(me, 'settings.write');
+  const { data: settings } = useLoad<Settings>('/settings');
+  const mayAdd = mayAddUnits(mayWrite, settings);
+  const locked = settings?.unitsLocked !== false;
   const { groups, update: updateGroup } = useUnitGroups();
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState<string | null>(null);
@@ -128,7 +133,7 @@ export function UnitsSettings() {
       header: '',
       align: 'right',
       cell: (camera) =>
-        mayWrite ? (
+        mayAdd ? (
           <Button variant="outline" size="sm" onClick={() => start(camera.ident)}>
             {m.settings_button_claim()}
           </Button>
@@ -198,6 +203,9 @@ export function UnitsSettings() {
   return (
     <>
       <Problem error={error} />
+      {mayWrite && settings?.unitsLocked ? (
+        <p className="text-body text-muted-foreground">{m.settings_text_units_locked()}</p>
+      ) : null}
       <SplitView
         editor
         aside={
@@ -215,6 +223,8 @@ export function UnitsSettings() {
               unit={unit}
               groups={groupsOf(unit.id, groups ?? []).map((g) => g.name)}
               mayWrite={mayWrite}
+              locked={locked}
+              camera={settings?.camera ?? null}
               onClose={() => setOpen(null)}
               onUpdate={(patch) => void update(patch)}
               onRemove={() => setDropping(unit)}
@@ -242,12 +252,12 @@ export function UnitsSettings() {
                   pick: () => set('group', g.id),
                 }))}
                 onText={(text) => set('q', text)}
-                {...(mayWrite
+                {...(mayAdd
                   ? { create: { label: m.settings_button_new_unit(), onSelect: () => start() } }
                   : {})}
               />
             </div>
-            {mayWrite ? (
+            {mayAdd ? (
               <Button onClick={() => setImporting(true)}>{m.settings_button_import_units()}</Button>
             ) : null}
           </div>
