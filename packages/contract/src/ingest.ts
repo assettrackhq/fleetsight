@@ -85,6 +85,11 @@ export const ingestMedia = z
   .meta({ id: 'IngestMedia' });
 export type IngestMedia = z.infer<typeof ingestMedia>;
 
+/// Where a camera's clock zone came from, strongest first: a person's pin from the camera's own
+/// configuration, or what the camera states (BSJ 0x0131). None is worked out from traffic.
+export const CLOCK_SOURCES = ['pinned', 'declared'] as const;
+export type ClockSource = (typeof CLOCK_SOURCES)[number];
+
 export const ingestHealth = z
   .strictObject({
     ident: z.string(),
@@ -103,6 +108,19 @@ export const ingestHealth = z
       .describe(
         'How many video inputs the camera says it has. Sent by the gateway, not stored yet.',
       ),
+    clockOffsetMinutes: z
+      .number()
+      .int()
+      .min(-720)
+      .max(840)
+      .optional()
+      .describe(
+        "The zone the camera's clock runs in, minutes east of UTC; the gateway has already turned every time in this batch into UTC with it.",
+      ),
+    clockSource: z
+      .enum(CLOCK_SOURCES)
+      .optional()
+      .describe('Where the zone came from: pinned by a person, or declared by the camera.'),
   })
   .meta({ id: 'IngestHealth' });
 export type IngestHealth = z.infer<typeof ingestHealth>;

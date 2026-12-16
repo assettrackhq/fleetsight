@@ -147,6 +147,8 @@ export function unit(
     cameraObstructed: i === 2,
     cameraLostChannels: i === 3 ? [2] : [],
     cameraLastClipAt: offline ? back(32 * HOUR) : back(i * HOUR),
+    cameraClockOffsetMin: null,
+    cameraClockSource: null,
     cameraHealthAt: offline ? back(32 * HOUR) : back(i * HOUR),
     cameraSdSince: i === 4 ? back(3 * 24 * HOUR) : null,
     cameraObstructedSince: i === 2 ? back(5 * HOUR) : null,

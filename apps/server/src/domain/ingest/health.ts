@@ -67,6 +67,12 @@ export async function writeHealth(tx: Tx, health: Part<'health'>): Promise<void>
               ),
             }
           : {}),
+        ...(h.clockOffsetMinutes !== undefined && h.clockSource !== undefined
+          ? {
+              cameraClockOffsetMin: unless(vehicle.cameraClockOffsetMin, h.clockOffsetMinutes),
+              cameraClockSource: unless(vehicle.cameraClockSource, h.clockSource),
+            }
+          : {}),
         ...(Array.isArray(h.lostChannels)
           ? {
               cameraLostChannels: unless(

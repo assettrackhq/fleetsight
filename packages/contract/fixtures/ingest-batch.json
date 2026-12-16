@@ -106,7 +106,9 @@
       "sd": "ok",
       "obstructed": false,
       "lostChannels": [2, 3],
-      "videoChannels": 4
+      "videoChannels": 4,
+      "clockOffsetMinutes": 60,
+      "clockSource": "declared"
     },
     { "ident": "013912345679", "at": "2026-12-11T10:00:00Z" }
   ],

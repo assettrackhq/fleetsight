@@ -1,6 +1,8 @@
 package clock
 
 import (
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -8,113 +10,89 @@ import (
 
 var shanghai = time.FixedZone("GMT+8", 8*3600)
 
-// at is a report received at recv from a camera whose clock runs offset from UTC, delay late.
-func observe(b *Book, ident string, offset, delay time.Duration, recv time.Time, n int) {
-	for i := 0; i < n; i++ {
-		r := recv.Add(time.Duration(i) * 10 * time.Second)
-		b.Observe(ident, r.Add(offset).Add(-delay), r)
-	}
-}
-
-func TestLearnsEachCameraOwnZone(t *testing.T) {
-	b, _ := Open("")
-	recv := time.Date(2026, 12, 16, 14, 24, 48, 0, time.UTC)
-	observe(b, "stockholm", time.Hour, 800*time.Millisecond, recv, 3)
-	observe(b, "beijing", 8*time.Hour, 300*time.Millisecond, recv, 3)
-	observe(b, "kathmandu", 5*time.Hour+45*time.Minute, time.Second, recv, 3)
-
-	for ident, want := range map[string]time.Duration{
-		"stockholm": time.Hour, "beijing": 8 * time.Hour, "kathmandu": 5*time.Hour + 45*time.Minute,
-	} {
-		if got, ok := b.Offset(ident); !ok || got != want {
-			t.Errorf("%s: offset %v %v, want %v", ident, got, ok, want)
-		}
-	}
-	// A camera's reading of 15:24:48 in Stockholm is 14:24:48 UTC.
-	wall := time.Date(2026, 12, 16, 15, 24, 48, 0, b.Loc("stockholm", shanghai))
-	if !wall.UTC().Equal(recv) {
-		t.Errorf("stockholm 15:24:48 = %v, want %v", wall.UTC(), recv)
-	}
-}
-
-func TestDefaultUntilReadingsAgree(t *testing.T) {
-	b, _ := Open("")
-	recv := time.Date(2026, 12, 16, 14, 15, 4, 0, time.UTC)
-	// The first report after a boot carried a clock two hours ahead; then the real one.
-	b.Observe("opel", recv.Add(2*time.Hour), recv)
-	if b.Loc("opel", shanghai) != shanghai {
-		t.Fatal("one reading changed the zone")
-	}
-	observe(b, "opel", 8*time.Hour, 0, recv.Add(time.Minute), 2)
-	if _, ok := b.Offset("opel"); ok {
-		t.Fatal("learned before three readings agreed")
-	}
-	observe(b, "opel", 8*time.Hour, 0, recv.Add(2*time.Minute), 1)
-	if got, _ := b.Offset("opel"); got != 8*time.Hour {
-		t.Fatalf("offset %v, want 8h", got)
-	}
-}
-
-func TestChangesOnlyWhenTheNewZoneHolds(t *testing.T) {
-	b, _ := Open("")
-	recv := time.Date(2026, 3, 29, 0, 0, 0, 0, time.UTC)
-	observe(b, "cam", time.Hour, 0, recv, 3)
-	// Summer time: the camera moves to UTC+2. One stray reading in between changes nothing.
-	b.Observe("cam", recv.Add(time.Hour).Add(3*time.Hour), recv.Add(time.Hour))
-	observe(b, "cam", time.Hour, 0, recv.Add(2*time.Hour), 1)
-	observe(b, "cam", 2*time.Hour, 0, recv.Add(3*time.Hour), 2)
-	if got, _ := b.Offset("cam"); got != time.Hour {
-		t.Fatalf("changed after two readings: %v", got)
-	}
-	observe(b, "cam", 2*time.Hour, 0, recv.Add(4*time.Hour), 1)
-	if got, _ := b.Offset("cam"); got != 2*time.Hour {
-		t.Fatalf("offset %v, want 2h", got)
-	}
-}
-
-func TestIgnoresReadingsOffTheQuarterHour(t *testing.T) {
-	b, _ := Open("")
-	recv := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
-	// A report that waited seven minutes, a clock that drifted, a clock past any zone.
-	observe(b, "late", time.Hour, 7*time.Minute, recv, 5)
-	observe(b, "far", 20*time.Hour, 0, recv, 5)
-	b.Observe("zero", time.Time{}, recv)
-	// A clock never set after a boot reads 2000-01-01.
-	for i := 0; i < 5; i++ {
-		b.Observe("unset", time.Date(2000, 1, 1, 0, 0, i, 0, time.UTC), recv)
-	}
-	for _, ident := range []string{"late", "far", "zero", "unset"} {
-		if _, ok := b.Offset(ident); ok {
-			t.Errorf("%s learned an offset", ident)
-		}
-	}
-}
-
-func TestKeepsOffsetsAcrossRestart(t *testing.T) {
+func TestAPinOutranksADeclarationUntilReleased(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "clocks.json")
+	b, _ := Open(path)
+	var told []string
+	b.Changed = func(ident string, offset time.Duration, source Source) {
+		told = append(told, ident+" "+offset.String()+" "+string(source))
+	}
+	b.Declare("cam", 2*time.Hour)
+	one := time.Hour
+	if err := b.Pin("cam", &one); err != nil {
+		t.Fatal(err)
+	}
+	b.Declare("cam", 3*time.Hour)
+	if off, source, _ := b.State("cam"); off != time.Hour || source != Pinned {
+		t.Fatalf("a declaration moved a pin: %v %v", off, source)
+	}
+	again, _ := Open(path)
+	if off, source, _ := again.State("cam"); off != time.Hour || source != Pinned {
+		t.Fatalf("after a restart: %v %v", off, source)
+	}
+	if err := b.Pin("cam", nil); err != nil {
+		t.Fatal(err)
+	}
+	if off, source, _ := b.State("cam"); off != 3*time.Hour || source != Declared {
+		t.Fatalf("after release: %v %v, want the camera's last declaration", off, source)
+	}
+	want := []string{"cam 2h0m0s declared", "cam 1h0m0s pinned", "cam 3h0m0s declared"}
+	if fmt.Sprint(told) != fmt.Sprint(want) {
+		t.Fatalf("told %v, want %v", told, want)
+	}
+}
+
+func TestOnlyWholeQuarterHoursInsideTheZonesAreTaken(t *testing.T) {
+	b, _ := Open("")
+	for _, bad := range []time.Duration{7 * time.Minute, 15 * time.Hour, -13 * time.Hour} {
+		if err := b.Pin("cam", &bad); err == nil {
+			t.Errorf("pinned %v", bad)
+		}
+		b.Declare("cam", bad)
+	}
+	if _, ok := b.Offset("cam"); ok {
+		t.Fatal("an impossible zone was kept")
+	}
+	nepal := 5*time.Hour + 45*time.Minute
+	if err := b.Pin("cam", &nepal); err != nil {
+		t.Fatal(err)
+	}
+	if name := b.Loc("cam", shanghai).String(); name != "UTC+05:45" {
+		t.Fatalf("zone %q", name)
+	}
+}
+
+func TestACameraWithNothingCertainIsReadInTheDefault(t *testing.T) {
+	b, _ := Open("")
+	if b.Loc("unknown", shanghai) != shanghai {
+		t.Fatal("an unknown camera was not read in the default")
+	}
+	var nilBook *Book
+	nilBook.Declare("x", time.Hour)
+	if nilBook.Loc("x", shanghai) != shanghai {
+		t.Fatal("nil book did not answer the default")
+	}
+}
+
+// The build before this one guessed zones from traffic and wrote them as a bare number or a
+// "learned" key. A guess is not kept: the camera goes back to the default until it is pinned
+// or declares its zone.
+func TestGuessesFromAnOlderFileAreDropped(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "clocks.json")
+	old := `{"2081107352":3600,"2080229926":{"learned":28800},"pinned-cam":{"pinned":7200}}`
+	if err := os.WriteFile(path, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	b, err := Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	recv := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
-	observe(b, "west", -5*time.Hour, 0, recv, 3)
-
-	again, err := Open(path)
-	if err != nil {
-		t.Fatal(err)
+	for _, ident := range []string{"2081107352", "2080229926"} {
+		if _, ok := b.Offset(ident); ok {
+			t.Errorf("%s kept a guessed zone", ident)
+		}
 	}
-	if got, ok := again.Offset("west"); !ok || got != -5*time.Hour {
-		t.Fatalf("after restart: %v %v", got, ok)
-	}
-	if name := again.Loc("west", nil).String(); name != "UTC-05:00" {
-		t.Errorf("zone name %q", name)
-	}
-}
-
-func TestNilBookIsTheDefault(t *testing.T) {
-	var b *Book
-	b.Observe("x", time.Now(), time.Now())
-	if b.Loc("x", shanghai) != shanghai {
-		t.Fatal("nil book did not answer the default")
+	if off, source, _ := b.State("pinned-cam"); off != 2*time.Hour || source != Pinned {
+		t.Fatalf("a pin from the older file was lost: %v %v", off, source)
 	}
 }

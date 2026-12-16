@@ -1,4 +1,5 @@
 import {
+  CLOCK_SOURCES,
   DEVICE_LOG_LINES,
   DEVICE_LOG_REASONS,
   DEVICE_PROTOCOLS,
@@ -65,6 +66,11 @@ export const vehicle = pgTable(
     /// The channels whose video input the camera last said it had lost, 1-based.
     cameraLostChannels: jsonb('camera_lost_channels').$type<number[]>().notNull().default([]),
     cameraLastClipAt: stamp('camera_last_clip_at'),
+    /// The zone the camera's clock runs in, minutes east of UTC, and where the gateway got it;
+    /// null until the gateway knows. Every time stored is already UTC: this says how far off the
+    /// camera's own clock, and the time burnt into its video, are.
+    cameraClockOffsetMin: integer('camera_clock_offset_min'),
+    cameraClockSource: text('camera_clock_source', { enum: CLOCK_SOURCES }),
     /// The time the newest health notice was taken; an older one delivered later changes nothing.
     cameraHealthAt: stamp('camera_health_at'),
     /// When camera_sd and camera_obstructed took their current values; a notice repeating a value

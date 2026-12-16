@@ -128,6 +128,7 @@ func Handler(o Options) http.Handler {
 	mux.HandleFunc("POST /v1/devices/{ident}/message", o.message)
 	mux.HandleFunc("POST /v1/devices/{ident}/ptz", o.ptz)
 	mux.HandleFunc("POST /v1/devices/{ident}/command", o.command)
+	mux.HandleFunc("POST /v1/devices/{ident}/clock", o.setClock)
 
 	return auth(o.Token, mux)
 }

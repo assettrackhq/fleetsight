@@ -20,6 +20,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/attach"
 	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
 	"github.com/assettrackhq/fleetsight/gateway/internal/config"
+	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
 	"github.com/assettrackhq/fleetsight/gateway/internal/device"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ftp"
@@ -79,6 +80,9 @@ func main() {
 	if err != nil {
 		slog.Error("camera clocks", slog.Any("err", err))
 		os.Exit(1)
+	}
+	clocks.Changed = func(ident string, offset time.Duration, source clock.Source) {
+		out.Health(contract.ClockHealth(ident, time.Now(), offset, string(source)))
 	}
 	dec := &decode.Decoder{Loc: cfg.DeviceTZ, Clocks: clocks, Now: time.Now}
 	for _, path := range cfg.DialectFiles {

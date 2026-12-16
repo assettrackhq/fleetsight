@@ -27,16 +27,31 @@ A batch the platform receives:
 }
 ```
 
-Everything the gateway sends on is UTC. JT/T 808 fixes device clocks at GMT+8, but a camera runs on
-whatever its installer set: local time, UTC, the factory's zone. So the gateway learns each camera's
-zone from its live reports: a live report arrives within seconds, fix or none, and the gap between
-the camera's clock and the arrival, rounded to a quarter hour, is its offset. Three reports in a row
-must agree before an offset is taken or changed, so the clock a camera sends just after it boots, or
-a stray late report, moves nothing; a camera that moves to summer time is followed three reports
-later. A backlog (`0x0704`) is read in the offset learned from the live reports. The same zone turns a
-card search, a playback or a pull window from UTC into the camera's clock. Until a camera's offset is
-learned, its clock is read in `FS_DEVICE_TZ`. Offsets are kept in `FS_CLOCKS_FILE`, so a restart starts
+Everything the gateway sends on is UTC. A JT/T 808 time carries no zone (`YYMMDDhhmmss`) and the
+standard fixes it at GMT+8, but a camera runs on whatever its installer set: a BSJ EH26 set to GMT+1
+reports in GMT+1. So each camera's zone is kept apart, and only a zone known for certain is used;
+none is worked out from when reports arrive, which a late report or a camera's own wrong clock
+would mislead. Two sources, the first present winning:
+
+1. **Pinned**: set by a person from the camera's own configuration, through
+   `POST /v1/devices/{ident}/clock` ([control API](control-api.md)). A declaration does not move it;
+   `{"offsetMinutes": null}` releases it.
+2. **Declared**: what the camera states in its `0xEB` block, item `0x0131` (BSJ's Device Timezone
+   Status: the hour east of UTC as a signed byte, then minutes, then a flag; flag 1 means the clock
+   itself runs on UTC and the zone only moves the video watermark). It dates the report that carries
+   it, and every one after.
+
+A camera with neither is read in `FS_DEVICE_TZ`, the standard's GMT+8. A backlog (`0x0704`), uploaded
+files and alarm clocks are read in the camera's zone, and a card search, playback, pull or frame
+window goes out from UTC into it. Each change reaches the platform as health (`clockOffsetMinutes`,
+`clockSource`), and again on every connect. Zones are kept in `FS_CLOCKS_FILE`, so a restart starts
 from them.
+
+A camera that asks the time (`0x0004`, JT/T 808-2019) is answered with UTC in `0x8004`, not with a
+general reply.
+
+The `0x0131` layout is from BSJ's "JT808 Additional Information Item Protocol", a vendor document not
+published with this repository.
 
 
 ## Delivery when the platform is down

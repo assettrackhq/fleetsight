@@ -38,6 +38,7 @@ curl -s -X POST -H "Authorization: Bearer token" -H 'Content-Type: application/j
 | `/message` | `{"text":"Pull over at the next stop","speak":true}` | `0x8300` to the screen and speaker; the text is sent as given |
 | `/ptz` | `{"command":"rotate","direction":"left","speed":128}` | `0x9301`–`0x9306`; `stop/up/down/left/right` for rotation, `in/out` and `on/off` for the rest |
 | `/command` | `{"name":"reboot"}`, `{"name":"config.get","properties":{"keys":["1"]}}` | depends on the device; see below |
+| `/clock` | `{"offsetMinutes":60}` or `{"offsetMinutes":null}` | nothing on the wire: pins the zone the gateway reads the camera's clock in, or releases it; answers `{"offsetMinutes":60,"source":"pinned"}`, also for a camera that is offline ([delivery](delivery.md)) |
 
 A snapshot arrives on the same socket as `0x0801`, is stored as
 `<ident>/<date>/<ident>_<channel>_<id>.jpg`, published as `media` with `kind: "snapshot"` and

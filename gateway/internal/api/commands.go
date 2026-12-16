@@ -657,3 +657,31 @@ func (o Options) ptz(w http.ResponseWriter, r *http.Request) {
 	p := jt808.PTZ{Command: id, Channel: uint8(in.Channel), Action: action, Speed: uint8(in.Speed)}
 	send(w, o, r, id, p.AppendBody(nil))
 }
+
+// setClock pins the zone a camera's clock runs in, for a camera whose reports cannot teach it,
+// or with a null offset gives the camera back to its reports. It changes the gateway, not the
+// camera: nothing goes on the wire, so it answers for a camera that is offline too.
+func (o Options) setClock(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		OffsetMinutes *int `json:"offsetMinutes"`
+	}
+	if !read(w, r, &in) {
+		return
+	}
+	ident := r.PathValue("ident")
+	var offset *time.Duration
+	if in.OffsetMinutes != nil {
+		d := time.Duration(*in.OffsetMinutes) * time.Minute
+		offset = &d
+	}
+	if err := o.Clocks.Pin(ident, offset); err != nil {
+		write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	off, source, known := o.Clocks.State(ident)
+	out := map[string]any{"ident": ident, "offsetMinutes": nil, "source": nil}
+	if known {
+		out["offsetMinutes"], out["source"] = int(off/time.Minute), source
+	}
+	write(w, http.StatusOK, out)
+}

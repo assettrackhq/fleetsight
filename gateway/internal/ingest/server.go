@@ -116,7 +116,9 @@ func New(o Options) *Server {
 		Register:    s.register,
 		// A file upload is answered with 0x8800 by hand, and a message answered twice
 		// is a camera that resends until one of the two answers wins.
-		Reply: func(id jt808.MsgID) bool { return id != jt808.MsgMultimedia },
+		// A file is answered once it is stored, and a time query with the time itself (0x8004):
+		// a general reply to either would tell the camera nothing it asked.
+		Reply: func(id jt808.MsgID) bool { return id != jt808.MsgMultimedia && id != msgQueryTime },
 	})
 	s.startAttachmentWorkers()
 	return s
@@ -280,7 +282,13 @@ func (s *Server) online(sess *server.Session) {
 	s.mu.Unlock()
 
 	online := true
-	s.opts.Sink.Health(contract.Health{Ident: sess.Ident(), At: now, Online: &online, LastActiveAt: &now})
+	h := contract.Health{Ident: sess.Ident(), At: now, Online: &online, LastActiveAt: &now}
+	// Said again on every connect, so a platform that missed the change still learns the clock.
+	if offset, source, known := s.opts.Decoder.Clocks.State(sess.Ident()); known {
+		c := contract.ClockHealth(sess.Ident(), now, offset, string(source))
+		h.ClockOffsetMinutes, h.ClockSource = c.ClockOffsetMinutes, c.ClockSource
+	}
+	s.opts.Sink.Health(h)
 	s.opts.Sink.Log(contract.LogEntry{Ident: sess.Ident(), At: now, Event: "session.opened", Detail: sess.RemoteAddr().String(), Protocol: "jt808"})
 	slog.Info("camera online",
 		slog.String("ident", sess.Ident()), slog.String("addr", sess.RemoteAddr().String()))
