@@ -62,13 +62,13 @@ it('csv and markdown put the totals row last, and drop it when there is nothing 
     'Unit,Distance\r\nTruck 1,12.5\r\nAll trips,41.5\r\n',
   );
 
-  const markdown = render(answer({ totals }), 'markdown');
+  const markdown = render(answer({ totals }), 'md');
   const lastLine = markdown.split('\n').at(-1);
   expect(lastLine).toBe('| **All trips** | 41.5 |');
 
   for (const empty of [null, { other: 7 }]) {
     expect(render(answer({ totals: empty }), 'csv')).toBe('Unit,Distance\r\nTruck 1,12.5\r\n');
-    expect(render(answer({ totals: empty }), 'markdown')).toBe(render(answer(), 'markdown'));
+    expect(render(answer({ totals: empty }), 'md')).toBe(render(answer(), 'md'));
   }
 });
 
@@ -82,21 +82,21 @@ it('markdown marks a right-aligned column with ---: and the rest with ---', () =
       ],
       rows: [{ unit: 'Truck 1', distance: 12.5, trip: 'A' }],
     }),
-    'markdown',
+    'md',
   );
 
   expect(markdown.split('\n')[1]).toBe('| --- | ---: | --- |');
 });
 
 it('markdown escapes a pipe and flattens a newline to a space', () => {
-  const markdown = render(answer({ rows: [{ unit: 'A|B\nC', distance: 1 }] }), 'markdown');
+  const markdown = render(answer({ rows: [{ unit: 'A|B\nC', distance: 1 }] }), 'md');
 
   expect(markdown.split('\n')[2]).toBe('| A\\|B C | 1 |');
 });
 
 it('markdown wraps the totals row in bold, but not an empty first cell', () => {
   expect(
-    render(answer({ totals: { unit: 'All trips', distance: 41.5 } }), 'markdown').split('\n'),
+    render(answer({ totals: { unit: 'All trips', distance: 41.5 } }), 'md').split('\n'),
   ).toEqual([
     '| Unit | Distance |',
     '| --- | ---: |',
@@ -104,7 +104,7 @@ it('markdown wraps the totals row in bold, but not an empty first cell', () => {
     '| **All trips** | 41.5 |',
   ]);
 
-  const blank = render(answer({ totals: { unit: '', distance: 41.5 } }), 'markdown');
+  const blank = render(answer({ totals: { unit: '', distance: 41.5 } }), 'md');
   expect(blank.split('\n').at(-1)).toBe('|  | 41.5 |');
   expect(blank).not.toContain('**');
 });

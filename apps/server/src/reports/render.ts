@@ -2,16 +2,16 @@
 // spreadsheet opens, the Markdown a person pastes — so the route and the CLI never drift.
 import type { Answer, Column, Row } from './spec.js';
 
-export type Format = 'json' | 'csv' | 'markdown';
+export type Format = 'json' | 'csv' | 'md';
 
 export type { Answer, Column, Row };
 
-export const FORMATS: readonly Format[] = ['json', 'csv', 'markdown'];
+export const FORMATS: readonly Format[] = ['json', 'csv', 'md'];
 
 export const MIME: Record<Format, string> = {
   json: 'application/json',
   csv: 'text/csv; charset=utf-8',
-  markdown: 'text/markdown; charset=utf-8',
+  md: 'text/markdown; charset=utf-8',
 };
 
 export function render(answer: Answer, format: Format): string {
@@ -20,7 +20,7 @@ export function render(answer: Answer, format: Format): string {
       return JSON.stringify(answer, null, 2);
     case 'csv':
       return toCsv(answer);
-    case 'markdown':
+    case 'md':
       return toMarkdown(answer);
   }
 }
