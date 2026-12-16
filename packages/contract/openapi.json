@@ -3782,6 +3782,55 @@
         "x-fleetsight-action": "tacho.read"
       }
     },
+    "/v1/tacho/export": {
+      "get": {
+        "summary": "The originals overlapping a period as one zip, with a list of what is missing.",
+        "parameters": [],
+        "responses": {
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-fleetsight-action": "tacho.export"
+      }
+    },
     "/v1/tacho/due": {
       "get": {
         "summary": "Every tracked vehicle unit and driver card, the soonest due first.",
@@ -11250,6 +11299,7 @@
           "drivers.write",
           "tacho.read",
           "tacho.upload",
+          "tacho.export",
           "users.write",
           "keys.write",
           "audit.read"
@@ -19705,6 +19755,29 @@
             "enum": ["overdue", "soon", "ok"]
           }
         },
+        "additionalProperties": false
+      },
+      "TachoExportQuery": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
+          },
+          "vehicleId": {
+            "type": "string"
+          },
+          "driverId": {
+            "type": "string"
+          }
+        },
+        "required": ["from", "to"],
         "additionalProperties": false
       },
       "TachoFile": {

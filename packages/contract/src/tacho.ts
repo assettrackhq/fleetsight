@@ -82,6 +82,17 @@ export const tachoAssignBody = z
   .meta({ id: 'TachoAssignBody' });
 export type TachoAssignBody = z.infer<typeof tachoAssignBody>;
 
+/// The files a control or an auditor asks for: everything whose days overlap the period. With
+/// `driverId` alone it is that driver's own copy (165/2014 Art. 33(2)).
+export const tachoExportQuery = z
+  .object({
+    from: day,
+    to: day,
+    vehicleId: z.string().optional(),
+    driverId: z.string().optional(),
+  })
+  .meta({ id: 'TachoExportQuery' });
+
 const refused = { 401: apiError, 403: apiError };
 
 export const TACHO_ROUTES: Route[] = [
@@ -129,5 +140,20 @@ export const TACHO_ROUTES: Route[] = [
     kind: 'file',
     serves: 'the original DDD file',
     answers: { 200: bytes, ...refused, 404: apiError, 410: apiError },
+  },
+  {
+    /**
+     * Each original under `<M|C>_<VIN or card>_<downloaded>.ddd`, the name tachograph software
+     * reads, and MISSING.txt: the days of the period no file covers for each tracked vehicle and
+     * driver in scope, and any original the disk does not hold.
+     */
+    method: 'get',
+    path: '/v1/tacho/export',
+    summary: 'The originals overlapping a period as one zip, with a list of what is missing.',
+    action: 'tacho.export',
+    query: tachoExportQuery,
+    kind: 'file',
+    serves: 'application/zip',
+    answers: { 400: apiError, ...refused, 413: apiError },
   },
 ];

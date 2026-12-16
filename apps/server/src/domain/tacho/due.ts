@@ -60,7 +60,7 @@ export function stateOf(dueOn: string, today: string, warnDays: number): TachoDu
   return shiftDay(today, warnDays) >= dueOn ? 'soon' : 'ok';
 }
 
-type Subject = {
+export type Subject = {
   subject: TachoSubject;
   id: string;
   name: string;
@@ -68,7 +68,7 @@ type Subject = {
   cardExpiresOn: string | null;
 };
 
-async function subjects(): Promise<Subject[]> {
+export async function subjects(): Promise<Subject[]> {
   const [units, cards] = await Promise.all([
     db
       .select({ id: tachoUnit.vehicleId, name: vehicle.name, trackedFrom: tachoUnit.trackedFrom })

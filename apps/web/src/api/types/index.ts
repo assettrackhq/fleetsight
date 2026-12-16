@@ -8,3 +8,4 @@ export type * from './events.js';
 export type * from './fleet.js';
 export type * from './media.js';
 export type * from './reports.js';
+export type * from './tacho.js';

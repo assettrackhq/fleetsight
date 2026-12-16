@@ -24,6 +24,7 @@
       "./messages/dashboards/{locale}.json",
       "./messages/reports/{locale}.json",
       "./messages/objects/{locale}.json",
+      "./messages/tacho/{locale}.json",
       "./messages/settings/{locale}.json",
       "./messages/signin/{locale}.json",
       "./messages/share/{locale}.json"

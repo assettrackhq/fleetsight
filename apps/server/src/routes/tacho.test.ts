@@ -1,6 +1,8 @@
 // The tachograph archive through buildApp(), so the drift check holds every answer to the contract.
 // The files are the anonymised samples in domain/tacho/fixtures (MIT, Way Data Technologies Oy).
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
@@ -255,4 +257,43 @@ it('tracks a vehicle from a date a person names, and stops', async () => {
   expect((await dueOf()).due.map((d) => d.id)).not.toContain('u-van');
   const actions = (await db.select({ action: audit.action }).from(audit)).map((r) => r.action);
   expect(actions).toEqual(expect.arrayContaining(['tacho.track', 'tacho.untrack']));
+});
+
+const unzipped = async (res: Response) => {
+  const dir = mkdtempSync(join(tmpdir(), 'tacho-'));
+  writeFileSync(join(dir, 'x.zip'), Buffer.from(await res.arrayBuffer()));
+  execFileSync('unzip', ['-q', 'x.zip'], { cwd: dir });
+  return {
+    names: readdirSync(dir)
+      .filter((n) => n !== 'x.zip')
+      .sort(),
+    read: (name: string) => readFileSync(join(dir, name)),
+  };
+};
+
+it('exports the originals of a period with what no file covers', async () => {
+  const exp = (query: string, cookie = asOperator) =>
+    call('GET', `/v1/tacho/export${query}`, cookie);
+  expect((await exp('?from=2025-09-01&to=2025-09-30', asViewer)).status).toBe(403);
+  expect((await exp('?from=2025-09-30&to=2025-09-01')).status).toBe(400);
+  expect((await exp('?from=2025-09-01')).status).toBe(400);
+
+  const res = await exp('?from=2025-09-01&to=2025-09-30&vehicleId=u-truck');
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-disposition')).toContain('tachograph_2025-09-01_2025-09-30.zip');
+  const zip = await unzipped(res);
+  expect(zip.names).toEqual([
+    'MISSING.txt',
+    expect.stringMatching(/^M_WDB9634031L123456_\d{8}_\d{4}\.ddd$/),
+  ]);
+  expect(zip.read(zip.names[1] as string).equals(VU)).toBe(true);
+  expect(zip.read('MISSING.txt').toString()).toContain(
+    'Vehicle Truck: no file covers 2025-09-13 to 2025-09-30',
+  );
+
+  const all = await unzipped(await exp('?from=2020-01-01&to=2020-12-31'));
+  expect(all.names.filter((n) => n.startsWith('C_DRIVER0000000100_'))).toHaveLength(2);
+
+  const rows = await db.select().from(audit);
+  expect(rows.filter((r) => r.action === 'tacho.export')).toHaveLength(2);
 });

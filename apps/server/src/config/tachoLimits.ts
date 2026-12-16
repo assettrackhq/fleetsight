@@ -13,5 +13,8 @@ export const tachoLimits = {
     /// The reminder sweep. Due dates move by whole days, so once a day is enough, and a reminder is
     /// sent once per due date whatever the sweep's pace.
     dueSweepEvery: num('FS_TACHO_DUE_SWEEP_HOURS', 24) * HOUR_MS,
+    /// An export over this many files is refused with 413: the originals are read into memory to
+    /// be zipped, and a year of a hundred-vehicle fleet with its drivers is well under it.
+    exportFiles: num('FS_TACHO_EXPORT_FILES', 5000),
   },
 };
