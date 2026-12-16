@@ -117,7 +117,8 @@ export const COMMAND_ROUTES: Route[] = [
   {
     method: 'post',
     path: '/v1/vehicles/{vehicleId}/commands/{id}/cancel',
-    summary: 'Withdraw a command that is still queued; it needs the action the command needed to send.',
+    summary:
+      'Withdraw a command that is still queued; it needs the action the command needed to send.',
     action: 'unit.control',
     answers: { 200: unitCommand, 401: apiError, 403: apiError, 404: apiError, 409: apiError },
   },

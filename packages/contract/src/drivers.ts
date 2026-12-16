@@ -2,7 +2,7 @@
 // A driver is not a user: most never sign in. Everything here is personal data, so every route
 // names an action of its own and no API key holds one.
 import { z } from 'zod';
-import { answer, apiError, isoDate, okAnswer, paged, pageQuery, isoDay } from './primitives.js';
+import { answer, apiError, isoDate, isoDay, okAnswer, paged, pageQuery } from './primitives.js';
 import type { Route } from './route.js';
 
 export const DRIVER_STATUS = ['active', 'left'] as const;
@@ -10,7 +10,6 @@ export const DRIVER_IDENT_KINDS = ['tacho_card', 'ibutton', 'rfid'] as const;
 /// In the order of trust: when two sources name different drivers for the same moment, the first
 /// one in this list answers.
 export const ASSIGNMENT_SOURCES = ['manual', 'tacho', 'ident', 'app'] as const;
-
 
 export const driver = answer({
   id: z.string(),

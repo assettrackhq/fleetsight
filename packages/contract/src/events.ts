@@ -1,6 +1,14 @@
 import { z } from 'zod';
 import { mediaRow } from './media/index.js';
-import { answer, apiError, bytes, cardFilters, commentBody, eventQuery, isoDate } from './primitives.js';
+import {
+  answer,
+  apiError,
+  bytes,
+  cardFilters,
+  commentBody,
+  eventQuery,
+  isoDate,
+} from './primitives.js';
 import type { Route } from './route.js';
 import { PURPOSES } from './telemetry.js';
 
@@ -165,7 +173,8 @@ export const EVENT_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/events/counts',
-    summary: "The numbers over the board's columns, under the list's filters; every column is counted.",
+    summary:
+      "The numbers over the board's columns, under the list's filters; every column is counted.",
     action: null,
     query: cardFilters,
     answers: { 200: boardCounts, 401: apiError },

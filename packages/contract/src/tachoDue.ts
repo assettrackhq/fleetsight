@@ -1,14 +1,13 @@
 // When the next tachograph download is due: every 90 days for a vehicle unit and every 28 for a
 // driver card (581/2010 Art. 1), counted from the last day the last counted download covers.
 import { z } from 'zod';
-import { answer, apiError, okAnswer, paged, pageQuery, isoDay } from './primitives.js';
+import { answer, apiError, isoDay, okAnswer, paged, pageQuery } from './primitives.js';
 import type { Route } from './route.js';
 
 export const TACHO_DUE_DAYS = { vehicle: 90, driver: 28 } as const;
 export const TACHO_SUBJECTS = ['vehicle', 'driver'] as const;
 export const TACHO_DUE_STATES = ['overdue', 'soon', 'ok'] as const;
 export type TachoSubject = (typeof TACHO_SUBJECTS)[number];
-
 
 export const tachoLockGap = answer({
   lockIn: z.iso.datetime().nullable(),
@@ -20,7 +19,9 @@ export const tachoDue = answer({
   subject: z.enum(TACHO_SUBJECTS),
   id: z.string().describe('The vehicle or the driver.'),
   name: z.string(),
-  trackedFrom: isoDay.describe('The day tracking began; with no download yet, the count starts here.'),
+  trackedFrom: isoDay.describe(
+    'The day tracking began; with no download yet, the count starts here.',
+  ),
   coveredThrough: isoDay
     .nullable()
     .describe('The last day the counted downloads cover. Null is "no first download".'),
