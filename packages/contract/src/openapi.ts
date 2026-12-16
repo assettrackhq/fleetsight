@@ -13,6 +13,12 @@ function schemaOf(schema: z.ZodType): Json {
 }
 
 function body(schema: z.ZodType): Json {
+  /// A body of bytes is the file itself, sent as it is.
+  if (schema.meta()?.id === 'Bytes')
+    return {
+      required: true,
+      content: { 'application/octet-stream': { schema: { type: 'string', format: 'binary' } } },
+    };
   return {
     required: true,
     content: { 'application/json': { schema: schemaOf(schema) } },

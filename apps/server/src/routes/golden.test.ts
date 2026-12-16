@@ -3,6 +3,7 @@
 // own layout may change freely, and the file must not. Ids and the clock are pinned so a second
 // run writes the same bytes.
 
+import { readFileSync } from 'node:fs';
 import { ROUTES, type Route } from '@fleetsight-core/contract';
 import { expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
@@ -160,6 +161,13 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     }),
   });
   if (alerted.status !== 201) throw new Error(`no alert made: ${alerted.status}`);
+  // Nor any tachograph file: the sample card that ships with the parser.
+  const filed = await app.request('/v1/tacho/files?name=card.ddd', {
+    method: 'POST',
+    headers: { cookie, 'content-type': 'application/octet-stream' },
+    body: readFileSync(new URL('../domain/tacho/fixtures/card-gen1.ddd', import.meta.url)),
+  });
+  if (filed.status !== 201) throw new Error(`no tachograph file kept: ${filed.status}`);
 
   const answers: Record<string, unknown> = {};
   for (const route of READS.filter((r) => !r.path.includes('{'))) {
@@ -178,6 +186,7 @@ it('answers every JSON read over the demo fleet as it always has', async () => {
     zones: firstId(bodyOf(answers['/v1/zones'])),
     alerts: firstId(bodyOf(answers['/v1/alerts'])),
     drivers: firstId(bodyOf(answers['/v1/drivers'])),
+    tacho: firstId(bodyOf(answers['/v1/tacho/files'])),
     // A device code is random and lives minutes, so the file holds the answer to one nobody asked for.
     device: 'BCDF-GHJK',
   };

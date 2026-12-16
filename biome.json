@@ -156,7 +156,9 @@
                       "**/alerts/**",
                       "!**/alerts/index.js",
                       "**/drivers/**",
-                      "!**/drivers/index.js"
+                      "!**/drivers/index.js",
+                      "**/tacho/**",
+                      "!**/tacho/index.js"
                     ],
                     "message": "A domain module is reached through its index.ts; what it does not export there is its own."
                   }
@@ -209,7 +211,9 @@
                       "**/alerts/**",
                       "!**/alerts/index.js",
                       "**/drivers/**",
-                      "!**/drivers/index.js"
+                      "!**/drivers/index.js",
+                      "**/tacho/**",
+                      "!**/tacho/index.js"
                     ],
                     "message": "A domain module is reached through its index.ts; what it does not export there is its own."
                   }

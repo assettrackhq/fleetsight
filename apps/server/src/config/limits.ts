@@ -344,4 +344,7 @@ export const limits = {
     /// A sign-in heading or welcome line, a sentence.
     longestLine: num('FS_BRAND_LONGEST_LINE', 160),
   },
+
+  /// Refused with 413 above this: a year of VU download with detailed speed is a few MB, a card ~30 KB.
+  tacho: { fileBytes: num('FS_TACHO_FILE_MB', 16) * 1024 * 1024 },
 } as const;

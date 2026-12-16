@@ -60,6 +60,10 @@ const ACTIONS: Record<string, string> = {
   'zone-groups.create': m.settings_text_audit_zone_groups_create(),
   'zone-groups.delete': m.settings_text_audit_zone_groups_delete(),
   'zone-groups.update': m.settings_text_audit_zone_groups_update(),
+  'tacho.assign': m.settings_text_audit_tacho_assign(),
+  'tacho.open': m.settings_text_audit_tacho_open(),
+  'tacho.original': m.settings_text_audit_tacho_original(),
+  'tacho.upload': m.settings_text_audit_tacho_upload(),
 };
 
 /** What an action's target is, by the family the action belongs to. */
@@ -73,6 +77,7 @@ const KINDS: Record<string, string> = {
   report: m.common_term_report(),
   sd: m.common_term_unit(),
   sensors: m.common_term_unit(),
+  tacho: m.settings_term_tacho_file(),
   share: m.common_term_link(),
   trip: m.common_term_trip(),
   'unit-groups': m.settings_term_group(),
