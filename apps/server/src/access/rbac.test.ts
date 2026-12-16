@@ -47,6 +47,8 @@ it('counts the actions the way the README says', () => {
     'nineteen',
     'twenty',
     'twenty-one',
+    'twenty-two',
+    'twenty-three',
   ];
   const word = words[ACTIONS.length - 13];
   expect(word, `no word for ${ACTIONS.length} actions`).toBeDefined();

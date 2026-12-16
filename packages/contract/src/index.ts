@@ -42,6 +42,7 @@ export * from './sensorTemplates.js';
 export * from './settings.js';
 export * from './stream.js';
 export * from './system.js';
+export * from './tacho.js';
 export * from './telemetry.js';
 export * from './trips.js';
 export * from './unitGroups.js';

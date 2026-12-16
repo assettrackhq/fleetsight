@@ -416,6 +416,15 @@
     "body": {
       "entries": [
         {
+          "action": "tacho.upload",
+          "actor": "Olga Owner",
+          "actorKind": "person",
+          "at": "2026-06-15T15:30:00.000Z",
+          "detail": "{\"kind\":\"card\"}",
+          "id": "id000127",
+          "target": "id000126"
+        },
+        {
           "action": "alerts.create",
           "actor": "Olga Owner",
           "actorKind": "person",
@@ -607,7 +616,7 @@
       ],
       "page": 1,
       "pageSize": 50,
-      "total": 21
+      "total": 22
     },
     "status": 200
   },
@@ -5892,6 +5901,73 @@
     },
     "status": 200
   },
+  "/v1/tacho/files": {
+    "body": {
+      "files": [
+        {
+          "cardType": "driver",
+          "completeness": "full",
+          "downloadedAt": null,
+          "driver": null,
+          "fileName": "card.ddd",
+          "firstDay": "2020-01-01",
+          "generation": "gen1",
+          "id": "id000126",
+          "identity": {
+            "cardNation": "FIN",
+            "cardNumber": "DRIVER0000000100",
+            "plate": null,
+            "plateNation": null,
+            "vin": null
+          },
+          "kind": "card",
+          "lastDay": "2020-07-07",
+          "receivedAt": "2026-06-15T15:30:00.000Z",
+          "sha256": "f3130e19930c9ca151509b1ce13d7282fb7cf492a527502cf9b280c95e55f5c1",
+          "signature": "chain_incomplete",
+          "size": 24470,
+          "source": "upload",
+          "vehicle": null
+        }
+      ],
+      "page": 1,
+      "pageSize": 100,
+      "total": 1
+    },
+    "status": 200
+  },
+  "/v1/tacho/files/{id}": {
+    "body": {
+      "file": {
+        "cardType": "driver",
+        "completeness": "full",
+        "downloadedAt": null,
+        "driver": null,
+        "fileName": "card.ddd",
+        "firstDay": "2020-01-01",
+        "generation": "gen1",
+        "id": "id000126",
+        "identity": {
+          "cardNation": "FIN",
+          "cardNumber": "DRIVER0000000100",
+          "plate": null,
+          "plateNation": null,
+          "vin": null
+        },
+        "kind": "card",
+        "lastDay": "2020-07-07",
+        "receivedAt": "2026-06-15T15:30:00.000Z",
+        "sha256": "f3130e19930c9ca151509b1ce13d7282fb7cf492a527502cf9b280c95e55f5c1",
+        "signature": "chain_incomplete",
+        "size": 24470,
+        "source": "upload",
+        "vehicle": null
+      },
+      "verifier": "dddparser 0.2.1",
+      "warnings": []
+    },
+    "status": 200
+  },
   "/v1/unit-groups": {
     "body": {
       "groups": [
@@ -5976,6 +6052,8 @@
         "alerts.write",
         "drivers.read",
         "drivers.write",
+        "tacho.read",
+        "tacho.upload",
         "users.write",
         "keys.write",
         "audit.read"
@@ -5999,6 +6077,8 @@
         "alerts.write",
         "drivers.read",
         "drivers.write",
+        "tacho.read",
+        "tacho.upload",
         "users.write",
         "keys.write",
         "audit.read"
