@@ -1,6 +1,6 @@
 // The allowlist is the only thing between an open port and anyone's device number, so it is tested.
 // Including the two ways it must fail safe: an empty list is open and says so, an unreadable file is not.
-package ingest
+package admit
 
 import (
 	"fmt"

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/api"
 	"github.com/assettrackhq/fleetsight/gateway/internal/attach"
 	"github.com/assettrackhq/fleetsight/gateway/internal/config"
@@ -124,7 +125,7 @@ func main() {
 
 	// One list for both doors: a camera that may not connect to the socket may not put
 	// files on the shelf either, and two lists would drift.
-	allow := &ingest.Allowlist{Path: cfg.AllowFile, Fixed: cfg.AllowIdents}
+	allow := &admit.Allowlist{Path: cfg.AllowFile, Fixed: cfg.AllowIdents}
 
 	cameras := ingest.New(ingest.Options{
 		Addr: cfg.JT808Addr, AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
