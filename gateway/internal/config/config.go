@@ -18,8 +18,11 @@ type Config struct {
 	JT808Addr string
 	// TeltonikaAddr is where Teltonika trackers connect.
 	TeltonikaAddr string
-	AttachAddr    string
-	APIAddr       string
+	// HowenAddr is where Howen recorders on their own H-protocol connect. Empty keeps
+	// the listener off: a recorder is pointed at it on purpose, never found by default.
+	HowenAddr  string
+	AttachAddr string
+	APIAddr    string
 	// APIReadTimeout and APIWriteTimeout bound one control API request; the write side has to
 	// outlast the longest wait for a camera. HTTPIdleTimeout is how long a kept-alive
 	// connection may sit unused on either listener.
@@ -162,6 +165,7 @@ func Load() (Config, error) {
 	c := Config{
 		JT808Addr:         env("FS_JT808_ADDR", "0.0.0.0:8808"),
 		TeltonikaAddr:     env("FS_TELTONIKA_ADDR", "0.0.0.0:5027"),
+		HowenAddr:         env("FS_HOWEN_ADDR", ""),
 		AttachAddr:        env("FS_ATTACH_ADDR", "0.0.0.0:8809"),
 		APIAddr:           env("FS_API_ADDR", "127.0.0.1:8080"),
 		PublicHost:        env("FS_PUBLIC_HOST", "127.0.0.1"),

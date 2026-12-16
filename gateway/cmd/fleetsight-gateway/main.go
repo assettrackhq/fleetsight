@@ -21,6 +21,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/config"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ftp"
+	"github.com/assettrackhq/fleetsight/gateway/internal/howenlink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
@@ -154,6 +155,21 @@ func main() {
 		}
 	}()
 
+	var recorders *howenlink.Server
+	if cfg.HowenAddr != "" {
+		recorders = howenlink.New(howenlink.Options{
+			Addr: cfg.HowenAddr, Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
+			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
+			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport,
+		})
+		go func() {
+			if err := recorders.Run(); err != nil {
+				slog.Error("howen listener", slog.Any("err", err))
+				stop()
+			}
+		}()
+	}
+
 	files := attach.New(attach.Options{
 		Addr: cfg.AttachAddr, Store: store, Sink: out, Loc: cfg.DeviceTZ,
 		Allows: allow.Allows, Meter: traffic,
@@ -254,6 +270,7 @@ func main() {
 
 	slog.Info("gateway up",
 		slog.String("jt808", cfg.JT808Addr),
+		slog.String("howen", pick(cfg.HowenAddr == "", "off", cfg.HowenAddr)),
 		slog.String("attachments", cfg.AttachAddr),
 		slog.String("media", cfg.LiveAddr),
 		slog.String("ftp", pick(cfg.FTPPublicHost == "", "off", cfg.FTPAddr)),
@@ -283,6 +300,11 @@ func main() {
 		// that can reach the sink after wg.Wait below.
 		func() { _ = cameras.Close() },
 		func() { _ = trackers.Close() },
+		func() {
+			if recorders != nil {
+				_ = recorders.Close()
+			}
+		},
 		func() { _ = files.Close() },
 		func() { _ = streams.Close() },
 	} {
