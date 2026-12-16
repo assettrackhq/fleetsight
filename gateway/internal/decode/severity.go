@@ -16,6 +16,9 @@ var baseSeverity = map[string]int{
 	"ignition_on": 1, "ignition_off": 1,
 }
 
+// Severity is the base severity of an event type, 3 for a type the table does not name.
+func Severity(kind string) int { return severity(kind, 0) }
+
 // severity raises the type's base by one for a first-level T/JSATL12 alarm, which is the
 // severe one of the standard's two.
 func severity(kind string, level byte) int {
