@@ -14826,6 +14826,15 @@
     },
     "status": 200
   },
+  "/v1/vehicles/{vehicleId}/commands": {
+    "body": {
+      "commands": [],
+      "page": 1,
+      "pageSize": 100,
+      "total": 0
+    },
+    "status": 200
+  },
   "/v1/vehicles/{vehicleId}/sd": {
     "body": {
       "error": "a window: from and to"

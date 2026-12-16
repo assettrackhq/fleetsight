@@ -1,6 +1,8 @@
 import { z } from 'zod';
+import type { DeviceProtocol } from './ingest.js';
 import type { Action } from './plain/access.js';
-import { answer, isoDate, paged } from './primitives.js';
+import { answer, apiError, isoDate, paged, pageQuery } from './primitives.js';
+import type { Route } from './route.js';
 
 export const COMMAND_NAMES = [
   'output.set',
@@ -11,7 +13,14 @@ export const COMMAND_NAMES = [
   'custom',
 ] as const;
 export type CommandName = (typeof COMMAND_NAMES)[number];
-export const COMMAND_STATES = ['queued', 'sent', 'answered', 'failed', 'expired'] as const;
+export const COMMAND_STATES = [
+  'queued',
+  'sent',
+  'answered',
+  'failed',
+  'expired',
+  'cancelled',
+] as const;
 export type CommandState = (typeof COMMAND_STATES)[number];
 
 /// Which action a command needs. output.set (the immobiliser) has its own, and so does anything
@@ -25,11 +34,21 @@ export const COMMAND_ACTION: Record<CommandName, Action> = {
   'position.request': 'unit.control',
 };
 
+/// What each protocol's devices take. The gateway answers 409 unsupported to anything else; the
+/// console reads this only to stop offering a button that would be refused.
+export const COMMANDS_BY_PROTOCOL: Record<DeviceProtocol, readonly CommandName[]> = {
+  jt808: ['position.request', 'reboot', 'config.get'],
+  teltonika: COMMAND_NAMES,
+};
+
+/// Digital outputs a command may name; the largest Teltonika trackers wire four.
+export const OUTPUT_COUNT = 4;
+
 export const unitCommandBody = z
   .discriminatedUnion('name', [
     z.object({
       name: z.literal('output.set'),
-      properties: z.object({ index: z.int().min(1).max(4), on: z.boolean() }),
+      properties: z.object({ index: z.int().min(1).max(OUTPUT_COUNT), on: z.boolean() }),
     }),
     z.object({
       name: z.literal('config.get'),
@@ -72,3 +91,32 @@ export type UnitCommand = z.infer<typeof unitCommand>;
 export const unitCommands = answer({ commands: z.array(unitCommand), ...paged }).meta({
   id: 'UnitCommands',
 });
+export type UnitCommands = z.infer<typeof unitCommands>;
+
+export const COMMAND_ROUTES: Route[] = [
+  {
+    method: 'get',
+    path: '/v1/vehicles/{vehicleId}/commands',
+    summary:
+      "A page of a unit's commands, newest first, each with its state and the device's answer.",
+    action: null,
+    query: pageQuery,
+    answers: { 200: unitCommands, 401: apiError, 404: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/vehicles/{vehicleId}/commands',
+    summary:
+      'Send a command to a unit: at once when it is connected, else when it next dials in. An output or a configuration change needs its own action.',
+    action: 'unit.control',
+    body: unitCommandBody,
+    answers: { 201: unitCommand, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/vehicles/{vehicleId}/commands/{id}/cancel',
+    summary: 'Withdraw a command that is still queued.',
+    action: 'unit.control',
+    answers: { 200: unitCommand, 401: apiError, 403: apiError, 404: apiError, 409: apiError },
+  },
+];

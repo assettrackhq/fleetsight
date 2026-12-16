@@ -63,7 +63,7 @@ it('sends a command to a connected unit and keeps its answer', async () => {
 
 it('keeps a command queued for an offline unit until dispatch delivers it', async () => {
   const made = await enqueueCommand('veh2', { name: 'reboot' }, null);
-  expect(made.state).toBe('queued');
+  expect(made?.state).toBe('queued');
   expect(asked).toHaveLength(0);
 
   await db.update(vehicle).set({ connected: true }).where(eq(vehicle.id, 'veh2'));

@@ -1,5 +1,5 @@
 import type { UnitCommand, UnitCommandBody } from '@fleetsight/contract';
-import { count, desc, eq } from 'drizzle-orm';
+import { and, count, desc, eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand, vehicle } from '../../db/schema.js';
@@ -31,7 +31,15 @@ export async function enqueueCommand(
   body: UnitCommandBody,
   by: { id: string; name: string } | null,
   now = new Date(),
-): Promise<UnitCommand> {
+): Promise<UnitCommand | null> {
+  const found = (
+    await db
+      .select({ connected: vehicle.connected, ident: vehicle.ident })
+      .from(vehicle)
+      .where(eq(vehicle.id, vehicleId))
+  )[0];
+  if (!found) return null;
+  if (body.name === 'output.set') await supersede(vehicleId, body.properties.index);
   const properties: Record<string, unknown> =
     'properties' in body ? (body.properties as Record<string, unknown>) : {};
   const [row] = await db
@@ -51,20 +59,28 @@ export async function enqueueCommand(
     .returning();
   const made = row!;
 
-  if (gatewayConfigured()) {
-    const found = (
-      await db
-        .select({ connected: vehicle.connected, ident: vehicle.ident })
-        .from(vehicle)
-        .where(eq(vehicle.id, vehicleId))
-    )[0];
-    if (found?.connected) {
-      await deliver(made, found.ident, now);
-      const fresh = (await db.select().from(unitCommand).where(eq(unitCommand.id, made.id)))[0];
-      return commandAnswer(fresh ?? made);
-    }
+  if (gatewayConfigured() && found.connected) {
+    await deliver(made, found.ident, now);
+    const fresh = (await db.select().from(unitCommand).where(eq(unitCommand.id, made.id)))[0];
+    return commandAnswer(fresh ?? made);
   }
   return commandAnswer(made);
+}
+
+/// Only the latest wish for an output counts: an older switch of the same output still waiting
+/// would otherwise run after it once the unit dials in, and leave the output the wrong way round.
+async function supersede(vehicleId: string, index: number): Promise<void> {
+  await db
+    .update(unitCommand)
+    .set({ state: 'cancelled' })
+    .where(
+      and(
+        eq(unitCommand.vehicleId, vehicleId),
+        eq(unitCommand.state, 'queued'),
+        eq(unitCommand.name, 'output.set'),
+        sql`${unitCommand.properties}->>'index' = ${String(index)}`,
+      ),
+    );
 }
 
 /// Newest first, a page at a time.
