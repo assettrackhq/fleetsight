@@ -8,16 +8,21 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/jsatl"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 )
 
+// LocOf is the zone ident's clock runs in: learned, or Loc until it is.
+func (d *Decoder) LocOf(ident string) *time.Location { return d.Clocks.Loc(ident, d.Loc) }
+
 type Decoder struct {
-	// Loc is the zone device clocks are read in. JT/T 808 fixes it at GMT+8 and the
-	// factory has not confirmed the cameras ship otherwise — getting this wrong moves
-	// every timestamp by whole hours, so it is configuration, not a constant.
-	Loc  *time.Location
-	Now  func() time.Time
-	Dial []Dialect
+	// Loc is the zone a camera's clock is read in until Clocks has learned its own. JT/T 808
+	// fixes it at GMT+8, but cameras are set by whoever installed them.
+	Loc *time.Location
+	// Clocks learns each camera's zone from its live reports. Nil reads every camera in Loc.
+	Clocks *clock.Book
+	Now    func() time.Time
+	Dial   []Dialect
 	// Profile answers which vendor profile a device number runs, nil for none. Nil here,
 	// the default, reads every camera as plain 808, 1078 and T/JSATL12, which is what a
 	// camera nobody has profiled should be read as.
@@ -49,7 +54,7 @@ type Attachment struct {
 // same device, which is what makes a held alarm one event instead of a stream of them.
 func (d *Decoder) Location(ident string, l *jt808.Location, prevAlarm uint32) Result {
 	now := d.Now()
-	at := l.Time.In(d.Loc).UTC()
+	at := l.Time.In(d.LocOf(ident)).UTC()
 	if at.IsZero() {
 		at = now
 	}

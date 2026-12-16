@@ -77,9 +77,11 @@ type Config struct {
 	FTPPassiveFrom int
 	FTPPassiveTo   int
 
-	// DeviceTZ is the zone device clocks are read in. JT/T 808 says GMT+8; until the
-	// factory confirms the cameras ship that way, this stays a setting.
+	// DeviceTZ is the zone a camera's clock is read in until the gateway has learned the
+	// camera's own from its live reports. JT/T 808 says GMT+8.
 	DeviceTZ *time.Location
+	// ClocksFile keeps each camera's learned zone across restarts; empty keeps none.
+	ClocksFile string
 
 	// MediaServer is the host:port a camera streams live video to (JT/T 1078).
 	MediaServer string
@@ -193,6 +195,7 @@ func Load() (Config, error) {
 		FTPPassiveFrom:    ev.port("FS_FTP_PASSIVE_FROM", 0, true),
 		FTPPassiveTo:      ev.port("FS_FTP_PASSIVE_TO", 0, true),
 		DeviceTZ:          loc,
+		ClocksFile:        env("FS_CLOCKS_FILE", filepath.Join(env("FS_MEDIA_DIR", "./media"), "clocks.json")),
 		MediaServer:       env("FS_MEDIA_SERVER", "127.0.0.1"),
 		MediaTCP:          mediaTCP,
 		MediaUDP:          ev.port("FS_MEDIA_UDP_PORT", 0, true),

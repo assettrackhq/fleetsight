@@ -21,6 +21,7 @@ import (
 	"github.com/assettrackhq/jt808/terminal"
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/api"
+	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
@@ -89,6 +90,12 @@ type rig struct {
 
 func setup(t *testing.T) *rig {
 	t.Helper()
+	return setupWith(t, nil)
+}
+
+// setupWith is the rig with a book of camera clocks shared by the decoder and the API.
+func setupWith(t *testing.T, clocks *clock.Book) *rig {
+	t.Helper()
 
 	var mu sync.Mutex
 	var batches []contract.Batch
@@ -116,7 +123,7 @@ func setup(t *testing.T) *rig {
 	}
 
 	cameras := ingest.New(ingest.Options{
-		Decoder: &decode.Decoder{Loc: time.UTC, Now: time.Now},
+		Decoder: &decode.Decoder{Loc: time.UTC, Clocks: clocks, Now: time.Now},
 		Sink:    out, Store: store,
 	})
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -130,7 +137,7 @@ func setup(t *testing.T) *rig {
 	t.Cleanup(func() { _ = media.Close() })
 	control := httptest.NewServer(api.Handler(api.Options{
 		Server: cameras, Sink: out, Live: media,
-		MediaHost: "media.example", MediaTCP: 1078, Loc: time.UTC,
+		MediaHost: "media.example", MediaTCP: 1078, Loc: time.UTC, Clocks: clocks,
 	}))
 	t.Cleanup(control.Close)
 
@@ -506,5 +513,27 @@ func TestReachAsksForTheHeartbeatAndIsLogged(t *testing.T) {
 	_ = json.NewDecoder(resp.Body).Decode(&absent)
 	if resp.StatusCode != http.StatusOK || absent["state"] != "not_connected" {
 		t.Fatalf("an absent camera answered %d: %v", resp.StatusCode, absent)
+	}
+}
+
+// A card window is asked for in the camera's own clock: 14:00 UTC is 15:00 on a camera set
+// to UTC+1, and the same window sent as 14:00 would play the hour before.
+func TestACardWindowIsSentInTheCameraClock(t *testing.T) {
+	clocks, _ := clock.Open("")
+	now := time.Now().UTC()
+	for i := 0; i < 3; i++ {
+		clocks.Observe(ident, now.Add(time.Hour), now)
+	}
+	r := setupWith(t, clocks)
+	body := `{"channel":1,"from":"2026-12-16T14:00:00Z","to":"2026-12-16T14:05:00Z"}`
+	if code, out := r.post(t, "/playback", body); code != http.StatusOK {
+		t.Fatalf("playback answered %d: %v", code, out)
+	}
+	var p jt808.Playback
+	if err := p.Decode(r.cam.body(jt808.MsgPlayback)); err != nil {
+		t.Fatal(err)
+	}
+	if p.From.Hour != 15 || p.From.Minute != 0 || p.To.Hour != 15 || p.To.Minute != 5 {
+		t.Fatalf("window sent as %+v to %+v, want 15:00 to 15:05", p.From, p.To)
 	}
 }

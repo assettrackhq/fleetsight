@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/server"
@@ -54,6 +55,11 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 				slog.String("ident", sess.Ident()), slog.Any("err", err))
 			s.opts.Raw.Note("unreadable", sess.Ident(), uint32(m.Header.ID), m.Body)
 			return
+		}
+		if st.loc.Fix() {
+			// Only a live report with a fix says what the camera's clock is: a backlog is late
+			// on purpose, and without satellites the camera has nothing to set its clock by.
+			s.opts.Decoder.Clocks.Observe(sess.Ident(), st.loc.Time.In(time.UTC), s.opts.Decoder.Now())
 		}
 		res := s.opts.Decoder.Location(sess.Ident(), &st.loc, st.prevAlarm)
 		st.prevAlarm = st.loc.Alarm
@@ -173,7 +179,7 @@ func (s *Server) storeFile(sess *server.Session, st *state, m *jt808.Message) {
 	}
 	f := &st.file
 
-	at := f.Position.Time.In(s.opts.Decoder.Loc)
+	at := f.Position.Time.In(s.opts.Decoder.LocOf(ident))
 	if at.IsZero() {
 		at = s.opts.Now()
 	}
