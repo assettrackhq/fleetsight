@@ -2,6 +2,7 @@
 // unclaimed cameras read beside it. The list with live status is in units.ts.
 import {
   type CameraFacts,
+  type DeviceProtocol,
   sensedCamera,
   type TripPatch,
   UNIT_COLORS,
@@ -18,7 +19,7 @@ import {
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
-import { columns, db, rowsOf } from '../../db/client.js';
+import { columns, db, rowsOf, violatedUnique } from '../../db/client.js';
 import { epochMs } from '../../db/epoch.js';
 import {
   dataUsage,
@@ -35,6 +36,7 @@ import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { lockKey } from '../core/index.js';
 import type { Channel } from './channels.js';
+import { rekeyed } from './rekey.js';
 
 export type NewUnit = {
   name: string;
@@ -43,6 +45,7 @@ export type NewUnit = {
   model: string;
   /// The column default when the caller has no count; null for a unit with no camera.
   cameraChannels?: number | null;
+  expectedProtocol?: DeviceProtocol;
 };
 
 export type UnitPatch = {
@@ -53,6 +56,11 @@ export type UnitPatch = {
   color?: UnitColor;
   channels?: Channel[];
   trip?: TripPatch;
+  /// Typed, not yet read against a protocol: changeUnit reads it against the unit's.
+  ident?: string;
+  expectedProtocol?: DeviceProtocol;
+  model?: string;
+  cameraChannels?: number | null;
 };
 
 export { UNIT_COLORS, UNIT_ICONS };
@@ -161,6 +169,7 @@ export async function claimIdent(tx: Tx, input: NewUnit): Promise<Vehicle | null
         plate: input.plate,
         model: input.model,
         cameraChannels: input.cameraChannels,
+        expectedProtocol: input.expectedProtocol,
       })
       .onConflictDoNothing()
       .returning(columns(vehicle))
@@ -224,30 +233,43 @@ export interface Cascade {
  */
 export async function changeUnit(
   id: string,
-  { trip, ...patch }: UnitPatch,
-): Promise<Vehicle | undefined> {
+  { trip, ...asked }: UnitPatch,
+): Promise<Vehicle | undefined | 'taken' | { error: string }> {
   let retrip = false;
-  const updated = await db.transaction(async (tx) => {
-    const before = trip
-      ? (
-          await tx
-            .select({ trip: vehicle.trip })
-            .from(vehicle)
-            .where(eq(vehicle.id, id))
-            .for('update')
-        )[0]
-      : undefined;
-    if (trip && !before) return undefined;
-    const set = before && trip ? { ...patch, trip: mergedTrip(before.trip, trip) } : patch;
-    const row = (
-      await tx.update(vehicle).set(set).where(eq(vehicle.id, id)).returning(columns(vehicle))
-    )[0];
-    retrip =
-      before !== undefined &&
-      row !== undefined &&
-      JSON.stringify(tripSettingsOf(before)) !== JSON.stringify(tripSettingsOf(row));
-    return row;
-  });
+  const updated = await db
+    .transaction(async (tx) => {
+      let patch = asked;
+      if (asked.ident !== undefined || asked.expectedProtocol !== undefined) {
+        const keyed = await rekeyed(tx, id, asked);
+        if (keyed === undefined || keyed === 'taken' || 'error' in keyed) return keyed;
+        patch = keyed.set;
+      }
+      const before = trip
+        ? (
+            await tx
+              .select({ trip: vehicle.trip })
+              .from(vehicle)
+              .where(eq(vehicle.id, id))
+              .for('update')
+          )[0]
+        : undefined;
+      if (trip && !before) return undefined;
+      const set = before && trip ? { ...patch, trip: mergedTrip(before.trip, trip) } : patch;
+      const row = (
+        await tx.update(vehicle).set(set).where(eq(vehicle.id, id)).returning(columns(vehicle))
+      )[0];
+      retrip =
+        before !== undefined &&
+        row !== undefined &&
+        JSON.stringify(tripSettingsOf(before)) !== JSON.stringify(tripSettingsOf(row));
+      return row;
+    })
+    .catch((err: unknown) => {
+      // Another organisation's unit holds the new ID: only the unique index could see it.
+      if (violatedUnique(err) === 'vehicle_ident_unique') return 'taken' as const;
+      throw err;
+    });
+  if (typeof updated !== 'object' || updated === null || 'error' in updated) return updated;
   /// Asked for in the engine's queue, which cannot be waited on inside the transaction: a recompute
   /// under way rewrites the row from what it read. A failure here leaves the change saved, so it is
   /// logged rather than answered as a failed write.

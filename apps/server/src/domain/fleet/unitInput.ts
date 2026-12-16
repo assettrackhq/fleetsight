@@ -1,5 +1,13 @@
 // What a request to register or change a unit may say, read once for the console and an agent.
-import { TRIP_DETECTION, TRIP_RANGES, type TripNumber, type TripPatch } from '@fleetsight/contract';
+import {
+  DEVICE_KINDS,
+  deviceIdOf,
+  isDeviceProtocol,
+  TRIP_DETECTION,
+  TRIP_RANGES,
+  type TripNumber,
+  type TripPatch,
+} from '@fleetsight/contract';
 import { CHANNELS_MAX, parseChannels } from './channels.js';
 import {
   isUnitColor,
@@ -13,7 +21,7 @@ import {
 /// Which part of the request was wrong, so a caller can say what to send instead.
 export type UnitRefusal = {
   error: string;
-  field: 'name' | 'channels' | 'icon' | 'color' | 'trip' | 'patch';
+  field: 'name' | 'ident' | 'protocol' | 'channels' | 'icon' | 'color' | 'trip' | 'patch';
 };
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -24,27 +32,45 @@ export function newUnitOf(raw: {
   plate?: unknown;
   model?: unknown;
   cameraChannels?: unknown;
+  protocol?: unknown;
 }): NewUnit | UnitRefusal {
   const name = text(raw.name);
-  const ident = text(raw.ident);
+  let ident = text(raw.ident);
   if (!name || !ident) return { error: 'a unit needs a name and a device number', field: 'name' };
-  const channels = raw.cameraChannels === undefined ? 2 : raw.cameraChannels;
-  if (
-    channels !== null &&
-    (!Number.isInteger(channels) || (channels as number) < 1 || (channels as number) > CHANNELS_MAX)
-  ) {
+  if (raw.protocol !== undefined && !isDeviceProtocol(raw.protocol))
     return {
-      error: `channels must be a whole number from 1 to ${CHANNELS_MAX}`,
-      field: 'channels',
+      error: `protocol is one of ${Object.keys(DEVICE_KINDS).join(', ')}`,
+      field: 'protocol',
     };
+  const protocol = raw.protocol;
+  if (protocol) {
+    const read = deviceIdOf(protocol, ident);
+    if ('error' in read) return { error: read.error, field: 'ident' };
+    ident = read.ident;
   }
+  const asked = raw.cameraChannels === undefined ? 2 : raw.cameraChannels;
+  const channels = protocol && !DEVICE_KINDS[protocol].camera ? null : asked;
+  const refused = channelsRefusal(channels);
+  if (refused) return refused;
   return {
     name,
     ident,
     plate: text(raw.plate),
     model: text(raw.model),
     cameraChannels: channels as number | null,
+    ...(protocol ? { expectedProtocol: protocol } : {}),
   };
+}
+
+function channelsRefusal(channels: unknown): UnitRefusal | null {
+  if (
+    channels === null ||
+    (Number.isInteger(channels) &&
+      (channels as number) >= 1 &&
+      (channels as number) <= CHANNELS_MAX)
+  )
+    return null;
+  return { error: `channels must be a whole number from 1 to ${CHANNELS_MAX}`, field: 'channels' };
 }
 
 export function unitPatchOf(raw: {
@@ -55,8 +81,30 @@ export function unitPatchOf(raw: {
   color?: unknown;
   channels?: unknown;
   trip?: unknown;
+  ident?: unknown;
+  protocol?: unknown;
+  model?: unknown;
+  cameraChannels?: unknown;
 }): UnitPatch | UnitRefusal {
   const patch: UnitPatch = {};
+  if (raw.ident !== undefined) {
+    if (!text(raw.ident)) return { error: 'a unit needs a device number', field: 'ident' };
+    patch.ident = text(raw.ident);
+  }
+  if (raw.protocol !== undefined) {
+    if (!isDeviceProtocol(raw.protocol))
+      return {
+        error: `protocol is one of ${Object.keys(DEVICE_KINDS).join(', ')}`,
+        field: 'protocol',
+      };
+    patch.expectedProtocol = raw.protocol;
+  }
+  if (typeof raw.model === 'string') patch.model = raw.model.trim();
+  if (raw.cameraChannels !== undefined) {
+    const refused = channelsRefusal(raw.cameraChannels);
+    if (refused) return refused;
+    patch.cameraChannels = raw.cameraChannels as number | null;
+  }
   if (typeof raw.name === 'string') patch.name = raw.name;
   if (typeof raw.plate === 'string') patch.plate = raw.plate;
   if (typeof raw.vin === 'string') patch.vin = raw.vin.trim().toUpperCase();

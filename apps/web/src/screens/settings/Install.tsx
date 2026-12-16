@@ -2,17 +2,19 @@
 // panel's rows are. A change is kept the moment it is made.
 // The wiring block is the first thing a fitter needs, so it sits first and copies on a click.
 
+import { UNIT_PROTOCOLS } from '@fleetsight/contract';
 import { useMemo } from 'react';
 import { can } from '@/access';
 import { api, type Settings, type SettingsPatch, useLoad, useSend } from '@/api';
-import { Archive, Clock, Network, Plug, Ruler } from '@/components/icons';
+import { Archive, Clock, Ruler } from '@/components/icons';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
-import { PickRow, RowSection, SegmentRow, ValueRow } from '@/components/ui/setting-rows';
+import { PickRow, RowSection, SegmentRow } from '@/components/ui/setting-rows';
 import { zoneOptions } from '@/domain/zones';
 import { useDistanceUnit } from '@/lib/useDistanceUnit';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from './Shell';
+import { DialRows } from './Units/connect';
 
 const DISTANCES = [
   { value: 'km' as const, label: m.settings_select_kilometres() },
@@ -46,24 +48,7 @@ export function Install() {
     <>
       <Problem error={error} />
       <RowSection title={m.settings_panel_camera_connection()}>
-        <ValueRow
-          icon={Network}
-          label={m.settings_field_host()}
-          value={
-            data.camera.host ? (
-              <span className="font-mono text-label">{data.camera.host}</span>
-            ) : (
-              m.common_text_not_set()
-            )
-          }
-          {...(data.camera.host ? { copy: data.camera.host } : {})}
-        />
-        <ValueRow
-          icon={Plug}
-          label={m.settings_field_port()}
-          value={<span className="font-mono text-label">{data.camera.jt808}</span>}
-          copy={String(data.camera.jt808)}
-        />
+        <DialRows camera={data.camera} protocols={UNIT_PROTOCOLS} />
       </RowSection>
       <RowSection title={m.settings_panel_units_and_time()}>
         <PickRow

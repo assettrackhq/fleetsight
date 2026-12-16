@@ -1,6 +1,13 @@
 // Units from a list, matched by ident. A dry run and the write go through the same plan, so what
 // the preview promised is what the write does.
-import type { UnitImported, UnitImportLine, UnitImportRow } from '@fleetsight/contract';
+import {
+  DEVICE_KINDS,
+  deviceIdOf,
+  isDeviceProtocol,
+  type UnitImported,
+  type UnitImportLine,
+  type UnitImportRow,
+} from '@fleetsight/contract';
 import { eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
@@ -10,7 +17,7 @@ import { regroupZones } from '../zones/index.js';
 import { CHANNELS_MAX } from './channels.js';
 import { claimIdent, knockingIdents, type NewUnit } from './vehicles.js';
 
-type Fields = Pick<Vehicle, 'name' | 'plate' | 'model' | 'cameraChannels'>;
+type Fields = Pick<Vehicle, 'name' | 'plate' | 'model' | 'cameraChannels' | 'expectedProtocol'>;
 
 type Plan = {
   line: UnitImportLine;
@@ -50,7 +57,11 @@ export async function importUnits(
   const seen = new Map<string, number>();
 
   const plans = rows.map((row, i): Plan => {
-    const ident = cell(row.ident);
+    // Read for the row's protocol, as a unit added by hand is: a padded JT/T 808 ID matches the
+    // gateway's. A protocol on a row for a unit that exists already is ignored.
+    const protocol = isDeviceProtocol(row.protocol) ? row.protocol : null;
+    const read = protocol ? deviceIdOf(protocol, cell(row.ident)) : { ident: cell(row.ident) };
+    const ident = 'error' in read ? cell(row.ident) : read.ident;
     const unit = units.get(ident);
     const line: UnitImportLine = {
       ident,
@@ -66,6 +77,9 @@ export async function importUnits(
       group: null,
     });
     if (!ident) return refuse('no ident');
+    if (row.protocol !== undefined && !protocol)
+      return refuse(`protocol is one of ${Object.keys(DEVICE_KINDS).join(', ')}`);
+    if ('error' in read) return refuse(read.error);
     const first = seen.get(ident);
     if (first !== undefined) return refuse(`the same ident as row ${first}`);
     seen.set(ident, i + 1);
@@ -94,7 +108,9 @@ export async function importUnits(
         name: given.name ?? given.plate ?? ident,
         plate: given.plate ?? '',
         model: given.model ?? '',
-        cameraChannels: given.cameraChannels ?? 2,
+        cameraChannels:
+          protocol && !DEVICE_KINDS[protocol].camera ? null : (given.cameraChannels ?? 2),
+        expectedProtocol: protocol,
       };
       return { line: { ...line, outcome: 'add' }, fields, group };
     }

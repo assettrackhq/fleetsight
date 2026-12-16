@@ -18,7 +18,7 @@ const { changeUnit } = await import('./index.js');
 it('keeps a trip change whose recompute could not be queued, and logs it', async () => {
   await db.insert(vehicle).values({ id: 'no-replay', ident: 'no-replay', name: 'N' });
   const changed = await changeUnit('no-replay', { trip: { movingKmh: 9 } });
-  expect(changed?.trip).toEqual({ movingKmh: 9 });
+  expect((changed as { trip?: unknown } | undefined)?.trip).toEqual({ movingKmh: 9 });
   expect(failed).toHaveBeenCalledWith(
     'recompute of a unit not asked for',
     expect.any(Error),

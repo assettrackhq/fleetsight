@@ -1,5 +1,8 @@
 import {
+  DEVICE_KINDS,
   type DeviceLogEntry,
+  deviceIdOf,
+  isDeviceProtocol,
   UNIT_COLORS,
   UNIT_ICONS,
   type Unit,
@@ -26,7 +29,7 @@ import {
 } from '../sensorTemplates';
 import type { Body } from './index.js';
 import { handleTrip } from './trips.js';
-import { importAnswer } from './unitImport.js';
+import { importAnswer, unheard } from './unitImport.js';
 import { patchTrip } from './unitTrip.js';
 
 export function handleFleet(
@@ -54,6 +57,7 @@ export function handleFleet(
   }
   if (root === 'vehicles') {
     if (one === 'import' && method === 'POST') return importAnswer(body);
+    if (!one && method === 'POST') return newUnitAnswer(body);
     if (!one) return { vehicles: units.map(withZones) };
     const u = units.find((x) => x.id === one);
     if (!u) return undefined;
@@ -61,6 +65,22 @@ export function handleFleet(
       if (typeof body.name === 'string') u.name = body.name;
       if (typeof body.plate === 'string') u.plate = body.plate;
       if (typeof body.vin === 'string') u.vin = body.vin.trim().toUpperCase();
+      if (typeof body.model === 'string') u.model = body.model.trim();
+      if (isDeviceProtocol(body.protocol)) {
+        u.expectedProtocol = body.protocol;
+        if (!DEVICE_KINDS[body.protocol].camera) {
+          u.cameraChannels = null;
+          u.channels = [];
+        } else if (u.cameraChannels === null) {
+          u.cameraChannels = 2;
+          u.channels = [1, 2].map((n) => ({ name: `Channel ${n}`, on: true }));
+        }
+      }
+      if (typeof body.ident === 'string') {
+        const read = deviceIdOf(u.expectedProtocol ?? 'jt808', body.ident);
+        if ('error' in read) return refused(read.error, 400);
+        u.ident = read.ident;
+      }
       if (UNIT_ICONS.includes(body.icon as UnitIcon)) u.icon = body.icon as UnitIcon;
       if (UNIT_COLORS.includes(body.color as UnitColor)) u.color = body.color as UnitColor;
       if (Array.isArray(body.channels)) u.channels = body.channels as typeof u.channels;
@@ -245,3 +265,30 @@ function unitGroupsAnswer(method: string, id: string | undefined, body: Body): u
   }
   return found;
 }
+
+/// A unit added from the console: its ID read for its protocol, as the server reads it.
+function newUnitAnswer(body: Body): unknown {
+  const protocol = isDeviceProtocol(body.protocol) ? body.protocol : null;
+  const typed = String(body.ident ?? '').trim();
+  const read = protocol ? deviceIdOf(protocol, typed) : { ident: typed };
+  if ('error' in read) return refused(read.error, 400);
+  if (units.some((u) => u.ident === read.ident))
+    return refused(`device ${read.ident} already belongs to a unit`, 409);
+  const made = unheard(String(body.name ?? read.ident), String(body.plate ?? ''), {
+    ident: read.ident,
+    model: String(body.model ?? ''),
+    expectedProtocol: protocol,
+    protocol: null,
+    cameraChannels:
+      protocol && !DEVICE_KINDS[protocol].camera ? null : Number(body.cameraChannels ?? 2),
+  });
+  if (made.cameraChannels === null) made.channels = [];
+  units.push(made);
+  return withZones(made);
+}
+
+const refused = (error: string, status: number) =>
+  new Response(JSON.stringify({ error }), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });

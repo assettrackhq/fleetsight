@@ -37,6 +37,7 @@ export const settings = answer({
   camera: answer({
     host: z.string(),
     jt808: z.number().int(),
+    teltonika: z.number().int().describe('Where a Teltonika tracker dials in, on the same host.'),
     attachments: z.number().int(),
     video: z.number().int(),
     ftp: z.number().int(),
@@ -52,6 +53,8 @@ export const settings = answer({
   /// Every type a filter can name: the cameras' own list and any other this install has stored, so
   /// a type a new firmware sends can be switched off the day it first lands.
   eventTypes: z.array(z.string()),
+  /// Set by whoever provides the install, never by its owner: units are then added for them.
+  unitsLocked: z.boolean().describe('Adding units, or changing their ID or protocol, is refused.'),
 }).meta({ id: 'Settings' });
 export type Settings = z.infer<typeof settings>;
 

@@ -6,7 +6,8 @@ import { CAMERA_REASONS, CAMERA_STATUS } from './plain/camera.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer, apiError, isoDate, okAnswer, position } from './primitives.js';
 import type { Route } from './route.js';
-import { tripPatch, unitTrip } from './unitTrip.js';
+import { channel, newUnit, unitPatch } from './unitInput.js';
+import { unitTrip } from './unitTrip.js';
 
 export const SD_STATES = ['ok', 'missing', 'failing', 'unknown'] as const;
 export type SdState = (typeof SD_STATES)[number];
@@ -14,11 +15,6 @@ export type SdState = (typeof SD_STATES)[number];
 /// What the engine makes of a unit's last message, which is not stored anywhere.
 export const UNIT_STATUS = ['moving', 'idle', 'stopped', 'offline'] as const;
 export type UnitStatus = (typeof UNIT_STATUS)[number];
-
-/// One camera channel: the name somebody gave it, and whether it may be used at all. Off is a
-/// privacy switch, so an off channel is neither watched live nor pulled off the card.
-export const channel = answer({ name: z.string(), on: z.boolean() }).meta({ id: 'Channel' });
-export type Channel = z.infer<typeof channel>;
 
 /**
  * The stored unit: the vehicle and its camera in one row, exactly as the table keeps them. The
@@ -49,6 +45,10 @@ export const vehicleRow = answer({
     .enum(DEVICE_PROTOCOLS)
     .nullable()
     .describe('What the device speaks, from its first session; null until it connects.'),
+  expectedProtocol: z
+    .enum(DEVICE_PROTOCOLS)
+    .nullable()
+    .describe('What the unit was added as; null for a unit added without one.'),
   cameraChannels: z.number().int().nullable().describe('null: the unit has no camera.'),
   cameraSd: z.enum(SD_STATES),
   cameraObstructed: z.boolean().describe('The camera itself says the lens is covered.'),
@@ -122,36 +122,6 @@ export type Unit = z.infer<typeof unit>;
 /// The resource is still vehicles on the wire; the console calls the pair a unit.
 export const units = answer({ vehicles: z.array(unit) }).meta({ id: 'Units' });
 export type Units = z.infer<typeof units>;
-
-export const newUnit = z
-  .object({
-    name: z.string(),
-    ident: z.string(),
-    plate: z.string().optional(),
-    model: z.string().optional(),
-    cameraChannels: z
-      .number()
-      .int()
-      .nullable()
-      .optional()
-      .describe('1 to 16; 2 by default; null for a unit with no camera.'),
-  })
-  .meta({ id: 'NewUnit' });
-export type NewUnit = z.infer<typeof newUnit>;
-
-/// Only the keys present are touched, so a screen may send one field at a time.
-export const unitPatch = z
-  .object({
-    name: z.string().optional(),
-    plate: z.string().optional(),
-    vin: z.string().optional(),
-    icon: z.enum(UNIT_ICONS).optional(),
-    color: z.enum(UNIT_COLORS).optional(),
-    channels: z.array(channel).optional().describe('The whole list, in channel order.'),
-    trip: tripPatch.optional(),
-  })
-  .meta({ id: 'UnitPatch' });
-export type UnitPatch = z.infer<typeof unitPatch>;
 
 /// What the VIN says about the vehicle. `vehicle` is null when there is no VIN or it cannot be read.
 export const vinInfo = answer({

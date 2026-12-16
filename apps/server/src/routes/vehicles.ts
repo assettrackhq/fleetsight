@@ -6,6 +6,7 @@ import { limits } from '../config/limits.js';
 import { forgetScope } from '../domain/alerts/index.js';
 import {
   addUnit,
+  changesDevice,
   changeUnit,
   channelsOf,
   decodeVin,
@@ -13,12 +14,14 @@ import {
   importRefusal,
   importUnits,
   knockingIdents,
+  LOCKED,
   listUnits,
   newUnitOf,
   readDeviceLog,
   removeUnit,
   unitAnswer,
   unitPatchOf,
+  unitsLocked,
   usageByDay,
   vehicleAnswer,
 } from '../domain/fleet/index.js';
@@ -76,6 +79,7 @@ vehicles.post('/:id/reach', signedIn, async (c) => {
  * ident, so events and clips that arrived unclaimed are handed to the new vehicle here.
  */
 vehicles.post('/', may('settings.write'), async (c) => {
+  if (await unitsLocked()) return c.json(LOCKED, 403);
   const input = newUnitOf(await bodyOf<Record<string, unknown>>(c));
   if ('error' in input) return c.json({ error: input.error }, 400);
   const made = await addUnit(input);
@@ -91,6 +95,7 @@ vehicles.post('/', may('settings.write'), async (c) => {
 
 /** Units from a list by ident: what each row would do on a dry run, and the same done otherwise. */
 vehicles.post('/import', may('settings.write'), async (c) => {
+  if (await unitsLocked()) return c.json(LOCKED, 403);
   const body = await bodyOf<{ rows?: unknown; dryRun?: unknown }>(c);
   const refused = importRefusal(Array.isArray(body.rows) ? body.rows.length : 0);
   if (refused || !Array.isArray(body.rows)) return c.json({ error: refused }, 400);
@@ -120,11 +125,16 @@ vehicles.delete('/:id', may('settings.write'), async (c) => {
 });
 
 vehicles.patch('/:id', may('settings.write'), async (c) => {
-  const patch = unitPatchOf(await bodyOf<Record<string, unknown>>(c));
+  const body = await bodyOf<Record<string, unknown>>(c);
+  if (changesDevice(body) && (await unitsLocked())) return c.json(LOCKED, 403);
+  const patch = unitPatchOf(body);
   if ('error' in patch) return c.json({ error: patch.error }, 400);
 
   const updated = await changeUnit(c.req.param('id'), patch);
   if (!updated) return c.json({ error: 'no such vehicle' }, 404);
+  if (updated === 'taken')
+    return c.json({ error: `device ${patch.ident} already belongs to a unit` }, 409);
+  if ('error' in updated) return c.json({ error: updated.error }, 400);
   await audited(c, 'settings.write', updated.id, {
     unit: 'changed',
     fields: Object.keys(patch),

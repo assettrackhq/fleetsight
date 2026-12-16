@@ -27,7 +27,13 @@ export const position = answer({
 });
 
 /// What a route answers when it refuses. Every HTTP error in this server is this shape.
-export const apiError = answer({ error: z.string() }).meta({
+export const apiError = answer({
+  error: z.string(),
+  code: z
+    .string()
+    .optional()
+    .describe('A stable reason to branch on, where the refusal has one: `units_locked`.'),
+}).meta({
   id: 'ApiError',
   description: 'A refusal, with the reason in prose. The status says what kind.',
 });

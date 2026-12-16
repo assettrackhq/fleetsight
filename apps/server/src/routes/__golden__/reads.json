@@ -3534,6 +3534,7 @@
           "color": "blue",
           "connected": false,
           "createdAt": "2026-06-15T15:30:00.000Z",
+          "expectedProtocol": null,
           "icon": "van",
           "id": "id000006",
           "ident": "demo-003",
@@ -3567,6 +3568,7 @@
           "color": "blue",
           "connected": true,
           "createdAt": "2026-06-15T15:30:00.000Z",
+          "expectedProtocol": null,
           "icon": "van",
           "id": "id000005",
           "ident": "demo-002",
@@ -3600,6 +3602,7 @@
           "color": "blue",
           "connected": true,
           "createdAt": "2026-06-15T15:30:00.000Z",
+          "expectedProtocol": null,
           "icon": "van",
           "id": "id000004",
           "ident": "demo-001",
@@ -5218,6 +5221,7 @@
         "ftpPassive": "8830-8840",
         "host": "",
         "jt808": 8808,
+        "teltonika": 5027,
         "video": 1078
       },
       "distance": "km",
@@ -5299,7 +5303,8 @@
           "operator"
         ]
       },
-      "timezone": "Europe/Warsaw"
+      "timezone": "Europe/Warsaw",
+      "unitsLocked": false
     },
     "status": 200
   },
@@ -5666,6 +5671,7 @@
           "dataTotalBytes": 0,
           "distanceTodayKm": 0,
           "engineHours": 0,
+          "expectedProtocol": null,
           "fix": false,
           "icon": "van",
           "id": "id000006",
@@ -5743,6 +5749,7 @@
           "dataTotalBytes": 8485809,
           "distanceTodayKm": 43.6,
           "engineHours": 1.1,
+          "expectedProtocol": null,
           "fix": true,
           "icon": "van",
           "id": "id000005",
@@ -5822,6 +5829,7 @@
           "dataTotalBytes": 5322621,
           "distanceTodayKm": 50.4,
           "engineHours": 1.4,
+          "expectedProtocol": null,
           "fix": true,
           "icon": "van",
           "id": "id000004",
@@ -5904,6 +5912,7 @@
       "dataTotalBytes": 8485809,
       "distanceTodayKm": 43.6,
       "engineHours": 1.1,
+      "expectedProtocol": null,
       "fix": true,
       "icon": "van",
       "id": "id000005",
