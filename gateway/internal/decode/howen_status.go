@@ -67,8 +67,8 @@ func howenParams(s *howen.Status, fix bool) map[string]any {
 		out["howen.doors.bitmask"] = uint8(b.Doors)
 	}
 	if st := s.Statistics; st != nil && st.HasMileage {
-		out["vehicle.mileage"] = float64(st.Total) / 1000
-		out["howen.mileage.today"] = float64(st.Today) / 1000
+		out["vehicle.mileage"] = float64(st.Total) / metresPerKm
+		out["howen.mileage.today"] = float64(st.Today) / metresPerKm
 	}
 	if n := s.Network; n != nil && n.Signal > 0 {
 		// 1 to 10 here, where gsm.signal.level is the 0 to 31 of JT/T 808; 0 is no reading.

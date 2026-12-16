@@ -4,6 +4,7 @@
 package admit
 
 import (
+	"context"
 	"log/slog"
 	"net"
 	"sync"
@@ -14,6 +15,20 @@ import (
 // refusalLogEvery is how many refused connections pass between two log lines: a flood is
 // one line a hundred, not a line each.
 const refusalLogEvery = 100
+
+// ShutWait bounds how long a listener's Close waits for the handlers still running.
+const ShutWait = 5 * time.Second
+
+// keepalive has the kernel probe a quiet connection and close it when nobody answers: a dead
+// modem is found in about ninety seconds while a device that is only quiet stays connected.
+var keepalive = net.ListenConfig{KeepAliveConfig: net.KeepAliveConfig{
+	Enable: true, Idle: 30 * time.Second, Interval: 15 * time.Second, Count: 4,
+}}
+
+// Listen opens the TCP port a device dials, with keepalive on every connection it accepts.
+func Listen(addr string) (net.Listener, error) {
+	return keepalive.Listen(context.Background(), "tcp", addr)
+}
 
 // Gate wraps the listener the protocol layer serves on. Zero limits mean none.
 //

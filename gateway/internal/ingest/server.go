@@ -23,12 +23,6 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
-// keepalive has the kernel probe a quiet connection and close it when nobody answers: a dead
-// modem is found in about ninety seconds while a camera that is only quiet stays connected.
-var keepalive = net.ListenConfig{KeepAliveConfig: net.KeepAliveConfig{
-	Enable: true, Idle: 30 * time.Second, Interval: 15 * time.Second, Count: 4,
-}}
-
 type Options struct {
 	Addr string
 	// AttachHost and AttachPort are what the camera is told to dial for attachments.
@@ -130,7 +124,7 @@ func New(o Options) *Server {
 
 // Run serves until Close. It returns the listener's error, which is nil on shutdown.
 func (s *Server) Run() error {
-	l, err := keepalive.Listen(context.Background(), "tcp", s.opts.Addr)
+	l, err := admit.Listen(s.opts.Addr)
 	if err != nil {
 		return err
 	}
@@ -141,9 +135,6 @@ func (s *Server) Run() error {
 // port the operating system picked instead of racing for a fixed one.
 func (s *Server) Serve(l net.Listener) error { return s.jt.Serve(s.gate.Wrap(s.conns.Wrap(l))) }
 
-// closeWait bounds how long Close waits for the handlers still running.
-const closeWait = 5 * time.Second
-
 // Close stops the listener and every connection, and returns once no handler is still
 // running, so whatever the cameras sent has reached the sink by then. A session the close
 // itself ends is not reported offline: the cameras are still in their vehicles, and the
@@ -151,8 +142,8 @@ const closeWait = 5 * time.Second
 func (s *Server) Close() error {
 	s.gate.Begin()
 	err := s.jt.Close()
-	if !s.gate.Shut(closeWait) {
-		slog.Warn("sessions still running after the listener closed", slog.Duration("waited", closeWait))
+	if !s.gate.Shut(admit.ShutWait) {
+		slog.Warn("sessions still running after the listener closed", slog.Duration("waited", admit.ShutWait))
 	}
 	return err
 }

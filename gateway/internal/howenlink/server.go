@@ -3,7 +3,6 @@
 package howenlink
 
 import (
-	"context"
 	"log/slog"
 	"net"
 	"sync"
@@ -16,12 +15,6 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
-
-// keepalive has the kernel close a connection whose peer stopped answering, as the JT/T 808
-// listener does.
-var keepalive = net.ListenConfig{KeepAliveConfig: net.KeepAliveConfig{
-	Enable: true, Idle: 30 * time.Second, Interval: 15 * time.Second, Count: 4,
-}}
 
 // Options mirror the JT/T 808 listener's, and main hands both the same values: one allowlist,
 // one meter and one set of connection limits per gateway.
@@ -66,7 +59,7 @@ func New(o Options) *Server {
 }
 
 func (s *Server) Run() error {
-	l, err := keepalive.Listen(context.Background(), "tcp", s.opts.Addr)
+	l, err := admit.Listen(s.opts.Addr)
 	if err != nil {
 		return err
 	}
@@ -93,8 +86,6 @@ func (s *Server) Serve(l net.Listener) error {
 	}
 }
 
-const closeWait = 5 * time.Second
-
 // Close stops the listener and every link, and returns once every handler has written what
 // it had to the sink. A link the close ends is not reported offline: the recorder is still in
 // its vehicle, and it says so again when the gateway is back.
@@ -107,8 +98,8 @@ func (s *Server) Close() error {
 	if l != nil {
 		err = l.Close()
 	}
-	if !s.gate.Shut(closeWait) {
-		slog.Warn("howen links still running after the listener closed", slog.Duration("waited", closeWait))
+	if !s.gate.Shut(admit.ShutWait) {
+		slog.Warn("howen links still running after the listener closed", slog.Duration("waited", admit.ShutWait))
 	}
 	return err
 }

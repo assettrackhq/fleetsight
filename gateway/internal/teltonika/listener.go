@@ -1,7 +1,6 @@
 package teltonika
 
 import (
-	"context"
 	"log/slog"
 	"net"
 	"time"
@@ -12,12 +11,6 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
-
-// keepalive has the kernel probe a quiet connection and close it when nobody answers: a dead
-// modem is found in about ninety seconds while a tracker that is only quiet stays connected.
-var keepalive = net.ListenConfig{KeepAliveConfig: net.KeepAliveConfig{
-	Enable: true, Idle: 30 * time.Second, Interval: 15 * time.Second, Count: 4,
-}}
 
 type Options struct {
 	Addr  string
@@ -65,7 +58,7 @@ func New(o Options) *Listener {
 
 // Run serves until Close. It returns the listener's error, which is nil on shutdown.
 func (l *Listener) Run() error {
-	ln, err := keepalive.Listen(context.Background(), "tcp", l.opts.Addr)
+	ln, err := admit.Listen(l.opts.Addr)
 	if err != nil {
 		return err
 	}
@@ -76,9 +69,6 @@ func (l *Listener) Run() error {
 // port the operating system picked instead of racing for a fixed one.
 func (l *Listener) Serve(ln net.Listener) error { return l.srv.Serve(l.gate.Wrap(l.conns.Wrap(ln))) }
 
-// closeWait bounds how long Close waits for the handlers still running.
-const closeWait = 5 * time.Second
-
 // Close stops the listener and every connection, and returns once no handler is still
 // running, so whatever the trackers sent has reached the sink by then. A session the close
 // itself ends is not reported offline: the trackers are still in their vehicles, and the
@@ -86,8 +76,8 @@ const closeWait = 5 * time.Second
 func (l *Listener) Close() error {
 	l.gate.Begin()
 	err := l.srv.Close()
-	if !l.gate.Shut(closeWait) {
-		slog.Warn("sessions still running after the listener closed", slog.Duration("waited", closeWait))
+	if !l.gate.Shut(admit.ShutWait) {
+		slog.Warn("sessions still running after the listener closed", slog.Duration("waited", admit.ShutWait))
 	}
 	return err
 }

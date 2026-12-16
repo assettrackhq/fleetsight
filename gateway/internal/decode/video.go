@@ -71,6 +71,6 @@ func obstructionKey(f Frame, channel int) string {
 	b = append(b, ":obstructed:"...)
 	b = strconv.AppendInt(b, int64(channel), 10)
 	b = append(b, ':')
-	b = strconv.AppendInt(b, f.OccurredAt.Unix()/60, 10)
+	b = strconv.AppendInt(b, f.OccurredAt.Unix()/secondsPerMinute, 10)
 	return string(b)
 }
