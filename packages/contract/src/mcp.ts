@@ -319,6 +319,3 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: true,
   },
 ];
-
-export const mcpTool = (name: string): McpTool | undefined =>
-  MCP_TOOLS.find((tool) => tool.name === name);

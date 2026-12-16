@@ -20,7 +20,7 @@ describe('readViews', () => {
             key: 'x',
             w: 3,
             h: 2,
-            config: { data: 'fuel', show: 'facts', fields: [], only: {}, time: 'period' },
+            config: { data: 'fuel', show: 'facts', fields: [], only: {} },
           },
         ],
       },

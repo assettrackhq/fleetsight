@@ -41,7 +41,7 @@ const card = {
   key: 'now',
   w: 6,
   h: 2,
-  config: { data: 'status', show: 'tiles', fields: [], only: {}, time: 'period' },
+  config: { data: 'status', show: 'tiles', fields: [], only: {} },
 };
 
 it('has no views until somebody sets them up', async () => {
