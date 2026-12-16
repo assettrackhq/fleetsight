@@ -160,8 +160,9 @@ export const sensorSeries = answer({
 }).meta({ id: 'SensorSeries' });
 export type SensorSeries = z.infer<typeof sensorSeries>;
 
-/// One message off the wire, with everything it carried. A message without a fix is kept too,
-/// which is what `position.valid` among its parameters says.
+/// One message off the wire, with everything it carried. A message whose coordinates cannot be
+/// placed is kept too, which `position.valid` among its parameters says; the device's own word on its
+/// satellite fix, when it gave one, is `position.fix`.
 export const message = answer({
   timestamp: isoDate.describe('When the fix was taken, by the device clock.'),
   receivedAt: isoDate.nullable().describe('When the server took it; null on older messages.'),

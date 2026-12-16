@@ -33,8 +33,11 @@ export const ALWAYS: readonly string[] = [
 export type MessageRow = Omit<Row<typeof telemetry>, 'keysId'> & { keys: string[] | null };
 
 /** The four parameters the server keeps columns for, as a message's params show them. */
+/** `position.valid` says the coordinates are placed; the device's own fix, when it gave one, is
+ * `position.fix`, a reading that decides nothing. */
 export const namedColumns = (row: MessageRow): Params => ({
   [NAMED.valid]: row.valid,
+  ...(row.fix === null ? {} : { 'position.fix': row.fix }),
   [NAMED.ignition]: row.acc,
   [NAMED.mileage]: row.odometerKm,
   [NAMED.signal]: row.rssi,

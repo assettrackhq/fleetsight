@@ -12,7 +12,8 @@ export const NAMED = {
 const INT4 = 2 ** 31;
 
 /**
- * A fix counts only when the device said so: a message without `position.valid` moves nothing.
+ * `valid` is the device's word on its satellite fix, a reading: where a unit is comes from
+ * `placeable`, which does not ask it.
  * The rest are undefined when the device did not send them, or sent something a column cannot
  * hold.
  */
@@ -30,4 +31,22 @@ export function namedOf(p: IngestPosition) {
         ? signal
         : undefined,
   };
+}
+
+/// Coordinates a unit can be placed at, fix or not: inside the globe and not 0,0, which a receiver
+/// with nothing reports and nobody drives in the Gulf of Guinea; a negative or non-finite speed is
+/// a receiver's garbage too.
+export function placeable(p: IngestPosition): boolean {
+  const lat = p['position.latitude'];
+  const lon = p['position.longitude'];
+  const speed = p['position.speed'];
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lon) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lon) <= 180 &&
+    !(Math.abs(lat) < 1e-3 && Math.abs(lon) < 1e-3) &&
+    Number.isFinite(speed) &&
+    speed >= 0
+  );
 }

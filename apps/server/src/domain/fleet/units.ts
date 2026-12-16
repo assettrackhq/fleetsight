@@ -123,7 +123,7 @@ function historyEdges() {
     /// The last message that was not moving: a moving unit has been on the move since then.
     still: edge<number>(ms, sql`${telemetry.valid} and not (${moving})`),
     oldest: edge<number>(ms, sql`${telemetry.valid}`, 'asc'),
-    valid: edge<boolean>(sql`${telemetry.valid}`, sql`true`),
+    fix: edge<boolean>(sql`coalesce(${telemetry.fix}, ${telemetry.valid})`, sql`true`),
     satellites: edge<number>(sql`${telemetry.satellites}`, sql`true`),
   };
 }
@@ -321,7 +321,7 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
       dataMonthBytes: bytes.get(row.ident)?.month ?? 0,
       dataTotalBytes: bytes.get(row.ident)?.total ?? 0,
       openEvents: openEvents.get(row.id) ?? 0,
-      fix: history.valid === true,
+      fix: history.fix === true,
       satellites: history.satellites ?? 0,
       cameraHealth: cameraHealthOf(row),
       zones: zones.get(row.id) ?? [],

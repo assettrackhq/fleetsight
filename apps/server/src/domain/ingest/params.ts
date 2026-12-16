@@ -10,9 +10,8 @@ import type { Params } from '../sensors/index.js';
 type Value = Params[string];
 
 /// What telemetry's own columns hold for every message: the odometer and the signal, which change
-/// with nearly each one, and the fix's validity, which the server judges itself (the device's word
-/// stays in `status.bitmask`). The last two are the SIM's ICCID and the modem's IMEI, which name
-/// hardware and read nothing. Ignition is kept: it changes a few times a day.
+/// with nearly each one, and the device's fix, which telemetry keeps in its `fix` column. The last
+/// two are the SIM's ICCID and the modem's IMEI, which name hardware and read nothing. Ignition is kept: it changes a few times a day.
 const NOT_KEPT = new Set<string>([
   NAMED.valid,
   NAMED.mileage,

@@ -1,6 +1,6 @@
 import type { IngestPosition } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
-import { namedOf } from './named.js';
+import { namedOf, placeable } from './named.js';
 
 const fix = (params?: IngestPosition['params']): IngestPosition => ({
   ident: 'cam',
@@ -38,4 +38,14 @@ it('reads the four columns from the parameters, and nothing from what a column c
       }),
     ),
   ).toEqual(unsaid);
+});
+
+it('places a position without a fix, and nothing at 0,0, off the globe or at a negative speed', () => {
+  const at = (over: Partial<IngestPosition>) =>
+    placeable({ ...fix({ 'position.valid': false }), ...over });
+  expect(at({})).toBe(true);
+  expect(at({ 'position.latitude': 0, 'position.longitude': 0 })).toBe(false);
+  expect(at({ 'position.latitude': 91 })).toBe(false);
+  expect(at({ 'position.longitude': Number.NaN })).toBe(false);
+  expect(at({ 'position.speed': -1 })).toBe(false);
 });

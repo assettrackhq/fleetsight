@@ -10,6 +10,7 @@ const { dataUsage, event, media, paramKeys, sensorChange, telemetry, vehicle } =
   '../../db/schema.js'
 );
 const { apply } = await import('./ingest.js');
+const { namedColumns } = await import('./along.js');
 const { limits } = await import('../../config/limits.js');
 const { jobContext } = await import('../../adapters/engine/jobContext.js');
 
@@ -68,14 +69,46 @@ it('moves a unit to its newest fix whatever the order of the batch, and keeps wh
   expect(await unit('b-order')).toMatchObject({ lat: 59.009 });
 });
 
-it('keeps the pin on a bad fix but counts the unit as heard, in one batch with a good unit', async () => {
+it('moves the pin on a position without a fix and keeps the fix as a reading, but not on 0,0', async () => {
+  await db.insert(vehicle).values([{ id: 'b-nofix', ident: 'b-nofix', name: 'No fix', lat: 10 }]);
+  await send({
+    positions: [
+      fix('b-nofix', 1, { params: { 'position.valid': false } }),
+      fix('b-nofix', 2, { 'position.latitude': 0, 'position.longitude': 0 }),
+    ],
+  });
+  expect(await unit('b-nofix')).toMatchObject({ lat: 59.001, connected: true });
+  const rows = (await db.select().from(telemetry)).filter((row) => row.ident === 'b-nofix');
+  expect(rows.map((r) => [r.lat, r.valid, r.fix]).sort()).toEqual([
+    [0, false, true],
+    [59.001, true, false],
+  ]);
+});
+
+it('keeps no word on the fix when the device gave none, and shows the fix apart from the position', async () => {
+  await send({
+    positions: [
+      fix('b-said', 1, { params: { 'position.valid': false } }),
+      fix('b-said', 2, { params: { 'position.valid': 'yes' } }),
+    ],
+  });
+  const rows = (await db.select().from(telemetry))
+    .filter((row) => row.ident === 'b-said')
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+  expect(rows.map((r) => r.fix)).toEqual([false, null]);
+  const shown = rows.map((r) => namedColumns({ ...r, keys: null }));
+  expect(shown[0]).toMatchObject({ 'position.valid': true, 'position.fix': false });
+  expect(shown[1]).toMatchObject({ 'position.valid': true });
+  expect(shown[1]).not.toHaveProperty('position.fix');
+});
+
+it('keeps the pin on 0,0 but counts the unit as heard, in one batch with a good unit', async () => {
   await db.insert(vehicle).values([
     { id: 'b-bad', ident: 'b-bad', name: 'Bad', lat: 10 },
     { id: 'b-good', ident: 'b-good', name: 'Good', lat: 10 },
   ]);
   await send({
     positions: [
-      fix('b-bad', 1, { params: { 'position.valid': false } }),
       fix('b-bad', 2, { 'position.latitude': 0, 'position.longitude': 0 }),
       fix('b-good', 1),
     ],
