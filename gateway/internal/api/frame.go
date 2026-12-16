@@ -24,11 +24,11 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.At.IsZero() {
-		write(w, http.StatusBadRequest, map[string]string{"error": "at is required"})
+		refuse(w, http.StatusBadRequest, refusal{Error: "at is required", Code: CodeInvalid})
 		return
 	}
 	if o.Live == nil {
-		write(w, http.StatusServiceUnavailable, map[string]any{"error": "no media server in this process"})
+		refuse(w, http.StatusServiceUnavailable, refusal{Error: "no media server in this process", Code: CodeUnavailable})
 		return
 	}
 	ident := r.PathValue("ident")
@@ -36,7 +36,7 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, busy := o.framing.LoadOrStore(ident, struct{}{}); busy {
-		write(w, http.StatusTooManyRequests, map[string]string{"error": "a still is already coming from this camera", "ident": ident})
+		refuse(w, http.StatusTooManyRequests, refusal{Error: "a still is already coming from this camera", Code: CodeBusy, Ident: ident})
 		return
 	}
 	defer o.framing.Delete(ident)
@@ -72,14 +72,14 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		}()
 		picture, err := o.Live.JPEG(ctx, f)
 		if err != nil {
-			write(w, http.StatusBadGateway, map[string]string{"error": err.Error(), "ident": ident})
+			refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeFailed, Ident: ident})
 			return
 		}
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = w.Write(picture)
 	case <-ctx.Done():
 		// The card holds nothing then, or the camera never dialled: either way no picture.
-		write(w, http.StatusNotFound, map[string]string{"error": "no picture came for that moment", "ident": ident})
+		refuse(w, http.StatusNotFound, refusal{Error: "no picture came for that moment", Code: CodeNotFound, Ident: ident})
 	}
 }
 

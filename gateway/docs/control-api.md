@@ -53,6 +53,26 @@ Read-only routes: `GET /healthz` (device count, delivery counters including the 
 profiles), `GET /v1/devices` (connected JT/T 808 cameras), `GET /v1/knocking` (cameras dialling in that no
 vehicle has claimed yet) and `GET /v1/unknown` (the raw log; `overflow` counts what arrived after it held 1024 kinds).
 
+## Refusals
+
+Every answer that is not a success is `{"error":"…","code":"…"}`, with the device's `ident` when the
+route names one and `allowed` when the request asked for something outside a list. `error` is a
+sentence for a person; `code` is what a caller branches on, and the list below is the whole of it,
+kept in `internal/api/testdata/error-codes.json` for a client to test against.
+
+| Code | Status | Means | Worth asking again |
+|---|---|---|---|
+| `invalid` | 400 | the request cannot be read or names something out of range | no |
+| `unauthorized` | 401 | the bearer token is missing or wrong | no |
+| `not_connected` | 409 | the camera has no session to this gateway | when it dials in |
+| `no_answer` | 504 | the order went out and nothing came back in time | yes |
+| `refused` | 409, 502 | the camera heard the order and declined it | no |
+| `unsupported` | 409 | the camera's protocol has no such order | no |
+| `busy` | 409, 429 | something already running on the camera excludes this | later |
+| `not_found` | 404 | the camera answered and had nothing for it | no |
+| `unavailable` | 503 | this gateway runs without the part the request needs | no |
+| `failed` | 502 | anything else between the gateway and the camera | yes |
+
 ## Commands for any device
 
 `POST /v1/devices/{ident}/command` takes one neutral command and sends it to whichever listener

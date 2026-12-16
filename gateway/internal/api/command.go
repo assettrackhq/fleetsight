@@ -15,21 +15,22 @@ func (o Options) command(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), commandWait)
 	defer cancel()
-	ans, err := o.Devices.Do(ctx, r.PathValue("ident"), c)
+	ident := r.PathValue("ident")
+	ans, err := o.Devices.Do(ctx, ident, c)
 	switch {
 	case err == nil:
 		write(w, http.StatusOK, ans)
 	case errors.Is(err, device.ErrNotConnected):
-		write(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "not_connected"})
+		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeNotConnected, Ident: ident})
 	case errors.Is(err, device.ErrUnsupported):
-		write(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "unsupported"})
+		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeUnsupported, Ident: ident})
 	case errors.Is(err, device.ErrRefused):
-		write(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "refused"})
+		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeRefused, Ident: ident})
 	case errors.Is(err, device.ErrInvalid):
-		write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		refuse(w, http.StatusBadRequest, refusal{Error: err.Error(), Code: CodeInvalid, Ident: ident})
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
-		write(w, http.StatusGatewayTimeout, map[string]string{"error": err.Error(), "code": "no_answer"})
+		refuse(w, http.StatusGatewayTimeout, refusal{Error: err.Error(), Code: CodeNoAnswer, Ident: ident})
 	default:
-		write(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeFailed, Ident: ident})
 	}
 }

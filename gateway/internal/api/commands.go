@@ -81,7 +81,7 @@ func (o Options) record(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if o.Live == nil {
-		write(w, http.StatusServiceUnavailable, map[string]any{"error": "no media server in this process"})
+		refuse(w, http.StatusServiceUnavailable, refusal{Error: "no media server in this process", Code: CodeUnavailable})
 		return
 	}
 
@@ -93,7 +93,7 @@ func (o Options) record(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		// Nothing is streaming, or nothing is being recorded: a fact for the screen, not
 		// a failure of the gateway.
-		write(w, http.StatusConflict, map[string]any{"error": err.Error()})
+		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeBusy, Ident: ident})
 		return
 	}
 	answer := map[string]any{"ident": ident, "channel": in.Channel, "recording": !in.Stop}
@@ -247,8 +247,9 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 		host, port, user, pass = o.FTPHost, o.FTPPort, o.FTPUser, o.FTPPass
 	}
 	if host == "" {
-		write(w, http.StatusBadRequest, map[string]string{
-			"error": "no FTP target: set FS_FTP_PUBLIC_HOST on the gateway or send a host",
+		refuse(w, http.StatusBadRequest, refusal{
+			Error: "no FTP target: set FS_FTP_PUBLIC_HOST on the gateway or send a host",
+			Code:  CodeInvalid,
 		})
 		return
 	}
@@ -314,9 +315,10 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 	var ack jt808.GeneralReply
 	if err := ack.Decode(msg.Body); err == nil && ack.Result != jt808.ResultOK {
 		forget()
-		write(w, http.StatusBadGateway, map[string]string{
-			"error": fmt.Sprintf("camera refused the upload: result %d", ack.Result),
-			"ident": ident,
+		refuse(w, http.StatusBadGateway, refusal{
+			Error: fmt.Sprintf("camera refused the upload: result %d", ack.Result),
+			Code:  CodeRefused,
+			Ident: ident,
 		})
 		return
 	}
@@ -361,8 +363,9 @@ func (o Options) attachments(w http.ResponseWriter, r *http.Request) {
 	}
 	at, err := time.Parse(time.DateTime, in.Time)
 	if err != nil {
-		write(w, http.StatusBadRequest, map[string]string{
-			"error": "time must be YYYY-MM-DD hh:mm:ss in the device's zone",
+		refuse(w, http.StatusBadRequest, refusal{
+			Error: "time must be YYYY-MM-DD hh:mm:ss in the device's zone",
+			Code:  CodeInvalid,
 		})
 		return
 	}
@@ -489,8 +492,9 @@ func (o Options) setParams(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(p.Params) == 0 {
-		write(w, http.StatusBadRequest, map[string]string{
-			"error": "each parameter needs one of byte, word, dword or text: the width is the setting's",
+		refuse(w, http.StatusBadRequest, refusal{
+			Error: "each parameter needs one of byte, word, dword or text: the width is the setting's",
+			Code:  CodeInvalid,
 		})
 		return
 	}
@@ -565,9 +569,7 @@ func (o Options) control(w http.ResponseWriter, r *http.Request) {
 	}
 	command, ok := controlActions[in.Action]
 	if !ok {
-		write(w, http.StatusBadRequest, map[string]any{
-			"error": "unknown action", "allowed": keys(controlActions),
-		})
+		refuse(w, http.StatusBadRequest, refusal{Error: "unknown action", Code: CodeInvalid, Allowed: keys(controlActions)})
 		return
 	}
 	p := jt808.Control{Command: command, Argument: in.Argument}
@@ -588,7 +590,7 @@ func (o Options) message(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.Text == "" {
-		write(w, http.StatusBadRequest, map[string]string{"error": "text is required"})
+		refuse(w, http.StatusBadRequest, refusal{Error: "text is required", Code: CodeInvalid})
 		return
 	}
 	var flags uint8
@@ -642,16 +644,12 @@ func (o Options) ptz(w http.ResponseWriter, r *http.Request) {
 	}
 	id, ok := ptzCommands[in.Command]
 	if !ok {
-		write(w, http.StatusBadRequest, map[string]any{
-			"error": "unknown command", "allowed": keys(ptzCommands),
-		})
+		refuse(w, http.StatusBadRequest, refusal{Error: "unknown command", Code: CodeInvalid, Allowed: keys(ptzCommands)})
 		return
 	}
 	action, ok := ptzDirections[in.Direction]
 	if !ok {
-		write(w, http.StatusBadRequest, map[string]any{
-			"error": "unknown direction", "allowed": keys(ptzDirections),
-		})
+		refuse(w, http.StatusBadRequest, refusal{Error: "unknown direction", Code: CodeInvalid, Allowed: keys(ptzDirections)})
 		return
 	}
 	p := jt808.PTZ{Command: id, Channel: uint8(in.Channel), Action: action, Speed: uint8(in.Speed)}

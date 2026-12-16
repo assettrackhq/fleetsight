@@ -1,0 +1,12 @@
+[
+  "invalid",
+  "unauthorized",
+  "not_connected",
+  "no_answer",
+  "refused",
+  "unsupported",
+  "busy",
+  "not_found",
+  "unavailable",
+  "failed"
+]

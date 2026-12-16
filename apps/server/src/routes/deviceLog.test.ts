@@ -149,7 +149,8 @@ it("passes the gateway's answer on, and says why when the question never reached
   gateway = () => Response.json({ state: 'not_connected' });
   expect(await reach()).toEqual({ state: 'not_connected', rttMs: null, heartbeatSeconds: null });
 
-  gateway = () => Response.json({ error: 'device not connected' }, { status: 409 });
+  gateway = () =>
+    Response.json({ error: 'device not connected', code: 'not_connected' }, { status: 409 });
   expect(await reach()).toMatchObject({ state: 'not_connected' });
 
   gateway = () => null;

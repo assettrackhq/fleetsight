@@ -37,25 +37,60 @@ export async function gatewayState(): Promise<'up' | 'down' | 'off'> {
   return answer?.ok ? 'up' : 'down';
 }
 
-/// What the gateway said when it said no: the sentence a person reads, and a fault code when the
-/// camera is the reason. Its 404 page or stack trace is quoted inside `error`, never forwarded,
+/// Why the gateway said no. The list is the gateway's, in
+/// `gateway/internal/api/testdata/error-codes.json`, and `gateway.test.ts` holds this copy to it.
+export const GATEWAY_CODES = [
+  'invalid',
+  'unauthorized',
+  'not_connected',
+  'no_answer',
+  'refused',
+  'unsupported',
+  'busy',
+  'not_found',
+  'unavailable',
+  'failed',
+] as const;
+export type GatewayCode = (typeof GATEWAY_CODES)[number];
+
+/// Codes that sending the same request again will not change.
+const FINAL: ReadonlySet<GatewayCode> = new Set(['invalid', 'refused', 'unsupported']);
+export const isFinal = (code: GatewayCode | undefined): boolean =>
+  code !== undefined && FINAL.has(code);
+
+export type GatewayRefusal = { error: string; code?: GatewayCode; fault?: CameraFault };
+
+const codeOf = (value: unknown): GatewayCode | undefined =>
+  GATEWAY_CODES.find((code) => code === value);
+
+/// The camera's part in a refusal, in the console's words: one that has not dialled in, or one
+/// that took the order onto a link that went quiet.
+const FAULTS: Partial<Record<GatewayCode, CameraFault>> = {
+  not_connected: 'offline',
+  no_answer: 'quiet',
+};
+
+/// What the gateway said when it said no: the sentence a person reads, the code callers branch
+/// on, and the camera's fault when there is one. A body that is not the gateway's own refusal
+/// (a proxy's page, a stack trace) has no code and is quoted inside `error`, never forwarded,
 /// because the console reads that field and nothing else.
-export async function gatewayRefusal(
-  answer: Response,
-): Promise<{ error: string; fault?: CameraFault }> {
+export async function gatewayRefusal(answer: Response): Promise<GatewayRefusal> {
   const raw = (await answer.text().catch(() => '')).trim();
-  // The gateway's own refusals are `{error, ident}`: the sentence is the part a person reads.
   let said = raw;
+  let code: GatewayCode | undefined;
   try {
-    const parsed = JSON.parse(raw) as { error?: unknown };
+    const parsed = JSON.parse(raw) as { error?: unknown; code?: unknown };
     if (typeof parsed.error === 'string' && parsed.error) said = parsed.error;
+    code = codeOf(parsed.code);
   } catch {
     /* not JSON: quoted as it came */
   }
-  const fault = faultOf(answer.status, said);
-  if (fault === 'quiet') return { error: 'the camera is not answering', fault };
-  const error = said.slice(0, limits.text.errorExcerpt) || `the gateway said ${answer.status}`;
-  return fault ? { error, fault } : { error };
+  const fault = code && FAULTS[code];
+  const error =
+    fault === 'quiet'
+      ? 'the camera is not answering'
+      : said.slice(0, limits.text.errorExcerpt) || `the gateway said ${answer.status}`;
+  return { error, ...(code ? { code } : {}), ...(fault ? { fault } : {}) };
 }
 
 /// What came of one command sent through `/command`. `offline` covers both a unit that has not
@@ -67,38 +102,18 @@ export type CommandOutcome =
   | { kind: 'refused'; error: string | null }
   | { kind: 'retry'; error: string | null };
 
-/// `/command` answers the device's `{text, rttMs}` with 200, and its refusals as `{error, code}`:
-/// 409 with `not_connected`, `unsupported` or `refused`, 400 for a command it cannot read, 504
-/// when the device never answered.
+/// `/command` answers the device's `{text, rttMs}` with 200; a refusal is read by its code.
 export async function commandOutcome(answer: Response | null): Promise<CommandOutcome> {
   if (answer === null) return { kind: 'offline' };
-  const said = (await answer.json().catch(() => ({}))) as {
-    text?: unknown;
-    rttMs?: unknown;
-    error?: unknown;
-    code?: unknown;
-  };
-  const error = typeof said.error === 'string' ? said.error : null;
-  if (answer.status === 200) {
-    return {
-      kind: 'answered',
-      text: typeof said.text === 'string' ? said.text : null,
-      rttMs: typeof said.rttMs === 'number' ? said.rttMs : null,
-    };
+  if (answer.status !== 200) {
+    const refusal = await gatewayRefusal(answer);
+    if (refusal.code === 'not_connected') return { kind: 'offline' };
+    return { kind: isFinal(refusal.code) ? 'refused' : 'retry', error: refusal.error };
   }
-  if (answer.status === 409 && said.code === 'not_connected') return { kind: 'offline' };
-  if (answer.status === 400 || answer.status === 409) return { kind: 'refused', error };
-  return { kind: 'retry', error };
+  const said = (await answer.json().catch(() => ({}))) as { text?: unknown; rttMs?: unknown };
+  return {
+    kind: 'answered',
+    text: typeof said.text === 'string' ? said.text : null,
+    rttMs: typeof said.rttMs === 'number' ? said.rttMs : null,
+  };
 }
-
-/**
- * The gateway speaks Go and this server speaks codes, so its wording is read here and nowhere else.
- * A 409, or a refusal that names a camera as not connected, is one that has not dialled in; Go's
- * timeout wording means the order went onto a link that has gone quiet.
- */
-const faultOf = (status: number, said: string): CameraFault | null =>
-  status === 409 || /not connected|offline/i.test(said)
-    ? 'offline'
-    : /deadline exceeded|i\/o timeout/i.test(said)
-      ? 'quiet'
-      : null;

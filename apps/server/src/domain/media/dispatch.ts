@@ -5,7 +5,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { type SdRequest as SdRequestRow, sdRequest, vehicle } from '../../db/schema.js';
-import { askGateway, gatewayConfigured, gatewayRefusal } from '../../infra/gateway.js';
+import { askGateway, gatewayConfigured, gatewayRefusal, isFinal } from '../../infra/gateway.js';
 import { newId } from '../../infra/id.js';
 import { onCamera } from '../core/index.js';
 
@@ -124,12 +124,15 @@ async function tell(
   });
 
   /// A gateway that is down or unwell has not refused anything: the camera may be perfectly
-  /// reachable, so the pull waits and is told again. A 4xx is this pull being refused — telling
-  /// it four more times would collect the same answer four more times.
-  if (!answer || answer.status >= 500) return { offline: true, gateway: true };
-  if (answer.status === 409) return { offline: true };
+  /// reachable, so the pull waits and is told again. A camera away or busy with another pull spends
+  /// an attempt. A refusal that is final is this pull being refused — telling it four more times
+  /// would collect the same answer four more times.
+  if (!answer) return { offline: true, gateway: true };
   if (!answer.ok) {
-    return { error: (await gatewayRefusal(answer)).error };
+    const refusal = await gatewayRefusal(answer);
+    if (refusal.code === 'not_connected' || refusal.code === 'busy') return { offline: true };
+    if (isFinal(refusal.code) || refusal.code === 'not_found') return { error: refusal.error };
+    return { offline: true, gateway: true };
   }
   /// A 2xx is the camera's acknowledgement: the order was taken. The gateway answers with the
   /// command it sent, not an `ok` flag, so the status is what counts.

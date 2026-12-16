@@ -2,7 +2,7 @@
 // console's routes and the stills alike. Which HTTP status a refusal becomes is the route's choice.
 import type { CameraFault, Reach } from '@fleetsight/contract';
 import { limits } from '../../config/limits.js';
-import { askGateway, gatewayConfigured, gatewayRefusal } from '../../infra/gateway.js';
+import { askGateway, gatewayConfigured, gatewayRefusal, isFinal } from '../../infra/gateway.js';
 import { channelOn, findCamera, isChannelNumber } from '../fleet/index.js';
 
 export type CameraRefusal = {
@@ -53,13 +53,15 @@ export async function askCamera(
   const answer = await askGateway(ident, path, body, deadline);
   if (!answer) return { reason: 'unreachable', error: 'gateway unreachable' };
   if (answer.ok) return answer;
-  const refusal = await gatewayRefusal(answer);
-  if (refusal.fault === 'offline') return { reason: 'offline', ...refusal };
-  if (answer.status === 404) return { reason: 'not_found', ...refusal };
-  if (answer.status === 429) return { reason: 'busy', ...refusal };
-  // A gateway that fails is not the camera refusing: the order is worth sending again.
-  if (answer.status >= 500) return { reason: 'unreachable', ...refusal };
-  return { reason: 'refused', ...refusal };
+  const { error, code, fault } = await gatewayRefusal(answer);
+  const said = fault ? { error, fault } : { error };
+  if (code === 'not_connected') return { reason: 'offline', ...said };
+  if (code === 'not_found') return { reason: 'not_found', ...said };
+  if (code === 'busy') return { reason: 'busy', ...said };
+  if (isFinal(code)) return { reason: 'refused', ...said };
+  // A gateway that fails, or a camera that went quiet, is not the camera refusing: the order is
+  // worth sending again.
+  return { reason: 'unreachable', ...said };
 }
 
 const REACHED = ['answered', 'silent', 'not_connected'] as const;

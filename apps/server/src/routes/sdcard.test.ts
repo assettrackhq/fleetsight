@@ -93,11 +93,11 @@ it('says why there is no picture', async () => {
     gateway = answer;
     return (await appFor(viewer).request(`/vehicles/veh1/frame?channel=1&at=${at}`)).status;
   };
-  const refuse = (code: number, error: string) => () =>
-    new Response(JSON.stringify({ error }), { status: code });
-  expect(await status(refuse(409, 'camera not connected'))).toBe(409);
-  expect(await status(refuse(404, 'no picture came for that moment'))).toBe(404);
-  expect(await status(refuse(429, 'a still is already coming'))).toBe(429);
+  const refuse = (status: number, code: string, error: string) => () =>
+    Response.json({ error, code }, { status });
+  expect(await status(refuse(409, 'not_connected', 'camera not connected'))).toBe(409);
+  expect(await status(refuse(404, 'not_found', 'no picture came for that moment'))).toBe(404);
+  expect(await status(refuse(429, 'busy', 'a still is already coming'))).toBe(429);
   expect(await status(() => null)).toBe(502);
   expect((await appFor(viewer).request('/vehicles/veh1/frame?channel=1')).status).toBe(400);
   expect((await appFor(viewer).request(`/vehicles/nope/frame?channel=1&at=${at}`)).status).toBe(

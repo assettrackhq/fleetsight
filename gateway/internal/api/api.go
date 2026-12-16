@@ -146,11 +146,11 @@ func (win window) check(w http.ResponseWriter) bool {
 		return false
 	}
 	if win.From.IsZero() {
-		write(w, http.StatusBadRequest, map[string]string{"error": "from is required"})
+		refuse(w, http.StatusBadRequest, refusal{Error: "from is required", Code: CodeInvalid})
 		return false
 	}
 	if win.To.Before(win.From) {
-		write(w, http.StatusBadRequest, map[string]string{"error": "to must not be before from"})
+		refuse(w, http.StatusBadRequest, refusal{Error: "to must not be before from", Code: CodeInvalid})
 		return false
 	}
 	return true
@@ -227,7 +227,7 @@ func fits(w http.ResponseWriter, name string, v, max int) bool {
 	if v >= 0 && v <= max {
 		return true
 	}
-	write(w, http.StatusBadRequest, map[string]string{"error": fmt.Sprintf("%s must be between 0 and %d", name, max)})
+	refuse(w, http.StatusBadRequest, refusal{Error: fmt.Sprintf("%s must be between 0 and %d", name, max), Code: CodeInvalid})
 	return false
 }
 
@@ -237,18 +237,8 @@ func (o Options) pullHasChannel(w http.ResponseWriter, ident string, channel int
 	if o.Live == nil || !o.Live.Pulling(ident, channel) {
 		return false
 	}
-	write(w, http.StatusConflict, map[string]string{"error": "a card pull is playing on this channel", "ident": ident})
+	refuse(w, http.StatusConflict, refusal{Error: "a card pull is playing on this channel", Code: CodeBusy, Ident: ident})
 	return true
-}
-
-// fail answers for a command that got no answer from the camera. A camera that is not
-// connected is the normal case, not a server fault.
-func fail(w http.ResponseWriter, ident string, err error) {
-	code := http.StatusConflict
-	if !errors.Is(err, ingest.ErrNotConnected) {
-		code = http.StatusBadGateway
-	}
-	write(w, code, map[string]string{"error": err.Error(), "ident": ident})
 }
 
 // refused answers 502 when the camera's general reply says no, which is the camera having
@@ -258,9 +248,10 @@ func refused(w http.ResponseWriter, ident string, id jt808.MsgID, msg *jt808.Mes
 	if msg.Header.ID != jt808.MsgTerminalReply || reply.Decode(msg.Body) != nil || reply.Result == jt808.ResultOK {
 		return false
 	}
-	write(w, http.StatusBadGateway, map[string]string{
-		"error": fmt.Sprintf("camera refused %s: result %d", id, reply.Result),
-		"ident": ident,
+	refuse(w, http.StatusBadGateway, refusal{
+		Error: fmt.Sprintf("camera refused %s: result %d", id, reply.Result),
+		Code:  CodeRefused,
+		Ident: ident,
 	})
 	return true
 }
@@ -348,7 +339,7 @@ func auth(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		given, want := []byte(r.Header.Get("Authorization")), []byte("Bearer "+token)
 		if token != "" && subtle.ConstantTimeCompare(given, want) != 1 {
-			write(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			refuse(w, http.StatusUnauthorized, refusal{Error: "unauthorized", Code: CodeUnauthorized})
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -357,7 +348,7 @@ func auth(token string, next http.Handler) http.Handler {
 
 func read(w http.ResponseWriter, r *http.Request, v any) bool {
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(v); err != nil {
-		write(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		refuse(w, http.StatusBadRequest, refusal{Error: err.Error(), Code: CodeInvalid})
 		return false
 	}
 	return true
