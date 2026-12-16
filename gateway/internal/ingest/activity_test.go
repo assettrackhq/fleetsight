@@ -36,7 +36,7 @@ func activity(b contract.Batch) (out []contract.Health) {
 }
 
 func (r *rig) lastSeen(ident string) time.Time {
-	for _, d := range r.srv.Devices() {
+	for _, d := range r.srv.Sessions().Devices() {
 		if d.Ident == ident {
 			return d.LastSeen
 		}

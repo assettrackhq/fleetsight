@@ -96,7 +96,7 @@ func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 	if err := dev.Heartbeat(); err != nil {
 		t.Fatalf("heartbeat: %v", err)
 	}
-	waitForTrue(t, func() bool { return len(cameras.Devices()) == 1 })
+	waitForTrue(t, func() bool { return len(cameras.Sessions().Devices()) == 1 })
 
 	body := fmt.Sprintf(`{"requestId":%q,"channel":2,"from":"2026-09-20T08:00:00Z","to":"2026-09-20T08:00:20Z","stream":"sub","when":"now"}`, requestID)
 	req, err := http.NewRequest(http.MethodPost, control.URL+"/v1/devices/"+ident+"/sd/upload", strings.NewReader(body))

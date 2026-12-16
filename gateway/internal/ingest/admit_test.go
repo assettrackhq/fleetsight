@@ -35,8 +35,8 @@ func TestASocketThatNeverIdentifiesIsClosedButAnAdmittedCameraStays(t *testing.T
 		t.Fatal("a socket that sent nothing was still open after the pre-auth timeout")
 	}
 	time.Sleep(300 * time.Millisecond)
-	if len(r.srv.Devices()) != 1 {
-		t.Fatalf("an admitted camera was dropped by the pre-auth timeout: %v", r.srv.Devices())
+	if len(r.srv.Sessions().Devices()) != 1 {
+		t.Fatalf("an admitted camera was dropped by the pre-auth timeout: %v", r.srv.Sessions().Devices())
 	}
 }
 

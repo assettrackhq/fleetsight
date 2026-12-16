@@ -6,6 +6,7 @@ import (
 )
 
 func (l *Listener) avl(s *tserver.Session, p *tlt.AVL) error {
+	l.door.Active(s, s.IMEI())
 	kind := "live"
 	if len(p.Records) > 1 {
 		kind = "batch"
@@ -17,6 +18,7 @@ func (l *Listener) avl(s *tserver.Session, p *tlt.AVL) error {
 		for _, e := range events {
 			l.opts.Sink.Event(e)
 		}
+		l.door.Count(s, s.IMEI(), 1, len(events))
 	}
 	return nil
 }

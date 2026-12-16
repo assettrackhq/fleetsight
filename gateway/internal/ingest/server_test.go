@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/assettrackhq/jt808"
-	"github.com/assettrackhq/jt808/server"
 	"github.com/assettrackhq/jt808/terminal"
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
@@ -291,7 +290,7 @@ func TestAnOldSessionClosingAfterAReconnectIsNotOffline(t *testing.T) {
 			t.Fatalf("the replaced session reported the camera offline: %+v", h)
 		}
 	}
-	if got := r.srv.Devices(); len(got) != 1 || got[0].Ident != "1001" {
+	if got := r.srv.Sessions().Devices(); len(got) != 1 || got[0].Ident != "1001" {
 		t.Fatalf("the old session's closing removed the record of the new one: %+v", got)
 	}
 
@@ -305,27 +304,6 @@ func TestAnOldSessionClosingAfterAReconnectIsNotOffline(t *testing.T) {
 		return false
 	}) {
 		t.Fatal("the camera that really left was never reported offline")
-	}
-}
-
-// The decision to report offline is taken under the device table's lock, whatever the
-// registry said a moment before.
-func TestForgetOnlyAnswersForTheSessionThatOwnsTheRecord(t *testing.T) {
-	s := &Server{devices: map[string]*Device{}}
-	oldSess, newSess := new(server.Session), new(server.Session)
-
-	s.devices["1001"] = &Device{Ident: "1001", sess: newSess}
-	if s.forget("1001", oldSess) {
-		t.Fatal("the old session was allowed to report a reconnected camera offline")
-	}
-	if s.devices["1001"] == nil {
-		t.Fatal("the old session removed the new session's record")
-	}
-	if !s.forget("1001", newSess) || s.devices["1001"] != nil {
-		t.Fatal("the owning session must remove its record and report offline")
-	}
-	if !s.forget("1001", oldSess) {
-		t.Fatal("a session with no record is offline")
 	}
 }
 
@@ -373,24 +351,24 @@ func TestADisconnectedCameraLeavesTheDeviceTable(t *testing.T) {
 	r := newRig(t, Options{})
 	a := r.camera(t, "1001")
 	b := r.camera(t, "1002")
-	if n := len(r.srv.Devices()); n != 2 {
+	if n := len(r.srv.Sessions().Devices()); n != 2 {
 		t.Fatalf("want two devices online, got %d", n)
 	}
 
 	_ = a.Close()
 	deadline := time.Now().Add(2 * time.Second)
-	for len(r.srv.Devices()) != 1 && time.Now().Before(deadline) {
+	for len(r.srv.Sessions().Devices()) != 1 && time.Now().Before(deadline) {
 		time.Sleep(10 * time.Millisecond)
 	}
-	got := r.srv.Devices()
+	got := r.srv.Sessions().Devices()
 	if len(got) != 1 || got[0].Ident != "1002" {
 		t.Fatalf("a camera that left is still remembered: %+v", got)
 	}
 
 	// A late message from the closed session must not bring the entry back.
-	r.srv.touch("1001", 1, 0)
-	if n := len(r.srv.Devices()); n != 1 {
-		t.Fatalf("touch resurrected a device: %d", n)
+	r.srv.door.Count(nil, "1001", 1, 0)
+	if n := len(r.srv.Sessions().Devices()); n != 1 {
+		t.Fatalf("a late count resurrected a device: %d", n)
 	}
 	_ = b.Close()
 }

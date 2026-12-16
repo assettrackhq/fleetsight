@@ -7,7 +7,6 @@ import (
 	tserver "github.com/assettrackhq/teltonika/server"
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/hangup"
 )
 
 func (l *Listener) accept(imei string, addr net.Addr) bool {
@@ -25,11 +24,7 @@ func (l *Listener) open(s *tserver.Session) {
 	l.gate.Hold()
 	l.gate.Admit(addr)
 	l.conns.Name(addr, imei)
-	now := l.opts.Now()
-	online := true
-	l.opts.Sink.Health(contract.Health{Ident: imei, At: now, Online: &online, LastActiveAt: &now})
-	l.note(contract.LogEntry{Ident: imei, Event: "session.opened", Detail: addr, Protocol: "teltonika"})
-	slog.Info("tracker online", slog.String("ident", imei), slog.String("addr", addr))
+	l.door.Opened(s, imei, addr, "", contract.Health{})
 }
 
 func (l *Listener) closed(s *tserver.Session, err error) {
@@ -39,22 +34,8 @@ func (l *Listener) closed(s *tserver.Session, err error) {
 	// registered under the IMEI is a newer one: the tracker reconnected before the old
 	// socket was noticed, and its Online=true has already gone out.
 	if cur, ok := l.srv.Session(imei); ok && cur != s {
-		l.note(contract.LogEntry{Ident: imei, Event: "session.closed", Reason: "replaced"})
+		l.door.Replaced(imei)
 		return
 	}
-	// Close waits for this handler before the sink is stopped, so the entry still goes out.
-	if l.gate.Closing() {
-		l.note(contract.LogEntry{Ident: imei, Event: "session.closed", Reason: "gateway_restart"})
-		return
-	}
-	reason, detail := hangup.Reason(err)
-	l.note(contract.LogEntry{Ident: imei, Event: "session.closed", Reason: reason, Detail: detail})
-	offline := false
-	l.opts.Sink.Health(contract.Health{Ident: imei, At: l.opts.Now(), Online: &offline})
-	slog.Info("tracker offline", slog.String("ident", imei), slog.Any("err", err))
-}
-
-func (l *Listener) note(e contract.LogEntry) {
-	e.At = l.opts.Now()
-	l.opts.Sink.Log(e)
+	l.door.Closed(s, imei, err)
 }

@@ -11,7 +11,6 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/hangup"
 )
 
 // writeWait bounds a write to a recorder whose modem stopped reading.
@@ -27,8 +26,7 @@ type link struct {
 	conn  net.Conn
 	// last is the latest position the recorder reported, which is where its alarms are
 	// placed: an alarm carries none of its own that this gateway reads.
-	last     decode.Frame
-	reported time.Time
+	last decode.Frame
 }
 
 func (s *Server) serveConn(c net.Conn) {
@@ -65,7 +63,7 @@ func (s *Server) serveConn(c net.Conn) {
 		}
 	}
 	if ln != nil {
-		s.offline(ln, err)
+		s.door.Closed(ln, ln.ident, err)
 	}
 }
 
@@ -84,7 +82,7 @@ func (s *Server) register(c net.Conn, payload []byte) (*link, error) {
 		return nil, errRefused
 	}
 
-	ln := &link{ident: ident, conn: c, reported: now}
+	ln := &link{ident: ident, conn: c}
 	out, err := howen.AppendJSON(nil, howen.RegisterAck, howen.Ack{Session: r.Session, Code: howen.CodeSuccess})
 	if err == nil {
 		out, err = howen.AppendJSON(out, howen.StatusSubscribe,
@@ -103,26 +101,22 @@ func (s *Server) register(c net.Conn, payload []byte) (*link, error) {
 
 	s.gate.Admit(addr)
 	s.conns.Name(addr, ident)
-	if old := s.attach(ln); old != nil {
-		_ = old.conn.Close()
-	}
-	h := contract.Health{Ident: ident, At: now, Online: ptr(true), LastActiveAt: &now}
+	var h contract.Health
 	if n := r.Device.Channels(); n > 0 {
 		h.VideoChannels = &n
 	}
-	s.opts.Sink.Health(h)
-	s.opts.Sink.Log(contract.LogEntry{Ident: ident, At: now, Event: "session.opened", Detail: addr})
-	slog.Info("recorder online", slog.String("ident", ident), slog.String("addr", addr),
-		slog.String("firmware", r.Firmware.String()), slog.Int("channels", r.Device.Channels()))
+	// A recorder that reconnects before its old socket is noticed has two, and only the newer
+	// one is real.
+	if old, ok := s.door.Opened(ln, ident, addr, r.Firmware.String(), h).(*link); ok {
+		_ = old.conn.Close()
+	}
 	return ln, nil
 }
 
 // message handles one frame from a registered recorder. Only a failed write ends the link:
 // a frame this gateway cannot read is written down and the next one is read.
 func (s *Server) message(ln *link, f howen.Frame) error {
-	if at, report := s.active(ln); report {
-		s.opts.Sink.Health(contract.Health{Ident: ln.ident, At: at, LastActiveAt: &at})
-	}
+	s.door.Active(ln, ln.ident)
 	switch f.Type {
 	case howen.Heartbeat:
 		out, _ := howen.AppendFrame(nil, howen.Heartbeat, nil)
@@ -162,6 +156,7 @@ func (s *Server) status(ln *link, payload []byte) {
 	pos, health, f := s.opts.Decoder.HowenStatus(ln.ident, st)
 	if pos != nil {
 		s.opts.Sink.Position(*pos)
+		s.door.Count(ln, ln.ident, 1, 0)
 		ln.last = f
 	}
 	if health != nil {
@@ -179,24 +174,10 @@ func (s *Server) alarm(ln *link, payload []byte) {
 	last.Ident = ln.ident
 	if e, ok := s.opts.Decoder.HowenAlarm(last, a); ok {
 		s.opts.Sink.Event(e)
+		s.door.Count(ln, ln.ident, 0, 1)
 	} else if a.Triggered() {
 		s.opts.Raw.Note("alarm", ln.ident, uint32(a.Event.Code)<<16|uint32(a.Event.Sub), a.JSON)
 	}
-}
-
-func (s *Server) offline(ln *link, err error) {
-	if !s.detach(ln) {
-		s.note(contract.LogEntry{Ident: ln.ident, Event: "session.closed", Reason: "replaced"})
-		return
-	}
-	if s.gate.Closing() {
-		s.note(contract.LogEntry{Ident: ln.ident, Event: "session.closed", Reason: "gateway_restart"})
-		return
-	}
-	reason, detail := hangup.Reason(err)
-	s.note(contract.LogEntry{Ident: ln.ident, Event: "session.closed", Reason: reason, Detail: detail})
-	s.opts.Sink.Health(contract.Health{Ident: ln.ident, At: s.opts.Now(), Online: ptr(false)})
-	slog.Info("recorder offline", slog.String("ident", ln.ident), slog.Any("err", err))
 }
 
 func (ln *link) write(b []byte) error {
@@ -204,5 +185,3 @@ func (ln *link) write(b []byte) error {
 	_, err := ln.conn.Write(b)
 	return err
 }
-
-func ptr[T any](v T) *T { return &v }
