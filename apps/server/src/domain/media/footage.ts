@@ -122,13 +122,11 @@ export function out(row: Pull, vehicleName: string | null): SdRequest {
 }
 
 /// The same deadline dispatch.ts fails a pull on, said out loud: a console that shows only
-/// "running" leaves an operator watching a row that will never change.
+/// "running" leaves an operator watching a row that will never change. A running pull of either
+/// mode gets the short wait there, since the camera has already taken the order.
 function dueAt(row: Pull): string | null {
   if (row.status !== 'running' || !row.sentAt) return null;
-  const wait =
-    row.to.getTime() -
-    row.from.getTime() +
-    (row.mode === 'now' ? limits.footage.nowDeadline : limits.footage.linkDeadline);
+  const wait = row.to.getTime() - row.from.getTime() + limits.footage.nowDeadline;
   return new Date(row.sentAt.getTime() + wait).toISOString();
 }
 
