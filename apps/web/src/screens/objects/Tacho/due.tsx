@@ -11,18 +11,17 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Select } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
-import { Pager } from '@/components/ui/pager';
+import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { type Column, DataTable } from '@/components/ui/table';
 import { date } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
+import { ComplianceDialog } from './compliance';
 import { ExportDialog } from './export';
 import { TachoFrame } from './frame';
 import { DueState } from './look';
 import { TrackDialog } from './track';
-
-const PAGE_SIZE = 50;
 
 /// A vehicle and a driver may share an id, so a row is keyed by both.
 type Line = TachoDue & { of: TachoDue };
@@ -41,6 +40,7 @@ export function DuePage({ cards = false }: { cards?: boolean }) {
   const { send, error } = useSend();
   const [tracking, setTracking] = useState(false);
   const [copyFor, setCopyFor] = useState<TachoDue | null>(null);
+  const [reading, setReading] = useState<TachoDue | null>(null);
   const rows: Line[] | undefined = data?.due.map((d) => ({
     ...d,
     id: `${d.subject}:${d.id}`,
@@ -121,10 +121,17 @@ export function DuePage({ cards = false }: { cards?: boolean }) {
       header: '',
       align: 'right',
       cell: (row) =>
-        row.subject === 'driver' && mayExport ? (
-          <Button size="sm" variant="ghost" onClick={() => setCopyFor(row.of)}>
-            {m.tacho_button_driver_copy()}
-          </Button>
+        row.subject === 'driver' ? (
+          <div className="flex justify-end gap-1">
+            <Button size="sm" variant="ghost" onClick={() => setReading(row.of)}>
+              {m.tacho_button_infringements()}
+            </Button>
+            {mayExport ? (
+              <Button size="sm" variant="ghost" onClick={() => setCopyFor(row.of)}>
+                {m.tacho_button_driver_copy()}
+              </Button>
+            ) : null}
+          </div>
         ) : row.subject === 'vehicle' && mayTrack ? (
           <Button size="sm" variant="ghost" onClick={() => void untrack(row.of)}>
             {m.tacho_button_untrack()}
@@ -200,6 +207,12 @@ export function DuePage({ cards = false }: { cards?: boolean }) {
             setTracking(false);
             reload();
           }}
+        />
+      ) : null}
+      {reading ? (
+        <ComplianceDialog
+          driver={{ id: reading.id, name: reading.name }}
+          onClose={() => setReading(null)}
         />
       ) : null}
       {copyFor ? (

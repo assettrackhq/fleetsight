@@ -1,16 +1,15 @@
 // The export a control or an auditor asks for, and the driver's own copy: one zip of the originals
 // over a period, with MISSING.txt beside them. The server names the file, so this is a plain link.
 
+import { TACHO_DUE_DAYS } from '@fleetsight-core/contract';
 import { useState } from 'react';
 import { Download } from '@/components/icons';
 import { Button, buttonStyles } from '@/components/ui/button';
 import { Row } from '@/components/ui/field';
 import { DateField } from '@/components/ui/field/date';
 import { Modal } from '@/components/ui/modal';
-import { day } from '@/format';
+import { lastDays } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
-
-const DAY_MS = 86_400_000;
 
 export function ExportDialog({
   driver,
@@ -20,10 +19,10 @@ export function ExportDialog({
   driver?: { id: string; name: string };
   onClose: () => void;
 }) {
-  // A driver's card holds about 28 days, a vehicle unit 90: the default asks for what one holds.
-  const back = driver ? 28 : 90;
-  const [from, setFrom] = useState(day(new Date(Date.now() - back * DAY_MS)));
-  const [to, setTo] = useState(day(new Date()));
+  // The default asks for the stretch one download of the card or the unit is due to cover.
+  const period = lastDays(driver ? TACHO_DUE_DAYS.driver : TACHO_DUE_DAYS.vehicle);
+  const [from, setFrom] = useState(period.from);
+  const [to, setTo] = useState(period.to);
   const ready = from !== '' && to !== '' && from <= to;
   const query = new URLSearchParams({ from, to });
   if (driver) query.set('driverId', driver.id);

@@ -9,6 +9,7 @@ import type {
   TachoSignature,
 } from '@fleetsight-core/contract';
 import {
+  type ActivityDay,
   type Card,
   type FullCardNumber,
   parseCard,
@@ -18,6 +19,7 @@ import {
   verifyCard,
   verifyVehicleUnit,
 } from 'dddparser';
+import { DAY_MS } from '../../config/time.js';
 
 /// One card in the driver slot of a VU, from insertion to withdrawal.
 export type Session = { nation: string; number: string; began: Date; ended: Date | null };
@@ -54,7 +56,6 @@ export const VERIFIER = (() => {
   return `dddparser ${pkg.version}`;
 })();
 
-const DAY_MS = 86_400_000;
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 const dateOf = (value: string | null | undefined) => (value ? new Date(value) : null);
 const cardKey = (card: FullCardNumber | null | undefined) =>
@@ -166,6 +167,13 @@ async function readCardFile(bytes: Uint8Array, received: Date): Promise<Reading>
     downloadedBy: null,
     cardExpiresOn: id?.expiryDate?.slice(0, 10) ?? null,
   };
+}
+
+/// The days a card file records, from its newest application: a Gen2 card holds both, and the
+/// Gen2 part is the one the card wrote last.
+export function cardActivity(bytes: Uint8Array): ActivityDay[] {
+  const card = parseCard(bytes);
+  return (card.gen2 ?? card.gen1).activity ?? [];
 }
 
 /// A file that cannot be read is still a reading: kept as damaged, for a person to look at.

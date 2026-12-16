@@ -16,5 +16,8 @@ export const tachoLimits = {
     /// An export over this many files is refused with 413: the originals are read into memory to
     /// be zipped, and a year of a hundred-vehicle fleet with its drivers is well under it.
     exportFiles: num('FS_TACHO_EXPORT_FILES', 5000),
+    /// A compliance reading over a longer period is refused with 400: every card file in it is
+    /// parsed in memory on each ask, and a year is what a control looks back over.
+    complianceDays: num('FS_TACHO_COMPLIANCE_DAYS', 366),
   },
 };

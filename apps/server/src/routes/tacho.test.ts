@@ -297,3 +297,44 @@ it('exports the originals of a period with what no file covers', async () => {
   const rows = await db.select().from(audit);
   expect(rows.filter((r) => r.action === 'tacho.export')).toHaveLength(2);
 });
+
+it("reads a driver's infringements from every card file of theirs, merged by day", async () => {
+  const [ann] = await json<{ drivers: { driver: { id: string } }[] }>(
+    call('GET', '/v1/drivers?q=Ann', asOperator),
+  ).then((r) => r.drivers.map((d) => d.driver));
+  const driverId = ann?.id as string;
+  const queue = await json<{ files: File[] }>(
+    call('GET', '/v1/tacho/files?matched=false&kind=card', asOperator),
+  );
+  for (const f of queue.files.filter((f) => f.identity.cardNumber === 'DRIVER0000000100'))
+    await call('PATCH', `/v1/tacho/files/${f.id}`, asOperator, { driverId });
+
+  const read = (id: string, query: string, cookie = asOperator) =>
+    call('GET', `/v1/tacho/drivers/${id}/compliance${query}`, cookie);
+  expect((await read(driverId, '?from=2020-03-01&to=2020-03-31', asViewer)).status).toBe(403);
+  expect((await read(driverId, '?from=2020-03-31&to=2020-03-01')).status).toBe(400);
+  expect((await read(driverId, '?from=2019-01-01&to=2020-12-31')).status).toBe(400);
+  expect((await read('nobody', '?from=2020-03-01&to=2020-03-31')).status).toBe(404);
+
+  type Read = {
+    files: number;
+    timeZone: string;
+    infringements: { start: string; end: string }[];
+    days: { date: string }[];
+    gaps: { from: string; to: string }[];
+  };
+  const march = await json<Read>(read(driverId, '?from=2020-03-01&to=2020-03-31'));
+  expect(march.files).toBe(2);
+  expect(march.days.map((d) => d.date)[0]).toBe('2020-03-01');
+  expect(march.days.every((d) => d.date <= '2020-03-31')).toBe(true);
+  expect(march.infringements.length).toBeGreaterThan(0);
+  expect(
+    march.infringements.every((i) => i.end > '2020-03-01' && i.start < '2020-04-01T23:59'),
+  ).toBe(true);
+
+  const after = await json<Read>(read(driverId, '?from=2021-02-01&to=2021-02-28'));
+  expect(after.gaps).toEqual([{ from: '2021-02-06', to: '2021-02-28' }]);
+
+  const rows = await db.select().from(audit);
+  expect(rows.filter((r) => r.action === 'tacho.compliance').length).toBeGreaterThan(0);
+});

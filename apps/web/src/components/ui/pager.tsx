@@ -2,6 +2,9 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
+/// The rows a paged table asks for at once: about a screen of them. The server caps what it serves.
+export const PAGE_SIZE = 50;
+
 /** Back and Next under a paged list; renders nothing while everything fits on one page. */
 export function Pager({
   page,

@@ -1,3 +1,4 @@
+export { driverCompliance, mergeDays } from './compliance.js';
 export { coveredThrough, dueFor, markReminded, stateOf, unreminded } from './due.js';
 export { exportName, tachoExport, uncovered } from './export.js';
 export * from './files.js';

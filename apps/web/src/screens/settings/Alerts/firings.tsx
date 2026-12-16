@@ -17,15 +17,13 @@ import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
-import { Pager } from '@/components/ui/pager';
+import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { type Column, DataTable } from '@/components/ui/table';
 import type { Tone } from '@/components/ui/tone';
 import { dayAt } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { ACTION_NAME } from './model';
-
-const PAGE_SIZE = 50;
 
 type ActionStatus = (typeof ALERT_ACTION_STATUS)[number];
 const ACTION_TONE: Record<ActionStatus, Tone> = {
