@@ -82,11 +82,11 @@ stay JT/T 808 calls behind `Caps().Video`.
   packets after it. Any other IMEI gets `0x00`, the connection closes and the IMEI goes on the knocking
   list. The allowlist, the pre-auth gate, the connection meter and the raw log are the ones the
   808 listener uses.
-- **Packets.** Codec 8 and 8E over TCP: preamble, length, codec, record count, records, count
+- **Packets.** Codec 8, 8E and 16 over TCP: preamble, length, codec, record count, records, count
   again and a CRC-16. A bad CRC or mismatched counts gets no ACK, and the device resends.
 - **ACK.** The record count, as four bytes, once every record has been handed to the sink. The
   device keeps its records on flash until the ACK, so an early ACK is the one way a Teltonika
-  record can be lost. See the open question below.
+  record can be lost. See "Left out" below.
 - **Kind.** A packet with one record is `live`. A packet with several is `batch`, as a 0x0704
   catch-up is.
 - **Clock.** Record time is UTC milliseconds, so `FS_DEVICE_TZ` does not apply.
@@ -147,19 +147,21 @@ that have the IO where FMB920 has not (Dallas temperatures, CAN). Traccar keys w
 | 385      | Beacon (NX)                                  | `beacon*`                           | `ble.beacons`                                                    | `ble.beacons`                     | hex until a beacon profile reads it                                                                                                           |
 
 - **The CAN rows (81–89)** hold on FMB and FMC; on the FM6 family (FMB64x, FMC640, FMM640) the
-  same ids mean other things, and Traccar maps them only when the model is not FM6. They come
-  with the `fmc6xx` profile, not the default.
+  same ids mean other things, and Traccar maps them only when the model is not FM6. The default
+  names them; the `fmc6xx` profile leaves them as `teltonika.<id>` for the IO file to name.
 - **Unmapped IOs** go out as `teltonika.<id>`, decimal. flespi writes `custom.param.<id>` and
   Traccar `io<id>`; ours keeps the protocol in the prefix as `jt808.0x…` does. A fixed-size value
   is a number. A variable-length value, from the NX part of Codec 8E, is hex.
 - **Profiles** work as the 808 ones do: per device through `FS_PROFILE_IDENTS` and
-  `FS_PROFILE_FILE`, and a profile may override rows. `fmb` is the default. `fmc6xx` covers FMS
-  CAN on FMC640 and FMC650, where the CAN ids differ and GNSS status is IO 71 (0 off, 1 no
-  antenna, 2 no fix, 3 fix, 4 sleep, 5 overcurrent) instead of 69.
-- **Model.** The model is not on the wire. The listener sends `getver` once per session, as
-  flespi does, and keeps the hardware model it answers with, so the profile can follow it.
-- **IO file.** `FS_TELTONIKA_IO_FILE` takes extra rows as JSON, as `LoadDialect` does for 808, so
-  an installer can name an IO configured in the Teltonika Configurator without a release.
+  `FS_PROFILE_FILE`, which the gateway splits before the 808 profiles are built. `fmb` is the
+  default. `fmc6xx` is for FMC640 and FMC650, where the CAN ids differ and GNSS status is IO 71
+  (0 off, 1 no antenna, 2 no fix, 3 fix, 4 sleep, 5 overcurrent) instead of 69; only 3 is a fix.
+- **Model.** The model is not on the wire, so a profile is assigned by IMEI. Learning the model
+  from `getver`, as flespi does, is left out; see "Left out" below.
+- **IO file.** `FS_TELTONIKA_IO_FILE` takes extra rows as JSON (`id`, `name`, `as`), as
+  `LoadDialect` does for 808, so an installer can name an IO configured in the Teltonika
+  Configurator without a release. A row overrides the profile's row for that id, and a bad file,
+  an unknown key among them, stops the gateway at start.
 - **Events.** A record whose event IO is set raises an event, with the type named from the existing
   catalog:
 
@@ -214,13 +216,13 @@ queue lives on the server.
 - **KeepCam and ProCam** speak JT/T 808 and 1078, which flespi lists as `teltonika-jt808`. They
   connect to the 808 listener as they are. The first step is to connect one and see whether it
   needs a profile.
-- **DualCam, ADAS and DSM on an FMx tracker** speak Teltonika's camera protocol. The tracker is told
+- **DualCam, ADAS and DSM on an FMx tracker** (not planned) speak Teltonika's camera protocol. The tracker is told
   through Codec 12 (`camreq`) and sends the file over a second TCP connection. The gateway stores it with
   `media.Store` and reports `contract.Media`. From there it is the clip pipeline that exists:
   MediaRef, alerts, webhooks and the console player.
   Neither live video nor card playback exists on these devices, and `Caps().Video` stays false.
 
-## Long tail: a Traccar bridge, later
+## Long tail: a Traccar bridge, not planned
 
 Traccar decodes over 200 protocols, and its `forward.type=json` posts each position with its
 attributes. An optional `POST /v1/traccar` on the gateway takes those posts. It maps Traccar's
@@ -234,19 +236,27 @@ It turns a driver's phone into a tracker, and the mobile client could reuse the 
 
 ## Order of work
 
+Steps 1 to 4 are built. Step 4 shipped without UDP. Step 5 is not planned.
+
 1. The library to its `v0.1.0` (its own order: framing, records, `ids/`, the server over TCP,
    Codec 12 and 14 commands), then the gateway's listener on it, the IO table, events, the
    Traccar captures and the `devices.md` section.
 2. `protocol` on the unit, `camera_channels` nullable, the console without camera parts, and the
    templates.
 3. The command call, the server queue and Codec 12, with the action, audit row and MCP tool.
-4. Codec 16 and UDP from the library, the `fmc6xx` profile and the IO file.
-5. DualCam files, the Traccar bridge and OsmAnd.
+4. Codec 16 from the library, the `fmc6xx` profile and the IO file.
+5. DualCam files, the Traccar bridge and OsmAnd: not planned.
 
-## Open question
+## Left out
 
-The ACK goes out once the sink has taken the records, which is also when the 808 listener answers.
-The sink holds them in memory until the post or the spool. A gateway that crashes in that window
-loses records the device has already let go. Teltonika's flash makes a stricter ACK possible: write the
-packet to the spool, synced, before the ACK. That costs one fsync per packet, about 30 per second at 1000
-devices reporting every 30 seconds. It is not in the first step unless it is asked for.
+Each of these waits for a fleet that needs it:
+
+- **DualCam, the Traccar bridge and OsmAnd** (step 5).
+- **UDP.** The library serves it (`server.ListenAndServeUDP`), but the gateway listens on TCP only.
+  If it is ever built, it is off by default, as Howen and media UDP are.
+- **`getver`.** A profile comes from the IMEI lists, not from the model the tracker reports.
+- **A stricter ACK.** The ACK goes out once the sink has taken the records, which is also when the
+  808 listener answers. The sink holds them in memory until the post or the spool, so a gateway
+  that crashes in that window loses records the device has already let go. Teltonika's flash
+  makes a stricter ACK possible: write the packet to the spool, synced, before the ACK. That costs
+  one fsync per packet, about 30 per second at 1000 devices reporting every 30 seconds.
