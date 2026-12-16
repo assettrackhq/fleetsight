@@ -138,10 +138,19 @@ it('names the files of an incident package by their last path segment, and skips
   const files = await incidentFiles('ev1');
   expect(files.map((f) => f.name)).toEqual(['files/x.sh', 'files/e2-x.sh', 'files/e3']);
 
-  const res = await app.request('/events/ev1/package');
+  // More clips than one hold may name: every one of them is held all the same.
+  const { limits } = await import('../config/limits.js');
+  const page = limits.pages.media as { most: number };
+  const most = page.most;
+  page.most = 2;
+  const res = await Promise.resolve(app.request('/events/ev1/package')).finally(() => {
+    page.most = most;
+  });
   expect(res.status).toBe(200);
   const out = await unzip(res);
   expect(readdirSync(join(out, 'files')).sort()).toEqual(['e2-x.sh', 'e3', 'x.sh']);
+  const held = await db.select().from(media).where(eq(media.eventId, 'ev1'));
+  expect(held.filter((row) => row.heldUntil === null)).toEqual([]);
 });
 
 it('refuses an entry name that climbs out of the archive folder', async () => {
