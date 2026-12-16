@@ -71,7 +71,7 @@ trips.post('/:id/trips/purpose', may('card.write'), async (c) => {
   if (!begin || Number.isNaN(begin.getTime())) {
     return c.json({ error: 'begin must be the trip start, an ISO timestamp' }, 400);
   }
-  const purpose = b.purpose ?? null;
+  const purpose = b.purpose;
   if (purpose !== null && !PURPOSES.includes(purpose as (typeof PURPOSES)[number])) {
     return c.json({ error: `purpose must be one of ${PURPOSES.join(', ')}, or null` }, 400);
   }

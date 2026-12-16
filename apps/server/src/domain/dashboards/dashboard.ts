@@ -92,9 +92,12 @@ export async function hiddenFrom(id: string, viewer: string | null): Promise<boo
   return found !== undefined && !visibleTo(found, viewer);
 }
 
-/// What a request body's `visibility` means: anything but 'private' is the whole install's.
-export const visibilityOf = (value: unknown): Visibility =>
-  value === 'private' ? 'private' : 'install';
+/// What a request body's `visibility` means: absent is the whole install's, and a word that is
+/// not one of VISIBILITIES is `undefined`, refused, never read as either.
+export const visibilityOf = (value: unknown): Visibility | undefined =>
+  value === undefined ? 'install' : VISIBILITIES.find((one) => one === value);
+
+export const VISIBILITY_ERROR = `visibility: ${VISIBILITIES.join(', ')}`;
 
 export async function saveDashboard(
   name: unknown,
@@ -141,7 +144,7 @@ export async function updateDashboard(
   }
   if (patch.visibility !== undefined) {
     const visibility = VISIBILITIES.find((one) => one === patch.visibility);
-    if (!visibility) return { error: `visibility: ${VISIBILITIES.join(', ')}` };
+    if (!visibility) return { error: VISIBILITY_ERROR };
     values.visibility = visibility;
   }
   if (patch.definition !== undefined) {

@@ -21,6 +21,7 @@ import {
   TEMPLATES,
   templateDefinition,
   updateDashboard,
+  VISIBILITY_ERROR,
   visibilityOf,
 } from '../domain/dashboards/index.js';
 import {
@@ -84,12 +85,14 @@ dashboards.post('/templates/:id', may('report.save'), async (c) => {
   const one = getTemplate(c.req.param('id'));
   if (!one) return c.json({ error: 'no such template' }, 404);
   const body = await bodyOf<{ name?: unknown; visibility?: unknown }>(c);
+  const visibility = visibilityOf(body.visibility);
+  if (!visibility) return c.json({ error: VISIBILITY_ERROR }, 400);
   const me = c.get('user');
   const row = await saveDashboard(
     typeof body.name === 'string' && body.name.trim() !== '' ? body.name : one.name,
     await templateDefinition(one),
     { id: me?.id ?? null, name: me?.name ?? '' },
-    visibilityOf(body.visibility),
+    visibility,
   );
   if ('error' in row) return c.json({ error: row.error }, 400);
   await audited(c, 'report.save', row.id, { dashboard: 'from template', template: one.id });
@@ -183,8 +186,9 @@ dashboards.post('/', may('report.save'), async (c) => {
     definition?: unknown;
     visibility?: unknown;
   }>(c);
-  const me = c.get('user');
   const visibility = visibilityOf(body.visibility);
+  if (!visibility) return c.json({ error: VISIBILITY_ERROR }, 400);
+  const me = c.get('user');
   const row = await saveDashboard(
     body.name,
     body.definition,

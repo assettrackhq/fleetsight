@@ -113,6 +113,8 @@ it('gives a parked card no trip, and the cards within the minute either side', a
 it('writes a purpose change and notes into the trip thread, each with an audit row', async () => {
   const set = { begin: BEGIN, purpose: 'business' };
   expect((await post(asOwner, '/v1/vehicles/v1/trips/purpose', set)).status).toBe(200);
+  /// Leaving the purpose out is refused; only an explicit null clears it.
+  expect((await post(asOwner, '/v1/vehicles/v1/trips/purpose', { begin: BEGIN })).status).toBe(400);
   /// The same purpose again changes nothing, so it adds no line.
   expect((await post(asOwner, '/v1/vehicles/v1/trips/purpose', set)).status).toBe(200);
   const first = { begin: BEGIN, body: 'client visit' };
