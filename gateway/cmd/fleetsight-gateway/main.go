@@ -20,6 +20,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/attach"
 	"github.com/assettrackhq/fleetsight/gateway/internal/config"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/fleetsight/gateway/internal/device"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ftp"
 	"github.com/assettrackhq/fleetsight/gateway/internal/howenlink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
@@ -254,6 +255,7 @@ func main() {
 
 	srv := newAPIServer(cfg, api.Handler(api.Options{
 		Token: cfg.APIToken, Server: cameras, Sink: out,
+		Devices:   device.Router{cameras, trackers},
 		Profiles:  profiles.Describe(),
 		MediaHost: cfg.MediaServer, MediaTCP: cfg.MediaTCP, MediaUDP: cfg.MediaUDP,
 		AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,

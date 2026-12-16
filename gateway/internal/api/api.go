@@ -17,6 +17,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/device"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
@@ -42,6 +43,8 @@ type Options struct {
 	Token  string
 	Server *ingest.Server
 	Sink   *sink.Sink
+	// Devices routes each protocol-neutral command to the listener holding the ident.
+	Devices device.Router
 	// Profiles is what the vendor-profile selector was given, for /healthz to show.
 	Profiles string
 	// MediaHost is where a camera is told to send video: the JT/T 1078 media server.
@@ -120,6 +123,7 @@ func Handler(o Options) http.Handler {
 	mux.HandleFunc("POST /v1/devices/{ident}/control", o.control)
 	mux.HandleFunc("POST /v1/devices/{ident}/message", o.message)
 	mux.HandleFunc("POST /v1/devices/{ident}/ptz", o.ptz)
+	mux.HandleFunc("POST /v1/devices/{ident}/command", o.command)
 
 	return auth(o.Token, mux)
 }
