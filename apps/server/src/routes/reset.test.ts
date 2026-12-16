@@ -132,7 +132,7 @@ it('answers before the account-specific work is done, so its duration says nothi
 
 it('lets one address have only so many letters, and answers alike all the while', async () => {
   const { limits } = await import('../config/limits.js');
-  const asked = limits.access.attempts + 1;
+  const asked = limits.access.attempts;
   const answers: string[] = [];
   for (let i = 0; i < asked + 4; i++) {
     const res = await post('/v1/auth/forgot', { email: 'flooded@example.com' });
