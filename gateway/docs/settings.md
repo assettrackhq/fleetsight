@@ -1,0 +1,46 @@
+# Settings
+
+A number that cannot be read, a port outside 1 to 65535, or a passive port range with one end or
+`FROM` above `TO` stops the gateway at start and names the variable, instead of falling back to a
+default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches then go unsigned.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `FS_JT808_ADDR` | `0.0.0.0:8808` | JT/T 808 listener |
+| `FS_TELTONIKA_ADDR` | `0.0.0.0:5027` | Teltonika tracker listener (TCP) |
+| `FS_HOWEN_ADDR` | — | Howen H-protocol listener; empty turns it off |
+| `FS_ALLOW_IDENTS` / `FS_ALLOW_FILE` | — | the allowlist; empty accepts every camera |
+| `FS_ATTACH_ADDR` / `FS_ATTACH_PORT` | `0.0.0.0:8809` / `8809` | attachment listener, and the port told to the camera |
+| `FS_PUBLIC_HOST` | `127.0.0.1` | the host told to the camera in `0x9208`; behind NAT it differs from the listener |
+| `FS_API_ADDR` / `FS_API_TOKEN` | `127.0.0.1:8080` | control API |
+| `FS_WEBHOOK_URL` / `FS_WEBHOOK_SECRET` | — / — | where batches go and the signing secret (`X-FleetSight-Signature: sha256=…` over `timestamp.body`) |
+| `FS_MEDIA_DIR` | `./media` | local file store, `<ident>/<date>/<name>` |
+| `FS_S3_BUCKET` | — | empty keeps files on disk; set, files go to S3-compatible storage under the same key |
+| `FS_S3_ENDPOINT` / `FS_S3_REGION` | — / `eu-central-1` | storage endpoint without the bucket, e.g. `https://fsn1.your-objectstorage.com` |
+| `FS_S3_KEY` / `FS_S3_SECRET` | — | storage credentials |
+| `FS_DEVICE_TZ` | `Asia/Shanghai` | zone a camera's clock is read in until its own is learned from its live reports |
+| `FS_CLOCKS_FILE` | `<FS_MEDIA_DIR>/clocks.json` | each camera's learned clock offset, kept across restarts; empty keeps none |
+| `FS_MEDIA_SERVER`, `FS_MEDIA_TCP_PORT` | `127.0.0.1`, `1078` | where the camera is told to send live video in `0x9101` |
+| `FS_LIVE_ADDR` | `0.0.0.0:<FS_MEDIA_TCP_PORT>` | where live video is received |
+| `FS_LIVE_DIR` | `<FS_MEDIA_DIR>/live` | HLS playlists and segments |
+| `FS_FFMPEG` | `ffmpeg` | ffmpeg binary |
+| `FS_LIVE_SEGMENT_SECONDS`, `FS_LIVE_KEEP` | `1`, `6` | segment length and how many are kept |
+| `FS_FTP_ADDR` | `0.0.0.0:8821` | FTP receiver for card uploads |
+| `FS_FTP_PUBLIC_HOST` / `FS_FTP_PUBLIC_PORT` | — / `8821` | the FTP address told to the camera in `0x9206`; empty turns the receiver off |
+| `FS_FTP_USER` / `FS_FTP_PASS` | `fleetsight` / — | FTP login sent with the command; an empty password accepts anyone and warns at startup |
+| `FS_FTP_PASSIVE_FROM` / `FS_FTP_PASSIVE_TO` | `0` / `0` | passive data port range; behind NAT, the forwarded ports |
+| `FS_DIALECT_FILE` | — | dialect files, comma-separated; see [`dialects/`](../dialects/) |
+| `FS_PROFILE_IDENTS` / `FS_PROFILE_FILE` | — | vendor profile per device: `jimi=358001,358002;streamax-bus=2080229926`; empty turns profiles off |
+| `FS_PROFILE_DEFAULT` | — | profile for every camera no list names |
+| `FS_BUS_IDENTS` / `FS_BUS_FILE` | — | aliases for the `streamax-bus` list |
+| `FS_UPLOAD_ADDR` / `FS_UPLOAD_MAX_MB` | — / `256` | HTTP upload listener (Jimi); empty keeps it closed |
+| `FS_UPLOAD_READ_TIMEOUT_SECONDS` | `900` | how long one upload may take to arrive; a stalled body is cut at this |
+| `FS_API_READ_TIMEOUT_SECONDS` / `FS_API_WRITE_TIMEOUT_SECONDS` | `30` / `120` | control API request limits; the write side outlasts a still-frame wait |
+| `FS_HTTP_IDLE_TIMEOUT_SECONDS` | `120` | idle keep-alive connections on the API and upload listeners |
+| `FS_RAW_LOG` | — | raw log file; empty keeps it in memory only, at `GET /v1/unknown` |
+| `FS_SPOOL_DIR` / `FS_SPOOL_MAX_MB` | `<FS_MEDIA_DIR>/spool` / `512` | spool for undelivered batches; `0` MB turns it off |
+| `FS_MAX_CONNS` / `FS_MAX_CONNS_PER_IP` | `10000` / `100` | sockets open on the camera port, in total and from one address, `0` removes the cap; cameras behind one carrier NAT share an address, so raise the second for a large fleet on one mobile network |
+| `FS_PREAUTH_TIMEOUT_SECONDS` | `30` | a socket that has not sent a message from an allowed camera by then is closed |
+| `FS_SESSION_IDLE_MINUTES` | `10` | a camera session that has sent nothing for this long, heartbeats included, is closed and reported offline |
+| `FS_ACTIVITY_REPORT_SECONDS` | `60` | the least time between two reports of a connected camera's last traffic to the platform |
+| `FS_QUEUE_SIZE`, `FS_BATCH_MAX`, `FS_BATCH_INTERVAL_MS` | `10000`, `200`, `1000` | delivery queue and batching |
