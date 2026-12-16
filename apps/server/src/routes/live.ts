@@ -86,7 +86,7 @@ live.post('/:vehicleId', signedIn, async (c) => {
   await audited(c, 'live.watch', found.ident, {
     channel,
     stop: body.stop === true,
-    record: body.record === true,
+    record,
     ...(from ? { from: from.toISOString() } : {}),
   });
   const text = await bodyText(answer);
