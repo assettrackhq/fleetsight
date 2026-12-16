@@ -40,7 +40,7 @@ type Book struct {
 	mu   sync.Mutex
 	cams map[string]*cam
 	// Changed hears each change of a camera's zone, outside the lock. It is how the platform
-	// learns a camera's clock; nil tells nobody.
+	// hears a camera's clock; nil tells nobody.
 	Changed func(ident string, offset time.Duration, source Source)
 }
 

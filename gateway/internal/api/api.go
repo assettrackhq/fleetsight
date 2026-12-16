@@ -70,7 +70,7 @@ type Options struct {
 	// Raw is what this build could not read. On the first day of a new camera it is the
 	// most interesting screen there is.
 	Raw *rawlog.Log
-	// Loc is the zone a camera's clock is in until Clocks has learned its own: a card search
+	// Loc is the zone a camera's clock is in until Clocks knows its own: a card search
 	// or a playback is in the camera's clock, so a window in UTC is sent in that zone.
 	Loc    *time.Location
 	Clocks *clockbook.Book
