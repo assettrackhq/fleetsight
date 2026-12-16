@@ -1,0 +1,2 @@
+ALTER TABLE "data_usage" DROP CONSTRAINT "data_usage_ident_day_pk";--> statement-breakpoint
+ALTER TABLE "data_usage" ADD CONSTRAINT "data_usage_org_id_ident_day_pk" PRIMARY KEY("org_id","ident","day");
