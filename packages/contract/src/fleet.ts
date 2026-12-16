@@ -49,6 +49,10 @@ export const vehicleRow = answer({
     .enum(DEVICE_PROTOCOLS)
     .nullable()
     .describe('What the device speaks, from its first session; null until it connects.'),
+  expectedProtocol: z
+    .enum(DEVICE_PROTOCOLS)
+    .nullable()
+    .describe('What the unit was added as; null for a unit added without one.'),
   cameraChannels: z.number().int().nullable().describe('null: the unit has no camera.'),
   cameraSd: z.enum(SD_STATES),
   cameraObstructed: z.boolean().describe('The camera itself says the lens is covered.'),
@@ -135,6 +139,10 @@ export const newUnit = z
       .nullable()
       .optional()
       .describe('1 to 16; 2 by default; null for a unit with no camera.'),
+    protocol: z
+      .enum(DEVICE_PROTOCOLS)
+      .optional()
+      .describe('What the device speaks; its ID is then checked against that protocol.'),
   })
   .meta({ id: 'NewUnit' });
 export type NewUnit = z.infer<typeof newUnit>;
@@ -149,6 +157,10 @@ export const unitPatch = z
     color: z.enum(UNIT_COLORS).optional(),
     channels: z.array(channel).optional().describe('The whole list, in channel order.'),
     trip: tripPatch.optional(),
+    ident: z.string().optional().describe('A new device ID; the unit keeps its history.'),
+    protocol: z.enum(DEVICE_PROTOCOLS).optional().describe('What the unit is now added as.'),
+    model: z.string().optional(),
+    cameraChannels: z.number().int().nullable().optional(),
   })
   .meta({ id: 'UnitPatch' });
 export type UnitPatch = z.infer<typeof unitPatch>;
