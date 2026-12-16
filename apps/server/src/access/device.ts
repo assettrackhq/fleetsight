@@ -115,7 +115,20 @@ export type Collected =
 export async function collectDevice(deviceCode: string): Promise<Collected> {
   const hash = hashApiKey(deviceCode);
   const now = new Date();
-  return db.transaction(() => collect(hash, now));
+  /// A transaction's connection takes its organisation when it opens, and a withOrg inside it cannot
+  /// change what the policy checks, so the key would be refused on an install with no organisation
+  /// of its own. The approving organisation is read first; a code approved in between fails this
+  /// poll, rolls back to approved and is collected on the next.
+  const owner = (
+    await acrossOrgs(() =>
+      db
+        .select({ orgId: deviceLogin.orgId })
+        .from(deviceLogin)
+        .where(eq(deviceLogin.deviceHash, hash)),
+    )
+  )[0]?.orgId;
+  const run = () => db.transaction(() => collect(hash, now));
+  return owner ? withOrg(owner, run) : run();
 }
 
 /// One transaction around the claim and the key: a key that fails to mint puts the row back to
