@@ -12,6 +12,11 @@ const config: ExpoConfig = {
   scheme: 'fleetsight',
   userInterfaceStyle: 'automatic',
   ios: {
+    icon: {
+      light: './assets/icon.png',
+      dark: './assets/icon-dark.png',
+      tinted: './assets/icon-tinted.png',
+    },
     bundleIdentifier: 'app.fleetsight.mobile',
     supportsTablet: true,
     appleTeamId: process.env.EXPO_APPLE_TEAM_ID ?? 'V86687CW7Z',
