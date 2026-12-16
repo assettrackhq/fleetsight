@@ -21,7 +21,8 @@ export let settings: Settings = {
   sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
   letters: DEFAULT_LETTERS,
   brand: PLAIN_BRAND,
-  brandSetUp: false,
+  // The demo opens on the fleet, not on the first-visit brand setup.
+  brandSetUp: true,
   eventTypes: [...TYPES],
 };
 
