@@ -13,19 +13,12 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 )
 
-// Publisher is the sink, narrowed to the one thing this needs from it.
-type Publisher interface {
-	Media(contract.Media)
-}
-
-// Options is everything the receiver needs; Store and Sink are the seams that keep the
-// handlers testable without a shelf or a platform.
+// Options is everything the receiver needs; Files is the seam that keeps the handlers
+// testable without a shelf or a platform.
 type Options struct {
-	Store media.Store
-	Sink  Publisher
+	Files media.Keeper
 	// Allows answers whether a device number may upload. The camera is given a URL and
 	// no credential of any kind, so this list is the whole of what stands between the
 	// store and anyone who finds the port.
@@ -37,9 +30,7 @@ type Options struct {
 	// callbackBody that names their device; past it such an upload is refused with 503.
 	// Zero means one.
 	Spools int
-	// Meter counts each file against its camera. Nil counts nothing.
-	Meter *meter.Meter
-	Now   func() time.Time
+	Now    func() time.Time
 
 	spools chan struct{}
 }
@@ -67,30 +58,18 @@ func (o Options) store(u File) (string, error) {
 	if at.IsZero() {
 		at = o.now()
 	}
-	key := media.Key(u.Ident, at, u.Name)
-	n, err := o.Store.PutStream(key, u.Body)
-	o.Meter.Add(u.Ident, n)
-	if err != nil {
-		return "", err
-	}
-	if o.Sink == nil {
-		return key, nil
-	}
-	o.Sink.Media(contract.Media{
+	m, err := o.Files.Keep(contract.Media{
 		// The camera names its own files and will send the same one again when it did
 		// not hear an answer, so the name is what makes the second delivery one row.
-		Key:         u.Ident + ":" + u.Name,
-		Ident:       u.Ident,
-		Kind:        u.Kind,
-		StartedAt:   at,
-		SizeBytes:   n,
-		Status:      "ready",
-		StorageKey:  key,
-		ContentType: media.ContentType(u.Name),
-		FileName:    u.Name,
-		RequestID:   u.RequestID,
-	})
-	return key, nil
+		Key:        u.Ident + ":" + u.Name,
+		Ident:      u.Ident,
+		Kind:       u.Kind,
+		StartedAt:  at,
+		StorageKey: media.Key(u.Ident, at, u.Name),
+		FileName:   u.Name,
+		RequestID:  u.RequestID,
+	}, u.Body)
+	return m.StorageKey, err
 }
 
 // File is one upload, in the words the store and the contract use rather than any vendor's.

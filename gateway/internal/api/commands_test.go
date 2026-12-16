@@ -124,7 +124,7 @@ func setupWith(t *testing.T, clocks *clock.Book) *rig {
 
 	cameras := ingest.New(ingest.Options{
 		Decoder: &decode.Decoder{Loc: time.UTC, Clocks: clocks, Now: time.Now},
-		Sink:    out, Store: store,
+		Sink:    out, Files: media.Keeper{Store: store, Sink: out},
 	})
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

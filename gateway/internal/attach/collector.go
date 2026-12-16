@@ -3,8 +3,8 @@
 package attach
 
 import (
+	"bytes"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -13,13 +13,6 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
 )
-
-// standardNameFields is how many underscore-separated fields the T/JSATL12 file name has:
-// terminal, channel, alarm type, serial, alarm number.
-const standardNameFields = 5
-
-// maxChannel is past any camera on the market and short of a number that came out of a date.
-const maxChannel = 63
 
 // session is what the gateway remembers for the length of one upload.
 type session struct {
@@ -74,22 +67,12 @@ func (s *Server) publish(u *attach.Upload, f *attach.File) {
 	if at.IsZero() {
 		at = s.opts.Now()
 	}
-	// Counted before the store: the bytes crossed the SIM whether or not they are kept.
-	s.opts.Meter.Add(u.Ident, int64(len(f.Data)))
-	key := media.Key(u.Ident, at, f.Name)
-	if err := s.opts.Store.Put(key, f.Data); err != nil {
-		slog.Error("storing attachment",
-			slog.String("ident", u.Ident), slog.String("file", f.Name), slog.Any("err", err))
-		return
-	}
-	c.done[f.Name] = true
-
-	kind, channel := Classify(f.Name, u.Ident)
+	kind, channel := media.Classify(f.Name, u.Ident)
 	status := "ready"
 	if !f.Complete() {
 		status = "failed"
 	}
-	s.opts.Sink.Media(contract.Media{
+	m, err := s.opts.Files.Keep(contract.Media{
 		Key:       u.Ident + ":" + f.Name,
 		Ident:     u.Ident,
 		AlarmNo:   c.alarmNo,
@@ -98,36 +81,17 @@ func (s *Server) publish(u *attach.Upload, f *attach.File) {
 		StartedAt: at,
 		// The upload carries no duration. Reading it out of the container is a job
 		// for the media worker, not for the socket that received the bytes.
-		DurationMs:  0,
-		SizeBytes:   int64(len(f.Data)),
-		Status:      status,
-		StorageKey:  key,
-		ContentType: media.ContentType(f.Name),
-		FileName:    f.Name,
-	})
+		Status:     status,
+		StorageKey: media.Key(u.Ident, at, f.Name),
+		FileName:   f.Name,
+	}, bytes.NewReader(f.Data))
+	if err != nil {
+		slog.Error("storing attachment",
+			slog.String("ident", u.Ident), slog.String("file", f.Name), slog.Any("err", err))
+		return
+	}
+	c.done[f.Name] = true
 	slog.Info("attachment stored",
-		slog.String("ident", u.Ident), slog.String("key", key),
-		slog.Int("bytes", len(f.Data)), slog.String("status", status))
-}
-
-// Classify reads the T/JSATL12 file name: <terminal>_<channel>_<alarmType>_<serial>_<alarmNo>.<ext>.
-// The channel is only believed when the first field is this device's own id — that is what
-// makes the name the standard's rather than a vendor's. Anything else is stored with no
-// channel at all, because a clip filed under the wrong camera is worse than an unfiled one.
-func Classify(name, ident string) (string, *int) {
-	kind := "snapshot"
-	switch media.ContentType(name) {
-	case "video/mp4", "video/h264":
-		kind = "event_clip"
-	}
-	parts := strings.Split(name, "_")
-	if len(parts) < standardNameFields || ident == "" ||
-		strings.TrimLeft(parts[0], "0") != strings.TrimLeft(ident, "0") {
-		return kind, nil
-	}
-	n, err := strconv.Atoi(parts[1])
-	if err != nil || n < 0 || n > maxChannel {
-		return kind, nil
-	}
-	return kind, &n
+		slog.String("ident", u.Ident), slog.String("key", m.StorageKey),
+		slog.Int64("bytes", m.SizeBytes), slog.String("status", status))
 }

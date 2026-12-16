@@ -60,7 +60,7 @@ func receiver(t *testing.T, allows func(string) bool) (http.Handler, *media.Dir,
 	}
 	s := &sink{}
 	return Handler(Options{
-		Store: store, Sink: s, Allows: allows,
+		Files: media.Keeper{Store: store, Sink: s}, Allows: allows,
 		MaxBytes: 1 << 20,
 		Now:      func() time.Time { return time.Unix(alarmTime, 0).UTC() },
 	}), store, s
@@ -214,7 +214,7 @@ func TestABodyOverTheLimitIsRefusedRatherThanRead(t *testing.T) {
 		t.Fatalf("store: %v", err)
 	}
 	s := &sink{}
-	h := Handler(Options{Store: store, Sink: s, MaxBytes: 512, Now: time.Now})
+	h := Handler(Options{Files: media.Keeper{Store: store, Sink: s}, MaxBytes: 512, Now: time.Now})
 
 	rec := post(t, h, `{"imei":"358001","alarmTime":1772359200,"mimeType":"video/mp4"}`,
 		"a.mp4", bytes.Repeat([]byte("x"), 4096))
@@ -224,7 +224,7 @@ func TestABodyOverTheLimitIsRefusedRatherThanRead(t *testing.T) {
 }
 
 func TestWithNoStoreTheCameraIsToldToKeepTheFile(t *testing.T) {
-	h := Handler(Options{Sink: &sink{}, MaxBytes: 1 << 20})
+	h := Handler(Options{Files: media.Keeper{Sink: &sink{}}, MaxBytes: 1 << 20})
 	rec := post(t, h, `{"imei":"358001","alarmTime":1772359200}`, "a.jpg", []byte("x"))
 	// Not a success: a camera told the upload was taken deletes its copy.
 	if rec.Code != http.StatusServiceUnavailable {
@@ -309,7 +309,7 @@ func TestAFileSentBeforeTheBodyOfAnUnknownDeviceIsNotKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &sink{}
-	h := Handler(Options{Store: store, Sink: s, MaxBytes: 1 << 20, Allows: func(string) bool { return false }})
+	h := Handler(Options{Files: media.Keeper{Store: store, Sink: s}, MaxBytes: 1 << 20, Allows: func(string) bool { return false }})
 	rec := postFileFirst(t, h, `{"imei":"358001","alarmTime":1772359200}`, "a.mp4", []byte("clip"))
 	if rec.Code != http.StatusNotFound || len(s.got) != 0 {
 		t.Fatalf("status %d, stored %+v", rec.Code, s.got)
@@ -348,7 +348,7 @@ func TestSpoolsPastTheCapAreRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	o := Options{Store: store, Sink: &sink{}, MaxBytes: 1 << 20, Spools: 1}
+	o := Options{Files: media.Keeper{Store: store, Sink: &sink{}}, MaxBytes: 1 << 20, Spools: 1}
 	h := Handler(o)
 	// One upload holds the only spool: its file is in, its body never comes.
 	pr, pw := io.Pipe()

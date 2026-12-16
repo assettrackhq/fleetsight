@@ -154,9 +154,14 @@ func main() {
 	// One book for every listener, so the control API sees every connected device.
 	sessions := session.New(out, cfg.ActivityReport, time.Now)
 
+	// One shelf for every inlet. A file that arrives on a socket the meter already counts
+	// goes on it uncounted; one that arrives on its own connection is counted here.
+	shelf := media.Keeper{Store: store, Sink: out}
+	counted := media.Keeper{Store: store, Sink: out, Meter: traffic}
+
 	cameras := ingest.New(ingest.Options{
 		Addr: cfg.JT808Addr, AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
-		Decoder: dec, Sink: out, Store: store, Pulls: pulls, Raw: raw,
+		Decoder: dec, Sink: out, Files: shelf, Pulls: pulls, Raw: raw,
 		Allow: allow, Meter: traffic,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
 		SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
@@ -204,8 +209,8 @@ func main() {
 	}
 
 	files := attach.New(attach.Options{
-		Addr: cfg.AttachAddr, Store: store, Sink: out, Loc: cfg.DeviceTZ, Clocks: clocks,
-		Allows: allow.Allows, Meter: traffic,
+		Addr: cfg.AttachAddr, Files: counted, Loc: cfg.DeviceTZ, Clocks: clocks,
+		Allows: allow.Allows,
 	})
 	go func() {
 		if err := files.Run(); err != nil {
@@ -218,7 +223,7 @@ func main() {
 	// a directory named after the request that asked for it.
 	var cards *ftp.Server
 	if cfg.FTPPublicHost != "" {
-		collector := ftp.Collector{Store: store, Sink: out, Pulls: pulls, Meter: traffic}
+		collector := ftp.Collector{Files: counted, Pulls: pulls}
 		cards = ftp.New(ftp.Options{
 			Addr: cfg.FTPAddr, User: cfg.FTPUser, Pass: cfg.FTPPass,
 			PublicIP:    cfg.FTPPublicHost,
@@ -243,7 +248,7 @@ func main() {
 	// the twelve digits they carry back to the ident everything else is keyed by.
 	// A session somebody pressed record on becomes one file in the same store as every
 	// other clip; the segments never leave this disk.
-	keep := live.Collector{Store: store, Sink: out}
+	keep := live.Collector{Files: shelf}
 	streams := live.New(live.Options{
 		Addr: cfg.LiveAddr, Dir: cfg.LiveDir, FFmpeg: cfg.FFmpeg,
 		Segment: cfg.LiveSegment, Keep: cfg.LiveKeep,
@@ -264,9 +269,9 @@ func main() {
 	var uploads *http.Server
 	if cfg.UploadAddr != "" {
 		uploads = newUploadServer(cfg, upload.Handler(upload.Options{
-			Store: store, Sink: out, Allows: allow.Allows,
+			Files: counted, Allows: allow.Allows,
 			MaxBytes: int64(cfg.UploadMaxMB) << 20,
-			Spools:   cfg.UploadSpools, Now: time.Now, Meter: traffic,
+			Spools:   cfg.UploadSpools, Now: time.Now,
 		}))
 		go func() {
 			if err := uploads.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
