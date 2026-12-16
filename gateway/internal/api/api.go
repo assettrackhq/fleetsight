@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -41,7 +40,7 @@ const (
 const maxBody = 1 << 16
 
 type Options struct {
-	Token  string
+	Token  string // the bearer every call must carry; empty refuses every call
 	Server *ingest.Server
 	Sink   *sink.Sink
 	// Devices routes each protocol-neutral command to the listener holding the ident.
@@ -81,9 +80,6 @@ type Options struct {
 }
 
 func Handler(o Options) http.Handler {
-	if o.Token == "" {
-		slog.Warn("the control API has no token: every caller is let in")
-	}
 	o.framing = new(sync.Map)
 	mux := http.NewServeMux()
 
@@ -337,8 +333,9 @@ func printable(v []byte) bool {
 
 func auth(token string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// An empty token refuses everyone: "Bearer " alone must not be a password.
 		given, want := []byte(r.Header.Get("Authorization")), []byte("Bearer "+token)
-		if token != "" && subtle.ConstantTimeCompare(given, want) != 1 {
+		if token == "" || subtle.ConstantTimeCompare(given, want) != 1 {
 			refuse(w, http.StatusUnauthorized, refusal{Error: "unauthorized", Code: CodeUnauthorized})
 			return
 		}

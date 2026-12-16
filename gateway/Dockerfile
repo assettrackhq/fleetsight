@@ -24,5 +24,5 @@ EXPOSE 8808 8809 5027 8080 1078 8821
 # The control API is behind a bearer token, health included — the probe carries the same
 # token the process was given rather than the endpoint being opened up for it.
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s \
-  CMD wget -q --header="Authorization: Bearer $FS_API_TOKEN" -O- http://127.0.0.1:8080/healthz >/dev/null || exit 1
+  CMD wget -q --header="Authorization: Bearer $FS_GATEWAY_TOKEN" -O- http://127.0.0.1:8080/healthz >/dev/null || exit 1
 ENTRYPOINT ["fleetsight-gateway"]

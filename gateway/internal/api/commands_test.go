@@ -136,7 +136,7 @@ func setupWith(t *testing.T, clocks *clock.Book) *rig {
 	media := live.New(live.Options{Dir: t.TempDir()})
 	t.Cleanup(func() { _ = media.Close() })
 	control := httptest.NewServer(api.Handler(api.Options{
-		Server: cameras, Sink: out, Live: media,
+		Token: token, Server: cameras, Sink: out, Live: media,
 		MediaHost: "media.example", MediaTCP: 1078, Loc: time.UTC, Clocks: clocks,
 	}))
 	t.Cleanup(control.Close)
@@ -162,7 +162,7 @@ func setupWith(t *testing.T, clocks *clock.Book) *rig {
 
 func (r *rig) post(t *testing.T, path, body string) (int, map[string]any) {
 	t.Helper()
-	resp, err := http.Post(r.api+"/v1/devices/"+ident+path, "application/json", bytes.NewBufferString(body))
+	resp, err := post(r.api+"/v1/devices/"+ident+path, bytes.NewBufferString(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -429,7 +429,7 @@ func TestACardWindowNeedsAStartAndAnEndAfterIt(t *testing.T) {
 	}
 }
 
-func TestTheTokenIsComparedWholeAndAnEmptyOneLetsEveryoneIn(t *testing.T) {
+func TestTheTokenIsComparedWholeAndAnEmptyOneLetsNobodyIn(t *testing.T) {
 	h := func(token string) http.Handler {
 		return api.Handler(api.Options{Token: token, Server: ingest.New(ingest.Options{}), Sink: sink.New(sink.Options{URL: "http://127.0.0.1:1"})})
 	}
@@ -454,8 +454,10 @@ func TestTheTokenIsComparedWholeAndAnEmptyOneLetsEveryoneIn(t *testing.T) {
 			t.Errorf("Authorization %q answered %d, want %d", header, got, want)
 		}
 	}
-	if got := call(h(""), ""); got != http.StatusOK {
-		t.Errorf("an empty token answered %d", got)
+	for _, header := range []string{"", "Bearer ", "Bearer"} {
+		if got := call(h(""), header); got != http.StatusUnauthorized {
+			t.Errorf("an empty token let Authorization %q in with %d", header, got)
+		}
 	}
 }
 
@@ -504,7 +506,7 @@ func TestReachAsksForTheHeartbeatAndIsLogged(t *testing.T) {
 	}
 	r.logged(t, "command.failed", "refused")
 
-	resp, err := http.Post(r.api+"/v1/devices/999/reach", "application/json", nil)
+	resp, err := post(r.api+"/v1/devices/999/reach", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

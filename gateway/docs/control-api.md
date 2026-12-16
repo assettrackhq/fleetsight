@@ -1,6 +1,6 @@
 # Control API
 
-Every route takes `Authorization: Bearer $FS_API_TOKEN`. Every command route but `/command` speaks
+Every route takes `Authorization: Bearer $FS_GATEWAY_TOKEN`. Every command route but `/command` speaks
 JT/T 808 to a camera. Commands are `POST` under
 `/v1/devices/{ident}`; times are UTC and converted to the device clock.
 

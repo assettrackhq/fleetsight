@@ -71,6 +71,7 @@ type Sink struct {
 	failed  atomic.Int64
 	spooled atomic.Int64
 	spilled atomic.Int64
+	denied  atomic.Int64
 	// stashed is set when a batch lands on disk, from a failed send or from overflow; Run
 	// reads it to schedule a replay.
 	stashed atomic.Bool
@@ -298,12 +299,16 @@ type Stats struct {
 	Spooled int64 `json:"spooled"`
 	Spilled int64 `json:"spilled"`
 	Waiting int   `json:"waiting"`
+	// Denied counts sends the platform refused as unsigned or wrongly signed: not an outage
+	// but the two sides holding different secrets.
+	Denied int64 `json:"denied"`
 }
 
 func (s *Sink) Stats() Stats {
 	return Stats{
 		Queued: len(s.in), Sent: s.sent.Load(), Failed: s.failed.Load(),
 		Dropped: s.dropped.Load(), Spooled: s.spooled.Load(), Spilled: s.spilled.Load(), Waiting: s.disk.waiting(),
+		Denied: s.denied.Load(),
 	}
 }
 

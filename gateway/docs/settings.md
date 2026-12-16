@@ -2,7 +2,10 @@
 
 A number that cannot be read, a port outside 1 to 65535, or a passive port range with one end or
 `FROM` above `TO` stops the gateway at start and names the variable, instead of falling back to a
-default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches then go unsigned.
+default. The three settings the platform shares are named as the server names them, and none
+has a default: without `FS_INGEST_URL`, `FS_INGEST_SECRET` or `FS_GATEWAY_TOKEN` the gateway does
+not start. On a laptop `FS_INGEST_UNSIGNED=yes` lets it run without the secret, and it says so in
+the log: batches then go unsigned.
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -12,8 +15,8 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | `FS_ALLOW_IDENTS` / `FS_ALLOW_FILE` | — | the allowlist; empty accepts every camera |
 | `FS_ATTACH_ADDR` / `FS_ATTACH_PORT` | `0.0.0.0:8809` / `8809` | attachment listener, and the port told to the camera |
 | `FS_PUBLIC_HOST` | `127.0.0.1` | the host told to the camera in `0x9208`; behind NAT it differs from the listener |
-| `FS_API_ADDR` / `FS_API_TOKEN` | `127.0.0.1:8080` | control API |
-| `FS_WEBHOOK_URL` / `FS_WEBHOOK_SECRET` | — / — | where batches go and the signing secret (`X-FleetSight-Signature: sha256=…` over `timestamp.body`) |
+| `FS_API_ADDR` / `FS_GATEWAY_TOKEN` | `127.0.0.1:8080` / — | control API, and the bearer token every call to it carries |
+| `FS_INGEST_URL` / `FS_INGEST_SECRET` | — / — | where batches go and the signing secret (`X-FleetSight-Signature: sha256=…` over `timestamp.body`) |
 | `FS_MEDIA_DIR` | `./media` | local file store, `<ident>/<date>/<name>` |
 | `FS_S3_BUCKET` | — | empty keeps files on disk; set, files go to S3-compatible storage under the same key |
 | `FS_S3_ENDPOINT` / `FS_S3_REGION` | — / `eu-central-1` | storage endpoint without the bucket, e.g. `https://fsn1.your-objectstorage.com` |

@@ -39,9 +39,9 @@ func TestTheCommandRouteReturnsTheAnswerOrTheFailureCode(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(api.Handler(api.Options{Devices: device.Router{tt.fake}}))
+			srv := httptest.NewServer(api.Handler(api.Options{Token: token, Devices: device.Router{tt.fake}}))
 			defer srv.Close()
-			resp, err := http.Post(srv.URL+"/v1/devices/1001/command", "application/json", bytes.NewBufferString(tt.body))
+			resp, err := post(srv.URL+"/v1/devices/1001/command", bytes.NewBufferString(tt.body))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -66,12 +66,12 @@ func TestTheCommandRouteReturnsTheAnswerOrTheFailureCode(t *testing.T) {
 func TestPostingACommandReachesTheRouter(t *testing.T) {
 	var gotIdent string
 	var got device.Command
-	srv := httptest.NewServer(api.Handler(api.Options{Devices: device.Router{commanderFunc(func(ctx context.Context, ident string, c device.Command) (device.Answer, error) {
+	srv := httptest.NewServer(api.Handler(api.Options{Token: token, Devices: device.Router{commanderFunc(func(ctx context.Context, ident string, c device.Command) (device.Answer, error) {
 		gotIdent, got = ident, c
 		return device.Answer{Text: "ok", RttMs: 3}, nil
 	})}}))
 	defer srv.Close()
-	resp, err := http.Post(srv.URL+"/v1/devices/1001/command", "application/json", bytes.NewBufferString(`{"name":"config.get","properties":{"keys":["1001"]}}`))
+	resp, err := post(srv.URL+"/v1/devices/1001/command", bytes.NewBufferString(`{"name":"config.get","properties":{"keys":["1001"]}}`))
 	if err != nil {
 		t.Fatal(err)
 	}
