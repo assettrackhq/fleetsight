@@ -51,6 +51,7 @@ export function termsOf(parsed: unknown): Terms | { error: string } {
   >;
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (!name) return { error: 'a key needs a name' };
+  if (body.role !== undefined && !isRole(body.role)) return { error: 'no such role' };
   const role = isRole(body.role) ? body.role : 'viewer';
 
   const ceiling = keyCeiling(role);

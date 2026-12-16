@@ -247,7 +247,6 @@ export const REACH_STATES = [
   'no_gateway',
   'unreachable',
 ] as const;
-export type ReachState = (typeof REACH_STATES)[number];
 
 export const reach = answer({
   state: z.enum(REACH_STATES),

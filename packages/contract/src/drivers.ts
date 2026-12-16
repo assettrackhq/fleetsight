@@ -2,7 +2,7 @@
 // A driver is not a user: most never sign in. Everything here is personal data, so every route
 // names an action of its own and no API key holds one.
 import { z } from 'zod';
-import { answer, apiError, isoDate, okAnswer, paged, pageQuery } from './primitives.js';
+import { answer, apiError, isoDate, okAnswer, paged, pageQuery, isoDay } from './primitives.js';
 import type { Route } from './route.js';
 
 export const DRIVER_STATUS = ['active', 'left'] as const;
@@ -11,14 +11,13 @@ export const DRIVER_IDENT_KINDS = ['tacho_card', 'ibutton', 'rfid'] as const;
 /// one in this list answers.
 export const ASSIGNMENT_SOURCES = ['manual', 'tacho', 'ident', 'app'] as const;
 
-const day = z.iso.date();
 
 export const driver = answer({
   id: z.string(),
   name: z.string(),
   employeeNumber: z.string().nullable(),
   status: z.enum(DRIVER_STATUS),
-  trackingSince: day.nullable().describe('The first day the fleet answers for this driver.'),
+  trackingSince: isoDay.nullable().describe('The first day the fleet answers for this driver.'),
   erasedAt: isoDate.nullable().describe('Set once the personal details were erased on request.'),
   createdAt: isoDate,
 }).meta({ id: 'Driver' });
@@ -48,7 +47,7 @@ export const driverIdent = answer({
   kind: z.enum(DRIVER_IDENT_KINDS),
   value: z.string().describe("A tachograph card's full number, or the key a tracker reads."),
   issuingState: z.string().nullable().describe('The member state that issued a tachograph card.'),
-  expiresOn: day.nullable().describe("A tachograph card's expiry."),
+  expiresOn: isoDay.nullable().describe("A tachograph card's expiry."),
   validFrom: isoDate,
   validTo: isoDate.nullable().describe('Null while the ident still names this driver.'),
 }).meta({ id: 'DriverIdent' });
@@ -82,7 +81,7 @@ export const driverBody = z
   .object({
     name: z.string().min(1),
     employeeNumber: z.string().nullable().optional(),
-    trackingSince: day.nullable().optional(),
+    trackingSince: isoDay.nullable().optional(),
   })
   .meta({ id: 'DriverBody' });
 export type DriverBody = z.infer<typeof driverBody>;
@@ -92,7 +91,7 @@ export const driverPatch = z
     name: z.string().min(1).optional(),
     employeeNumber: z.string().nullable().optional(),
     status: z.enum(DRIVER_STATUS).optional(),
-    trackingSince: day.nullable().optional(),
+    trackingSince: isoDay.nullable().optional(),
   })
   .meta({ id: 'DriverPatch' });
 export type DriverPatch = z.infer<typeof driverPatch>;
@@ -102,7 +101,7 @@ export const driverIdentBody = z
     kind: z.enum(DRIVER_IDENT_KINDS),
     value: z.string().min(1),
     issuingState: z.string().nullable().optional().describe('Required for a tachograph card.'),
-    expiresOn: day.nullable().optional(),
+    expiresOn: isoDay.nullable().optional(),
   })
   .meta({ id: 'DriverIdentBody' });
 export type DriverIdentBody = z.infer<typeof driverIdentBody>;

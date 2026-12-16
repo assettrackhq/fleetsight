@@ -5,7 +5,6 @@ import { DAY_S, MINUTES_PER_DAY } from './units.js';
 /// Ignition and speed together, or speed alone. A unit without an Ignition sensor detects by speed
 /// whatever it is set to.
 export const TRIP_DETECTION = ['ignition', 'speed'] as const;
-export type TripDetection = (typeof TRIP_DETECTION)[number];
 
 /// The inclusive range of each number a unit may set, and whether it is a whole number; the server
 /// refuses a value outside it. The seconds reach a day and are whole because the engine counts in

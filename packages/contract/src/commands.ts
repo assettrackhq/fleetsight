@@ -107,7 +107,7 @@ export const COMMAND_ROUTES: Route[] = [
     method: 'post',
     path: '/v1/vehicles/{vehicleId}/commands',
     summary:
-      'Send a command to a unit: at once when it is connected, else when it next dials in. An output or a configuration change needs its own action.',
+      'Send a command to a unit: at once when it is connected, else when it next dials in. `unit.control` lets a person ask at all; the command named in the body needs its action from `COMMAND_ACTION` too, so an output or a configuration change answers 403 without `unit.output` or `unit.configure`.',
     action: 'unit.control',
     body: unitCommandBody,
     answers: { 201: unitCommand, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
@@ -115,7 +115,7 @@ export const COMMAND_ROUTES: Route[] = [
   {
     method: 'post',
     path: '/v1/vehicles/{vehicleId}/commands/{id}/cancel',
-    summary: 'Withdraw a command that is still queued.',
+    summary: 'Withdraw a command that is still queued; it needs the action the command needed to send.',
     action: 'unit.control',
     answers: { 200: unitCommand, 401: apiError, 403: apiError, 404: apiError, 409: apiError },
   },

@@ -12,9 +12,10 @@ export const deviceStart = z
   .object({
     client: z
       .string()
-      .max(120)
       .optional()
-      .describe('What the terminal calls itself, shown to the person who approves it.'),
+      .describe(
+        'What the terminal calls itself, shown to the person who approves it; cut to 120 characters.',
+      ),
   })
   .meta({ id: 'DeviceStart' });
 export type DeviceStart = z.infer<typeof deviceStart>;

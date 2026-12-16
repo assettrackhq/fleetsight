@@ -130,6 +130,7 @@ export const LIVE_ROUTES: Route[] = [
     kind: 'opaque',
     serves: "the gateway's own JSON, passed through",
     answers: {
+      200: bytes,
       400: apiError,
       401: apiError,
       403: apiError,
@@ -149,6 +150,7 @@ export const LIVE_ROUTES: Route[] = [
     kind: 'opaque',
     serves: "the gateway's own JSON, passed through",
     answers: {
+      200: bytes,
       400: apiError,
       401: apiError,
       403: apiError,

@@ -1,16 +1,14 @@
 // When the next tachograph download is due: every 90 days for a vehicle unit and every 28 for a
 // driver card (581/2010 Art. 1), counted from the last day the last counted download covers.
 import { z } from 'zod';
-import { answer, apiError, okAnswer, paged, pageQuery } from './primitives.js';
+import { answer, apiError, okAnswer, paged, pageQuery, isoDay } from './primitives.js';
 import type { Route } from './route.js';
 
 export const TACHO_DUE_DAYS = { vehicle: 90, driver: 28 } as const;
 export const TACHO_SUBJECTS = ['vehicle', 'driver'] as const;
 export const TACHO_DUE_STATES = ['overdue', 'soon', 'ok'] as const;
 export type TachoSubject = (typeof TACHO_SUBJECTS)[number];
-export type TachoDueState = (typeof TACHO_DUE_STATES)[number];
 
-const day = z.iso.date();
 
 export const tachoLockGap = answer({
   lockIn: z.iso.datetime().nullable(),
@@ -22,13 +20,13 @@ export const tachoDue = answer({
   subject: z.enum(TACHO_SUBJECTS),
   id: z.string().describe('The vehicle or the driver.'),
   name: z.string(),
-  trackedFrom: day.describe('The day tracking began; with no download yet, the count starts here.'),
-  coveredThrough: day
+  trackedFrom: isoDay.describe('The day tracking began; with no download yet, the count starts here.'),
+  coveredThrough: isoDay
     .nullable()
     .describe('The last day the counted downloads cover. Null is "no first download".'),
-  dueOn: day.describe('An estimate: the calendar count, never later than the legal date.'),
+  dueOn: isoDay.describe('An estimate: the calendar count, never later than the legal date.'),
   state: z.enum(TACHO_DUE_STATES),
-  cardExpiresOn: day.nullable().describe("The driver card's expiry; null for a vehicle."),
+  cardExpiresOn: isoDay.nullable().describe("The driver card's expiry; null for a vehicle."),
   cardExpired: z.boolean(),
   lockGaps: z
     .array(tachoLockGap)
@@ -48,10 +46,10 @@ export const tachoDueQuery = pageQuery
   })
   .meta({ id: 'TachoDueQuery' });
 
-export const tachoUnitBody = z.object({ trackedFrom: day }).meta({ id: 'TachoUnitBody' });
+export const tachoUnitBody = z.object({ trackedFrom: isoDay }).meta({ id: 'TachoUnitBody' });
 export type TachoUnitBody = z.infer<typeof tachoUnitBody>;
 
-export const tachoUnit = answer({ vehicleId: z.string(), trackedFrom: day }).meta({
+export const tachoUnit = answer({ vehicleId: z.string(), trackedFrom: isoDay }).meta({
   id: 'TachoUnit',
 });
 export type TachoUnit = z.infer<typeof tachoUnit>;

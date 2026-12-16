@@ -4,6 +4,9 @@ import { z } from 'zod';
 /// milliseconds. Parsing it back is the client's business, so the contract calls it a string.
 export const isoDate = z.iso.datetime();
 
+/// A calendar day, YYYY-MM-DD, with no zone of its own.
+export const isoDay = z.iso.date();
+
 /// Describing an answer means describing it completely: a field the server sends and the contract
 /// does not name is drift, and an object that quietly drops it would hide exactly that.
 export const answer = z.strictObject;
@@ -38,11 +41,10 @@ export const groupsParam = z
   .optional()
   .describe('Unit group ids, comma-separated or repeated; their members join `units`.');
 
-/// The board's query string. Hono hands every value over as a string, and an unknown key is
-/// ignored rather than refused, so the contract describes strings and stays open.
-export const eventQuery = z.object({
-  review: z.string().optional().describe('One review state: new, in_review, action_needed, done.'),
-  assignee: z.string().optional().describe('A user id, or `none` for the cards nobody owns yet.'),
+/// The board's filters, which the list and the column counts share. Hono hands every value over as
+/// a string, and an unknown key is ignored rather than refused, so the contract describes strings
+/// and stays open.
+export const cardFilters = z.object({
   type: z.string().optional().describe('An event type, exactly as a card carries it.'),
   unit: z.string().optional().describe('A vehicle id.'),
   units: z
@@ -57,6 +59,12 @@ export const eventQuery = z.object({
     .describe('Free text over the type, the unit name, the plate and the street address.'),
   from: z.string().optional().describe('YYYY-MM-DD, an ISO moment, or epoch milliseconds.'),
   to: z.string().optional().describe('The same, inclusive of the whole day when it is a day.'),
+});
+
+/// The list's query: the board's filters, one column and one owner, and the page.
+export const eventQuery = cardFilters.extend({
+  review: z.string().optional().describe('One review state: new, in_review, action_needed, done.'),
+  assignee: z.string().optional().describe('A user id, or `none` for the cards nobody owns yet.'),
   page: z.string().optional().describe('1-based. Anything unreadable means the first page.'),
   pageSize: z.string().optional().describe('Capped by the install; 50 by default.'),
 });

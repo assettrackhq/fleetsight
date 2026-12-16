@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { mediaRow } from './media/index.js';
-import { answer, apiError, bytes, commentBody, eventQuery, isoDate } from './primitives.js';
+import { answer, apiError, bytes, cardFilters, commentBody, eventQuery, isoDate } from './primitives.js';
 import type { Route } from './route.js';
 import { PURPOSES } from './telemetry.js';
 
@@ -9,7 +9,6 @@ import { PURPOSES } from './telemetry.js';
 export const EVENT_COMMENT_KINDS = ['comment', 'status', 'assignee', 'outcome'] as const;
 export const TRIP_COMMENT_KINDS = ['comment', 'purpose'] as const;
 export const COMMENT_KINDS = [...EVENT_COMMENT_KINDS, 'purpose'] as const;
-export type CommentKind = (typeof COMMENT_KINDS)[number];
 
 /// A card on the board: someone picks it up, someone has to act, then it is done. Four states,
 /// because three of them are work and the fourth is the only way out.
@@ -166,9 +165,9 @@ export const EVENT_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/events/counts',
-    summary: "The numbers over the board's columns, under the same filters as the list.",
+    summary: "The numbers over the board's columns, under the list's filters; every column is counted.",
     action: null,
-    query: eventQuery,
+    query: cardFilters,
     answers: { 200: boardCounts, 401: apiError },
   },
   {

@@ -35,10 +35,14 @@ export type KeyMade = z.infer<typeof keyMade>;
  */
 export const newKey = z
   .object({
-    name: z.string().min(1),
+    name: z.string().trim().min(1),
     role: role.optional().describe('Viewer by default.'),
     actions: z.array(action).min(1).optional().describe("The role's whole ceiling by default."),
-    expiresInDays: z.number().optional().describe("1 up to the install's ceiling."),
+    expiresInDays: z
+      .number()
+      .min(1)
+      .optional()
+      .describe("1 up to the install's ceiling; the install's default life when absent."),
   })
   .meta({ id: 'NewKey' });
 export type NewKey = z.infer<typeof newKey>;

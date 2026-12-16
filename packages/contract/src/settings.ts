@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { role } from './access.js';
 import { brand } from './brand.js';
 import { letters } from './letters.js';
-import { answer, apiError, isoDate } from './primitives.js';
+import { answer, apiError, bytes, isoDate } from './primitives.js';
 import type { Route } from './route.js';
 
 export const sharingRules = answer({
@@ -155,7 +155,7 @@ export const SETTINGS_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'McpInfo to a signed-in person, a JSON-RPC answer to a key',
-    answers: { 401: apiError },
+    answers: { 200: bytes, 401: apiError },
   },
   {
     method: 'post',
@@ -164,7 +164,7 @@ export const SETTINGS_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'JSON-RPC 2.0',
-    answers: { 401: apiError },
+    answers: { 200: bytes },
   },
   {
     method: 'delete',
@@ -173,6 +173,6 @@ export const SETTINGS_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'JSON-RPC 2.0',
-    answers: { 401: apiError },
+    answers: { 200: bytes },
   },
 ];

@@ -24,11 +24,9 @@ export type Accent = (typeof ACCENTS)[number];
 
 /** How much air a row of a table is given. `compact` is the same table, shorter. */
 export const DENSITIES = ['comfortable', 'compact'] as const;
-export type Density = (typeof DENSITIES)[number];
 
 /** The root font size everything else is measured from. */
 export const SCALES = ['small', 'normal', 'large'] as const;
-export type Scale = (typeof SCALES)[number];
 
 /// How round a corner is, from square to the roundest a card can take.
 export const RADII = ['none', 'sharp', 'soft', 'round', 'wide'] as const;
@@ -46,7 +44,6 @@ export type Base = (typeof BASES)[number];
 
 /// How far a card stands off the page.
 export const SHADOWS = ['flat', 'soft', 'raised'] as const;
-export type Shadow = (typeof SHADOWS)[number];
 
 /// The series hues. Each set is checked for colour-blind separation and for contrast against its
 /// own mode's card, which is why this is a list of sets and not a colour picker.
