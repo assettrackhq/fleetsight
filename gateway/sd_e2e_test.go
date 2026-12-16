@@ -60,9 +60,8 @@ func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 	ftpPort, _ := strconv.Atoi(portText)
 	cards := ftp.New(ftp.Options{
 		Addr: ftpAddr, User: "fleetsight", Pass: "secret", PublicIP: host,
-		Started: ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Started,
-		Ended:   ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Ended,
-		Store:   ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Put,
+		Stored: ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Stored,
+		Store:  ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Put,
 	})
 	go func() { _ = cards.ListenAndServe() }()
 	defer cards.Close()
@@ -132,15 +131,7 @@ func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 		t.Fatalf("when byte is %d: a camera on the road has only the mobile network", order.When)
 	}
 
-	// The file arrives, and the platform hears about it twice: once when it starts and
-	// once when it is whole.
-	starting := platform.await(t, func(b contract.Batch) bool {
-		return len(b.Media) > 0 && b.Media[0].Status == "uploading"
-	})
-	if starting.Media[0].RequestID != requestID {
-		t.Fatalf("a clip with no request cannot be filed: %+v", starting.Media[0])
-	}
-
+	// The file arrives, and the platform hears about it once it is whole.
 	done := platform.await(t, func(b contract.Batch) bool {
 		return len(b.Media) > 0 && b.Media[0].Status == "ready"
 	})

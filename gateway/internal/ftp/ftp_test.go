@@ -108,28 +108,17 @@ func (c *client) passive() net.Conn {
 }
 
 type recorder struct {
-	mu      sync.Mutex
-	started []Upload
-	stored  []Upload
-	failed  []Upload
-	files   map[string][]byte
+	mu     sync.Mutex
+	stored []Upload
+	files  map[string][]byte
 }
 
 func serve(t *testing.T, o Options) (*Server, *recorder, string) {
 	t.Helper()
 	rec := &recorder{files: map[string][]byte{}}
-	o.Started = func(u Upload) {
+	o.Stored = func(u Upload) {
 		rec.mu.Lock()
 		defer rec.mu.Unlock()
-		rec.started = append(rec.started, u)
-	}
-	o.Ended = func(u Upload, err error) {
-		rec.mu.Lock()
-		defer rec.mu.Unlock()
-		if err != nil {
-			rec.failed = append(rec.failed, u)
-			return
-		}
 		rec.stored = append(rec.stored, u)
 	}
 	o.Store = func(u Upload, r io.Reader) (int64, error) {
@@ -175,10 +164,7 @@ func TestUploadLandsUnderItsRequest(t *testing.T) {
 
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.started) != 1 || rec.started[0].Dir != "/sd/req_42" {
-		t.Fatalf("started: %+v", rec.started)
-	}
-	if len(rec.stored) != 1 || rec.stored[0].Size != int64(len(clip)) {
+	if len(rec.stored) != 1 || rec.stored[0].Dir != "/sd/req_42" || rec.stored[0].Size != int64(len(clip)) {
 		t.Fatalf("stored: %+v", rec.stored)
 	}
 	got := rec.files["/sd/req_42/12345678_1_2_0_alarm.mp4"]
@@ -198,8 +184,8 @@ func TestLoginIsRequiredBeforeAnythingHappens(t *testing.T) {
 
 	rec.mu.Lock()
 	defer rec.mu.Unlock()
-	if len(rec.started) != 0 {
-		t.Fatalf("a transfer started without a login: %+v", rec.started)
+	if len(rec.stored) != 0 {
+		t.Fatalf("a file was stored without a login: %+v", rec.stored)
 	}
 }
 
@@ -297,27 +283,5 @@ func TestShutdownWaitsForASessionThenCutsIt(t *testing.T) {
 	_ = c2.conn.SetReadDeadline(time.Now().Add(2 * time.Second))
 	if _, err := c2.r.ReadByte(); err == nil {
 		t.Fatal("the session was not cut at the deadline")
-	}
-}
-
-// A transfer past the limit still closes the row Started opened, or the screen says
-// "transferring" until the platform's timeout.
-func TestATransferThatFailsClosesItsRow(t *testing.T) {
-	_, rec, addr := serve(t, Options{User: "fleet", Pass: "secret", MaxBytes: 10})
-	c := dial(t, addr)
-	c.must(331, c.say("USER fleet"))
-	c.must(230, c.say("PASS secret"))
-	c.must(200, c.say("TYPE I"))
-
-	data := c.passive()
-	c.must(150, c.say("STOR big.mp4"))
-	_, _ = data.Write(bytes.Repeat([]byte("x"), 100))
-	_ = data.Close()
-	c.must(552, c.line())
-
-	rec.mu.Lock()
-	defer rec.mu.Unlock()
-	if len(rec.started) != 1 || len(rec.failed) != 1 || len(rec.stored) != 0 {
-		t.Fatalf("started %d, failed %d, stored %d", len(rec.started), len(rec.failed), len(rec.stored))
 	}
 }

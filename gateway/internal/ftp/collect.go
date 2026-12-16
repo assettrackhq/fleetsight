@@ -25,18 +25,9 @@ type Collector struct {
 	Pulls *pull.Registry
 }
 
-// Started announces a clip that is on its way. The row exists before the bytes do so the
-// screen can say "transferring" from the first packet rather than from a guess.
-func (c Collector) Started(u Upload) { c.Files.Publish(c.media(u, 0, "uploading")) }
-
-// Ended closes the row Started opened. A failed transfer keeps nothing, so its size is zero.
-func (c Collector) Ended(u Upload, err error) {
-	if err != nil {
-		c.Files.Publish(c.media(u, 0, "failed"))
-		return
-	}
-	c.Files.Publish(c.media(u, u.Size, "ready"))
-}
+// Stored publishes the clip once its bytes are on the shelf. Not before: the platform keeps
+// the first row a key brings, so a row sent ahead of the bytes would be the one it keeps.
+func (c Collector) Stored(u Upload) { c.Files.Publish(c.media(u, u.Size, "ready")) }
 
 // Put streams the file into the store under the key the platform will be told about.
 func (c Collector) Put(u Upload, r io.Reader) (int64, error) {
