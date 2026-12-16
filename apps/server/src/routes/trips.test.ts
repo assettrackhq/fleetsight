@@ -162,6 +162,7 @@ it('lists the day trips in begin order with their counters', async () => {
     'begin',
     'co2Kg',
     'distanceKm',
+    'driver',
     'end',
     'endAddress',
     'id',

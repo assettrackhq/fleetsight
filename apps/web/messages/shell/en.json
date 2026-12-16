@@ -23,6 +23,8 @@
   "shell_nav_install_note": "Name, time zone and the app itself",
   "shell_nav_keys": "Keys & MCP",
   "shell_nav_keys_note": "API keys and the agent endpoint",
+  "shell_nav_drivers": "Drivers",
+  "shell_nav_drivers_note": "People who drive and the vehicles they drove",
   "shell_nav_email": "Email",
   "shell_nav_email_note": "Where alert mail comes from and what it says",
   "shell_nav_media_library": "Media library",

@@ -6,6 +6,7 @@ import { interval, telemetry, tripComment, tripNote } from '../../db/schema.js';
 import { daySpan } from '../../reports/day.js';
 import type { Actor } from '../core/index.js';
 import { addressesAt } from '../core/index.js';
+import { driversAt } from '../drivers/index.js';
 import { installZone } from '../settings/index.js';
 import { zoneNamesAt } from '../zones/index.js';
 import { counter } from './metrics.js';
@@ -59,14 +60,19 @@ async function placesAt(
   return found.map((_, i) => ({ from: named(2 * i), to: named(2 * i + 1) }));
 }
 
+/// `withDrivers` is the caller's right to read drivers: without it every trip says nobody, so a
+/// viewer or a key learns nothing of who drove.
+type TripReading = { withDrivers: boolean };
+
 /** The unit's trips beginning on `day` in the install's zone; `null` when no such unit. */
-export async function tripsOfDay(id: string, day: string) {
+export async function tripsOfDay(id: string, day: string, reading: TripReading) {
   const { start, end } = daySpan(day, await installZone());
-  return await tripsBetween(id, start, end);
+  return await tripsBetween(id, start, end, reading);
 }
 
-/** The unit's trips beginning in [start, end); `null` when no such unit. */
-export async function tripsBetween(id: string, start: number, end: number) {
+/** The unit's trips beginning in [start, end); `null` when no such unit. The driver of each is
+ * resolved from the assignments at its start on every read, never stored on the trip. */
+export async function tripsBetween(id: string, start: number, end: number, reading: TripReading) {
   const ident = await identOf(id);
   if (!ident) return null;
 
@@ -129,7 +135,15 @@ export async function tripsBetween(id: string, start: number, end: number) {
     ).map((n) => [n.begin.getTime(), n.body]),
   );
 
-  const places = await placesAt(id, ident, rows);
+  const [places, driven] = await Promise.all([
+    placesAt(id, ident, rows),
+    reading.withDrivers
+      ? driversAt(
+          id,
+          rows.map((row) => row.begin),
+        )
+      : new Map(),
+  ]);
   return rows.map((row, i) => ({
     id: row.id,
     begin: row.begin.toISOString(),
@@ -146,6 +160,7 @@ export async function tripsBetween(id: string, start: number, end: number) {
     co2Kg: Math.round(counter(row.metrics, 'distance') * limits.trips.co2GramsPerKm) / 1000,
     purpose: purposes.get(row.begin.getTime()) ?? null,
     note: notes.get(row.begin.getTime()) ?? null,
+    driver: driven.get(row.begin.toISOString()) ?? null,
   }));
 }
 

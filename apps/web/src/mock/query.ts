@@ -11,7 +11,7 @@ import type {
   Trip,
   Unit,
 } from '@/api';
-import { DAY, events, HOUR, MIN, pick, STREETS, scopeIds, users, ymd } from './fixtures';
+import { DAY, driverAt, events, HOUR, MIN, pick, STREETS, scopeIds, users, ymd } from './fixtures';
 import { legOf, pointOn } from './roads';
 import { SERIES_SENSORS } from './sensors';
 
@@ -263,6 +263,7 @@ function tripsOf(u: Unit, day: string): Trip[] {
       co2Kg: Math.round(distanceKm * 180) / 1000,
       purpose: n === 1 ? 'private' : n === 0 ? 'business' : null,
       note: null,
+      driver: driverAt(u.id, begin),
     };
   });
 }

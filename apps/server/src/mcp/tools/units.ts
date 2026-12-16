@@ -161,7 +161,8 @@ export const UNIT_READS: Record<string, ToolShape> = {
       const id = String(input.unitId ?? '');
       const day = (input.day as string | undefined) ?? dayIn(Date.now(), await installZone());
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
-      const trips = await tripsOfDay(id, day);
+      // A key never holds drivers.read, so an agent reads every trip with nobody at the wheel.
+      const trips = await tripsOfDay(id, day, { withDrivers: false });
       if (trips === null) {
         return noUnit(id);
       }

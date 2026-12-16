@@ -12,6 +12,15 @@ const ACTIONS: Record<string, string> = {
   'dashboard.refused': m.settings_text_audit_dashboard_refused(),
   'dashboard.share': m.labels_select_audit_screen_shared(),
   'dashboard.share.revoke': m.settings_text_audit_dashboard_share_revoke(),
+  'drivers.assign': m.settings_text_audit_drivers_assign(),
+  'drivers.assignment.delete': m.settings_text_audit_drivers_assignment_delete(),
+  'drivers.assignment.update': m.settings_text_audit_drivers_assignment_update(),
+  'drivers.create': m.settings_text_audit_drivers_create(),
+  'drivers.erase': m.settings_text_audit_drivers_erase(),
+  'drivers.ident.add': m.settings_text_audit_drivers_ident_add(),
+  'drivers.ident.end': m.settings_text_audit_drivers_ident_end(),
+  'drivers.open': m.settings_text_audit_drivers_open(),
+  'drivers.update': m.settings_text_audit_drivers_update(),
   'keys.approve': m.settings_text_audit_keys_approve(),
   'keys.deny': m.settings_text_audit_keys_deny(),
   'keys.mint': m.settings_text_audit_keys_mint(),
@@ -57,6 +66,7 @@ const ACTIONS: Record<string, string> = {
 const KINDS: Record<string, string> = {
   card: m.common_term_event(),
   dashboard: m.settings_term_screen(),
+  drivers: m.common_term_driver(),
   keys: m.settings_term_key(),
   live: m.common_term_unit(),
   media: m.common_term_clip(),
@@ -98,6 +108,8 @@ export const KNOWN_ACTIONS = [
 /** Something was lost or a stranger was turned away. */
 const DANGER = new Set([
   'dashboard.refused',
+  'drivers.assignment.delete',
+  'drivers.erase',
   'media.delete',
   'sd.remove',
   'share.refused',
@@ -198,6 +210,7 @@ export function targetHref(entry: AuditEntry, unitIds: Map<string, string>): str
   if (family === 'card') return `/events/${id}`;
   if (family === 'dashboard') return `/dashboards/${id}`;
   if (family === 'report') return `/reports/${id}`;
+  if (family === 'drivers') return '/objects/drivers';
   if (family === 'users') return '/settings/people';
   if (family === 'keys') return '/settings/keys';
   if (family === 'unit-groups') return '/objects/unit-groups';

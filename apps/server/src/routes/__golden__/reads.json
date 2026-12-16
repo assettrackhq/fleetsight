@@ -239,7 +239,7 @@
           ],
           "enabled": true,
           "filters": [],
-          "id": "id000118",
+          "id": "id000124",
           "lastFiredAt": null,
           "level": "high",
           "name": "Speeding",
@@ -421,8 +421,8 @@
           "actorKind": "person",
           "at": "2026-06-15T15:30:00.000Z",
           "detail": "{\"name\":\"Speeding\",\"trigger\":\"speed\"}",
-          "id": "id000119",
-          "target": "id000118"
+          "id": "id000125",
+          "target": "id000124"
         },
         {
           "action": "report.save",
@@ -430,8 +430,8 @@
           "actorKind": "person",
           "at": "2026-06-15T15:30:00.000Z",
           "detail": "{\"template\":\"driving-week\",\"dashboard\":\"from template\"}",
-          "id": "id000117",
-          "target": "id000116"
+          "id": "id000123",
+          "target": "id000122"
         },
         {
           "action": "card.write",
@@ -1162,7 +1162,7 @@
               "to": "2026-06-15"
             }
           },
-          "id": "id000116",
+          "id": "id000122",
           "name": "Driving this week",
           "updatedAt": "2026-06-15T15:30:00.000Z",
           "visibility": "install"
@@ -2393,7 +2393,7 @@
           "to": "2026-06-15"
         }
       },
-      "id": "id000116",
+      "id": "id000122",
       "name": "Driving this week",
       "updatedAt": "2026-06-15T15:30:00.000Z",
       "visibility": "install"
@@ -2405,6 +2405,99 @@
       "error": "no such code, or it has run out: start `fleetsight login` again"
     },
     "status": 404
+  },
+  "/v1/drivers": {
+    "body": {
+      "drivers": [
+        {
+          "current": {
+            "vehicleId": "id000004",
+            "vehicleName": "Warszawa 01"
+          },
+          "driver": {
+            "createdAt": "2026-06-15T15:30:00.000Z",
+            "employeeNumber": "E-001",
+            "erasedAt": null,
+            "id": "id000116",
+            "name": "Anna Nowak",
+            "status": "active",
+            "trackingSince": "2026-06-14"
+          }
+        },
+        {
+          "current": {
+            "vehicleId": "id000006",
+            "vehicleName": "Gdańsk 03"
+          },
+          "driver": {
+            "createdAt": "2026-06-15T15:30:00.000Z",
+            "employeeNumber": "E-003",
+            "erasedAt": null,
+            "id": "id000120",
+            "name": "Ewa Wiśniewska",
+            "status": "active",
+            "trackingSince": "2026-06-14"
+          }
+        },
+        {
+          "current": {
+            "vehicleId": "id000005",
+            "vehicleName": "Kraków 02"
+          },
+          "driver": {
+            "createdAt": "2026-06-15T15:30:00.000Z",
+            "employeeNumber": "E-002",
+            "erasedAt": null,
+            "id": "id000118",
+            "name": "Piotr Kowalski",
+            "status": "active",
+            "trackingSince": "2026-06-14"
+          }
+        }
+      ],
+      "page": 1,
+      "pageSize": 100,
+      "total": 3
+    },
+    "status": 200
+  },
+  "/v1/drivers/{id}": {
+    "body": {
+      "current": {
+        "vehicleId": "id000004",
+        "vehicleName": "Warszawa 01"
+      },
+      "driver": {
+        "createdAt": "2026-06-15T15:30:00.000Z",
+        "employeeNumber": "E-001",
+        "erasedAt": null,
+        "id": "id000116",
+        "name": "Anna Nowak",
+        "status": "active",
+        "trackingSince": "2026-06-14"
+      },
+      "idents": []
+    },
+    "status": 200
+  },
+  "/v1/drivers/{id}/assignments": {
+    "body": {
+      "assignments": [
+        {
+          "beganAt": "2026-06-14T00:00:00.000Z",
+          "driverId": "id000116",
+          "endedAt": null,
+          "id": "id000117",
+          "source": "manual",
+          "vehicleId": "id000004",
+          "vehicleName": "Warszawa 01"
+        }
+      ],
+      "page": 1,
+      "pageSize": 100,
+      "total": 1
+    },
+    "status": 200
   },
   "/v1/events": {
     "body": {
@@ -5881,6 +5974,8 @@
         "zones.write",
         "alerts.read",
         "alerts.write",
+        "drivers.read",
+        "drivers.write",
         "users.write",
         "keys.write",
         "audit.read"
@@ -5902,6 +5997,8 @@
         "zones.write",
         "alerts.read",
         "alerts.write",
+        "drivers.read",
+        "drivers.write",
         "users.write",
         "keys.write",
         "audit.read"
@@ -28921,6 +29018,10 @@
           "begin": "2026-06-15T06:03:00.000Z",
           "co2Kg": 5.688,
           "distanceKm": 31.6,
+          "driver": {
+            "id": "id000118",
+            "name": "Piotr Kowalski"
+          },
           "end": "2026-06-15T06:52:00.000Z",
           "endAddress": null,
           "id": "id000047",
@@ -28935,6 +29036,10 @@
           "begin": "2026-06-15T08:50:00.000Z",
           "co2Kg": 8.46,
           "distanceKm": 47,
+          "driver": {
+            "id": "id000118",
+            "name": "Piotr Kowalski"
+          },
           "end": "2026-06-15T10:04:00.000Z",
           "endAddress": null,
           "id": "id000050",
@@ -28949,6 +29054,10 @@
           "begin": "2026-06-15T12:43:00.000Z",
           "co2Kg": 7.128,
           "distanceKm": 39.6,
+          "driver": {
+            "id": "id000118",
+            "name": "Piotr Kowalski"
+          },
           "end": "2026-06-15T13:49:00.000Z",
           "endAddress": null,
           "id": "id000052",

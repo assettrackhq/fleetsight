@@ -10,6 +10,7 @@ import { ingestBatch } from '../domain/ingest/index.js';
 import { runSweeps } from '../jobs/intervals.js';
 import { answerWithAlerts } from './alerts.js';
 import { driveDay } from './drive.js';
+import { assignDrivers } from './drivers.js';
 import { makeFleet, rng } from './fleet.js';
 
 /// Enough to fill a dashboard and still finish while somebody watches: twelve units over a
@@ -87,10 +88,10 @@ export async function fillDemo(
   /// end, and the silences. Counted off the table rather than taken from the sweep's own number,
   /// which is only what that last pass closed.
   await runSweeps();
-  await answerWithAlerts(
-    new Date(today - (days - 1) * DAY_MS),
-    fleet.map((unit) => unit.id),
-  );
+  const since = new Date(today - (days - 1) * DAY_MS);
+  const vehicleIds = fleet.map((unit) => unit.id);
+  await answerWithAlerts(since, vehicleIds);
+  await assignDrivers(since, vehicleIds);
   const count = async (type: string): Promise<number> =>
     (await db.select(columns(interval)).from(interval).where(eq(interval.type, type))).length;
   filled.trips = await count('trip');

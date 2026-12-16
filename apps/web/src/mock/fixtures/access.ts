@@ -1,5 +1,6 @@
 import type { ApiKey, AuditEntry } from '@/api';
 
+import { drivers } from './drivers.js';
 import { events } from './events.js';
 import { media } from './media.js';
 import { users } from './people.js';
@@ -59,6 +60,7 @@ const AUDIT_ROWS: [string, (i: number) => string | null][] = [
   ['keys.mint', (i) => pick(keys, i).id],
   ['media.view', (i) => pick(media, i).id],
   ['card.open', (i) => pick(events, i).event.id],
+  ['drivers.update', (i) => pick(drivers, i).id],
 ];
 
 /** What an agent's key reads: the tool it called and what it asked about. */

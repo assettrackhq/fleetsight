@@ -154,7 +154,9 @@
                       "**/zones/**",
                       "!**/zones/index.js",
                       "**/alerts/**",
-                      "!**/alerts/index.js"
+                      "!**/alerts/index.js",
+                      "**/drivers/**",
+                      "!**/drivers/index.js"
                     ],
                     "message": "A domain module is reached through its index.ts; what it does not export there is its own."
                   }
@@ -205,7 +207,9 @@
                       "**/zones/**",
                       "!**/zones/index.js",
                       "**/alerts/**",
-                      "!**/alerts/index.js"
+                      "!**/alerts/index.js",
+                      "**/drivers/**",
+                      "!**/drivers/index.js"
                     ],
                     "message": "A domain module is reached through its index.ts; what it does not export there is its own."
                   }

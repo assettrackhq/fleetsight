@@ -67,7 +67,7 @@ On the install's own disk. A clip leaves it only as a signed-in download or a sh
 password and an end date. Views, downloads and opened share links are written to the audit log.
 
 **Who can see what?**
-Three roles answer from one table of nineteen actions: a viewer watches and reads and takes no copy,
+Three roles answer from one table of twenty-one actions: a viewer watches and reads and takes no copy,
 an operator works the fleet, and only an owner hands out access. Two-step verification is a TOTP
 secret per account. [docs/03-console.md](docs/03-console.md) has the details.
 

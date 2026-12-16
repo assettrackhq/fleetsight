@@ -33,7 +33,7 @@ export interface NavItem {
   tabbed?: boolean;
 }
 
-/** Zones and the groups of zones and units: the things the fleet's rules name. Its pages are listed
+/** Zones, the groups of zones and units, and the drivers: the things the fleet's rules name. Its pages are listed
  * under it in the sidebar, as Settings' are. */
 export const OBJECTS: NavItem = {
   to: '/objects/zones',
@@ -47,6 +47,12 @@ export const OBJECTS: NavItem = {
       to: '/objects/unit-groups',
       label: m.shell_nav_unit_groups(),
       note: m.shell_nav_unit_groups_note(),
+    },
+    {
+      to: '/objects/drivers',
+      label: m.shell_nav_drivers(),
+      note: m.shell_nav_drivers_note(),
+      may: 'drivers.read',
     },
   ],
 };

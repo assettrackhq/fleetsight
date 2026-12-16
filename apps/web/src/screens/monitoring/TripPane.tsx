@@ -29,7 +29,16 @@ import { type Mark, TrackMap } from '@/components/domain/maps';
 import { PaneTitle } from '@/components/domain/PaneTitle';
 import { filesOf } from '@/components/domain/story-media';
 import { Thread } from '@/components/domain/Thread';
-import { Gauge, Hourglass, Leaf, MapPin, Milestone, Route, Timer } from '@/components/icons';
+import {
+  Gauge,
+  Hourglass,
+  Leaf,
+  MapPin,
+  Milestone,
+  Route,
+  Timer,
+  UserRound,
+} from '@/components/icons';
 import { InfoChip } from '@/components/ui/chip';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
@@ -232,6 +241,11 @@ function Chips({ trip }: { trip: Trip }) {
       <InfoChip title={m.monitoring_tip_idling()}>
         <Hourglass /> {span(trip.idleMs)}
       </InfoChip>
+      {trip.driver ? (
+        <InfoChip title={m.common_term_driver()}>
+          <UserRound /> {trip.driver.name}
+        </InfoChip>
+      ) : null}
       <InfoChip title={m.monitoring_tip_co2()}>
         <Leaf /> {num(trip.co2Kg, 1)} kg
       </InfoChip>
