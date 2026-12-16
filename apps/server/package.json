@@ -16,7 +16,8 @@
     "backup": "tsx src/cli/main.ts backup",
     "fleetsight": "tsx src/cli/main.ts",
     "gen:mock": "tsx scripts/gen-mock-templates.ts",
-    "gen:roads": "tsx scripts/gen-demo-roads.ts"
+    "gen:roads": "tsx scripts/gen-demo-roads.ts",
+    "gen:clips": "sh scripts/gen-demo-clips.sh"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

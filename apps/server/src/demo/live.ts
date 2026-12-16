@@ -7,6 +7,7 @@ import { db } from '../db/client.js';
 import { telemetry, vehicle } from '../db/schema.js';
 import { ingestBatch } from '../domain/ingest/index.js';
 import type { Job } from '../ports/index.js';
+import { writeClips } from './clips.js';
 import { type Day, driveDay, EVERY_MS } from './drive.js';
 import { makeFleet, rng, type Unit } from './fleet.js';
 import { DEMO_SEED, dayRandom } from './index.js';
@@ -93,7 +94,7 @@ async function send(day: Day, base: number, since: number, now: number): Promise
       },
     })),
     events,
-    media,
+    media: await writeClips(media),
     health,
     usage: day.usage,
   });

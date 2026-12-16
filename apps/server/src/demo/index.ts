@@ -9,6 +9,7 @@ import { interval } from '../db/schema.js';
 import { ingestBatch } from '../domain/ingest/index.js';
 import { runSweeps } from '../jobs/intervals.js';
 import { answerWithAlerts } from './alerts.js';
+import { writeClips } from './clips.js';
 import { driveDay } from './drive.js';
 import { assignDrivers } from './drivers.js';
 import { makeFleet, rng } from './fleet.js';
@@ -83,7 +84,7 @@ export async function fillDemo(
         sentAt: new Date(Math.min(now, midnight + DAY_MS - 1)).toISOString(),
         positions: day.positions.filter((p) => past(p.timestamp)),
         events: day.events.filter((e) => past(e.occurredAt)),
-        media: day.media.filter((m) => past(m.startedAt)),
+        media: await writeClips(day.media.filter((m) => past(m.startedAt))),
         health: day.health.filter((h) => past(h.at)),
         usage: day.usage,
       });

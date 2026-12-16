@@ -54,9 +54,10 @@ it('leaves cards worth looking at, and a clip behind the worst of them', async (
 
   const clips = await db.select().from(media);
   expect(clips.length).toBeGreaterThan(0);
-  /// Pending, because a stand has no video behind it: a row claiming to be ready is a player that
-  /// fails rather than one that says it is waiting.
-  expect(clips.every((m) => m.status === 'pending' && m.eventId !== null)).toBe(true);
+  expect(clips.every((m) => m.status === 'ready' && m.eventId !== null)).toBe(true);
+  /// Ready means a file a player can open, not a row that says so.
+  const { media: storage } = await import('../ports/index.js');
+  expect(await storage().size(clips[0]!.storageKey)).toBe(clips[0]!.sizeBytes);
 });
 
 /// Not a built-in: the stand makes its alerts by name through the same save a person's form uses,

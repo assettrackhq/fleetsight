@@ -11,7 +11,8 @@ import type {
   IngestUsage,
 } from '@fleetsight-core/contract';
 import { METRES_PER_KM } from '@fleetsight-core/contract';
-import { HOUR_MS, MINUTE_MS, SECOND_MS } from '../config/time.js';
+import { HOUR_MS, MINUTE_MS } from '../config/time.js';
+import { CLIP_MS } from './clips.js';
 import type { Fault, Unit } from './fleet.js';
 import { roadOf } from './road.js';
 
@@ -220,22 +221,22 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
   };
 }
 
-/// The file an alarm brings in, left `pending`: a demo stand has no video behind it, and a row that
-/// claims to be ready is a player that fails rather than one that says it is waiting.
+/// The file an alarm brings in. Its size is the placeholder's, which `writeClips` puts in the store
+/// under this key before the batch goes to intake.
 function clipFor(unit: Unit, alarmNo: string, when: string, random: () => number): IngestMedia {
-  const seconds = between(random, 12, 30);
+  const channel = between(random, 1, unit.channels);
   return {
     key: `${alarmNo}-clip`,
     ident: unit.ident,
     alarmNo,
     kind: 'event_clip',
-    channel: between(random, 1, unit.channels),
+    channel,
     startedAt: when,
-    durationMs: seconds * SECOND_MS,
-    sizeBytes: seconds * 240_000,
-    status: 'pending',
+    durationMs: CLIP_MS,
+    sizeBytes: 0,
+    status: 'ready',
     storageKey: `demo/${unit.ident}/${alarmNo}.mp4`,
     contentType: 'video/mp4',
-    fileName: `01_0${between(random, 1, unit.channels)}_DEMO_1_${alarmNo}.mp4`,
+    fileName: `01_0${channel}_DEMO_1_${alarmNo}.mp4`,
   };
 }
