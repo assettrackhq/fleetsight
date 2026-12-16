@@ -1,7 +1,16 @@
 // What an answer's values mean on a screen: a label and a tone, decided once. A screen never
 // writes a colour and never writes a word for a status.
 import type { SFSymbol } from 'expo-symbols';
-import type { CardStatus, Event, MediaItem, Role, SdRequest, Unit } from '@/api/schema';
+import type {
+  AlertFiring,
+  CardStatus,
+  Event,
+  MediaItem,
+  Role,
+  SdRequest,
+  TachoDue,
+  Unit,
+} from '@/api/schema';
 import type { Tone } from '@/theme/tokens';
 
 export interface Meta {
@@ -131,3 +140,17 @@ export const placed = (unit: Unit): boolean =>
   Number.isFinite(unit.position.latitude) &&
   Number.isFinite(unit.position.longitude) &&
   (unit.position.latitude !== 0 || unit.position.longitude !== 0);
+
+// Only a firing that ran its actions is coloured; the others record what would have fired.
+export const FIRING_STATUS: Record<AlertFiring['status'], Meta> = {
+  fired: { label: 'Fired', tone: 'warning', icon: 'bell.fill' },
+  late: { label: 'Arrived late', tone: 'quiet', icon: 'clock.badge.exclamationmark' },
+  cooled: { label: 'Cooling down', tone: 'quiet', icon: 'snowflake' },
+  capped: { label: 'Over the daily cap', tone: 'quiet', icon: 'gauge.with.dots.needle.100percent' },
+};
+
+export const TACHO_DUE: Record<TachoDue['state'], Meta> = {
+  overdue: { label: 'Overdue', tone: 'danger', icon: 'exclamationmark.circle.fill' },
+  soon: { label: 'Due', tone: 'warning', icon: 'clock.fill' },
+  ok: { label: 'Due', tone: 'neutral', icon: 'checkmark.circle' },
+};

@@ -33,11 +33,10 @@ export function newUnitOf(raw: {
   const name = text(raw.name);
   const ident = text(raw.ident);
   if (!name || !ident) return { error: 'a unit needs a name and a device number', field: 'name' };
-  const channels = raw.cameraChannels ?? 2;
+  const channels = raw.cameraChannels === undefined ? 2 : raw.cameraChannels;
   if (
-    !Number.isInteger(channels) ||
-    (channels as number) < 1 ||
-    (channels as number) > CHANNELS_MAX
+    channels !== null &&
+    (!Number.isInteger(channels) || (channels as number) < 1 || (channels as number) > CHANNELS_MAX)
   ) {
     return {
       error: `channels must be a whole number from 1 to ${CHANNELS_MAX}`,
@@ -49,7 +48,7 @@ export function newUnitOf(raw: {
     ident,
     plate: text(raw.plate),
     model: text(raw.model),
-    cameraChannels: channels as number,
+    cameraChannels: channels as number | null,
   };
 }
 

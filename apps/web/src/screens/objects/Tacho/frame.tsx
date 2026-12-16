@@ -1,16 +1,18 @@
-// What every Tachograph tab shares: the upload button, a drop anywhere on the page, and the export.
+// What every Tachograph tab shares: the upload button, a drop anywhere on the page, the export and
+// the TachoSync link.
 // Files go up one at a time, so one damaged or refused file is named and the rest still land.
 
 import { type ReactNode, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, say } from '@/api';
-import { Download, Upload } from '@/components/icons';
+import { Download, Plug, Upload } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
 import { ExportDialog } from './export';
+import { SyncDialog } from './sync';
 
 export function TachoFrame({
   tools,
@@ -29,6 +31,7 @@ export function TachoFrame({
   const [busy, setBusy] = useState(false);
   const [failures, setFailures] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
+  const [syncing, setSyncing] = useState(false);
 
   const upload = async (files: File[]) => {
     if (files.length === 0) return;
@@ -104,6 +107,11 @@ export function TachoFrame({
               </Button>
             </>
           ) : null}
+          {can(me, 'settings.write') ? (
+            <Button onClick={() => setSyncing(true)}>
+              <Plug className="size-4" /> {m.tacho_button_tachosync()}
+            </Button>
+          ) : null}
           {can(me, 'tacho.export') ? (
             <Button onClick={() => setExporting(true)}>
               <Download className="size-4" /> {m.tacho_button_export()}
@@ -121,6 +129,7 @@ export function TachoFrame({
         </div>
       ) : null}
       {exporting ? <ExportDialog onClose={() => setExporting(false)} /> : null}
+      {syncing ? <SyncDialog onClose={() => setSyncing(false)} onImported={onUploaded} /> : null}
     </div>
   );
 }

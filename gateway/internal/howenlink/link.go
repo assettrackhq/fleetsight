@@ -11,7 +11,7 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
+	"github.com/assettrackhq/fleetsight/gateway/internal/hangup"
 )
 
 // writeWait bounds a write to a recorder whose modem stopped reading.
@@ -189,7 +189,7 @@ func (s *Server) offline(ln *link, err error) {
 		s.note(contract.LogEntry{Ident: ln.ident, Event: "session.closed", Reason: "gateway_restart"})
 		return
 	}
-	reason, detail := ingest.CloseReason(err)
+	reason, detail := hangup.Reason(err)
 	s.note(contract.LogEntry{Ident: ln.ident, Event: "session.closed", Reason: reason, Detail: detail})
 	s.opts.Sink.Health(contract.Health{Ident: ln.ident, At: s.opts.Now(), Online: ptr(false)})
 	slog.Info("recorder offline", slog.String("ident", ln.ident), slog.Any("err", err))

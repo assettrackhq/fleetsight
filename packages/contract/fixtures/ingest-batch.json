@@ -125,6 +125,11 @@
       "command": "0x8106",
       "rttMs": 420
     },
-    { "ident": "013912345678", "at": "2026-12-11T10:00:01Z", "event": "session.opened" }
+    {
+      "ident": "013912345678",
+      "at": "2026-12-11T10:00:01Z",
+      "event": "session.opened",
+      "protocol": "jt808"
+    }
   ]
 }

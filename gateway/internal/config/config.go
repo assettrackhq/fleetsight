@@ -16,6 +16,8 @@ import (
 type Config struct {
 	// JT808Addr is where cameras connect.
 	JT808Addr string
+	// TeltonikaAddr is where Teltonika trackers connect.
+	TeltonikaAddr string
 	// HowenAddr is where Howen recorders on their own H-protocol connect. Empty keeps
 	// the listener off: a recorder is pointed at it on purpose, never found by default.
 	HowenAddr  string
@@ -162,6 +164,7 @@ func Load() (Config, error) {
 	mediaTCP := ev.port("FS_MEDIA_TCP_PORT", 1078, false)
 	c := Config{
 		JT808Addr:         env("FS_JT808_ADDR", "0.0.0.0:8808"),
+		TeltonikaAddr:     env("FS_TELTONIKA_ADDR", "0.0.0.0:5027"),
 		HowenAddr:         env("FS_HOWEN_ADDR", ""),
 		AttachAddr:        env("FS_ATTACH_ADDR", "0.0.0.0:8809"),
 		APIAddr:           env("FS_API_ADDR", "127.0.0.1:8080"),

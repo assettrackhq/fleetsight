@@ -1,7 +1,7 @@
 // Tachograph files and their due dates. Part of the `limits` table, kept apart only for its length.
 
 import { num } from './env.js';
-import { HOUR_MS } from './time.js';
+import { HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 
 export const tachoLimits = {
   tacho: {
@@ -19,5 +19,23 @@ export const tachoLimits = {
     /// A compliance reading over a longer period is refused with 400: every card file in it is
     /// parsed in memory on each ask, and a year is what a control looks back over.
     complianceDays: num('FS_TACHO_COMPLIANCE_DAYS', 366),
+  },
+  tachoSync: {
+    /// The import sweep. A TachoSync download schedule runs daily at the most, so an hour keeps a
+    /// file at most an hour behind its arrival there.
+    every: num('FS_TACHOSYNC_SWEEP_MINUTES', 60) * MINUTE_MS,
+    /// Each sweep asks again from this far before the last one. Whether TachoSync filters on the
+    /// download time or on when it stored the file is not documented; the overlap covers a file
+    /// stored late, and remote ids already seen are skipped.
+    overlap: num('FS_TACHOSYNC_OVERLAP_HOURS', 48) * HOUR_MS,
+    /// How far back the first sweep after linking reaches: TachoSync keeps files two years.
+    backfillDays: num('FS_TACHOSYNC_BACKFILL_DAYS', 730),
+    /// Remote files asked for a page. Every page is read, so this sets only the size of each call.
+    pageSize: num('FS_TACHOSYNC_PAGE_SIZE', 100),
+    /// A call answered 429, 5xx or not at all is tried this many times in all, the wait doubling.
+    attempts: num('FS_TACHOSYNC_ATTEMPTS', 4),
+    backoff: num('FS_TACHOSYNC_BACKOFF_SECONDS', 2) * SECOND_MS,
+    /// One call that takes longer is abandoned and counts as a failed attempt.
+    deadline: num('FS_TACHOSYNC_DEADLINE_SECONDS', 60) * SECOND_MS,
   },
 };

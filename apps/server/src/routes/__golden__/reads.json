@@ -4566,6 +4566,7 @@
             "longitude": 18.64662,
             "speed": 0
           },
+          "protocol": null,
           "vin": "DEMO0000000000003"
         },
         {
@@ -4598,6 +4599,7 @@
             "longitude": 19.959845,
             "speed": 0
           },
+          "protocol": null,
           "vin": "DEMO0000000000002"
         },
         {
@@ -4630,6 +4632,7 @@
             "longitude": 21.048173,
             "speed": 0
           },
+          "protocol": null,
           "vin": "DEMO0000000000001"
         }
       ]
@@ -5607,6 +5610,433 @@
           "id": "eh26",
           "name": "JT/T 808 EH26",
           "units": 0
+        },
+        {
+          "entries": [
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
+                "engine.ignition.status"
+              ],
+              "icon": "key",
+              "id": "ignition",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Ignition",
+              "shown": true,
+              "type": "ignition",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "vehicle.mileage"
+              ],
+              "icon": "milestone",
+              "id": "mileage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Mileage",
+              "shown": true,
+              "type": "mileage",
+              "unavailable": null,
+              "unit": "km",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "external.powersource.voltage"
+              ],
+              "icon": "plug",
+              "id": "power",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Power",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "V",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "battery.voltage"
+              ],
+              "icon": "battery",
+              "id": "battery",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Battery",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "V",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "gsm.signal.level"
+              ],
+              "icon": "signal",
+              "id": "signal",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Signal",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
+                "din.1"
+              ],
+              "icon": "power",
+              "id": "input1",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Input 1",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "sensor.temperature.1"
+              ],
+              "icon": "thermometer",
+              "id": "temperature",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Temperature",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "°C",
+              "validator": null
+            }
+          ],
+          "id": "fmb130",
+          "name": "Teltonika FMB130",
+          "units": 0
+        },
+        {
+          "entries": [
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
+                "engine.ignition.status"
+              ],
+              "icon": "key",
+              "id": "ignition",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Ignition",
+              "shown": true,
+              "type": "ignition",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "vehicle.mileage"
+              ],
+              "icon": "milestone",
+              "id": "mileage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Mileage",
+              "shown": true,
+              "type": "mileage",
+              "unavailable": null,
+              "unit": "km",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "external.powersource.voltage"
+              ],
+              "icon": "plug",
+              "id": "power",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Power",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "V",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "battery.voltage"
+              ],
+              "icon": "battery",
+              "id": "battery",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Battery",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "V",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "gsm.signal.level"
+              ],
+              "icon": "signal",
+              "id": "signal",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Signal",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            }
+          ],
+          "id": "fmb920",
+          "name": "Teltonika FMB920",
+          "units": 0
+        },
+        {
+          "entries": [
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
+                "engine.ignition.status"
+              ],
+              "icon": "key",
+              "id": "ignition",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Ignition",
+              "shown": true,
+              "type": "ignition",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "vehicle.mileage"
+              ],
+              "icon": "milestone",
+              "id": "mileage",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Mileage",
+              "shown": true,
+              "type": "mileage",
+              "unavailable": null,
+              "unit": "km",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "external.powersource.voltage"
+              ],
+              "icon": "plug",
+              "id": "power",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Power",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "V",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "battery.voltage"
+              ],
+              "icon": "battery",
+              "id": "battery",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Battery",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "V",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "gsm.signal.level"
+              ],
+              "icon": "signal",
+              "id": "signal",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Signal",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
+                "din.1"
+              ],
+              "icon": "power",
+              "id": "input1",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Input 1",
+              "shown": true,
+              "type": "customDigital",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "sensor.temperature.1"
+              ],
+              "icon": "thermometer",
+              "id": "temperature",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Temperature",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "°C",
+              "validator": null
+            }
+          ],
+          "id": "fmc130",
+          "name": "Teltonika FMC130",
+          "units": 0
         }
       ]
     },
@@ -5983,6 +6413,18 @@
     },
     "status": 200
   },
+  "/v1/tacho/sync": {
+    "body": {
+      "canStore": false,
+      "checkpoint": null,
+      "company": null,
+      "configured": false,
+      "imported": 0,
+      "lastError": null,
+      "lastRunAt": null
+    },
+    "status": 200
+  },
   "/v1/unit-groups": {
     "body": {
       "groups": [
@@ -6166,6 +6608,7 @@
             "satellites": 0,
             "speed": 0
           },
+          "protocol": null,
           "stateMs": 0,
           "status": "offline",
           "trip": {
@@ -6242,6 +6685,7 @@
             "satellites": 7,
             "speed": 0
           },
+          "protocol": null,
           "stateMs": 6060000,
           "status": "stopped",
           "trip": {
@@ -6320,6 +6764,7 @@
             "satellites": 13,
             "speed": 0
           },
+          "protocol": null,
           "stateMs": 11640000,
           "status": "stopped",
           "trip": {
@@ -6401,6 +6846,7 @@
         "satellites": 7,
         "speed": 0
       },
+      "protocol": null,
       "stateMs": 6060000,
       "status": "stopped",
       "trip": {

@@ -210,6 +210,7 @@
   "settings_select_kilometres": "Kilometres",
   "settings_select_level_and_up": "{level} and up",
   "settings_select_miles": "Miles",
+  "settings_select_no_camera": "No camera",
   "settings_select_severity_and_up": "Severity {level} and up",
   "settings_select_speed_only": "Speed only",
   "settings_select_three_months": "Three months",
@@ -626,5 +627,8 @@
   "settings_button_roll_secret": "Roll secret",
   "settings_text_secret_save_first": "Save the alert first",
   "settings_text_old_secret_until": "The old secret also signs until {until}",
-  "settings_receipt_secret_rolled": "New signing secret ready."
+  "settings_receipt_secret_rolled": "New signing secret ready.",
+  "settings_text_audit_tacho_sync_link": "TachoSync linked",
+  "settings_text_audit_tacho_sync_run": "TachoSync import run",
+  "settings_text_audit_tacho_sync_unlink": "TachoSync unlinked"
 }

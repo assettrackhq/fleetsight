@@ -58,6 +58,7 @@ FS_ACME_EMAIL=$FS_ACME_EMAIL
 FS_PUBLIC_HOST=$FS_PUBLIC_HOST
 FS_INGEST_SECRET=$(openssl rand -hex 32)
 FS_GATEWAY_TOKEN=$(openssl rand -hex 32)
+FS_SECRET_KEY=$(openssl rand -hex 32)
 FS_FTP_PASS=$(openssl rand -hex 16)
 FS_DB_PASSWORD=$(openssl rand -hex 24)
 FS_DB_APP_PASSWORD=$(openssl rand -hex 24)

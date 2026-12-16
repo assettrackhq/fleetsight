@@ -1,6 +1,7 @@
 import {
   DEVICE_LOG_LINES,
   DEVICE_LOG_REASONS,
+  DEVICE_PROTOCOLS,
   PURPOSES,
   SD_STATES,
   TRIP_COMMENT_KINDS,
@@ -57,7 +58,8 @@ export const vehicle = pgTable(
     connected: boolean('camera_online').notNull().default(false),
     /// The last traffic of any kind from the camera, heartbeats included.
     lastActiveAt: stamp('camera_last_active_at'),
-    cameraChannels: integer('camera_channels').notNull().default(2),
+    protocol: text('protocol', { enum: DEVICE_PROTOCOLS }),
+    cameraChannels: integer('camera_channels').default(2),
     cameraSd: text('camera_sd', { enum: SD_STATES }).notNull().default('unknown'),
     cameraObstructed: boolean('camera_obstructed').notNull().default(false),
     /// The channels whose video input the camera last said it had lost, 1-based.

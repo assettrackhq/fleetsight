@@ -40,6 +40,7 @@ import { brandPublic, settings } from './routes/settings.js';
 import { sharePublic, shares } from './routes/shares.js';
 import { stream } from './routes/stream.js';
 import { tacho } from './routes/tacho.js';
+import { tachoSync } from './routes/tachoSync.js';
 import { passes, trips } from './routes/trips.js';
 import { unitGroups } from './routes/unitGroups.js';
 import { unitViewsRoute } from './routes/unitViews.js';
@@ -180,6 +181,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/unit-groups', unitGroups);
   app.route('/v1/zones', zones);
   app.route('/v1/drivers', drivers);
+  app.route('/v1/tacho/sync', tachoSync);
   app.route('/v1/tacho', tacho);
   app.route('/v1/zone-groups', zoneGroups);
   app.route('/v1/alerts', alerts);

@@ -8,6 +8,9 @@ export type {
   TachoFile,
   TachoFileDetail,
   TachoFileList,
+  TachoSyncCompanies,
+  TachoSyncLinkBody,
+  TachoSyncState,
   TachoUnit,
   TachoUnitBody,
 } from '@fleetsight-core/contract';

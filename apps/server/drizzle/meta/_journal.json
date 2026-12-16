@@ -225,6 +225,27 @@
       "when": 1797422865877,
       "tag": "0031_tacho_due",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797427871526,
+      "tag": "0032_tachosync",
+      "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1797429200478,
+      "tag": "0033_unit_protocol",
+      "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797429200866,
+      "tag": "0034_teltonika_templates",
+      "breakpoints": true
     }
   ]
 }

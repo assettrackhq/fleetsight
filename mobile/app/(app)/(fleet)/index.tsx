@@ -10,7 +10,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { usePoll } from '@/api/hooks';
+import { useLoad, usePoll } from '@/api/hooks';
 import type { Unit } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { fleetSections } from '@/domain/camera';
@@ -89,6 +89,7 @@ export default function Fleet() {
   const { c } = useTheme();
   const tall = useWindowDimensions().height;
   const fleet = usePoll('/v1/vehicles');
+  const zones = useLoad('/v1/zones');
   const { pulling, pull } = usePull(fleet);
   const [mode, setMode] = useState<Mode>('map');
   const [needle, setNeedle] = useState('');
@@ -153,9 +154,14 @@ export default function Fleet() {
           title: 'Fleet',
           headerLargeTitle: true,
           headerRight: () => (
-            <Tap onPress={go('/account')} label="Account">
-              <Icon name="person.crop.circle" size={22} tone="accent" />
-            </Tap>
+            <View style={{ flexDirection: 'row', gap: SPACE.lg }}>
+              <Tap onPress={go('/drivers')} label="Drivers">
+                <Icon name="person.2" size={22} tone="accent" />
+              </Tap>
+              <Tap onPress={go('/account')} label="Account">
+                <Icon name="person.crop.circle" size={22} tone="accent" />
+              </Tap>
+            </View>
           ),
           headerSearchBarOptions: {
             placeholder: 'Name, plate or model',
@@ -185,7 +191,12 @@ export default function Fleet() {
             <View>
               {modes}
               <View style={{ height: tall * MAP_SHARE }}>
-                <FleetMap units={units} selectedId={chosen} onSelect={setChosen} />
+                <FleetMap
+                  units={units}
+                  zones={zones.data?.zones}
+                  selectedId={chosen}
+                  onSelect={setChosen}
+                />
                 {picked ? (
                   <View
                     style={{

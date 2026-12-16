@@ -15,6 +15,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/fleetsight/gateway/internal/hangup"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
@@ -289,7 +290,7 @@ func (s *Server) online(sess *server.Session) {
 
 	online := true
 	s.opts.Sink.Health(contract.Health{Ident: sess.Ident(), At: now, Online: &online, LastActiveAt: &now})
-	s.opts.Sink.Log(contract.LogEntry{Ident: sess.Ident(), At: now, Event: "session.opened", Detail: sess.RemoteAddr().String()})
+	s.opts.Sink.Log(contract.LogEntry{Ident: sess.Ident(), At: now, Event: "session.opened", Detail: sess.RemoteAddr().String(), Protocol: "jt808"})
 	slog.Info("camera online",
 		slog.String("ident", sess.Ident()), slog.String("addr", sess.RemoteAddr().String()))
 	go s.askChannels(sess)
@@ -350,7 +351,7 @@ func (s *Server) offline(sess *server.Session, err error) {
 		s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: "gateway_restart"})
 		return
 	}
-	reason, detail := CloseReason(err)
+	reason, detail := hangup.Reason(err)
 	s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: reason, Detail: detail})
 	offline := false
 	s.opts.Sink.Health(contract.Health{Ident: st.ident, At: s.opts.Now(), Online: &offline})

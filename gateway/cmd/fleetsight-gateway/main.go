@@ -29,6 +29,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika"
 	"github.com/assettrackhq/fleetsight/gateway/internal/upload"
 )
 
@@ -138,6 +139,18 @@ func main() {
 	go func() {
 		if err := cameras.Run(); err != nil {
 			slog.Error("camera listener", slog.Any("err", err))
+			stop()
+		}
+	}()
+
+	trackers := teltonika.New(teltonika.Options{
+		Addr: cfg.TeltonikaAddr, Sink: out, Allow: allow, Meter: traffic,
+		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP,
+		PreAuthTimeout: cfg.PreAuthTimeout, SessionIdle: cfg.SessionIdle,
+	})
+	go func() {
+		if err := trackers.Run(); err != nil {
+			slog.Error("tracker listener", slog.Any("err", err))
 			stop()
 		}
 	}()
@@ -286,6 +299,7 @@ func main() {
 		// Close waits for the camera handlers only up to its close wait: one still running after
 		// that can reach the sink after wg.Wait below.
 		func() { _ = cameras.Close() },
+		func() { _ = trackers.Close() },
 		func() {
 			if recorders != nil {
 				_ = recorders.Close()

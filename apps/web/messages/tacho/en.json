@@ -111,5 +111,37 @@
   "tacho_badge_minor": "Minor",
   "tacho_badge_serious": "Serious",
   "tacho_badge_very_serious": "Very serious",
-  "tacho_empty_infringements": "No infringements in this period"
+  "tacho_empty_infringements": "No infringements in this period",
+  "tacho_button_tachosync": "TachoSync",
+  "tacho_button_find_companies": "Find companies",
+  "tacho_button_link": "Link",
+  "tacho_button_unlink": "Unlink",
+  "tacho_button_import_now": "Import now",
+  "tacho_dialog_tachosync_title": "Teltonika TachoSync",
+  "tacho_tip_tachosync": "Files downloaded through TachoSync are imported every hour for the one company linked here. The key is stored sealed and never shown again.",
+  "tacho_field_api_key": "API key",
+  "tacho_field_company": "Company",
+  "tacho_select_pick_company": "Pick a company",
+  "tacho_text_tachosync_linked": "Linked to {company}",
+  "tacho_text_tachosync_last_run": "Last import {at}",
+  "tacho_text_tachosync_never": "Not imported yet",
+  "tacho_text_tachosync_imported": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} file imported",
+        "countPlural=*": "{count} files imported"
+      }
+    }
+  ],
+  "tacho_error_tachosync_no_secret": "Set FS_SECRET_KEY on this install to store a TachoSync key.",
+  "tacho_receipt_tachosync_linked": "TachoSync linked",
+  "tacho_receipt_tachosync_unlinked": "TachoSync unlinked",
+  "tacho_receipt_tachosync_ran": "Import finished"
 }

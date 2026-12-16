@@ -6,15 +6,28 @@ import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, View } from 'react-native';
 import { usePoll } from '@/api/hooks';
-import type { CardStatus, EventCard } from '@/api/schema';
+import type { CardStatus } from '@/api/schema';
 import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { CARD_ORDER, LEVEL } from '@/domain/meta';
+import { go } from '@/flows/go';
 import { useReview } from '@/flows/review';
-import { dayLabel, dayOf } from '@/lib/format';
+import { byDay } from '@/lib/format';
 import { usePaged, usePaging } from '@/lib/pages';
 import { GUTTER, SPACE, useTheme } from '@/theme';
-import { Busy, Chips, Empty, EventRow, MenuLink, Refusal, RowDivider, Segments, Txt } from '@/ui';
+import {
+  Busy,
+  Chips,
+  Empty,
+  EventRow,
+  Icon,
+  MenuLink,
+  Refusal,
+  RowDivider,
+  Segments,
+  Tap,
+  Txt,
+} from '@/ui';
 
 // The segment's room fits four words, not "Action needed 12"; Done counts every card ever closed,
 // a number nobody acts on.
@@ -25,17 +38,6 @@ const SHORT: Record<CardStatus, string> = {
   done: 'Done',
 };
 type Narrow = 'mine' | 'high';
-
-const byDay = (cards: EventCard[]) => {
-  const days = new Map<string, EventCard[]>();
-  for (const card of cards) {
-    const day = dayOf(new Date(card.event.occurredAt));
-    const bucket = days.get(day);
-    if (bucket) bucket.push(card);
-    else days.set(day, [card]);
-  }
-  return [...days].map(([day, data]) => ({ title: dayLabel(day), data }));
-};
 
 export default function Events() {
   const { c } = useTheme();
@@ -71,11 +73,20 @@ export default function Events() {
     ...(me ? [{ value: 'mine' as const, label: 'Mine' }] : []),
     { value: 'high', label: 'High and critical' },
   ];
-  const sections = useMemo(() => byDay(rows), [rows]);
+  const sections = useMemo(() => byDay(rows, (card) => card.event.occurredAt), [rows]);
 
   return (
     <View style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: 'Events' }} />
+      <Stack.Screen
+        options={{
+          title: 'Events',
+          headerRight: () => (
+            <Tap onPress={go('/firings')} label="Alert firings">
+              <Icon name="bell.badge" size={22} tone="accent" />
+            </Tap>
+          ),
+        }}
+      />
       {load.error || moved.error ? (
         <View style={{ padding: GUTTER }}>
           <Refusal>{load.error ?? moved.error}</Refusal>

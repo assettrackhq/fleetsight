@@ -75,3 +75,17 @@ it('refuses to serve a channel switched off on the unit', async () => {
 
   expect((await app.request('/v2/2/index.m3u8')).status).toBe(403);
 });
+
+it('answers 404 for a unit with no camera', async () => {
+  await db.insert(vehicle).values({
+    id: 'v3',
+    name: 'Van 3',
+    ident: 'no-camera',
+    cameraChannels: null,
+  });
+  const dir = join(folder, 'live', 'no-camera', '1');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'index.m3u8'), 'x');
+
+  expect((await app.request('/v3/1/index.m3u8')).status).toBe(404);
+});

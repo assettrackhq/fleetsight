@@ -3,4 +3,12 @@ export { coveredThrough, dueFor, markReminded, stateOf, unreminded } from './due
 export { exportName, tachoExport, uncovered } from './export.js';
 export * from './files.js';
 export { readTacho, VERIFIER } from './read.js';
+export {
+  linkSync,
+  type SyncRefusal,
+  syncCompanies,
+  syncOnce,
+  syncState,
+  unlinkSync,
+} from './sync.js';
 export { trackUnit, untrackUnit } from './units.js';
