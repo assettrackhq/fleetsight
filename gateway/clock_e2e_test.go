@@ -53,7 +53,8 @@ func TestACameraOnItsOwnClockReportsInUTC(t *testing.T) {
 	wall := now.Add(time.Hour)
 	for i := 0; i < 3; i++ {
 		l := jt808.Location{
-			Status: 0b11, Lat: 59329300, Lon: 18068600, Speed: 300,
+			// ACC on, no fix: the camera sits indoors, as the one on production does.
+			Status: 0b01, Lat: 59329300, Lon: 18068600, Speed: 300,
 			Time: jt808.Time{
 				Year: uint8(wall.Year() % 100), Month: uint8(wall.Month()), Day: uint8(wall.Day()),
 				Hour: uint8(wall.Hour()), Minute: uint8(wall.Minute()), Second: uint8(wall.Second()),

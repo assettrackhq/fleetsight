@@ -79,7 +79,11 @@ func TestIgnoresReadingsOffTheQuarterHour(t *testing.T) {
 	observe(b, "late", time.Hour, 7*time.Minute, recv, 5)
 	observe(b, "far", 20*time.Hour, 0, recv, 5)
 	b.Observe("zero", time.Time{}, recv)
-	for _, ident := range []string{"late", "far", "zero"} {
+	// A clock never set after a boot reads 2000-01-01.
+	for i := 0; i < 5; i++ {
+		b.Observe("unset", time.Date(2000, 1, 1, 0, 0, i, 0, time.UTC), recv)
+	}
+	for _, ident := range []string{"late", "far", "zero", "unset"} {
 		if _, ok := b.Offset(ident); ok {
 			t.Errorf("%s learned an offset", ident)
 		}
