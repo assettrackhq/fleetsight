@@ -116,7 +116,7 @@ export async function writeUsage(tx: Tx, usage: Part<'usage'>): Promise<void> {
         rows.slice(from, from + limits.ingest.rowsPerInsert).map((r) => ({ ...r, updatedAt })),
       )
       .onConflictDoUpdate({
-        target: [dataUsage.ident, dataUsage.day],
+        target: [dataUsage.orgId, dataUsage.ident, dataUsage.day],
         set: { bytes: sql`greatest(${dataUsage.bytes}, excluded.bytes)`, updatedAt },
       });
   }
