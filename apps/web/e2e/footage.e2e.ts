@@ -1,5 +1,5 @@
 // The customer's first question: what the camera saw on this unit at that moment.
-import type { Units } from '@fleetsight-core/contract';
+import type { Units } from '@fleetsight/contract';
 import { expect, test } from '@playwright/test';
 import { read } from './read.ts';
 

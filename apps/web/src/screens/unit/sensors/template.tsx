@@ -2,7 +2,7 @@
 // each confirmed: applying names the own sensors the template's take the place of, and on a switch
 // the sensors of the one left that stay as the unit's own.
 
-import type { SensorDef, SensorTemplateRef, SensorTemplates } from '@fleetsight-core/contract';
+import type { SensorDef, SensorTemplateRef, SensorTemplates } from '@fleetsight/contract';
 import { useState } from 'react';
 import { useLoad } from '@/api';
 import { LayoutTemplate } from '@/components/icons';

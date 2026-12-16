@@ -1,7 +1,7 @@
 // A sensor's tables as the panel edits them, a row of text per point or interval, and as the wire
 // carries them. Only a whole row is sent: a row being typed stays on screen until it is one.
 
-import type { CalibrationPoint, SensorInterval, SensorTone } from '@fleetsight-core/contract';
+import type { CalibrationPoint, SensorInterval, SensorTone } from '@fleetsight/contract';
 import { cells, delimiterOf } from '@/lib/csv';
 import { numberOf } from '@/lib/number';
 

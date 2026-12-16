@@ -1,6 +1,6 @@
 // The firings job's work: each waiting action is claimed, run once, and its result recorded. Ingest
 // only writes the rows; nothing here is waited on by a batch.
-import type { Alarm } from '@fleetsight-core/contract';
+import type { Alarm } from '@fleetsight/contract';
 import {
   and,
   asc,

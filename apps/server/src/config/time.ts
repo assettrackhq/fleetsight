@@ -7,4 +7,4 @@ export {
   MINUTE_MS,
   MINUTE_S,
   SECOND_MS,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';

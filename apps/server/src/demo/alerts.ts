@@ -1,6 +1,6 @@
 // The stand's alerts. An install starts with none, so the demo makes its own by name, through the
 // same save a person's form uses, and has them answer the fortnight it has just filled.
-import type { AlertAction, AlertBody, AlertTiming, Level } from '@fleetsight-core/contract';
+import type { AlertAction, AlertBody, AlertTiming, Level } from '@fleetsight/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { SECOND_MS } from '../config/time.js';
 import { db } from '../db/client.js';

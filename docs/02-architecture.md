@@ -39,7 +39,7 @@ The cameras dial a separate Go service, [`gateway/`](../gateway/README.md), buil
 `github.com/assettrackhq/jt808` (Apache-2.0, no dependencies). It speaks the camera protocols and
 posts signed batches to `/v1/ingest`; the server sends it commands (card listings, uploads, live
 video, stills) at `FS_GATEWAY_URL`. On the server side the whole link is the ingest route, the
-gateway client in `infra/gateway.ts` and the shapes in `@fleetsight-core/contract` (`ingest.ts`). Anything that has to
+gateway client in `infra/gateway.ts` and the shapes in `@fleetsight/contract` (`ingest.ts`). Anything that has to
 do with bytes on the wire is added to the gateway, not here.
 
 ## The telematics engine

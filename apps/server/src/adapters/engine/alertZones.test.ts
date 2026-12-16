@@ -1,5 +1,5 @@
 // A zone trigger as the engine's calculator, the zones it reads, and the zone a transition names.
-import type { AlertCondition, AlertFilter } from '@fleetsight-core/contract';
+import type { AlertCondition, AlertFilter } from '@fleetsight/contract';
 import { resolveProfile } from 'fleet-telematics-engine';
 import { expect, it } from 'vitest';
 import type { AlertRow, ZoneRow } from '../../db/schema.js';

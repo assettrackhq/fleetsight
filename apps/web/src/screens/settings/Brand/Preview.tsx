@@ -1,7 +1,7 @@
 // The sketch beside the brand setup: the console's frame and the sign-in page drawn from the draft,
 // with a ring round the part the current step changes. Shapes stand in for content on purpose.
 
-import { type Brand, inkOn, type PublicBrand } from '@fleetsight-core/contract';
+import { type Brand, inkOn, type PublicBrand } from '@fleetsight/contract';
 import type { CSSProperties, ReactNode } from 'react';
 import { useThemeMode } from '@/app/appearance';
 import { lookOf } from '@/app/brand';

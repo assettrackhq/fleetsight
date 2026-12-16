@@ -1,4 +1,4 @@
-import { alertBody } from '@fleetsight-core/contract';
+import { alertBody } from '@fleetsight/contract';
 import { z } from 'zod';
 import { CARD_STATUS } from '../../domain/core/index.js';
 import { UNIT_STATUS } from '../../domain/fleet/index.js';

@@ -1,7 +1,7 @@
 // How a sensor reading looks: one glyph per icon name, one colour per tone. The contract names
 // both; nothing else in the console maps them.
 
-import type { SensorIcon, SensorTone } from '@fleetsight-core/contract';
+import type { SensorIcon, SensorTone } from '@fleetsight/contract';
 import type { Sensor } from '@/api';
 import {
   Battery,

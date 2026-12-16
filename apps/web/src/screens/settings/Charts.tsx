@@ -1,7 +1,7 @@
 // What this reader's charts look like: the palette, the join and the switches every chart obeys,
 // under two sample charts drawn with the real chart parts, so each row shows its effect there.
 
-import { CHART_STYLES, CURVES, type Appearance as Look, PALETTES } from '@fleetsight-core/contract';
+import { CHART_STYLES, CURVES, type Appearance as Look, PALETTES } from '@fleetsight/contract';
 import { isPlainAppearance, resetAppearance, setAppearance } from '@/app/appearance';
 import { useLook } from '@/charts/look';
 import { Blend, CircleDot, Grid3x3, Hash, Palette, Spline, Square } from '@/components/icons';

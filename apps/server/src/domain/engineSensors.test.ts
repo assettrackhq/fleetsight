@@ -1,6 +1,6 @@
 // The engine reads a unit's Ignition and Mileage sensors, live and in a recompute alike, and an
 // Ignition sensor change, own or from a template, recomputes the units it reaches.
-import type { IngestPosition } from '@fleetsight-core/contract';
+import type { IngestPosition } from '@fleetsight/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('./ingest/lookBack.js', async (original) => {

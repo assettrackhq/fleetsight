@@ -2,7 +2,7 @@
 // palette, the join and the switches still apply on top of it. The SVG forms read the fills from
 // `Paint`, the HTML forms (calendar, uptime, rank, waffle) from the CSS helpers below.
 
-import type { ChartStyle } from '@fleetsight-core/contract';
+import type { ChartStyle } from '@fleetsight/contract';
 import type { CSSProperties } from 'react';
 import { useThemeMode } from '@/app/appearance';
 import { textSize } from '@/lib/type-scale';

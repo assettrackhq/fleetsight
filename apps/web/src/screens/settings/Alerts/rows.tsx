@@ -1,7 +1,7 @@
 // The rows the alert editor is made of that the kit has no one row for: a number with its unit, the
 // units an alert covers, several of a list, who hears it and a day.
 
-import type { AlertAction } from '@fleetsight-core/contract';
+import type { AlertAction } from '@fleetsight/contract';
 import type { People, Role } from '@/api';
 import { type UnitsPick, unitsLabel } from '@/components/domain/UnitsField';
 import { Users } from '@/components/icons';

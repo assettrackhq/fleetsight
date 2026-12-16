@@ -1,7 +1,7 @@
 // What a gateway batch costs the database: statements and wall time for a large batch, and the plan
 // of the monitor's last-position read.
 
-import type { IngestPosition } from '@fleetsight-core/contract';
+import type { IngestPosition } from '@fleetsight/contract';
 import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 

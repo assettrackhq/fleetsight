@@ -1,4 +1,4 @@
-import { EVENT_TYPES } from '@fleetsight-core/contract';
+import { EVENT_TYPES } from '@fleetsight/contract';
 import type { CardStatus, Event, EventRow } from '@/api';
 
 import { back, HOUR, MIN, pick } from './time.js';

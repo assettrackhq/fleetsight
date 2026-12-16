@@ -2,7 +2,7 @@
 // rows as the cards need. A card keeps the spot it was put in and the size it was given, so a view
 // looks the same on every screen and scrolls when it is long; empty rows a person left stay empty.
 
-import { CARD_MOST_ROWS, GRID_COLUMNS } from '@fleetsight-core/contract';
+import { CARD_MOST_ROWS, GRID_COLUMNS } from '@fleetsight/contract';
 import { ROW_HEIGHT } from '@/domain/dashboards';
 
 export const COLS = GRID_COLUMNS;

@@ -1,6 +1,6 @@
 // A unit's sensors compiled as one set: every formula parsed once, every name a formula or a
 // validator reads resolved, and the set put in an order where a sensor follows what it reads.
-import { type SensorDef, type SensorType, SINGLE_TYPES } from '@fleetsight-core/contract';
+import { type SensorDef, type SensorType, SINGLE_TYPES } from '@fleetsight/contract';
 import {
   CompiledExpression,
   compile,

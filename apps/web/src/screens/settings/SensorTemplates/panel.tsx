@@ -8,7 +8,7 @@ import {
   type SensorTemplate,
   type SensorTemplateEntryBody,
   templateSensors,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { say } from '@/api';
 import { FailedState } from '@/components/ui/feedback';

@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- AGENTS.md binds every task: contract first, then `pnpm --filter @fleetsight-core/contract openapi` and `pnpm biome format --write packages/contract/openapi.json`; domain imported through `index.ts`; 350-line limit per source file; every console string in `apps/web/messages/<module>/en.json` as `<module>_<element>_<what>`; `common_*` first.
+- AGENTS.md binds every task: contract first, then `pnpm --filter @fleetsight/contract openapi` and `pnpm biome format --write packages/contract/openapi.json`; domain imported through `index.ts`; 350-line limit per source file; every console string in `apps/web/messages/<module>/en.json` as `<module>_<element>_<what>`; `common_*` first.
 - No helper or hint sentences in the UI. No " · " joining texts; details go in a hover.
 - Reuse the house elements (`components/ui/setting-rows`, `components/ui/field`, `Panel`, `PaneSection`, `TitleInput`, `MoreMenu`, `Segmented`, `DataTable`, `Badge`/`Dot`). A new element only where none exists (named per task below), built from the kit's parts and added to Storybook.
 - Settings auto-apply: an edit to an existing sensor is sent when it changes (debounced for text), as the unit rows do; a new sensor is kept only on Add.
@@ -53,7 +53,7 @@
 - [ ] **Step 2: Run them, see them fail.** `cd apps/server && npx vitest run src/routes/sensorConfig.test.ts src/routes/sensors.test.ts`
 - [ ] **Step 3: Contract** fields above, then the server: defaults for digital words; `parameters` read from `paramKeys` for the unit's ident; series keeps invalid-fix messages as points with `position: null` on both the thinned and the every-message path (thinning must not drop a whole no-fix window); series sensor entries carry type, icon, digital.
 - [ ] **Step 4: Public clip links stop replaying from the first message.** `sharedSeries` passes an option down to the seed so that a `prev()` accumulator whose seed walk (`seedBefore`) does not resolve reads as missing on a shared link instead of falling back to `replayTo`. Test: a shared series over a unit with a `prev()` accumulator whose resolution needs the replay returns the point with that sensor absent, and `replayTo` is not called (spy). Ruling recorded in the PR: a public link may not start an unbounded walk; a signed-in reader still gets the exact value.
-- [ ] **Step 5:** `pnpm --filter @fleetsight-core/contract openapi`, format it, update the golden with `-u` and read the diff (only the new fields), mock types: `pnpm mobile-types`.
+- [ ] **Step 5:** `pnpm --filter @fleetsight/contract openapi`, format it, update the golden with `-u` and read the diff (only the new fields), mock types: `pnpm mobile-types`.
 - [ ] **Step 6:** server tests, `pnpm check`, `pnpm -r type-check`; commit.
 
 ### Task 2: One icon map and one tone map in the console
@@ -66,7 +66,7 @@
 - Test: `look.test.ts` — every `SENSOR_ICONS` name has a glyph and every `SENSOR_TONES` name a class (exhaustive record), `renderToStaticMarkup(<SensorValue …/>)` shows the word for a state and `N/A` for none.
 - Story: add the tones and glyphs to the existing Inventory/Icons (it reads the source) and one `SensorValue` story.
 
-- [ ] Steps: failing test → maps → story → `pnpm --filter @fleetsight-core/web test && type-check` → commit.
+- [ ] Steps: failing test → maps → story → `pnpm --filter @fleetsight/web test && type-check` → commit.
 
 ### Task 3: Every reading takes its look from the definition
 

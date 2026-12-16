@@ -6,7 +6,7 @@ import {
   type SensorType,
   SINGLE_TYPES,
   unitTemplateBody,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';

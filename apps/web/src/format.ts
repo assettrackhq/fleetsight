@@ -2,7 +2,7 @@
 // Everything is shown in the browser's own time zone, which is where the fleet is.
 // One locale and one pattern for every date on every screen: "2 Dec 2026, 09:09".
 
-import { DAY_MS, DAY_S, HOUR_S, MINUTE_MS, MINUTE_S, SECOND_MS } from '@fleetsight-core/contract';
+import { DAY_MS, DAY_S, HOUR_S, MINUTE_MS, MINUTE_S, SECOND_MS } from '@fleetsight/contract';
 import { m } from '@/paraglide/messages.js';
 
 export const LOCALE = 'en-GB';

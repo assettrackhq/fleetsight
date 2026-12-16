@@ -3,7 +3,7 @@
 // authorisation, which is why `EventSource` — a browser's own, with reconnection already in it —
 // needs no library on either side.
 
-import type { Shout } from '@fleetsight-core/contract';
+import type { Shout } from '@fleetsight/contract';
 import { Hono } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { streamSSE } from 'hono/streaming';

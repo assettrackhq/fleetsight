@@ -1,4 +1,4 @@
-import type { SensorDef, SensorTemplate } from '@fleetsight-core/contract';
+import type { SensorDef, SensorTemplate } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { SENSOR_CONFIG } from '@/mock/sensors';
 import { clashes, kept } from './follow';

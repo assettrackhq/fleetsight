@@ -1,4 +1,4 @@
-import type { IngestPosition } from '@fleetsight-core/contract';
+import type { IngestPosition } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 import { namedOf } from './named.js';
 

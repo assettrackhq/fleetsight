@@ -1,7 +1,7 @@
 // The queue between the gateway and the engine: the route puts a batch in and answers, the intake
 // job takes the batches out in the order they came.
 
-import type { IngestBatch } from '@fleetsight-core/contract';
+import type { IngestBatch } from '@fleetsight/contract';
 import { asc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { changed, db } from '../../db/client.js';

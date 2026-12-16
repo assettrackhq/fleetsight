@@ -1,7 +1,7 @@
 // The alerts that cover a unit, on its settings tab: every one whose units name it, a group it is
 // in, or all units. Each opens in Settings → Alerts.
 
-import type { Alerts } from '@fleetsight-core/contract';
+import type { Alerts } from '@fleetsight/contract';
 import { can } from '@/access';
 import { type Me, useLoad } from '@/api';
 import { TriangleExclamationPoint } from '@/components/icons';

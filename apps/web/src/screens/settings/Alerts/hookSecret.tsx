@@ -1,7 +1,7 @@
 // The secret a webhook address signs with, shown on request and rolled from here; the server keeps
 // one per address, so every alert posting to the same url shows the same secret.
 
-import type { WebhookSecret } from '@fleetsight-core/contract';
+import type { WebhookSecret } from '@fleetsight/contract';
 import { useState } from 'react';
 import { ApiError, api, useSend } from '@/api';
 import { KeyRound, RotateCcw } from '@/components/icons';

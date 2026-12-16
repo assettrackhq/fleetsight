@@ -1,6 +1,6 @@
 // Who was in a zone and for how long: the engine's closed visits, and the ones still open in its
 // state, which have no interval row until the unit leaves.
-import type { ZoneVisit } from '@fleetsight-core/contract';
+import type { ZoneVisit } from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import { SECOND_MS } from '../../config/time.js';
 import { rowsOf } from '../../db/client.js';

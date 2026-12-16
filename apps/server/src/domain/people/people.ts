@@ -6,7 +6,7 @@ import {
   liveMutes,
   type Notifying,
   notifying,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { asc, eq } from 'drizzle-orm';
 import { isRole } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';

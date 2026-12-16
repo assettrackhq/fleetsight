@@ -1,5 +1,5 @@
 // Which cards are worth a letter, and who gets it. The job next door only writes the letter.
-import { type Notifying, notifyingOf, type Post } from '@fleetsight-core/contract';
+import { type Notifying, notifyingOf, type Post } from '@fleetsight/contract';
 import { and, asc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';

@@ -1,10 +1,10 @@
-# @fleetsight-core/sdk
+# @fleetsight/sdk
 
-The reviewer's loop as nine methods, over `@fleetsight-core/contract`. Apache-2.0, so a client of
+The reviewer's loop as nine methods, over `@fleetsight/contract`. Apache-2.0, so a client of
 any licence may use it — see `NOTICE`.
 
 ```ts
-import { createClient } from '@fleetsight-core/sdk';
+import { createClient } from '@fleetsight/sdk';
 
 const api = createClient(); // the install that served the page
 const api = createClient({ baseUrl: 'https://fleet.example' }); // anything else

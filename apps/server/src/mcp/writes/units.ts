@@ -1,4 +1,4 @@
-import type { UnitImportRow } from '@fleetsight-core/contract';
+import type { UnitImportRow } from '@fleetsight/contract';
 import { z } from 'zod';
 import { forgetScope } from '../../domain/alerts/index.js';
 import {

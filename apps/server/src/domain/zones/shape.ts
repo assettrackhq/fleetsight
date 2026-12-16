@@ -2,7 +2,7 @@
 // repaired, so what is stored is exactly what was drawn: each ring closed, as a GeoJSON Polygon or
 // MultiPolygon, and a line's route as a LineString with half its width as the radius. Every edge
 // runs the short way round, across the 180° meridian when that is shorter.
-import { unwrapped, wrapped, type ZonePart, type ZoneShape } from '@fleetsight-core/contract';
+import { unwrapped, wrapped, type ZonePart, type ZoneShape } from '@fleetsight/contract';
 import { isPointInPolygon } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import type { ZoneGeometry, ZoneRow } from '../../db/schema.js';

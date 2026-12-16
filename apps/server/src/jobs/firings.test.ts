@@ -11,7 +11,7 @@ vi.mock('../infra/mail.js', () => ({
   },
 }));
 
-const { PLAIN_NOTIFYING } = await import('@fleetsight-core/contract');
+const { PLAIN_NOTIFYING } = await import('@fleetsight/contract');
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
 const { alert, alertAction, alertFiring, event, user, vehicle } = await import('../db/schema.js');

@@ -1,4 +1,4 @@
-import { PLAIN_BRAND } from '@fleetsight-core/contract';
+import { PLAIN_BRAND } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';

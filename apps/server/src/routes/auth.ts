@@ -6,7 +6,7 @@ import {
   notifyingOf,
   PASSWORD_MIN,
   PLAIN_APPEARANCE,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { useReset } from '../access/reset.js';

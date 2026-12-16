@@ -2,7 +2,7 @@
 // General tab lay widgets out the same way, and edit them the same way: grip, edges, a click to
 // pick one.
 
-import { GRID_COLUMNS } from '@fleetsight-core/contract';
+import { GRID_COLUMNS } from '@fleetsight/contract';
 import type { CSSProperties, HTMLAttributes, ReactNode } from 'react';
 import { GripVertical } from '@/components/icons';
 import { Card } from '@/components/ui/card';

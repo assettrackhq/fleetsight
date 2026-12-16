@@ -8,7 +8,7 @@ import type {
   AlertFirings,
   Alerts,
   FIRING_STATUS,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { useLoad } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
 import { ArrowUpRight, History } from '@/components/icons';

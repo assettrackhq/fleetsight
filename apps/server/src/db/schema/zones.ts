@@ -1,4 +1,4 @@
-import { ZONE_KINDS } from '@fleetsight-core/contract';
+import { ZONE_KINDS } from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import {
   doublePrecision,

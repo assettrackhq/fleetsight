@@ -6,7 +6,7 @@ import type {
   SensorPreview,
   SensorPreviewBody,
   SensorTone,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { useEffect, useMemo, useState } from 'react';
 import { ApiError } from '@/api/client';
 import { SETTLE_MS } from '@/app/settle';

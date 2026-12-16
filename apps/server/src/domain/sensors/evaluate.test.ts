@@ -1,4 +1,4 @@
-import type { SensorDef } from '@fleetsight-core/contract';
+import type { SensorDef } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { compileSet } from './compile.js';
 import { withDefaults } from './defaults.js';

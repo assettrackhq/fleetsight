@@ -1,4 +1,4 @@
-import { DAY_MS } from '@fleetsight-core/contract';
+import { DAY_MS } from '@fleetsight/contract';
 import { day } from '@/format';
 
 export {
@@ -9,7 +9,7 @@ export {
   MINUTE_MS,
   MINUTE_S,
   SECOND_MS,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 
 /** A moment in ms as the ISO string the formatters and the API take. */
 export const iso = (t: number) => new Date(t).toISOString();

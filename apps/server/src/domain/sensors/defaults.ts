@@ -1,10 +1,5 @@
 // The one place a sensor's defaults live: drafts, seeds and tests all start from here.
-import {
-  DIGITAL_TYPES,
-  type SensorDef,
-  type SensorType,
-  TYPE_ICON,
-} from '@fleetsight-core/contract';
+import { DIGITAL_TYPES, type SensorDef, type SensorType, TYPE_ICON } from '@fleetsight/contract';
 
 /// What an on/off sensor reads until a person names its words: never the bare 1 or 0.
 export const ON_OFF: NonNullable<SensorDef['digital']> = {

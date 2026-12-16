@@ -1,4 +1,4 @@
-// What each role may do, from the one table in @fleetsight-core/contract: the server refuses by
+// What each role may do, from the one table in @fleetsight/contract: the server refuses by
 // those rows, and the console reads them only to stop offering a button that would be refused.
 import {
   type Action,
@@ -6,7 +6,7 @@ import {
   KEY_ACTIONS,
   keyCeiling,
   type Role,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import type { Me } from '@/api';
 import { m } from '@/paraglide/messages.js';
 

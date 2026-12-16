@@ -1,4 +1,4 @@
-import { SENSOR_ICONS, SENSOR_TONES } from '@fleetsight-core/contract';
+import { SENSOR_ICONS, SENSOR_TONES } from '@fleetsight/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SENSOR_GLYPH, SensorValue, TONE_DOT, TONE_TEXT } from './look';

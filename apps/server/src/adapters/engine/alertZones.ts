@@ -2,7 +2,7 @@
 // covers, whatever units a zone is scoped to on the map: the zone's scope says where it is drawn,
 // the alert's units say who it watches.
 
-import type { AlertZone } from '@fleetsight-core/contract';
+import type { AlertZone } from '@fleetsight/contract';
 import type { EngineGeofenceShape } from 'fleet-telematics-engine';
 import type { AlertRow, ZoneRow } from '../../db/schema.js';
 import { alertsFor } from './alerts.js';

@@ -8,7 +8,7 @@ import {
   type Mute,
   type Notifying,
   PLAIN_NOTIFYING,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { useSyncExternalStore } from 'react';
 import { api } from '@/api';
 import { SETTLE_MS } from './settle';

@@ -1,6 +1,6 @@
 // Units from a list, matched by ident. A dry run and the write go through the same plan, so what
 // the preview promised is what the write does.
-import type { UnitImported, UnitImportLine, UnitImportRow } from '@fleetsight-core/contract';
+import type { UnitImported, UnitImportLine, UnitImportRow } from '@fleetsight/contract';
 import { eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';

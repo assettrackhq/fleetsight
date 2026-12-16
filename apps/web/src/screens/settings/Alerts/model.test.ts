@@ -1,4 +1,4 @@
-import { alertBody } from '@fleetsight-core/contract';
+import { alertBody } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { linkOf } from './firings';
 import {

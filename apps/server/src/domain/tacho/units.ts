@@ -1,6 +1,6 @@
 // The vehicle units under tracking. A matched VU file tracks its vehicle from the first day it
 // holds; a person may set the day by hand, for a unit fitted before its first download.
-import type { TachoUnit } from '@fleetsight-core/contract';
+import type { TachoUnit } from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { tachoLock, tachoUnit, vehicle } from '../../db/schema.js';

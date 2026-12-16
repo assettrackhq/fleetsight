@@ -5,7 +5,7 @@ import {
   type Unit,
   type UnitColor,
   type UnitIcon,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { back, DAY, HOUR, MIN, unitGroups, units, withZones, ymd } from '../fixtures';
 import {
   messagesFor,

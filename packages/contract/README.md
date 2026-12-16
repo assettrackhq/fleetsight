@@ -1,4 +1,4 @@
-# @fleetsight-core/contract
+# @fleetsight/contract
 
 What a FleetSight install answers, written once. The console, the mobile client and anyone else's
 integration read the same file, and `openapi.json` beside it is generated from it.
@@ -27,7 +27,7 @@ Two things read it:
 ## Using it
 
 ```ts
-import { eventPage, ROUTES } from '@fleetsight-core/contract';
+import { eventPage, ROUTES } from '@fleetsight/contract';
 
 const page = eventPage.parse(await res.json());
 ```
@@ -40,4 +40,4 @@ for a client that generates its own types.
 
 1. Edit the schema, add the call to `ROUTES` if it is new.
 2. `pnpm openapi`.
-3. `pnpm test` here, then `pnpm --filter @fleetsight-core/server test` for the drift test.
+3. `pnpm test` here, then `pnpm --filter @fleetsight/server test` for the drift test.

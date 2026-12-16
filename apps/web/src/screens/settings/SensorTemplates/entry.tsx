@@ -7,7 +7,7 @@ import type {
   SensorTemplateEntry,
   SensorTemplateEntryBody,
   SensorTemplateEntryPatch,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { useEffect, useRef, useState } from 'react';
 import { SensorShell, useSensorEdit } from '@/screens/unit/sensors/shell';
 import { channelFor, FormulasField, formulasPatch, keptFormulas } from './formulas';

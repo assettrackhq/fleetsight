@@ -1,5 +1,5 @@
 // The library, what a share link carries, and what is still on a camera's card. The shapes come from
-// @fleetsight-core/contract, which the server's own drift test holds to the answers these routes give.
+// @fleetsight/contract, which the server's own drift test holds to the answers these routes give.
 export type {
   HeldTotals,
   MediaItem as Media,
@@ -18,4 +18,4 @@ export type {
   Shares,
   StoryComment,
   StoryComments,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';

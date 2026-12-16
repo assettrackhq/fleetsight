@@ -2,7 +2,7 @@
 // checks one, bar overlapping parts and the install's limit on corners, so the editor shows a
 // refusal as it would against a server. A zone's groups are kept on the groups, as members.
 
-import { zoneBody } from '@fleetsight-core/contract';
+import { zoneBody } from '@fleetsight/contract';
 import { problemOf } from '@/domain/geofence';
 import { type StoredZone, visitsOf, withInside, zoneGroups, zones } from '../fixtures/units.js';
 import type { Body } from './index.js';

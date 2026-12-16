@@ -1,4 +1,4 @@
-import type { QuietHours } from '@fleetsight-core/contract';
+import type { QuietHours } from '@fleetsight/contract';
 import { Moon } from '@/components/icons';
 import { Row, Switch } from '@/components/ui/field';
 import { TimeField } from '@/components/ui/field/date';

@@ -259,7 +259,7 @@ it('writes the same answer out as a spreadsheet', async () => {
 });
 
 it('shows the camera status every unit answers with, not one of its own', async () => {
-  const { cameraHealthOf } = await import('@fleetsight-core/contract');
+  const { cameraHealthOf } = await import('@fleetsight/contract');
   const { listUnits } = await import('./fleet/index.js');
   const result = await run('camera_health', 'unit');
   if ('error' in result) throw new Error(result.error);

@@ -4,7 +4,7 @@ import type {
   SensorTemplate,
   SensorTemplateEntry,
   SensorTemplates,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';

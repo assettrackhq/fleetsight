@@ -1,6 +1,6 @@
 // The ways a driver is recognised: a tachograph card, an iButton, an RFID key.
-import type { DriverIdent } from '@fleetsight-core/contract';
-import { DRIVER_IDENT_KINDS } from '@fleetsight-core/contract';
+import type { DriverIdent } from '@fleetsight/contract';
+import { DRIVER_IDENT_KINDS } from '@fleetsight/contract';
 import { and, eq, isNull } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, violatedUnique } from '../../db/client.js';

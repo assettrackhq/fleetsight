@@ -5,7 +5,7 @@ import {
   type AlertAction,
   type AlertFilter,
   type Channel,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import type { ReactNode } from 'react';
 import type { People } from '@/api';
 import {

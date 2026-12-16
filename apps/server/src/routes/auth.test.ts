@@ -7,7 +7,7 @@ import {
   type Notifying,
   PLAIN_APPEARANCE,
   PLAIN_NOTIFYING,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { expect, it } from 'vitest';

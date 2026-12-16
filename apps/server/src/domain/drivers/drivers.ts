@@ -4,8 +4,8 @@ import type {
   DriverDetail,
   DriverList,
   DriverRow as DriverListRow,
-} from '@fleetsight-core/contract';
-import { DRIVER_STATUS } from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
+import { DRIVER_STATUS } from '@fleetsight/contract';
 import { and, asc, count, desc, eq, ilike, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';

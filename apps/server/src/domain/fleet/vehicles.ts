@@ -8,7 +8,7 @@ import {
   UNIT_ICONS,
   type UnitColor,
   type UnitIcon,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { and, eq, gte, isNull, sql } from 'drizzle-orm';
 import {
   forgetSpans,

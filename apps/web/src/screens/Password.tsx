@@ -1,6 +1,6 @@
 // The far end of a mailed link: an invitation, where the newcomer names themself too, or a reset.
 // Either way the token is the whole of the proof, so this sits outside the session.
-import { PASSWORD_MIN } from '@fleetsight-core/contract';
+import { PASSWORD_MIN } from '@fleetsight/contract';
 import { type FormEvent, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { ApiError, api } from '@/api';

@@ -7,7 +7,7 @@ import {
   ingestMedia,
   ingestPosition,
   ingestUsage,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import type { z } from 'zod';
 import { log } from '../../infra/log.js';
 

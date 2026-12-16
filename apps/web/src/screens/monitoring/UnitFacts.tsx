@@ -1,6 +1,6 @@
 // The unit card's own reading of the unit: when it last spoke, and where it is.
 
-import { SECOND_MS } from '@fleetsight-core/contract';
+import { SECOND_MS } from '@fleetsight/contract';
 import { useEffect, useReducer } from 'react';
 import type { Unit } from '@/api';
 import { MapPin } from '@/components/icons';

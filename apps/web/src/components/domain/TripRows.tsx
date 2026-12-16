@@ -3,7 +3,7 @@ import {
   type TripNumber,
   type TripSettings,
   type UnitTrip,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { useState } from 'react';
 import type { UnitPatch } from '@/api';
 import {

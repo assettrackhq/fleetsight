@@ -9,8 +9,8 @@ import type {
   IngestMedia,
   IngestPosition,
   IngestUsage,
-} from '@fleetsight-core/contract';
-import { METRES_PER_KM } from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
+import { METRES_PER_KM } from '@fleetsight/contract';
 import { HOUR_MS, MINUTE_MS } from '../config/time.js';
 import { CLIP_MS } from './clips.js';
 import type { Fault, Unit } from './fleet.js';

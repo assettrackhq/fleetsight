@@ -2,7 +2,7 @@
 // as specs over the fleet catalog. Nothing asks them any more; a saved report kept in that form is
 // read through here as the template it always meant, and the starter templates were seeded from it.
 
-import { DAY_MS } from '@fleetsight-core/contract';
+import { DAY_MS } from '@fleetsight/contract';
 import { columnIn } from '../catalog.js';
 import { dayOf } from '../day.js';
 import type { Column, Condition, Metric, ReportSpec } from '../spec.js';

@@ -1,6 +1,6 @@
 // A driver's infringements, read from every card file of theirs that touches a period. Files are
 // merged by day before the rules run, because a weekly limit spans the downloads that split it.
-import type { TachoCompliance, TachoInfringement } from '@fleetsight-core/contract';
+import type { TachoCompliance, TachoInfringement } from '@fleetsight/contract';
 import { type ActivityDay, analyzeDrivingTimes } from 'dddparser';
 import { and, eq, gte, lte } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';

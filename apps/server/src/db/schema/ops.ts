@@ -1,4 +1,4 @@
-import { AUDIT_ACTOR_KINDS } from '@fleetsight-core/contract';
+import { AUDIT_ACTOR_KINDS } from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import { bigint, index, integer, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
 import { user } from './access.js';

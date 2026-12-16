@@ -1,7 +1,7 @@
 // Holds the hub's three promises: an alarm goes at once, everything else goes once per window, and
 // an install cannot be made to hold more streams than it said it would.
 
-import type { Shout } from '@fleetsight-core/contract';
+import type { Shout } from '@fleetsight/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 process.env.FS_STREAM_MOST_LISTENERS = '2';

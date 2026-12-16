@@ -1,4 +1,4 @@
-import { type Brand, DEFAULT_LETTERS, PLAIN_BRAND } from '@fleetsight-core/contract';
+import { type Brand, DEFAULT_LETTERS, PLAIN_BRAND } from '@fleetsight/contract';
 import type { Settings, UnitView } from '@/api';
 import { TYPES } from '../fixtures';
 import type { Body } from './index.js';

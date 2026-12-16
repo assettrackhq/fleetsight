@@ -1,5 +1,5 @@
 // The browsers each person asked to be woken in, and what one of them shows when it is.
-import { type Alarm, hears, notifyingOf } from '@fleetsight-core/contract';
+import { type Alarm, hears, notifyingOf } from '@fleetsight/contract';
 import { and, asc, eq, notInArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';

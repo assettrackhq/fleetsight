@@ -4,7 +4,7 @@ import {
   ASSIGNMENT_SOURCES,
   type DriverAssignment,
   type DriverAssignments,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { and, count, desc, eq, gt, isNull, lt, ne, or, type SQL, sql } from 'drizzle-orm';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { driver, driverAssignment, vehicle } from '../../db/schema.js';

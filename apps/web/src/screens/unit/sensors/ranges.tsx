@@ -3,7 +3,7 @@
 // sends the whole of it once an edit settles; a refused write reloads the sensor, and the rows
 // follow what the server kept.
 
-import { SENSOR_WORD_MAX, type SensorTone } from '@fleetsight-core/contract';
+import { SENSOR_WORD_MAX, type SensorTone } from '@fleetsight/contract';
 import * as Popover from '@radix-ui/react-popover';
 import { useState } from 'react';
 import { say } from '@/api';

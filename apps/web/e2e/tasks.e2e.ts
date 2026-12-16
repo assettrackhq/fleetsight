@@ -1,4 +1,4 @@
-import type { EventDetails, EventPage } from '@fleetsight-core/contract';
+import type { EventDetails, EventPage } from '@fleetsight/contract';
 import { expect, test } from '@playwright/test';
 import { read } from './read.ts';
 

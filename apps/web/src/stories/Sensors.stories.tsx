@@ -3,7 +3,7 @@ import {
   SENSOR_TONES,
   type SensorBody,
   type SensorPatch,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
 import { SensorValue } from '@/components/domain/sensors/look';

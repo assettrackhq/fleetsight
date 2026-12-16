@@ -9,7 +9,7 @@ import {
   CAMERA_REASONS,
   SENSOR_TESTS,
   SPEED_TESTS,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import {
   Activity,
   ArrowDownToLine,

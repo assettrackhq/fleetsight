@@ -2,7 +2,7 @@
 // from the next batch on: nothing already stored fires because an alert changed.
 
 import { isDeepStrictEqual } from 'node:util';
-import type { Alert, AlertCondition, AlertFilter, AlertFiring } from '@fleetsight-core/contract';
+import type { Alert, AlertCondition, AlertFilter, AlertFiring } from '@fleetsight/contract';
 import { asc, count, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { alertSlug, serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';

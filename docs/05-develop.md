@@ -9,18 +9,18 @@ in `var/pg`.
 git clone https://github.com/assettrackhq/fleetsight.git
 cd fleetsight
 pnpm install
-pnpm --filter @fleetsight-core/server seed   # prints an owner password once
-pnpm --filter @fleetsight-core/server dev    # :5181
-pnpm --filter @fleetsight-core/web dev       # :5182, proxies /v1 to the server
+pnpm --filter @fleetsight/server seed   # prints an owner password once
+pnpm --filter @fleetsight/server dev    # :5181
+pnpm --filter @fleetsight/web dev       # :5182, proxies /v1 to the server
 ```
 
 The database is created and migrated on the first import, so there is no setup step before `seed`.
-After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @fleetsight-core/server db:generate`
+After changing `apps/server/src/db/schema.ts`, run `pnpm --filter @fleetsight/server db:generate`
 and restart: the new migration in `apps/server/drizzle/` is applied at start.
 
 Before a pull request, run what CI runs: `pnpm check` (biome, including the import boundaries
 between layers), `pnpm -r type-check`, `pnpm -r test` (vitest in the server and the console) and
-`pnpm --filter @fleetsight-core/web build`. [AGENTS.md](../AGENTS.md) has the same list for a coding
+`pnpm --filter @fleetsight/web build`. [AGENTS.md](../AGENTS.md) has the same list for a coding
 agent, with where each kind of change goes.
 
 ## Layout

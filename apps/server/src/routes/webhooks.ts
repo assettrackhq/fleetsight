@@ -1,6 +1,6 @@
 // The signing secret of a webhook address, for whoever may change alerts. Reading it and rolling it
 // both leave an audit row naming the host; the secret itself never goes in one.
-import { webhookRollBody, webhookSecretBody } from '@fleetsight-core/contract';
+import { webhookRollBody, webhookSecretBody } from '@fleetsight/contract';
 import { Hono } from 'hono';
 import { rollWebhookSecret, webhookSecretOf } from '../domain/alerts/index.js';
 import { audited, bodyOf, may, type Vars } from './kit.js';

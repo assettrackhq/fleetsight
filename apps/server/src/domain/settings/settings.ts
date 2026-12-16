@@ -1,6 +1,6 @@
 // The handful of values an owner can change. Everything is one row in `setting`, so adding one
 // is a key and not a migration.
-import { type Brand, EVENT_TYPES, type Letters } from '@fleetsight-core/contract';
+import { type Brand, EVENT_TYPES, type Letters } from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
 import { can, type Role } from '../../access/rbac.js';
 import { env } from '../../config/env.js';

@@ -1,4 +1,4 @@
-import { THEMES } from '@fleetsight-core/contract';
+import { THEMES } from '@fleetsight/contract';
 import { setAppearance, useAppearance } from '@/app/appearance';
 import { Monitor, Moon, Sun } from '@/components/icons';
 import { m } from '@/paraglide/messages.js';

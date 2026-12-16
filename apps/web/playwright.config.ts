@@ -1,5 +1,5 @@
 // The console end to end: a real server on a demo fleet, driven through a real browser. Run with
-// `pnpm --filter @fleetsight-core/web e2e`; CI runs it in the `e2e` job.
+// `pnpm --filter @fleetsight/web e2e`; CI runs it in the `e2e` job.
 import { defineConfig, devices } from '@playwright/test';
 import { OWNER, SIGNED_IN } from './e2e/owner.ts';
 

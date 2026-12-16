@@ -1,6 +1,6 @@
 // The fleet's sources over this install's Postgres tables, written as plain SQL through an executor
 // the install hands in, so nothing here opens a database or knows which driver runs it.
-import { cameraHealthOf, HOUR_MS, SECOND_MS, sensedCamera } from '@fleetsight-core/contract';
+import { cameraHealthOf, HOUR_MS, SECOND_MS, sensedCamera } from '@fleetsight/contract';
 import { dayIn, daySpan, shiftDay } from '../day.js';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';

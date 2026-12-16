@@ -1,6 +1,6 @@
 // Live recordings, held by the app rather than a page, so one keeps going while you look elsewhere.
 // One per unit at a time; a camera turned on while it runs joins it, the last one off ends it.
-import { SECOND_MS } from '@fleetsight-core/contract';
+import { SECOND_MS } from '@fleetsight/contract';
 import { useSyncExternalStore } from 'react';
 import { ApiError, api, type Event, say, type Unit } from '@/api';
 import { limits } from '@/app/limits';

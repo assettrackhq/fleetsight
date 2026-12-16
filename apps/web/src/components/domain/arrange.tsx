@@ -3,7 +3,7 @@
 // leaves them; cards that only keep an order trade places instead. Only a mouse or pen on the wide
 // twelve-column grid arranges it; narrow or by touch, the cards keep their order.
 
-import { GRID_COLUMNS } from '@fleetsight-core/contract';
+import { GRID_COLUMNS } from '@fleetsight/contract';
 import { type PointerEvent, type RefObject, useRef, useState } from 'react';
 import { ROW_HEIGHT } from '@/domain/dashboards';
 import { cn } from '@/lib/cn';

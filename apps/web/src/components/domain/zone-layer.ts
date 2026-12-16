@@ -3,7 +3,7 @@
 // largest part or the middle of its route. The tags are DOM markers, as the units' names are, so no glyphs need
 // to come from the basemap's font server.
 
-import { inkOn } from '@fleetsight-core/contract';
+import { inkOn } from '@fleetsight/contract';
 import * as maplibregl from 'maplibre-gl';
 import { useEffect, useRef } from 'react';
 import type { ZoneShape } from '@/api';

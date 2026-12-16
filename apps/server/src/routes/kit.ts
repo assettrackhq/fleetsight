@@ -1,6 +1,6 @@
 // What every route file needs: the Hono variable shape and the two guards.
 // A guard names the action, not the role, so the table in access/rbac.ts stays the only place roles live.
-import type { ActingFor } from '@fleetsight-core/contract';
+import type { ActingFor } from '@fleetsight/contract';
 import type { Context, MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';

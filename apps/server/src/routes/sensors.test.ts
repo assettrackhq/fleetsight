@@ -1,4 +1,4 @@
-import type { Sensor, SensorDef } from '@fleetsight-core/contract';
+import type { Sensor, SensorDef } from '@fleetsight/contract';
 import { PglitePreparedQuery } from 'drizzle-orm/pglite';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';

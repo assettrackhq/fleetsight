@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- AGENTS.md binds every task: contract first, then `pnpm --filter @fleetsight-core/contract openapi` and `pnpm exec biome format --write packages/contract/openapi.json`; domain modules imported through `index.ts`; 350-line limit; messages in `apps/web/messages/<module>/en.json`; every write audited; limits in `config/limits.ts` (or `config/sensorLimits.ts`) with `FS_*` and a reason.
+- AGENTS.md binds every task: contract first, then `pnpm --filter @fleetsight/contract openapi` and `pnpm exec biome format --write packages/contract/openapi.json`; domain modules imported through `index.ts`; 350-line limit; messages in `apps/web/messages/<module>/en.json`; every write audited; limits in `config/limits.ts` (or `config/sensorLimits.ts`) with `FS_*` and a reason.
 - Every new table with `org_id`: ENABLE + FORCE RLS, policy `org` (USING and WITH CHECK `org_id = ANY (ARRAY(SELECT app.org_ids()))`), policy `system` for `fs_system`, `byOrg` in its schema; `db/rls.test.ts` must pass. Data migrations that touch org rows start with `SET LOCAL ROLE fs_system`. `org_id` filled from `currentOrg()`.
 - No default config beyond what the spec names: the EH26 template is the one seeded template (spec says it ships); no unit is moved onto it.
 - No hint sentences, no " · ", reuse the house elements and the delivery 2 editor; new elements only where none exists, with a story.
@@ -52,7 +52,7 @@
 - Server: `sensorsOf(vehicleIds)` returns own + template sensors per Rulings 1–3, 6; `templateSensors(template, vehicle)` pure, tested.
 
 - [ ] Failing tests: rls.test passes for both tables; a unit on a template lists the template's sensors first with ids `t.<entry>.<i>` and `template` set; an entry with two formulas gives "Seat 1", "Seat 2"; a detached entry is not listed; org B cannot see org A's template; a new organisation gets the EH26 template and an existing one gets it from the backfill; each EH26 formula compiles.
-- [ ] Implement, generate the migration (`pnpm --filter @fleetsight-core/server db:generate`), add RLS/seed by hand, openapi, golden, mobile-types; commit.
+- [ ] Implement, generate the migration (`pnpm --filter @fleetsight/server db:generate`), add RLS/seed by hand, openapi, golden, mobile-types; commit.
 
 ### Task 2: Template writes, apply, leave, detach
 

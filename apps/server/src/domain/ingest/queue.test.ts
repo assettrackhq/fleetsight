@@ -1,4 +1,4 @@
-import type { IngestBatch, IngestPosition } from '@fleetsight-core/contract';
+import type { IngestBatch, IngestPosition } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');

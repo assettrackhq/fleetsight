@@ -2,7 +2,7 @@
 // every unit the alert covers. Kept per organisation until one of its alerts changes, as zones are;
 // who is in which group is read on every call.
 
-import type { AlertCondition, AlertFilter, AlertZone } from '@fleetsight-core/contract';
+import type { AlertCondition, AlertFilter, AlertZone } from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import type { ProfileLayer } from 'fleet-telematics-engine';
 import { columns, db, rowsOf } from '../../db/client.js';

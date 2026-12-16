@@ -1,7 +1,7 @@
 // A template entry's formulas, one row each beside the name of the sensor it gives a unit: one
 // formula gives the entry's name, several give `<name> 1..n`. The owner keeps the rows as text.
 
-import type { SensorTemplateEntry, SensorTemplateEntryPatch } from '@fleetsight-core/contract';
+import type { SensorTemplateEntry, SensorTemplateEntryPatch } from '@fleetsight/contract';
 import { Sigma } from '@/components/icons';
 import { Head } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';

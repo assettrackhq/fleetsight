@@ -8,7 +8,7 @@ import {
   type SensorType,
   sensorTemplateEntryBody,
   sensorTemplateEntryPatch,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { rowsOf, type Tx } from '../../db/client.js';

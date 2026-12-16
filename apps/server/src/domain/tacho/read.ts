@@ -7,7 +7,7 @@ import type {
   TachoFile,
   TachoGeneration,
   TachoSignature,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import {
   type ActivityDay,
   type Card,

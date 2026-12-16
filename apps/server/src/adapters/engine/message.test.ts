@@ -1,7 +1,7 @@
 // The mapping is checked field by field against a literal, so a renamed field cannot pass silently.
 // The batch test pins the ordering, because an out-of-order batch corrupts every interval downstream.
 
-import type { IngestPosition } from '@fleetsight-core/contract';
+import type { IngestPosition } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { toMessage, toVehicleMessages } from './message.js';
 

@@ -40,8 +40,8 @@ jobs:
       # Emits the mobile client's types from openapi.json: a keyword the generator does not know throws.
       - run: pnpm mobile-types
       - run: pnpm -r type-check
-      - run: pnpm --filter @fleetsight-core/contract --filter @fleetsight-core/sdk test
-      - run: pnpm --filter @fleetsight-core/web build
+      - run: pnpm --filter @fleetsight/contract --filter @fleetsight/sdk test
+      - run: pnpm --filter @fleetsight/web build
 
   web:
     runs-on: ubuntu-latest
@@ -56,8 +56,8 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @fleetsight-core/web i18n
-      - run: pnpm --filter @fleetsight-core/web test
+      - run: pnpm --filter @fleetsight/web i18n
+      - run: pnpm --filter @fleetsight/web test
 
   server:
     runs-on: ubuntu-latest
@@ -76,7 +76,7 @@ jobs:
           node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @fleetsight-core/server test --shard=${{ matrix.shard }}/4 --maxWorkers=2
+      - run: pnpm --filter @fleetsight/server test --shard=${{ matrix.shard }}/4 --maxWorkers=2
 
   # The commits this push or pull request adds, and the commit its squash merge will write, against
   # the rules in AGENTS.md ("Commits"). The commit-msg hook holds the same rules locally, but a
@@ -165,14 +165,14 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - id: playwright
-        run: echo "version=$(pnpm --filter @fleetsight-core/web exec playwright --version)" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(pnpm --filter @fleetsight/web exec playwright --version)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # The runner's image already holds the libraries Chrome needs, so no --with-deps and no apt.
-      - run: pnpm --filter @fleetsight-core/web exec playwright install --only-shell chromium
-      - run: pnpm --filter @fleetsight-core/web e2e
+      - run: pnpm --filter @fleetsight/web exec playwright install --only-shell chromium
+      - run: pnpm --filter @fleetsight/web e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

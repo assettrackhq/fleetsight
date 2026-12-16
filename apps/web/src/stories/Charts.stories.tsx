@@ -1,6 +1,6 @@
 // Every dashboard template laid out as the board lays it out, each widget answered from the demo
 // fleet, so every chart the console draws is here at the size and in the company it has on a board.
-import { GRID_COLUMNS } from '@fleetsight-core/contract';
+import { GRID_COLUMNS } from '@fleetsight/contract';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { inkAt } from '@/charts/tones';
 import { WidgetFrame } from '@/components/domain/Widget';

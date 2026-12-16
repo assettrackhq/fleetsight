@@ -1,5 +1,5 @@
 // A unit's trip settings: its own where it set them, the install's limits everywhere else.
-import type { TripSettings, UnitTrip } from '@fleetsight-core/contract';
+import type { TripSettings, UnitTrip } from '@fleetsight/contract';
 import { limits } from '../../config/limits.js';
 import { MINUTE_MS, SECOND_MS } from '../../config/time.js';
 

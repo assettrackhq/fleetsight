@@ -4,7 +4,7 @@
 // the alert as it stands over one unit's history. Nothing is kept until Save, which sends the whole
 // alert.
 
-import { type AlertAction, LEVELS, type Level } from '@fleetsight-core/contract';
+import { type AlertAction, LEVELS, type Level } from '@fleetsight/contract';
 import { type ReactNode, useState } from 'react';
 import type { People } from '@/api';
 import {

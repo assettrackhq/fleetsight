@@ -1,4 +1,4 @@
-import { cameraHealthOf, type TripSettings } from '@fleetsight-core/contract';
+import { cameraHealthOf, type TripSettings } from '@fleetsight/contract';
 import type { Unit, UnitGroup, Zone, ZoneGroup, ZoneVisit } from '@/api';
 import { contains } from '@/domain/geofence';
 import { scopeIds as scopeOf } from '@/domain/unitGroups';

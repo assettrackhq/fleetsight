@@ -1,4 +1,4 @@
-// The streets a demo trip drives, from roads.json (`pnpm --filter @fleetsight-core/server gen:roads`).
+// The streets a demo trip drives, from roads.json (`pnpm --filter @fleetsight/server gen:roads`).
 // Road data © OpenStreetMap contributors (ODbL), routed by OSRM.
 import data from './roads.json';
 

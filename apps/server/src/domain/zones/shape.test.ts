@@ -1,7 +1,7 @@
 // A polygon zone's rules, refused one by one as a person reads them, and the shape's way into the
 // table and back: one part is a GeoJSON Polygon, several a MultiPolygon, a row saved as one ring
 // before parts existed reads as one part.
-import type { ZonePart, ZoneShape } from '@fleetsight-core/contract';
+import type { ZonePart, ZoneShape } from '@fleetsight/contract';
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import { expect, it } from 'vitest';
 import { geofenceOf } from '../../adapters/engine/zones.js';

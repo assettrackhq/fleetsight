@@ -1,7 +1,7 @@
 // The two rows the Brand screen needs that no other page does: an image to upload and a colour to
 // pick. Both hand the screen a value it saves as it is; the server says whether it is too big.
 
-import { contrast, isHexColour } from '@fleetsight-core/contract';
+import { contrast, isHexColour } from '@fleetsight/contract';
 import { useId, useState } from 'react';
 import { Upload, X } from '@/components/icons';
 import { buttonStyles } from '@/components/ui/button';

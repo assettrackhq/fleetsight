@@ -1,6 +1,6 @@
 // A letter as the relay takes it: the install's brand and sender laid over what the letter says.
 // The alert letters and the account ones (invitation, password reset) go out in the same dress.
-import { type Content, dress, type Letters, letterBrand } from '@fleetsight-core/contract';
+import { type Content, dress, type Letters, letterBrand } from '@fleetsight/contract';
 import { readSettings, type Settings } from './settings.js';
 
 export interface Dressed {

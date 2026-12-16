@@ -7,7 +7,7 @@ import {
   type SensorType,
   SINGLE_TYPES,
   templateSensors,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 
 const single = (s: Pick<SensorDef, 'type'>) => SINGLE_TYPES.includes(s.type as SensorType);
 

@@ -1,4 +1,4 @@
-import type { Dashboard } from '@fleetsight-core/contract';
+import type { Dashboard } from '@fleetsight/contract';
 import { expect, test } from '@playwright/test';
 
 test('a dashboard is made from a template', async ({ page }) => {

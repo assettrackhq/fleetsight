@@ -3,7 +3,7 @@
 // says Copied for a screen reader. What it shows may differ from what it copies, such as an
 // address over its coordinates.
 
-import { SECOND_MS } from '@fleetsight-core/contract';
+import { SECOND_MS } from '@fleetsight/contract';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Check, Copy } from '@/components/icons';
 import { cn } from '@/lib/cn';

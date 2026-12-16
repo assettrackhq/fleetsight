@@ -2,8 +2,8 @@
 // listening. `EventSource` is the browser's own — it reconnects by itself and sends the session
 // cookie — so there is nothing here but the fan-out and what to do when it comes back.
 
-import type { Shout } from '@fleetsight-core/contract';
-import { SECOND_MS } from '@fleetsight-core/contract';
+import type { Shout } from '@fleetsight/contract';
+import { SECOND_MS } from '@fleetsight/contract';
 import { useEffect, useRef } from 'react';
 import { sessionLost } from './session';
 

@@ -1,4 +1,4 @@
-import { SECOND_MS } from '@fleetsight-core/contract';
+import { SECOND_MS } from '@fleetsight/contract';
 import { TONES } from '@/charts/tones';
 import type { Tone } from '@/components/ui/tone';
 import type { Codec } from '@/lib/persist';

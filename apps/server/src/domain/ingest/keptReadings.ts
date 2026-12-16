@@ -1,7 +1,7 @@
 // The readings a unit shows from its last message on rather than from history: its Mileage
 // sensor's as the odometer, its Storage sensor's as the card state and its Lens covered sensors'
 // as the lenses. The live feed keeps them on the unit's row.
-import type { SensorDef } from '@fleetsight-core/contract';
+import type { SensorDef } from '@fleetsight/contract';
 import { eq, sql } from 'drizzle-orm';
 import type { VehicleMessages } from '../../adapters/engine/index.js';
 import { db } from '../../db/client.js';

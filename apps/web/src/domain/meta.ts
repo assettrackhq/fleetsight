@@ -1,6 +1,6 @@
 // Presentation metadata: the tones every chip, tile and status in the console reads from.
 // Same values as the platform console, so a status is the same colour in both products.
-import { type Action, type EventType, type Level, levelOf } from '@fleetsight-core/contract';
+import { type Action, type EventType, type Level, levelOf } from '@fleetsight/contract';
 import type { CardStatus, MediaSource, Role, SdRequestStatus, UnitStatus } from '@/api';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';

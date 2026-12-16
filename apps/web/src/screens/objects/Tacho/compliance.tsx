@@ -1,7 +1,7 @@
 // A driver's infringements over a period, read from their card files. The reading is indicative,
 // and the dialog says which rules it does not weigh, the zone it counts days in and the days it lacks.
 
-import { TACHO_DUE_DAYS } from '@fleetsight-core/contract';
+import { TACHO_DUE_DAYS } from '@fleetsight/contract';
 import { useState } from 'react';
 import { type TachoCompliance, useLoad } from '@/api';
 import { Badge } from '@/components/ui/badge';

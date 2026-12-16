@@ -16,7 +16,7 @@ import {
   type ViewKind,
   type Widget,
   widgetOfCard,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { z } from 'zod';
 import { shiftDay } from './day.js';
 import type { Memo, Reports } from './engine/index.js';

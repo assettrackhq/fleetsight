@@ -2,7 +2,7 @@
 // sketch of the console beside them, written in one go at the end. Afterwards the brand is edited
 // in Settings › Brand like any other setting.
 
-import type { Brand } from '@fleetsight-core/contract';
+import type { Brand } from '@fleetsight/contract';
 import { useEffect, useState } from 'react';
 import { api, type Me, type Settings, useLoad, useSend } from '@/api';
 import { useThemeMode } from '@/app/appearance';

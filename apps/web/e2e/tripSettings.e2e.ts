@@ -1,6 +1,6 @@
 // A unit's trip detection in its Settings tab: a number set and kept across a reload, a comma
 // decimal, a cleared row back at the install default, the detection switch and a refused value.
-import type { Units, UnitTrip } from '@fleetsight-core/contract';
+import type { Units, UnitTrip } from '@fleetsight/contract';
 import { expect, type Page, test } from '@playwright/test';
 import { read } from './read.ts';
 

@@ -1,4 +1,4 @@
-import type { SensorDefs, SensorTemplate, SensorTemplates } from '@fleetsight-core/contract';
+import type { SensorDefs, SensorTemplate, SensorTemplates } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { sensorConfigAnswer } from './sensors';
 import { detachAnswer, followAnswer, sensorTemplatesAnswer, withTemplate } from './sensorTemplates';

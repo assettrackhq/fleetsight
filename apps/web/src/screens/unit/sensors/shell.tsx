@@ -7,7 +7,7 @@ import {
   type SensorPatch,
   type SensorType,
   TYPE_ICON,
-} from '@fleetsight-core/contract';
+} from '@fleetsight/contract';
 import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { deleteItem, type MenuItem, MoreMenu } from '@/components/ui/menu';

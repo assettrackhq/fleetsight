@@ -1,6 +1,6 @@
 // Days as a calendar names them, and where one begins and ends in a time zone. Intl is the only
 // zone database here, so a zone means whatever the tzdata this runtime was built with says.
-import { DAY_MS, SECOND_MS } from '@fleetsight-core/contract';
+import { DAY_MS, SECOND_MS } from '@fleetsight/contract';
 
 const SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 
