@@ -12,6 +12,7 @@ import { handleMcp } from './mcp.js';
 import { handleMedia } from './media.js';
 import { handlePeople } from './people.js';
 import { handleSettings } from './settings.js';
+import { handleTacho } from './tacho.js';
 import { handleZones } from './zones.js';
 
 export type Body = Record<string, unknown>;
@@ -24,6 +25,7 @@ const PARTS = [
   handleFleet,
   handleZones,
   handleDrivers,
+  handleTacho,
   handleAlerts,
   handleEvents,
   handleMedia,
