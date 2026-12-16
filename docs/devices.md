@@ -155,6 +155,89 @@ assistance) by the sub-code as well:
 An alarm takes the recorder's last reported position. Its end is not sent on: the start already
 carried everything. A code without a row here is kept in the gateway's raw journal with its JSON.
 
+## Teltonika (Codec 8, 8E, 12)
+
+`gateway/internal/teltonika/` and `gateway/internal/teltonika/mapping/`, over the wire library at
+`github.com/assettrackhq/teltonika`. Trackers connect by TCP to `FS_TELTONIKA_ADDR`, default
+`0.0.0.0:5027`. A tracker opens the connection with its IMEI: an allowed IMEI is answered with
+`0x01` and AVL packets follow; any other IMEI is answered with `0x00`, the connection closes and the
+IMEI goes on the knocking list. The allowlist, pre-auth gate, connection meter and raw log are the
+ones JT/T 808 uses.
+
+Codec 8 and 8E carry the AVL records. A packet with one record is `live`; one with several is
+`batch`. The gateway acknowledges the record count, in four bytes, once every record has reached the
+sink, so a record stays on the device's flash until then. A bad CRC or a mismatched record count gets
+no acknowledgement and the device resends. Record time is UTC milliseconds, so `FS_DEVICE_TZ` does
+not apply.
+
+`position.valid` is true when the fix has satellites, the latitude is not `0x7FFFFFFF` and IO 69 is
+not `2` (no fix). Every other value takes the name below, converted to the unit shown; an unmapped
+IO id is kept as `teltonika.<id>`, decimal, and a variable-length value from Codec 8E is hex (IO 385
+goes out as `ble.beacons`).
+
+| IO id         | Parameter                                         | Value                                        |
+| ------------- | ------------------------------------------------- | -------------------------------------------- |
+| 1 to 4        | `din.1` … `din.4`                                 | boolean                                      |
+| 9, 10         | `ain.1`, `ain.2`                                  | V, ×0.001                                    |
+| 11            | `gsm.sim.iccid`                                   | text                                         |
+| 16            | `vehicle.mileage`                                 | km, from m                                   |
+| 21            | `gsm.signal.level`                                | as sent, 0 to 5                              |
+| 25 to 28      | `ble.sensor.temperature.1` … `.4`                 | °C, ×0.01 signed                             |
+| 66            | `external.powersource.voltage`                    | V, ×0.001                                    |
+| 67            | `battery.voltage`                                 | V, ×0.001                                    |
+| 68            | `battery.current`                                 | A, ×0.001                                    |
+| 69            | `gnss.state.enum`                                 | as sent                                      |
+| 72 to 75      | `sensor.temperature.1` … `.4`                     | °C, ×0.1 signed                              |
+| 78            | `ibutton.code`                                    | 16 hex digits, absent when zero              |
+| 83            | `can.fuel.consumed`                               | l, ×0.1                                      |
+| 84            | `can.fuel.volume`                                 | l, ×0.1                                      |
+| 85            | `can.engine.rpm`                                  | as sent                                      |
+| 87            | `can.vehicle.mileage`                             | km, from m                                   |
+| 89            | `can.fuel.level`                                  | %, as sent                                   |
+| 113           | `battery.level`                                   | %, as sent                                   |
+| 179, 180      | `dout.1`, `dout.2`                                | boolean                                      |
+| 181, 182      | `position.pdop`, `position.hdop`                  | ×0.1                                         |
+| 199           | `segment.vehicle.mileage`                         | km, from m                                   |
+| 200           | `sleep.mode.enum`                                 | as sent                                      |
+| 205, 206      | `gsm.cellid`, `gsm.lac`                           | as sent                                      |
+| 239           | `engine.ignition.status`                          | boolean                                      |
+| 240           | `movement.status`                                 | boolean                                      |
+| 241           | `gsm.operator.code`                               | as sent, MCC and MNC together                |
+| 250           | `trip.status`                                     | boolean                                      |
+| 251           | `idle.status`                                     | boolean                                      |
+| 254           | `absolute.acceleration`                           | as sent; `harsh.cornering.angle` when 253 = 3 |
+| 255           | `overspeeding.speed`                              | km/h, as sent                                |
+
+A record with priority 2 raises `sos`. When the record's event IO is set, it raises an event from
+these ids:
+
+| Event IO | Event                                                        |
+| -------- | ------------------------------------------------------------ |
+| 239      | `ignition_on` when 1, `ignition_off` otherwise               |
+| 246      | `tow` when 1                                                  |
+| 247      | `collision`, any non-zero value in `detail`                   |
+| 249      | `device_fault`, with `detail.reason = jamming` when 1         |
+| 252      | `power_cut` when 1                                            |
+| 253      | `harsh_accel`, `harsh_brake` or `harsh_corner` for 1, 2 or 3 |
+| 255      | `overspeed`, the speed in `detail`                            |
+
+Commands are queued by the server and sent over Codec 12 when the unit is connected. A queued
+command can be withdrawn (`cancelled`), and API keys cannot send commands.
+
+| Command                             | What it does                                   | Who may send                          |
+| ----------------------------------- | ---------------------------------------------- | ------------------------------------- |
+| `output.set {index, on}`            | sets digital output 1 to 4 (`setdigout`)       | owner                                 |
+| `config.get {keys}`                 | reads decimal parameter keys (`getparam`)      | owner and operator                    |
+| `config.set {values}`               | writes decimal parameter keys (`setparam`)     | owner                                 |
+| `reboot`                            | restarts the tracker (`cpureset`)              | owner and operator                    |
+| `position.request`                  | asks for an immediate fix (`getgps`)          | owner and operator                    |
+| `custom {text}`                     | sends raw command text                         | owner                                 |
+
+The server seeds three Teltonika templates with every organisation. FMB920 gives Ignition, Mileage,
+Power (`external.powersource.voltage`), Battery (`battery.voltage`) and Signal (`gsm.signal.level`);
+FMB130 and FMC130 give the same sensors and add Input 1 (`din.1`) and Temperature
+(`sensor.temperature.1`).
+
 ## What the server does with them
 
 - Telemetry keeps columns for four of them until sensors read parameters: `position.valid`,
@@ -178,9 +261,9 @@ carried everything. A code without a row here is kept in the gateway's raw journ
    (`0200.json`). `internal/decode/capture_test.go` fails when a standard parameter is missing or
    the position differs, and the protocol is supported when its captures pass.
 4. **Template.** A device model's template says which sensors (ignition, mileage, storage) its
-   units get from these parameters. Templates are not in the repository yet; until they are, the
-   four columns above are all the server reads, and a new device needs no change above the
-   gateway.
+   units get from these parameters. A model's template lives in a migration like
+   `0034_teltonika_templates.sql`; the four columns above are all the server reads, and a new device
+   needs no change above the gateway.
 
 `gateway/testdata/jt808` is built to the letter of the standards rather than captured;
 `gateway/testdata/streamax-bus` is a report a terminal sent.
