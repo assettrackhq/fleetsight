@@ -127,8 +127,8 @@ export const telemetry = pgTable(
     /// the device had a satellite fix does not decide it, so a unit indoors still has a position; every
     /// read of a position filters on this.
     valid: boolean('valid').notNull().default(true),
-    /// The device's own word on its satellite fix, a reading like any other. Null on rows from before
-    /// it was kept, where `valid` held both.
+    /// The device's own word on its satellite fix, a reading like any other. Null when it said nothing,
+    /// and on rows from before it was kept, where `valid` held both.
     fix: boolean('fix'),
 
     /// What the device raised on this message, by the gateway's own names. Empty on almost every row.

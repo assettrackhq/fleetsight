@@ -5,7 +5,7 @@ import type { IngestPosition } from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { telemetry, vehicle } from '../../db/schema.js';
-import { namedOf, placeable } from '../core/index.js';
+import { NAMED, namedOf, placeable } from '../core/index.js';
 import type { Tx } from '../fleet/index.js';
 import { ms, type Part } from './ingestRows.js';
 import { keySetIdOf, keySetIds, keysOf } from './keySets.js';
@@ -140,6 +140,7 @@ async function storeFixes(
       .values(
         rows.slice(from, from + limits.ingest.rowsPerInsert).map(({ p, valid }) => {
           const named = namedOf(p);
+          const said = p.params?.[NAMED.valid];
           return {
             ident: p.ident,
             at: ms(p.timestamp),
@@ -153,7 +154,7 @@ async function storeFixes(
             satellites: p['position.satellites'] ?? 0,
             rssi: named.rssi ?? 0,
             valid,
-            fix: named.valid,
+            fix: typeof said === 'boolean' ? said : null,
             alarms: p.alarms ?? [],
             receivedAt: ms(p.receivedAt),
             kind: p.kind ?? null,

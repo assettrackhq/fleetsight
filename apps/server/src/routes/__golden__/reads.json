@@ -6105,6 +6105,7 @@
           "params": {
             "engine.ignition.status": false,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47938.3
           },
@@ -6134,6 +6135,7 @@
           "params": {
             "engine.ignition.status": false,
             "gsm.signal.level": 27,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47938.3
           },
@@ -6163,6 +6165,7 @@
           "params": {
             "engine.ignition.status": false,
             "gsm.signal.level": 20,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47938.3
           },
@@ -6192,6 +6195,7 @@
           "params": {
             "engine.ignition.status": false,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47938.3
           },
@@ -6221,6 +6225,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47938.3
           },
@@ -6250,6 +6255,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47938.1
           },
@@ -6279,6 +6285,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47937.5
           },
@@ -6308,6 +6315,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47937
           },
@@ -6337,6 +6345,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 24,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47936.7
           },
@@ -6366,6 +6375,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47936.4
           },
@@ -6395,6 +6405,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47936.1
           },
@@ -6424,6 +6435,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47935.7
           },
@@ -6453,6 +6465,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47935.3
           },
@@ -6482,6 +6495,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 21,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47935.1
           },
@@ -6511,6 +6525,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 17,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47935.1
           },
@@ -6540,6 +6555,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47935.1
           },
@@ -6569,6 +6585,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 24,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47934.7
           },
@@ -6598,6 +6615,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 17,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47934.7
           },
@@ -6627,6 +6645,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 21,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47934.4
           },
@@ -6656,6 +6675,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47934.1
           },
@@ -6685,6 +6705,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 30,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47934.1
           },
@@ -6714,6 +6735,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 19,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47933.8
           },
@@ -6743,6 +6765,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47933.5
           },
@@ -6772,6 +6795,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 26,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47933.1
           },
@@ -6801,6 +6825,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47932.6
           },
@@ -6830,6 +6855,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47932.2
           },
@@ -6859,6 +6885,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47932.2
           },
@@ -6888,6 +6915,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47931.6
           },
@@ -6917,6 +6945,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 30,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47931.3
           },
@@ -6946,6 +6975,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 27,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47930.9
           },
@@ -6975,6 +7005,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 14,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47930.7
           },
@@ -7004,6 +7035,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47930.4
           },
@@ -7033,6 +7065,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 20,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47930.3
           },
@@ -7062,6 +7095,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 20,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47930.3
           },
@@ -7091,7 +7125,8 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 21,
-            "position.valid": false,
+            "position.fix": false,
+            "position.valid": true,
             "vehicle.mileage": 47929.9
           },
           "position": {
@@ -7120,6 +7155,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47929.5
           },
@@ -7149,6 +7185,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 17,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47929.3
           },
@@ -7178,6 +7215,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47929.1
           },
@@ -7207,6 +7245,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47928.7
           },
@@ -7236,6 +7275,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47928.2
           },
@@ -7265,6 +7305,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47928
           },
@@ -7294,6 +7335,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 21,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47927.8
           },
@@ -7323,6 +7365,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47927.6
           },
@@ -7352,6 +7395,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 23,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47927.4
           },
@@ -7381,6 +7425,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 16,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47926.8
           },
@@ -7410,6 +7455,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 23,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47926.4
           },
@@ -7439,6 +7485,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47926.2
           },
@@ -7468,6 +7515,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47925.7
           },
@@ -7497,6 +7545,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 19,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47925.4
           },
@@ -7526,6 +7575,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 16,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47924.9
           },
@@ -7555,6 +7605,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 26,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47924.4
           },
@@ -7584,6 +7635,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47924.1
           },
@@ -7613,6 +7665,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 16,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47923.9
           },
@@ -7642,6 +7695,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47923.5
           },
@@ -7671,6 +7725,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47923.3
           },
@@ -7700,6 +7755,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 17,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47923
           },
@@ -7729,6 +7785,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 27,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47923
           },
@@ -7758,6 +7815,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47922.8
           },
@@ -7787,6 +7845,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 21,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47922.6
           },
@@ -7816,6 +7875,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 14,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47922
           },
@@ -7845,6 +7905,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 16,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47921.8
           },
@@ -7874,6 +7935,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 25,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47921.4
           },
@@ -7903,6 +7965,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 17,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47921.4
           },
@@ -7932,6 +7995,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 23,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47921
           },
@@ -7961,6 +8025,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47920.7
           },
@@ -7990,6 +8055,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47920.4
           },
@@ -8019,6 +8085,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 23,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47919.9
           },
@@ -8048,6 +8115,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47919.6
           },
@@ -8077,6 +8145,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47919.1
           },
@@ -8106,6 +8175,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 21,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47918.6
           },
@@ -8135,6 +8205,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47918.4
           },
@@ -8164,6 +8235,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 26,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47918.4
           },
@@ -8193,6 +8265,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47918
           },
@@ -8222,6 +8295,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47917.6
           },
@@ -8251,6 +8325,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 30,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47917.2
           },
@@ -8280,6 +8355,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 23,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47916.9
           },
@@ -8309,6 +8385,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47916.4
           },
@@ -8338,6 +8415,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 16,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47916
           },
@@ -8367,6 +8445,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 23,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47915.7
           },
@@ -8396,6 +8475,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 30,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47915.2
           },
@@ -8425,6 +8505,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 20,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47915
           },
@@ -8454,6 +8535,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47915
           },
@@ -8483,6 +8565,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47914.7
           },
@@ -8512,6 +8595,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47914.5
           },
@@ -8541,6 +8625,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 25,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47914.1
           },
@@ -8570,6 +8655,7 @@
           "params": {
             "engine.ignition.status": false,
             "gsm.signal.level": 19,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47913.6
           },
@@ -8599,6 +8685,7 @@
           "params": {
             "engine.ignition.status": false,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47913.6
           },
@@ -8628,6 +8715,7 @@
           "params": {
             "engine.ignition.status": false,
             "gsm.signal.level": 14,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47913.6
           },
@@ -8657,6 +8745,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47913.6
           },
@@ -8686,6 +8775,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47913.4
           },
@@ -8715,6 +8805,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 14,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47913
           },
@@ -8744,6 +8835,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 25,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47912.5
           },
@@ -8773,6 +8865,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 27,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47912
           },
@@ -8802,6 +8895,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47911.9
           },
@@ -8831,6 +8925,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47911.5
           },
@@ -8860,6 +8955,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 17,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47911.5
           },
@@ -8889,6 +8985,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47911.5
           },
@@ -8918,6 +9015,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 23,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47911.3
           },
@@ -8947,6 +9045,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47911.1
           },
@@ -8976,6 +9075,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47910.8
           },
@@ -9005,6 +9105,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47910.6
           },
@@ -9034,6 +9135,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 26,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47910.2
           },
@@ -9063,6 +9165,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47909.8
           },
@@ -9092,6 +9195,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 14,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47909.3
           },
@@ -9121,6 +9225,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47909
           },
@@ -9150,6 +9255,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 25,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47908.8
           },
@@ -9179,6 +9285,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 27,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47908.3
           },
@@ -9208,6 +9315,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 24,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47907.8
           },
@@ -9237,6 +9345,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 23,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47907.5
           },
@@ -9266,6 +9375,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47907
           },
@@ -9295,6 +9405,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 26,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47906.7
           },
@@ -9324,6 +9435,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 19,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47906.3
           },
@@ -9353,6 +9465,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 24,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47905.8
           },
@@ -9382,6 +9495,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 27,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47905.5
           },
@@ -9411,6 +9525,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 17,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47905
           },
@@ -9440,6 +9555,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47904.6
           },
@@ -9469,6 +9585,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47904
           },
@@ -9498,6 +9615,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 28,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47903.8
           },
@@ -9527,6 +9645,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47903.5
           },
@@ -9556,6 +9675,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 20,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47903.1
           },
@@ -9585,7 +9705,8 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
-            "position.valid": false,
+            "position.fix": false,
+            "position.valid": true,
             "vehicle.mileage": 47902.8
           },
           "position": {
@@ -9614,6 +9735,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 21,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47902.4
           },
@@ -9643,6 +9765,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 14,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47901.9
           },
@@ -9672,6 +9795,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 24,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47901.6
           },
@@ -9701,6 +9825,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 24,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47901.2
           },
@@ -9730,6 +9855,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47900.9
           },
@@ -9759,6 +9885,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 21,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47900.4
           },
@@ -9788,6 +9915,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 26,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47899.9
           },
@@ -9817,6 +9945,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 20,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47899.6
           },
@@ -9846,6 +9975,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47899.6
           },
@@ -9875,6 +10005,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 22,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47899.2
           },
@@ -9904,6 +10035,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 17,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47898.6
           },
@@ -9933,6 +10065,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 31,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47898.2
           },
@@ -9962,6 +10095,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47897.8
           },
@@ -9991,6 +10125,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 16,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47897.5
           },
@@ -10020,6 +10155,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 30,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47897.1
           },
@@ -10049,6 +10185,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 29,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47896.7
           },
@@ -10078,6 +10215,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 30,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47896.5
           },
@@ -10107,6 +10245,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 16,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47896
           },
@@ -10136,6 +10275,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 14,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47895.5
           },
@@ -10165,6 +10305,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 18,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47895.5
           },
@@ -10194,6 +10335,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 19,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47895.3
           },
@@ -10223,6 +10365,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 20,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47895
           },
@@ -10252,6 +10395,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 15,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47894.8
           },
@@ -10281,6 +10425,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 26,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47894.4
           },
@@ -10310,6 +10455,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 14,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47894.2
           },
@@ -10339,6 +10485,7 @@
           "params": {
             "engine.ignition.status": true,
             "gsm.signal.level": 30,
+            "position.fix": true,
             "position.valid": true,
             "vehicle.mileage": 47894
           },
