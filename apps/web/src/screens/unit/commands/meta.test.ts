@@ -1,0 +1,37 @@
+import { expect, test } from 'vitest';
+import type { Me, Unit, UnitCommand } from '@/api';
+import { keysOf } from './forms';
+import { carried, refusal } from './meta';
+
+const unit = (protocol: Unit['protocol']) => ({ protocol }) as Unit;
+const me = (role: Me['role']) => ({ role }) as Me;
+
+test('a JT/T 808 camera is offered only what its protocol takes', () => {
+  expect(refusal(me('owner'), unit('jt808'), 'reboot')).toBeNull();
+  expect(refusal(me('owner'), unit('jt808'), 'output.set')).not.toBeNull();
+  expect(refusal(me('owner'), unit(null), 'output.set')).toBeNull();
+});
+
+test('an operator may reboot but not switch an output, and the hint says who may', () => {
+  expect(refusal(me('operator'), unit('teltonika'), 'reboot')).toBeNull();
+  const why = refusal(me('operator'), unit('teltonika'), 'output.set');
+  const viewer = refusal(me('viewer'), unit('teltonika'), 'reboot');
+  expect(why).not.toBeNull();
+  expect(viewer).not.toBeNull();
+  expect(why).not.toBe(viewer);
+});
+
+test('a history row names what the command carried', () => {
+  const row = (name: UnitCommand['name'], properties: Record<string, unknown>) =>
+    ({ name, properties }) as UnitCommand;
+  expect(carried(row('config.set', { values: { '2001': 'apn', '2002': '' } }))).toBe(
+    '2001=apn, 2002=',
+  );
+  expect(carried(row('config.get', { keys: ['2001', '2002'] }))).toBe('2001, 2002');
+  expect(carried(row('reboot', {}))).toBe('');
+});
+
+test('parameter ids are read the way a manual is pasted', () => {
+  expect(keysOf(' 2001, 2002;2003\n2001 ')).toEqual(['2001', '2002', '2003']);
+  expect(keysOf(' , ')).toEqual([]);
+});

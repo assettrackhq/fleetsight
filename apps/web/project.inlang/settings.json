@@ -19,6 +19,7 @@
       "./messages/labels/{locale}.json",
       "./messages/monitoring/{locale}.json",
       "./messages/unit/{locale}.json",
+      "./messages/commands/{locale}.json",
       "./messages/events/{locale}.json",
       "./messages/video/{locale}.json",
       "./messages/dashboards/{locale}.json",
