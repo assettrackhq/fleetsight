@@ -205,7 +205,9 @@ export const SCREENS: (NavItem & { may?: Action; end?: boolean })[] = [...NAV, S
     item.pages
       ? [
           ...(item.tabbed ? [{ ...item, pages: undefined }] : []),
-          ...item.pages.map((page) => ({ ...item, ...page, pages: undefined })),
+          /// A page holds its own path only: the section's `also` would make every page claim every
+          /// other page's path, and the tab would take the longest name in the section.
+          ...item.pages.map((page) => ({ ...item, also: undefined, ...page, pages: undefined })),
         ]
       : [item],
 );
