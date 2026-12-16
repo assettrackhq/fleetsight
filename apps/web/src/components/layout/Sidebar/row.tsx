@@ -7,7 +7,7 @@ import { m } from '@/paraglide/messages.js';
 import { Flyout } from './flyout.js';
 
 const ROW =
-  'group relative flex h-row w-full items-center rounded-lg px-2 text-body font-medium transition-colors';
+  'group relative flex h-row w-full items-center rounded-lg px-2.5 text-body font-medium transition-colors';
 /** The icons animate themselves on hover, so the row adds no motion of its own. */
 const GLYPH = 'size-4 shrink-0';
 
@@ -136,8 +136,8 @@ function Row({
         )}
       >
         <div className="overflow-hidden">
-          {/* The guide line sits under the icons, 8px of padding plus half a 16px glyph. */}
-          <div className="mt-0.5 ml-4 space-y-px border-l border-border pl-2">
+          {/* The guide line sits under the icons, 10px of padding plus half a 16px glyph. */}
+          <div className="mt-0.5 ml-4.5 space-y-px border-l border-border pl-2">
             {subs.map((sub) => (
               <SubLink key={sub.label} {...sub} />
             ))}

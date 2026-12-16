@@ -49,17 +49,19 @@ export function CommandPalette({
         onClick={() => setOpen(true)}
         aria-label={m.shell_tip_search_everything()}
         title={collapsed ? m.shell_tip_search_everything_shortcut() : undefined}
+        // One pixel short of the rows' 10px and 36px, for the border: the glyph and the word then
+        // sit on the menu's icon line and label edge.
         className={cn(
           'flex h-control w-full items-center rounded-lg text-body text-muted-foreground transition-colors',
           collapsed
             ? 'justify-center hover:bg-border/50'
-            : 'relative border border-border bg-card pr-2 pl-8 hover:border-input',
+            : 'relative border border-border bg-card pr-2 pl-[35px] hover:border-input',
         )}
       >
         <Search
           className={cn(
             'size-4 shrink-0',
-            collapsed || 'pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2',
+            collapsed || 'pointer-events-none absolute top-1/2 left-[9px] -translate-y-1/2',
           )}
         />
         {collapsed ? null : (
