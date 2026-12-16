@@ -1,5 +1,5 @@
 // A pull an alert asks for lands on the card the alert made, and never moves a clip off a card
-// somebody else's pull already holds.
+// somebody else's pull already holds; a running pull says when dispatch will give up on it.
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 
@@ -52,4 +52,32 @@ it('leaves an open pull on the card it already holds', async () => {
   const asked = await requestFootage(ask(10), actor, 'e-1');
   expect(asked).toMatchObject({ eventId: 'e-0' });
   expect((await rowsOf(ask(10).from)).map((row) => row.eventId)).toEqual(['e-0']);
+});
+
+it('says a running pull is due when dispatch gives up on it, whatever its mode', async () => {
+  const { out } = await import('./footage.js');
+  const { limits } = await import('../../config/limits.js');
+  const sentAt = new Date(AT.getTime() + 60_000);
+  const row = {
+    id: 'p-due',
+    vehicleId: 'van',
+    channels: [1],
+    from: AT,
+    to: new Date(AT.getTime() + 30_000),
+    mode: 'when_online' as const,
+    quality: 'sd' as const,
+    status: 'running' as const,
+    progress: 0,
+    sizeBytes: 0,
+    mediaIds: [],
+    error: null,
+    askedByName: 'An Owner',
+    askedAt: AT,
+    attempts: 1,
+    sentAt,
+    eventId: null,
+  };
+  expect(out(row, 'Van 7').dueAt).toBe(
+    new Date(sentAt.getTime() + 30_000 + limits.footage.nowDeadline).toISOString(),
+  );
 });
