@@ -108,7 +108,12 @@ func (o Options) jimi(w http.ResponseWriter, r *http.Request) {
 				refuse(w, http.StatusInternalServerError, "could not hold the file")
 				return
 			}
+			// ReadFrom would hide which side failed: a full disk is ours, a broken body the camera's.
 			if _, err := io.Copy(spool, part); err != nil {
+				if _, local := errors.AsType[*os.PathError](err); local {
+					refuse(w, http.StatusInternalServerError, "could not hold the file")
+					return
+				}
 				refuseRead(w, err)
 				return
 			}
@@ -194,6 +199,10 @@ func refuseRead(w http.ResponseWriter, err error) {
 func refuseStore(w http.ResponseWriter, err error, ident string) {
 	if tooBig := new(http.MaxBytesError); errors.As(err, &tooBig) {
 		refuse(w, http.StatusRequestEntityTooLarge, "body is over the size limit", "ident", ident)
+		return
+	}
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		refuse(w, http.StatusBadRequest, "body ended inside the file", "ident", ident)
 		return
 	}
 	refuse(w, http.StatusInternalServerError, "could not store the file", "ident", ident)

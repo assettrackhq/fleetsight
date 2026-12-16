@@ -4,6 +4,7 @@ package live
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -211,7 +212,13 @@ func (s *Server) ident(st *stream.Stream) string {
 
 func (s *Server) ended(st *stream.Stream, err error) {
 	packets, bytes, frames := st.Counts()
-	s.log.Info("stream ended",
+	level := slog.LevelInfo
+	s.mu.Lock()
+	if !s.senders[st].known {
+		level = slog.LevelDebug
+	}
+	s.mu.Unlock()
+	s.log.Log(context.Background(), level, "stream ended",
 		slog.String("sim", st.SIM), slog.Int("packets", packets),
 		slog.Int64("bytes", bytes), slog.Int("frames", frames),
 		slog.Duration("ran", time.Since(st.Started)), slog.Any("err", err))
