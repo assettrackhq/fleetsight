@@ -14847,7 +14847,7 @@
     "body": {
       "zones": [
         {
-          "colour": "#2563eb",
+          "colour": "#2a9d9a",
           "createdAt": "2026-06-15T15:30:00.000Z",
           "description": "Where the Gdańsk vans start and end the day.",
           "id": "<uuid 1>",
@@ -14864,7 +14864,7 @@
           "zoneGroups": []
         },
         {
-          "colour": "#2563eb",
+          "colour": "#2a9d9a",
           "createdAt": "2026-06-15T15:30:00.000Z",
           "description": "Where the Kraków vans start and end the day.",
           "id": "<uuid 2>",
@@ -14881,7 +14881,7 @@
           "zoneGroups": []
         },
         {
-          "colour": "#2563eb",
+          "colour": "#2a9d9a",
           "createdAt": "2026-06-15T15:30:00.000Z",
           "description": "Where the Poznań vans start and end the day.",
           "id": "<uuid 3>",
@@ -14898,7 +14898,7 @@
           "zoneGroups": []
         },
         {
-          "colour": "#2563eb",
+          "colour": "#2a9d9a",
           "createdAt": "2026-06-15T15:30:00.000Z",
           "description": "Where the Warszawa vans start and end the day.",
           "id": "<uuid 4>",
@@ -14915,7 +14915,7 @@
           "zoneGroups": []
         },
         {
-          "colour": "#2563eb",
+          "colour": "#2a9d9a",
           "createdAt": "2026-06-15T15:30:00.000Z",
           "description": "Where the Wrocław vans start and end the day.",
           "id": "<uuid 5>",
@@ -14956,7 +14956,7 @@
   },
   "/v1/zones/{id}": {
     "body": {
-      "colour": "#2563eb",
+      "colour": "#2a9d9a",
       "createdAt": "2026-06-15T15:30:00.000Z",
       "description": "Where the Gdańsk vans start and end the day.",
       "id": "<uuid 1>",
