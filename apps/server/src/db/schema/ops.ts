@@ -87,8 +87,10 @@ export const audit = pgTable(
 );
 
 /**
- * What a camera's SIM has moved, per UTC day. Keyed by ident and not by vehicle: the bytes belong
- * to the camera, which reports before anybody fits it to one, and a refitted vehicle starts fresh.
+ * What a camera's SIM has moved, per UTC day and organisation. Keyed by ident and not by vehicle:
+ * the bytes belong to the camera, which reports before anybody fits it to one, and a refitted
+ * vehicle starts fresh. A camera that changes org mid-day has a row in each, each holding the
+ * gateway's running total for that day as that org last received it.
  */
 export const dataUsage = pgTable(
   'data_usage',
@@ -99,7 +101,9 @@ export const dataUsage = pgTable(
     bytes: bigint('bytes', { mode: 'number' }).notNull().default(0),
     updatedAt: stamp('updated_at').notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.ident, t.day] }), byOrg('data_usage', t)],
+  // The org leads the key: a camera that moves to another org mid-day starts that org's row,
+  // where an update across orgs would hit a row the new one may not see and fail the whole batch.
+  (t) => [primaryKey({ columns: [t.orgId, t.ident, t.day] }), byOrg('data_usage', t)],
 );
 
 /**
