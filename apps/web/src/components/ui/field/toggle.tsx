@@ -50,7 +50,7 @@ export function SwitchTrack({
   return (
     <span
       className={cn(
-        'flex h-[18px] w-8 shrink-0 items-center rounded-full p-0.5 transition-colors',
+        'flex h-4.5 w-8 shrink-0 items-center rounded-full p-0.5 transition-colors',
         'peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring',
         checked ? 'bg-accent' : 'bg-muted-foreground/35',
         disabled && 'opacity-50',

@@ -150,7 +150,7 @@ export function ColourRow({
           onKeyDown={(e) => {
             if (e.key === 'Enter') keep(e.currentTarget.value);
           }}
-          className="h-7 w-28 rounded-md border border-border bg-card px-2 font-mono text-label placeholder:font-sans outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="h-7 w-28 rounded-md border border-input bg-card px-2 font-mono text-label placeholder:font-sans outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
         />
       </span>
     </div>

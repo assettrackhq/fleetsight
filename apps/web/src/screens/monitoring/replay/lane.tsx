@@ -166,7 +166,7 @@ export function UnitLane({
         onClick={onFocus}
         aria-pressed={focused}
         className={cn(
-          'flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-left text-body hover:bg-muted',
+          'flex h-control min-w-0 items-center gap-2 rounded-md px-2 text-left text-body hover:bg-muted',
           focused && 'bg-muted font-semibold',
         )}
       >

@@ -20,7 +20,7 @@ export function BrandTile({ look, className }: { look: BrandLook; className?: st
         className={cn(
           box,
           'text-label font-semibold',
-          fill ? '' : 'bg-primary text-primary-foreground',
+          !fill && 'bg-primary text-primary-foreground',
         )}
         style={fill ? { background: fill, color: inkOn(fill) } : undefined}
       >

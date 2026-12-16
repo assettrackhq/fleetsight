@@ -73,7 +73,7 @@ function MenuDemo({ disabled }: MenuArgs) {
   const [marks, setMarks] = useState(false);
   return (
     // The same box MoreMenu opens, held open, so its rows can be looked at side by side.
-    <div className="w-56 rounded-md border border-border bg-card p-1 shadow-pop">
+    <div className="w-48 rounded-md border border-border bg-card p-1 shadow-pop">
       {[
         { label: m.common_button_edit(), icon: <Pencil /> },
         { label: m.common_button_duplicate(), icon: <Copy /> },

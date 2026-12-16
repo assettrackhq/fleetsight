@@ -126,7 +126,7 @@ export function Scrubber({
         }
         setDrag(null);
       }}
-      className="relative h-8 flex-1 cursor-pointer touch-none rounded-md bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      className="relative h-control flex-1 cursor-pointer touch-none rounded-md bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/40"
     >
       {profile?.length ? (
         <svg
