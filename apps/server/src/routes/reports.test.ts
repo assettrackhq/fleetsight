@@ -670,17 +670,19 @@ it('answers csv with its own content type, and refuses a format it cannot write'
   const csv = await post('/reports/run?format=csv', query);
   expect(csv.status).toBe(200);
   expect(csv.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+  expect(csv.headers.get('content-disposition')).toBe('attachment; filename="report.csv"');
   const lines = (await csv.text()).split('\r\n');
   expect(lines[0]).toBe('Unit,Trips,Distance');
   expect(lines[1]).toBe('Van Fmt,1,12.4');
 
-  const md = await post('/reports/run?format=markdown', query);
+  const md = await post('/reports/run?format=md', query);
   expect(md.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
+  expect(md.headers.get('content-disposition')).toBe('attachment; filename="report.md"');
   expect((await md.text()).split('\n')[0]).toBe('| Unit | Trips | Distance |');
 
   const bad = await post('/reports/run?format=xml', query);
   expect(bad.status).toBe(400);
-  expect(await bad.json()).toEqual({ error: 'format: json, csv, markdown' });
+  expect(await bad.json()).toEqual({ error: 'format: json, csv, md' });
 });
 
 it('refuses a spec that names no source, in the words an agent can act on', async () => {

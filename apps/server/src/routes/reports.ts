@@ -38,10 +38,13 @@ reports.post('/run', may('report.run'), async (c) => {
 
   const result = await runReport(body);
   if ('error' in result) return c.json({ error: result.error }, 400);
-  /// The console reads the rows and lays them out itself; the other two are files, so they are
-  /// handed over as text with the type that makes a browser offer to save them.
+  /// The console reads the rows and lays them out itself; the other two are files, handed over
+  /// as an attachment, which is what makes a browser save them.
   if (format === 'json') return c.json(result);
-  return c.body(render(result, format), 200, { 'content-type': MIME[format] });
+  return c.body(render(result, format), 200, {
+    'content-type': MIME[format],
+    'content-disposition': `attachment; filename="report.${format}"`,
+  });
 });
 
 reports.post('/saved', may('report.save'), async (c) => {
