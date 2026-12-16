@@ -14,6 +14,7 @@ import {
   UNIT_ICONS,
   unitPatchOf,
 } from '../../domain/fleet/index.js';
+import { LOCKED, unitsLocked } from '../../domain/fleet/locked.js';
 import { audited } from '../caller.js';
 import { noUnit } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -45,6 +46,8 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
     },
     run: (input, caller) =>
       once('add_unit', caller, input, async () => {
+        if (await unitsLocked())
+          return fail(LOCKED.code, LOCKED.error, 'Ask your provider to add the unit.');
         const unit = newUnitOf(input);
         if ('error' in unit) {
           return fail(
@@ -100,6 +103,8 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
     },
     run: (input, caller) =>
       once('import_units', caller, input, async () => {
+        if (await unitsLocked())
+          return fail(LOCKED.code, LOCKED.error, 'Ask your provider to add the units.');
         const rows = (Array.isArray(input.rows) ? input.rows : []) as UnitImportRow[];
         const refused = importRefusal(rows.length);
         if (refused) {
