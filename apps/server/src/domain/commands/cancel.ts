@@ -1,21 +1,24 @@
-import type { UnitCommand } from '@fleetsight/contract';
+import type { CommandName, UnitCommand } from '@fleetsight/contract';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { unitCommand } from '../../db/schema.js';
 import { commandAnswer } from './queue.js';
 
 /// A command can be withdrawn only while it waits: once sent, the device may already have done it.
+/// Withdrawing needs the same right as sending, or an operator could undo an owner's immobiliser.
 export async function cancelCommand(
   vehicleId: string,
   id: string,
-): Promise<UnitCommand | 'missing' | 'not_queued'> {
+  allowed: (name: CommandName) => boolean,
+): Promise<UnitCommand | 'missing' | 'not_queued' | { refused: CommandName }> {
   const mine = and(eq(unitCommand.id, id), eq(unitCommand.vehicleId, vehicleId));
+  const found = (await db.select({ name: unitCommand.name }).from(unitCommand).where(mine))[0];
+  if (!found) return 'missing';
+  if (!allowed(found.name)) return { refused: found.name };
   const [row] = await db
     .update(unitCommand)
     .set({ state: 'cancelled' })
     .where(and(mine, eq(unitCommand.state, 'queued')))
     .returning();
-  if (row) return commandAnswer(row);
-  const found = await db.select({ id: unitCommand.id }).from(unitCommand).where(mine);
-  return found.length === 0 ? 'missing' : 'not_queued';
+  return row ? commandAnswer(row) : 'not_queued';
 }

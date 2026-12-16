@@ -44,10 +44,17 @@ commands.post('/:vehicleId/commands', may('unit.control'), async (c) => {
 });
 
 commands.post('/:vehicleId/commands/:id/cancel', may('unit.control'), async (c) => {
-  const done = await cancelCommand(c.req.param('vehicleId'), c.req.param('id'));
+  const role = c.get('user')?.role ?? 'viewer';
+  const done = await cancelCommand(c.req.param('vehicleId'), c.req.param('id'), (name) =>
+    can(role, COMMAND_ACTION[name]),
+  );
   if (done === 'missing') return c.json({ error: 'no such command' }, 404);
   if (done === 'not_queued')
     return c.json({ error: 'only a queued command can be cancelled' }, 409);
+  if ('refused' in done) {
+    const action = COMMAND_ACTION[done.refused];
+    return c.json({ error: `not allowed: ${action}` }, 403);
+  }
   await audited(c, 'unit.command.cancel', done.vehicleId, { commandId: done.id, name: done.name });
   return c.json(done);
 });

@@ -135,3 +135,14 @@ it('withdraws a queued command once, and pages the history for any role', async 
   expect(body.commands).toHaveLength(2);
   expect(body.total).toBeGreaterThan(2);
 });
+
+it("refuses an operator withdrawing an owner's output switch", async () => {
+  const made = (await (
+    await call('POST', '/v1/vehicles/trk/commands', asOwner, output(4, true))
+  ).json()) as { id: string };
+  const refused = await call('POST', `/v1/vehicles/trk/commands/${made.id}/cancel`, asOperator);
+  expect(refused.status).toBe(403);
+  expect(await errorOf(refused)).toBe('not allowed: unit.output');
+  const own = await call('POST', `/v1/vehicles/trk/commands/${made.id}/cancel`, asOwner);
+  expect(own.status).toBe(200);
+});
