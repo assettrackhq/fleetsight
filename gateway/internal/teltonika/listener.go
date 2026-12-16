@@ -10,6 +10,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika/mapping"
 )
 
 type Options struct {
@@ -25,6 +26,7 @@ type Options struct {
 	PreAuthTimeout time.Duration
 	SessionIdle    time.Duration
 	Now            func() time.Time
+	Table          mapping.Table
 }
 
 type Listener struct {

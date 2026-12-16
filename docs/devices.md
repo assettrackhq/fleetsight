@@ -208,6 +208,17 @@ goes out as `ble.beacons`).
 | 254      | `absolute.acceleration`           | as sent; `harsh.cornering.angle` when 253 = 3 |
 | 255      | `overspeeding.speed`              | km/h, as sent                                 |
 
+An install names the IOs it configured in the Teltonika Configurator in a JSON file given as
+`FS_TELTONIKA_IO_FILE`, without a release:
+
+```json
+[{ "id": 270, "name": "fuel.level.1", "as": "deci" }]
+```
+
+`as` is one of `value` (the default), `milli`, `deci`, `truth`, `signed_deci` and `signed_centi`. A
+row overrides a built-in id of the same number. A bad file, an unknown key among them, stops the
+gateway at start and names the file.
+
 A record with priority 2 raises `sos`. When the record's event IO is set, it raises an event from
 these ids:
 

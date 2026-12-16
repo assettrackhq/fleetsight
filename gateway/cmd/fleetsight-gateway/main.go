@@ -32,6 +32,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika"
+	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika/mapping"
 	"github.com/assettrackhq/fleetsight/gateway/internal/upload"
 )
 
@@ -150,10 +151,21 @@ func main() {
 		}
 	}()
 
+	table := mapping.Default()
+	if cfg.TeltonikaIOFile != "" {
+		t, err := mapping.LoadIOFile(cfg.TeltonikaIOFile)
+		if err != nil {
+			slog.Error("teltonika io file", slog.Any("err", err))
+			os.Exit(1)
+		}
+		table = t
+		slog.Info("teltonika io file", slog.String("path", cfg.TeltonikaIOFile), slog.Int("rows", table.Len()))
+	}
 	trackers := teltonika.New(teltonika.Options{
 		Addr: cfg.TeltonikaAddr, Sink: out, Allow: allow, Meter: traffic,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP,
 		PreAuthTimeout: cfg.PreAuthTimeout, SessionIdle: cfg.SessionIdle,
+		Table: table,
 	})
 	go func() {
 		if err := trackers.Run(); err != nil {

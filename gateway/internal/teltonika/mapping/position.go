@@ -11,7 +11,10 @@ import (
 )
 
 // Map turns one record into the position it reports and the events it raises. kind is "live" or "batch".
-func Map(ident string, r *teltonika.Record, kind string, received time.Time) (contract.Position, []contract.Event) {
+func (t Table) Map(ident string, r *teltonika.Record, kind string, received time.Time) (contract.Position, []contract.Event) {
+	if t.rows == nil {
+		t = Default()
+	}
 	at := time.UnixMilli(int64(r.Timestamp)).UTC()
 	lat, lon := r.Degrees()
 	fix := r.Valid()
@@ -30,15 +33,15 @@ func Map(ident string, r *teltonika.Record, kind string, received time.Time) (co
 		AltitudeM:  int(r.GPS.Altitude),
 		Satellites: &n,
 		Kind:       kind,
-		Params:     params(r, fix),
+		Params:     params(t.rows, r, fix),
 	}
 	return pos, events(ident, r, at, received, fix)
 }
 
-func params(r *teltonika.Record, fix bool) map[string]any {
+func params(rows map[uint16]ioRow, r *teltonika.Record, fix bool) map[string]any {
 	out := map[string]any{"position.valid": fix}
 	for _, io := range r.IOs {
-		row, ok := ioTable[io.ID]
+		row, ok := rows[io.ID]
 		if !ok {
 			out[fmt.Sprintf("teltonika.%d", io.ID)] = float64(io.Value)
 			continue
