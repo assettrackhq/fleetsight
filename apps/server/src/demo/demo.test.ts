@@ -41,6 +41,11 @@ it('works the board the way a team keeping up with it would', async () => {
   expect((await db.select().from(eventComment)).some((c) => c.kind === 'comment')).toBe(true);
 });
 
+it('opens on the fleet, not on the brand setup', async () => {
+  const { readSettings } = await import('../domain/settings/index.js');
+  expect(await readSettings()).toMatchObject({ brandSetUp: true, timezone: 'Europe/Warsaw' });
+});
+
 it('puts a fleet on the stand, each unit in a group and carrying a camera', async () => {
   const units = await db.select().from(vehicle);
   expect(units.length).toBe(4);
