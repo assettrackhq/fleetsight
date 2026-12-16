@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	userAgent = "fleetsight-gateway/0.1"
+	userAgent = "fleetsight-gateway/0.2"
 
 	// How many overflow items pass between two log lines.
 	spillLogEvery = 1000
