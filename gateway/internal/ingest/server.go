@@ -6,7 +6,6 @@ import (
 	"context"
 	"log/slog"
 	"net"
-	"sync"
 	"time"
 
 	"github.com/assettrackhq/jt808"
@@ -15,11 +14,11 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/hangup"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
+	"github.com/assettrackhq/fleetsight/gateway/internal/session"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
@@ -60,6 +59,9 @@ type Options struct {
 	SessionIdle    time.Duration
 	ActivityReport time.Duration
 	Now            func() time.Time
+	// Sessions is the gateway's book of connected devices, shared with the other listeners.
+	// Nil gives this listener a book of its own.
+	Sessions *session.Book
 }
 
 type Server struct {
@@ -67,29 +69,10 @@ type Server struct {
 	jt    *server.Server
 	conns *meter.Conns
 	gate  *admit.Gate
-
-	// devices is the cameras connected now; a camera leaves it when its session closes.
-	mu      sync.RWMutex
-	devices map[string]*Device
+	door  *session.Door
 
 	// attach carries alarm attachment requests to a bounded pool of workers.
 	attach chan attachJob
-}
-
-// Device is what the gateway remembers between messages. Nothing here is authoritative —
-// the platform owns device records; this is only what the socket knows.
-type Device struct {
-	// sess is the session this record belongs to: a session that closes removes the record
-	// only while it is still its own, because the camera may already have reconnected.
-	sess *server.Session
-	// reported is when the platform last heard this camera's last traffic.
-	reported  time.Time
-	Ident     string    `json:"ident"`
-	Since     time.Time `json:"since"`
-	LastSeen  time.Time `json:"lastSeen"`
-	Version   string    `json:"protocolVersion"`
-	Positions int64     `json:"positions"`
-	Events    int64     `json:"events"`
 }
 
 func New(o Options) *Server {
@@ -99,10 +82,14 @@ func New(o Options) *Server {
 	if o.Allow == nil {
 		o.Allow = &admit.Allowlist{}
 	}
+	if o.Sessions == nil {
+		o.Sessions = session.New(o.Sink, o.ActivityReport, o.Now)
+	}
 	s := &Server{
-		opts: o, devices: map[string]*Device{}, conns: o.Meter.Conns(),
+		opts: o, conns: o.Meter.Conns(),
 		gate: admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
 	}
+	s.door = o.Sessions.Door("jt808", s.gate.Closing)
 	if o.Allow.Open() {
 		slog.Warn("no allowlist: every camera that finds this port is accepted",
 			slog.String("set", "FS_ALLOW_IDENTS or FS_ALLOW_FILE"))
@@ -151,47 +138,8 @@ func (s *Server) Close() error {
 // Knocking is who dialled in and was refused, for the console to offer as cameras to add.
 func (s *Server) Knocking() []admit.Knock { return s.opts.Allow.Knocking() }
 
-func (s *Server) Devices() []Device {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	out := make([]Device, 0, len(s.devices))
-	for _, d := range s.devices {
-		out = append(out, *d)
-	}
-	return out
-}
-
-// touch counts what a connected camera sent. A number that is not in the table has gone, and
-// a message still in flight from its closed session must not bring it back.
-func (s *Server) touch(ident string, positions, events int) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d, ok := s.devices[ident]
-	if !ok {
-		return
-	}
-	d.Positions += int64(positions)
-	d.Events += int64(events)
-}
-
-// active records that a connected camera sent something, heartbeats included, and says whether
-// that is to be reported: at most once per ActivityReport, so a camera talking all day is one
-// report a minute. The report goes out from the caller, outside s.mu.
-func (s *Server) active(ident string) (time.Time, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d, ok := s.devices[ident]
-	if !ok {
-		return time.Time{}, false
-	}
-	now := s.opts.Now()
-	d.LastSeen = now
-	if now.Sub(d.reported) < s.opts.ActivityReport {
-		return now, false
-	}
-	d.reported = now
-	return now, true
-}
+// Sessions is the book this listener writes its cameras into.
+func (s *Server) Sessions() *session.Book { return s.opts.Sessions }
 
 // Version is the edition the camera registered as. A command whose body differs
 // between 2013 and 2019 has to be built for the device in front of it, not for the
@@ -206,7 +154,7 @@ func (s *Server) Version(ident string) jt808.Version {
 
 // emit is the one path out of the protocol layer: publish, count, then ask for the clips
 // the alarm says are waiting on the camera.
-func (s *Server) emit(ident string, res decode.Result) {
+func (s *Server) emit(sess *server.Session, res decode.Result) {
 	s.opts.Sink.Position(res.Position)
 	for _, e := range res.Events {
 		s.opts.Sink.Event(e)
@@ -214,10 +162,10 @@ func (s *Server) emit(ident string, res decode.Result) {
 	if res.Health != nil {
 		s.opts.Sink.Health(*res.Health)
 	}
-	s.touch(ident, 1, len(res.Events))
+	s.door.Count(sess, sess.Ident(), 1, len(res.Events))
 
 	for _, a := range res.Attach {
-		s.askForAttachments(ident, a)
+		s.askForAttachments(sess.Ident(), a)
 	}
 }
 
@@ -266,24 +214,7 @@ func (s *Server) online(sess *server.Session) {
 	s.gate.Admit(sess.RemoteAddr().String())
 	s.conns.Name(sess.RemoteAddr().String(), sess.Ident())
 	sess.Data = &state{ident: sess.Ident()}
-	now := s.opts.Now()
-
-	s.mu.Lock()
-	d, ok := s.devices[sess.Ident()]
-	if !ok {
-		d = &Device{Ident: sess.Ident()}
-		s.devices[sess.Ident()] = d
-	}
-	d.Since, d.LastSeen, d.reported = now, now, now
-	d.Version = sess.Version().String()
-	d.sess = sess
-	s.mu.Unlock()
-
-	online := true
-	s.opts.Sink.Health(contract.Health{Ident: sess.Ident(), At: now, Online: &online, LastActiveAt: &now})
-	s.opts.Sink.Log(contract.LogEntry{Ident: sess.Ident(), At: now, Event: "session.opened", Detail: sess.RemoteAddr().String(), Protocol: "jt808"})
-	slog.Info("camera online",
-		slog.String("ident", sess.Ident()), slog.String("addr", sess.RemoteAddr().String()))
+	s.door.Opened(sess, sess.Ident(), sess.RemoteAddr().String(), sess.Version().String(), contract.Health{})
 	go s.askChannels(sess)
 }
 
@@ -309,20 +240,6 @@ func (s *Server) askChannels(sess *server.Session) {
 		slog.Int("videoEncoding", int(av.VideoEncoding)))
 }
 
-// forget removes the device record if it is still sess's and says whether Online=false
-// should go out. It decides under s.mu, so a reconnect that registered between the
-// registry check and here is not reported offline.
-func (s *Server) forget(ident string, sess *server.Session) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	d := s.devices[ident]
-	if d != nil && d.sess != sess {
-		return false
-	}
-	delete(s.devices, ident)
-	return true
-}
-
 func (s *Server) offline(sess *server.Session, err error) {
 	// A session that was refused was never online, and telling the platform it went offline
 	// would flip a vehicle's state on the strength of a connection nobody accepted.
@@ -333,18 +250,9 @@ func (s *Server) offline(sess *server.Session, err error) {
 	// The library drops a session from its registry before calling this, so a session still
 	// registered under the number is a newer one: the camera reconnected before the old
 	// socket was noticed, and its Online=true has already gone out.
-	if cur := s.jt.Session(st.ident); (cur != nil && cur != sess) || !s.forget(st.ident, sess) {
-		s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: "replaced"})
+	if cur := s.jt.Session(st.ident); cur != nil && cur != sess {
+		s.door.Replaced(st.ident)
 		return
 	}
-	// Close waits for this handler before the sink is stopped, so the entry still goes out.
-	if s.gate.Closing() {
-		s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: "gateway_restart"})
-		return
-	}
-	reason, detail := hangup.Reason(err)
-	s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: reason, Detail: detail})
-	offline := false
-	s.opts.Sink.Health(contract.Health{Ident: st.ident, At: s.opts.Now(), Online: &offline})
-	slog.Info("camera offline", slog.String("ident", st.ident), slog.Any("err", err))
+	s.door.Closed(sess, st.ident, err)
 }

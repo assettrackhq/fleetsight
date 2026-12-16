@@ -15002,7 +15002,7 @@
           "protocol": {
             "description": "Sent on session.opened: what the device speaks.",
             "type": "string",
-            "enum": ["jt808", "teltonika"]
+            "enum": ["jt808", "teltonika", "howen"]
           },
           "reason": {
             "type": "string",
@@ -21783,7 +21783,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["jt808", "teltonika"]
+                "enum": ["jt808", "teltonika", "howen"]
               },
               {
                 "type": "null"
@@ -22896,7 +22896,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["jt808", "teltonika"]
+                "enum": ["jt808", "teltonika", "howen"]
               },
               {
                 "type": "null"

@@ -153,6 +153,17 @@ func TestRecorderSession(t *testing.T) {
 			})
 	})
 
+	eventually(t, "the session opened as a Howen one", func() bool {
+		return plat.seen(func(b contract.Batch) bool {
+			for _, e := range b.Log {
+				if e.Event == "session.opened" && e.Protocol == "howen" {
+					return true
+				}
+			}
+			return false
+		})
+	})
+
 	_ = c.Close()
 	eventually(t, "the recorder going offline", func() bool {
 		return plat.seen(func(b contract.Batch) bool {

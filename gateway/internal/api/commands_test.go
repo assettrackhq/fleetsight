@@ -151,7 +151,7 @@ func setupWith(t *testing.T, clocks *clock.Book) *rig {
 	if err := dev.Heartbeat(); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, func() bool { return len(cameras.Devices()) == 1 })
+	waitFor(t, func() bool { return len(cameras.Sessions().Devices()) == 1 })
 
 	return &rig{api: control.URL, cam: cam, dir: dir, live: media, batch: func() []contract.Batch {
 		mu.Lock()

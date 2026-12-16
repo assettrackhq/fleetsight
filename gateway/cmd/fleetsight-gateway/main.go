@@ -30,6 +30,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
+	"github.com/assettrackhq/fleetsight/gateway/internal/session"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika"
 	"github.com/assettrackhq/fleetsight/gateway/internal/upload"
@@ -150,12 +151,15 @@ func main() {
 	// files on the shelf either, and two lists would drift.
 	allow := &admit.Allowlist{Path: cfg.AllowFile, Fixed: cfg.AllowIdents}
 
+	// One book for every listener, so the control API sees every connected device.
+	sessions := session.New(out, cfg.ActivityReport, time.Now)
+
 	cameras := ingest.New(ingest.Options{
 		Addr: cfg.JT808Addr, AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
 		Decoder: dec, Sink: out, Store: store, Pulls: pulls, Raw: raw,
 		Allow: allow, Meter: traffic,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
-		SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport,
+		SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
 	})
 	go func() {
 		if err := cameras.Run(); err != nil {
@@ -174,6 +178,7 @@ func main() {
 		Addr: cfg.TeltonikaAddr, Sink: out, Allow: allow, Meter: traffic,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP,
 		PreAuthTimeout: cfg.PreAuthTimeout, SessionIdle: cfg.SessionIdle,
+		ActivityReport: cfg.ActivityReport, Sessions: sessions,
 		Tables: trackerProfiles.For,
 	})
 	go func() {
@@ -188,7 +193,7 @@ func main() {
 		recorders = howenlink.New(howenlink.Options{
 			Addr: cfg.HowenAddr, Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
 			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
-			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport,
+			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
 		})
 		go func() {
 			if err := recorders.Run(); err != nil {
@@ -242,15 +247,8 @@ func main() {
 	streams := live.New(live.Options{
 		Addr: cfg.LiveAddr, Dir: cfg.LiveDir, FFmpeg: cfg.FFmpeg,
 		Segment: cfg.LiveSegment, Keep: cfg.LiveKeep,
-		Ident: func(sim string) string { return identFor(cameras, sim) },
-		Known: func(ident string) bool {
-			for _, d := range cameras.Devices() {
-				if d.Ident == ident {
-					return true
-				}
-			}
-			return false
-		},
+		Ident:    func(sim string) string { return identFor(sessions, sim) },
+		Known:    func(ident string) bool { return sessions.Has("jt808", ident) },
 		Recorded: keep.Keep,
 		Meter:    traffic,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
@@ -366,15 +364,15 @@ func usageFile(spool string) string {
 // identFor matches the twelve digits of a media packet to a connected camera. The
 // media header has six BCD bytes and a fifteen-digit ident does not fit in them, so
 // what arrives is the tail of one.
-func identFor(cameras *ingest.Server, sim string) string {
+func identFor(sessions *session.Book, sim string) string {
 	found := sim
 	matches := 0
-	for _, d := range cameras.Devices() {
-		if d.Ident == sim {
-			return d.Ident
+	for _, ident := range sessions.Idents("jt808") {
+		if ident == sim {
+			return ident
 		}
-		if strings.HasSuffix(d.Ident, sim) {
-			found = d.Ident
+		if strings.HasSuffix(ident, sim) {
+			found = ident
 			matches++
 		}
 	}
