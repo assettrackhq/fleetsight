@@ -5,6 +5,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
 
 permissions:
   contents: read
@@ -78,10 +79,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @fleetsight/server test --shard=${{ matrix.shard }}/4 --maxWorkers=2
 
-  # The commits this push or pull request adds, and the commit its squash merge will write, against
-  # the rules in AGENTS.md ("Commits"). The commit-msg hook holds the same rules locally, but a
-  # commit made with --no-verify or on github.com never ran it, and the squash commit is written
-  # from the pull request's title and description.
+  # The commits this push, pull request or merge group adds, against the rules in AGENTS.md
+  # ("Commits"). The commit-msg hook holds the same rules locally, but a commit made with
+  # --no-verify or on github.com never ran it. The squash commit a pull request will become is read
+  # in the merge queue, where it already exists: a title edited after the last push still lands
+  # nowhere unchecked. pull-request.yml reads the title on every edit, earlier and as a hint.
   commits:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -103,9 +105,13 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
           NUMBER: ${{ github.event.pull_request.number }}
           BODY: ${{ github.event.pull_request.body }}
-        run: |
-          node scripts/commit-msg.mjs --squash "$BASE..$HEAD"
-          node scripts/commit-msg.mjs --range "$BASE..$HEAD"
+        run: node scripts/commit-msg.mjs --range "$BASE..$HEAD"
+      - name: merge queue
+        if: github.event_name == 'merge_group'
+        env:
+          BASE: ${{ github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.merge_group.head_sha }}
+        run: node scripts/commit-msg.mjs --range "$BASE..$HEAD"
       # A push that creates the branch or rewrites it has no usable "before"; there is no range
       # to read then, and the pull request that led to it was already checked.
       - name: push
@@ -128,8 +134,8 @@ jobs:
       - id: diff
         env:
           GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
         run: |
           all() { printf 'gateway=true\nconsole=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
           if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then all; fi

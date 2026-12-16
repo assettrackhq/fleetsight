@@ -151,7 +151,8 @@ Biome's `noRestrictedImports` (see `biome.json`) holds three boundaries; a viola
 A commit message is read later by people and by agents running `git log` and `git blame`, so it
 says what a reader cannot get back from the diff. `scripts/commit-msg.mjs` holds the rules marked
 (checked): the `commit-msg` hook in `.githooks/` runs it on every commit once `pnpm install` has set
-`core.hooksPath`, and the `commits` job in CI runs it on every commit a push or a pull request adds.
+`core.hooksPath`, and the `commits` job in CI runs it on every commit a push, a pull request or a
+merge group adds.
 
 - **Subject:** one sentence in the present tense saying what the change does, at most 72
   characters, no trailing period, no prefix (`feat:`, `server:`), no ticket number (checked).
@@ -179,6 +180,20 @@ says what a reader cannot get back from the diff. `scripts/commit-msg.mjs` holds
   trailers, `Checked:` among them (checked: CI reads the title and the description as the squash
   commit they become).
   A squash merge takes the title and the description into history, so they are written for it.
+- **A pull request that repairs one merged before** says so with `Fixes:`, even minutes later: a
+  broken `main` and its repair are found by `git log --grep Fixes`, and by nothing else.
+- **Merging** goes through the merge queue: `gh pr merge N --squash` puts the pull request in it,
+  and the queue runs ci over the squash commit on top of the current `main` before it lands. Two
+  pull requests green on their own still break `main` together; this is where that is caught, and
+  where a title edited after the last push is read as the commit it becomes. `--admin` skips the
+  queue and is for an emergency only.
+- **Review** leaves a trace on the pull request. One from outside is reviewed by the maintainer who
+  merges it, since only maintainers can. A maintainer's own is reviewed by an agent before it
+  merges, and that review is posted on the pull request (`/code-review --comment`), not kept in a
+  local session. The branch rule asks for no approval on purpose: the maintainers are admins who
+  may bypass it, so an approval rule would send every merge through `--admin`, past the queue.
+- **Size:** past 1500 changed lines, files marked `linguist-generated` in `.gitattributes` aside,
+  the `pull request` workflow warns. A change that splits into steps lands as steps.
 
 ## Text in the console
 
