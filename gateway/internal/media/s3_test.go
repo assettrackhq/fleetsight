@@ -356,3 +356,9 @@ func TestDefaultClientHasAHeaderTimeoutAndNoOverallOne(t *testing.T) {
 		t.Errorf("transport = %#v, want a response header timeout of %s", s.HTTP.Transport, responseHeaderTimeout)
 	}
 }
+
+func TestQueryIsSortedByName(t *testing.T) {
+	if got := canonicalQuery("a=1&a-b=2&uploads"); got != "a=1&a-b=2&uploads=" {
+		t.Fatalf("got %q", got)
+	}
+}

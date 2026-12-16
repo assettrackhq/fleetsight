@@ -5,6 +5,7 @@ package ftp
 import (
 	"bufio"
 	"context"
+	"crypto/subtle"
 	"errors"
 	"fmt"
 	"io"
@@ -49,7 +50,7 @@ type Upload struct {
 	At   time.Time
 }
 
-// Options is everything the receiver needs. Store and Started/Stored are the seams: this
+// Options is everything the receiver needs. Store and Started/Ended are the seams: this
 // package speaks FTP and nothing else — where bytes go and what they mean is the caller's.
 type Options struct {
 	Addr string
@@ -62,10 +63,11 @@ type Options struct {
 	// PassivePorts is the inclusive range passive listeners are opened in. Zero means the
 	// operating system picks, which only works when nothing is between us and the camera.
 	PassiveFrom, PassiveTo int
-	// Started is called when a transfer begins and Stored when it ends whole. A partial
-	// upload calls neither a second time: the platform hears about it from the timeout.
+	// Started is called when a transfer begins and Ended when it is over, with the error
+	// that cut it short or nil when the file arrived whole: the row Started announced is
+	// closed either way.
 	Started func(u Upload)
-	Stored  func(u Upload)
+	Ended   func(u Upload, err error)
 	// Sink is where the bytes go. The reader is consumed once, streaming, because a
 	// window off a card does not fit in memory twice.
 	Store func(u Upload, r io.Reader) (int64, error)
@@ -254,7 +256,7 @@ func (c *session) command(verb, arg string) bool {
 		}
 	case "PASS":
 		want := c.srv.opts.User == "" || c.user == c.srv.opts.User
-		if want && (c.srv.opts.Pass == "" || arg == c.srv.opts.Pass) {
+		if want && (c.srv.opts.Pass == "" || subtle.ConstantTimeCompare([]byte(arg), []byte(c.srv.opts.Pass)) == 1) {
 			c.authed = true
 			c.admitted()
 			c.reply(230, "logged in")
@@ -402,6 +404,9 @@ func (c *session) store(name string) {
 	}
 	n, err := c.srv.opts.Store(up, &transfer{conn: conn, left: c.srv.opts.MaxBytes})
 	up.Size = n
+	if c.srv.opts.Ended != nil {
+		c.srv.opts.Ended(up, err)
+	}
 	if errors.Is(err, errTooLarge) {
 		c.reply(552, "file is larger than the gateway accepts")
 		return
@@ -411,9 +416,6 @@ func (c *session) store(name string) {
 			slog.String("dir", up.Dir), slog.String("file", up.Name), slog.Any("err", err))
 		c.reply(451, "the file could not be stored")
 		return
-	}
-	if c.srv.opts.Stored != nil {
-		c.srv.opts.Stored(up)
 	}
 	slog.Info("ftp upload stored",
 		slog.String("dir", up.Dir), slog.String("file", up.Name), slog.Int64("bytes", n))

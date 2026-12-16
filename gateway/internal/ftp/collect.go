@@ -29,7 +29,14 @@ type Collector struct {
 // screen can say "transferring" from the first packet rather than from a guess.
 func (c Collector) Started(u Upload) { c.Files.Publish(c.media(u, 0, "uploading")) }
 
-func (c Collector) Stored(u Upload) { c.Files.Publish(c.media(u, u.Size, "ready")) }
+// Ended closes the row Started opened. A failed transfer keeps nothing, so its size is zero.
+func (c Collector) Ended(u Upload, err error) {
+	if err != nil {
+		c.Files.Publish(c.media(u, 0, "failed"))
+		return
+	}
+	c.Files.Publish(c.media(u, u.Size, "ready"))
+}
 
 // Put streams the file into the store under the key the platform will be told about.
 func (c Collector) Put(u Upload, r io.Reader) (int64, error) {

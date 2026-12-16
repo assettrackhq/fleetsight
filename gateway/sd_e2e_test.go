@@ -61,7 +61,7 @@ func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 	cards := ftp.New(ftp.Options{
 		Addr: ftpAddr, User: "fleetsight", Pass: "secret", PublicIP: host,
 		Started: ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Started,
-		Stored:  ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Stored,
+		Ended:   ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Ended,
 		Store:   ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Put,
 	})
 	go func() { _ = cards.ListenAndServe() }()

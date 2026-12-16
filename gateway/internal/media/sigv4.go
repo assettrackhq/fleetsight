@@ -101,12 +101,20 @@ func canonicalQuery(raw string) string {
 		return ""
 	}
 	pairs := strings.Split(raw, "&")
-	sort.Strings(pairs)
 	for i, p := range pairs {
 		if !strings.Contains(p, "=") {
 			pairs[i] = p + "="
 		}
 	}
+	// By name, then value: sorting whole pairs would put "a-b=2" before "a=1".
+	sort.Slice(pairs, func(i, j int) bool {
+		ki, vi, _ := strings.Cut(pairs[i], "=")
+		kj, vj, _ := strings.Cut(pairs[j], "=")
+		if ki != kj {
+			return ki < kj
+		}
+		return vi < vj
+	})
 	return strings.Join(pairs, "&")
 }
 

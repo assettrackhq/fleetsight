@@ -33,6 +33,11 @@ const maxAttempts = 3
 // the link needs, but a server that took it and went quiet must not hold an upload forever.
 const responseHeaderTimeout = 2 * time.Minute
 
+// idleConnsPerHost is how many connections to storage are kept open between requests. Every
+// upload goes to one host, and the transport's default of two re-dials and re-handshakes TLS
+// for each request past the second when a fleet uploads at once.
+const idleConnsPerHost = 64
+
 // minPartSize is S3's own rule, not ours: every part except the last.
 const minPartSize = 5 << 20
 
@@ -79,6 +84,7 @@ func NewS3(s S3) (*S3, error) {
 		// clock that cuts a good upload in half is worse than a slow one.
 		transport := http.DefaultTransport.(*http.Transport).Clone()
 		transport.ResponseHeaderTimeout = responseHeaderTimeout
+		transport.MaxIdleConnsPerHost = idleConnsPerHost
 		s.HTTP = &http.Client{Transport: transport}
 	}
 	if s.Now == nil {
@@ -116,6 +122,8 @@ func (s *S3) multipart(key string, first []byte, r io.Reader) (int64, error) {
 
 	total := int64(0)
 	etags := make([]string, 0, 8)
+	// A part is sent before the next is read, so one buffer holds every part after the first.
+	buf := make([]byte, s.PartSize)
 	for part := first; ; {
 		tag, err := s.uploadPart(key, uploadID, len(etags)+1, part)
 		if err != nil {
@@ -127,7 +135,6 @@ func (s *S3) multipart(key string, first []byte, r io.Reader) (int64, error) {
 		etags = append(etags, tag)
 		total += int64(len(part))
 
-		buf := make([]byte, s.PartSize)
 		n, err := io.ReadFull(r, buf)
 		if n == 0 {
 			if err == io.EOF || err == io.ErrUnexpectedEOF {
