@@ -1,28 +1,43 @@
 # FleetSight gateway
 
-The service cameras connect to. It takes telemetry, AI events and video from cameras over
-**JT/T 808, JT/T 1078 and T/JSATL12 (苏标)**, normalises them into the platform contract and
-delivers them to the server as signed batches at `/v1/ingest`. The server sends commands back
-through the gateway's control API.
+The service cameras and trackers connect to. It takes telemetry, AI events and video from
+cameras over **JT/T 808, JT/T 1078 and T/JSATL12 (苏标)**, positions and IO from **Teltonika**
+trackers, and status and alarms from **Howen** recorders on their own H-protocol. It normalises
+all of them into one platform contract and delivers them to the server as signed batches at
+`/v1/ingest`. The server sends commands back through the gateway's control API.
 
 ```
-camera ──TCP 808/1078/苏标──► gateway ──HTTPS──► platform
-   │                            │
-   ├── positions and alarms ────┤ POST /v1/ingest  (positions, events, health, log)
-   ├── alarm attachments ───────┤ attachment port → storage → POST /v1/ingest (media)
-   ├── windows from the card ───┤ FTP receiver → storage → POST /v1/ingest (media)
-   └── live video ──────────────► JT/T 1078 port → ffmpeg → HLS
+camera ───TCP 808/1078/苏标──► gateway ──HTTPS──► platform
+tracker ──TCP Teltonika──────►   │
+recorder ─TCP Howen──────────►   │
+   │                             │
+   ├── positions and alarms ─────┤ POST /v1/ingest  (positions, events, health, log, usage)
+   ├── alarm attachments ────────┤ attachment port → storage → POST /v1/ingest (media)
+   ├── windows from the card ────┤ FTP receiver → storage → POST /v1/ingest (media)
+   └── live video ───────────────► JT/T 1078 port → ffmpeg → HLS
 ```
 
-The protocol itself lives in its own module,
-[`github.com/assettrackhq/jt808`](https://github.com/assettrackhq/jt808) (Apache-2.0, no
-dependencies): frames, messages, positions, 苏标, sessions, attachments and the 1078 stream. The
-gateway has no other dependency.
+| Port | Devices | Default |
+|---|---|---|
+| `8808` | JT/T 808 and 苏标 cameras | on |
+| `8809` | 苏标 alarm attachments | on |
+| `1078` | JT/T 1078 live video and playback | on |
+| `8821` | FTP uploads from the card | on once `FS_FTP_PUBLIC_HOST` is set |
+| `5027` | Teltonika trackers (Codec 8, 8 Extended, 16, 12) | on |
+| `FS_HOWEN_ADDR` | Howen recorders | off |
+| `FS_UPLOAD_ADDR` | HTTP uploads from Jimi cameras | off |
+| `8080` | the control API, for the platform only | on |
+
+Each protocol lives in its own Apache-2.0 module with no dependencies:
+[`jt808`](https://github.com/assettrackhq/jt808) (frames, messages, positions, 苏标, sessions,
+attachments and the 1078 stream), [`teltonika`](https://github.com/assettrackhq/teltonika) and
+[`howen`](https://github.com/assettrackhq/howen). The gateway has no other dependency.
 
 ## Who the gateway lets in
 
-The JT/T 808 port has to be reachable from any mobile network, so it is guarded by an allowlist of
-device numbers, given directly or as a file:
+The device ports have to be reachable from any mobile network, so they are guarded by one
+allowlist of device numbers (a JT/T 808 terminal number, a Teltonika IMEI, a Howen device number),
+given directly or as a file:
 
 ```bash
 FS_ALLOW_IDENTS=869951030000001,869951030000002
@@ -35,7 +50,13 @@ on a test bench only.
 
 A camera not on the list is answered with `0x8100` result 3 ("no such terminal") before the socket
 closes, so the installer sees the reason on the camera. A camera that reports without registering
-is closed on its first message.
+is closed on its first message. A Teltonika tracker not on the list gets `0x00` to its IMEI, which
+the protocol defines as a refusal; a Howen recorder has no refusal in its protocol, so its socket
+is closed. Every refused number is listed at `GET /v1/knocking`, which is how the platform offers
+a new device to be claimed.
+
+All listeners share the connection gate: `FS_MAX_CONNS`, `FS_MAX_CONNS_PER_IP`,
+`FS_PREAUTH_TIMEOUT_SECONDS` and `FS_SESSION_IDLE_MINUTES` apply to each of them.
 
 ## Messages
 
@@ -223,6 +244,61 @@ batch is set aside as `*.rejected` and replay moves on. Any other failing status
 
 Vehicle mapping, reverse geocoding, review status, retention and signed links are the platform's.
 
+### Data usage
+
+The gateway counts the bytes each device's socket moves, in both directions and on every listener,
+per UTC day. The running total for the day goes to the platform as `usage` lines, so the platform
+can show what a SIM spends against its data plan. Totals are kept next to the spool and survive a
+restart.
+
+## Teltonika trackers
+
+Trackers connect on `FS_TELTONIKA_ADDR` (`0.0.0.0:5027`) over TCP. The tracker sends its IMEI, the gateway accepts it if the allowlist does, and
+every AVL packet after that is acknowledged with its record count. A packet with one record is a
+`live` position, a packet with several is a `batch` of records the tracker stored while offline.
+
+Each record becomes one position. Record timestamps are UTC by the protocol, so no clock learning
+applies. Known IO elements get FleetSight parameter names (`internal/teltonika/mapping/table.go`):
+ignition, movement, external and battery voltage, mileage, GSM signal and cell, SIM ICCID, iButton,
+trip and idle state, and the CAN fuel, RPM and mileage values.
+An IO element the table does not name is kept as `teltonika.<id>`, so nothing a tracker sends is
+lost. A fix is invalid when the record has no satellites or no coordinates, or IO 69 (GNSS status)
+is 2.
+
+The record's event IO becomes a product event:
+
+| Event IO | Value | Event type |
+|---|---|---|
+| priority 2 (panic) | any | `sos` |
+| 239 ignition | 1 / 0 | `ignition_on`, `ignition_off` |
+| 247 crash detection | not 0 | `collision` |
+| 253 green driving | 1 / 2 / 3 | `harsh_accel`, `harsh_brake`, `harsh_corner`, with IO 254 in `detail.value` |
+| 255 overspeeding | any | `overspeed`, with the speed in `detail.speed` |
+| 252 unplug | 1 | `power_cut` |
+| 246 towing | 1 | `tow` |
+| 249 jamming | 1 | `device_fault` with `detail.reason: "jamming"` |
+
+Commands go to the tracker as Codec 12 text through the neutral `/command` route; see
+[Commands for any device](#commands-for-any-device).
+
+## Howen recorders
+
+Howen recorders that speak their own H-protocol rather than JT/T 808 connect on `FS_HOWEN_ADDR`,
+which is empty, and so closed, by default. The recorder registers with its device number, the
+gateway checks the allowlist, answers the registration and subscribes it to status and alarms;
+nothing but heartbeats arrives until that subscription is sent.
+
+Status frames become positions and device health. The recorder's clock is read in `FS_DEVICE_TZ`;
+its offset is not learned the way a JT/T 808 camera's is. Alarms become product events, placed at the last position the
+recorder reported, since an alarm carries none the gateway reads. The alarm codes are those of
+H-protocol V2.6 (`internal/decode/howen_alarm.go`): emergency, overspeed, harsh driving, door,
+storage and GPS faults, fatigue, ignition, towing, and the ADAS, DMS and BSD alarms
+(`lane_departure`, `forward_collision`, `tailgating`, `pedestrian`, `phone_use`, `smoking`,
+`distraction`, `lens_blocked`, `no_seatbelt`, `no_driver`, `blind_spot`). A frame before
+registration, or one that does not parse, goes to the raw log.
+
+A Howen recorder that speaks JT/T 808 connects on the 808 port like any other camera.
+
 ## Running
 
 ```bash
@@ -238,7 +314,13 @@ go run ./cmd/fake-camera -addr 127.0.0.1:8808 -every 2s -alarm-every 3
 ```
 
 It registers, drives a loop, raises ADAS and DMS alarms, answers commands, acknowledges `0x9208`
-and streams H.264 on `0x9101`. A batch the platform receives:
+and streams H.264 on `0x9101`. A simulated Teltonika tracker comes with the protocol module:
+
+```bash
+go run github.com/assettrackhq/teltonika/cmd/fake-tracker -addr 127.0.0.1:5027 -imei 356307042441013
+```
+
+It logs in, sends AVL records and answers Codec 12 commands. A batch the platform receives:
 
 ```json
 {
@@ -278,7 +360,8 @@ from them.
 
 ## Control API
 
-Every route takes `Authorization: Bearer $FS_API_TOKEN`. Commands are `POST` under
+Every route takes `Authorization: Bearer $FS_API_TOKEN`. Every command route but `/command` speaks
+JT/T 808 to a camera. Commands are `POST` under
 `/v1/devices/{ident}`; times are UTC and converted to the device clock.
 
 ```bash
@@ -314,20 +397,41 @@ curl -s -X POST -H "Authorization: Bearer token" -H 'Content-Type: application/j
 | `/control` | `{"action":"reboot"}` | `0x8105`; `upgrade`, `connect`, `shutdown`, `reboot`, `factory`, `offline`, `radioOff` |
 | `/message` | `{"text":"Pull over at the next stop","speak":true}` | `0x8300` to the screen and speaker; the text is sent as given |
 | `/ptz` | `{"command":"rotate","direction":"left","speed":128}` | `0x9301`–`0x9306`; `stop/up/down/left/right` for rotation, `in/out` and `on/off` for the rest |
+| `/command` | `{"name":"reboot"}`, `{"name":"config.get","properties":{"keys":["1"]}}` | depends on the device; see below |
 
 A snapshot arrives on the same socket as `0x0801`, is stored as
 `<ident>/<date>/<ident>_<channel>_<id>.jpg`, published as `media` with `kind: "snapshot"` and
 acknowledged with `0x8800` only; a general `0x8001` as well would make the camera resend.
 
-Every command a route sends is written to the camera's device log, the `log` rows of the next
+Every command a route sends is written to the device log, the `log` rows of the next
 batch: `command.sent`, then `command.answered` with `rttMs` or `command.failed` with `no_answer`,
 `refused` or `not_connected`. Sessions add `session.opened` with the remote address and
 `session.closed` with `by_device`, `idle_timeout`, `replaced`, `gateway_restart` or `error`.
 Heartbeats and positions are traffic and are not logged.
 
 Read-only routes: `GET /healthz` (device count, delivery counters including the spool's `waiting`,
-profiles), `GET /v1/devices` (connected cameras), `GET /v1/knocking` (cameras dialling in that no
+profiles), `GET /v1/devices` (connected JT/T 808 cameras), `GET /v1/knocking` (cameras dialling in that no
 vehicle has claimed yet) and `GET /v1/unknown` (the raw log).
+
+### Commands for any device
+
+`POST /v1/devices/{ident}/command` takes one neutral command and sends it to whichever listener
+holds the device, so the platform needs no knowledge of the protocol. It waits up to five seconds
+for the answer.
+
+| Name | Properties | JT/T 808 | Teltonika (Codec 12) |
+|---|---|---|---|
+| `reboot` | none | `0x8105` reset | `cpureset` |
+| `position.request` | none | `0x8201`, answered by `0x0201` | `getgps` |
+| `config.get` | `{"keys":["1","19"]}` | `0x8106`; keys are parameter ids, decimal or `0x` hex | `getparam 1;19`; keys are decimal parameter ids |
+| `config.set` | `{"values":{"11":"1"}}` | — | `setparam 11:1` |
+| `output.set` | `{"index":1,"on":true}` | — | `setdigout 1`, with `?` for the outputs left as they are; index 1 to 4 |
+| `custom` | `{"text":"getinfo"}` | — | the text as given |
+
+The answer is `{"text":"…","rttMs":420}`: what the device said back, as it said it (a JT/T 808
+parameter list as `0x0001:30;0x0013:gw.fleetsight.app`). A command the device does not take answers
+`409` with `code: "unsupported"`, a device not connected `409` with `not_connected`, a refusal `409`
+with `refused`, no answer in time `504` with `no_answer`, and properties that cannot be read `400`.
 
 ## Live video
 
@@ -355,7 +459,7 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | Variable | Default | Purpose |
 |---|---|---|
 | `FS_JT808_ADDR` | `0.0.0.0:8808` | JT/T 808 listener |
-| `FS_TELTONIKA_ADDR` | `0.0.0.0:5027` | Teltonika tracker listener |
+| `FS_TELTONIKA_ADDR` | `0.0.0.0:5027` | Teltonika tracker listener (TCP) |
 | `FS_HOWEN_ADDR` | — | Howen H-protocol listener; empty turns it off |
 | `FS_ALLOW_IDENTS` / `FS_ALLOW_FILE` | — | the allowlist; empty accepts every camera |
 | `FS_ATTACH_ADDR` / `FS_ATTACH_PORT` | `0.0.0.0:8809` / `8809` | attachment listener, and the port told to the camera |
@@ -399,7 +503,14 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 cmd/fleetsight-gateway   wires the listeners and shuts down on a signal
 cmd/fake-camera          a simulated camera, including an H.264 stream on 0x9101
 cmd/loadgen              N simulated cameras at once, for capacity tests
+internal/admit           the allowlist, the refused numbers, the connection gate every listener shares
+internal/clock           each camera's learned clock offset
 internal/contract        what is sent to the platform
+internal/device          the neutral command and its routing to the listener that holds the device
+internal/hangup          why a device's socket ended
+internal/howenlink       Howen H-protocol listener
+internal/meter           bytes per device per UTC day
+internal/teltonika       Teltonika listener, Codec 12 commands, record mapping
 internal/decode          wire to contract: positions, 苏标, 1078 alarms, alarm bits, severity,
                          dialects and vendor profiles
 internal/ingest          sessions, message handlers, online state, attachment requests
@@ -463,5 +574,8 @@ and attachments, which are assembled in memory one connection each.
 8. From the Streamax bus protocol only the `0x0200` additions are read; its own messages
    (`0x0B01`–`0x0B0D`) are not.
 9. The Jimi layout and its HTTP upload response have not been checked against a live device.
-10. A stopped gateway does not tell the platform its cameras went offline: they are still in their
+10. Teltonika trackers connect over TCP only; a tracker set to UDP is not heard.
+11. Howen recorders on the H-protocol send positions and alarms only: they take no commands and no
+    video goes through the gateway.
+12. A stopped gateway does not tell the platform its cameras went offline: they are still in their
     vehicles, and each reports online again when it reconnects.
