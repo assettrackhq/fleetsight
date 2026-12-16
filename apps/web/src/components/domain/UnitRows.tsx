@@ -1,4 +1,11 @@
-import { DEVICE_KINDS, DEVICE_PROTOCOLS, UNIT_COLORS, UNIT_ICONS } from '@fleetsight/contract';
+import {
+  DEVICE_KINDS,
+  isDeviceProtocol,
+  UNIT_COLORS,
+  UNIT_ICONS,
+  UNIT_PROTOCOLS,
+  type UnitProtocol,
+} from '@fleetsight/contract';
 import { useEffect, useRef, useState } from 'react';
 import type { Channel, Unit, UnitPatch } from '@/api';
 import {
@@ -50,7 +57,9 @@ export function UnitRows({
   // Each write sends the whole list, so it builds on the last one sent, not on the copy from the
   // last reload: a toggle then a rename in one menu would otherwise undo the toggle.
   const go = useGo();
-  const kind = unit.expectedProtocol ?? unit.protocol;
+  const made = unit.expectedProtocol ?? unit.protocol;
+  // A device on a protocol no unit is added as yet (Howen) shows no type to pick.
+  const kind = isDeviceProtocol(made) ? made : null;
   const channels = useRef(unit.channels);
   const [shown, setShown] = useState(unit.channels);
   useEffect(() => {
@@ -143,9 +152,9 @@ export function UnitRows({
             <PickRow
               icon={Satellite}
               label={m.settings_field_device_type()}
-              options={DEVICE_PROTOCOLS.map((p) => ({ value: p, label: DEVICE_KINDS[p].label }))}
+              options={UNIT_PROTOCOLS.map((p) => ({ value: p, label: DEVICE_KINDS[p].label }))}
               value={kind ?? ''}
-              onChange={(p) => onUpdate({ protocol: p as (typeof DEVICE_PROTOCOLS)[number] })}
+              onChange={(p) => onUpdate({ protocol: p as UnitProtocol })}
             />
             <TextRow
               icon={Fingerprint}

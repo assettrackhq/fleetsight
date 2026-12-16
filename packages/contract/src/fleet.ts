@@ -6,6 +6,7 @@ import { CAMERA_REASONS, CAMERA_STATUS } from './plain/camera.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer, apiError, isoDate, okAnswer, position } from './primitives.js';
 import type { Route } from './route.js';
+import { UNIT_PROTOCOLS } from './unitProtocols.js';
 import { tripPatch, unitTrip } from './unitTrip.js';
 
 export const SD_STATES = ['ok', 'missing', 'failing', 'unknown'] as const;
@@ -140,7 +141,7 @@ export const newUnit = z
       .optional()
       .describe('1 to 16; 2 by default; null for a unit with no camera.'),
     protocol: z
-      .enum(DEVICE_PROTOCOLS)
+      .enum(UNIT_PROTOCOLS)
       .optional()
       .describe('What the device speaks; its ID is then checked against that protocol.'),
   })
@@ -158,7 +159,7 @@ export const unitPatch = z
     channels: z.array(channel).optional().describe('The whole list, in channel order.'),
     trip: tripPatch.optional(),
     ident: z.string().optional().describe('A new device ID; the unit keeps its history.'),
-    protocol: z.enum(DEVICE_PROTOCOLS).optional().describe('What the unit is now added as.'),
+    protocol: z.enum(UNIT_PROTOCOLS).optional().describe('What the unit is now added as.'),
     model: z.string().optional(),
     cameraChannels: z.number().int().nullable().optional(),
   })

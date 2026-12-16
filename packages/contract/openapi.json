@@ -1675,12 +1675,7 @@
             "schema": {
               "description": "Only the rows of this kind of actor.",
               "type": "string",
-              "enum": [
-                "person",
-                "agent",
-                "public",
-                "alert"
-              ]
+              "enum": ["person", "agent", "public", "alert"]
             }
           },
           {
@@ -1699,11 +1694,7 @@
             "schema": {
               "description": "Newest first by time when absent.",
               "type": "string",
-              "enum": [
-                "at",
-                "actor",
-                "action"
-              ]
+              "enum": ["at", "actor", "action"]
             }
           },
           {
@@ -1712,10 +1703,7 @@
             "required": false,
             "schema": {
               "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
+              "enum": ["asc", "desc"]
             }
           },
           {
@@ -6359,9 +6347,7 @@
             "schema": {
               "description": "1: every message in the window, unthinned, up to a cap; `truncated` says it cut.",
               "type": "string",
-              "enum": [
-                "1"
-              ]
+              "enum": ["1"]
             }
           }
         ],
@@ -10026,11 +10012,7 @@
             "schema": {
               "description": "json by default.",
               "type": "string",
-              "enum": [
-                "json",
-                "csv",
-                "md"
-              ]
+              "enum": ["json", "csv", "md"]
             }
           }
         ],
@@ -11479,10 +11461,7 @@
                           "type": "string"
                         },
                         "vehicleId": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "ident": {
                           "type": "string"
@@ -11505,19 +11484,13 @@
                           ]
                         },
                         "eventId": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         },
                         "discarded": {
                           "type": "boolean"
                         },
                         "by": {
-                          "type": [
-                            "string",
-                            "null"
-                          ]
+                          "type": ["string", "null"]
                         }
                       },
                       "required": [
@@ -11541,9 +11514,7 @@
                           "maximum": 9007199254740991
                         }
                       },
-                      "required": [
-                        "removed"
-                      ],
+                      "required": ["removed"],
                       "additionalProperties": false
                     }
                   }
@@ -11873,11 +11844,7 @@
             "description": "Whether every write is refused for this session."
           }
         },
-        "required": [
-          "name",
-          "until",
-          "readOnly"
-        ],
+        "required": ["name", "until", "readOnly"],
         "additionalProperties": false
       },
       "Action": {
@@ -11920,20 +11887,14 @@
           },
           "id": {
             "description": "The card, or null for an alert that put none on the board.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "unit": {
             "type": "string",
             "description": "The unit's name, or its ident when it has no name yet."
           },
           "unitId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "groups": {
             "type": "array",
@@ -11961,16 +11922,7 @@
             }
           }
         },
-        "required": [
-          "kind",
-          "id",
-          "unit",
-          "unitId",
-          "groups",
-          "type",
-          "severity",
-          "at"
-        ],
+        "required": ["kind", "id", "unit", "unitId", "groups", "type", "severity", "at"],
         "additionalProperties": false
       },
       "Alert": {
@@ -11988,12 +11940,7 @@
           },
           "level": {
             "type": "string",
-            "enum": [
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ]
+            "enum": ["low", "medium", "high", "critical"]
           },
           "units": {
             "$ref": "#/components/schemas/AlertUnits"
@@ -12014,10 +11961,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "enum": [
-                "start",
-                "end"
-              ]
+              "enum": ["start", "end"]
             },
             "description": "Acts on the start, the end, or both; an event trigger has only a start."
           },
@@ -12065,10 +12009,7 @@
             ]
           },
           "createdBy": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "createdByName": {
             "type": "string"
@@ -12116,21 +12057,14 @@
               },
               "assignee": {
                 "description": "A user id; nobody when null.",
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "note": {
                 "type": "string",
                 "maxLength": 2000
               }
             },
-            "required": [
-              "kind",
-              "assignee",
-              "note"
-            ],
+            "required": ["kind", "assignee", "note"],
             "additionalProperties": false
           },
           {
@@ -12153,22 +12087,14 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "enum": [
-                        "owner",
-                        "operator",
-                        "viewer"
-                      ]
+                      "enum": ["owner", "operator", "viewer"]
                     }
                   },
                   "groupPeople": {
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "userIds",
-                  "roles",
-                  "groupPeople"
-                ],
+                "required": ["userIds", "roles", "groupPeople"],
                 "additionalProperties": false
               },
               "addresses": {
@@ -12190,12 +12116,7 @@
                 "maxLength": 2000
               }
             },
-            "required": [
-              "kind",
-              "to",
-              "subject",
-              "body"
-            ],
+            "required": ["kind", "to", "subject", "body"],
             "additionalProperties": false
           },
           {
@@ -12218,29 +12139,18 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "enum": [
-                        "owner",
-                        "operator",
-                        "viewer"
-                      ]
+                      "enum": ["owner", "operator", "viewer"]
                     }
                   },
                   "groupPeople": {
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "userIds",
-                  "roles",
-                  "groupPeople"
-                ],
+                "required": ["userIds", "roles", "groupPeople"],
                 "additionalProperties": false
               }
             },
-            "required": [
-              "kind",
-              "to"
-            ],
+            "required": ["kind", "to"],
             "additionalProperties": false
           },
           {
@@ -12263,29 +12173,18 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "enum": [
-                        "owner",
-                        "operator",
-                        "viewer"
-                      ]
+                      "enum": ["owner", "operator", "viewer"]
                     }
                   },
                   "groupPeople": {
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "userIds",
-                  "roles",
-                  "groupPeople"
-                ],
+                "required": ["userIds", "roles", "groupPeople"],
                 "additionalProperties": false
               }
             },
-            "required": [
-              "kind",
-              "to"
-            ],
+            "required": ["kind", "to"],
             "additionalProperties": false
           },
           {
@@ -12316,27 +12215,14 @@
               },
               "quality": {
                 "type": "string",
-                "enum": [
-                  "sd",
-                  "hd"
-                ]
+                "enum": ["sd", "hd"]
               },
               "mode": {
                 "type": "string",
-                "enum": [
-                  "now",
-                  "when_online"
-                ]
+                "enum": ["now", "when_online"]
               }
             },
-            "required": [
-              "kind",
-              "channels",
-              "beforeS",
-              "afterS",
-              "quality",
-              "mode"
-            ],
+            "required": ["kind", "channels", "beforeS", "afterS", "quality", "mode"],
             "additionalProperties": false
           },
           {
@@ -12356,10 +12242,7 @@
                 }
               }
             },
-            "required": [
-              "kind",
-              "channels"
-            ],
+            "required": ["kind", "channels"],
             "additionalProperties": false
           },
           {
@@ -12375,9 +12258,7 @@
                 "maxLength": 2000
               }
             },
-            "required": [
-              "kind"
-            ],
+            "required": ["kind"],
             "additionalProperties": false
           }
         ]
@@ -12394,12 +12275,7 @@
           },
           "level": {
             "type": "string",
-            "enum": [
-              "low",
-              "medium",
-              "high",
-              "critical"
-            ]
+            "enum": ["low", "medium", "high", "critical"]
           },
           "units": {
             "description": "Every unit when absent.",
@@ -12458,10 +12334,7 @@
             "type": "array",
             "items": {
               "type": "string",
-              "enum": [
-                "start",
-                "end"
-              ]
+              "enum": ["start", "end"]
             }
           },
           "actions": {
@@ -12496,12 +12369,7 @@
             ]
           }
         },
-        "required": [
-          "name",
-          "level",
-          "trigger",
-          "actions"
-        ],
+        "required": ["name", "level", "trigger", "actions"],
         "additionalProperties": false
       },
       "AlertCondition": {
@@ -12515,11 +12383,7 @@
               },
               "test": {
                 "type": "string",
-                "enum": [
-                  "above",
-                  "below",
-                  "between"
-                ]
+                "enum": ["above", "below", "between"]
               },
               "above": {
                 "type": "number",
@@ -12532,10 +12396,7 @@
                 "description": "km/h."
               }
             },
-            "required": [
-              "kind",
-              "test"
-            ],
+            "required": ["kind", "test"],
             "additionalProperties": false
           },
           {
@@ -12552,14 +12413,7 @@
               },
               "test": {
                 "type": "string",
-                "enum": [
-                  "on",
-                  "off",
-                  "above",
-                  "below",
-                  "between",
-                  "changed"
-                ]
+                "enum": ["on", "off", "above", "below", "between", "changed"]
               },
               "above": {
                 "type": "number"
@@ -12572,11 +12426,7 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "kind",
-              "sensor",
-              "test"
-            ],
+            "required": ["kind", "sensor", "test"],
             "additionalProperties": false
           },
           {
@@ -12603,12 +12453,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "kind",
-              "zoneIds",
-              "groupIds",
-              "inside"
-            ],
+            "required": ["kind", "zoneIds", "groupIds", "inside"],
             "additionalProperties": false,
             "description": "Inside: start is entering one of the zones and end leaving it, one episode per zone. Outside: start is being outside all of them and end is back inside one."
           },
@@ -12635,10 +12480,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": [
-              "kind",
-              "types"
-            ],
+            "required": ["kind", "types"],
             "additionalProperties": false
           },
           {
@@ -12649,9 +12491,7 @@
                 "const": "trip"
               }
             },
-            "required": [
-              "kind"
-            ],
+            "required": ["kind"],
             "additionalProperties": false,
             "description": "Start is the trip started, end is it ended."
           },
@@ -12663,9 +12503,7 @@
                 "const": "idle"
               }
             },
-            "required": [
-              "kind"
-            ],
+            "required": ["kind"],
             "additionalProperties": false,
             "description": "Start is idling begun, end is it over."
           },
@@ -12677,9 +12515,7 @@
                 "const": "stopped"
               }
             },
-            "required": [
-              "kind"
-            ],
+            "required": ["kind"],
             "additionalProperties": false,
             "description": "Start is the stop begun, end is it over."
           },
@@ -12691,9 +12527,7 @@
                 "const": "connection"
               }
             },
-            "required": [
-              "kind"
-            ],
+            "required": ["kind"],
             "additionalProperties": false,
             "description": "Start is the connection lost after the install's silence, end is it restored."
           },
@@ -12709,19 +12543,11 @@
                 "type": "array",
                 "items": {
                   "type": "string",
-                  "enum": [
-                    "offline",
-                    "channel_lost",
-                    "storage",
-                    "lens_covered"
-                  ]
+                  "enum": ["offline", "channel_lost", "storage", "lens_covered"]
                 }
               }
             },
-            "required": [
-              "kind",
-              "reasons"
-            ],
+            "required": ["kind", "reasons"],
             "additionalProperties": false,
             "description": "Start is one of the reasons beginning, end is it clearing."
           }
@@ -12738,11 +12564,7 @@
               },
               "test": {
                 "type": "string",
-                "enum": [
-                  "above",
-                  "below",
-                  "between"
-                ]
+                "enum": ["above", "below", "between"]
               },
               "above": {
                 "type": "number",
@@ -12755,10 +12577,7 @@
                 "description": "km/h."
               }
             },
-            "required": [
-              "kind",
-              "test"
-            ],
+            "required": ["kind", "test"],
             "additionalProperties": false
           },
           {
@@ -12775,14 +12594,7 @@
               },
               "test": {
                 "type": "string",
-                "enum": [
-                  "on",
-                  "off",
-                  "above",
-                  "below",
-                  "between",
-                  "changed"
-                ]
+                "enum": ["on", "off", "above", "below", "between", "changed"]
               },
               "above": {
                 "type": "number"
@@ -12795,11 +12607,7 @@
                 "minimum": 0
               }
             },
-            "required": [
-              "kind",
-              "sensor",
-              "test"
-            ],
+            "required": ["kind", "sensor", "test"],
             "additionalProperties": false
           },
           {
@@ -12826,12 +12634,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "kind",
-              "zoneIds",
-              "groupIds",
-              "inside"
-            ],
+            "required": ["kind", "zoneIds", "groupIds", "inside"],
             "additionalProperties": false,
             "description": "Inside: start is entering one of the zones and end leaving it, one episode per zone. Outside: start is being outside all of them and end is back inside one."
           },
@@ -12863,13 +12666,7 @@
                 "type": "boolean"
               }
             },
-            "required": [
-              "kind",
-              "days",
-              "from",
-              "to",
-              "inside"
-            ],
+            "required": ["kind", "days", "from", "to", "inside"],
             "additionalProperties": false
           }
         ]
@@ -12881,19 +12678,13 @@
             "type": "string"
           },
           "alertId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "alertName": {
             "type": "string"
           },
           "unitId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "unitName": {
             "type": "string"
@@ -12905,19 +12696,11 @@
           },
           "edge": {
             "type": "string",
-            "enum": [
-              "start",
-              "end"
-            ]
+            "enum": ["start", "end"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "fired",
-              "late",
-              "cooled",
-              "capped"
-            ]
+            "enum": ["fired", "late", "cooled", "capped"]
           },
           "trigger": {
             "type": "object",
@@ -12939,25 +12722,11 @@
                 },
                 "kind": {
                   "type": "string",
-                  "enum": [
-                    "task",
-                    "email",
-                    "push",
-                    "popup",
-                    "video",
-                    "image",
-                    "webhook"
-                  ]
+                  "enum": ["task", "email", "push", "popup", "video", "image", "webhook"]
                 },
                 "status": {
                   "type": "string",
-                  "enum": [
-                    "waiting",
-                    "done",
-                    "failed",
-                    "skipped",
-                    "cancelled"
-                  ]
+                  "enum": ["waiting", "done", "failed", "skipped", "cancelled"]
                 },
                 "tries": {
                   "type": "integer",
@@ -12979,10 +12748,7 @@
                   ]
                 },
                 "error": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 },
                 "updatedAt": {
                   "type": "string",
@@ -12990,15 +12756,7 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 }
               },
-              "required": [
-                "index",
-                "kind",
-                "status",
-                "tries",
-                "result",
-                "error",
-                "updatedAt"
-              ],
+              "required": ["index", "kind", "status", "tries", "result", "error", "updatedAt"],
               "additionalProperties": false
             }
           }
@@ -13042,12 +12800,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "firings",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["firings", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "AlertTest": {
@@ -13078,13 +12831,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "from",
-          "to",
-          "firings",
-          "total",
-          "more"
-        ],
+        "required": ["from", "to", "firings", "total", "more"],
         "additionalProperties": false
       },
       "AlertTestBody": {
@@ -13102,11 +12849,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "alert",
-          "unitId",
-          "days"
-        ],
+        "required": ["alert", "unitId", "days"],
         "additionalProperties": false
       },
       "AlertTiming": {
@@ -13144,12 +12887,7 @@
             "description": "Episodes per unit per day, counted by their start, or by their end when the alert acts on the end only; an end goes as its start went. None when null."
           }
         },
-        "required": [
-          "forAtLeastS",
-          "ignoreUnderS",
-          "cooldownMin",
-          "capPerDay"
-        ],
+        "required": ["forAtLeastS", "ignoreUnderS", "cooldownMin", "capPerDay"],
         "additionalProperties": false
       },
       "AlertUnits": {
@@ -13169,10 +12907,7 @@
             "description": "Unit groups, read as their members at the time."
           }
         },
-        "required": [
-          "unitIds",
-          "groupIds"
-        ],
+        "required": ["unitIds", "groupIds"],
         "additionalProperties": false,
         "description": "Both empty is every unit."
       },
@@ -13186,9 +12921,7 @@
             }
           }
         },
-        "required": [
-          "alerts"
-        ],
+        "required": ["alerts"],
         "additionalProperties": false
       },
       "Allowed": {
@@ -13212,11 +12945,7 @@
             "description": "The subset this role holds."
           }
         },
-        "required": [
-          "role",
-          "actions",
-          "allowed"
-        ],
+        "required": ["role", "actions", "allowed"],
         "additionalProperties": false
       },
       "ApiError": {
@@ -13230,9 +12959,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "additionalProperties": false,
         "description": "A refusal, with the reason in prose. The status says what kind."
       },
@@ -13323,103 +13050,47 @@
         "properties": {
           "theme": {
             "type": "string",
-            "enum": [
-              "light",
-              "dark",
-              "system"
-            ]
+            "enum": ["light", "dark", "system"]
           },
           "accent": {
             "type": "string",
-            "enum": [
-              "brand",
-              "blue",
-              "violet",
-              "teal",
-              "green",
-              "amber",
-              "orange",
-              "rose"
-            ]
+            "enum": ["brand", "blue", "violet", "teal", "green", "amber", "orange", "rose"]
           },
           "density": {
             "type": "string",
-            "enum": [
-              "comfortable",
-              "compact"
-            ]
+            "enum": ["comfortable", "compact"]
           },
           "scale": {
             "type": "string",
-            "enum": [
-              "small",
-              "normal",
-              "large"
-            ]
+            "enum": ["small", "normal", "large"]
           },
           "radius": {
             "type": "string",
-            "enum": [
-              "none",
-              "sharp",
-              "soft",
-              "round",
-              "wide"
-            ]
+            "enum": ["none", "sharp", "soft", "round", "wide"]
           },
           "base": {
             "type": "string",
-            "enum": [
-              "neutral",
-              "stone",
-              "zinc",
-              "slate"
-            ]
+            "enum": ["neutral", "stone", "zinc", "slate"]
           },
           "shadow": {
             "type": "string",
-            "enum": [
-              "flat",
-              "soft",
-              "raised"
-            ]
+            "enum": ["flat", "soft", "raised"]
           },
           "motion": {
             "type": "string",
-            "enum": [
-              "system",
-              "full",
-              "none"
-            ]
+            "enum": ["system", "full", "none"]
           },
           "palette": {
             "type": "string",
-            "enum": [
-              "default",
-              "contrast",
-              "mono",
-              "cool",
-              "warm",
-              "earth"
-            ]
+            "enum": ["default", "contrast", "mono", "cool", "warm", "earth"]
           },
           "style": {
             "type": "string",
-            "enum": [
-              "plain",
-              "gradient",
-              "segments",
-              "hatch",
-              "neon"
-            ]
+            "enum": ["plain", "gradient", "segments", "hatch", "neon"]
           },
           "curve": {
             "type": "string",
-            "enum": [
-              "smooth",
-              "straight",
-              "step"
-            ]
+            "enum": ["smooth", "straight", "step"]
           },
           "grid": {
             "type": "boolean",
@@ -13439,11 +13110,7 @@
           },
           "thousands": {
             "type": "string",
-            "enum": [
-              "none",
-              "space",
-              "comma"
-            ]
+            "enum": ["none", "space", "comma"]
           }
         },
         "required": [
@@ -13491,10 +13158,7 @@
             ]
           }
         },
-        "required": [
-          "vehicleId",
-          "beganAt"
-        ],
+        "required": ["vehicleId", "beganAt"],
         "additionalProperties": false
       },
       "AssignmentPatch": {
@@ -13545,12 +13209,7 @@
             "$ref": "#/components/schemas/CameraHealth"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "lastSeenAt",
-          "cameraHealth"
-        ],
+        "required": ["id", "name", "lastSeenAt", "cameraHealth"],
         "additionalProperties": false
       },
       "AuditEntry": {
@@ -13569,38 +13228,19 @@
           },
           "actorKind": {
             "type": "string",
-            "enum": [
-              "person",
-              "agent",
-              "public",
-              "alert"
-            ]
+            "enum": ["person", "agent", "public", "alert"]
           },
           "action": {
             "type": "string"
           },
           "target": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "detail": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
-        "required": [
-          "id",
-          "at",
-          "actor",
-          "actorKind",
-          "action",
-          "target",
-          "detail"
-        ],
+        "required": ["id", "at", "actor", "actorKind", "action", "target", "detail"],
         "additionalProperties": false
       },
       "AuditPage": {
@@ -13628,12 +13268,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "entries",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["entries", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "BoardCounts": {
@@ -13665,13 +13300,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "new",
-          "in_review",
-          "action_needed",
-          "done",
-          "mine"
-        ],
+        "required": ["new", "in_review", "action_needed", "done", "mine"],
         "additionalProperties": false
       },
       "Brand": {
@@ -13683,24 +13312,15 @@
           },
           "logo": {
             "description": "The wide logo on a light surface. Replaces the mark and the name.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "logoDark": {
             "description": "The wide logo on a dark surface; null falls back to `logo`.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "mark": {
             "description": "The square mark: the collapsed menu, the favicon, the home-screen icon.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "monogram": {
             "type": "string",
@@ -13708,17 +13328,11 @@
           },
           "color": {
             "description": "#rrggbb, or null for the console’s own blue.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "colorDark": {
             "description": "The colour on a dark surface; null is `color`.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "headline": {
             "type": "string",
@@ -13783,10 +13397,7 @@
             "type": "number"
           }
         },
-        "required": [
-          "x",
-          "y"
-        ],
+        "required": ["x", "y"],
         "additionalProperties": false
       },
       "CameraHealth": {
@@ -13794,11 +13405,7 @@
         "properties": {
           "status": {
             "type": "string",
-            "enum": [
-              "working",
-              "attention",
-              "no_data"
-            ],
+            "enum": ["working", "attention", "no_data"],
             "description": "working: connected, nothing wrong. attention: off the air (since when is the offline reason's), or a fault. no_data: never heard from."
           },
           "reasons": {
@@ -13808,10 +13415,7 @@
             }
           }
         },
-        "required": [
-          "status",
-          "reasons"
-        ],
+        "required": ["status", "reasons"],
         "additionalProperties": false
       },
       "CameraHealthReason": {
@@ -13819,12 +13423,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "enum": [
-              "offline",
-              "channel_lost",
-              "storage",
-              "lens_covered"
-            ]
+            "enum": ["offline", "channel_lost", "storage", "lens_covered"]
           },
           "since": {
             "anyOf": [
@@ -13852,11 +13451,7 @@
             "description": "1-based; set for channel_lost only."
           }
         },
-        "required": [
-          "code",
-          "since",
-          "channel"
-        ],
+        "required": ["code", "since", "channel"],
         "additionalProperties": false
       },
       "CameraPorts": {
@@ -13896,15 +13491,7 @@
             "description": "A port range, as a camera is configured with one."
           }
         },
-        "required": [
-          "host",
-          "jt808",
-          "teltonika",
-          "attachments",
-          "video",
-          "ftp",
-          "ftpPassive"
-        ],
+        "required": ["host", "jt808", "teltonika", "attachments", "video", "ftp", "ftpPassive"],
         "additionalProperties": false
       },
       "CardConfig": {
@@ -13954,22 +13541,12 @@
             "type": "string"
           }
         },
-        "required": [
-          "data",
-          "show",
-          "fields",
-          "only"
-        ],
+        "required": ["data", "show", "fields", "only"],
         "additionalProperties": false
       },
       "CardStatus": {
         "type": "string",
-        "enum": [
-          "new",
-          "in_review",
-          "action_needed",
-          "done"
-        ]
+        "enum": ["new", "in_review", "action_needed", "done"]
       },
       "Channel": {
         "type": "object",
@@ -13981,10 +13558,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "name",
-          "on"
-        ],
+        "required": ["name", "on"],
         "additionalProperties": false
       },
       "CodeBody": {
@@ -13994,9 +13568,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "code"
-        ],
+        "required": ["code"],
         "additionalProperties": false
       },
       "Comment": {
@@ -14007,10 +13579,7 @@
           },
           "eventId": {
             "description": "Null on a trip's thread.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "authorId": {
             "type": "string"
@@ -14020,13 +13589,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "comment",
-              "status",
-              "assignee",
-              "outcome",
-              "purpose"
-            ]
+            "enum": ["comment", "status", "assignee", "outcome", "purpose"]
           },
           "body": {
             "type": "string"
@@ -14037,15 +13600,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "eventId",
-          "authorId",
-          "authorName",
-          "kind",
-          "body",
-          "at"
-        ],
+        "required": ["id", "eventId", "authorId", "authorName", "kind", "body", "at"],
         "additionalProperties": false
       },
       "CommentBody": {
@@ -14056,9 +13611,7 @@
             "minLength": 1
           }
         },
-        "required": [
-          "body"
-        ],
+        "required": ["body"],
         "additionalProperties": false
       },
       "CommentList": {
@@ -14071,9 +13624,7 @@
             }
           }
         },
-        "required": [
-          "comments"
-        ],
+        "required": ["comments"],
         "additionalProperties": false
       },
       "Dashboard": {
@@ -14087,26 +13638,17 @@
           },
           "visibility": {
             "type": "string",
-            "enum": [
-              "install",
-              "private"
-            ],
+            "enum": ["install", "private"],
             "description": "Private means its author alone."
           },
           "definition": {
             "$ref": "#/components/schemas/DashboardDefinition"
           },
           "createdBy": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "createdByName": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "updatedAt": {
             "type": "string",
@@ -14144,9 +13686,7 @@
             }
           }
         },
-        "required": [
-          "cards"
-        ],
+        "required": ["cards"],
         "additionalProperties": false
       },
       "DashboardDefinitionIn": {
@@ -14182,10 +13722,7 @@
           },
           "visibility": {
             "type": "string",
-            "enum": [
-              "install",
-              "private"
-            ]
+            "enum": ["install", "private"]
           }
         },
         "additionalProperties": false
@@ -14200,9 +13737,7 @@
             }
           }
         },
-        "required": [
-          "dashboards"
-        ],
+        "required": ["dashboards"],
         "additionalProperties": false
       },
       "DataSeries": {
@@ -14225,11 +13760,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "usage",
-          "monthBytes",
-          "totalBytes"
-        ],
+        "required": ["usage", "monthBytes", "totalBytes"],
         "additionalProperties": false
       },
       "DataUsage": {
@@ -14244,10 +13775,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "day",
-          "bytes"
-        ],
+        "required": ["day", "bytes"],
         "additionalProperties": false
       },
       "DayCount": {
@@ -14278,13 +13806,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "day",
-          "messages",
-          "trips",
-          "events",
-          "media"
-        ],
+        "required": ["day", "messages", "trips", "events", "media"],
         "additionalProperties": false
       },
       "DayCounts": {
@@ -14297,9 +13819,7 @@
             }
           }
         },
-        "required": [
-          "days"
-        ],
+        "required": ["days"],
         "additionalProperties": false
       },
       "Deleted": {
@@ -14311,9 +13831,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "deleted"
-        ],
+        "required": ["deleted"],
         "additionalProperties": false
       },
       "DeviceCode": {
@@ -14340,13 +13858,7 @@
             "description": "Seconds until the code stops working."
           }
         },
-        "required": [
-          "deviceCode",
-          "userCode",
-          "verifyPath",
-          "interval",
-          "expiresIn"
-        ],
+        "required": ["deviceCode", "userCode", "verifyPath", "interval", "expiresIn"],
         "additionalProperties": false
       },
       "DeviceLogEntry": {
@@ -14389,17 +13901,11 @@
             ]
           },
           "detail": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "command": {
             "description": "The message id the command was sent as, e.g. '0x8106'.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "rttMs": {
             "anyOf": [
@@ -14414,14 +13920,7 @@
             ]
           }
         },
-        "required": [
-          "at",
-          "event",
-          "reason",
-          "detail",
-          "command",
-          "rttMs"
-        ],
+        "required": ["at", "event", "reason", "detail", "command", "rttMs"],
         "additionalProperties": false
       },
       "DeviceLogPage": {
@@ -14449,12 +13948,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "entries",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["entries", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "DevicePending": {
@@ -14468,10 +13962,7 @@
             "type": "number"
           }
         },
-        "required": [
-          "state",
-          "interval"
-        ],
+        "required": ["state", "interval"],
         "additionalProperties": false
       },
       "DevicePoll": {
@@ -14482,9 +13973,7 @@
             "minLength": 1
           }
         },
-        "required": [
-          "deviceCode"
-        ],
+        "required": ["deviceCode"],
         "additionalProperties": false
       },
       "DeviceRequest": {
@@ -14501,12 +13990,7 @@
           },
           "state": {
             "type": "string",
-            "enum": [
-              "pending",
-              "approved",
-              "denied",
-              "used"
-            ]
+            "enum": ["pending", "approved", "denied", "used"]
           },
           "createdAt": {
             "type": "string",
@@ -14519,14 +14003,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "userCode",
-          "client",
-          "ip",
-          "state",
-          "createdAt",
-          "expiresAt"
-        ],
+        "required": ["userCode", "client", "ip", "state", "createdAt", "expiresAt"],
         "additionalProperties": false
       },
       "DeviceStart": {
@@ -14548,9 +14025,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "removed"
-        ],
+        "required": ["removed"],
         "additionalProperties": false
       },
       "Driver": {
@@ -14563,17 +14038,11 @@
             "type": "string"
           },
           "employeeNumber": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "active",
-              "left"
-            ]
+            "enum": ["active", "left"]
           },
           "trackingSince": {
             "anyOf": [
@@ -14653,23 +14122,10 @@
           },
           "source": {
             "type": "string",
-            "enum": [
-              "manual",
-              "tacho",
-              "ident",
-              "app"
-            ]
+            "enum": ["manual", "tacho", "ident", "app"]
           }
         },
-        "required": [
-          "id",
-          "driverId",
-          "vehicleId",
-          "vehicleName",
-          "beganAt",
-          "endedAt",
-          "source"
-        ],
+        "required": ["id", "driverId", "vehicleId", "vehicleName", "beganAt", "endedAt", "source"],
         "additionalProperties": false
       },
       "DriverAssignments": {
@@ -14697,12 +14153,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "assignments",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["assignments", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "DriverBody": {
@@ -14713,10 +14164,7 @@
             "minLength": 1
           },
           "employeeNumber": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "trackingSince": {
             "anyOf": [
@@ -14731,9 +14179,7 @@
             ]
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "additionalProperties": false
       },
       "DriverDetail": {
@@ -14754,10 +14200,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "vehicleId",
-                  "vehicleName"
-                ],
+                "required": ["vehicleId", "vehicleName"],
                 "additionalProperties": false
               },
               {
@@ -14773,11 +14216,7 @@
             "description": "Current ones first, then the ended ones, newest first."
           }
         },
-        "required": [
-          "driver",
-          "current",
-          "idents"
-        ],
+        "required": ["driver", "current", "idents"],
         "additionalProperties": false
       },
       "DriverIdent": {
@@ -14788,11 +14227,7 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "tacho_card",
-              "ibutton",
-              "rfid"
-            ]
+            "enum": ["tacho_card", "ibutton", "rfid"]
           },
           "value": {
             "type": "string",
@@ -14800,10 +14235,7 @@
           },
           "issuingState": {
             "description": "The member state that issued a tachograph card.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "expiresOn": {
             "anyOf": [
@@ -14837,15 +14269,7 @@
             "description": "Null while the ident still names this driver."
           }
         },
-        "required": [
-          "id",
-          "kind",
-          "value",
-          "issuingState",
-          "expiresOn",
-          "validFrom",
-          "validTo"
-        ],
+        "required": ["id", "kind", "value", "issuingState", "expiresOn", "validFrom", "validTo"],
         "additionalProperties": false
       },
       "DriverIdentBody": {
@@ -14853,11 +14277,7 @@
         "properties": {
           "kind": {
             "type": "string",
-            "enum": [
-              "tacho_card",
-              "ibutton",
-              "rfid"
-            ]
+            "enum": ["tacho_card", "ibutton", "rfid"]
           },
           "value": {
             "type": "string",
@@ -14865,10 +14285,7 @@
           },
           "issuingState": {
             "description": "Required for a tachograph card.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "expiresOn": {
             "anyOf": [
@@ -14883,10 +14300,7 @@
             ]
           }
         },
-        "required": [
-          "kind",
-          "value"
-        ],
+        "required": ["kind", "value"],
         "additionalProperties": false
       },
       "DriverList": {
@@ -14914,12 +14328,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "drivers",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["drivers", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "DriverListQuery": {
@@ -14939,10 +14348,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "active",
-              "left"
-            ]
+            "enum": ["active", "left"]
           }
         },
         "additionalProperties": false
@@ -14955,17 +14361,11 @@
             "minLength": 1
           },
           "employeeNumber": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "active",
-              "left"
-            ]
+            "enum": ["active", "left"]
           },
           "trackingSince": {
             "anyOf": [
@@ -15000,10 +14400,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "vehicleId",
-                  "vehicleName"
-                ],
+                "required": ["vehicleId", "vehicleName"],
                 "additionalProperties": false
               },
               {
@@ -15012,10 +14409,7 @@
             ]
           }
         },
-        "required": [
-          "driver",
-          "current"
-        ],
+        "required": ["driver", "current"],
         "additionalProperties": false
       },
       "Event": {
@@ -15029,10 +14423,7 @@
             "description": "The camera that filed it."
           },
           "vehicleId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "type": {
             "type": "string",
@@ -15044,10 +14435,7 @@
             "maximum": 9007199254740991
           },
           "confidence": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "occurredAt": {
             "type": "string",
@@ -15076,10 +14464,7 @@
             ]
           },
           "alarmNo": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "source": {
             "type": "string"
@@ -15104,24 +14489,15 @@
             "description": "When the card last moved; null while it is new."
           },
           "assigneeId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "outcome": {
             "description": "What came of it, in a person's own words.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "address": {
             "description": "Null when there are no coordinates to resolve.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "comments": {
             "type": "integer",
@@ -15160,22 +14536,13 @@
             "$ref": "#/components/schemas/Event"
           },
           "vehicleName": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "vehiclePlate": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "clipId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "clipIds": {
             "type": "array",
@@ -15185,13 +14552,7 @@
             "description": "The newest ready clip of each camera, by channel, at most four."
           }
         },
-        "required": [
-          "event",
-          "vehicleName",
-          "vehiclePlate",
-          "clipId",
-          "clipIds"
-        ],
+        "required": ["event", "vehicleName", "vehiclePlate", "clipId", "clipIds"],
         "additionalProperties": false
       },
       "EventDetails": {
@@ -15201,22 +14562,13 @@
             "$ref": "#/components/schemas/Event"
           },
           "vehicleName": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "vehiclePlate": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "clipId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "clipIds": {
             "type": "array",
@@ -15294,42 +14646,24 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "events",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["events", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "EventPosition": {
         "type": "object",
         "properties": {
           "latitude": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "longitude": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "speed": {
             "description": "km/h.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           }
         },
-        "required": [
-          "latitude",
-          "longitude",
-          "speed"
-        ],
+        "required": ["latitude", "longitude", "speed"],
         "additionalProperties": false
       },
       "EventReview": {
@@ -15340,16 +14674,10 @@
           },
           "assigneeId": {
             "description": "A user id, or null to unassign.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "outcome": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
         "additionalProperties": false
@@ -15391,14 +14719,7 @@
             "$ref": "#/components/schemas/SpecLimits"
           }
         },
-        "required": [
-          "sources",
-          "aggs",
-          "ops",
-          "granularities",
-          "views",
-          "limits"
-        ],
+        "required": ["sources", "aggs", "ops", "granularities", "views", "limits"],
         "additionalProperties": false
       },
       "ForgotBody": {
@@ -15408,9 +14729,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "email"
-        ],
+        "required": ["email"],
         "additionalProperties": false
       },
       "Health": {
@@ -15422,17 +14741,10 @@
           },
           "gateway": {
             "type": "string",
-            "enum": [
-              "up",
-              "down",
-              "off"
-            ]
+            "enum": ["up", "down", "off"]
           }
         },
-        "required": [
-          "ok",
-          "gateway"
-        ],
+        "required": ["ok", "gateway"],
         "additionalProperties": false
       },
       "Held": {
@@ -15454,11 +14766,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "held",
-          "heldUntil",
-          "skipped"
-        ],
+        "required": ["held", "heldUntil", "skipped"],
         "additionalProperties": false
       },
       "HeldTotals": {
@@ -15475,10 +14783,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "held",
-          "sizeBytes"
-        ],
+        "required": ["held", "sizeBytes"],
         "additionalProperties": false
       },
       "HoldBody": {
@@ -15498,9 +14803,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false
       },
       "IngestBatch": {
@@ -15557,10 +14860,7 @@
             }
           }
         },
-        "required": [
-          "gateway",
-          "sentAt"
-        ],
+        "required": ["gateway", "sentAt"],
         "additionalProperties": false
       },
       "IngestEvent": {
@@ -15592,28 +14892,16 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
           },
           "confidence": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "lat": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "lon": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "speedKmh": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "channel": {
             "type": "integer",
@@ -15692,10 +14980,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "ident",
-          "at"
-        ],
+        "required": ["ident", "at"],
         "additionalProperties": false
       },
       "IngestLogEntry": {
@@ -15722,11 +15007,7 @@
           "protocol": {
             "description": "Sent on session.opened: what the device speaks.",
             "type": "string",
-            "enum": [
-              "jt808",
-              "teltonika",
-              "howen"
-            ]
+            "enum": ["jt808", "teltonika", "howen"]
           },
           "reason": {
             "type": "string",
@@ -15755,11 +15036,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "ident",
-          "at",
-          "event"
-        ],
+        "required": ["ident", "at", "event"],
         "additionalProperties": false
       },
       "IngestMedia": {
@@ -15901,11 +15178,7 @@
               "type": "string"
             },
             "additionalProperties": {
-              "type": [
-                "number",
-                "string",
-                "boolean"
-              ]
+              "type": ["number", "string", "boolean"]
             }
           }
         },
@@ -15942,11 +15215,7 @@
             "description": "The 0x1206 value: 0 done, 1 failed, 2 cancelled."
           }
         },
-        "required": [
-          "requestId",
-          "at",
-          "result"
-        ],
+        "required": ["requestId", "at", "result"],
         "additionalProperties": false
       },
       "IngestUsage": {
@@ -15964,11 +15233,7 @@
             "description": "The gateway's running total for that ident on that day, not a delta."
           }
         },
-        "required": [
-          "ident",
-          "day",
-          "bytes"
-        ],
+        "required": ["ident", "day", "bytes"],
         "additionalProperties": false
       },
       "InstallLimits": {
@@ -16042,10 +15307,7 @@
             "$ref": "#/components/schemas/Role"
           },
           "link": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "invitedBy": {
             "type": "string",
@@ -16062,15 +15324,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "email",
-          "role",
-          "link",
-          "invitedBy",
-          "createdAt",
-          "expiresAt"
-        ],
+        "required": ["id", "email", "role", "link", "invitedBy", "createdAt", "expiresAt"],
         "additionalProperties": false
       },
       "Join": {
@@ -16086,11 +15340,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "token",
-          "name",
-          "password"
-        ],
+        "required": ["token", "name", "password"],
         "additionalProperties": false
       },
       "KeyMade": {
@@ -16189,9 +15439,7 @@
             }
           }
         },
-        "required": [
-          "keys"
-        ],
+        "required": ["keys"],
         "additionalProperties": false
       },
       "Knocking": {
@@ -16214,12 +15462,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "ident",
-          "firstSeenAt",
-          "lastSeenAt",
-          "ip"
-        ],
+        "required": ["ident", "firstSeenAt", "lastSeenAt", "ip"],
         "additionalProperties": false
       },
       "Knocks": {
@@ -16232,9 +15475,7 @@
             }
           }
         },
-        "required": [
-          "cameras"
-        ],
+        "required": ["cameras"],
         "additionalProperties": false
       },
       "LatestAlarm": {
@@ -16251,9 +15492,7 @@
             ]
           }
         },
-        "required": [
-          "alarm"
-        ],
+        "required": ["alarm"],
         "additionalProperties": false
       },
       "Layout": {
@@ -16277,12 +15516,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "tiles",
-          "updatedAt"
-        ],
+        "required": ["id", "name", "tiles", "updatedAt"],
         "additionalProperties": false
       },
       "Layouts": {
@@ -16295,9 +15529,7 @@
             }
           }
         },
-        "required": [
-          "layouts"
-        ],
+        "required": ["layouts"],
         "additionalProperties": false
       },
       "LetterKind": {
@@ -16310,10 +15542,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "enabled",
-          "button"
-        ],
+        "required": ["enabled", "button"],
         "additionalProperties": false
       },
       "LetterSender": {
@@ -16329,11 +15558,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "name",
-          "replyTo",
-          "signature"
-        ],
+        "required": ["name", "replyTo", "signature"],
         "additionalProperties": false
       },
       "Letters": {
@@ -16443,15 +15668,10 @@
           },
           "fault": {
             "type": "string",
-            "enum": [
-              "offline",
-              "quiet"
-            ]
+            "enum": ["offline", "quiet"]
           }
         },
-        "required": [
-          "error"
-        ],
+        "required": ["error"],
         "additionalProperties": false,
         "description": "A refusal from a live command, with a fault code when the camera is the reason."
       },
@@ -16468,11 +15688,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "configured",
-          "from",
-          "link"
-        ],
+        "required": ["configured", "from", "link"],
         "additionalProperties": false
       },
       "McpInfo": {
@@ -16492,11 +15708,7 @@
             }
           }
         },
-        "required": [
-          "endpoint",
-          "snippet",
-          "tools"
-        ],
+        "required": ["endpoint", "snippet", "tools"],
         "additionalProperties": false
       },
       "McpTool": {
@@ -16512,11 +15724,7 @@
             "$ref": "#/components/schemas/Role"
           }
         },
-        "required": [
-          "name",
-          "does",
-          "needs"
-        ],
+        "required": ["name", "does", "needs"],
         "additionalProperties": false
       },
       "Me": {
@@ -16588,45 +15796,24 @@
             "description": "The camera that filed it."
           },
           "vehicleId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "vehicleName": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "eventId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "recordingId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "clip",
-              "photo",
-              "audio",
-              "other"
-            ]
+            "enum": ["clip", "photo", "audio", "other"]
           },
           "source": {
             "type": "string",
-            "enum": [
-              "event",
-              "live",
-              "sd"
-            ],
+            "enum": ["event", "live", "sd"],
             "description": "Where the file came from, not what it is."
           },
           "channel": {
@@ -16659,11 +15846,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "pending",
-              "ready",
-              "gone"
-            ]
+            "enum": ["pending", "ready", "gone"]
           },
           "contentType": {
             "type": "string"
@@ -16698,16 +15881,10 @@
             "description": "Retention leaves it alone until this passes."
           },
           "heldReason": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "heldByName": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "heldAt": {
             "anyOf": [
@@ -16724,10 +15901,7 @@
           },
           "title": {
             "description": "The name somebody gave the story; null for none.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "shared": {
             "type": "boolean",
@@ -16745,22 +15919,14 @@
             "properties": {
               "kind": {
                 "type": "string",
-                "enum": [
-                  "recording",
-                  "pull",
-                  "event",
-                  "file"
-                ]
+                "enum": ["recording", "pull", "event", "file"]
               },
               "id": {
                 "type": "string"
               },
               "by": {
                 "description": "Who recorded it live or asked for it off the card.",
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "at": {
                 "anyOf": [
@@ -16776,21 +15942,13 @@
                 "description": "When they did."
               }
             },
-            "required": [
-              "kind",
-              "id",
-              "by",
-              "at"
-            ],
+            "required": ["kind", "id", "by", "at"],
             "additionalProperties": false,
             "description": "What the files came from: one live recording, one pull off the card, one event, or the file alone."
           },
           "eventType": {
             "description": "The event's type when the story is or became one.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -16846,12 +16004,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "media",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["media", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "MediaRow": {
@@ -16865,45 +16018,24 @@
             "description": "The camera that filed it."
           },
           "vehicleId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "vehicleName": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "eventId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "recordingId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "clip",
-              "photo",
-              "audio",
-              "other"
-            ]
+            "enum": ["clip", "photo", "audio", "other"]
           },
           "source": {
             "type": "string",
-            "enum": [
-              "event",
-              "live",
-              "sd"
-            ],
+            "enum": ["event", "live", "sd"],
             "description": "Where the file came from, not what it is."
           },
           "channel": {
@@ -16936,11 +16068,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "pending",
-              "ready",
-              "gone"
-            ]
+            "enum": ["pending", "ready", "gone"]
           },
           "contentType": {
             "type": "string"
@@ -16975,16 +16103,10 @@
             "description": "Retention leaves it alone until this passes."
           },
           "heldReason": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "heldByName": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "heldAt": {
             "anyOf": [
@@ -17001,10 +16123,7 @@
           },
           "title": {
             "description": "The name somebody gave the story; null for none.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "shared": {
             "type": "boolean",
@@ -17061,10 +16180,7 @@
           },
           "kind": {
             "description": "'live', 'stored' or 'batch'; null on older messages.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "position": {
             "$ref": "#/components/schemas/MessagePosition"
@@ -17081,11 +16197,7 @@
               "type": "string"
             },
             "additionalProperties": {
-              "type": [
-                "number",
-                "string",
-                "boolean"
-              ]
+              "type": ["number", "string", "boolean"]
             },
             "description": "The device's own parameters by name. `position.valid`, `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level` are always among them."
           },
@@ -17095,30 +16207,16 @@
               "type": "string"
             },
             "additionalProperties": {
-              "type": [
-                "number",
-                "string"
-              ]
+              "type": ["number", "string"]
             },
             "description": "The unit's shown sensors available at this message, by key."
           },
           "address": {
             "description": "Only on a message asked for by its time.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
-        "required": [
-          "timestamp",
-          "receivedAt",
-          "kind",
-          "position",
-          "alarms",
-          "params",
-          "sensors"
-        ],
+        "required": ["timestamp", "receivedAt", "kind", "position", "alarms", "params", "sensors"],
         "additionalProperties": false
       },
       "MessagePosition": {
@@ -17160,14 +16258,7 @@
             "description": "Satellites in view; null when the device did not say."
           }
         },
-        "required": [
-          "latitude",
-          "longitude",
-          "altitude",
-          "speed",
-          "direction",
-          "satellites"
-        ],
+        "required": ["latitude", "longitude", "altitude", "speed", "direction", "satellites"],
         "additionalProperties": false
       },
       "Messages": {
@@ -17183,10 +16274,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "messages",
-          "more"
-        ],
+        "required": ["messages", "more"],
         "additionalProperties": false
       },
       "MintedInvite": {
@@ -17202,10 +16290,7 @@
             "$ref": "#/components/schemas/Role"
           },
           "link": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "invitedBy": {
             "type": "string",
@@ -17241,16 +16326,10 @@
         "type": "object",
         "properties": {
           "unitId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "type": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "until": {
             "anyOf": [
@@ -17265,41 +16344,27 @@
             ]
           }
         },
-        "required": [
-          "unitId",
-          "type",
-          "until"
-        ],
+        "required": ["unitId", "type", "until"],
         "additionalProperties": false
       },
       "NameBody": {
         "type": "object",
         "properties": {
           "title": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
-        "required": [
-          "title"
-        ],
+        "required": ["title"],
         "additionalProperties": false
       },
       "Named": {
         "type": "object",
         "properties": {
           "title": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
-        "required": [
-          "title"
-        ],
+        "required": ["title"],
         "additionalProperties": false
       },
       "NewDashboard": {
@@ -17315,16 +16380,10 @@
           "visibility": {
             "description": "install by default.",
             "type": "string",
-            "enum": [
-              "install",
-              "private"
-            ]
+            "enum": ["install", "private"]
           }
         },
-        "required": [
-          "name",
-          "definition"
-        ],
+        "required": ["name", "definition"],
         "additionalProperties": false
       },
       "NewInvite": {
@@ -17337,10 +16396,7 @@
             "$ref": "#/components/schemas/Role"
           }
         },
-        "required": [
-          "email",
-          "role"
-        ],
+        "required": ["email", "role"],
         "additionalProperties": false
       },
       "NewKey": {
@@ -17368,9 +16424,7 @@
             "minimum": 1
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "additionalProperties": false
       },
       "NewLayout": {
@@ -17406,18 +16460,13 @@
                   ]
                 }
               },
-              "required": [
-                "vehicleId",
-                "channel"
-              ],
+              "required": ["vehicleId", "channel"],
               "additionalProperties": false
             },
             "description": "A tile is given its id when the wall is read; span is 1 when absent."
           }
         },
-        "required": [
-          "tiles"
-        ],
+        "required": ["tiles"],
         "additionalProperties": false
       },
       "NewPull": {
@@ -17443,18 +16492,12 @@
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "now",
-              "when_online"
-            ]
+            "enum": ["now", "when_online"]
           },
           "quality": {
             "description": "The sub stream unless the main one is asked for.",
             "type": "string",
-            "enum": [
-              "sd",
-              "hd"
-            ]
+            "enum": ["sd", "hd"]
           },
           "card": {
             "description": "Also a card on the board at `at`, with the note as its first comment.",
@@ -17467,18 +16510,11 @@
                 "type": "string"
               }
             },
-            "required": [
-              "at"
-            ],
+            "required": ["at"],
             "additionalProperties": false
           }
         },
-        "required": [
-          "vehicleId",
-          "channels",
-          "from",
-          "to"
-        ],
+        "required": ["vehicleId", "channels", "from", "to"],
         "additionalProperties": false
       },
       "NewSavedReport": {
@@ -17492,10 +16528,7 @@
             "$ref": "#/components/schemas/ReportTemplate"
           }
         },
-        "required": [
-          "name",
-          "spec"
-        ],
+        "required": ["name", "spec"],
         "additionalProperties": false
       },
       "NewScreenShare": {
@@ -17510,12 +16543,7 @@
           "range": {
             "description": "A named span, worked out afresh on every open; it wins over `from` and `to`.",
             "type": "string",
-            "enum": [
-              "today",
-              "yesterday",
-              "7d",
-              "30d"
-            ]
+            "enum": ["today", "yesterday", "7d", "30d"]
           },
           "unitIds": {
             "type": "array",
@@ -17533,21 +16561,12 @@
           "groupBy": {
             "description": "The stretch of time every line and bars draws one point for; day when absent.",
             "type": "string",
-            "enum": [
-              "day",
-              "week",
-              "month"
-            ]
+            "enum": ["day", "week", "month"]
           },
           "compare": {
             "description": "What the figures are set beside: the span before, a week or a month back, or `compareFrom`–`compareTo`. Off when absent.",
             "type": "string",
-            "enum": [
-              "previous",
-              "week",
-              "month",
-              "custom"
-            ]
+            "enum": ["previous", "week", "month", "custom"]
           },
           "compareFrom": {
             "description": "With `compare: custom`.",
@@ -17600,17 +16619,10 @@
           "protocol": {
             "description": "What the device speaks; its ID is then checked against that protocol.",
             "type": "string",
-            "enum": [
-              "jt808",
-              "teltonika",
-              "howen"
-            ]
+            "enum": ["jt808", "teltonika"]
           }
         },
-        "required": [
-          "name",
-          "ident"
-        ],
+        "required": ["name", "ident"],
         "additionalProperties": false
       },
       "NewUnitGroup": {
@@ -17628,9 +16640,7 @@
             }
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "additionalProperties": false
       },
       "NewZoneGroup": {
@@ -17648,9 +16658,7 @@
             }
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "additionalProperties": false
       },
       "Notifying": {
@@ -17661,11 +16669,7 @@
           },
           "mail": {
             "type": "string",
-            "enum": [
-              "off",
-              "digest",
-              "urgent"
-            ]
+            "enum": ["off", "digest", "urgent"]
           },
           "atLeast": {
             "type": "integer",
@@ -17701,15 +16705,7 @@
             }
           }
         },
-        "required": [
-          "desktop",
-          "mail",
-          "atLeast",
-          "types",
-          "groups",
-          "quiet",
-          "mutes"
-        ],
+        "required": ["desktop", "mail", "atLeast", "types", "groups", "quiet", "mutes"],
         "additionalProperties": false
       },
       "Ok": {
@@ -17720,9 +16716,7 @@
             "const": true
           }
         },
-        "required": [
-          "ok"
-        ],
+        "required": ["ok"],
         "additionalProperties": false
       },
       "OpenBody": {
@@ -17732,9 +16726,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "password"
-        ],
+        "required": ["password"],
         "additionalProperties": false
       },
       "Overview": {
@@ -17769,13 +16761,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "vehicles",
-          "needsAttention",
-          "byType",
-          "unreviewed",
-          "total"
-        ],
+        "required": ["vehicles", "needsAttention", "byType", "unreviewed", "total"],
         "additionalProperties": false
       },
       "Pass": {
@@ -17797,12 +16783,7 @@
             "$ref": "#/components/schemas/PassPosition"
           }
         },
-        "required": [
-          "vehicleId",
-          "at",
-          "metres",
-          "position"
-        ],
+        "required": ["vehicleId", "at", "metres", "position"],
         "additionalProperties": false
       },
       "PassPosition": {
@@ -17813,9 +16794,7 @@
             "description": "km/h, from GNSS."
           }
         },
-        "required": [
-          "speed"
-        ],
+        "required": ["speed"],
         "additionalProperties": false
       },
       "Passes": {
@@ -17828,9 +16807,7 @@
             }
           }
         },
-        "required": [
-          "passes"
-        ],
+        "required": ["passes"],
         "additionalProperties": false
       },
       "PasswordChange": {
@@ -17844,10 +16821,7 @@
             "minLength": 12
           }
         },
-        "required": [
-          "current",
-          "next"
-        ],
+        "required": ["current", "next"],
         "additionalProperties": false
       },
       "People": {
@@ -17866,10 +16840,7 @@
             }
           }
         },
-        "required": [
-          "users",
-          "invites"
-        ],
+        "required": ["users", "invites"],
         "additionalProperties": false
       },
       "ProtectedResource": {
@@ -17919,24 +16890,15 @@
           },
           "logo": {
             "description": "The wide logo on a light surface. Replaces the mark and the name.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "logoDark": {
             "description": "The wide logo on a dark surface; null falls back to `logo`.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "mark": {
             "description": "The square mark: the collapsed menu, the favicon, the home-screen icon.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "monogram": {
             "type": "string",
@@ -17944,17 +16906,11 @@
           },
           "color": {
             "description": "#rrggbb, or null for the console’s own blue.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "colorDark": {
             "description": "The colour on a dark surface; null is `color`.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "headline": {
             "type": "string",
@@ -18015,9 +16971,7 @@
             "format": "uri"
           }
         },
-        "required": [
-          "endpoint"
-        ],
+        "required": ["endpoint"],
         "additionalProperties": false
       },
       "PushKey": {
@@ -18027,9 +16981,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "key"
-        ],
+        "required": ["key"],
         "additionalProperties": false
       },
       "Queued": {
@@ -18041,9 +16993,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "seq"
-        ],
+        "required": ["seq"],
         "additionalProperties": false
       },
       "QuietHours": {
@@ -18064,12 +17014,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "from",
-          "to",
-          "zone",
-          "letCritical"
-        ],
+        "required": ["from", "to", "zone", "letCritical"],
         "additionalProperties": false
       },
       "RanScreen": {
@@ -18085,9 +17030,7 @@
             }
           }
         },
-        "required": [
-          "widgets"
-        ],
+        "required": ["widgets"],
         "additionalProperties": false
       },
       "RanWidget": {
@@ -18118,10 +17061,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "view"
-        ],
+        "required": ["id", "view"],
         "additionalProperties": false
       },
       "Reach": {
@@ -18129,13 +17069,7 @@
         "properties": {
           "state": {
             "type": "string",
-            "enum": [
-              "answered",
-              "silent",
-              "not_connected",
-              "no_gateway",
-              "unreachable"
-            ]
+            "enum": ["answered", "silent", "not_connected", "no_gateway", "unreachable"]
           },
           "rttMs": {
             "anyOf": [
@@ -18163,11 +17097,7 @@
             "description": "The heartbeat interval the camera is set to, when it said."
           }
         },
-        "required": [
-          "state",
-          "rttMs",
-          "heartbeatSeconds"
-        ],
+        "required": ["state", "rttMs", "heartbeatSeconds"],
         "additionalProperties": false
       },
       "Reauth": {
@@ -18203,10 +17133,7 @@
             "type": "string"
           },
           "vehicleId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "ident": {
             "type": "string"
@@ -18229,19 +17156,13 @@
             ]
           },
           "eventId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "discarded": {
             "type": "boolean"
           },
           "by": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -18274,26 +17195,13 @@
             "$ref": "#/components/schemas/CardStatus"
           },
           "assigneeId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "assigneeName": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
-        "required": [
-          "id",
-          "type",
-          "occurredAt",
-          "reviewStatus",
-          "assigneeId",
-          "assigneeName"
-        ],
+        "required": ["id", "type", "occurredAt", "reviewStatus", "assigneeId", "assigneeName"],
         "additionalProperties": false
       },
       "ReleaseBody": {
@@ -18307,9 +17215,7 @@
             }
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false
       },
       "Released": {
@@ -18321,9 +17227,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "released"
-        ],
+        "required": ["released"],
         "additionalProperties": false
       },
       "ReportResult": {
@@ -18343,10 +17247,7 @@
                 "type": "string"
               },
               "additionalProperties": {
-                "type": [
-                  "string",
-                  "number"
-                ]
+                "type": ["string", "number"]
               }
             }
           },
@@ -18358,10 +17259,7 @@
                   "type": "string"
                 },
                 "additionalProperties": {
-                  "type": [
-                    "string",
-                    "number"
-                  ]
+                  "type": ["string", "number"]
                 }
               },
               {
@@ -18375,12 +17273,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "columns",
-          "rows",
-          "totals",
-          "ranAt"
-        ],
+        "required": ["columns", "rows", "totals", "ranAt"],
         "additionalProperties": false
       },
       "ReportSpec": {
@@ -18435,10 +17328,7 @@
             "$ref": "#/components/schemas/SpecWindow"
           }
         },
-        "required": [
-          "source",
-          "window"
-        ],
+        "required": ["source", "window"],
         "additionalProperties": false
       },
       "ReportTemplate": {
@@ -18490,9 +17380,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "source"
-        ],
+        "required": ["source"],
         "additionalProperties": false
       },
       "ResetBody": {
@@ -18506,10 +17394,7 @@
             "minLength": 12
           }
         },
-        "required": [
-          "token",
-          "password"
-        ],
+        "required": ["token", "password"],
         "additionalProperties": false
       },
       "ResultColumn": {
@@ -18527,33 +17412,15 @@
           },
           "shape": {
             "type": "string",
-            "enum": [
-              "text",
-              "int",
-              "num1",
-              "min",
-              "stamp",
-              "km",
-              "kmh",
-              "hours",
-              "sec",
-              "bytes"
-            ]
+            "enum": ["text", "int", "num1", "min", "stamp", "km", "kmh", "hours", "sec", "bytes"]
           }
         },
-        "required": [
-          "key",
-          "label"
-        ],
+        "required": ["key", "label"],
         "additionalProperties": false
       },
       "Role": {
         "type": "string",
-        "enum": [
-          "owner",
-          "operator",
-          "viewer"
-        ]
+        "enum": ["owner", "operator", "viewer"]
       },
       "RunReportBody": {
         "type": "object",
@@ -18588,10 +17455,7 @@
             }
           }
         },
-        "required": [
-          "from",
-          "to"
-        ],
+        "required": ["from", "to"],
         "additionalProperties": false
       },
       "RunScreenBody": {
@@ -18606,12 +17470,7 @@
           "range": {
             "description": "A named span, worked out afresh on every open; it wins over `from` and `to`.",
             "type": "string",
-            "enum": [
-              "today",
-              "yesterday",
-              "7d",
-              "30d"
-            ]
+            "enum": ["today", "yesterday", "7d", "30d"]
           },
           "unitIds": {
             "type": "array",
@@ -18629,21 +17488,12 @@
           "groupBy": {
             "description": "The stretch of time every line and bars draws one point for; day when absent.",
             "type": "string",
-            "enum": [
-              "day",
-              "week",
-              "month"
-            ]
+            "enum": ["day", "week", "month"]
           },
           "compare": {
             "description": "What the figures are set beside: the span before, a week or a month back, or `compareFrom`–`compareTo`. Off when absent.",
             "type": "string",
-            "enum": [
-              "previous",
-              "week",
-              "month",
-              "custom"
-            ]
+            "enum": ["previous", "week", "month", "custom"]
           },
           "compareFrom": {
             "description": "With `compare: custom`.",
@@ -18689,12 +17539,7 @@
             "description": "Null until somebody runs it by its id."
           }
         },
-        "required": [
-          "id",
-          "name",
-          "spec",
-          "lastRunAt"
-        ],
+        "required": ["id", "name", "spec", "lastRunAt"],
         "additionalProperties": false
       },
       "SavedReportPatch": {
@@ -18720,9 +17565,7 @@
             }
           }
         },
-        "required": [
-          "reports"
-        ],
+        "required": ["reports"],
         "additionalProperties": false
       },
       "ScreenParameters": {
@@ -18737,12 +17580,7 @@
           "range": {
             "description": "A named span, worked out afresh on every open; it wins over `from` and `to`.",
             "type": "string",
-            "enum": [
-              "today",
-              "yesterday",
-              "7d",
-              "30d"
-            ]
+            "enum": ["today", "yesterday", "7d", "30d"]
           },
           "unitIds": {
             "type": "array",
@@ -18760,21 +17598,12 @@
           "groupBy": {
             "description": "The stretch of time every line and bars draws one point for; day when absent.",
             "type": "string",
-            "enum": [
-              "day",
-              "week",
-              "month"
-            ]
+            "enum": ["day", "week", "month"]
           },
           "compare": {
             "description": "What the figures are set beside: the span before, a week or a month back, or `compareFrom`–`compareTo`. Off when absent.",
             "type": "string",
-            "enum": [
-              "previous",
-              "week",
-              "month",
-              "custom"
-            ]
+            "enum": ["previous", "week", "month", "custom"]
           },
           "compareFrom": {
             "description": "With `compare: custom`.",
@@ -18875,22 +17704,12 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "token",
-          "password",
-          "mode",
-          "url",
-          "expiresAt"
-        ],
+        "required": ["id", "token", "password", "mode", "url", "expiresAt"],
         "additionalProperties": false
       },
       "ScreenShareMode": {
         "type": "string",
-        "enum": [
-          "live",
-          "snapshot"
-        ]
+        "enum": ["live", "snapshot"]
       },
       "ScreenShares": {
         "type": "object",
@@ -18923,13 +17742,7 @@
             "description": "Links neither revoked nor expired, over every page."
           }
         },
-        "required": [
-          "links",
-          "total",
-          "page",
-          "pageSize",
-          "active"
-        ],
+        "required": ["links", "total", "page", "pageSize", "active"],
         "additionalProperties": false
       },
       "SdClip": {
@@ -18956,12 +17769,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "channel",
-          "begin",
-          "end",
-          "sizeBytes"
-        ],
+        "required": ["channel", "begin", "end", "sizeBytes"],
         "additionalProperties": false
       },
       "SdClips": {
@@ -18977,9 +17785,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "clips"
-        ],
+        "required": ["clips"],
         "additionalProperties": false
       },
       "SdRequest": {
@@ -19014,27 +17820,15 @@
           },
           "mode": {
             "type": "string",
-            "enum": [
-              "now",
-              "when_online"
-            ]
+            "enum": ["now", "when_online"]
           },
           "quality": {
             "type": "string",
-            "enum": [
-              "sd",
-              "hd"
-            ]
+            "enum": ["sd", "hd"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "queued",
-              "waiting",
-              "running",
-              "done",
-              "failed"
-            ]
+            "enum": ["queued", "waiting", "running", "done", "failed"]
           },
           "progress": {
             "type": "number",
@@ -19052,10 +17846,7 @@
             }
           },
           "error": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "askedBy": {
             "type": "string"
@@ -19097,10 +17888,7 @@
           },
           "eventId": {
             "description": "The card the pull was asked from, which takes its files.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -19151,12 +17939,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "requests",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["requests", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "Sensor": {
@@ -19239,42 +18022,18 @@
           "tone": {
             "description": "The colour of the value's word; absent means ordinary.",
             "type": "string",
-            "enum": [
-              "neutral",
-              "blue",
-              "green",
-              "yellow",
-              "orange",
-              "red",
-              "purple"
-            ]
+            "enum": ["neutral", "blue", "green", "yellow", "orange", "red", "purple"]
           },
           "state": {
             "description": "The word the value reads as; null when it reads none.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "raw": {
             "description": "The number behind the text; null for text or no value.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           }
         },
-        "required": [
-          "key",
-          "label",
-          "value",
-          "at",
-          "type",
-          "unit",
-          "icon",
-          "state",
-          "raw"
-        ],
+        "required": ["key", "label", "value", "at", "type", "unit", "icon", "state", "raw"],
         "additionalProperties": false
       },
       "SensorBody": {
@@ -19317,16 +18076,10 @@
             }
           },
           "min": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "max": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "validator": {
             "anyOf": [
@@ -19374,10 +18127,7 @@
                     "$ref": "#/components/schemas/SensorWord"
                   }
                 },
-                "required": [
-                  "on",
-                  "off"
-                ],
+                "required": ["on", "off"],
                 "additionalProperties": false
               },
               {
@@ -19396,10 +18146,7 @@
           },
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "channel": {
             "anyOf": [
@@ -19415,11 +18162,7 @@
             "description": "The camera channel a lens covered sensor watches; null for every other type."
           }
         },
-        "required": [
-          "name",
-          "type",
-          "formula"
-        ],
+        "required": ["name", "type", "formula"],
         "additionalProperties": false
       },
       "SensorDef": {
@@ -19466,16 +18209,10 @@
             }
           },
           "min": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "max": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "validator": {
             "anyOf": [
@@ -19523,10 +18260,7 @@
                     "$ref": "#/components/schemas/SensorWord"
                   }
                 },
-                "required": [
-                  "on",
-                  "off"
-                ],
+                "required": ["on", "off"],
                 "additionalProperties": false
               },
               {
@@ -19545,10 +18279,7 @@
           },
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "channel": {
             "anyOf": [
@@ -19623,11 +18354,7 @@
             "description": "Every parameter name the unit's camera has sent, sorted, for the formula editor."
           }
         },
-        "required": [
-          "sensors",
-          "template",
-          "parameters"
-        ],
+        "required": ["sensors", "template", "parameters"],
         "additionalProperties": false
       },
       "SensorInterval": {
@@ -19635,17 +18362,11 @@
         "properties": {
           "from": {
             "description": "Inclusive; null is unbounded.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "to": {
             "description": "Exclusive; null is unbounded.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "word": {
             "type": "string",
@@ -19654,23 +18375,10 @@
           },
           "tone": {
             "type": "string",
-            "enum": [
-              "neutral",
-              "blue",
-              "green",
-              "yellow",
-              "orange",
-              "red",
-              "purple"
-            ]
+            "enum": ["neutral", "blue", "green", "yellow", "orange", "red", "purple"]
           }
         },
-        "required": [
-          "from",
-          "to",
-          "word",
-          "tone"
-        ],
+        "required": ["from", "to", "word", "tone"],
         "additionalProperties": false,
         "description": "A range of values and the word it reads as; the first interval that matches wins."
       },
@@ -19684,9 +18392,7 @@
             }
           }
         },
-        "required": [
-          "ids"
-        ],
+        "required": ["ids"],
         "additionalProperties": false
       },
       "SensorPatch": {
@@ -19729,16 +18435,10 @@
             }
           },
           "min": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "max": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "validator": {
             "anyOf": [
@@ -19786,10 +18486,7 @@
                     "$ref": "#/components/schemas/SensorWord"
                   }
                 },
-                "required": [
-                  "on",
-                  "off"
-                ],
+                "required": ["on", "off"],
                 "additionalProperties": false
               },
               {
@@ -19808,10 +18505,7 @@
           },
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "channel": {
             "anyOf": [
@@ -19843,35 +18537,21 @@
                   "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
                 },
                 "value": {
-                  "type": [
-                    "number",
-                    "string",
-                    "null"
-                  ]
+                  "type": ["number", "string", "null"]
                 },
                 "text": {
                   "type": "string"
                 },
                 "state": {
-                  "type": [
-                    "string",
-                    "null"
-                  ]
+                  "type": ["string", "null"]
                 }
               },
-              "required": [
-                "at",
-                "value",
-                "text",
-                "state"
-              ],
+              "required": ["at", "value", "text", "state"],
               "additionalProperties": false
             }
           }
         },
-        "required": [
-          "points"
-        ],
+        "required": ["points"],
         "additionalProperties": false
       },
       "SensorPreviewBody": {
@@ -19914,16 +18594,10 @@
             }
           },
           "min": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "max": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "validator": {
             "anyOf": [
@@ -19971,10 +18645,7 @@
                     "$ref": "#/components/schemas/SensorWord"
                   }
                 },
-                "required": [
-                  "on",
-                  "off"
-                ],
+                "required": ["on", "off"],
                 "additionalProperties": false
               },
               {
@@ -19993,10 +18664,7 @@
           },
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "channel": {
             "anyOf": [
@@ -20015,11 +18683,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "name",
-          "type",
-          "formula"
-        ],
+        "required": ["name", "type", "formula"],
         "additionalProperties": false
       },
       "SensorSeries": {
@@ -20042,10 +18706,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "sensors",
-          "points"
-        ],
+        "required": ["sensors", "points"],
         "additionalProperties": false
       },
       "SensorTemplate": {
@@ -20070,12 +18731,7 @@
             "description": "How many units follow it."
           }
         },
-        "required": [
-          "id",
-          "name",
-          "entries",
-          "units"
-        ],
+        "required": ["id", "name", "entries", "units"],
         "additionalProperties": false
       },
       "SensorTemplateBody": {
@@ -20089,9 +18745,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "additionalProperties": false
       },
       "SensorTemplateEntry": {
@@ -20132,16 +18786,10 @@
             }
           },
           "min": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "max": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "validator": {
             "anyOf": [
@@ -20189,10 +18837,7 @@
                     "$ref": "#/components/schemas/SensorWord"
                   }
                 },
-                "required": [
-                  "on",
-                  "off"
-                ],
+                "required": ["on", "off"],
                 "additionalProperties": false
               },
               {
@@ -20211,10 +18856,7 @@
           },
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "formulas": {
             "minItems": 1,
@@ -20293,16 +18935,10 @@
             }
           },
           "min": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "max": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "validator": {
             "anyOf": [
@@ -20350,10 +18986,7 @@
                     "$ref": "#/components/schemas/SensorWord"
                   }
                 },
-                "required": [
-                  "on",
-                  "off"
-                ],
+                "required": ["on", "off"],
                 "additionalProperties": false
               },
               {
@@ -20372,10 +19005,7 @@
           },
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "channel": {
             "anyOf": [
@@ -20400,11 +19030,7 @@
             }
           }
         },
-        "required": [
-          "name",
-          "type",
-          "formulas"
-        ],
+        "required": ["name", "type", "formulas"],
         "additionalProperties": false
       },
       "SensorTemplateEntryPatch": {
@@ -20442,16 +19068,10 @@
             }
           },
           "min": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "max": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "validator": {
             "anyOf": [
@@ -20499,10 +19119,7 @@
                     "$ref": "#/components/schemas/SensorWord"
                   }
                 },
-                "required": [
-                  "on",
-                  "off"
-                ],
+                "required": ["on", "off"],
                 "additionalProperties": false
               },
               {
@@ -20521,10 +19138,7 @@
           },
           "unavailable": {
             "description": "The value logic uses when the sensor has none.",
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "channel": {
             "anyOf": [
@@ -20558,9 +19172,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "name"
-        ],
+        "required": ["name"],
         "additionalProperties": false
       },
       "SensorTemplateRef": {
@@ -20573,10 +19185,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "name"
-        ],
+        "required": ["id", "name"],
         "additionalProperties": false
       },
       "SensorTemplates": {
@@ -20589,9 +19198,7 @@
             }
           }
         },
-        "required": [
-          "templates"
-        ],
+        "required": ["templates"],
         "additionalProperties": false
       },
       "SensorValidation": {
@@ -20618,10 +19225,7 @@
             ]
           }
         },
-        "required": [
-          "sensorId",
-          "mode"
-        ],
+        "required": ["sensorId", "mode"],
         "additionalProperties": false
       },
       "SensorWord": {
@@ -20634,21 +19238,10 @@
           },
           "tone": {
             "type": "string",
-            "enum": [
-              "neutral",
-              "blue",
-              "green",
-              "yellow",
-              "orange",
-              "red",
-              "purple"
-            ]
+            "enum": ["neutral", "blue", "green", "yellow", "orange", "red", "purple"]
           }
         },
-        "required": [
-          "word",
-          "tone"
-        ],
+        "required": ["word", "tone"],
         "additionalProperties": false
       },
       "Sensors": {
@@ -20661,9 +19254,7 @@
             }
           }
         },
-        "required": [
-          "sensors"
-        ],
+        "required": ["sensors"],
         "additionalProperties": false
       },
       "SeriesPoint": {
@@ -20700,11 +19291,7 @@
               "type": "string"
             },
             "additionalProperties": {
-              "type": [
-                "number",
-                "string",
-                "boolean"
-              ]
+              "type": ["number", "string", "boolean"]
             },
             "description": "The device's own parameters by name, as docs/devices.md lists them."
           },
@@ -20715,13 +19302,7 @@
             }
           }
         },
-        "required": [
-          "at",
-          "position",
-          "values",
-          "params",
-          "alarms"
-        ],
+        "required": ["at", "position", "values", "params", "alarms"],
         "additionalProperties": false
       },
       "SeriesPosition": {
@@ -20736,10 +19317,7 @@
             "description": "Degrees."
           }
         },
-        "required": [
-          "latitude",
-          "longitude"
-        ],
+        "required": ["latitude", "longitude"],
         "additionalProperties": false
       },
       "SeriesSensor": {
@@ -20802,14 +19380,7 @@
             "description": "True when the value is on or off, drawn as steps."
           }
         },
-        "required": [
-          "key",
-          "label",
-          "unit",
-          "type",
-          "icon",
-          "digital"
-        ],
+        "required": ["key", "label", "unit", "type", "icon", "digital"],
         "additionalProperties": false
       },
       "Settings": {
@@ -20827,10 +19398,7 @@
           },
           "distance": {
             "type": "string",
-            "enum": [
-              "km",
-              "mi"
-            ]
+            "enum": ["km", "mi"]
           },
           "retentionDays": {
             "type": "integer",
@@ -20899,10 +19467,7 @@
           },
           "distance": {
             "type": "string",
-            "enum": [
-              "km",
-              "mi"
-            ]
+            "enum": ["km", "mi"]
           },
           "retentionDays": {
             "type": "integer",
@@ -20924,24 +19489,15 @@
               },
               "logo": {
                 "description": "The wide logo on a light surface. Replaces the mark and the name.",
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "logoDark": {
                 "description": "The wide logo on a dark surface; null falls back to `logo`.",
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "mark": {
                 "description": "The square mark: the collapsed menu, the favicon, the home-screen icon.",
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "monogram": {
                 "type": "string",
@@ -20949,17 +19505,11 @@
               },
               "color": {
                 "description": "#rrggbb, or null for the console’s own blue.",
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "colorDark": {
                 "description": "The colour on a dark surface; null is `color`.",
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "headline": {
                 "type": "string",
@@ -21120,13 +19670,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "token",
-          "password",
-          "url",
-          "expiresAt"
-        ],
+        "required": ["id", "token", "password", "url", "expiresAt"],
         "additionalProperties": false
       },
       "SharedClip": {
@@ -21168,15 +19712,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "media",
-          "fileUrl",
-          "files",
-          "map",
-          "sensors",
-          "series",
-          "expiresAt"
-        ],
+        "required": ["media", "fileUrl", "files", "map", "sensors", "series", "expiresAt"],
         "additionalProperties": false
       },
       "SharedFile": {
@@ -21189,10 +19725,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "media",
-          "fileUrl"
-        ],
+        "required": ["media", "fileUrl"],
         "additionalProperties": false
       },
       "SharedScreen": {
@@ -21229,13 +19762,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "name",
-          "mode",
-          "widgets",
-          "takenAt",
-          "expiresAt"
-        ],
+        "required": ["name", "mode", "widgets", "takenAt", "expiresAt"],
         "additionalProperties": false
       },
       "Shares": {
@@ -21269,13 +19796,7 @@
             "description": "Links neither revoked nor expired, over every page."
           }
         },
-        "required": [
-          "links",
-          "total",
-          "page",
-          "pageSize",
-          "active"
-        ],
+        "required": ["links", "total", "page", "pageSize", "active"],
         "additionalProperties": false
       },
       "SharingRules": {
@@ -21293,10 +19814,7 @@
             }
           }
         },
-        "required": [
-          "defaultExpiryDays",
-          "whoMayShare"
-        ],
+        "required": ["defaultExpiryDays", "whoMayShare"],
         "additionalProperties": false
       },
       "Shout": {
@@ -21312,9 +19830,7 @@
                 "const": "events"
               }
             },
-            "required": [
-              "kind"
-            ],
+            "required": ["kind"],
             "additionalProperties": false,
             "description": "Cards changed. Whoever shows cards asks again."
           },
@@ -21326,9 +19842,7 @@
                 "const": "units"
               }
             },
-            "required": [
-              "kind"
-            ],
+            "required": ["kind"],
             "additionalProperties": false,
             "description": "Positions landed. The map and the list ask."
           }
@@ -21348,10 +19862,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "email",
-          "password"
-        ],
+        "required": ["email", "password"],
         "additionalProperties": false
       },
       "SignInAnswer": {
@@ -21376,11 +19887,7 @@
           },
           "value": {}
         },
-        "required": [
-          "field",
-          "op",
-          "value"
-        ],
+        "required": ["field", "op", "value"],
         "additionalProperties": false
       },
       "SpecField": {
@@ -21394,21 +19901,11 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "dimension",
-              "measure",
-              "attr"
-            ]
+            "enum": ["dimension", "measure", "attr"]
           },
           "shape": {
             "type": "string",
-            "enum": [
-              "text",
-              "int",
-              "num1",
-              "min",
-              "stamp"
-            ]
+            "enum": ["text", "int", "num1", "min", "stamp"]
           },
           "align": {
             "type": "string",
@@ -21420,12 +19917,7 @@
             "const": false
           }
         },
-        "required": [
-          "key",
-          "label",
-          "kind",
-          "shape"
-        ],
+        "required": ["key", "label", "kind", "shape"],
         "additionalProperties": false
       },
       "SpecGroup": {
@@ -21439,9 +19931,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "field"
-        ],
+        "required": ["field"],
         "additionalProperties": false
       },
       "SpecLimits": {
@@ -21463,11 +19953,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "widgets",
-          "groupLevels",
-          "widgetRows"
-        ],
+        "required": ["widgets", "groupLevels", "widgetRows"],
         "additionalProperties": false
       },
       "SpecMetric": {
@@ -21499,10 +19985,7 @@
             }
           }
         },
-        "required": [
-          "field",
-          "agg"
-        ],
+        "required": ["field", "agg"],
         "additionalProperties": false
       },
       "SpecSort": {
@@ -21513,15 +19996,10 @@
           },
           "dir": {
             "type": "string",
-            "enum": [
-              "asc",
-              "desc"
-            ]
+            "enum": ["asc", "desc"]
           }
         },
-        "required": [
-          "by"
-        ],
+        "required": ["by"],
         "additionalProperties": false
       },
       "SpecSource": {
@@ -21537,10 +20015,7 @@
             }
           }
         },
-        "required": [
-          "source",
-          "fields"
-        ],
+        "required": ["source", "fields"],
         "additionalProperties": false
       },
       "SpecWindow": {
@@ -21556,10 +20031,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "from",
-          "to"
-        ],
+        "required": ["from", "to"],
         "additionalProperties": false
       },
       "StoredEvent": {
@@ -21573,10 +20045,7 @@
             "description": "The camera that filed it."
           },
           "vehicleId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "type": {
             "type": "string",
@@ -21588,10 +20057,7 @@
             "maximum": 9007199254740991
           },
           "confidence": {
-            "type": [
-              "number",
-              "null"
-            ]
+            "type": ["number", "null"]
           },
           "occurredAt": {
             "type": "string",
@@ -21620,10 +20086,7 @@
             ]
           },
           "alarmNo": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "source": {
             "type": "string"
@@ -21648,17 +20111,11 @@
             "description": "When the card last moved; null while it is new."
           },
           "assigneeId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "outcome": {
             "description": "What came of it, in a person's own words.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
         "required": [
@@ -21697,10 +20154,7 @@
           },
           "distance": {
             "type": "string",
-            "enum": [
-              "km",
-              "mi"
-            ]
+            "enum": ["km", "mi"]
           },
           "retentionDays": {
             "type": "integer",
@@ -21755,13 +20209,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "authorId",
-          "authorName",
-          "body",
-          "at"
-        ],
+        "required": ["id", "authorId", "authorName", "body", "at"],
         "additionalProperties": false
       },
       "StoryComments": {
@@ -21774,9 +20222,7 @@
             }
           }
         },
-        "required": [
-          "comments"
-        ],
+        "required": ["comments"],
         "additionalProperties": false
       },
       "StoryEvent": {
@@ -21786,9 +20232,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "eventId"
-        ],
+        "required": ["eventId"],
         "additionalProperties": false
       },
       "TachoAssignBody": {
@@ -21875,10 +20319,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
           }
         },
-        "required": [
-          "from",
-          "to"
-        ],
+        "required": ["from", "to"],
         "additionalProperties": false
       },
       "TachoDayTotals": {
@@ -21916,14 +20357,7 @@
             "description": "No card in the slot, or nothing recorded inside a recorded day."
           }
         },
-        "required": [
-          "date",
-          "driving",
-          "work",
-          "availability",
-          "rest",
-          "unknown"
-        ],
+        "required": ["date", "driving", "work", "availability", "rest", "unknown"],
         "additionalProperties": false
       },
       "TachoDue": {
@@ -21931,10 +20365,7 @@
         "properties": {
           "subject": {
             "type": "string",
-            "enum": [
-              "vehicle",
-              "driver"
-            ]
+            "enum": ["vehicle", "driver"]
           },
           "id": {
             "type": "string",
@@ -21970,11 +20401,7 @@
           },
           "state": {
             "type": "string",
-            "enum": [
-              "overdue",
-              "soon",
-              "ok"
-            ]
+            "enum": ["overdue", "soon", "ok"]
           },
           "cardExpiresOn": {
             "anyOf": [
@@ -22039,12 +20466,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "due",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["due", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "TachoDueQuery": {
@@ -22060,18 +20482,11 @@
           },
           "subject": {
             "type": "string",
-            "enum": [
-              "vehicle",
-              "driver"
-            ]
+            "enum": ["vehicle", "driver"]
           },
           "state": {
             "type": "string",
-            "enum": [
-              "overdue",
-              "soon",
-              "ok"
-            ]
+            "enum": ["overdue", "soon", "ok"]
           }
         },
         "additionalProperties": false
@@ -22096,10 +20511,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "from",
-          "to"
-        ],
+        "required": ["from", "to"],
         "additionalProperties": false
       },
       "TachoFile": {
@@ -22110,17 +20522,11 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "vu",
-              "card"
-            ]
+            "enum": ["vu", "card"]
           },
           "fileName": {
             "description": "The name it was uploaded under, if one was given.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "size": {
             "type": "integer",
@@ -22132,10 +20538,7 @@
           },
           "source": {
             "type": "string",
-            "enum": [
-              "upload",
-              "tachosync"
-            ]
+            "enum": ["upload", "tachosync"]
           },
           "receivedAt": {
             "type": "string",
@@ -22183,22 +20586,13 @@
           },
           "completeness": {
             "type": "string",
-            "enum": [
-              "full",
-              "partial",
-              "overview_only",
-              "damaged"
-            ]
+            "enum": ["full", "partial", "overview_only", "damaged"]
           },
           "generation": {
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "gen1",
-                  "gen2",
-                  "gen2v2"
-                ]
+                "enum": ["gen1", "gen2", "gen2v2"]
               },
               {
                 "type": "null"
@@ -22209,12 +20603,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "driver",
-                  "workshop",
-                  "control",
-                  "company"
-                ]
+                "enum": ["driver", "workshop", "control", "company"]
               },
               {
                 "type": "null"
@@ -22224,54 +20613,28 @@
           },
           "signature": {
             "type": "string",
-            "enum": [
-              "valid",
-              "invalid",
-              "chain_incomplete",
-              "unchecked"
-            ]
+            "enum": ["valid", "invalid", "chain_incomplete", "unchecked"]
           },
           "identity": {
             "type": "object",
             "properties": {
               "vin": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "plate": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "plateNation": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "cardNumber": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               },
               "cardNation": {
-                "type": [
-                  "string",
-                  "null"
-                ]
+                "type": ["string", "null"]
               }
             },
-            "required": [
-              "vin",
-              "plate",
-              "plateNation",
-              "cardNumber",
-              "cardNation"
-            ],
+            "required": ["vin", "plate", "plateNation", "cardNumber", "cardNation"],
             "additionalProperties": false,
             "description": "What the file says it belongs to, as written in it."
           },
@@ -22287,10 +20650,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "id",
-                  "name"
-                ],
+                "required": ["id", "name"],
                 "additionalProperties": false
               },
               {
@@ -22311,10 +20671,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "id",
-                  "name"
-                ],
+                "required": ["id", "name"],
                 "additionalProperties": false
               },
               {
@@ -22363,11 +20720,7 @@
             "description": "The parser and version that checked the signature."
           }
         },
-        "required": [
-          "file",
-          "warnings",
-          "verifier"
-        ],
+        "required": ["file", "warnings", "verifier"],
         "additionalProperties": false
       },
       "TachoFileList": {
@@ -22395,12 +20748,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "files",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["files", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "TachoFileQuery": {
@@ -22416,18 +20764,12 @@
           },
           "kind": {
             "type": "string",
-            "enum": [
-              "vu",
-              "card"
-            ]
+            "enum": ["vu", "card"]
           },
           "matched": {
             "description": "`false` is the queue of files waiting for a person to say whose they are.",
             "type": "string",
-            "enum": [
-              "true",
-              "false"
-            ]
+            "enum": ["true", "false"]
           },
           "vehicleId": {
             "type": "string"
@@ -22452,10 +20794,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
           }
         },
-        "required": [
-          "from",
-          "to"
-        ],
+        "required": ["from", "to"],
         "additionalProperties": false
       },
       "TachoInfringement": {
@@ -22476,11 +20815,7 @@
           },
           "severity": {
             "type": "string",
-            "enum": [
-              "minor",
-              "serious",
-              "very_serious"
-            ],
+            "enum": ["minor", "serious", "very_serious"],
             "description": "The band of Annex I to 2016/403."
           },
           "start": {
@@ -22550,11 +20885,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "lockIn",
-          "lockOut",
-          "companyName"
-        ],
+        "required": ["lockIn", "lockOut", "companyName"],
         "additionalProperties": false
       },
       "TachoSyncCompanies": {
@@ -22568,9 +20899,7 @@
             "description": "The companies the key reaches, flattened."
           }
         },
-        "required": [
-          "companies"
-        ],
+        "required": ["companies"],
         "additionalProperties": false
       },
       "TachoSyncCompaniesBody": {
@@ -22582,9 +20911,7 @@
             "maxLength": 512
           }
         },
-        "required": [
-          "apiKey"
-        ],
+        "required": ["apiKey"],
         "additionalProperties": false
       },
       "TachoSyncCompany": {
@@ -22597,17 +20924,10 @@
             "type": "string"
           },
           "parentId": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
-        "required": [
-          "id",
-          "name",
-          "parentId"
-        ],
+        "required": ["id", "name", "parentId"],
         "additionalProperties": false
       },
       "TachoSyncLinkBody": {
@@ -22624,10 +20944,7 @@
             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           }
         },
-        "required": [
-          "apiKey",
-          "companyId"
-        ],
+        "required": ["apiKey", "companyId"],
         "additionalProperties": false
       },
       "TachoSyncState": {
@@ -22649,10 +20966,7 @@
                     "type": "string"
                   }
                 },
-                "required": [
-                  "id",
-                  "name"
-                ],
+                "required": ["id", "name"],
                 "additionalProperties": false
               },
               {
@@ -22690,10 +21004,7 @@
             ]
           },
           "lastError": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "imported": {
             "type": "integer",
@@ -22725,10 +21036,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
           }
         },
-        "required": [
-          "vehicleId",
-          "trackedFrom"
-        ],
+        "required": ["vehicleId", "trackedFrom"],
         "additionalProperties": false
       },
       "TachoUnitBody": {
@@ -22740,9 +21048,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))$"
           }
         },
-        "required": [
-          "trackedFrom"
-        ],
+        "required": ["trackedFrom"],
         "additionalProperties": false
       },
       "TachoUploadQuery": {
@@ -22794,16 +21100,7 @@
             }
           }
         },
-        "required": [
-          "id",
-          "group",
-          "name",
-          "about",
-          "days",
-          "widgets",
-          "views",
-          "tiles"
-        ],
+        "required": ["id", "group", "name", "about", "days", "widgets", "views", "tiles"],
         "additionalProperties": false
       },
       "TemplateCatalog": {
@@ -22822,10 +21119,7 @@
             }
           }
         },
-        "required": [
-          "groups",
-          "templates"
-        ],
+        "required": ["groups", "templates"],
         "additionalProperties": false
       },
       "TemplateCopy": {
@@ -22836,10 +21130,7 @@
           },
           "visibility": {
             "type": "string",
-            "enum": [
-              "install",
-              "private"
-            ]
+            "enum": ["install", "private"]
           }
         },
         "additionalProperties": false
@@ -22857,11 +21148,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "key",
-          "label",
-          "question"
-        ],
+        "required": ["key", "label", "question"],
         "additionalProperties": false
       },
       "TemplateTile": {
@@ -22891,13 +21178,7 @@
             "$ref": "#/components/schemas/ViewKind"
           }
         },
-        "required": [
-          "x",
-          "y",
-          "w",
-          "h",
-          "kind"
-        ],
+        "required": ["x", "y", "w", "h", "kind"],
         "additionalProperties": false
       },
       "TestFiring": {
@@ -22910,18 +21191,11 @@
           },
           "edge": {
             "type": "string",
-            "enum": [
-              "start",
-              "end"
-            ]
+            "enum": ["start", "end"]
           },
           "status": {
             "type": "string",
-            "enum": [
-              "fired",
-              "cooled",
-              "capped"
-            ]
+            "enum": ["fired", "cooled", "capped"]
           },
           "trigger": {
             "type": "object",
@@ -22931,12 +21205,7 @@
             "additionalProperties": {}
           }
         },
-        "required": [
-          "at",
-          "edge",
-          "status",
-          "trigger"
-        ],
+        "required": ["at", "edge", "status", "trigger"],
         "additionalProperties": false
       },
       "Tile": {
@@ -22966,12 +21235,7 @@
             ]
           }
         },
-        "required": [
-          "id",
-          "vehicleId",
-          "channel",
-          "span"
-        ],
+        "required": ["id", "vehicleId", "channel", "span"],
         "additionalProperties": false
       },
       "Track": {
@@ -22984,9 +21248,7 @@
             }
           }
         },
-        "required": [
-          "points"
-        ],
+        "required": ["points"],
         "additionalProperties": false
       },
       "TrackPoint": {
@@ -23001,10 +21263,7 @@
             "$ref": "#/components/schemas/TrackPosition"
           }
         },
-        "required": [
-          "at",
-          "position"
-        ],
+        "required": ["at", "position"],
         "additionalProperties": false
       },
       "TrackPosition": {
@@ -23023,11 +21282,7 @@
             "description": "km/h, from GNSS."
           }
         },
-        "required": [
-          "latitude",
-          "longitude",
-          "speed"
-        ],
+        "required": ["latitude", "longitude", "speed"],
         "additionalProperties": false
       },
       "Trip": {
@@ -23061,16 +21316,10 @@
             "maximum": 9007199254740991
           },
           "startAddress": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "endAddress": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "co2Kg": {
             "type": "number",
@@ -23080,10 +21329,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "business",
-                  "private"
-                ]
+                "enum": ["business", "private"]
               },
               {
                 "type": "null"
@@ -23092,10 +21338,7 @@
           },
           "note": {
             "description": "The latest of its notes, for a row that shows one line; null when there is none.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "driver": {
             "anyOf": [
@@ -23140,10 +21383,7 @@
             "minLength": 1
           }
         },
-        "required": [
-          "begin",
-          "body"
-        ],
+        "required": ["begin", "body"],
         "additionalProperties": false
       },
       "TripDriver": {
@@ -23156,10 +21396,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "name"
-        ],
+        "required": ["id", "name"],
         "additionalProperties": false
       },
       "TripPatch": {
@@ -23169,10 +21406,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "ignition",
-                  "speed"
-                ],
+                "enum": ["ignition", "speed"],
                 "description": "speed when the unit has no Ignition sensor, whatever it is set to."
               },
               {
@@ -23287,10 +21521,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "business",
-                  "private"
-                ]
+                "enum": ["business", "private"]
               },
               {
                 "type": "null"
@@ -23298,10 +21529,7 @@
             ]
           }
         },
-        "required": [
-          "begin",
-          "purpose"
-        ],
+        "required": ["begin", "purpose"],
         "additionalProperties": false
       },
       "TripPurposeSet": {
@@ -23311,10 +21539,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "business",
-                  "private"
-                ]
+                "enum": ["business", "private"]
               },
               {
                 "type": "null"
@@ -23322,9 +21547,7 @@
             ]
           }
         },
-        "required": [
-          "purpose"
-        ],
+        "required": ["purpose"],
         "additionalProperties": false
       },
       "TripRef": {
@@ -23345,10 +21568,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "business",
-                  "private"
-                ]
+                "enum": ["business", "private"]
               },
               {
                 "type": "null"
@@ -23356,11 +21576,7 @@
             ]
           }
         },
-        "required": [
-          "begin",
-          "end",
-          "purpose"
-        ],
+        "required": ["begin", "end", "purpose"],
         "additionalProperties": false
       },
       "TripSettings": {
@@ -23368,10 +21584,7 @@
         "properties": {
           "detection": {
             "type": "string",
-            "enum": [
-              "ignition",
-              "speed"
-            ],
+            "enum": ["ignition", "speed"],
             "description": "speed when the unit has no Ignition sensor, whatever it is set to."
           },
           "movingKmh": {
@@ -23448,11 +21661,7 @@
             }
           }
         },
-        "required": [
-          "trip",
-          "thread",
-          "events"
-        ],
+        "required": ["trip", "thread", "events"],
         "additionalProperties": false
       },
       "Trips": {
@@ -23465,9 +21674,7 @@
             }
           }
         },
-        "required": [
-          "trips"
-        ],
+        "required": ["trips"],
         "additionalProperties": false
       },
       "TwoFactorConfirmed": {
@@ -23480,9 +21687,7 @@
             }
           }
         },
-        "required": [
-          "backupCodes"
-        ],
+        "required": ["backupCodes"],
         "additionalProperties": false
       },
       "TwoFactorStart": {
@@ -23495,10 +21700,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "secret",
-          "uri"
-        ],
+        "required": ["secret", "uri"],
         "additionalProperties": false
       },
       "TwoFactorWanted": {
@@ -23509,9 +21711,7 @@
             "const": true
           }
         },
-        "required": [
-          "twoFactor"
-        ],
+        "required": ["twoFactor"],
         "additionalProperties": false
       },
       "TypeCount": {
@@ -23526,10 +21726,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "type",
-          "n"
-        ],
+        "required": ["type", "n"],
         "additionalProperties": false
       },
       "Unit": {
@@ -23640,11 +21837,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "jt808",
-                  "teltonika",
-                  "howen"
-                ]
+                "enum": ["jt808", "teltonika", "howen"]
               },
               {
                 "type": "null"
@@ -23656,11 +21849,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "jt808",
-                  "teltonika",
-                  "howen"
-                ]
+                "enum": ["jt808", "teltonika", "howen"]
               },
               {
                 "type": "null"
@@ -23683,12 +21872,7 @@
           },
           "cameraSd": {
             "type": "string",
-            "enum": [
-              "ok",
-              "missing",
-              "failing",
-              "unknown"
-            ]
+            "enum": ["ok", "missing", "failing", "unknown"]
           },
           "cameraObstructed": {
             "type": "boolean",
@@ -23780,12 +21964,7 @@
           },
           "status": {
             "type": "string",
-            "enum": [
-              "moving",
-              "idle",
-              "stopped",
-              "offline"
-            ],
+            "enum": ["moving", "idle", "stopped", "offline"],
             "description": "moving: driving. idle: standing still inside a trip, a stop the trip still holds. stopped: parked, the trip ended. offline: not heard from."
           },
           "stateMs": {
@@ -23795,10 +21974,7 @@
             "description": "How long it has been in that state."
           },
           "address": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "distanceTodayKm": {
             "type": "number"
@@ -23918,12 +22094,7 @@
             "$ref": "#/components/schemas/CardConfig"
           }
         },
-        "required": [
-          "key",
-          "w",
-          "h",
-          "config"
-        ],
+        "required": ["key", "w", "h", "config"],
         "additionalProperties": false
       },
       "UnitCommand": {
@@ -23955,14 +22126,7 @@
           },
           "state": {
             "type": "string",
-            "enum": [
-              "queued",
-              "sent",
-              "answered",
-              "failed",
-              "expired",
-              "cancelled"
-            ]
+            "enum": ["queued", "sent", "answered", "failed", "expired", "cancelled"]
           },
           "attempts": {
             "type": "integer",
@@ -23971,23 +22135,14 @@
           },
           "askedBy": {
             "description": "The name of the person who sent it; null for the system.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "reply": {
             "description": "What the device answered, as it said it.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "error": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "createdAt": {
             "type": "string",
@@ -24076,17 +22231,11 @@
                     "type": "boolean"
                   }
                 },
-                "required": [
-                  "index",
-                  "on"
-                ],
+                "required": ["index", "on"],
                 "additionalProperties": false
               }
             },
-            "required": [
-              "name",
-              "properties"
-            ],
+            "required": ["name", "properties"],
             "additionalProperties": false
           },
           {
@@ -24110,16 +22259,11 @@
                     }
                   }
                 },
-                "required": [
-                  "keys"
-                ],
+                "required": ["keys"],
                 "additionalProperties": false
               }
             },
-            "required": [
-              "name",
-              "properties"
-            ],
+            "required": ["name", "properties"],
             "additionalProperties": false
           },
           {
@@ -24145,16 +22289,11 @@
                     }
                   }
                 },
-                "required": [
-                  "values"
-                ],
+                "required": ["values"],
                 "additionalProperties": false
               }
             },
-            "required": [
-              "name",
-              "properties"
-            ],
+            "required": ["name", "properties"],
             "additionalProperties": false
           },
           {
@@ -24165,9 +22304,7 @@
                 "const": "reboot"
               }
             },
-            "required": [
-              "name"
-            ],
+            "required": ["name"],
             "additionalProperties": false
           },
           {
@@ -24178,9 +22315,7 @@
                 "const": "position.request"
               }
             },
-            "required": [
-              "name"
-            ],
+            "required": ["name"],
             "additionalProperties": false
           },
           {
@@ -24199,16 +22334,11 @@
                     "maxLength": 512
                   }
                 },
-                "required": [
-                  "text"
-                ],
+                "required": ["text"],
                 "additionalProperties": false
               }
             },
-            "required": [
-              "name",
-              "properties"
-            ],
+            "required": ["name", "properties"],
             "additionalProperties": false
           }
         ]
@@ -24238,12 +22368,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "commands",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["commands", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "UnitGroup": {
@@ -24269,12 +22394,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "unitIds",
-          "createdAt"
-        ],
+        "required": ["id", "name", "unitIds", "createdAt"],
         "additionalProperties": false
       },
       "UnitGroupPatch": {
@@ -24302,9 +22422,7 @@
             }
           }
         },
-        "required": [
-          "groups"
-        ],
+        "required": ["groups"],
         "additionalProperties": false
       },
       "UnitImport": {
@@ -24323,9 +22441,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "rows"
-        ],
+        "required": ["rows"],
         "additionalProperties": false
       },
       "UnitImportLine": {
@@ -24336,18 +22452,10 @@
           },
           "outcome": {
             "type": "string",
-            "enum": [
-              "add",
-              "update",
-              "same",
-              "error"
-            ]
+            "enum": ["add", "update", "same", "error"]
           },
           "error": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "changes": {
             "type": "array",
@@ -24358,24 +22466,14 @@
           },
           "unitId": {
             "description": "Null for an error, and for an add on a dry run.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "knocking": {
             "type": "boolean",
             "description": "A camera with this ident has dialled in already."
           }
         },
-        "required": [
-          "ident",
-          "outcome",
-          "error",
-          "changes",
-          "unitId",
-          "knocking"
-        ],
+        "required": ["ident", "outcome", "error", "changes", "unitId", "knocking"],
         "additionalProperties": false
       },
       "UnitImportRow": {
@@ -24387,11 +22485,7 @@
           "protocol": {
             "description": "What the device speaks; the ident is read for it. Today’s rules when absent.",
             "type": "string",
-            "enum": [
-              "jt808",
-              "teltonika",
-              "howen"
-            ]
+            "enum": ["jt808", "teltonika"]
           },
           "name": {
             "description": "The plate, then the ident, when absent.",
@@ -24414,9 +22508,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "ident"
-        ],
+        "required": ["ident"],
         "additionalProperties": false
       },
       "UnitImported": {
@@ -24439,11 +22531,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "lines",
-          "newGroups",
-          "applied"
-        ],
+        "required": ["lines", "newGroups", "applied"],
         "additionalProperties": false
       },
       "UnitPatch": {
@@ -24517,11 +22605,7 @@
           "protocol": {
             "description": "What the unit is now added as.",
             "type": "string",
-            "enum": [
-              "jt808",
-              "teltonika",
-              "howen"
-            ]
+            "enum": ["jt808", "teltonika"]
           },
           "model": {
             "type": "string"
@@ -24576,13 +22660,7 @@
             "description": "Satellites in view; null when the device did not say."
           }
         },
-        "required": [
-          "latitude",
-          "longitude",
-          "speed",
-          "direction",
-          "satellites"
-        ],
+        "required": ["latitude", "longitude", "speed", "direction", "satellites"],
         "additionalProperties": false
       },
       "UnitReadings": {
@@ -24598,10 +22676,7 @@
             }
           }
         },
-        "required": [
-          "unitId",
-          "sensors"
-        ],
+        "required": ["unitId", "sensors"],
         "additionalProperties": false
       },
       "UnitSensors": {
@@ -24629,12 +22704,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "units",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["units", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "UnitTemplateBody": {
@@ -24642,15 +22712,10 @@
         "properties": {
           "templateId": {
             "description": "The template to follow; null leaves the current.",
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           }
         },
-        "required": [
-          "templateId"
-        ],
+        "required": ["templateId"],
         "additionalProperties": false
       },
       "UnitTrip": {
@@ -24681,11 +22746,7 @@
             "description": "The unit has an Ignition sensor, its own or its template."
           }
         },
-        "required": [
-          "settings",
-          "own",
-          "ignitionSensor"
-        ],
+        "required": ["settings", "own", "ignitionSensor"],
         "additionalProperties": false
       },
       "UnitView": {
@@ -24704,11 +22765,7 @@
             }
           }
         },
-        "required": [
-          "id",
-          "name",
-          "cards"
-        ],
+        "required": ["id", "name", "cards"],
         "additionalProperties": false
       },
       "UnitViews": {
@@ -24721,9 +22778,7 @@
             }
           }
         },
-        "required": [
-          "views"
-        ],
+        "required": ["views"],
         "additionalProperties": false
       },
       "UnitZone": {
@@ -24739,11 +22794,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "colour"
-        ],
+        "required": ["id", "name", "colour"],
         "additionalProperties": false
       },
       "Units": {
@@ -24756,9 +22807,7 @@
             }
           }
         },
-        "required": [
-          "vehicles"
-        ],
+        "required": ["vehicles"],
         "additionalProperties": false
       },
       "User": {
@@ -24797,15 +22846,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "email",
-          "name",
-          "role",
-          "twoFactor",
-          "lastSeenAt",
-          "createdAt"
-        ],
+        "required": ["id", "email", "name", "role", "twoFactor", "lastSeenAt", "createdAt"],
         "additionalProperties": false
       },
       "UserPatch": {
@@ -24842,12 +22883,7 @@
             "description": "Degrees."
           }
         },
-        "required": [
-          "latitude",
-          "longitude",
-          "speed",
-          "direction"
-        ],
+        "required": ["latitude", "longitude", "speed", "direction"],
         "additionalProperties": false
       },
       "VehicleRow": {
@@ -24958,11 +22994,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "jt808",
-                  "teltonika",
-                  "howen"
-                ]
+                "enum": ["jt808", "teltonika", "howen"]
               },
               {
                 "type": "null"
@@ -24974,11 +23006,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "jt808",
-                  "teltonika",
-                  "howen"
-                ]
+                "enum": ["jt808", "teltonika", "howen"]
               },
               {
                 "type": "null"
@@ -25001,12 +23029,7 @@
           },
           "cameraSd": {
             "type": "string",
-            "enum": [
-              "ok",
-              "missing",
-              "failing",
-              "unknown"
-            ]
+            "enum": ["ok", "missing", "failing", "unknown"]
           },
           "cameraObstructed": {
             "type": "boolean",
@@ -25161,10 +23184,7 @@
             "$ref": "#/components/schemas/VinVehicle"
           }
         },
-        "required": [
-          "vin",
-          "vehicle"
-        ],
+        "required": ["vin", "vehicle"],
         "additionalProperties": false
       },
       "VinVehicle": {
@@ -25194,15 +23214,7 @@
                 "type": "string"
               }
             },
-            "required": [
-              "make",
-              "model",
-              "year",
-              "body",
-              "fuel",
-              "engine",
-              "country"
-            ],
+            "required": ["make", "model", "year", "body", "fuel", "engine", "country"],
             "additionalProperties": false
           },
           {
@@ -25224,9 +23236,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "url"
-        ],
+        "required": ["url"],
         "additionalProperties": false
       },
       "WebhookSecret": {
@@ -25252,11 +23262,7 @@
             ]
           }
         },
-        "required": [
-          "url",
-          "secret",
-          "previousUntil"
-        ],
+        "required": ["url", "secret", "previousUntil"],
         "additionalProperties": false
       },
       "WebhookSecretBody": {
@@ -25267,9 +23273,7 @@
             "maxLength": 2000
           }
         },
-        "required": [
-          "url"
-        ],
+        "required": ["url"],
         "additionalProperties": false
       },
       "Widget": {
@@ -25292,10 +23296,7 @@
             "$ref": "#/components/schemas/WidgetView"
           }
         },
-        "required": [
-          "layout",
-          "view"
-        ],
+        "required": ["layout", "view"],
         "additionalProperties": false
       },
       "WidgetLayout": {
@@ -25322,12 +23323,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "x",
-          "y",
-          "w",
-          "h"
-        ],
+        "required": ["x", "y", "w", "h"],
         "additionalProperties": false
       },
       "WidgetView": {
@@ -25345,9 +23341,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "kind"
-        ],
+        "required": ["kind"],
         "additionalProperties": false
       },
       "Zone": {
@@ -25367,10 +23361,7 @@
             "description": "#rrggbb, as drawn on the map."
           },
           "description": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "unitGroups": {
             "type": "array",
@@ -25432,10 +23423,7 @@
             "pattern": "^#[0-9a-f]{6}$"
           },
           "description": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": ["string", "null"]
           },
           "unitGroups": {
             "description": "Every unit when absent or empty.",
@@ -25452,11 +23440,7 @@
             }
           }
         },
-        "required": [
-          "name",
-          "shape",
-          "colour"
-        ],
+        "required": ["name", "shape", "colour"],
         "additionalProperties": false
       },
       "ZoneGroup": {
@@ -25482,12 +23466,7 @@
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
           }
         },
-        "required": [
-          "id",
-          "name",
-          "zoneIds",
-          "createdAt"
-        ],
+        "required": ["id", "name", "zoneIds", "createdAt"],
         "additionalProperties": false
       },
       "ZoneGroupPatch": {
@@ -25515,9 +23494,7 @@
             }
           }
         },
-        "required": [
-          "groups"
-        ],
+        "required": ["groups"],
         "additionalProperties": false
       },
       "ZonePart": {
@@ -25540,10 +23517,7 @@
                   "maximum": 180
                 }
               },
-              "required": [
-                "lat",
-                "lon"
-              ],
+              "required": ["lat", "lon"],
               "additionalProperties": false
             },
             "description": "The outline, corners in order."
@@ -25567,20 +23541,14 @@
                     "maximum": 180
                   }
                 },
-                "required": [
-                  "lat",
-                  "lon"
-                ],
+                "required": ["lat", "lon"],
                 "additionalProperties": false
               }
             },
             "description": "Areas inside the outline that are not part of the zone."
           }
         },
-        "required": [
-          "points",
-          "holes"
-        ],
+        "required": ["points", "holes"],
         "additionalProperties": false
       },
       "ZoneShape": {
@@ -25608,12 +23576,7 @@
                 "description": "Metres."
               }
             },
-            "required": [
-              "kind",
-              "lat",
-              "lon",
-              "radiusM"
-            ],
+            "required": ["kind", "lat", "lon", "radiusM"],
             "additionalProperties": false
           },
           {
@@ -25640,10 +23603,7 @@
                       "maximum": 180
                     }
                   },
-                  "required": [
-                    "lat",
-                    "lon"
-                  ],
+                  "required": ["lat", "lon"],
                   "additionalProperties": false
                 },
                 "description": "The route, in order."
@@ -25654,11 +23614,7 @@
                 "description": "Metres across: a point is inside within half of it."
               }
             },
-            "required": [
-              "kind",
-              "points",
-              "widthM"
-            ],
+            "required": ["kind", "points", "widthM"],
             "additionalProperties": false
           },
           {
@@ -25676,10 +23632,7 @@
                 }
               }
             },
-            "required": [
-              "kind",
-              "parts"
-            ],
+            "required": ["kind", "parts"],
             "additionalProperties": false
           }
         ]
@@ -25724,15 +23677,7 @@
             "description": "Seconds inside, to now while it is still inside."
           }
         },
-        "required": [
-          "unitId",
-          "unitName",
-          "zoneId",
-          "zoneName",
-          "enteredAt",
-          "leftAt",
-          "dwellS"
-        ],
+        "required": ["unitId", "unitName", "zoneId", "zoneName", "enteredAt", "leftAt", "dwellS"],
         "additionalProperties": false
       },
       "ZoneVisitQuery": {
@@ -25786,12 +23731,7 @@
             "maximum": 9007199254740991
           }
         },
-        "required": [
-          "visits",
-          "total",
-          "page",
-          "pageSize"
-        ],
+        "required": ["visits", "total", "page", "pageSize"],
         "additionalProperties": false
       },
       "Zones": {
@@ -25804,9 +23744,7 @@
             }
           }
         },
-        "required": [
-          "zones"
-        ],
+        "required": ["zones"],
         "additionalProperties": false
       }
     },

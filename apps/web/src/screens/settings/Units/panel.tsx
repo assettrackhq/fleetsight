@@ -1,6 +1,7 @@
 // One unit beside the list, as a group is: its name in the head, removing it and its own page under
 // the ⋯, every other setting a row kept the moment it changes.
 
+import { isDeviceProtocol } from '@fleetsight/contract';
 import { useState } from 'react';
 import type { Settings, Unit, UnitPatch } from '@/api';
 import { UnitRows } from '@/components/domain/UnitRows';
@@ -81,10 +82,7 @@ export function UnitPanel({
       {camera && !unit.lastSeenAt ? (
         <RowGroup title={m.settings_panel_dials_into()}>
           <p className="px-2 text-label text-muted-foreground">{m.settings_text_dial_hint()}</p>
-          <DialRows
-            camera={camera}
-            protocols={[unit.expectedProtocol ?? unit.protocol ?? 'jt808']}
-          />
+          <DialRows camera={camera} protocols={[dialled(unit.expectedProtocol ?? unit.protocol)]} />
         </RowGroup>
       ) : null}
       {protocolMismatch(unit) ? (
@@ -100,3 +98,7 @@ export function UnitPanel({
     </Panel>
   );
 }
+
+/// The protocol whose port a unit not yet heard dials: what it was added as, JT/T 808 otherwise.
+const dialled = (protocol: string | null | undefined) =>
+  isDeviceProtocol(protocol) ? protocol : 'jt808';

@@ -6,6 +6,7 @@ import { limits } from '../config/limits.js';
 import { forgetScope } from '../domain/alerts/index.js';
 import {
   addUnit,
+  changesDevice,
   changeUnit,
   channelsOf,
   decodeVin,
@@ -13,16 +14,17 @@ import {
   importRefusal,
   importUnits,
   knockingIdents,
+  LOCKED,
   listUnits,
   newUnitOf,
   readDeviceLog,
   removeUnit,
   unitAnswer,
   unitPatchOf,
+  unitsLocked,
   usageByDay,
   vehicleAnswer,
 } from '../domain/fleet/index.js';
-import { changesDevice, LOCKED, unitsLocked } from '../domain/fleet/locked.js';
 import { isRefusal, reachCamera } from '../domain/media/index.js';
 import { audited, bodyOf, may, pageOf, refused, signedIn, type Vars } from './kit.js';
 

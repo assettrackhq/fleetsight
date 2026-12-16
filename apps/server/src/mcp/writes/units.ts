@@ -1,20 +1,22 @@
-import { DEVICE_PROTOCOLS, type UnitImportRow } from '@fleetsight/contract';
+import { UNIT_PROTOCOLS, type UnitImportRow } from '@fleetsight/contract';
 import { z } from 'zod';
 import { forgetScope } from '../../domain/alerts/index.js';
 import {
   addUnit,
   CHANNELS_MAX,
+  changesDevice,
   changeUnit,
   channelsOf,
   importRefusal,
   importUnits,
+  LOCKED,
   newUnitOf,
   removeUnit,
   UNIT_COLORS,
   UNIT_ICONS,
   unitPatchOf,
+  unitsLocked,
 } from '../../domain/fleet/index.js';
-import { changesDevice, LOCKED, unitsLocked } from '../../domain/fleet/locked.js';
 import { audited } from '../caller.js';
 import { noUnit } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -33,7 +35,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         .string()
         .describe('The terminal id the camera authenticates with. One device, one unit.'),
       protocol: z
-        .enum(DEVICE_PROTOCOLS)
+        .enum(UNIT_PROTOCOLS)
         .optional()
         .describe(
           'What the device speaks: jt808 for a JT/T 808 camera (terminal ID, 6 to 20 digits), teltonika for a Teltonika tracker (IMEI, 15 digits, no camera). The ID is checked for it.',
@@ -151,7 +153,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
           "A new device ID, read for the unit's protocol. The unit's track, alarms and clips move with it.",
         ),
       protocol: z
-        .enum(DEVICE_PROTOCOLS)
+        .enum(UNIT_PROTOCOLS)
         .optional()
         .describe(
           'What the device speaks: jt808 for a JT/T 808 camera (terminal ID, 6 to 20 digits), teltonika for a Teltonika tracker (IMEI, 15 digits, no camera). Changing it changes what the unit was added as.',

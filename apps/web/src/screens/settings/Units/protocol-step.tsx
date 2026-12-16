@@ -2,16 +2,21 @@
 // is checked and whether it has camera channels. And the line a unit shows when its device turned
 // out to speak another protocol than it was added as.
 
-import { DEVICE_KINDS, DEVICE_PROTOCOLS, type DeviceProtocol } from '@fleetsight/contract';
+import {
+  DEVICE_KINDS,
+  PROTOCOL_NAMES,
+  UNIT_PROTOCOLS,
+  type UnitProtocol,
+} from '@fleetsight/contract';
 import type { Unit } from '@/api';
 import { Satellite, Video } from '@/components/icons';
 import { ActionRow, RowGroup } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 
-export function ProtocolStep({ onPick }: { onPick: (protocol: DeviceProtocol) => void }) {
+export function ProtocolStep({ onPick }: { onPick: (protocol: UnitProtocol) => void }) {
   return (
     <RowGroup title={m.settings_field_device_type()}>
-      {DEVICE_PROTOCOLS.map((protocol) => (
+      {UNIT_PROTOCOLS.map((protocol) => (
         <ActionRow
           key={protocol}
           icon={DEVICE_KINDS[protocol].camera ? Video : Satellite}
@@ -28,7 +33,7 @@ export function protocolMismatch(unit: Pick<Unit, 'expectedProtocol' | 'protocol
   const { expectedProtocol: added, protocol: heard } = unit;
   if (!added || !heard || added === heard) return null;
   return m.settings_text_protocol_mismatch({
-    heard: DEVICE_KINDS[heard].name,
-    added: DEVICE_KINDS[added].name,
+    heard: PROTOCOL_NAMES[heard],
+    added: PROTOCOL_NAMES[added],
   });
 }

@@ -1,7 +1,7 @@
 // A unit not registered yet, beside the list as any other: first what kind of device it is, then the
 // rows that kind needs, its ID checked as the server will check it, then Add.
 
-import { DEVICE_KINDS, type DeviceProtocol, deviceIdOf } from '@fleetsight/contract';
+import { DEVICE_KINDS, deviceIdOf, type UnitProtocol } from '@fleetsight/contract';
 import { Fingerprint, Tag, VehicleFront as Truck, Video } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
@@ -16,7 +16,7 @@ export type Draft = {
   ident: string;
   cameraChannels: number | null;
   /// Unpicked while the first step is up.
-  protocol?: DeviceProtocol;
+  protocol?: UnitProtocol;
 };
 
 const CHANNELS = [1, 2, 3, 4].map((n) => ({ value: String(n), label: String(n) }));

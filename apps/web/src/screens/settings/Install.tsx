@@ -2,7 +2,7 @@
 // panel's rows are. A change is kept the moment it is made.
 // The wiring block is the first thing a fitter needs, so it sits first and copies on a click.
 
-import { DEVICE_PROTOCOLS } from '@fleetsight/contract';
+import { UNIT_PROTOCOLS } from '@fleetsight/contract';
 import { useMemo } from 'react';
 import { can } from '@/access';
 import { api, type Settings, type SettingsPatch, useLoad, useSend } from '@/api';
@@ -48,7 +48,7 @@ export function Install() {
     <>
       <Problem error={error} />
       <RowSection title={m.settings_panel_camera_connection()}>
-        <DialRows camera={data.camera} protocols={DEVICE_PROTOCOLS} />
+        <DialRows camera={data.camera} protocols={UNIT_PROTOCOLS} />
       </RowSection>
       <RowSection title={m.settings_panel_units_and_time()}>
         <PickRow

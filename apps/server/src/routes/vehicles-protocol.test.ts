@@ -202,6 +202,11 @@ describe('a unit whose ID changes', () => {
     expect(keys).toHaveLength(1);
   });
 
+  it('refuses a unit added as a protocol it cannot be added with yet', async () => {
+    const res = await send('POST', '/vehicles', { name: 'H', ident: 'HW1', protocol: 'howen' });
+    expect(res.status).toBe(400);
+  });
+
   it('gives a tracker made a camera two channels, as a new camera gets', async () => {
     const made = (await (
       await send('POST', '/vehicles', {

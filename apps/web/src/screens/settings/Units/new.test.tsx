@@ -81,3 +81,9 @@ describe('adding a device', () => {
     expect(protocolMismatch({ ...unit, protocol: 'jt808' })).toBeNull();
   });
 });
+
+describe('a unit that speaks a protocol it was not added as', () => {
+  it('names a protocol no unit is added as yet', () => {
+    expect(protocolMismatch({ expectedProtocol: 'jt808', protocol: 'howen' })).toContain('Howen');
+  });
+});

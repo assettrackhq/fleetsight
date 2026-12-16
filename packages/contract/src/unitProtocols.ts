@@ -1,10 +1,22 @@
 // What each protocol a unit can be added with asks for: the name an installer knows it by, what its
 // device ID is called and looks like, and whether it carries a camera. Read by the console's form
 // and by the server's parser, so both refuse the same IDs.
-import { DEVICE_PROTOCOLS, type DeviceProtocol } from './ingest.js';
+import type { DeviceProtocol } from './ingest.js';
+
+/// Every protocol the gateway speaks, by the name an installer knows it by.
+export const PROTOCOL_NAMES: Record<DeviceProtocol, string> = {
+  jt808: 'JT/T 808',
+  teltonika: 'Teltonika',
+  howen: 'Howen',
+};
+
+/// What a unit can be added as. Howen's listener is off unless an install turns it on, and the
+/// server does not know its port to show, so it is not offered yet.
+export const UNIT_PROTOCOLS = ['jt808', 'teltonika'] as const;
+export type UnitProtocol = (typeof UNIT_PROTOCOLS)[number];
 
 export const DEVICE_KINDS: Record<
-  DeviceProtocol,
+  UnitProtocol,
   { name: string; label: string; idLabel: string; idRule: string; camera: boolean }
 > = {
   jt808: {
@@ -26,7 +38,7 @@ export const DEVICE_KINDS: Record<
 /// Refused when a unit's protocol, or its device ID, may not be changed by this organisation.
 export const UNITS_LOCKED = 'units_locked' as const;
 
-const RULE: Record<DeviceProtocol, RegExp> = { jt808: /^\d{6,20}$/, teltonika: /^\d{15}$/ };
+const RULE: Record<UnitProtocol, RegExp> = { jt808: /^\d{6,20}$/, teltonika: /^\d{15}$/ };
 
 /**
  * The ID a unit is stored under, from what someone typed. Spaces and dashes are how IDs are printed
@@ -37,6 +49,11 @@ export function deviceIdOf(
   protocol: DeviceProtocol,
   raw: string,
 ): { ident: string } | { error: string } {
+  if (!isDeviceProtocol(protocol)) {
+    // A device number a protocol defines no form for is kept as the device sends it.
+    const ident = raw.trim();
+    return ident ? { ident } : { error: `${PROTOCOL_NAMES[protocol]} device number is empty` };
+  }
   const typed = raw.replace(/[\s-]/g, '');
   const kind = DEVICE_KINDS[protocol];
   if (!RULE[protocol].test(typed)) return { error: `${kind.idLabel} is ${kind.idRule}` };
@@ -45,5 +62,6 @@ export function deviceIdOf(
   return { ident };
 }
 
-export const isDeviceProtocol = (value: unknown): value is DeviceProtocol =>
-  DEVICE_PROTOCOLS.includes(value as DeviceProtocol);
+/// Whether a unit can be added as this protocol.
+export const isDeviceProtocol = (value: unknown): value is UnitProtocol =>
+  UNIT_PROTOCOLS.includes(value as UnitProtocol);
