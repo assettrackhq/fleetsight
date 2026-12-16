@@ -26,10 +26,14 @@ export function rowsFrom(shapes: Shapes): {
     return (groupBy ?? []).map((one) => {
       const level: GroupLevel = typeof one === 'string' ? { field: dimField(one) } : one;
       const shape = fieldOf(source, level.field)?.shape;
+      const unit = level.field === 'unitId' || level.field === 'unit';
+      /// A unit level buckets by id whichever name it was asked by: the dense keys are unit ids, and
+      /// two units may share a name.
       return {
         ...level,
+        ...(unit ? { field: 'unitId' } : {}),
         time: level.field === 'day' || shape === 'stamp',
-        unit: level.field === 'unitId' || level.field === 'unit',
+        unit,
       };
     });
   }

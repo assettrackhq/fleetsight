@@ -3838,15 +3838,15 @@
             },
             {
               "unit": "Van A",
-              "durationMin": 0,
-              "idleMin": 0,
-              "distanceKm": 0
+              "durationMin": 105,
+              "idleMin": 15,
+              "distanceKm": 42.6
             },
             {
               "unit": "Van B",
-              "durationMin": 0,
-              "idleMin": 0,
-              "distanceKm": 0
+              "durationMin": 109,
+              "idleMin": 45,
+              "distanceKm": 59.4
             }
           ],
           "totals": null
@@ -4576,7 +4576,7 @@
               "cameraStatus": "attention",
               "cameraReason": "storage",
               "lastSeen": "2026-03-03 08:00",
-              "onlineHours": 0
+              "onlineHours": 2
             },
             {
               "day": "2026-03-01",
@@ -4604,7 +4604,7 @@
               "cameraStatus": "attention",
               "cameraReason": "storage",
               "lastSeen": "2026-03-03 08:00",
-              "onlineHours": 0
+              "onlineHours": 1
             },
             {
               "day": "2026-03-02",
@@ -4613,7 +4613,7 @@
               "obstructed": "no",
               "cameraStatus": "no_data",
               "cameraReason": "",
-              "onlineHours": 0
+              "onlineHours": 1
             },
             {
               "day": "2026-03-03",
@@ -4723,10 +4723,22 @@
               "cameraStatus": "no_data",
               "cameraReason": "",
               "onlineHours": 0,
-              "windowHours": 0,
+              "windowHours": 336,
               "clips": 0,
               "onlineShare": "0%",
-              "quietHours": 0
+              "quietHours": 336
+            },
+            {
+              "unit": "Van B",
+              "sd": "ok",
+              "obstructed": "no",
+              "cameraStatus": "no_data",
+              "cameraReason": "",
+              "onlineHours": 1,
+              "windowHours": 336,
+              "clips": 2,
+              "onlineShare": "0%",
+              "quietHours": 335
             },
             {
               "unit": "Van A",
@@ -4735,23 +4747,11 @@
               "cameraStatus": "attention",
               "cameraReason": "storage",
               "lastSeen": "2026-03-03 08:00",
-              "onlineHours": 0,
-              "windowHours": 0,
-              "clips": 0,
-              "onlineShare": "0%",
-              "quietHours": 0
-            },
-            {
-              "unit": "Van B",
-              "sd": "ok",
-              "obstructed": "no",
-              "cameraStatus": "no_data",
-              "cameraReason": "",
-              "onlineHours": 0,
-              "windowHours": 0,
-              "clips": 0,
-              "onlineShare": "0%",
-              "quietHours": 0
+              "onlineHours": 3,
+              "windowHours": 336,
+              "clips": 2,
+              "onlineShare": "1%",
+              "quietHours": 333
             }
           ],
           "totals": null
@@ -5141,7 +5141,7 @@
               "cameraStatus": "attention",
               "cameraReason": "storage",
               "lastSeen": "2026-03-03 08:00",
-              "onlineHours": 0
+              "onlineHours": 2
             },
             {
               "day": "2026-03-01",
@@ -5169,7 +5169,7 @@
               "cameraStatus": "attention",
               "cameraReason": "storage",
               "lastSeen": "2026-03-03 08:00",
-              "onlineHours": 0
+              "onlineHours": 1
             },
             {
               "day": "2026-03-02",
@@ -5178,7 +5178,7 @@
               "obstructed": "no",
               "cameraStatus": "no_data",
               "cameraReason": "",
-              "onlineHours": 0
+              "onlineHours": 1
             },
             {
               "day": "2026-03-03",
@@ -6465,7 +6465,9 @@
               "obstructed": "no",
               "cameraStatus": "no_data",
               "cameraReason": "",
-              "online": "no"
+              "online": "no",
+              "odometerKm": 0,
+              "speedKmh": 0
             },
             {
               "unit": "Van A",
@@ -6474,7 +6476,9 @@
               "cameraStatus": "attention",
               "cameraReason": "storage",
               "online": "yes",
-              "lastSeen": "2026-03-03 08:00"
+              "lastSeen": "2026-03-03 08:00",
+              "odometerKm": 12345.7,
+              "speedKmh": 42
             },
             {
               "unit": "Van B",
@@ -6482,7 +6486,9 @@
               "obstructed": "no",
               "cameraStatus": "no_data",
               "cameraReason": "",
-              "online": "no"
+              "online": "no",
+              "odometerKm": 0,
+              "speedKmh": 0
             }
           ],
           "totals": null
@@ -6656,7 +6662,8 @@
               "obstructed": "no",
               "cameraStatus": "no_data",
               "cameraReason": "",
-              "online": "no"
+              "online": "no",
+              "odometerKm": 0
             },
             {
               "unit": "Van A",
@@ -6665,7 +6672,8 @@
               "cameraStatus": "attention",
               "cameraReason": "storage",
               "online": "yes",
-              "lastSeen": "2026-03-03 08:00"
+              "lastSeen": "2026-03-03 08:00",
+              "odometerKm": 12345.7
             },
             {
               "unit": "Van B",
@@ -6673,7 +6681,8 @@
               "obstructed": "no",
               "cameraStatus": "no_data",
               "cameraReason": "",
-              "online": "no"
+              "online": "no",
+              "odometerKm": 0
             }
           ],
           "totals": null
