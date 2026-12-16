@@ -13224,6 +13224,10 @@
         "properties": {
           "error": {
             "type": "string"
+          },
+          "code": {
+            "description": "A stable reason to branch on, where the refusal has one: `units_locked`.",
+            "type": "string"
           }
         },
         "required": [
