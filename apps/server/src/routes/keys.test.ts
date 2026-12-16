@@ -309,9 +309,9 @@ it("names the client a key spoke through in the audit row, from the CLI's header
       .filter((row) => row.action === 'agent.get_settings' && row.keyId === made.id)
       .map((row) => row.client);
 
-  await callThrough({ 'x-fleetsight-client': 'fleetsight-cli/0.1.0 (codex)\u0007' });
+  await callThrough({ 'x-fleetsight-client': 'fleetsight-cli/0.2.0 (codex)\u0007' });
   await callThrough({ 'user-agent': 'claude-code/2.1' });
-  expect(await clients()).toEqual(['fleetsight-cli/0.1.0 (codex)', 'claude-code/2.1']);
+  expect(await clients()).toEqual(['fleetsight-cli/0.2.0 (codex)', 'claude-code/2.1']);
 });
 
 it('stamps a key as used at most once a window, however often it is read', async () => {

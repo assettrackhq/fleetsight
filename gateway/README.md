@@ -242,7 +242,7 @@ and streams H.264 on `0x9101`. A batch the platform receives:
 
 ```json
 {
-  "gateway": "fleetsight-gateway/0.1",
+  "gateway": "fleetsight-gateway/0.2",
   "sentAt": "2026-09-19T18:31:01.151186+02:00",
   "positions": [
     { "ident": "869951030000001", "timestamp": "2026-09-19T16:31:00Z",
