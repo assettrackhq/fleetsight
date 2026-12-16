@@ -19,18 +19,20 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 )
 
+// DefaultIdle closes a session that has said nothing. A camera uploading holds the control
+// socket open and silent for the length of the transfer, so this is generous.
+const DefaultIdle = 30 * time.Minute
+
+// DefaultMaxBytes bounds one file. Twenty minutes of main stream is around 600 MB, which is
+// the largest window the platform will ask for; the rest is room for a higher bitrate.
+const DefaultMaxBytes = 1 << 30
+
 const (
-	// controlIdle closes a session that has said nothing. A camera uploading holds the
-	// control socket open and silent for the length of the transfer, so this is generous.
-	controlIdle = 30 * time.Minute
 	// dataWait is how long a passive listener waits for the camera to dial it.
 	dataWait = 60 * time.Second
 	// dataIdle ends a transfer that stopped moving. It is per read, not per file: a long
 	// window over a slow uplink keeps going as long as bytes keep coming.
 	dataIdle = 2 * time.Minute
-	// transferMax bounds one file. Twenty minutes of main stream is around 600 MB, which
-	// is the largest window the platform will ask for.
-	transferMax = 1 << 30
 	// replyWait is how long one reply may take to reach a camera that stopped reading.
 	replyWait = 30 * time.Second
 	// lineMax is longer than any path a camera sends and short of a line worth reading.
@@ -73,6 +75,10 @@ type Options struct {
 	MaxConns       int
 	MaxConnsPerIP  int
 	PreAuthTimeout time.Duration
+	// Idle closes a control socket that has said nothing for that long; zero is DefaultIdle.
+	// MaxBytes is the largest file one transfer may carry; zero is DefaultMaxBytes.
+	Idle     time.Duration
+	MaxBytes int64
 }
 
 type Server struct {
@@ -91,6 +97,12 @@ type Server struct {
 }
 
 func New(o Options) *Server {
+	if o.Idle <= 0 {
+		o.Idle = DefaultIdle
+	}
+	if o.MaxBytes <= 0 {
+		o.MaxBytes = DefaultMaxBytes
+	}
 	return &Server{opts: o, nextPort: o.PassiveFrom, gate: admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, time.Now)}
 }
 
@@ -206,7 +218,7 @@ func (s *Server) serve(conn net.Conn) {
 	c.reply(220, "FleetSight ready")
 
 	for {
-		_ = conn.SetReadDeadline(time.Now().Add(controlIdle))
+		_ = conn.SetReadDeadline(time.Now().Add(c.srv.opts.Idle))
 		// ReadSlice and not ReadString: the buffer is lineMax, and a line that does not fit
 		// in it ends the session instead of growing until the process runs out of memory.
 		line, err := c.r.ReadSlice('\n')
@@ -388,7 +400,7 @@ func (c *session) store(name string) {
 	if c.srv.opts.Started != nil {
 		c.srv.opts.Started(up)
 	}
-	n, err := c.srv.opts.Store(up, &transfer{conn: conn, left: transferMax})
+	n, err := c.srv.opts.Store(up, &transfer{conn: conn, left: c.srv.opts.MaxBytes})
 	up.Size = n
 	if errors.Is(err, errTooLarge) {
 		c.reply(552, "file is larger than the gateway accepts")
@@ -436,7 +448,7 @@ func hostOf(a net.Addr) net.IP {
 	return nil
 }
 
-var errTooLarge = errors.New("file is larger than transferMax")
+var errTooLarge = errors.New("file is larger than Options.MaxBytes")
 
 // transfer is the data connection as the store reads it: each read gets dataIdle to
 // arrive, and a file past left fails instead of being cut short and called complete.

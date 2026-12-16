@@ -25,9 +25,13 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
-// commandWait is how long a caller waits for a camera to answer. Longer than a round trip
-// on a bad modem, shorter than a person's patience.
-const commandWait = 5 * time.Second
+// DefaultCommandWait is how long a caller waits for a camera to answer. Longer than a round
+// trip on a bad modem, shorter than a person's patience.
+const DefaultCommandWait = 5 * time.Second
+
+// DefaultFrameWait is how long a still may take: the camera dials the media server after the
+// order, usually in three seconds, now and then in thirty.
+const DefaultFrameWait = 45 * time.Second
 
 // A parked camera ignores the first order after a quiet spell and takes a later one, as live
 // view found: the order is said again on silence, within the platform's ten-second wait.
@@ -74,6 +78,10 @@ type Options struct {
 	// or a playback is in the camera's clock, so a window in UTC is sent in that zone.
 	Loc    *time.Location
 	Clocks *clockbook.Book
+	// CommandWait is how long a call waits for a camera's answer, and FrameWait for a still;
+	// zero is DefaultCommandWait and DefaultFrameWait.
+	CommandWait time.Duration
+	FrameWait   time.Duration
 
 	// framing is the cameras with a still in flight. A camera plays one window at a time, and
 	// a second order would cut the first one's stream off. Set by Handler.
@@ -82,6 +90,12 @@ type Options struct {
 
 func Handler(o Options) http.Handler {
 	o.framing = new(sync.Map)
+	if o.CommandWait <= 0 {
+		o.CommandWait = DefaultCommandWait
+	}
+	if o.FrameWait <= 0 {
+		o.FrameWait = DefaultFrameWait
+	}
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {

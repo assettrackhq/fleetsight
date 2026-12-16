@@ -31,7 +31,6 @@ FS_PROFILE_DEFAULT=jimi
 - An unknown profile name stops the gateway at startup with the list of known ones.
 - A profile with neither numbers nor a file is skipped, since an empty list would match every camera.
 - `GET /healthz` and the `profiles` line in the startup log show what is assigned.
-- `FS_BUS_IDENTS` and `FS_BUS_FILE` are accepted as aliases for the `streamax-bus` list.
 
 Adding a vendor takes three places: a package in
 [`jt808`](https://github.com/assettrackhq/jt808) that reads the bytes, a file next to

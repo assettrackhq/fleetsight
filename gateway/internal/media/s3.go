@@ -20,6 +20,10 @@ import (
 // thousand.
 const DefaultPartSize = 8 << 20
 
+// DefaultRegion is what a request is signed for when the deployment names none. A provider
+// that ignores regions accepts any; one that checks is named with FS_S3_REGION.
+const DefaultRegion = "eu-central-1"
+
 // maxAttempts is per request. Object storage answers 500 and 503 under its own load, and
 // the alternative to trying again is telling a camera its evidence is lost.
 const maxAttempts = 3
@@ -57,7 +61,7 @@ func NewS3(s S3) (*S3, error) {
 		s.Endpoint = "https://" + s.Endpoint
 	}
 	if s.Region == "" {
-		s.Region = "us-east-1" // what a provider that does not care about regions expects.
+		s.Region = DefaultRegion
 	}
 	if s.PartSize <= 0 {
 		s.PartSize = DefaultPartSize

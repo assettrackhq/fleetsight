@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -55,7 +54,7 @@ func main() {
 
 	out := sink.New(sink.Options{
 		URL: cfg.IngestURL, Secret: cfg.IngestSecret,
-		Queue: cfg.QueueSize, BatchMax: cfg.BatchMax, Interval: cfg.BatchInterval,
+		Queue: cfg.QueueSize, BatchMax: cfg.BatchMax, Interval: cfg.BatchInterval, ReplayEvery: cfg.ReplayEvery,
 		SpoolDir: cfg.SpoolDir, SpoolMaxBytes: int64(cfg.SpoolMaxMB) << 20,
 	})
 	// The sink outlives the signal: it stops only after every listener that feeds it has,
@@ -94,21 +93,9 @@ func main() {
 	// Which cameras run which vendor profile. Nothing on the wire says a camera's vendor,
 	// and a profile can read an id the standard also uses, so an unnamed camera is read
 	// as plain 808 and 1078 — which costs nothing until a deployment names one.
-	tIdents := map[string][]string{}
-	tFiles := map[string]string{}
-	for name, ids := range cfg.ProfileIdents {
-		if teltonika.IsProfile(name) {
-			tIdents[name] = ids
-			delete(cfg.ProfileIdents, name)
-		}
-	}
-	for name, path := range cfg.ProfileFiles {
-		if teltonika.IsProfile(name) {
-			tFiles[name] = path
-			delete(cfg.ProfileFiles, name)
-		}
-	}
-	profiles, err := ingest.NewProfiles(cfg.ProfileIdents, cfg.ProfileFiles, cfg.ProfileDefault)
+	tIdents, tFiles := cfg.ProfilesFor(teltonika.IsProfile)
+	cIdents, cFiles := cfg.ProfilesFor(func(name string) bool { return !teltonika.IsProfile(name) })
+	profiles, err := ingest.NewProfiles(cIdents, cFiles, cfg.ProfileDefault)
 	if err != nil {
 		slog.Error("profiles", slog.Any("err", err))
 		os.Exit(1)
@@ -121,26 +108,11 @@ func main() {
 		raw.Note("addition", f.Ident, uint32(id), data)
 	}
 	// What every camera's SIM moves through this gateway, per day: what a data plan bills.
-	// The totals sit next to the spool, never in it, where they would be read as a batch.
-	traffic := meter.Open(usageFile(cfg.SpoolDir), time.Now)
-	flushUsage := func() {
-		for _, u := range traffic.Flush() {
-			out.Usage(u)
-		}
-	}
+	traffic := meter.Open(cfg.UsageFile, time.Now)
 	usageDone := make(chan struct{})
 	go func() {
 		defer close(usageDone)
-		tick := time.NewTicker(usageEvery)
-		defer tick.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-tick.C:
-				flushUsage()
-			}
-		}
+		traffic.Report(ctx, cfg.UsageEvery, out.Usage)
 	}()
 
 	// What the gateway told which camera to upload, so a file that lands under a request
@@ -230,6 +202,7 @@ func main() {
 			PassiveFrom: cfg.FTPPassiveFrom, PassiveTo: cfg.FTPPassiveTo,
 			Started: collector.Started, Stored: collector.Stored, Store: collector.Put,
 			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
+			Idle: cfg.FTPIdle, MaxBytes: int64(cfg.FTPMaxMB) << 20,
 		})
 		go func() {
 			if err := cards.ListenAndServe(); err != nil {
@@ -252,7 +225,7 @@ func main() {
 	streams := live.New(live.Options{
 		Addr: cfg.LiveAddr, Dir: cfg.LiveDir, FFmpeg: cfg.FFmpeg,
 		Segment: cfg.LiveSegment, Keep: cfg.LiveKeep,
-		Ident:    func(sim string) string { return identFor(sessions, sim) },
+		Ident:    sessions.ForSIM,
 		Known:    func(ident string) bool { return sessions.Has("jt808", ident) },
 		Recorded: keep.Keep,
 		Meter:    traffic,
@@ -294,6 +267,7 @@ func main() {
 		FTPHost: cfg.FTPPublicHost, FTPPort: cfg.FTPPublicPort,
 		FTPUser: cfg.FTPUser, FTPPass: cfg.FTPPass,
 		Pulls: pulls, Live: streams, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
+		CommandWait: cfg.CommandWait, FrameWait: cfg.FrameWait,
 	}))
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -315,7 +289,7 @@ func main() {
 
 	<-ctx.Done()
 	slog.Info("shutting down, flushing the queue")
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdown, cancel := context.WithTimeout(context.Background(), cfg.ShutdownWait)
 	defer cancel()
 	var wg sync.WaitGroup
 	for _, closeOne := range []func(){
@@ -350,44 +324,9 @@ func main() {
 	}
 	wg.Wait()
 	<-usageDone
-	flushUsage()
+	traffic.Send(out.Usage)
 	stopSink()
 	<-sinkDone
-}
-
-// usageEvery is how often the day's totals go to the platform. A minute is as fresh as a
-// monthly allowance needs, and what a crash loses.
-const usageEvery = time.Minute
-
-func usageFile(spool string) string {
-	if spool == "" {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(filepath.Clean(spool)), "usage.json")
-}
-
-// identFor matches the twelve digits of a media packet to a connected camera. The
-// media header has six BCD bytes and a fifteen-digit ident does not fit in them, so
-// what arrives is the tail of one.
-func identFor(sessions *session.Book, sim string) string {
-	found := sim
-	matches := 0
-	for _, ident := range sessions.Idents("jt808") {
-		if ident == sim {
-			return ident
-		}
-		if strings.HasSuffix(ident, sim) {
-			found = ident
-			matches++
-		}
-	}
-	// Two idents ending in the same twelve digits would put two cabs in one playlist.
-	// It cannot be resolved from the media channel, so it is said out loud.
-	if matches > 1 {
-		slog.Error("two cameras share the last twelve digits of their ident",
-			slog.String("digits", sim), slog.Int("cameras", matches))
-	}
-	return found
 }
 
 func pick[T any](yes bool, a, b T) T {
@@ -416,6 +355,6 @@ func newStore(cfg config.Config) (media.Store, error) {
 	slog.Info("clips go to object storage", slog.String("bucket", cfg.S3Bucket), slog.String("endpoint", cfg.S3Endpoint))
 	return media.NewS3(media.S3{
 		Endpoint: cfg.S3Endpoint, Bucket: cfg.S3Bucket, Region: cfg.S3Region,
-		Key: cfg.S3Key, Secret: cfg.S3Secret,
+		Key: cfg.S3Key, Secret: cfg.S3Secret, PartSize: int64(cfg.S3PartMB) << 20,
 	})
 }

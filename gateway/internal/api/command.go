@@ -13,7 +13,7 @@ func (o Options) command(w http.ResponseWriter, r *http.Request) {
 	if !read(w, r, &c) {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), commandWait)
+	ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
 	defer cancel()
 	ident := r.PathValue("ident")
 	ans, err := o.Devices.Do(ctx, ident, c)

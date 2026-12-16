@@ -96,8 +96,25 @@ func TestEveryListenerWritesIntoOneBook(t *testing.T) {
 	if !r.book.Has("jt808", "1001") || r.book.Has("jt808", "3520") {
 		t.Fatal("Has must answer for the protocol asked, not any device with that ident")
 	}
-	if ids := r.book.Idents("teltonika"); len(ids) != 1 || ids[0] != "3520" {
-		t.Fatalf("Idents(teltonika) = %v", ids)
+}
+
+// A media header holds the last twelve digits of an ident, and only an 808 camera streams.
+func TestAMediaSenderIsTheCameraItsDigitsEndOnly(t *testing.T) {
+	r := newRig(t)
+	cams := r.book.Door("jt808", func() bool { return false })
+	trackers := r.book.Door("teltonika", func() bool { return false })
+	cams.Opened("a", "013800138000", "10.0.0.1:1", "", contract.Health{})
+	cams.Opened("b", "862123013900139000", "10.0.0.2:1", "", contract.Health{})
+	trackers.Opened("c", "777013700137000", "10.0.0.3:1", "", contract.Health{})
+
+	for sim, want := range map[string]string{
+		"013800138000": "013800138000",
+		"013900139000": "862123013900139000",
+		"013700137000": "013700137000",
+	} {
+		if got := r.book.ForSIM(sim); got != want {
+			t.Errorf("ForSIM(%s) = %s, want %s", sim, got, want)
+		}
 	}
 }
 
