@@ -299,8 +299,8 @@ type Stats struct {
 	Spooled int64 `json:"spooled"`
 	Spilled int64 `json:"spilled"`
 	Waiting int   `json:"waiting"`
-	// Denied counts sends the platform refused as unsigned or wrongly signed: not an outage
-	// but the two sides holding different secrets.
+	// Denied counts every send, replays included, the platform answered 401 or 403. Most often
+	// the two sides hold different secrets; a clock far off or a proxy answers the same way.
 	Denied int64 `json:"denied"`
 }
 

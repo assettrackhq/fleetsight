@@ -153,10 +153,12 @@ func platform(t *testing.T) {
 	t.Setenv("FS_INGEST_URL", "http://platform.invalid/v1/ingest")
 	t.Setenv("FS_INGEST_SECRET", "secret")
 	t.Setenv("FS_GATEWAY_TOKEN", "token")
+	t.Setenv("FS_INGEST_UNSIGNED", "")
 }
 
 func TestTheGatewayDoesNotStartOpen(t *testing.T) {
 	for _, c := range []struct{ unset, says string }{
+		{"FS_INGEST_URL", "FS_INGEST_URL is required"},
 		{"FS_INGEST_SECRET", "FS_INGEST_SECRET is required"},
 		{"FS_GATEWAY_TOKEN", "FS_GATEWAY_TOKEN is required"},
 	} {
@@ -174,6 +176,10 @@ func TestTheGatewayDoesNotStartOpen(t *testing.T) {
 func TestALaptopSaysUnsignedOutLoud(t *testing.T) {
 	platform(t)
 	t.Setenv("FS_INGEST_SECRET", "")
+	t.Setenv("FS_INGEST_UNSIGNED", "true")
+	if _, err := Load(); err == nil {
+		t.Fatal("FS_INGEST_UNSIGNED=true started unsigned: only yes does")
+	}
 	t.Setenv("FS_INGEST_UNSIGNED", "yes")
 	if _, err := Load(); err != nil {
 		t.Fatalf("load: %v", err)

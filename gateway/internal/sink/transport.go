@@ -161,7 +161,7 @@ func (s *Sink) send(ctx context.Context, body []byte) error {
 		// Kept and tried again like any outage: the batches land once the secrets agree. The
 		// count is what tells this apart from an outage on /healthz.
 		s.denied.Add(1)
-		return fmt.Errorf("platform answered %s: FS_INGEST_SECRET is not the server's", resp.Status)
+		return fmt.Errorf("platform answered %s: is FS_INGEST_SECRET the server's?", resp.Status)
 	default:
 		return fmt.Errorf("platform answered %s", resp.Status)
 	}

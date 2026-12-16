@@ -50,10 +50,10 @@ Batches are idempotent per item, so retries are safe in any order. The spool is 
 `FS_SPOOL_MAX_MB` and drops the oldest batch when full. `GET /healthz` shows the number waiting
 as `waiting`.
 
-A 401 or a 403 means the platform does not take this gateway's signature: `FS_INGEST_SECRET` is
-not the server's. Those batches are spooled and retried like any other, so nothing is lost once
-the secret is fixed, and `denied` on `GET /healthz` counts them, which tells a wrong secret apart
-from a platform that is down.
+A 401 or a 403 most often means the platform does not take this gateway's signature: either
+`FS_INGEST_SECRET` is not the server's, or the gateway's clock is far off. Those batches are spooled
+and retried like any other, so nothing is lost once that is fixed, and `denied` on `GET /healthz`
+counts every such answer, replays included, which tells it apart from a platform that is down.
 
 The platform answering `400`, `413` or `422` means it read the batch and will never take it: the
 batch is set aside as `*.rejected` and replay moves on. Any other failing status, `401`, `403`,
