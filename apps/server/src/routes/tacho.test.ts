@@ -188,3 +188,71 @@ it('writes driver-slot sessions as tacho assignments, once, and closes an open o
     endedAt: ended,
   });
 });
+
+type Due = {
+  subject: string;
+  id: string;
+  trackedFrom: string;
+  coveredThrough: string | null;
+  dueOn: string;
+  state: string;
+  cardExpiresOn: string | null;
+  cardExpired: boolean;
+  lockGaps: unknown[];
+};
+const dueOf = (query = '') =>
+  json<{ due: Due[]; total: number }>(call('GET', `/v1/tacho/due${query}`, asOperator));
+
+it('counts each tracked vehicle and carded driver from its downloads', async () => {
+  expect((await call('GET', '/v1/tacho/due', asViewer)).status).toBe(403);
+  expect((await call('GET', '/v1/tacho/due?state=late', asOperator)).status).toBe(400);
+  const { due, total } = await dueOf();
+  expect(total).toBe(2);
+  expect(due[0]).toMatchObject({
+    subject: 'vehicle',
+    id: 'u-truck',
+    coveredThrough: '2025-09-12',
+    dueOn: '2025-12-11',
+    state: 'overdue',
+    lockGaps: [],
+  });
+  // The card was an ident only from today, so its older file covers none of the tracked span.
+  expect(due[1]).toMatchObject({
+    subject: 'driver',
+    coveredThrough: null,
+    cardExpiresOn: '2024-12-31',
+    cardExpired: true,
+  });
+  expect(due[1]?.dueOn).toBe(
+    new Date(Date.parse(`${due[1]?.trackedFrom}T00:00:00Z`) + 28 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+  );
+  expect((await dueOf('?subject=driver')).due.map((d) => d.subject)).toEqual(['driver']);
+  expect((await dueOf('?state=overdue')).due.map((d) => d.id)).toEqual(['u-truck']);
+});
+
+it('tracks a vehicle from a date a person names, and stops', async () => {
+  const put = (id: string, trackedFrom: unknown, cookie = asOperator) =>
+    call('PUT', `/v1/tacho/units/${id}`, cookie, { trackedFrom });
+  expect((await put('u-van', '2026-01-01', asViewer)).status).toBe(403);
+  expect((await put('u-van', '2026-02-30')).status).toBe(400);
+  expect((await put('nobody', '2026-01-01')).status).toBe(404);
+  expect(await json(put('u-van', '2026-01-01'))).toEqual({
+    vehicleId: 'u-van',
+    trackedFrom: '2026-01-01',
+  });
+  expect((await dueOf()).due).toContainEqual(
+    expect.objectContaining({
+      id: 'u-van',
+      coveredThrough: null,
+      dueOn: '2026-04-01',
+      state: 'overdue',
+    }),
+  );
+  expect((await call('DELETE', '/v1/tacho/units/u-van', asOperator)).status).toBe(200);
+  expect((await call('DELETE', '/v1/tacho/units/u-van', asOperator)).status).toBe(404);
+  expect((await dueOf()).due.map((d) => d.id)).not.toContain('u-van');
+  const actions = (await db.select({ action: audit.action }).from(audit)).map((r) => r.action);
+  expect(actions).toEqual(expect.arrayContaining(['tacho.track', 'tacho.untrack']));
+});

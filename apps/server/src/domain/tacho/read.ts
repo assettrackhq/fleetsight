@@ -10,6 +10,7 @@ import type {
 } from '@fleetsight-core/contract';
 import {
   type Card,
+  type FullCardNumber,
   parseCard,
   parseVehicleUnit,
   type VehicleUnitDownload,
@@ -20,6 +21,14 @@ import {
 
 /// One card in the driver slot of a VU, from insertion to withdrawal.
 export type Session = { nation: string; number: string; began: Date; ended: Date | null };
+
+/// A company lock the VU records, with its company card as `<nation>:<number>`.
+export type Lock = {
+  lockIn: Date | null;
+  lockOut: Date | null;
+  companyName: string;
+  companyCard: string | null;
+};
 
 export type Reading = {
   kind: TachoFile['kind'];
@@ -33,6 +42,9 @@ export type Reading = {
   lastDay: string | null;
   identity: TachoFile['identity'];
   sessions: Session[];
+  locks: Lock[];
+  downloadedBy: string | null;
+  cardExpiresOn: string | null;
 };
 
 /// The package's `exports` names only its entry, so the version is read beside the resolved entry.
@@ -45,6 +57,8 @@ export const VERIFIER = (() => {
 const DAY_MS = 86_400_000;
 const blank = (value: string | null | undefined) => (value?.trim() ? value.trim() : null);
 const dateOf = (value: string | null | undefined) => (value ? new Date(value) : null);
+const cardKey = (card: FullCardNumber | null | undefined) =>
+  card?.number.trim() ? `${card.nation?.trim() ?? ''}:${card.number.trim()}` : null;
 
 function span(days: string[]): { firstDay: string | null; lastDay: string | null } {
   const sorted = [...days].sort();
@@ -112,6 +126,14 @@ async function readVu(bytes: Uint8Array, received: Date): Promise<Reading> {
       cardNation: null,
     },
     sessions,
+    locks: (overview?.companyLocks ?? []).map((lock) => ({
+      lockIn: dateOf(lock.lockIn),
+      lockOut: dateOf(lock.lockOut),
+      companyName: lock.companyName.trim(),
+      companyCard: cardKey(lock.companyCard),
+    })),
+    downloadedBy: cardKey(overview?.lastDownload?.card),
+    cardExpiresOn: null,
   };
 }
 
@@ -140,6 +162,9 @@ async function readCardFile(bytes: Uint8Array, received: Date): Promise<Reading>
       cardNation: blank(id?.issuingNation),
     },
     sessions: [],
+    locks: [],
+    downloadedBy: null,
+    cardExpiresOn: id?.expiryDate?.slice(0, 10) ?? null,
   };
 }
 
@@ -161,6 +186,9 @@ export async function readTacho(bytes: Uint8Array, received: Date): Promise<Read
       lastDay: null,
       identity: { vin: null, plate: null, plateNation: null, cardNumber: null, cardNation: null },
       sessions: [],
+      locks: [],
+      downloadedBy: null,
+      cardExpiresOn: null,
     };
   }
 }

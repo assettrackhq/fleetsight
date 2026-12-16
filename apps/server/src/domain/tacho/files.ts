@@ -16,8 +16,9 @@ import { driver, type TachoFileRow, tachoFile, vehicle } from '../../db/schema.j
 import { newId } from '../../infra/id.js';
 import { media } from '../../ports/index.js';
 import { addIdent } from '../drivers/index.js';
-import { driverByCard, recordSessions, vehicleByVin } from './match.js';
+import { driverByCard, vehicleByVin } from './match.js';
 import { readTacho, VERIFIER } from './read.js';
+import { recordUnit } from './units.js';
 
 type Refusal = { error: string };
 type Joined = TachoFileRow & { vehicleName: string | null; driverName: string | null };
@@ -101,6 +102,8 @@ export async function intake(
       verifier: VERIFIER,
       warnings: reading.warnings,
       ...reading.identity,
+      cardExpiresOn: reading.cardExpiresOn,
+      downloadedBy: reading.downloadedBy,
       vehicleId,
       driverId,
     });
@@ -108,7 +111,7 @@ export async function intake(
     if (violatedUnique(error) === null) throw error;
     return intake(bytes, meta);
   }
-  if (vehicleId) await recordSessions(vehicleId, reading.sessions);
+  if (vehicleId) await recordUnit(vehicleId, reading, reading.firstDay, receivedAt);
   return { file: fileOut((await rowOf(id)) as Joined), created: true };
 }
 
@@ -190,7 +193,8 @@ export async function assignFile(
     if (!unit) return { error: `no vehicle ${body.vehicleId}` };
     await db.update(tachoFile).set({ vehicleId: unit.id }).where(eq(tachoFile.id, id));
     const bytes = await media().read(row.storageKey);
-    if (bytes) await recordSessions(unit.id, (await readTacho(bytes, row.receivedAt)).sessions);
+    const reading = bytes ? await readTacho(bytes, row.receivedAt) : null;
+    await recordUnit(unit.id, reading, row.firstDay, row.receivedAt);
   } else {
     if (typeof body.driverId !== 'string' || body.vehicleId !== undefined)
       return { error: 'a card file is given a driverId' };

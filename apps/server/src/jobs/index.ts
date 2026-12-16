@@ -8,6 +8,7 @@ import { intervalJob } from './intervals.js';
 import { alertJob } from './notify.js';
 import { sweepJob } from './retention.js';
 import { dispatchJob } from './sdqueue.js';
+import { tachoDueJob } from './tachoDue.js';
 
 export function schedule(jobs: Jobs): void {
   /// Every job does its work once per organisation, each seeing only its own rows.
@@ -19,6 +20,7 @@ export function schedule(jobs: Jobs): void {
     alertJob,
     connectionJob,
     firingsJob,
+    tachoDueJob,
   ]) {
     jobs.add({ ...job, run: (signal) => eachOrg(() => job.run(signal)) });
   }

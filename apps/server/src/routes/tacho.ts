@@ -3,7 +3,16 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { limits } from '../config/limits.js';
-import { assignFile, getFile, intake, listFiles, originalOf } from '../domain/tacho/index.js';
+import {
+  assignFile,
+  dueFor,
+  getFile,
+  intake,
+  listFiles,
+  originalOf,
+  trackUnit,
+  untrackUnit,
+} from '../domain/tacho/index.js';
 import { contentDisposition } from '../infra/zip.js';
 import { media } from '../ports/index.js';
 import { audited, bodyOf, may, pageOf, type Vars, viewed } from './kit.js';
@@ -79,4 +88,28 @@ tacho.get('/files/:id/original', may('tacho.read'), async (c) => {
       ...(disposition ? { 'content-disposition': disposition } : {}),
     },
   });
+});
+
+tacho.get('/due', may('tacho.read'), async (c) => {
+  const { page, pageSize } = pageOf(c, limits.pages.listing);
+  const due = await dueFor({ subject: c.req.query('subject'), state: c.req.query('state') });
+  if ('error' in due) return c.json({ error: due.error }, 400);
+  const from = (page - 1) * pageSize;
+  return c.json({ due: due.slice(from, from + pageSize), total: due.length, page, pageSize });
+});
+
+tacho.put('/units/:id', may('tacho.upload'), async (c) => {
+  const body = await bodyOf<{ trackedFrom?: unknown }>(c);
+  const unit = await trackUnit(c.req.param('id'), body.trackedFrom);
+  if (!unit) return c.json({ error: 'no such vehicle' }, 404);
+  if ('error' in unit) return c.json({ error: unit.error }, 400);
+  await audited(c, 'tacho.track', unit.vehicleId, { trackedFrom: unit.trackedFrom });
+  return c.json(unit);
+});
+
+tacho.delete('/units/:id', may('tacho.upload'), async (c) => {
+  if (!(await untrackUnit(c.req.param('id'))))
+    return c.json({ error: 'this vehicle is not tracked' }, 404);
+  await audited(c, 'tacho.untrack', c.req.param('id'));
+  return c.json({ ok: true as const });
 });
