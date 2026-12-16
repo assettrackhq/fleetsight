@@ -46,8 +46,8 @@ Docker Compose install.
 **Which dash cameras work with FleetSight?**
 Any MDVR or AI dash cam that reports over JT/T 808 and streams over JT/T 1078; ADAS and DMS alarms
 with attachments need T/JSATL12 (苏标). The gateway carries profiles for Streamax bus firmware and for
-Jimi, for the fields the standard leaves open; [`gateway/README.md`](gateway/README.md) lists what
-is known not to work yet.
+Jimi, for the fields the standard leaves open;
+[`gateway/docs/limitations.md`](gateway/docs/limitations.md) lists what is known not to work yet.
 
 **How big a server does a small fleet need?**
 About 3.5 GB of disk per camera at the default 90-day retention and 2 GB of memory in total, so two

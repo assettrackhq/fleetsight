@@ -1,6 +1,9 @@
 package teltonika
 
 import (
+	"encoding/binary"
+	"io"
+	"net"
 	"testing"
 
 	tlt "github.com/assettrackhq/teltonika"
@@ -36,6 +39,59 @@ func TestAnAllowedTrackersRecordReachesThePlatformAsALivePosition(t *testing.T) 
 	p := r.plat.all().Positions[0]
 	if p.Ident != imei || p.Kind != "live" {
 		t.Fatalf("position = %+v, want %s live", p, imei)
+	}
+}
+
+func sendCodec(t *testing.T, conn net.Conn, codec byte, recs []tlt.Record) uint32 {
+	t.Helper()
+	pkt := tlt.AppendAVL(nil, &tlt.AVL{Codec: codec, Records: recs})
+	if _, err := conn.Write(pkt); err != nil {
+		t.Fatalf("send AVL: %v", err)
+	}
+	var ack [4]byte
+	if _, err := io.ReadFull(conn, ack[:]); err != nil {
+		t.Fatalf("read ACK: %v", err)
+	}
+	return binary.BigEndian.Uint32(ack[:])
+}
+
+func TestCodec16RecordsReachThePlatformWithTwoByteIOIds(t *testing.T) {
+	const imei = "356307042441013"
+	r := newRig(t, Options{})
+	conn := r.tracker(t, imei)
+	rec := record(1_760_000_000_000)
+	rec.Generation = 1
+	rec.IOs = []tlt.IO{{ID: 239, Width: 1, Value: 1}, {ID: 1148, Width: 2, Value: 7}}
+	if n := sendCodec(t, conn, tlt.Codec16, []tlt.Record{rec}); n != 1 {
+		t.Fatalf("records acknowledged = %d, want 1", n)
+	}
+	if !r.plat.until(func(b contract.Batch) bool { return len(b.Positions) == 1 }) {
+		t.Fatalf("nothing reached the platform: %+v", r.plat.all())
+	}
+	p := r.plat.all().Positions[0]
+	if p.Params["engine.ignition.status"] != true {
+		t.Fatalf("engine.ignition.status = %v, want true", p.Params["engine.ignition.status"])
+	}
+	if v, ok := p.Params["teltonika.1148"].(float64); !ok || v != 7 {
+		t.Fatalf("teltonika.1148 = %v (%T), want 7", p.Params["teltonika.1148"], p.Params["teltonika.1148"])
+	}
+
+	rb := newRig(t, Options{})
+	connb := rb.tracker(t, imei)
+	recA := record(1_760_000_000_000)
+	recA.Generation = 1
+	recB := record(1_760_000_001_000)
+	recB.Generation = 1
+	if n := sendCodec(t, connb, tlt.Codec16, []tlt.Record{recA, recB}); n != 2 {
+		t.Fatalf("records acknowledged = %d, want 2", n)
+	}
+	if !rb.plat.until(func(b contract.Batch) bool { return len(b.Positions) == 2 }) {
+		t.Fatalf("the batch did not arrive: %+v", rb.plat.all())
+	}
+	for _, p := range rb.plat.all().Positions {
+		if p.Ident != imei || p.Kind != "batch" {
+			t.Fatalf("position = %+v, want %s batch", p, imei)
+		}
 	}
 }
 
