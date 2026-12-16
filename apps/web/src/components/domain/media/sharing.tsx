@@ -58,7 +58,7 @@ export function ShareDefaults({ me }: { me: Me }) {
           value={String(sharing.defaultExpiryDays)}
           disabled={busy}
           onChange={(e) => void save({ defaultExpiryDays: Number(e.currentTarget.value) })}
-          className="h-8 w-full text-body"
+          className="h-control w-full text-body"
         >
           {[1, 3, 7, 14, 30].map((d) => (
             <option key={d} value={d}>

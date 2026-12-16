@@ -50,7 +50,7 @@ function handle(colour: string, filled: boolean, title?: string) {
   const el = document.createElement(title ? 'button' : 'div');
   el.className = 'size-3.5 cursor-grab rounded-full';
   el.style.boxShadow = EDGE;
-  el.style.background = filled ? colour : '#fff';
+  el.style.background = filled ? colour : 'var(--knob)';
   el.style.border = `3px solid ${colour}`;
   if (title) {
     el.title = title;
