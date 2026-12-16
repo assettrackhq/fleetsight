@@ -16,6 +16,7 @@ import { makeFleet, rng } from './fleet.js';
 import { reviewBoard } from './review.js';
 import { nameStand } from './settings.js';
 import { keepShowcase } from './showcase.js';
+import { makeTachographs } from './tacho.js';
 import { makeTeam } from './team.js';
 import { makeDepots } from './zones.js';
 
@@ -110,6 +111,7 @@ export async function fillDemo(
   const vehicleIds = fleet.map((unit) => unit.id);
   await answerWithAlerts(since, vehicleIds);
   await assignDrivers(since, vehicleIds);
+  await makeTachographs(vehicleIds, now);
   const team = await makeTeam();
   await reviewBoard(team, now);
   await keepShowcase(team[0]!);

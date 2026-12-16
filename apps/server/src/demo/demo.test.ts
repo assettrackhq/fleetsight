@@ -60,6 +60,16 @@ it('keeps what a team would have made by now: depots, a dashboard, a shared clip
   expect((await listClipLinks({ offset: 0, limit: 5 })).rows.length).toBe(1);
 });
 
+it('puts tachographs on the download schedule, one in each state', async () => {
+  const { dueFor } = await import('../domain/tacho/index.js');
+  const due = await dueFor({}, new Date(NOW));
+  if ('error' in due) throw new Error(due.error);
+  expect(new Set(due.filter((one) => one.subject === 'vehicle').map((one) => one.state))).toEqual(
+    new Set(['ok', 'soon', 'overdue']),
+  );
+  expect(due.filter((one) => one.subject === 'driver').length).toBe(4);
+});
+
 it('puts a fleet on the stand, each unit in a group and carrying a camera', async () => {
   const units = await db.select().from(vehicle);
   expect(units.length).toBe(4);
