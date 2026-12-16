@@ -22,7 +22,7 @@ func TestRecordingsOfTwoChannelsInTheSameSecondAreTwoRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows published
-	c := live.Collector{Store: store, Sink: &rows}
+	c := live.Collector{Files: media.Keeper{Store: store, Sink: &rows}}
 
 	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	scratch := t.TempDir()

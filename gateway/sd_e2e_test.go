@@ -60,9 +60,9 @@ func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 	ftpPort, _ := strconv.Atoi(portText)
 	cards := ftp.New(ftp.Options{
 		Addr: ftpAddr, User: "fleetsight", Pass: "secret", PublicIP: host,
-		Started: ftp.Collector{Store: store, Sink: out, Pulls: pulls}.Started,
-		Stored:  ftp.Collector{Store: store, Sink: out, Pulls: pulls}.Stored,
-		Store:   ftp.Collector{Store: store, Sink: out, Pulls: pulls}.Put,
+		Started: ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Started,
+		Stored:  ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Stored,
+		Store:   ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Put,
 	})
 	go func() { _ = cards.ListenAndServe() }()
 	defer cards.Close()
@@ -72,7 +72,7 @@ func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 	cameras := ingest.New(ingest.Options{
 		Addr:    jtAddr,
 		Decoder: &decode.Decoder{Loc: time.UTC, Now: time.Now},
-		Sink:    out, Store: store, Pulls: pulls,
+		Sink:    out, Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls,
 	})
 	go func() { _ = cameras.Run() }()
 	defer cameras.Close()

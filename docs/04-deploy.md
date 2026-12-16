@@ -55,6 +55,12 @@ Per camera, with margin:
 | memory    | gateway ~30 MB, app ~120 MB → 2 GB is plenty           |
 | egress    | measured in gigabytes, so pick a host that includes it |
 
+A Teltonika tracker sends positions and IO only, no clips, so it costs the positions row and little
+else. Tachograph files are small next to video (a card download is kilobytes, a vehicle unit's a
+few megabytes at most), sit on the same disk as the clips and are never deleted automatically,
+because the law wants them kept. The TachoSync import needs outbound HTTPS to `api.tacho.teltonika.lt`
+(`FS_TACHOSYNC_URL`) and the `FS_SECRET_KEY` the installer generates, under which it seals the key.
+
 So two vans want 40 GB and ten want 100 GB, and past that it is the disk that gives first: nothing
 here counts vehicles. One process serves them all, because the cameras push and nobody polls.
 Everything but the gateway, the database and Caddy runs in that one Node process: no object
@@ -95,8 +101,10 @@ over.
    works but serves HTTPS the browser will not trust.
 2. **The admin password.** Generated and printed once, and never mailed: the install has no
    relay of its own, and the one person this password belongs to is standing at the machine.
-3. **The address in each camera.** Typed into its web interface, or flashed into the batch
-   config before the boxes leave the shelf. This is why the IP has to be static.
+3. **The address in each device.** Typed into a camera's web interface, flashed into the batch
+   config before the boxes leave the shelf, or sent to a Teltonika tracker by SMS, the
+   Configurator or FOTA (server, port 5027, TCP, Codec 8 Extended). This is why the IP has to be
+   static.
 
 ## Tuning
 

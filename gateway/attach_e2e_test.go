@@ -47,7 +47,7 @@ func TestAnAlarmsFilesAreStoredAndAnnounced(t *testing.T) {
 
 	addr := freeAddr(t)
 	files := attach.New(attach.Options{
-		Addr: addr, Store: store, Sink: out, Loc: time.FixedZone("GMT+8", 8*3600),
+		Addr: addr, Files: media.Keeper{Store: store, Sink: out}, Loc: time.FixedZone("GMT+8", 8*3600),
 	})
 	go func() { _ = files.Run() }()
 	defer files.Close()

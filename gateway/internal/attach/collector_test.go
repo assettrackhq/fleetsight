@@ -1,8 +1,10 @@
 package attach
 
 import (
+	"bytes"
 	"encoding/hex"
 	"errors"
+	"github.com/assettrackhq/fleetsight/gateway/internal/media"
 	"io"
 	"net"
 	"sync"
@@ -33,21 +35,25 @@ var capture = []string{
 type putLog struct {
 	mu   sync.Mutex
 	keys []string
-	// failFirst makes the first Put fail, the way a full disk does for one write.
+	// failFirst makes the first write fail, the way a full disk does for one write.
 	failFirst bool
 }
 
-func (p *putLog) Put(key string, _ []byte) error {
+func (p *putLog) Put(key string, data []byte) error {
+	_, err := p.PutStream(key, bytes.NewReader(data))
+	return err
+}
+
+func (p *putLog) PutStream(key string, r io.Reader) (int64, error) {
+	n, _ := io.Copy(io.Discard, r)
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.keys = append(p.keys, key)
 	if p.failFirst && len(p.keys) == 1 {
-		return errors.New("disk full")
+		return 0, errors.New("disk full")
 	}
-	return nil
+	return n, nil
 }
-
-func (p *putLog) PutStream(string, io.Reader) (int64, error) { return 0, nil }
 
 func (p *putLog) count() int {
 	p.mu.Lock()
@@ -67,8 +73,8 @@ func upload(t *testing.T, o Options) *putLog {
 	_ = l.Close()
 	o.Addr = addr
 	o.Loc = time.UTC
-	o.Sink = sink.New(sink.Options{URL: "http://127.0.0.1:1/unused"})
-	store, _ := o.Store.(*putLog)
+	o.Files.Sink = sink.New(sink.Options{URL: "http://127.0.0.1:1/unused"})
+	store, _ := o.Files.Store.(*putLog)
 	srv := New(o)
 	go func() { _ = srv.Run() }()
 	t.Cleanup(func() { _ = srv.Close() })
@@ -96,21 +102,21 @@ func upload(t *testing.T, o Options) *putLog {
 }
 
 func TestAnUploadFromADeviceNotAllowedIsNotStored(t *testing.T) {
-	store := upload(t, Options{Store: &putLog{}, Allows: func(ident string) bool { return ident != "1001" }})
+	store := upload(t, Options{Files: media.Keeper{Store: &putLog{}}, Allows: func(ident string) bool { return ident != "1001" }})
 	if n := store.count(); n != 0 {
 		t.Fatalf("a refused device's file was stored: %v", store.keys)
 	}
 }
 
 func TestAnUploadFromAnAllowedDeviceIsStored(t *testing.T) {
-	store := upload(t, Options{Store: &putLog{}, Allows: func(ident string) bool { return ident == "1001" }})
+	store := upload(t, Options{Files: media.Keeper{Store: &putLog{}}, Allows: func(ident string) bool { return ident == "1001" }})
 	if n := store.count(); n != 1 {
 		t.Fatalf("want the file stored once, got %v", store.keys)
 	}
 }
 
 func TestAFileThatCouldNotBeStoredIsTriedAgainWhenTheUploadEnds(t *testing.T) {
-	store := upload(t, Options{Store: &putLog{failFirst: true}})
+	store := upload(t, Options{Files: media.Keeper{Store: &putLog{failFirst: true}}})
 	if n := store.count(); n != 2 {
 		t.Fatalf("a failed Put must not mark the file done: %d attempts, %v", n, store.keys)
 	}

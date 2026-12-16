@@ -1,8 +1,8 @@
 # Devices
 
-What a camera sends reaches the platform as a message of two parts: the **standard** GNSS fix, the
-same for every device, and the device's own **parameters**. This page lists what each protocol
-adapter in `gateway/` maps, and how a device is added.
+What a camera, a recorder or a tracker sends reaches the platform as a message of two parts: the
+**standard** GNSS fix, the same for every device, and the device's own **parameters**. This page
+lists what each protocol adapter in `gateway/` maps, and how a device is added.
 
 ## Names
 

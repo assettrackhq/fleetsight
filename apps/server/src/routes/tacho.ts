@@ -132,8 +132,7 @@ tacho.get('/export', may('tacho.export'), async (c) => {
       },
       413,
     );
-  const sizes = made.entries.map((e) => ({ name: e.name, size: e.data.byteLength }));
-  if (!zipFits(sizes))
+  if (!zipFits(made.entries))
     return c.json({ error: 'this export is over 4 GB: ask for a shorter period' }, 413);
   await audited(c, 'tacho.export', query.driverId ?? query.vehicleId ?? 'fleet', {
     from: made.from,
