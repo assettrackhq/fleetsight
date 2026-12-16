@@ -267,7 +267,7 @@ and streams H.264 on `0x9101`. A batch the platform receives:
 
 Everything the gateway sends on is UTC. JT/T 808 fixes device clocks at GMT+8, but a camera runs on
 whatever its installer set: local time, UTC, the factory's zone. So the gateway learns each camera's
-zone from its live reports: a report with a satellite fix arrives within seconds, and the gap between
+zone from its live reports: a live report arrives within seconds, fix or none, and the gap between
 the camera's clock and the arrival, rounded to a quarter hour, is its offset. Three reports in a row
 must agree before an offset is taken or changed, so the clock a camera sends just after it boots, or
 a stray late report, moves nothing; a camera that moves to summer time is followed three reports
