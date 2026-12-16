@@ -7,13 +7,15 @@ is in [`AGENTS.md`](../AGENTS.md); this document explains why the layout is what
 ## The shape of it
 
 ```
-cameras ──▶ gateway (Go, JT/T 808 / 1078 / JSATL12)
+cameras, recorders, trackers ──▶ gateway (Go: JT/T 808 / 1078 / JSATL12, Howen, Teltonika)
                  │ signed batch
                  ▼
           POST /v1/ingest ──▶ telemetry (raw positions)
                  │
                  ├──▶ interval engine ──▶ interval, calc_state
                  └──▶ data_usage (bytes per unit per day)
+
+  .ddd upload, TachoSync ──▶ domain/tacho intake ──▶ tacho_file, driver_assignment
 
   REST /v1        MCP /v1/mcp        CLI fleetsight
        └───────────────┴──────────────────┘
@@ -26,7 +28,8 @@ cameras ──▶ gateway (Go, JT/T 808 / 1078 / JSATL12)
     this database)             live video)
                        │
                   db/ (Postgres + drizzle)
-                  jobs/ (interval sweeps, connectivity, SD queue, retention, notify, push)
+                  jobs/ (interval sweeps, connectivity, SD queue, retention, notify, push,
+                         tachograph due dates, TachoSync import)
 ```
 
 Three entry points share one domain on purpose: what an agent does through MCP and what a person
@@ -35,10 +38,14 @@ than two routes that look alike.
 
 ## The gateway
 
-The cameras dial a separate Go service, [`gateway/`](../gateway/README.md), built on
-`github.com/assettrackhq/jt808` (Apache-2.0, no dependencies). It speaks the camera protocols and
-posts signed batches to `/v1/ingest`; the server sends it commands (card listings, uploads, live
-video, stills) at `FS_GATEWAY_URL`. On the server side the whole link is the ingest route, the
+Cameras, recorders and trackers dial a separate Go service, [`gateway/`](../gateway/README.md),
+built on one protocol module per family, each Apache-2.0 with no dependencies:
+`github.com/assettrackhq/jt808` for JT/T 808 cameras, `github.com/assettrackhq/howen` for Howen
+recorders and `github.com/assettrackhq/teltonika` for Teltonika trackers. It speaks those protocols,
+maps every device's values to one set of parameter names ([devices.md](devices.md)) and posts
+signed batches to `/v1/ingest`; the server sends it commands (card listings, uploads, live video,
+stills, a tracker's Codec 12 text) at `FS_GATEWAY_URL`. A tracker is a unit like a camera, so the
+server holds no code path of its own for it. On the server side the whole link is the ingest route, the
 gateway client in `infra/gateway.ts` and the shapes in `@fleetsight/contract` (`ingest.ts`). Anything that has to
 do with bytes on the wire is added to the gateway, not here.
 
@@ -56,7 +63,7 @@ As a library the engine asks the host for a handful of ports, `EngineContext`, i
 | `log`                           | the server log                                              |
 | `profiles(kind, deviceIds)`     | one calculator profile for the whole fleet                  |
 | `geofences(tenantIds)`          | the `zone` table, the zones that cover each unit            |
-| `driverSpans(deviceIds, since)` | empty: there are no drivers                                 |
+| `driverSpans(deviceIds, since)` | empty: the driver of a trip is found on read (see below)    |
 | `sensorDefinitions(deviceIds)`  | the unit's named sensors, otherwise the built-in ones       |
 | `states`                        | `calc_state`, read and written in batches                   |
 | `intervals.write(records)`      | `interval`, idempotent on device, type, partition and start |
@@ -105,6 +112,34 @@ three things live in one place:
 
 Routes and tools stay thin: parse the input, call the domain, shape the answer. Biome holds that
 boundary: `routes/*` and `mcp/*` may not import the database.
+
+## Drivers and tachograph files
+
+`domain/drivers` holds the driver as a platform entity: `driver` (a person who drives, not a login),
+`driver_ident` (a tachograph card, an iButton or an RFID tag, with its validity) and
+`driver_assignment` (who drove which vehicle when, from a person, a vehicle unit file or a key a
+tracker read). The driver of a trip is found when the trip is read, by joining the assignments on
+the vehicle and the trip's start; nothing is stamped on `interval`, so a vehicle unit file that
+brings ninety days of card insertions, or a correction made by hand, shows everywhere at once and
+nothing is recomputed. Reading a driver is the action `drivers.read`, which no key holds, and
+opening a driver writes a view row to the audit, as a clip does.
+
+`domain/tacho` is the tachograph archive, the first user of drivers. One `intake` takes a file from
+an upload or from the TachoSync import alike: it hashes the bytes (a second copy returns the first
+row), stores the original under `tacho/<org>/<sha256>`, parses and verifies it with
+[`dddparser`](https://github.com/assettrackhq/dddparser) against the embedded ERCA roots, matches a
+vehicle unit file by VIN and a card file by issuing state and card number, and writes the vehicle
+unit's card insertions as assignments. A file it cannot match waits in the console's unmatched
+queue for a person; a file that fails to parse or to verify is kept and flagged, never refused.
+
+Activity days and infringements are not stored: they are read from the originals on request, so a
+parser upgrade needs no migration. What the due dates need (coverage, completeness, the last
+counted download) sits on `tacho_file`, so `jobs/tachoDue.ts` reads no file when it sweeps.
+`jobs/tachosync.ts` polls the TachoSync API for the one company linked to the organisation, keeps
+the remote IDs it has taken, moves its checkpoint only after `intake` has finished and backs off on
+429 and 5xx. The TachoSync key is sealed with AES-256-GCM under the install's `FS_SECRET_KEY` (`infra/sealed.ts`)
+and shown only as configured; without that variable the import cannot be linked. Every threshold is an
+`FS_TACHO_*` or `FS_TACHOSYNC_*` variable in `config/tachoLimits.ts`.
 
 ## The MCP server
 
@@ -176,8 +211,9 @@ and each organisation signs its pushes with its own key.
 **Intervals are stored, reports read intervals.** A month's report does not re-read telemetry.
 Raw telemetry is kept for the period set in the settings and removed by `jobs/retention.ts`.
 
-The engine's telemetry store (hourly rollups, fuel buckets) needs Postgres and is not used. Fuel,
-eco scoring and driver scoring are out of scope: there is no fuel sensor and no driver.
+The engine's telemetry store (hourly rollups, fuel buckets) needs Postgres and is not used. Fuel
+accounting, eco scoring and driver scoring are out of scope: a tracker's CAN fuel values are kept
+as parameters and read by sensors, but nothing turns them into a consumption report.
 
 ## Mail
 
