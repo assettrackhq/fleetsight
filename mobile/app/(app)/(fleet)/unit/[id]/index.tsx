@@ -8,6 +8,7 @@ import type { Reach } from '@/api/schema';
 import { CAMERA_STATUS, cameraLine } from '@/domain/camera';
 import { usableChannels } from '@/domain/channels';
 import { SD_STATUS, UNIT_STATUS } from '@/domain/meta';
+import { SENSOR_SYMBOL, SENSOR_TONE } from '@/domain/sensors';
 import { go } from '@/flows/go';
 import { bytes, duration, km, kmh, since } from '@/lib/format';
 import { FleetMap } from '@/map';
@@ -33,6 +34,7 @@ import {
 export default function UnitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: unit, error, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
+  const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
   const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
   const [reach, setReach] = useState<Reach | null>(null);
   const connected = unit?.connected === true;
@@ -112,6 +114,11 @@ export default function UnitScreen() {
           <Txt face="footnote" tone="muted">
             {unit.address ?? 'No address for the last fix.'}
           </Txt>
+          {unit.zones.length > 0 ? (
+            <Txt face="footnote" tone="muted" numberOfLines={2}>
+              In {unit.zones.map((zone) => zone.name).join(', ')}
+            </Txt>
+          ) : null}
         </Inset>
         <Inset>
           <Row gap={SPACE.sm}>
@@ -156,6 +163,20 @@ export default function UnitScreen() {
           />
           <ListRow title="Last seen" value={since(unit.lastSeenAt)} chevron={false} />
         </Group>
+        {sensors.data && sensors.data.sensors.length > 0 ? (
+          <Group title="Sensors">
+            {sensors.data.sensors.map((sensor) => (
+              <ListRow
+                key={sensor.key}
+                title={sensor.label}
+                icon={SENSOR_SYMBOL[sensor.icon]}
+                iconTone={SENSOR_TONE[sensor.tone ?? 'neutral']}
+                value={sensor.value}
+                chevron={false}
+              />
+            ))}
+          </Group>
+        ) : null}
         <Group title="Camera">
           <ListRow
             title={camera.label}

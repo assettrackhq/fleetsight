@@ -29,6 +29,18 @@ export const dayOf = (when: Date): string => {
   return `${when.getFullYear()}-${month}-${day}`;
 };
 
+/** Rows under a heading per day, in the order they came; `at` is each row's ISO time. */
+export function byDay<T>(rows: T[], at: (row: T) => string): { title: string; data: T[] }[] {
+  const days = new Map<string, T[]>();
+  for (const row of rows) {
+    const day = dayOf(new Date(at(row)));
+    const bucket = days.get(day);
+    if (bucket) bucket.push(row);
+    else days.set(day, [row]);
+  }
+  return [...days].map(([day, data]) => ({ title: dayLabel(day), data }));
+}
+
 // Calendar arithmetic, not milliseconds: a day with a clock change is 23 or 25 hours long.
 export const dayStamp = (back: number): string => {
   const when = new Date();

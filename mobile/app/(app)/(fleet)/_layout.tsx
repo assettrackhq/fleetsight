@@ -17,6 +17,8 @@ export default function FleetStack() {
         name="unit/[id]/live"
         options={{ presentation: 'fullScreenModal', headerShown: false }}
       />
+      <Stack.Screen name="drivers" options={{ title: 'Drivers' }} />
+      <Stack.Screen name="tacho" options={{ title: 'Tachograph' }} />
       <Stack.Screen name="account" options={{ title: 'Account', presentation: 'formSheet' }} />
     </Stack>
   );
