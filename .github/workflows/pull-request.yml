@@ -10,9 +10,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: pull-request-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group: a cancelled run stays on the pull request as a failed check, which makes it
+# unstable and keeps `gh pr merge` from putting it in the merge queue. Each run takes seconds.
 
 jobs:
   # The commit the squash merge will write from the title and the description.
