@@ -40,8 +40,7 @@ export async function enqueueCommand(
   )[0];
   if (!found) return null;
   if (body.name === 'output.set') await supersede(vehicleId, body.properties.index);
-  const properties: Record<string, unknown> =
-    'properties' in body ? (body.properties as Record<string, unknown>) : {};
+  const properties = 'properties' in body ? body.properties : {};
   const [row] = await db
     .insert(unitCommand)
     .values({
@@ -60,9 +59,7 @@ export async function enqueueCommand(
   const made = row!;
 
   if (gatewayConfigured() && found.connected) {
-    await deliver(made, found.ident, now);
-    const fresh = (await db.select().from(unitCommand).where(eq(unitCommand.id, made.id)))[0];
-    return commandAnswer(fresh ?? made);
+    return commandAnswer(await deliver(made, found.ident, now));
   }
   return commandAnswer(made);
 }

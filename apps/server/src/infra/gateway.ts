@@ -58,6 +58,39 @@ export async function gatewayRefusal(
   return fault ? { error, fault } : { error };
 }
 
+/// What came of one command sent through `/command`. `offline` covers both a unit that has not
+/// dialled in and a gateway that could not be reached: the command waits and no attempt is spent.
+/// `refused` is the device or the gateway saying no, which sending again will not change.
+export type CommandOutcome =
+  | { kind: 'answered'; text: string | null; rttMs: number | null }
+  | { kind: 'offline' }
+  | { kind: 'refused'; error: string | null }
+  | { kind: 'retry'; error: string | null };
+
+/// `/command` answers the device's `{text, rttMs}` with 200, and its refusals as `{error, code}`:
+/// 409 with `not_connected`, `unsupported` or `refused`, 400 for a command it cannot read, 504
+/// when the device never answered.
+export async function commandOutcome(answer: Response | null): Promise<CommandOutcome> {
+  if (answer === null) return { kind: 'offline' };
+  const said = (await answer.json().catch(() => ({}))) as {
+    text?: unknown;
+    rttMs?: unknown;
+    error?: unknown;
+    code?: unknown;
+  };
+  const error = typeof said.error === 'string' ? said.error : null;
+  if (answer.status === 200) {
+    return {
+      kind: 'answered',
+      text: typeof said.text === 'string' ? said.text : null,
+      rttMs: typeof said.rttMs === 'number' ? said.rttMs : null,
+    };
+  }
+  if (answer.status === 409 && said.code === 'not_connected') return { kind: 'offline' };
+  if (answer.status === 400 || answer.status === 409) return { kind: 'refused', error };
+  return { kind: 'retry', error };
+}
+
 /**
  * The gateway speaks Go and this server speaks codes, so its wording is read here and nowhere else.
  * A 409, or a refusal that names a camera as not connected, is one that has not dialled in; Go's

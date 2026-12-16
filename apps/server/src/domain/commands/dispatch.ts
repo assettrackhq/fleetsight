@@ -3,7 +3,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { unitCommand, vehicle } from '../../db/schema.js';
 import { gatewayConfigured } from '../../infra/gateway.js';
-import { deliver } from './deliver.js';
+import { deliver, retryOrFail } from './deliver.js';
 
 export async function dispatchCommands(
   now = new Date(),
@@ -21,18 +21,14 @@ export async function dispatchCommands(
     .where(
       and(
         eq(unitCommand.state, 'sent'),
-        lt(unitCommand.sentAt, new Date(now.getTime() - 2 * limits.gateway.deadline)),
+        lt(unitCommand.sentAt, new Date(now.getTime() - limits.commands.stuckAfter)),
       ),
     );
   let failed = 0;
   for (const row of stuck) {
-    const attempts = row.attempts + 1;
-    const gaveUp = attempts >= limits.commands.attempts;
-    await db
-      .update(unitCommand)
-      .set({ state: gaveUp ? 'failed' : 'queued', attempts, sentAt: null })
-      .where(eq(unitCommand.id, row.id));
-    if (gaveUp) failed += 1;
+    const change = retryOrFail(row);
+    await db.update(unitCommand).set(change).where(eq(unitCommand.id, row.id));
+    if (change.state === 'failed') failed += 1;
   }
 
   if (!gatewayConfigured()) return { sent: 0, expired, failed };
@@ -51,8 +47,7 @@ export async function dispatchCommands(
     if (seen.has(row.vehicleId)) continue;
     seen.add(row.vehicleId);
     sent += 1;
-    const state = await deliver(row, ident, now);
-    if (state === 'failed') failed += 1;
+    if ((await deliver(row, ident, now)).state === 'failed') failed += 1;
   }
 
   return { sent, expired, failed };
