@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "FleetSight",
-    "version": "0.2.1",
+    "version": "0.2.2",
     "description": "The reviewer's loop over HTTP. A session is a cookie set by /v1/auth/sign-in; API keys are served only at /v1/mcp and are not an alternative here.",
     "license": {
       "name": "Apache-2.0"

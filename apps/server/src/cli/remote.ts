@@ -51,7 +51,7 @@ async function connect(machine: boolean): Promise<Client> {
   };
   try {
     return await again(true, async () => {
-      const client = new Client({ name: 'fleetsight-cli', version: '0.2.1' });
+      const client = new Client({ name: 'fleetsight-cli', version: '0.2.2' });
       await client.connect(
         new StreamableHTTPClientTransport(endpoint, { requestInit: { headers } }),
       );

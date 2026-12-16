@@ -1,23 +1,30 @@
 # One image: the API, the retention sweep and the built console.
 # Runs TypeScript through tsx rather than emitting, same as the parent platform.
-FROM node:26-slim AS base
-WORKDIR /app
-# Node 25 stopped shipping corepack, so pnpm is installed at the version packageManager names.
-COPY package.json ./
-RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
 # A frozen install compares the lockfile against every workspace member, so every manifest goes in
 # before the filter decides what is downloaded.
-COPY pnpm-workspace.yaml pnpm-lock.yaml ./
+FROM scratch AS manifests
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/contract/package.json packages/contract/
 COPY packages/sdk/package.json packages/sdk/
 
+FROM node:26-slim AS base
+WORKDIR /app
+COPY --from=manifests / ./
+# Node 25 stopped shipping corepack, so pnpm is installed at the version packageManager names.
+RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
+
 FROM base AS deps
 # The trailing dots take the workspace packages the app imports, with their own dependencies.
 RUN pnpm install --filter @fleetsight-core/server... --frozen-lockfile
 
-FROM base AS console
+# The console is static files, the same on every platform, so it builds on the runner's own:
+# under QEMU the arm64 vite build dies with an illegal instruction.
+FROM --platform=$BUILDPLATFORM node:26-slim AS console
+WORKDIR /app
+COPY --from=manifests / ./
+RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
 RUN pnpm install --filter @fleetsight-core/web... --frozen-lockfile
 COPY packages/contract packages/contract
 COPY apps/web apps/web
