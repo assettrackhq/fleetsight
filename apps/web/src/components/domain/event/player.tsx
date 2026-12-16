@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { type Frame, Scrubber, snap, TOOL } from '@/components/domain/chrome';
 import { ArrowDownToLine, Camera } from '@/components/icons';
+import { SECOND_MS } from '@/domain/time';
 import { clockExact, mmss } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -63,8 +64,8 @@ export function EventPlayer({
   const zero = Math.min(...parts.map((p) => Date.parse(p.startedAt)));
   /** Whether the clip covers the moment `at`, in seconds on the bar. */
   const atOf = (p: Part, at: number) => {
-    const from = (Date.parse(p.startedAt) - zero) / 1000;
-    return at >= from && at <= from + p.durationMs / 1000;
+    const from = (Date.parse(p.startedAt) - zero) / SECOND_MS;
+    return at >= from && at <= from + p.durationMs / SECOND_MS;
   };
   const span = Math.max(1, ...parts.map((p) => Date.parse(p.startedAt) + p.durationMs)) - zero;
   const vids = useRef<(HTMLVideoElement | null)[]>([]);
@@ -82,7 +83,7 @@ export function EventPlayer({
   const told = useRef(-1);
   useImperativeHandle(control, () => ({
     seek: (at: number) => {
-      clock.current.t = Math.max(0, Math.min(span / 1000, (at - zero) / 1000));
+      clock.current.t = Math.max(0, Math.min(span / SECOND_MS, (at - zero) / SECOND_MS));
       told.current = clock.current.t;
       setT(clock.current.t);
       sync();
@@ -94,8 +95,8 @@ export function EventPlayer({
     for (const [i, p] of parts.entries()) {
       const v = vids.current[i];
       if (!v) continue;
-      const want = c.t - (Date.parse(p.startedAt) - zero) / 1000;
-      const end = v.duration || p.durationMs / 1000;
+      const want = c.t - (Date.parse(p.startedAt) - zero) / SECOND_MS;
+      const end = v.duration || p.durationMs / SECOND_MS;
       if (want < 0 || want > end) {
         if (!v.paused) v.pause();
         continue;
@@ -115,14 +116,16 @@ export function EventPlayer({
     const tick = (now: number) => {
       const c = clock.current;
       if (c.playing) {
-        const dt = (now - c.last) / 1000;
+        const dt = (now - c.last) / SECOND_MS;
         const waiting = parts.some((p, i) => {
           const v = vids.current[i];
-          const want = c.t - (Date.parse(p.startedAt) - zero) / 1000;
-          return v && want >= 0 && want <= (v.duration || p.durationMs / 1000) && v.readyState < 3;
+          const want = c.t - (Date.parse(p.startedAt) - zero) / SECOND_MS;
+          return (
+            v && want >= 0 && want <= (v.duration || p.durationMs / SECOND_MS) && v.readyState < 3
+          );
         });
-        if (!waiting) c.t = Math.min(span / 1000, c.t + dt * c.rate);
-        if (c.t >= span / 1000) {
+        if (!waiting) c.t = Math.min(span / SECOND_MS, c.t + dt * c.rate);
+        if (c.t >= span / SECOND_MS) {
           c.playing = false;
           setPlaying(false);
         }
@@ -135,7 +138,7 @@ export function EventPlayer({
         // Only a moment the video moved to is news; a still clock would undo an outside seek.
         if (c.t !== told.current) {
           told.current = c.t;
-          report.current?.(zero + c.t * 1000);
+          report.current?.(zero + c.t * SECOND_MS);
         }
       }
       frame = requestAnimationFrame(tick);
@@ -146,18 +149,18 @@ export function EventPlayer({
 
   function toggle() {
     const c = clock.current;
-    if (!c.playing && c.t >= span / 1000) c.t = 0;
+    if (!c.playing && c.t >= span / SECOND_MS) c.t = 0;
     c.playing = !c.playing;
     setPlaying(c.playing);
     sync();
     if (c.playing) onPlay?.();
   }
   function seek(seconds: number) {
-    clock.current.t = Math.max(0, Math.min(span / 1000, seconds));
+    clock.current.t = Math.max(0, Math.min(span / SECOND_MS, seconds));
     setT(clock.current.t);
     sync();
     told.current = clock.current.t;
-    report.current?.(zero + clock.current.t * 1000);
+    report.current?.(zero + clock.current.t * SECOND_MS);
   }
   function nextRate() {
     const r = RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1;
@@ -324,15 +327,15 @@ export function EventPlayer({
       >
         <Scrubber
           value={t}
-          max={span / 1000}
+          max={span / SECOND_MS}
           onSeek={seek}
-          marks={ticks.map((k) => ({ at: (k.at - zero) / 1000, label: k.label }))}
+          marks={ticks.map((k) => ({ at: (k.at - zero) / SECOND_MS, label: k.label }))}
         />
         <span className="tabular-nums ml-1 min-w-0 truncate text-label">
-          {mmss(t * 1000)} / {mmss(span)}
+          {mmss(t * SECOND_MS)} / {mmss(span)}
           <span className="text-white/60">
             {' · '}
-            {clockExact(new Date(zero + t * 1000).toISOString())}
+            {clockExact(new Date(zero + t * SECOND_MS).toISOString())}
           </span>
         </span>
       </StageControls>

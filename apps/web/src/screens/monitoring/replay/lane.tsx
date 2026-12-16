@@ -11,6 +11,7 @@ import {
   type Unit,
   useLoad,
 } from '@/api';
+import { PAGE_SIZE } from '@/api/rhythm';
 import { filesOf } from '@/components/domain/story-media';
 import { longestPull } from '@/components/domain/video/footage/shared.js';
 import { RangeFrame, useRangeDrag } from '@/components/domain/video/selection';
@@ -84,7 +85,9 @@ export function UnitLane({
   const q = `from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`;
   const { data: track } = useLoad<Track>(`/vehicles/${unit.id}/track?${q}`);
   const { data: trips } = useLoad<Trips>(`/vehicles/${unit.id}/trips?${q}`);
-  const { data: page } = useLoad<EventPage>(`/events?unit=${unit.id}&${q}&pageSize=200`);
+  const { data: page } = useLoad<EventPage>(
+    `/events?unit=${unit.id}&${q}&pageSize=${PAGE_SIZE.strip}`,
+  );
   // A camera is asked for its card's list only while online: an offline one cannot answer.
   const { data: card } = useLoad<SdClips>(unit.connected ? `/vehicles/${unit.id}/sd?${q}` : null);
   const { data: kept } = useLoad<MediaPage>(keptPath(unit.id, period));

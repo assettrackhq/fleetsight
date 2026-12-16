@@ -1,5 +1,6 @@
 // A wait that grows after repeated wrong answers, counted in the installed state.
 import { limits } from '../config/limits.js';
+import { SECOND_MS } from '../config/time.js';
 import { state } from '../ports/index.js';
 
 type Run = { failures: number; last: number };
@@ -8,7 +9,7 @@ type Run = { failures: number; last: number };
 const waitAfter = (failures: number): number => {
   const over = failures - limits.access.attempts;
   if (over <= 0) return 0;
-  return Math.min(limits.access.attemptWaitMost, 1000 * 2 ** (over - 1));
+  return Math.min(limits.access.attemptWaitMost, SECOND_MS * 2 ** (over - 1));
 };
 
 const keyOf = (key: string) => `tries:${key}`;

@@ -2,6 +2,7 @@
 import { type Notifying, notifyingOf, type Post } from '@fleetsight-core/contract';
 import { and, asc, eq, gt, inArray, isNotNull, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
+import { SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { event, user, vehicle } from '../../db/schema.js';
 import { groupsOf } from '../fleet/index.js';
@@ -52,7 +53,7 @@ export async function alertsSince(
         eq(event.onBoard, true),
         isNotNull(event.ingestedAt),
         gt(event.ingestedAt, from),
-        sql`${event.occurredAt} >= ${event.ingestedAt} - make_interval(secs => ${limits.alerts.fresh / 1000})`,
+        sql`${event.occurredAt} >= ${event.ingestedAt} - make_interval(secs => ${limits.alerts.fresh / SECOND_MS})`,
       ),
     )
     .orderBy(asc(event.ingestedAt));

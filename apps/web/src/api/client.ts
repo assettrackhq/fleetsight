@@ -1,6 +1,7 @@
 // Every call the console makes: one fetch helper, one load hook, one send hook.
 // No data library. The shapes these calls answer with live next door in types.ts.
 
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { m } from '@/paraglide/messages.js';
 import { pollWhileVisible } from './poll';
@@ -88,7 +89,7 @@ const entries = new Map<string, Entry>();
 
 /// An answer younger than this is shown to a component mounting now without asking again: a
 /// screen's panels mount one after another, a few hundred ms apart, and each would send its own.
-const FRESH_MS = 2_000;
+const FRESH_MS = 2 * SECOND_MS;
 
 /// How many unread answers stay in memory for a screen opened again.
 const KEPT = 64;

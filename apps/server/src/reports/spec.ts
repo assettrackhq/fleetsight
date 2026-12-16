@@ -1,5 +1,6 @@
 // One report spec — source, window, filter, grouping, metrics, columns — and the shape of a field.
 // Which sources and fields exist is the install's catalog, handed to the engine, not written here.
+import { MINUTE_MS } from '@fleetsight-core/contract';
 
 /// A source's name, as the catalog the engine was built with spells it.
 export type Source = string;
@@ -136,7 +137,7 @@ export function shaped(value: unknown, shape: Shape): string | number | undefine
     case 'num1':
       return round1(Number(value));
     case 'min':
-      return Math.round(Number(value) / 60_000);
+      return Math.round(Number(value) / MINUTE_MS);
     case 'stamp':
       return stamp(new Date(Number(value)));
   }

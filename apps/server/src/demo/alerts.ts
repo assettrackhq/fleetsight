@@ -2,6 +2,7 @@
 // same save a person's form uses, and has them answer the fortnight it has just filled.
 import type { AlertBody, Level } from '@fleetsight-core/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
+import { SECOND_MS } from '../config/time.js';
 import { db } from '../db/client.js';
 import { alert, event } from '../db/schema.js';
 import { fireMoments, listAlerts, runFirings, saveAlert } from '../domain/alerts/index.js';
@@ -68,7 +69,7 @@ export async function answerWithAlerts(since: Date, vehicleIds: string[]): Promi
       lon: row.lon,
     };
     /// Only the stand's own alerts answer its history: one a person made hears from when it was made.
-    await fireMoments([moment], new Date(row.occurredAt.getTime() + 1_000), stateAt, ids);
+    await fireMoments([moment], new Date(row.occurredAt.getTime() + SECOND_MS), stateAt, ids);
   }
   await runFirings();
 }

@@ -2,6 +2,7 @@
 // first. It reads one unit's log, so a scope of many units does not offer it.
 
 import { type DeviceLogEntry, LoadMore, useInfinite } from '@/api';
+import { PAGE_SIZE } from '@/api/rhythm';
 import { Radio } from '@/components/icons';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { type Column, DataTable } from '@/components/ui/table';
@@ -57,7 +58,7 @@ const COLUMNS: Column<Row>[] = [
 function Body({ scope }: BodyProps) {
   const id = scope.unit?.id;
   const { items, total, more } = useInfinite<DeviceLogEntry>(
-    id ? `/vehicles/${id}/log?pageSize=50` : null,
+    id ? `/vehicles/${id}/log?pageSize=${PAGE_SIZE.list}` : null,
     'entries',
   );
   if (!items) return <Skeletons n={4} className={ROW_SKELETON} />;

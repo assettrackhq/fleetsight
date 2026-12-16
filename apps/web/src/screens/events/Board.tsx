@@ -15,6 +15,7 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { Assignee } from '@/components/domain/event/assignee';
 import { IssueCard, IssueSkeletons } from '@/components/domain/IssueCard';
 import { MessageSquare } from '@/components/icons';
@@ -33,7 +34,7 @@ function useColumn(query: URLSearchParams, status: CardStatus) {
   const path = new URLSearchParams(query);
   path.set('review', status);
   path.set('pageSize', '60');
-  return useLoad<EventPage>(`/events?${path}`, 60_000);
+  return useLoad<EventPage>(`/events?${path}`, POLL_MS.slow);
 }
 
 /** A card moved here before the server has said so: drawn in its new lane until a reload agrees. */

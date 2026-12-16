@@ -1,9 +1,10 @@
 // Reading a track by place and by time: the fix nearest a point on the map, and where it stood.
 
 import type { TrackPoint } from '@/api';
+import { MINUTE_MS } from '@/domain/time';
 
 /** A gap between two positions longer than this is parking, as the chronology's player reads it. */
-export const PARKED_MS = 5 * 60_000;
+export const PARKED_MS = 5 * MINUTE_MS;
 
 /** The index of the fix nearest a place, or -1 on an empty track. */
 export function nearestFix(points: TrackPoint[], lon: number, lat: number): number {

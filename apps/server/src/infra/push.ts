@@ -13,6 +13,7 @@ import {
 import { eq } from 'drizzle-orm';
 import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
+import { HOUR_S, SECOND_MS } from '../config/time.js';
 import { columns, db } from '../db/client.js';
 import { currentOrg } from '../db/org.js';
 import { setting } from '../db/schema.js';
@@ -21,6 +22,9 @@ interface Vapid {
   publicKey: string;
   privateKey: KeyObject;
 }
+
+/// RFC 8292 lets a push service refuse a token that lives longer than a day.
+const TOKEN_LIFE_S = 12 * HOUR_S;
 
 const cached = new Map<string, Vapid>();
 
@@ -83,7 +87,7 @@ function token(audience: string, key: KeyObject): string {
   const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const body = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({
     aud: audience,
-    exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60,
+    exp: Math.floor(Date.now() / SECOND_MS) + TOKEN_LIFE_S,
     sub: contact(),
   })}`;
   const signature = sign('sha256', Buffer.from(body), { key, dsaEncoding: 'ieee-p1363' });
@@ -100,7 +104,7 @@ export async function push(endpoint: string): Promise<Pushed> {
     const answer = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        TTL: String(Math.round(limits.push.ttl / 1000)),
+        TTL: String(Math.round(limits.push.ttl / SECOND_MS)),
         Urgency: 'high',
         Authorization: `vapid t=${token(new URL(endpoint).origin, keys.privateKey)}, k=${keys.publicKey}`,
       },

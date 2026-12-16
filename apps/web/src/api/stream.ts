@@ -3,6 +3,7 @@
 // cookie — so there is nothing here but the fan-out and what to do when it comes back.
 
 import type { Shout } from '@fleetsight-core/contract';
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { useEffect, useRef } from 'react';
 import { sessionLost } from './session';
 
@@ -12,7 +13,7 @@ type Handler = (shout: Shout) => void;
 const KINDS: Kind[] = ['alarm', 'events', 'units'];
 
 /// How long a refused stream waits before it is asked for again.
-const REOPEN_MS = 15_000;
+const REOPEN_MS = 15 * SECOND_MS;
 
 const handlers = new Map<Kind, Set<Handler>>();
 let source: EventSource | null = null;

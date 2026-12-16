@@ -14,6 +14,7 @@ import {
   useRecordings,
 } from '@/components/domain/recording';
 import { UnitLive } from '@/components/domain/video/live';
+import { SECOND_MS } from '@/domain/time';
 
 export type Watch = { unitId: string; at: number; channels: number[] };
 
@@ -30,8 +31,8 @@ export function seekCards(root: HTMLElement | null, at: number, slack = 0) {
     const video = el.querySelector('video');
     const from = Date.parse(el.dataset.from ?? '');
     if (!video || Number.isNaN(from) || (slack > 0 && video.paused)) continue;
-    const want = Math.max(0, (at - from) / 1000);
-    if (Math.abs(video.currentTime - want) * 1000 > slack) video.currentTime = want;
+    const want = Math.max(0, (at - from) / SECOND_MS);
+    if (Math.abs(video.currentTime - want) * SECOND_MS > slack) video.currentTime = want;
   }
 }
 

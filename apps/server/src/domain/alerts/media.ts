@@ -3,6 +3,7 @@
 import type { AlertAction } from '@fleetsight-core/contract';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
+import { SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { alertAction, alertFiring } from '../../db/schema.js';
 import { frameAt, requestFootage } from '../media/index.js';
@@ -13,7 +14,8 @@ import { each, Hopeless, type Result, Skipped } from './tries.js';
 /// When the camera has written the firing's moment, and its after-part, to its card: a pull or a
 /// still asked before then finds nothing there. Null for an action that need not wait.
 export function readyAt(action: AlertAction, at: Date): Date | null {
-  const after = action.kind === 'video' ? action.afterS * 1000 : action.kind === 'image' ? 0 : null;
+  const after =
+    action.kind === 'video' ? action.afterS * SECOND_MS : action.kind === 'image' ? 0 : null;
   return after === null ? null : new Date(at.getTime() + after + limits.firings.pullMargin);
 }
 
@@ -57,8 +59,8 @@ export async function video(
     {
       vehicleId: await unitOf(scene, now),
       channels: action.channels,
-      from: new Date(at - action.beforeS * 1000).toISOString(),
-      to: new Date(at + action.afterS * 1000).toISOString(),
+      from: new Date(at - action.beforeS * SECOND_MS).toISOString(),
+      to: new Date(at + action.afterS * SECOND_MS).toISOString(),
       quality: action.quality,
       mode: action.mode,
     },

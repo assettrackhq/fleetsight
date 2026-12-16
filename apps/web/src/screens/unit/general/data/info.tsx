@@ -14,6 +14,7 @@ import {
   type VinInfo,
   type Zones,
 } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { ZoneChips } from '@/components/domain/chips';
 import { MetaBadge } from '@/components/domain/MetaBadge';
 import { FleetMap, type Mark, TrackMap } from '@/components/domain/maps';
@@ -92,8 +93,10 @@ function MapBody({ scope, config, period, go }: BodyProps) {
     picks('track') ? `/vehicles/${unit.id}/track?from=${from}&to=${to}` : null,
   );
   const { data: events } = useLoad<EventPage>(
-    picks('tasks') ? `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=100` : null,
-    60_000,
+    picks('tasks')
+      ? `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=${PAGE_SIZE.period}`
+      : null,
+    POLL_MS.slow,
   );
   const zones = useLoad<Zones>('/zones').data?.zones;
   const toMap = () => go('chronology', undefined, 'map');
@@ -225,7 +228,7 @@ function useValues({ scope, config }: BodyProps): Item[] {
   // The unit's own ignition sensor, in its words and tone, where it has one.
   const ignition = useLoad<Sensors>(
     shown.some((f) => f.key === 'ignition') ? `/vehicles/${unit.id}/sensors` : null,
-    30_000,
+    POLL_MS.steady,
   ).data?.sensors.find((s) => s.type === 'ignition');
   const value = valuesOf(unit, v, reach, ignition);
   return shown.map((f) => ({ ...f, value: value[f.key] }));

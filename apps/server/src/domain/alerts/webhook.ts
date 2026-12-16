@@ -3,6 +3,7 @@
 // result: people who may not change alerts read the firing.
 import type { AlertAction } from '@fleetsight-core/contract';
 import { limits } from '../../config/limits.js';
+import { SECOND_MS } from '../../config/time.js';
 import { postSigned } from '../../infra/outbound.js';
 import { signWebhook } from '../../infra/signature.js';
 import type { Scene } from './deeds.js';
@@ -44,7 +45,7 @@ export async function webhook(
   const secrets = await signingSecrets(action.url, now);
   /// The moment of this try, not the firing's: a receiver refuses a timestamp far from its clock,
   /// and a retry hours later is still a fresh send.
-  const timestamp = String(Math.floor(Date.now() / 1000));
+  const timestamp = String(Math.floor(Date.now() / SECOND_MS));
   const answer = await postSigned(
     action.url,
     body,

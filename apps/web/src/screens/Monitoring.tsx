@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Me, Media, SensorSeries, TrackPoint, Units, Zones } from '@/api';
 import { useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { useEventClock } from '@/components/domain/event';
 import { FleetMap, type Mark } from '@/components/domain/maps';
 import { useRecordings } from '@/components/domain/recording';
@@ -41,7 +42,7 @@ export function Monitoring({ me }: { me: Me }) {
   const when = useDay();
   const [media, setMedia] = useState<Media | null>(null);
 
-  const { data } = useLoad<Units>('/vehicles', 15_000, 'units');
+  const { data } = useLoad<Units>('/vehicles', POLL_MS.near, 'units');
   const zones = useLoad<Zones>('/zones').data?.zones;
   const units = data?.vehicles ?? null;
 

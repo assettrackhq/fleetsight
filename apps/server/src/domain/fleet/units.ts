@@ -3,6 +3,7 @@
 import {
   type CameraHealth,
   cameraHealthOf,
+  METRES_PER_KM,
   UNIT_STATUS,
   type UnitStatus,
   type Unit as UnitWire,
@@ -21,6 +22,7 @@ import {
 import { limits } from '../../config/limits.js';
 import { HOUR_MS } from '../../config/time.js';
 import { columns, db, rowsOf } from '../../db/client.js';
+import { epochMs } from '../../db/epoch.js';
 import {
   calcState,
   dataUsage,
@@ -114,7 +116,7 @@ function historyEdges() {
   /// walks its ignition-on messages back to its last trip, not every heartbeat it sent since.
   const moving = sql`${telemetry.acc} and ${telemetry.speedKmh} > ${movingKmh}`;
   // Epoch ms, not a Date: the column's mapping does not reach into a subquery.
-  const ms = sql`(extract(epoch from ${telemetry.at}) * 1000)::float8`;
+  const ms = sql`(${epochMs(telemetry.at)})::float8`;
   return {
     /// The last message that was moving.
     moved: edge<number>(ms, sql`${telemetry.valid} and ${moving}`),
@@ -196,7 +198,7 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
       km: countedKm(
         open.counters?.values?.odometerStart,
         open.counters?.values?.odometerEnd,
-        (open.counters?.distanceMetres ?? 0) / 1000,
+        (open.counters?.distanceMetres ?? 0) / METRES_PER_KM,
       ),
     });
   }
@@ -225,7 +227,7 @@ export async function listUnits(ids?: string[]): Promise<Unit[]> {
           sum(trips) over each as trips, sum(idles) over each as idles
         from bounds window each as (partition by vehicle_id order by at)
       )
-      select vehicle_id, coalesce(sum(extract(epoch from next - at) * 1000 * (trips + idles - trips * idles)), 0)::float8 as ms
+      select vehicle_id, coalesce(sum(${epochMs(sql`next - at`)} * (trips + idles - trips * idles)), 0)::float8 as ms
       from swept where next is not null group by vehicle_id`),
     (row) => row.vehicle_id,
     (row) => row.ms,

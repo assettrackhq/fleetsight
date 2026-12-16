@@ -1,6 +1,7 @@
 // A pull off a camera's card, queued for the gateway: the checks a person's request gets,
 // apart from the row it leaves behind and the wire shape the console reads.
 import {
+  MINUTE_MS,
   PULL_MODES,
   type PullMode,
   type PullStatus,
@@ -39,7 +40,7 @@ function cardOf(raw: unknown): Card | null | { error: string } {
 /// Where the unit was at a moment: the fix nearest it within a minute either side.
 async function spotAt(vehicleId: string, at: Date) {
   const t = at.getTime();
-  const near = (await trackBetween(vehicleId, t - 60_000, t + 60_000)) ?? [];
+  const near = (await trackBetween(vehicleId, t - MINUTE_MS, t + MINUTE_MS)) ?? [];
   let best: (typeof near)[number] | undefined;
   for (const p of near)
     if (!best || Math.abs(Date.parse(p.at) - t) < Math.abs(Date.parse(best.at) - t)) best = p;

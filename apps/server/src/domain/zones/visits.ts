@@ -2,6 +2,7 @@
 // state, which have no interval row until the unit leaves.
 import type { ZoneVisit } from '@fleetsight-core/contract';
 import { sql } from 'drizzle-orm';
+import { SECOND_MS } from '../../config/time.js';
 import { rowsOf } from '../../db/client.js';
 
 /// The engine's name for the calculator whose intervals are visits, partitioned by zone id.
@@ -77,7 +78,7 @@ export async function zoneVisits(
         zoneName: row.zone_name,
         enteredAt: entered.toISOString(),
         leftAt: left?.toISOString() ?? null,
-        dwellS: Math.max(0, Math.round(((left ?? now).getTime() - entered.getTime()) / 1000)),
+        dwellS: Math.max(0, Math.round(((left ?? now).getTime() - entered.getTime()) / SECOND_MS)),
       };
     }),
   };

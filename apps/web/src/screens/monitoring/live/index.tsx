@@ -17,13 +17,14 @@ import {
 } from '@/components/domain/recording';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/modal';
+import { MINUTE_MS } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
 import { Worklist } from '../Worklist';
 import { type Box, nextBox } from './place';
 import { UnitWindow } from './window';
 
 /** Ten minutes of watching, then the wall asks whether anyone is still there. */
-const ASK_AFTER_MS = 10 * 60_000;
+const ASK_AFTER_MS = 10 * MINUTE_MS;
 
 type Cam = { vehicleId: string; channel: number };
 

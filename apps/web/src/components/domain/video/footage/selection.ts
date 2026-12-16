@@ -1,3 +1,4 @@
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { useState } from 'react';
 import type { SdClips } from '@/api';
 import { type Span, zoomed } from '@/components/domain/video/DayTimeline';
@@ -44,7 +45,7 @@ export function useSelection(
   const moveTo = (t: number) => {
     const length = t - selection.from;
     reselect(
-      length >= 1000 && length <= longestPull()
+      length >= SECOND_MS && length <= longestPull()
         ? { from: selection.from, to: t }
         : { from: t - (selection.to - selection.from), to: t },
     );

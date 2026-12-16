@@ -16,6 +16,7 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import { PAGE_SIZE } from '@/api/rhythm';
 import { WhenChips } from '@/components/domain/chips';
 import {
   EVENT_REFRESH_MS,
@@ -88,7 +89,7 @@ export function TripPane({
   );
   // Camera chips only for what was recorded on the way.
   const { data: library } = useLoad<MediaPage>(
-    `/media?units=${unit.id}&from=${begin}&to=${encodeURIComponent(trip.end)}&pageSize=100`,
+    `/media?units=${unit.id}&from=${begin}&to=${encodeURIComponent(trip.end)}&pageSize=${PAGE_SIZE.period}`,
   );
   const source: FootageSource = {
     vehicleId: unit.id,

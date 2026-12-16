@@ -1,6 +1,8 @@
 // The formatters every screen needs, built on Intl rather than a date library.
 // Everything is shown in the browser's own time zone, which is where the fleet is.
 // One locale and one pattern for every date on every screen: "2 Dec 2026, 09:09".
+
+import { DAY_MS, DAY_S, HOUR_S, MINUTE_MS, MINUTE_S, SECOND_MS } from '@fleetsight-core/contract';
 import { m } from '@/paraglide/messages.js';
 
 export const LOCALE = 'en-GB';
@@ -64,7 +66,7 @@ export function dayShort(iso: string): string {
 
 export function ago(iso: string | null): string {
   if (!iso) return m.labels_text_never();
-  const diff = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
+  const diff = Math.round((Date.now() - new Date(iso).getTime()) / SECOND_MS);
   // A moment still to come, such as when retention will take a file, reads forward.
   const ahead = diff < -60;
   const seconds = Math.abs(diff);
@@ -72,10 +74,10 @@ export function ago(iso: string | null): string {
     seconds < 90
       ? `${seconds}s`
       : seconds < 5400
-        ? `${Math.round(seconds / 60)}m`
+        ? `${Math.round(seconds / MINUTE_S)}m`
         : seconds < 172_800
-          ? `${Math.round(seconds / 3600)}h`
-          : `${Math.round(seconds / 86_400)}d`;
+          ? `${Math.round(seconds / HOUR_S)}h`
+          : `${Math.round(seconds / DAY_S)}d`;
   if (ahead) return m.labels_text_in_span({ span });
   return m.labels_text_span_ago({ span: diff < 90 ? `${Math.max(0, diff)}s` : span });
 }
@@ -89,7 +91,7 @@ export function size(bytes: number): string {
 
 /** A running or elapsed clip: "3:07". Minutes past an hour keep counting, because a recording does. */
 export function mmss(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
+  const total = Math.max(0, Math.floor(ms / SECOND_MS));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }
 
@@ -100,13 +102,13 @@ export function hours(h: number): string {
 }
 
 export function seconds(ms: number): string {
-  return ms > 0 ? `${Math.round(ms / 1000)}s` : '—';
+  return ms > 0 ? `${Math.round(ms / SECOND_MS)}s` : '—';
 }
 
 /** A span a person reads at a glance: how long a unit has been idle, how long a trip took. */
 export function span(ms: number): string {
-  if (ms < 60_000) return `${Math.max(0, Math.round(ms / 1000))}s`;
-  const minutes = Math.round(ms / 60_000);
+  if (ms < MINUTE_MS) return `${Math.max(0, Math.round(ms / SECOND_MS))}s`;
+  const minutes = Math.round(ms / MINUTE_MS);
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
@@ -184,14 +186,14 @@ export function label(type: string): string {
 
 /** YYYY-MM-DD in the browser's own day, which is the one a date picker shows. */
 export function day(date: Date): string {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * MINUTE_MS);
   return local.toISOString().slice(0, 10);
 }
 
 /** The two ends of a local day, as the instants a from/to query wants. */
 export function dayRange(ymd: string): { from: string; to: string } {
   const begin = new Date(`${ymd}T00:00:00`);
-  const end = new Date(begin.getTime() + 86_400_000 - 1);
+  const end = new Date(begin.getTime() + DAY_MS - 1);
   return { from: begin.toISOString(), to: end.toISOString() };
 }
 
@@ -217,7 +219,7 @@ export function isoWeek(ymd: string): string {
   const thursday = new Date(Date.parse(`${ymd}T00:00:00.000Z`));
   thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
   const first = Date.UTC(thursday.getUTCFullYear(), 0, 1);
-  const week = Math.ceil(((thursday.getTime() - first) / 86_400_000 + 1) / 7);
+  const week = Math.ceil(((thursday.getTime() - first) / DAY_MS + 1) / 7);
   return `${thursday.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 

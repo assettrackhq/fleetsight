@@ -1,5 +1,6 @@
+import { HOUR_MS } from '@fleetsight-core/contract';
 import { expect, it } from 'vitest';
-import { dayIn, daySpan, HOUR_MS, isZone } from './day.js';
+import { dayIn, daySpan, isZone } from './day.js';
 
 it('starts a Warsaw day an hour before UTC midnight in winter and two in summer', () => {
   expect(new Date(daySpan('2026-01-15', 'Europe/Warsaw').start).toISOString()).toBe(

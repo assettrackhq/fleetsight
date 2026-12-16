@@ -15,6 +15,7 @@ import {
   type StatesByDevice,
   type StateWrite,
 } from 'fleet-telematics-engine';
+import { SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import {
@@ -208,7 +209,7 @@ export const engineContext: EngineContext = {
             state: write.state,
             updatedAt,
             expiresAt:
-              write.ttlSeconds === undefined ? null : new Date(now + write.ttlSeconds * 1000),
+              write.ttlSeconds === undefined ? null : new Date(now + write.ttlSeconds * SECOND_MS),
           })),
         )
         .onConflictDoUpdate({

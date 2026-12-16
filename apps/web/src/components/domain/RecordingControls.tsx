@@ -1,6 +1,7 @@
 // What can be done with a recording: stop it while it runs, then save it to the library or
 // discard it; an event is made from the library. The same controls beside the cameras and in the sidebar.
 
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { useEffect, useState } from 'react';
 import { Circle, Pause, Play, Square, X } from '@/components/icons';
 import { Link } from '@/components/nav';
@@ -27,7 +28,7 @@ function useNow(on: boolean) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     if (!on) return;
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
+    const tick = window.setInterval(() => setNow(Date.now()), SECOND_MS);
     return () => window.clearInterval(tick);
   }, [on]);
   return now;

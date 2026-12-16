@@ -4,6 +4,7 @@
 
 import { useSearchParams } from 'react-router-dom';
 import { LoadMore, type Media, type MediaPage, type SdRequest, useInfinite, useLoad } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { CARD_GRID } from '@/components/domain/IssueCard';
 import { MediaCard } from '@/components/domain/media/card';
 import { Beat } from '@/components/domain/modules/feed.js';
@@ -71,7 +72,7 @@ function Library({ scope, me, config, period }: BodyProps) {
   const open = useOpen(scope);
   const units = useScopeUnits(scope);
   const { data, reload } = useLoad<MediaPage>(
-    `/media?${unitsQuery(scope)}&from=${period.from}&to=${period.to}&pageSize=100`,
+    `/media?${unitsQuery(scope)}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`,
   );
   if (!data) return <Skeletons n={3} className={ROW_SKELETON} />;
   const camera = (item: Media) =>
@@ -104,7 +105,7 @@ function Requests({ scope, config }: BodyProps) {
   const { items, total, more } = useInfinite<SdRequest>(
     `/sd/requests?${unitsQuery(scope)}`,
     'requests',
-    5_000,
+    POLL_MS.live,
   );
   if (!items || !units) return <Skeletons n={3} className={ROW_SKELETON} />;
   const mine = items.filter((r) => r.channels.some((n) => keeps(config, 'camera', String(n))));

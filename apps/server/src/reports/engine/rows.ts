@@ -1,5 +1,6 @@
+import { HOUR_MS } from '@fleetsight-core/contract';
 import { computeDerived, inputsOf } from '../catalog.js';
-import { dayIn, daySpan, HOUR_MS, shiftDay } from '../day.js';
+import { dayIn, daySpan, shiftDay } from '../day.js';
 import {
   aliasOf,
   type Grouping,

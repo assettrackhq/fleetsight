@@ -2,6 +2,7 @@
 // proxy has no rate limiter of its own, and the gateway's path does not pass through a proxy at
 // all, so the ceiling lives here where every caller arrives.
 import { limits } from '../config/limits.js';
+import { SECOND_MS } from '../config/time.js';
 import { state } from '../ports/index.js';
 
 export type Bucket = 'api' | 'ingest' | 'live';
@@ -28,5 +29,5 @@ export function bucketOf(path: string): Bucket {
 export async function waitSeconds(who: string, bucket: Bucket, now = Date.now()): Promise<number> {
   const run = await state().count(`rate:${bucket}:${who}`, limits.edge.window);
   if (run.count <= ALLOWANCE[bucket]()) return 0;
-  return Math.max(1, Math.ceil((run.until - now) / 1000));
+  return Math.max(1, Math.ceil((run.until - now) / SECOND_MS));
 }

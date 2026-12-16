@@ -2,12 +2,13 @@
 // vehicle that teleports between them reads as a fault, not a drive. Each slide lasts as long as
 // the wait since the marker's last fix, at an even pace, so the next one picks up where it ends
 // and the vehicle never stands still between them while it drives.
+import { SECOND_MS } from '@fleetsight-core/contract';
 import type * as maplibregl from 'maplibre-gl';
 import { stillness } from '@/app/appearance';
 
 /** Slides shorter than this snap; longer waits (a tab left in the background) slide no longer. */
 const MIN_MS = 300;
-const MAX_MS = 5_000;
+const MAX_MS = 5 * SECOND_MS;
 /** Further than this in degrees (a few km) is a unit seen again after a gap: it lands at once. */
 const FAR_DEG = 0.05;
 

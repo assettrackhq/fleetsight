@@ -9,6 +9,7 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import {
   byColumn,
   detailsColumn,
@@ -80,11 +81,15 @@ export function RequestsTable({
     error,
     more,
     reload,
-  } = useInfinite<SdRequest>(`/sd/requests${unit ? `?units=${unit}` : ''}`, 'requests', 5_000);
+  } = useInfinite<SdRequest>(
+    `/sd/requests${unit ? `?units=${unit}` : ''}`,
+    'requests',
+    POLL_MS.live,
+  );
   // Pulls are in the queue with their progress; the library adds what came any other way.
   const { data: library } = useLoad<{ media: Media[] }>(
     `/media?pageSize=${OTHER_REQUESTS}${unit ? `&unit=${unit}` : ''}`,
-    15_000,
+    POLL_MS.near,
   );
   const mayAsk = can(me, 'sd.request');
 

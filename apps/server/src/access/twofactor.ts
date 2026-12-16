@@ -3,6 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
+import { SECOND_MS } from '../config/time.js';
 import { db } from '../db/client.js';
 import type { Row } from '../db/schema/shared.js';
 import { user } from '../db/schema.js';
@@ -15,7 +16,7 @@ const BACKUP_CODES = 8;
 /** A setup begun and never finished is forgotten: the secret never reaches the database. */
 const pending = (id: string) => `totp-setup:${id}`;
 
-const STEP_MS = 30 * 1000;
+const STEP_MS = 30 * SECOND_MS;
 
 /**
  * The steps a sign-in already spent, per person. Six digits read off a shoulder or out of a proxy

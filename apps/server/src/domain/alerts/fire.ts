@@ -25,7 +25,7 @@ import {
   type Transition,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { MINUTE_MS } from '../../config/time.js';
+import { MINUTE_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, alert, alertAction, alertFiring, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
@@ -93,7 +93,7 @@ const sameZone = (f: Firing) =>
 /// When an end's episode began: its duration back from its end.
 export const beganAt = (f: Firing) => {
   const duration = num(f.t.data.duration);
-  return duration === null ? null : new Date(f.t.timestamp.getTime() - duration * 1000);
+  return duration === null ? null : new Date(f.t.timestamp.getTime() - duration * SECOND_MS);
 };
 
 /**
@@ -284,7 +284,7 @@ export async function writeFirings(
     const at = f.t.timestamp;
     if (!row?.enabled || unitName === undefined || !row.edges.includes(f.edge)) continue;
     if (row.activeTo && at >= row.activeTo) continue;
-    const quiet = f.edge === 'end' ? bridge(f) * 1000 : 0;
+    const quiet = f.edge === 'end' ? bridge(f) * SECOND_MS : 0;
     const heard = f.heard ?? new Date(Math.max(at.getTime() + quiet, closedSince?.getTime() ?? 0));
     const outcome = await statusOf(row, f, heard, now, zone, judged);
     if (!outcome) continue;
@@ -296,7 +296,7 @@ export async function writeFirings(
       ? {
           ...triggerOf(f),
           since: start.at.toISOString(),
-          duration: Math.round((at.getTime() - start.at.getTime()) / 1000),
+          duration: Math.round((at.getTime() - start.at.getTime()) / SECOND_MS),
         }
       : triggerOf(f);
     const made = await db.transaction(async (tx) => {

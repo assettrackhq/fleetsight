@@ -4,6 +4,7 @@
 import { type CSSProperties, useState } from 'react';
 import type { ReportResult, Units } from '@/api';
 import { useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { Ban, Check, type Icon, TriangleExclamationPoint } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { Badge } from '@/components/ui/badge';
@@ -76,7 +77,7 @@ const GRID =
 
 export function Uptime({ result, field }: { result: ReportResult; field?: string }) {
   const pivot = pivoted(result, field);
-  const { data: fleet } = useLoad<Units>('/vehicles', 60_000, 'units');
+  const { data: fleet } = useLoad<Units>('/vehicles', POLL_MS.slow, 'units');
   const [filter, setFilter] = useState<Filter>('all');
   if (!pivot || pivot.labels.length === 0)
     return <Nothing note={m.dashboards_empty_no_camera_days()} />;

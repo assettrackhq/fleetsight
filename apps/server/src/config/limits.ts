@@ -47,7 +47,7 @@ export const limits = {
     /// How long an idling engine may read as moving and still be the same idle: a GPS speed spike on
     /// a standing vehicle, or a pull-forward in a queue. The window runs from the last idle message
     /// to the next one, so it has to cover one reporting interval past the blip itself.
-    idleBlip: num('FS_IDLE_BLIP_SECONDS', 60) * 1000,
+    idleBlip: num('FS_IDLE_BLIP_SECONDS', 60) * SECOND_MS,
     /// A silence between two fixes this long ends whatever was open before it. A shorter one is a
     /// tunnel or a slow uplink, so the sweeper also waits this long behind the wall clock before it
     /// closes a trip for want of messages.

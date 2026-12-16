@@ -1,8 +1,10 @@
 // The three canned questions the console once asked — trips, utilization, camera health — written
 // as specs over the fleet catalog. Nothing asks them any more; a saved report kept in that form is
 // read through here as the template it always meant, and the starter templates were seeded from it.
+
+import { DAY_MS } from '@fleetsight-core/contract';
 import { columnIn } from '../catalog.js';
-import { DAY_MS, dayOf } from '../day.js';
+import { dayOf } from '../day.js';
 import type { Column, Condition, Metric, ReportSpec } from '../spec.js';
 import { FLEET_CATALOG, type FleetSource } from './catalog.js';
 

@@ -1,6 +1,8 @@
 // The trip list of a unit's day and the map track of a window.
+import { GRAMS_PER_KG } from '@fleetsight-core/contract';
 import { and, asc, eq, gte, lt, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
+import { HOUR_MS } from '../../config/time.js';
 import { columns, db, rowsOf } from '../../db/client.js';
 import { interval, telemetry, tripComment, tripNote } from '../../db/schema.js';
 import { daySpan } from '../../reports/day.js';
@@ -157,7 +159,7 @@ export async function tripsBetween(id: string, start: number, end: number, readi
     startAddress: places[i]?.from ?? null,
     endAddress: places[i]?.to ?? null,
     /// Estimated from the distance alone, at the install's one rate for every unit.
-    co2Kg: Math.round(counter(row.metrics, 'distance') * limits.trips.co2GramsPerKm) / 1000,
+    co2Kg: Math.round(counter(row.metrics, 'distance') * limits.trips.co2GramsPerKm) / GRAMS_PER_KG,
     purpose: purposes.get(row.begin.getTime()) ?? null,
     note: notes.get(row.begin.getTime()) ?? null,
     driver: driven.get(row.begin.toISOString()) ?? null,
@@ -167,7 +169,7 @@ export async function tripsBetween(id: string, start: number, end: number, readi
 /// Distance over time, as a logbook reads it. A mean of the speed samples is not: a unit reports
 /// more often on the move than at a light, so the samples overweight the fast stretches.
 function averageKmh(distanceKm: number, begin: Date, end: Date): number {
-  const hours = (end.getTime() - begin.getTime()) / 3_600_000;
+  const hours = (end.getTime() - begin.getTime()) / HOUR_MS;
   return hours > 0 ? Math.round((distanceKm / hours) * 10) / 10 : 0;
 }
 

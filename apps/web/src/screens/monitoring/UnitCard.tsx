@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { type BoardCounts, type DayCounts, type Unit, useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Panel } from '@/components/ui/panel';
@@ -59,11 +60,11 @@ export function UnitCard({
   const today = ofDay(todayYmd());
   const { data: counts } = useLoad<DayCounts>(
     `/vehicles/${unit.id}/days?from=${todayYmd()}&to=${todayYmd()}`,
-    60_000,
+    POLL_MS.slow,
   );
   const { data: states } = useLoad<BoardCounts>(
     `/events/counts?unit=${unit.id}&from=${today.from}&to=${today.to}`,
-    60_000,
+    POLL_MS.slow,
   );
   const trips = counts?.days[0]?.trips;
   const byState = (Object.keys(CARD_META) as (keyof typeof CARD_META)[])

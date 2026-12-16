@@ -10,6 +10,7 @@ import { CloseButton } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { channelName } from '@/domain/channels';
 import { cameraTone } from '@/domain/meta';
+import { SECOND_MS } from '@/domain/time';
 import { ago, size } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -109,7 +110,7 @@ export function LiveTile({
   const card = (): { was: string; from: string } | undefined => {
     if (!at) return undefined;
     const played = box.current?.querySelector('video')?.currentTime ?? 0;
-    const next = new Date(Date.parse(at) + Math.round(played) * 1000).toISOString();
+    const next = new Date(Date.parse(at) + Math.round(played) * SECOND_MS).toISOString();
     return { was: at, from: next };
   };
   // The player starts over only once the new stream is asked for: sooner, it replays the old
@@ -159,7 +160,10 @@ export function LiveTile({
               at === undefined
                 ? undefined
                 : (played, loaded) =>
-                    onTime?.(Date.parse(at) + played * 1000, Date.parse(at) + loaded * 1000)
+                    onTime?.(
+                      Date.parse(at) + played * SECOND_MS,
+                      Date.parse(at) + loaded * SECOND_MS,
+                    )
             }
             name={`${unit?.name ?? tile.vehicleId}-${channelName(unit, tile.channel)}`}
             actions={

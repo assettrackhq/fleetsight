@@ -1,5 +1,5 @@
 // The words an alert's templates are filled with, from what its firing measured.
-import { typeName } from '@fleetsight-core/contract';
+import { HOUR_S, MINUTE_S, typeName } from '@fleetsight-core/contract';
 import { eq } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { db } from '../../db/client.js';
@@ -12,9 +12,9 @@ export const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) 
 const KM_PER_MILE = 1.609344;
 
 function spoken(seconds: number): string {
-  const h = Math.floor(seconds / 3600);
-  const min = Math.floor((seconds % 3600) / 60);
-  const s = Math.round(seconds % 60);
+  const h = Math.floor(seconds / HOUR_S);
+  const min = Math.floor((seconds % HOUR_S) / MINUTE_S);
+  const s = Math.round(seconds % MINUTE_S);
   if (h > 0) return min > 0 ? `${h} h ${min} min` : `${h} h`;
   if (min > 0) return s > 0 ? `${min} min ${s} s` : `${min} min`;
   return `${s} s`;

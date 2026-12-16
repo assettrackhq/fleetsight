@@ -3,6 +3,7 @@
 
 import { startTransition, useEffect, useMemo, useRef, useState } from 'react';
 import { type EventPage, type TrackPoint, type Trip, useLoad } from '@/api';
+import { PAGE_SIZE } from '@/api/rhythm';
 import type { EventClock } from '@/components/domain/event';
 import type { Mark } from '@/components/domain/maps';
 import { Pause, Play } from '@/components/icons';
@@ -52,7 +53,7 @@ export function Playback({
   );
 
   const { data } = useLoad<EventPage>(
-    `/events?unit=${unitId}&from=${encodeURIComponent(trip.begin)}&to=${encodeURIComponent(trip.end)}&pageSize=100`,
+    `/events?unit=${unitId}&from=${encodeURIComponent(trip.begin)}&to=${encodeURIComponent(trip.end)}&pageSize=${PAGE_SIZE.period}`,
   );
   const events = useMemo(
     () => (data?.events ?? []).map((row) => row.event).filter((e) => e.type !== 'live_recording'),

@@ -1,4 +1,5 @@
 // The units closest to a point, by great-circle distance from their last fix.
+import { METRES_PER_KM } from '@fleetsight-core/contract';
 import { haversineDistance } from 'fleet-telematics-engine';
 import { listStatuses, type UnitStatus } from './units.js';
 
@@ -25,7 +26,7 @@ export async function nearestUnits(
       name: unit.name,
       plate: unit.plate,
       status,
-      distanceKm: haversineDistance(lat, lon, unit.lat, unit.lon) / 1000,
+      distanceKm: haversineDistance(lat, lon, unit.lat, unit.lon) / METRES_PER_KM,
       position: { latitude: unit.lat, longitude: unit.lon },
       lastSeenAt: unit.lastSeenAt,
     }))

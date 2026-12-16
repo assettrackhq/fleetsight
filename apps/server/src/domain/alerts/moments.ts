@@ -7,11 +7,12 @@ import {
   type CameraHealthReason,
   type CameraReason,
   cameraHealthOf,
+  MINUTES_PER_DAY,
 } from '@fleetsight-core/contract';
 import { inArray } from 'drizzle-orm';
 import { compile } from 'fleet-telematics-engine';
 import { alertExpression, alertsFor, placeIds } from '../../adapters/engine/index.js';
-import { MINUTE_MS } from '../../config/time.js';
+import { DAY_MS, MINUTE_MS, SECOND_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { type AlertRow, type Vehicle, vehicle } from '../../db/schema.js';
 import { localAt } from '../../reports/day.js';
@@ -117,7 +118,8 @@ export function cameraMoments(
 /// Whether a schedule holds at `ms` in `zone`: on the moment's own weekday, its end exclusive.
 function inSchedule(one: Extract<AlertFilter, { kind: 'schedule' }>, ms: number, zone: string) {
   const local = localAt(ms, zone);
-  const minute = Math.floor((((ms + local.offset) % 86_400_000) + 86_400_000) / MINUTE_MS) % 1440;
+  const minute =
+    Math.floor((((ms + local.offset) % DAY_MS) + DAY_MS) / MINUTE_MS) % MINUTES_PER_DAY;
   const clock = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
   const [from, to] = [clock(one.from), clock(one.to)];
   const within = from < to ? minute >= from && minute < to : minute >= from || minute < to;
@@ -162,7 +164,7 @@ function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment, zone?: string): Fir
         ...where,
       },
     };
-  const duration = Math.round((timestamp.getTime() - Date.parse(moment.onset)) / 1000);
+  const duration = Math.round((timestamp.getTime() - Date.parse(moment.onset)) / SECOND_MS);
   return {
     t: {
       id: idOf(moment),

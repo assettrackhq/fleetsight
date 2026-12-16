@@ -3,6 +3,7 @@
 
 import type { BUILTIN_CALCULATORS, ProfileLayer } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
+import { SECOND_MS } from '../../config/time.js';
 import { detectsBySpeed, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
 /**
@@ -113,7 +114,7 @@ export const CALCULATORS_LAYER: ProfileLayer = {
   id: 'fleetsight-core',
   config: {
     trip,
-    idle: { behavior: { maxInactiveS: Math.round(limits.units.idleBlip / 1000) } },
+    idle: { behavior: { maxInactiveS: Math.round(limits.units.idleBlip / SECOND_MS) } },
     speeding: { isEnabled: false },
     'harsh-acceleration': { isEnabled: false },
     'harsh-braking': { isEnabled: false },

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { say, useReceipt } from '@/api';
 import { Check, Loader2, RotateCcw } from '@/components/icons';
+import { SECOND_MS } from '@/domain/time';
 import { keysFree } from '@/lib/keys';
 import { m } from '@/paraglide/messages.js';
 import { Progress } from './feedback';
@@ -12,9 +13,9 @@ export function Problem({ error }: { error: string | null }) {
 }
 
 /// How long a receipt stays up: long enough to read one line, short enough not to cover work.
-const RECEIPT_MS = 3000;
+const RECEIPT_MS = 3 * SECOND_MS;
 /// How long Undo is offered: time to notice the wrong click and reach for it.
-const UNDO_MS = 6000;
+const UNDO_MS = 6 * SECOND_MS;
 
 /** Runs the undo the bubble offers and says so in its place. */
 function undoNow(undo: () => void) {
@@ -88,7 +89,7 @@ export function Receipt() {
             <Progress value={said.part} className="mr-1.5 w-24" />
           ) : null}
           {said.undo ? (
-            <UndoButton undo={said.undo} seconds={Math.ceil(left / 1000)} held={held} />
+            <UndoButton undo={said.undo} seconds={Math.ceil(left / SECOND_MS)} held={held} />
           ) : null}
         </div>
       ) : null}

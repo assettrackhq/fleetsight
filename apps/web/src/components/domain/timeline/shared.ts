@@ -1,3 +1,4 @@
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { TONES } from '@/charts/tones';
 import type { Tone } from '@/components/ui/tone';
 import type { Codec } from '@/lib/persist';
@@ -5,7 +6,7 @@ import type { Codec } from '@/lib/persist';
 export type Span = { from: number; to: number };
 
 /** The window may not shrink below this, or a zoom would leave nothing to read. */
-export const MIN_WINDOW_MS = 10_000;
+export const MIN_WINDOW_MS = 10 * SECOND_MS;
 
 /** A charted sensor and its hue: the hue stays with the sensor when another is taken off. */
 export type Picked = { key: string; slot: number };

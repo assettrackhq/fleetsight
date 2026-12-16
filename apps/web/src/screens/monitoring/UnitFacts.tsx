@@ -1,5 +1,6 @@
 // The unit card's own reading of the unit: when it last spoke, and where it is.
 
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { useEffect, useReducer } from 'react';
 import type { Unit } from '@/api';
 import { MapPin } from '@/components/icons';
@@ -12,7 +13,7 @@ import { m } from '@/paraglide/messages.js';
 export function LastMessage({ unit }: { unit: Unit }) {
   const [, tick] = useReducer((n: number) => n + 1, 0);
   useEffect(() => {
-    const timer = window.setInterval(tick, 1000);
+    const timer = window.setInterval(tick, SECOND_MS);
     return () => window.clearInterval(timer);
   }, []);
   return (

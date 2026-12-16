@@ -8,6 +8,7 @@ import type { SensorTone } from '@fleetsight-core/contract';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type Sensors, type Trips, type Unit, useLoad } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { moveTo } from '@/components/domain/arrange';
 import { TONE_TEXT } from '@/components/domain/sensors/look';
 import { PlusStill, X } from '@/components/icons';
@@ -60,7 +61,7 @@ export function CardChips({
 }) {
   const [picking, setPicking] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const { data: sensors } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, 30_000);
+  const { data: sensors } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, POLL_MS.steady);
   const known = sensors?.sensors ?? [];
   const picked = chipsOf(chips, known);
   // One read of today's trips for every trip chip, and none while no trip chip is picked.
@@ -69,7 +70,7 @@ export function CardChips({
     picked.some((c) => c.group === 'trips')
       ? `/vehicles/${unit.id}/trips?from=${today.from}&to=${today.to}`
       : null,
-    60_000,
+    POLL_MS.slow,
   );
   const cells = picked.map((chip) => ({
     chip,

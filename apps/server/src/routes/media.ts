@@ -1,6 +1,7 @@
 // The library's list and the bytes behind it, with Range so a browser can seek.
 // The app serves them rather than the web server because a clip is evidence, not a static asset.
 
+import { DAY_S } from '@fleetsight-core/contract';
 import { type Context, Hono } from 'hono';
 import { can } from '../access/rbac.js';
 import type { Media } from '../db/schema.js';
@@ -125,7 +126,7 @@ export async function sendFile(c: Context, row: Media, download: boolean): Promi
       'content-type': type,
       'content-length': String(size === 0 ? 0 : end - start + 1),
       'accept-ranges': 'bytes',
-      'cache-control': 'private, max-age=86400',
+      'cache-control': `private, max-age=${DAY_S}`,
       ...(status === 206 ? { 'content-range': `bytes ${start}-${end}/${size}` } : {}),
       /// Nothing the file itself says may widen what it is treated as, and nothing served from
       /// here may reach the console's origin: a clip store is not a place to run a page from.

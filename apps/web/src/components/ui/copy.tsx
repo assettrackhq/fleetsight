@@ -3,12 +3,13 @@
 // says Copied for a screen reader. What it shows may differ from what it copies, such as an
 // address over its coordinates.
 
+import { SECOND_MS } from '@fleetsight-core/contract';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Check, Copy } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
-const HOLD_MS = 2000;
+const HOLD_MS = 2 * SECOND_MS;
 
 /** Whether the last copy is still being shown, and the copy itself; a second copy restarts the hold. */
 export function useCopy() {

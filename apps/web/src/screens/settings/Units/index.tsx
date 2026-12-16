@@ -13,6 +13,7 @@ import {
   useLoad,
   useSend,
 } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { GroupChips } from '@/components/domain/chips';
 import { FindBar } from '@/components/domain/FindBar';
 import { MetaBadge } from '@/components/domain/MetaBadge';
@@ -43,10 +44,10 @@ const BLANK: Draft = { name: '', plate: '', ident: '', cameraChannels: 2 };
 export function UnitsSettings() {
   const me = useMe();
   const { params, set } = useUrlFilters();
-  const { data: units, reload } = useLoad<Units>('/vehicles', 30_000, 'units');
+  const { data: units, reload } = useLoad<Units>('/vehicles', POLL_MS.steady, 'units');
   const { data: knocks, reload: reloadKnocks } = useLoad<Knocks>(
     '/cameras/knocking',
-    30_000,
+    POLL_MS.steady,
     'units',
   );
   const { send, busy, error } = useSend();

@@ -2,11 +2,12 @@
 // rest of the console writes it. Charts are not given these: they read the same cells as numbers.
 
 import type { RanWidget } from '@/api';
+import { MINUTE_MS } from '@/domain/time';
 import { dist, hours, span, speed } from '@/format';
 
 /// A column's key names what it counts, and the engine answers every one of them as a bare number.
 const FORMAT: [RegExp, (n: number) => string][] = [
-  [/Min$/, (n) => span(n * 60_000)],
+  [/Min$/, (n) => span(n * MINUTE_MS)],
   [/Kmh$/, speed],
   [/Km$/, dist],
   [/Hours$/, hours],

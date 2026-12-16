@@ -11,6 +11,7 @@ import {
   type People,
   useInfinite,
 } from '@/api';
+import { POLL_MS } from '@/api/rhythm';
 import { Assignee } from '@/components/domain/event/assignee';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { ClipStack, MessageSquare } from '@/components/icons';
@@ -32,7 +33,7 @@ function useGroup(query: URLSearchParams, status: CardStatus, shown: boolean) {
   const path = new URLSearchParams(query);
   path.set('review', status);
   path.set('pageSize', '25');
-  return useInfinite<EventRow>(shown ? `/events?${path}` : null, 'events', 60_000, 'events');
+  return useInfinite<EventRow>(shown ? `/events?${path}` : null, 'events', POLL_MS.slow, 'events');
 }
 type Group = ReturnType<typeof useGroup>;
 

@@ -4,9 +4,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { EventPage, ReportResult, Units } from '@/api';
 import { useLoad } from '@/api';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { Link } from '@/components/nav';
 import { buttonStyles } from '@/components/ui/button';
 import { eventName, levelMeta } from '@/domain/meta';
+import { MINUTE_MS } from '@/domain/time';
 import { clock, dayShort, speed } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -33,7 +35,7 @@ const FUTURE =
 
 /** Driving time as hours and zero-padded minutes, the way the column lines up. */
 const driven = (ms: number) => {
-  const minutes = Math.round(ms / 60_000);
+  const minutes = Math.round(ms / MINUTE_MS);
   return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} m`;
 };
 
@@ -41,10 +43,12 @@ export function Lanes({ result }: { result: ReportResult }) {
   const lanes = lanesOf(result);
   const now = Date.now();
   const frame = lanes ? windowOf(lanes, now) : null;
-  const { data: fleet } = useLoad<Units>('/vehicles', 60_000, 'units');
+  const { data: fleet } = useLoad<Units>('/vehicles', POLL_MS.slow, 'units');
   const { data: page } = useLoad<EventPage>(
-    frame ? `/events?from=${iso(frame.start)}&to=${iso(frame.end)}&pageSize=200` : null,
-    60_000,
+    frame
+      ? `/events?from=${iso(frame.start)}&to=${iso(frame.end)}&pageSize=${PAGE_SIZE.strip}`
+      : null,
+    POLL_MS.slow,
     'events',
   );
   const [picked, setPicked] = useState<string | null>(null);
