@@ -5,9 +5,10 @@ import { state } from '../ports/index.js';
 
 type Run = { failures: number; last: number };
 
-/// A doubling wait, so five wrong passwords cost a second and fifteen cost the whole ceiling.
+/// A doubling wait, so five wrong passwords cost a second and fifteen cost the whole ceiling. The
+/// try after the `attempts`-th wrong answer is the first that waits, as the setting says.
 const waitAfter = (failures: number): number => {
-  const over = failures - limits.access.attempts;
+  const over = failures - limits.access.attempts + 1;
   if (over <= 0) return 0;
   return Math.min(limits.access.attemptWaitMost, SECOND_MS * 2 ** (over - 1));
 };

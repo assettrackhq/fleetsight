@@ -50,7 +50,7 @@ async function guessThenKnow(
   right: unknown,
 ) {
   const cookie = await signIn(email);
-  for (let i = 0; i <= limits.access.attempts; i++) {
+  for (let i = 0; i < limits.access.attempts; i++) {
     expect((await post(cookie, path, wrong(i))).status).toBe(401);
   }
   const held = await post(cookie, path, right);

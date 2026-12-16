@@ -325,7 +325,7 @@ it('turns a password guesser away after a few misses, right password included, a
     await send(asOwner, 'POST', `/dashboards/${saved.id}/share`, {})
   ).json()) as Made;
 
-  for (let i = 0; i <= limits.access.attempts; i++) {
+  for (let i = 0; i < limits.access.attempts; i++) {
     expect((await open(made.token, `guess-${i}`, '192.0.2.1')).status).toBe(401);
   }
   const held = await open(made.token, made.password, '192.0.2.1');
@@ -339,5 +339,5 @@ it('turns a password guesser away after a few misses, right password included, a
   const refusals = (await db.select().from(audit)).filter(
     (row) => row.action === 'dashboard.refused' && row.target === saved.id,
   );
-  expect(refusals).toHaveLength(limits.access.attempts + 1);
+  expect(refusals).toHaveLength(limits.access.attempts);
 });
