@@ -160,6 +160,12 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
       if (!updated) {
         return noUnit(id);
       }
+      if (updated === 'taken' || 'error' in updated)
+        return fail(
+          'bad_request',
+          updated === 'taken' ? "that device ID is another unit's" : updated.error,
+          "Send a device ID this unit's protocol takes.",
+        );
       await audited(caller, 'settings.write', updated.id, {
         unit: 'changed',
         fields: Object.keys(patch),

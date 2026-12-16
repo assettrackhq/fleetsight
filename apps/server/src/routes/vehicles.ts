@@ -125,6 +125,9 @@ vehicles.patch('/:id', may('settings.write'), async (c) => {
 
   const updated = await changeUnit(c.req.param('id'), patch);
   if (!updated) return c.json({ error: 'no such vehicle' }, 404);
+  if (updated === 'taken')
+    return c.json({ error: `device ${patch.ident} already belongs to a unit` }, 409);
+  if ('error' in updated) return c.json({ error: updated.error }, 400);
   await audited(c, 'settings.write', updated.id, {
     unit: 'changed',
     fields: Object.keys(patch),
