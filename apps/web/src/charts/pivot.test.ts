@@ -37,7 +37,7 @@ describe('pivoted', () => {
   it('keeps the first grouping in the order it arrived and ranks the bands by total', () => {
     const pivot = pivoted(matrix(3));
     expect(pivot?.labels).toEqual(['Van 1', 'Van 2']);
-    expect(pivot?.bands).toEqual(['k0', 'k1', 'k2']);
+    expect(pivot?.bands).toEqual(['K0', 'K1', 'K2']);
     expect(pivot?.cells).toEqual([
       [3, 2, 1],
       [1, 1, 1],
