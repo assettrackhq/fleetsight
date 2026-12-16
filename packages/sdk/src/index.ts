@@ -2,6 +2,7 @@
 // answer is parsed through the contract on the way out, so a client that compiles against this never
 // sees a shape the install does not promise.
 import {
+  apiError,
   type BoardCounts,
   boardCounts,
   type Comment,
@@ -14,9 +15,11 @@ import {
   eventCard,
   eventDetails,
   eventPage,
+  type eventQuery,
   type Me,
   me as meAnswer,
   okAnswer,
+  type SignIn,
   type SignInAnswer,
   signInAnswer,
 } from '@fleetsight/contract';
@@ -66,19 +69,21 @@ export class ContractError extends Error {
 
 type Query = Record<string, string | number | undefined>;
 
-/// The board's filters, as a client thinks of them. They go on the wire as strings.
+type NumericFilter = 'severity' | 'page' | 'pageSize';
+
+/// The board's filters, named by the contract's query. They go on the wire as strings, so the three
+/// that are numbers may be passed as numbers.
 export type EventQuery = {
-  review?: string;
-  assignee?: string;
-  type?: string;
-  unit?: string;
-  severity?: number;
-  q?: string;
-  from?: string;
-  to?: string;
-  page?: number;
-  pageSize?: number;
+  [K in keyof z.input<typeof eventQuery>]?: K extends NumericFilter ? number : string;
 };
+
+function json(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 export function createClient(options: ClientOptions = {}) {
   const base = (options.baseUrl ?? '').replace(/\/$/, '');
@@ -113,10 +118,15 @@ export function createClient(options: ClientOptions = {}) {
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
 
-    const body = await res.json().catch(() => null);
+    /// Read as text first: an abort or a timeout while the body streams must surface as itself, and
+    /// only a body that is not JSON counts as no body.
+    const body = json(await res.text());
     if (!res.ok) {
-      const error = body as { error?: string } | null;
-      throw new FleetSightError(res.status, error?.error ?? `${method} ${path} failed`);
+      const refusal = apiError.safeParse(body);
+      throw new FleetSightError(
+        res.status,
+        refusal.success ? refusal.data.error : `${method} ${path} failed`,
+      );
     }
 
     const parsed = schema.safeParse(body);
@@ -129,13 +139,10 @@ export function createClient(options: ClientOptions = {}) {
   return {
     /// Opens a session. A `twoFactor` answer means the password was right and a code is wanted:
     /// call again with the same credentials and the code.
-    signIn: (
-      input: { email: string; password: string; code?: string },
-      opts?: CallOptions,
-    ): Promise<SignInAnswer> =>
+    signIn: (input: SignIn, opts?: CallOptions): Promise<SignInAnswer> =>
       request('POST', '/v1/auth/sign-in', signInAnswer, { body: input }, opts),
 
-    signOut: (opts?: CallOptions): Promise<{ ok: true }> =>
+    signOut: (opts?: CallOptions): Promise<z.infer<typeof okAnswer>> =>
       request('POST', '/v1/auth/sign-out', okAnswer, {}, opts),
 
     me: (opts?: CallOptions): Promise<Me> => request('GET', '/v1/auth/me', meAnswer, {}, opts),

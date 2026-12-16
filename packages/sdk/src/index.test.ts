@@ -36,12 +36,24 @@ describe('createClient', () => {
 
   it('turns a refusal into an error that carries the status', async () => {
     const { client } = stub({ error: 'not allowed: card.write' }, 403);
-    await expect(client.comment('ev-1', 'hi')).rejects.toMatchObject({
-      name: 'FleetSightError',
+    const refused = client.comment('ev-1', 'hi');
+    await expect(refused).rejects.toBeInstanceOf(FleetSightError);
+    await expect(refused).rejects.toMatchObject({
       status: 403,
       message: 'not allowed: card.write',
     });
-    expect(FleetSightError.prototype).toBeInstanceOf(Error);
+  });
+
+  it('keeps the status of a refusal whose body is not the contract error', async () => {
+    const fetch = (async () =>
+      new Response('<html>Bad gateway</html>', {
+        status: 502,
+      })) as unknown as typeof globalThis.fetch;
+    const client = createClient({ baseUrl: 'https://install.example', fetch });
+    await expect(client.me()).rejects.toMatchObject({
+      status: 502,
+      message: 'GET /v1/auth/me failed',
+    });
   });
 
   it("hands the caller's signal to fetch and stops a call that was cancelled", async () => {
@@ -65,6 +77,19 @@ describe('createClient', () => {
       new Promise((_resolve, reject) =>
         init?.signal?.addEventListener('abort', () => reject(init.signal?.reason)),
       )) as unknown as typeof globalThis.fetch;
+    const client = createClient({ baseUrl: 'https://install.example', fetch, timeoutMs: 20 });
+    await expect(client.me()).rejects.toMatchObject({ name: 'TimeoutError' });
+  });
+
+  it('gives up on a body that is still streaming when timeoutMs runs out', async () => {
+    const fetch = (async (_url: string, init?: RequestInit) => {
+      const stalled = new ReadableStream({
+        start(controller) {
+          init?.signal?.addEventListener('abort', () => controller.error(init.signal?.reason));
+        },
+      });
+      return new Response(stalled, { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
     const client = createClient({ baseUrl: 'https://install.example', fetch, timeoutMs: 20 });
     await expect(client.me()).rejects.toMatchObject({ name: 'TimeoutError' });
   });
