@@ -496,6 +496,12 @@ it("leaves an audit row for an agent's read, naming the key and what it asked ab
     .at(-1);
   expect(line).toMatchObject({ actorName: 'viewer key', actorKind: 'agent', target: 'veh-1' });
   expect(line?.detail).toMatchObject({ unit: 'veh-1', keyId: 'k-viewer' });
+
+  await call(client, 'zone_visits', { zoneId: 'z-nowhere' });
+  const zone = (await db.select().from(audit))
+    .filter((row) => row.action === 'agent.zone_visits')
+    .at(-1);
+  expect(zone?.target).toBe('z-nowhere');
 });
 
 it('audits an agent running a report or reading dashboards like any other read', async () => {
