@@ -70,14 +70,26 @@ async function connect(machine: boolean): Promise<Client> {
   }
 }
 
-async function toolsOf(client: Client): Promise<Tool[]> {
+async function toolsOf(client: Client, machine: boolean): Promise<Tool[]> {
   const all: Tool[] = [];
   let cursor: string | undefined;
-  do {
-    const listed = await again(true, () => client.listTools(cursor ? { cursor } : {}));
-    all.push(...listed.tools);
-    cursor = listed.nextCursor;
-  } while (cursor);
+  try {
+    do {
+      const listed = await again(true, () => client.listTools(cursor ? { cursor } : {}));
+      all.push(...listed.tools);
+      cursor = listed.nextCursor;
+    } while (cursor);
+  } catch (err) {
+    refuse(
+      machine,
+      {
+        error: `could not list the tools: ${err instanceof Error ? err.message : String(err)}`,
+        code: 'unreachable',
+        hint: 'Check FLEETSIGHT_URL and that the install answers, then ask again.',
+      },
+      EXIT.unreachable,
+    );
+  }
   return all;
 }
 
@@ -86,7 +98,7 @@ const destructive = (tool: Tool) => tool.annotations?.destructiveHint === true;
 
 async function find(client: Client, machine: boolean, name: string | undefined): Promise<Tool> {
   if (!name) return usage(machine, 'which tool?', '`fleetsight tools` lists them.');
-  const tool = (await toolsOf(client)).find((one) => one.name === name);
+  const tool = (await toolsOf(client, machine)).find((one) => one.name === name);
   return (
     tool ??
     usage(machine, `no tool ${name}`, '`fleetsight tools` lists the tools this install serves.')
@@ -104,7 +116,7 @@ export const REMOTE_FLAGS: Record<string, readonly string[]> = {
 export async function tools(_words: string[], flags: Flags): Promise<void> {
   const machine = forMachine(flags.json === true);
   const client = await connect(machine);
-  const listed = (await toolsOf(client)).map((tool) => ({
+  const listed = (await toolsOf(client, machine)).map((tool) => ({
     name: tool.name,
     title: tool.title ?? tool.annotations?.title ?? tool.name,
     writes: writes(tool),
