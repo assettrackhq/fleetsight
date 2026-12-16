@@ -31,9 +31,8 @@ type Book struct {
 	cams map[string]time.Duration
 }
 
-// entry is one camera in the file, seconds east of UTC. A file from the build that learned zones
-// from traffic holds a bare number, a "learned" or a "pinned" key per camera; none is read,
-// as none was stated by the camera.
+// entry is one camera in the file, seconds east of UTC. Only a zone the camera declared is
+// read; any other key or a bare number is ignored.
 type entry struct {
 	Declared *int `json:"declared,omitempty"`
 }

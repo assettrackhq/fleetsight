@@ -429,7 +429,8 @@ func TestATimeQueryIsAnsweredWithUTC(t *testing.T) {
 				close(got)
 				return
 			}
-			got <- m
+			// Read reuses one message, so the next frame would overwrite this one under the test.
+			got <- &jt808.Message{Header: m.Header, Body: append([]byte(nil), m.Body...)}
 		}
 	}()
 	deadline := time.After(3 * time.Second)

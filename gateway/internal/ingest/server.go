@@ -114,9 +114,7 @@ func New(o Options) *Server {
 		OnClose:     s.closed,
 		OnMessage:   s.message,
 		Register:    s.register,
-		// A file upload is answered with 0x8800 by hand, and a message answered twice
-		// is a camera that resends until one of the two answers wins.
-		// A file is answered once it is stored, and a time query with the time itself (0x8004):
+		// A file is answered once it is stored (0x8800), and a time query with the time itself (0x8004):
 		// a general reply to either would tell the camera nothing it asked.
 		Reply: func(id jt808.MsgID) bool { return id != jt808.MsgMultimedia && id != msgQueryTime },
 	})
