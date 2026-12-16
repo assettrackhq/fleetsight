@@ -79,7 +79,7 @@ export async function acceptInvite(
   token: string,
   name: string,
   password: string,
-): Promise<{ ok: true; userId: string } | { ok: false; why: string }> {
+): Promise<{ ok: true; userId: string; name: string } | { ok: false; why: string }> {
   /// Nobody is signed in yet: the link says which organisation the person joins.
   const row = token
     ? (
@@ -110,7 +110,7 @@ async function join(
   row: { id: string; email: string; role: Role },
   name: string,
   password: string,
-): Promise<{ ok: true; userId: string } | { ok: false; why: string }> {
+): Promise<{ ok: true; userId: string; name: string } | { ok: false; why: string }> {
   const passwordHash = await hashPassword(password);
   return db
     .transaction(async () => {
@@ -135,7 +135,7 @@ async function join(
           .returning(columns(user))
       )[0];
       if (!made) throw new TakenAddress();
-      return { ok: true as const, userId: made.id };
+      return { ok: true as const, userId: made.id, name: made.name };
     })
     .catch((err) => {
       if (err instanceof TakenAddress) return TAKEN;

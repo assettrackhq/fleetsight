@@ -53,6 +53,7 @@ const ACTIONS: Record<string, string> = {
   'unit-views.write': m.settings_text_audit_unit_views_write(),
   'users.invite': m.settings_text_audit_users_invite(),
   'users.invite.relink': m.settings_text_audit_users_invite_relink(),
+  'users.join': m.settings_text_audit_users_join(),
   'users.password': m.settings_text_audit_users_password(),
   'users.password.reset': m.settings_text_audit_users_password_reset(),
   'users.twofactor.off': m.settings_text_audit_users_twofactor_off(),

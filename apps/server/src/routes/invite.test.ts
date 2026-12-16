@@ -1,5 +1,6 @@
 // An invitation's link points at the configured console whatever Host the request named: a person
-// who may invite chooses the Host, and a letter carrying a live token must not follow it.
+// who may invite chooses the Host, and a letter carrying a live token must not follow it. Accepting
+// one is a write by nobody signed in, and leaves its audit row all the same.
 import { Hono } from 'hono';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { Letter } from '../infra/mail.js';
@@ -17,7 +18,8 @@ vi.mock('../infra/mail.js', () => ({
 }));
 
 const { db } = await import('../db/client.js');
-const { user } = await import('../db/schema.js');
+const { eq } = await import('drizzle-orm');
+const { audit, user } = await import('../db/schema.js');
 const { env } = await import('../config/env.js');
 const { users } = await import('./users.js');
 
@@ -83,4 +85,22 @@ it('leaves no invitation behind when the configured console address is not a URL
   const res = await invite('orphan@example.com', 'fleet.example.com');
   expect(res.status).toBe(500);
   expect((await outstandingInvites()).length).toBe(before);
+});
+
+it('writes an audit row for the person an invitation makes', async () => {
+  const made = (await (await invite('new@example.com', 'fleet.example.com')).json()) as {
+    link: string;
+  };
+  const token = made.link.split('/join/')[1];
+  const res = await app.request('/users/join', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token, name: 'Nina', password: 'a long enough password' }),
+  });
+  expect(res.status).toBe(201);
+  const joined = (await db.select().from(user).where(eq(user.email, 'new@example.com')))[0];
+  const rows = await db.select().from(audit).where(eq(audit.action, 'users.join'));
+  expect(rows).toEqual([
+    expect.objectContaining({ actorId: joined?.id, actorName: 'Nina', target: joined?.id }),
+  ]);
 });

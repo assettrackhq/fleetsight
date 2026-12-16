@@ -20,8 +20,9 @@ import {
   updatePerson,
 } from '../domain/people/index.js';
 import { accountLetter, readSettings } from '../domain/settings/index.js';
+import { callerIp, writeAudit } from '../infra/audit.js';
 import { type Letter, sendMail } from '../infra/mail.js';
-import { audited, bodyOf, may, signedIn, textOf, type Vars } from './kit.js';
+import { asPerson, audited, bodyOf, may, signedIn, textOf, type Vars } from './kit.js';
 
 /** The console never sees a password hash or a TOTP secret, only whether there is one. */
 const shown = (row: User) => ({
@@ -185,5 +186,15 @@ users.delete('/:id', may('users.write'), async (c) => {
 users.post('/join', async (c) => {
   const body = await bodyOf<{ token?: unknown; name?: unknown; password?: unknown }>(c);
   const done = await acceptInvite(textOf(body.token), textOf(body.name), textOf(body.password));
-  return done.ok ? c.json({ ok: true }, 201) : c.json({ error: done.why }, 400);
+  if (!done.ok) return c.json({ error: done.why }, 400);
+  await asPerson(done.userId, () =>
+    writeAudit({
+      actorId: done.userId,
+      actorName: done.name,
+      action: 'users.join',
+      target: done.userId,
+      ip: callerIp(c),
+    }),
+  );
+  return c.json({ ok: true }, 201);
 });

@@ -339,6 +339,7 @@
   "settings_text_audit_unit_views_write": "Unit views changed",
   "settings_text_audit_users_invite": "Person invited",
   "settings_text_audit_users_invite_relink": "Invitation re-sent",
+  "settings_text_audit_users_join": "Invitation accepted",
   "settings_text_audit_users_password": "Password changed",
   "settings_text_audit_users_password_reset": "Password reset by mail",
   "settings_text_audit_users_twofactor_off": "Two-step sign-in turned off",
