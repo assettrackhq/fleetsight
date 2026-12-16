@@ -1,6 +1,8 @@
-// Which cameras this gateway will talk to. The port is open to the internet; the platform must not be.
+// Package admit decides which connections reach a protocol listener: the allowlist of idents and the gate on the socket.
+//
+// Which devices this gateway will talk to. The port is open to the internet; the platform must not be.
 // A list of device numbers, from the environment or from a file that can be added to without a restart.
-package ingest
+package admit
 
 import (
 	"bufio"

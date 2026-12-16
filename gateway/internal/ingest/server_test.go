@@ -15,6 +15,7 @@ import (
 	"github.com/assettrackhq/jt808/server"
 	"github.com/assettrackhq/jt808/terminal"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
@@ -169,7 +170,7 @@ func closed(dev *terminal.Client, within time.Duration) bool {
 // A session is admitted under the number it opened with. The library renames it whenever a
 // later header carries another number, and that number never met the allowlist.
 func TestASessionThatTakesAnotherNumberIsClosed(t *testing.T) {
-	r := newRig(t, Options{Allow: &Allowlist{Fixed: []string{"1001"}}})
+	r := newRig(t, Options{Allow: &admit.Allowlist{Fixed: []string{"1001"}}})
 	conn, err := net.Dial("tcp", r.addr)
 	if err != nil {
 		t.Fatal(err)
@@ -331,7 +332,7 @@ func TestForgetOnlyAnswersForTheSessionThatOwnsTheRecord(t *testing.T) {
 // A refused camera is answered "no such terminal" and then hung up on at its first message;
 // it does not get to stay connected and silent.
 func TestARefusedCameraIsDisconnected(t *testing.T) {
-	r := newRig(t, Options{Allow: &Allowlist{Fixed: []string{"1001"}}})
+	r := newRig(t, Options{Allow: &admit.Allowlist{Fixed: []string{"1001"}}})
 	dev, err := terminal.Dial(r.addr, "9999", jt808.V2019)
 	if err != nil {
 		t.Fatal(err)
@@ -398,7 +399,7 @@ func TestADisconnectedCameraLeavesTheDeviceTable(t *testing.T) {
 // first registration byte on is that camera's, and a refused number's is nobody's.
 func TestACameraSocketIsMeteredUnderItsIdent(t *testing.T) {
 	traffic := meter.Open("", nil)
-	r := newRig(t, Options{Allow: &Allowlist{Fixed: []string{"1001"}}, Meter: traffic})
+	r := newRig(t, Options{Allow: &admit.Allowlist{Fixed: []string{"1001"}}, Meter: traffic})
 	r.camera(t, "1001")
 	refused, err := terminal.Dial(r.addr, "2002", jt808.V2019)
 	if err != nil {

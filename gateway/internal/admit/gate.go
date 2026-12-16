@@ -1,7 +1,7 @@
 // What stands between the open port and the protocol layer: a cap on connections, a short
 // leash on the ones that have not said who they are, and the count of what is still running
 // when the listener is shut.
-package ingest
+package admit
 
 import (
 	"log/slog"
@@ -15,13 +15,13 @@ import (
 // one line a hundred, not a line each.
 const refusalLogEvery = 100
 
-// gate wraps the listener the protocol layer serves on. Zero limits mean none.
+// Gate wraps the listener the protocol layer serves on. Zero limits mean none.
 //
 // The library sets a read deadline from its idle timeout before every read and offers no
 // hook for a different one before a terminal is known, so the leash is put on the
-// connection: until admit is called for it, no read deadline lies further than preAuth
+// connection: until Admit is called for it, no read deadline lies further than preAuth
 // from the accept.
-type gate struct {
+type Gate struct {
 	preAuth  time.Duration
 	maxConns int
 	maxPerIP int
@@ -36,8 +36,8 @@ type gate struct {
 	refused int
 }
 
-func newGate(preAuth time.Duration, maxConns, maxPerIP int, now func() time.Time) *gate {
-	g := &gate{
+func NewGate(preAuth time.Duration, maxConns, maxPerIP int, now func() time.Time) *Gate {
+	g := &Gate{
 		preAuth: preAuth, maxConns: maxConns, maxPerIP: maxPerIP, now: now,
 		perIP: map[string]int{}, byAddr: map[string]*gconn{},
 	}
@@ -45,10 +45,10 @@ func newGate(preAuth time.Duration, maxConns, maxPerIP int, now func() time.Time
 	return g
 }
 
-func (g *gate) wrap(l net.Listener) net.Listener { return &gateListener{Listener: l, g: g} }
+func (g *Gate) Wrap(l net.Listener) net.Listener { return &gateListener{Listener: l, g: g} }
 
-// admit lifts the leash from the connection a session runs on.
-func (g *gate) admit(remote string) {
+// Admit lifts the leash from the connection a session runs on.
+func (g *Gate) Admit(remote string) {
 	g.mu.Lock()
 	c := g.byAddr[remote]
 	g.mu.Unlock()
@@ -57,34 +57,34 @@ func (g *gate) admit(remote string) {
 	}
 }
 
-// hold and release bracket a session from its first message to the end of its OnClose, a
+// Hold and Release bracket a session from its first message to the end of its OnClose, a
 // stretch the connection count alone does not cover: the library closes the socket first.
-func (g *gate) hold() {
+func (g *Gate) Hold() {
 	g.mu.Lock()
 	g.live++
 	g.mu.Unlock()
 }
 
-func (g *gate) release() {
+func (g *Gate) Release() {
 	g.mu.Lock()
 	g.live--
 	g.cond.Broadcast()
 	g.mu.Unlock()
 }
 
-// begin makes every connection refused from now on and every session that ends from now on
+// Begin makes every connection refused from now on and every session that ends from now on
 // one the shutdown ended.
-func (g *gate) begin() {
+func (g *Gate) Begin() {
 	g.mu.Lock()
 	g.closing = true
 	g.mu.Unlock()
 }
 
-// shut closes every open connection, including those the library has not
+// Shut closes every open connection, including those the library has not
 // registered under a terminal number yet and so does not close itself, and waits until none
 // of them or their sessions is still running, or the wait runs out. It says whether
 // everything finished.
-func (g *gate) shut(wait time.Duration) bool {
+func (g *Gate) Shut(wait time.Duration) bool {
 	g.mu.Lock()
 	open := make([]*gconn, 0, len(g.byAddr))
 	for _, c := range g.byAddr {
@@ -111,14 +111,14 @@ func (g *gate) shut(wait time.Duration) bool {
 	return g.live == 0
 }
 
-func (g *gate) isClosing() bool {
+func (g *Gate) Closing() bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	return g.closing
 }
 
 // take counts a new connection, or says no.
-func (g *gate) take(ip string) bool {
+func (g *Gate) take(ip string) bool {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.closing ||
@@ -139,7 +139,7 @@ func (g *gate) take(ip string) bool {
 
 type gateListener struct {
 	net.Listener
-	g *gate
+	g *Gate
 }
 
 // Accept never returns for a refused connection: the library stops serving on any accept
@@ -173,7 +173,7 @@ func hostOf(remote string) string {
 
 type gconn struct {
 	net.Conn
-	g      *gate
+	g      *Gate
 	remote string
 	ip     string
 	born   time.Time

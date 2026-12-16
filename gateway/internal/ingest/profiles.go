@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
 )
 
@@ -25,7 +26,7 @@ type Profiles struct {
 
 type assigned struct {
 	prof decode.Profile
-	list *Allowlist
+	list *admit.Allowlist
 }
 
 // NewProfiles builds the selector. A name no build knows is an error here, at start, rather
@@ -54,7 +55,7 @@ func NewProfiles(idents map[string][]string, files map[string]string, def string
 		if !ok {
 			return nil, unknownProfile(name)
 		}
-		list := &Allowlist{Path: files[name], Fixed: idents[name]}
+		list := &admit.Allowlist{Path: files[name], Fixed: idents[name]}
 		if list.Open() {
 			// Named with neither a file nor a number: it would claim every camera.
 			continue

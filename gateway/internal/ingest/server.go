@@ -12,6 +12,7 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/server"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
@@ -45,7 +46,7 @@ type Options struct {
 	Raw *rawlog.Log
 	// Allow is which device numbers this gateway will talk to. Nil or empty accepts every
 	// camera that dials in, which is a bench and never a deployment.
-	Allow *Allowlist
+	Allow *admit.Allowlist
 	// Meter counts what each camera's connection moves. Nil counts nothing.
 	Meter *meter.Meter
 	// MaxConns and MaxConnsPerIP cap the sockets open at once, in total and from one remote
@@ -70,7 +71,7 @@ type Server struct {
 	opts  Options
 	jt    *server.Server
 	conns *meter.Conns
-	gate  *gate
+	gate  *admit.Gate
 
 	// devices is the cameras connected now; a camera leaves it when its session closes.
 	mu      sync.RWMutex
@@ -101,11 +102,11 @@ func New(o Options) *Server {
 		o.Now = time.Now
 	}
 	if o.Allow == nil {
-		o.Allow = &Allowlist{}
+		o.Allow = &admit.Allowlist{}
 	}
 	s := &Server{
 		opts: o, devices: map[string]*Device{}, conns: o.Meter.Conns(),
-		gate: newGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
+		gate: admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
 	}
 	if o.Allow.Open() {
 		slog.Warn("no allowlist: every camera that finds this port is accepted",
@@ -137,7 +138,7 @@ func (s *Server) Run() error {
 
 // Serve is Run on a listener the caller already has, which is how a test binds to a
 // port the operating system picked instead of racing for a fixed one.
-func (s *Server) Serve(l net.Listener) error { return s.jt.Serve(s.gate.wrap(s.conns.Wrap(l))) }
+func (s *Server) Serve(l net.Listener) error { return s.jt.Serve(s.gate.Wrap(s.conns.Wrap(l))) }
 
 // closeWait bounds how long Close waits for the handlers still running.
 const closeWait = 5 * time.Second
@@ -147,16 +148,16 @@ const closeWait = 5 * time.Second
 // itself ends is not reported offline: the cameras are still in their vehicles, and the
 // gateway coming back is what they will tell the platform.
 func (s *Server) Close() error {
-	s.gate.begin()
+	s.gate.Begin()
 	err := s.jt.Close()
-	if !s.gate.shut(closeWait) {
+	if !s.gate.Shut(closeWait) {
 		slog.Warn("sessions still running after the listener closed", slog.Duration("waited", closeWait))
 	}
 	return err
 }
 
 // Knocking is who dialled in and was refused, for the console to offer as cameras to add.
-func (s *Server) Knocking() []Knock { return s.opts.Allow.Knocking() }
+func (s *Server) Knocking() []admit.Knock { return s.opts.Allow.Knocking() }
 
 func (s *Server) Devices() []Device {
 	s.mu.RLock()
@@ -249,12 +250,12 @@ func (s *Server) register(sess *server.Session, _ *jt808.Register) (string, uint
 }
 
 func (s *Server) open(sess *server.Session) {
-	s.gate.hold()
+	s.gate.Hold()
 	s.online(sess)
 }
 
 func (s *Server) closed(sess *server.Session, err error) {
-	defer s.gate.release()
+	defer s.gate.Release()
 	s.offline(sess, err)
 }
 
@@ -270,7 +271,7 @@ func (s *Server) online(sess *server.Session) {
 		s.opts.Allow.Refused(sess.Ident(), sess.RemoteAddr().String(), s.opts.Now())
 		return
 	}
-	s.gate.admit(sess.RemoteAddr().String())
+	s.gate.Admit(sess.RemoteAddr().String())
 	s.conns.Name(sess.RemoteAddr().String(), sess.Ident())
 	sess.Data = &state{ident: sess.Ident()}
 	now := s.opts.Now()
@@ -345,7 +346,7 @@ func (s *Server) offline(sess *server.Session, err error) {
 		return
 	}
 	// Close waits for this handler before the sink is stopped, so the entry still goes out.
-	if s.gate.isClosing() {
+	if s.gate.Closing() {
 		s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: "gateway_restart"})
 		return
 	}
