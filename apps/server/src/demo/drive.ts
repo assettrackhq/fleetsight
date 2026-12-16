@@ -16,7 +16,7 @@ import type { Fault, Unit } from './fleet.js';
 import { roadOf } from './road.js';
 
 /// A report every half minute while the engine runs, which is what the cameras send.
-const EVERY_MS = 30_000;
+export const EVERY_MS = 30_000;
 
 /// What a camera shouts about, how often, and how bad it is when it does. Weights are the shape of a
 /// real month: hard braking all day, a rollover almost never.

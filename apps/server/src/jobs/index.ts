@@ -1,4 +1,6 @@
 // Everything the install does on its own: the timed jobs.
+import { env } from '../config/env.js';
+import { liveJob } from '../demo/live.js';
 import { eachOrg } from '../domain/core/index.js';
 import type { Jobs } from '../ports/index.js';
 import { connectionJob } from './connection.js';
@@ -23,6 +25,7 @@ export function schedule(jobs: Jobs): void {
     firingsJob,
     tachoDueJob,
     tachoSyncJob,
+    ...(env.demoLive ? [liveJob()] : []),
   ]) {
     jobs.add({ ...job, run: (signal) => eachOrg(() => job.run(signal)) });
   }
