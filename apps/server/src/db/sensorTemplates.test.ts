@@ -2,7 +2,7 @@
 // `organization_sensor_templates` seeds it, and the migration seeds those already there. A unit on a
 // template reads the template's sensors ahead of its own.
 import { readdirSync, readFileSync } from 'node:fs';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { beforeAll, expect, it } from 'vitest';
 
 const { db } = await import('./client.js');
@@ -27,7 +27,7 @@ const entriesOf = (org: string) =>
       await db
         .select()
         .from(sensorTemplateEntry)
-        .where(eq(sensorTemplateEntry.orgId, org))
+        .where(and(eq(sensorTemplateEntry.orgId, org), eq(sensorTemplateEntry.templateId, 'eh26')))
         .orderBy(sensorTemplateEntry.position)
     ).map(({ orgId: _, templateId: __, position: ___, createdAt: ____, ...e }) => e),
   );
@@ -50,6 +50,81 @@ beforeAll(() =>
       .onConflictDoNothing(),
   ),
 );
+
+it('gives a new organisation the Teltonika templates beside EH26', async () => {
+  const ids = await acrossOrgs(async () =>
+    (await db.select().from(sensorTemplate).where(eq(sensorTemplate.orgId, 'tpl-a')))
+      .map((t) => t.id)
+      .sort(),
+  );
+  expect(ids).toEqual(['eh26', 'fmb130', 'fmb920', 'fmc130']);
+  const fmb920 = await acrossOrgs(async () =>
+    (
+      await db
+        .select()
+        .from(sensorTemplateEntry)
+        .where(
+          and(eq(sensorTemplateEntry.orgId, 'tpl-a'), eq(sensorTemplateEntry.templateId, 'fmb920')),
+        )
+        .orderBy(sensorTemplateEntry.position)
+    ).map(({ id, name, type, formulas, unit, icon, digital }) => ({
+      id,
+      name,
+      type,
+      formulas,
+      unit,
+      icon,
+      digital,
+    })),
+  );
+  expect(fmb920).toEqual([
+    {
+      id: 'ignition',
+      name: 'Ignition',
+      type: 'ignition',
+      formulas: ['engine.ignition.status'],
+      unit: '',
+      icon: 'key',
+      digital: { on: { word: 'On', tone: 'neutral' }, off: { word: 'Off', tone: 'neutral' } },
+    },
+    {
+      id: 'mileage',
+      name: 'Mileage',
+      type: 'mileage',
+      formulas: ['vehicle.mileage'],
+      unit: 'km',
+      icon: 'milestone',
+      digital: null,
+    },
+    {
+      id: 'power',
+      name: 'Power',
+      type: 'custom',
+      formulas: ['external.powersource.voltage'],
+      unit: 'V',
+      icon: 'plug',
+      digital: null,
+    },
+    {
+      id: 'battery',
+      name: 'Battery',
+      type: 'custom',
+      formulas: ['battery.voltage'],
+      unit: 'V',
+      icon: 'battery',
+      digital: null,
+    },
+    {
+      id: 'signal',
+      name: 'Signal',
+      type: 'custom',
+      formulas: ['gsm.signal.level'],
+      unit: '',
+      icon: 'signal',
+      digital: null,
+    },
+  ]);
+});
 
 it('gives a new organisation the EH26 template, and every formula of it compiles', async () => {
   expect(await eh26Of('tpl-a')).toEqual(EH26);
@@ -94,7 +169,7 @@ it('seeds organisations already there from the migration, and a second run adds 
 it("keeps one organisation's templates from another's", async () => {
   await withOrg('tpl-a', () => db.insert(sensorTemplate).values({ id: 'mine', name: 'Mine' }));
   const seen = await withOrg('tpl-b', () => db.select().from(sensorTemplate));
-  expect(seen.map((t) => t.id)).toEqual(['eh26']);
+  expect(seen.map((t) => t.id).sort()).toEqual(['eh26', 'fmb130', 'fmb920', 'fmc130']);
   // A unit in B cannot follow A's template, even naming its id; B's own is fine.
   await expect(
     withOrg('tpl-b', () =>

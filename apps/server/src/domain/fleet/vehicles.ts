@@ -41,8 +41,8 @@ export type NewUnit = {
   ident: string;
   plate: string;
   model: string;
-  /// The column default when the caller has no count.
-  cameraChannels?: number;
+  /// The column default when the caller has no count; null for a unit with no camera.
+  cameraChannels?: number | null;
 };
 
 export type UnitPatch = {

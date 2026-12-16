@@ -11,6 +11,7 @@ export default function QueueStack() {
     <Stack screenOptions={stackLook(c)}>
       <Stack.Screen name="events" options={{ title: 'Events', headerLargeTitle: true }} />
       <Stack.Screen name="event/[id]" options={{ title: 'Event' }} />
+      <Stack.Screen name="firings" options={{ title: 'Alerts' }} />
     </Stack>
   );
 }

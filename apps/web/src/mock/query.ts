@@ -278,7 +278,7 @@ export function usageFor(): DataUsage[] {
 export function sdClipsFor(u: Unit, from?: string | null): SdClip[] {
   const out: SdClip[] = [];
   const start = from ? Date.parse(from) : Date.parse(`${ymd(DAY)}T00:00:00Z`);
-  for (let channel = 1; channel <= u.cameraChannels; channel += 1) {
+  for (let channel = 1; channel <= (u.cameraChannels ?? 0); channel += 1) {
     for (let n = 0; n < 14; n += 1) {
       const begin = 5 * HOUR + n * 70 * MIN + channel * 9 * MIN;
       out.push({

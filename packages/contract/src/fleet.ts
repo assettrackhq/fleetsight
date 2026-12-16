@@ -1,7 +1,7 @@
 // The fleet: a unit as the console shows it, the cameras nobody has claimed, and the install's
 // one-screen summary.
 import { z } from 'zod';
-import { DEVICE_LOG_LINES, DEVICE_LOG_REASONS } from './ingest.js';
+import { DEVICE_LOG_LINES, DEVICE_LOG_REASONS, DEVICE_PROTOCOLS } from './ingest.js';
 import { CAMERA_REASONS, CAMERA_STATUS } from './plain/camera.js';
 import { UNIT_COLORS, UNIT_ICONS } from './plain/fleet.js';
 import { answer, apiError, isoDate, okAnswer, position } from './primitives.js';
@@ -45,7 +45,11 @@ export const vehicleRow = answer({
   lastActiveAt: isoDate
     .nullable()
     .describe('The last traffic of any kind from the camera, heartbeats included.'),
-  cameraChannels: z.number().int(),
+  protocol: z
+    .enum(DEVICE_PROTOCOLS)
+    .nullable()
+    .describe('What the device speaks, from its first session; null until it connects.'),
+  cameraChannels: z.number().int().nullable().describe('null: the unit has no camera.'),
   cameraSd: z.enum(SD_STATES),
   cameraObstructed: z.boolean().describe('The camera itself says the lens is covered.'),
   cameraLostChannels: z
@@ -125,7 +129,12 @@ export const newUnit = z
     ident: z.string(),
     plate: z.string().optional(),
     model: z.string().optional(),
-    cameraChannels: z.number().int().optional().describe('1 to 16; 2 by default.'),
+    cameraChannels: z
+      .number()
+      .int()
+      .nullable()
+      .optional()
+      .describe('1 to 16; 2 by default; null for a unit with no camera.'),
   })
   .meta({ id: 'NewUnit' });
 export type NewUnit = z.infer<typeof newUnit>;

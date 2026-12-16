@@ -36,7 +36,12 @@ const TripRow = memo(function TripRow({
   return (
     <ListRow
       title={`${time(trip.begin)} – ${time(trip.end)}`}
-      subtitle={`${trip.startAddress ?? 'Somewhere'} → ${trip.endAddress ?? 'somewhere'}`}
+      subtitle={[
+        trip.driver?.name,
+        `${trip.startAddress ?? 'Somewhere'} → ${trip.endAddress ?? 'somewhere'}`,
+      ]
+        .filter(Boolean)
+        .join(' · ')}
       trailing={
         <View style={{ alignItems: 'flex-end' }}>
           <Txt face="subhead" tabular>

@@ -14780,6 +14780,11 @@
               "command.failed"
             ]
           },
+          "protocol": {
+            "description": "Sent on session.opened: what the device speaks.",
+            "type": "string",
+            "enum": ["jt808", "teltonika"]
+          },
           "reason": {
             "type": "string",
             "enum": [
@@ -16349,10 +16354,17 @@
             "type": "string"
           },
           "cameraChannels": {
-            "description": "1 to 16; 2 by default.",
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "description": "1 to 16; 2 by default; null for a unit with no camera.",
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": ["name", "ident"],
@@ -21548,10 +21560,30 @@
             ],
             "description": "The last traffic of any kind from the camera, heartbeats included."
           },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the device speaks, from its first session; null until it connects."
+          },
           "cameraChannels": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the unit has no camera."
           },
           "cameraSd": {
             "type": "string",
@@ -21715,6 +21747,7 @@
           "lastSeenAt",
           "connected",
           "lastActiveAt",
+          "protocol",
           "cameraChannels",
           "cameraSd",
           "cameraObstructed",
@@ -22366,10 +22399,30 @@
             ],
             "description": "The last traffic of any kind from the camera, heartbeats included."
           },
+          "protocol": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": ["jt808", "teltonika"]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the device speaks, from its first session; null until it connects."
+          },
           "cameraChannels": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null: the unit has no camera."
           },
           "cameraSd": {
             "type": "string",
@@ -22479,6 +22532,7 @@
           "lastSeenAt",
           "connected",
           "lastActiveAt",
+          "protocol",
           "cameraChannels",
           "cameraSd",
           "cameraObstructed",

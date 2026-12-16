@@ -10,10 +10,11 @@ import {
   type MapRef,
 } from '@maplibre/maplibre-react-native';
 import { useMemo, useRef } from 'react';
-import type { Unit } from '@/api/schema';
+import type { Unit, Zone } from '@/api/schema';
 import { placed as hasFix, UNIT_STATUS } from '@/domain/meta';
 import { FIXED, toneColor, useTheme } from '@/theme';
 import { Frame } from './frame';
+import { ZoneLayer } from './zones';
 
 const DOTS = 'fleet-dots';
 const CLUSTERS = 'fleet-clusters';
@@ -28,6 +29,8 @@ const SPREAD_ZOOM = 14;
 
 export interface FleetMapProps {
   units: Unit[];
+  /** Drawn under the units, so a dot is never hidden by a zone. */
+  zones?: Zone[];
   selectedId?: string | null;
   onSelect?: (id: string) => void;
   fitLabel?: string;
@@ -35,6 +38,7 @@ export interface FleetMapProps {
 
 export function FleetMap({
   units,
+  zones = [],
   selectedId,
   onSelect,
   fitLabel = 'Fit the fleet',
@@ -98,6 +102,7 @@ export function FleetMap({
 
   return (
     <Frame mapRef={map} cameraRef={camera} seats={seats} fitLabel={fitLabel} onPress={pick}>
+      <ZoneLayer zones={zones} />
       <GeoJSONSource
         ref={source}
         id="fleet"

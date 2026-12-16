@@ -70,6 +70,9 @@ export function UnitScreen({ me }: { me: Me }) {
     );
   const when = useSpan();
   const { data: unit, error, reload } = useLoad<Unit>(`/vehicles/${id}`, POLL_MS.near, 'units');
+  const noCamera = unit?.cameraChannels === null;
+  const tabs = noCamera ? TABS.filter((t) => t.key !== 'video') : TABS;
+  const shown: Tab = noCamera && tab === 'video' ? 'general' : tab;
 
   const moved = MOVED[params.get('tab') ?? ''];
   if (moved) {
@@ -92,9 +95,9 @@ export function UnitScreen({ me }: { me: Me }) {
       back={{ to: '/', label: m.common_term_monitoring() }}
       tabs={
         <Segmented
-          value={tab}
+          value={shown}
           onChange={setTab}
-          options={TABS.map((t) => ({
+          options={tabs.map((t) => ({
             value: t.key,
             label: t.label,
             icon: <t.icon className="size-4 max-sm:hidden" />,
@@ -105,11 +108,11 @@ export function UnitScreen({ me }: { me: Me }) {
     >
       <Problem error={error} />
 
-      {tab === 'general' ? <UnitGeneral unit={unit} me={me} when={when} /> : null}
-      {tab === 'chronology' && unit ? <UnitChronology unit={unit} me={me} when={when} /> : null}
-      {tab === 'telemetry' && unit ? <UnitTelemetry unit={unit} when={when} /> : null}
-      {tab === 'video' && unit ? <UnitVideo unit={unit} me={me} when={when} /> : null}
-      {tab === 'settings' && unit ? (
+      {shown === 'general' ? <UnitGeneral unit={unit} me={me} when={when} /> : null}
+      {shown === 'chronology' && unit ? <UnitChronology unit={unit} me={me} when={when} /> : null}
+      {shown === 'telemetry' && unit ? <UnitTelemetry unit={unit} when={when} /> : null}
+      {shown === 'video' && unit ? <UnitVideo unit={unit} me={me} when={when} /> : null}
+      {shown === 'settings' && unit ? (
         <UnitSettings key={unit.id} unit={unit} me={me} onSaved={reload} />
       ) : null}
     </Page>

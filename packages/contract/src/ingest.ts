@@ -128,6 +128,10 @@ export const ingestUpload = z
   .meta({ id: 'IngestUpload' });
 export type IngestUpload = z.infer<typeof ingestUpload>;
 
+/// The wire protocol a device speaks to the gateway.
+export const DEVICE_PROTOCOLS = ['jt808', 'teltonika'] as const;
+export type DeviceProtocol = (typeof DEVICE_PROTOCOLS)[number];
+
 /// What the gateway logs about a camera's connection and the commands sent to it, the same for every
 /// protocol.
 export const DEVICE_LOG_EVENTS = [
@@ -161,6 +165,10 @@ export const ingestLogEntry = z
     ident: z.string(),
     at: wireTime,
     event: z.enum(DEVICE_LOG_EVENTS),
+    protocol: z
+      .enum(DEVICE_PROTOCOLS)
+      .optional()
+      .describe('Sent on session.opened: what the device speaks.'),
     reason: z.enum(DEVICE_LOG_REASONS).optional(),
     detail: z.string().optional(),
     command: z
