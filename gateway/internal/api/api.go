@@ -101,7 +101,7 @@ func Handler(o Options) http.Handler {
 	// unknown additions inside a location report, bodies that would not decode.
 	mux.HandleFunc("GET /v1/unknown", func(w http.ResponseWriter, r *http.Request) {
 		seen := o.Raw.Seen()
-		write(w, http.StatusOK, map[string]any{"rows": seen, "total": len(seen)})
+		write(w, http.StatusOK, map[string]any{"rows": seen, "total": len(seen), "overflow": o.Raw.Overflow()})
 	})
 	// Cameras dialling in that no vehicle has claimed yet: the console's "knocking" list.
 	mux.HandleFunc("GET /v1/knocking", func(w http.ResponseWriter, r *http.Request) {

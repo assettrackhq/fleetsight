@@ -219,6 +219,7 @@ func main() {
 			PublicIP:    cfg.FTPPublicHost,
 			PassiveFrom: cfg.FTPPassiveFrom, PassiveTo: cfg.FTPPassiveTo,
 			Started: collector.Started, Stored: collector.Stored, Store: collector.Put,
+			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
 		})
 		go func() {
 			if err := cards.ListenAndServe(); err != nil {
@@ -252,6 +253,7 @@ func main() {
 		},
 		Recorded: keep.Keep,
 		Meter:    traffic,
+		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
 	})
 	go func() {
 		if err := streams.Run(); err != nil {
@@ -266,7 +268,7 @@ func main() {
 		uploads = newUploadServer(cfg, upload.Handler(upload.Options{
 			Store: store, Sink: out, Allows: allow.Allows,
 			MaxBytes: int64(cfg.UploadMaxMB) << 20,
-			MemBytes: uploadMemBytes, Now: time.Now, Meter: traffic,
+			Spools:   cfg.UploadSpools, Now: time.Now, Meter: traffic,
 		}))
 		go func() {
 			if err := uploads.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -360,11 +362,6 @@ func usageFile(spool string) string {
 	}
 	return filepath.Join(filepath.Dir(filepath.Clean(spool)), "usage.json")
 }
-
-// uploadMemBytes is how much of an upload is held in memory before the rest goes to a
-// temporary file. A clip belongs on disk, not in the heap of a process that is also
-// decoding positions, so this covers the JSON part and little more.
-const uploadMemBytes = 1 << 20
 
 // identFor matches the twelve digits of a media packet to a connected camera. The
 // media header has six BCD bytes and a fifteen-digit ident does not fit in them, so

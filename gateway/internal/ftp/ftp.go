@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 )
 
 const (
@@ -65,11 +67,18 @@ type Options struct {
 	// Sink is where the bytes go. The reader is consumed once, streaming, because a
 	// window off a card does not fit in memory twice.
 	Store func(u Upload, r io.Reader) (int64, error)
+	// MaxConns and MaxConnsPerIP cap the control sockets open at once, in total and from
+	// one remote address; zero is no cap. PreAuthTimeout is how long a control socket may
+	// stay open before it logs in.
+	MaxConns       int
+	MaxConnsPerIP  int
+	PreAuthTimeout time.Duration
 }
 
 type Server struct {
 	opts Options
 	ln   net.Listener
+	gate *admit.Gate
 
 	mu       sync.Mutex
 	nextPort int
@@ -82,11 +91,11 @@ type Server struct {
 }
 
 func New(o Options) *Server {
-	return &Server{opts: o, nextPort: o.PassiveFrom}
+	return &Server{opts: o, nextPort: o.PassiveFrom, gate: admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, time.Now)}
 }
 
 func (s *Server) ListenAndServe() error {
-	ln, err := net.Listen("tcp", s.opts.Addr)
+	ln, err := admit.Listen(s.opts.Addr)
 	if err != nil {
 		return err
 	}
@@ -94,6 +103,7 @@ func (s *Server) ListenAndServe() error {
 }
 
 func (s *Server) Serve(ln net.Listener) error {
+	ln = s.gate.Wrap(ln)
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
@@ -129,6 +139,7 @@ func (s *Server) Serve(ln net.Listener) error {
 }
 
 func (s *Server) Close() error {
+	s.gate.Begin()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.closed = true
@@ -213,6 +224,10 @@ func (s *Server) serve(conn net.Conn) {
 	}
 }
 
+// admitted lifts the gate's pre-login deadline: an upload holds the control socket silent
+// for the length of the transfer.
+func (c *session) admitted() { c.srv.gate.Admit(c.conn.RemoteAddr().String()) }
+
 // command answers one line and says whether the session continues.
 func (c *session) command(verb, arg string) bool {
 	switch verb {
@@ -220,6 +235,7 @@ func (c *session) command(verb, arg string) bool {
 		c.user = arg
 		c.authed = c.srv.opts.Pass == ""
 		if c.authed {
+			c.admitted()
 			c.reply(230, "logged in")
 		} else {
 			c.reply(331, "password required")
@@ -228,6 +244,7 @@ func (c *session) command(verb, arg string) bool {
 		want := c.srv.opts.User == "" || c.user == c.srv.opts.User
 		if want && (c.srv.opts.Pass == "" || arg == c.srv.opts.Pass) {
 			c.authed = true
+			c.admitted()
 			c.reply(230, "logged in")
 		} else {
 			// The camera was configured by the platform, so a wrong password is a

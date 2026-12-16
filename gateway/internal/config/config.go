@@ -70,6 +70,9 @@ type Config struct {
 	// UploadMaxMB is the largest body accepted. A camera that has been saving clips for a
 	// week will try to send the week.
 	UploadMaxMB int
+	// UploadSpools is how many uploads may hold a file on disk while they wait for the part
+	// that names their device. Each is up to UploadMaxMB written for a sender not yet checked.
+	UploadSpools int
 	// UploadReadTimeout is how long one upload request may take to arrive, counted from its
 	// headers. It is sized for the largest body on a slow mobile link, not for a normal one.
 	UploadReadTimeout time.Duration
@@ -134,8 +137,8 @@ type Config struct {
 	// never sees, and what none of them claim goes to the raw journal.
 	DialectFiles []string
 
-	// MaxConns and MaxConnsPerIP cap the sockets open on the camera port, in total and from one
-	// remote address; zero is no cap. PreAuthTimeout is how long a socket may stay silent, or
+	// MaxConns and MaxConnsPerIP cap the sockets open on each camera-facing port (808,
+	// Teltonika, Howen, media, FTP), in total and from one remote address; zero is no cap. PreAuthTimeout is how long a socket may stay silent, or
 	// say nothing a camera on the allowlist would, before it is closed.
 	MaxConns       int
 	MaxConnsPerIP  int
@@ -189,6 +192,7 @@ func Load() (Config, error) {
 		FTPPublicPort:     ev.port("FS_FTP_PUBLIC_PORT", 8821, false),
 		UploadAddr:        os.Getenv("FS_UPLOAD_ADDR"),
 		UploadMaxMB:       ev.int("FS_UPLOAD_MAX_MB", 256),
+		UploadSpools:      ev.int("FS_UPLOAD_SPOOLS", 4),
 		UploadReadTimeout: time.Duration(ev.int("FS_UPLOAD_READ_TIMEOUT_SECONDS", 900)) * time.Second,
 		APIReadTimeout:    time.Duration(ev.int("FS_API_READ_TIMEOUT_SECONDS", 30)) * time.Second,
 		APIWriteTimeout:   time.Duration(ev.int("FS_API_WRITE_TIMEOUT_SECONDS", 120)) * time.Second,

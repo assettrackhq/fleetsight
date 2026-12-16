@@ -51,7 +51,7 @@ Heartbeats and positions are traffic and are not logged.
 
 Read-only routes: `GET /healthz` (device count, delivery counters including the spool's `waiting`,
 profiles), `GET /v1/devices` (connected JT/T 808 cameras), `GET /v1/knocking` (cameras dialling in that no
-vehicle has claimed yet) and `GET /v1/unknown` (the raw log).
+vehicle has claimed yet) and `GET /v1/unknown` (the raw log; `overflow` counts what arrived after it held 1024 kinds).
 
 ## Commands for any device
 

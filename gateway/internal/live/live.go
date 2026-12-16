@@ -19,6 +19,7 @@ import (
 
 	"github.com/assettrackhq/jt808/stream"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 )
 
@@ -31,9 +32,16 @@ type Options struct {
 	// Ident turns the twelve digits a media packet carries into the ident the rest of
 	// the platform uses. The media header holds six BCD bytes and nothing longer fits.
 	Ident func(sim string) string
-	// Known says whether an ident is a camera this gateway serves. The media port takes
-	// any sender, so only a known camera's stream is metered; nil meters every stream.
+	// Known says whether an ident is a camera this gateway serves, asked once per
+	// connection. A stream from anyone else is read and dropped: no directory, no ffmpeg,
+	// no meter, and the gate hangs up on it at PreAuthTimeout. Nil takes every stream.
 	Known func(ident string) bool
+	// MaxConns and MaxConnsPerIP cap the sockets open on the media port, in total and from
+	// one remote address; zero is no cap. PreAuthTimeout is how long a socket may stay open
+	// before its first packet names a known camera.
+	MaxConns       int
+	MaxConnsPerIP  int
+	PreAuthTimeout time.Duration
 	// Segment is how long one .ts file is. Shorter means less delay and more files.
 	Segment time.Duration
 	// Keep is how many segments stay in the playlist behind the live edge.
@@ -55,12 +63,17 @@ type Server struct {
 	log   *slog.Logger
 	srv   *stream.Server
 	conns *meter.Conns
+	gate  *admit.Gate
 
 	mu      sync.Mutex
 	writers map[string]*writer
-	// refused remembers the streams already complained about, so a camera sending a
-	// codec this deployment cannot cut does not write a line per frame.
-	refused map[string]struct{}
+	// senders is who each open connection turned out to be, decided at its first packet so
+	// the frame path resolves no ident and asks no device table.
+	senders map[*stream.Stream]sender
+	// refused remembers the channels already complained about, and the connection the
+	// complaint was about, so a camera sending a codec this deployment cannot cut does not
+	// write a line per frame and the entry leaves with the connection.
+	refused map[string]*stream.Stream
 	// pending remembers the channels somebody asked to keep before the camera
 	// dialled: a record flag on the start command arrives before the stream it
 	// applies to, so the first key frame is what acts on it.
@@ -104,7 +117,12 @@ func New(o Options) *Server {
 	if o.Logger == nil {
 		o.Logger = slog.Default()
 	}
-	s := &Server{opts: o, log: o.Logger, writers: map[string]*writer{}, refused: map[string]struct{}{}, pending: map[string]Arm{}, cards: map[string]struct{}{}, conns: o.Meter.Conns()}
+	s := &Server{
+		opts: o, log: o.Logger, conns: o.Meter.Conns(),
+		gate:    admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, time.Now),
+		writers: map[string]*writer{}, senders: map[*stream.Stream]sender{},
+		refused: map[string]*stream.Stream{}, pending: map[string]Arm{}, cards: map[string]struct{}{},
+	}
 	s.srv = stream.New(stream.Config{
 		Addr:    o.Addr,
 		Logger:  o.Logger,
@@ -116,7 +134,7 @@ func New(o Options) *Server {
 }
 
 func (s *Server) Run() error {
-	l, err := net.Listen("tcp", s.opts.Addr)
+	l, err := admit.Listen(s.opts.Addr)
 	if err != nil {
 		return err
 	}
@@ -124,14 +142,18 @@ func (s *Server) Run() error {
 }
 
 // Serve is Run on a listener somebody else opened, which is how the tests get a port.
-func (s *Server) Serve(l net.Listener) error { return s.srv.Serve(s.conns.Wrap(l)) }
+func (s *Server) Serve(l net.Listener) error { return s.srv.Serve(s.gate.Wrap(s.conns.Wrap(l))) }
 
 // Close stops accepting cameras and ends every stream. A recording still running is finished
 // and handed to Options.Recorded, and Close returns once every such hand-over has returned or
 // closeWait has passed, whichever is first: call it before stopping whatever Recorded
 // publishes to.
 func (s *Server) Close() error {
+	s.gate.Begin()
 	err := s.srv.Close()
+	if !s.gate.Shut(admit.ShutWait) {
+		s.log.Warn("media connections still open after the listener closed", slog.Duration("waited", admit.ShutWait))
+	}
 	s.mu.Lock()
 	s.closed = true
 	writers := make([]*writer, 0, len(s.writers))
@@ -155,10 +177,26 @@ func (s *Server) Close() error {
 	return err
 }
 
+// sender is one media connection's camera, and whether this gateway serves it.
+type sender struct {
+	ident string
+	known bool
+}
+
 func (s *Server) opened(st *stream.Stream) {
-	if ident := s.ident(st); s.opts.Known == nil || s.opts.Known(ident) {
-		s.conns.Name(st.Remote, ident)
+	ident := s.ident(st)
+	known := s.opts.Known == nil || s.opts.Known(ident)
+	s.mu.Lock()
+	s.senders[st] = sender{ident: ident, known: known}
+	s.mu.Unlock()
+	if !known {
+		// Debug: a scan of the port is one connection per probe, and each would be a line.
+		s.log.Debug("media from a sender no camera session names; dropping it",
+			slog.String("sim", st.SIM), slog.String("from", st.Remote))
+		return
 	}
+	s.gate.Admit(st.Remote)
+	s.conns.Name(st.Remote, ident)
 	s.log.Info("camera streaming",
 		slog.String("sim", st.SIM), slog.Int("channel", int(st.Channel)),
 		slog.String("from", st.Remote))
@@ -182,6 +220,12 @@ func (s *Server) ended(st *stream.Stream, err error) {
 	// the ones this connection opened. A camera that reconnects while the old socket is
 	// still being torn down must not have its new stream stopped by the old one's end.
 	s.mu.Lock()
+	delete(s.senders, st)
+	for key, about := range s.refused {
+		if about == st {
+			delete(s.refused, key)
+		}
+	}
 	var going []*writer
 	for key, w := range s.writers {
 		if w.owner == st {
@@ -207,14 +251,14 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 	if f.Type == stream.Audio {
 		return
 	}
-	ident := s.ident(st)
-	key := chanKey(ident, int(f.Channel))
-
 	s.mu.Lock()
-	if s.closed {
+	from, named := s.senders[st]
+	if s.closed || !named || !from.known {
 		s.mu.Unlock()
 		return
 	}
+	ident := from.ident
+	key := chanKey(ident, int(f.Channel))
 	if f.Key {
 		s.handOver(key, f.Data, f.Codec)
 	}
@@ -224,7 +268,7 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 		// not been reaped yet, or a second operator watching the same cab. Both push the
 		// same pictures, and interleaving them into one encoder makes a mess of both.
 		_, complained := s.refused[key]
-		s.refused[key] = struct{}{}
+		s.refused[key] = st
 		s.mu.Unlock()
 		if !complained {
 			s.log.Info("second stream for a channel already being written; ignoring it",
@@ -241,7 +285,7 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 		}
 		if _, ok := demuxerFor(f.Codec); !ok {
 			_, complained := s.refused[key]
-			s.refused[key] = struct{}{}
+			s.refused[key] = st
 			s.mu.Unlock()
 			if !complained {
 				s.log.Error("live stream refused: unsupported codec",

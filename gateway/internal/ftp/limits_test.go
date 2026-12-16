@@ -94,3 +94,35 @@ func TestPublicHostMayBeAName(t *testing.T) {
 		t.Fatalf("PASV = %q", line)
 	}
 }
+
+func TestASessionThatNeverLogsInIsHungUpOn(t *testing.T) {
+	_, _, addr := serve(t, Options{Pass: "secret", PreAuthTimeout: 200 * time.Millisecond})
+	c := dial(t, addr)
+	_ = c.conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	var timeout net.Error
+	if _, err := c.r.ReadByte(); err == nil || errors.As(err, &timeout) && timeout.Timeout() {
+		t.Fatalf("a session that never logged in is still open: %v", err)
+	}
+}
+
+func TestALoggedInSessionOutlivesThePreLoginDeadline(t *testing.T) {
+	_, _, addr := serve(t, Options{PreAuthTimeout: 200 * time.Millisecond})
+	c := dial(t, addr)
+	c.must(230, c.say("USER cam"))
+	time.Sleep(400 * time.Millisecond)
+	c.must(200, c.say("NOOP"))
+}
+
+func TestOneAddressPastItsCapIsRefused(t *testing.T) {
+	_, _, addr := serve(t, Options{MaxConnsPerIP: 1})
+	dial(t, addr)
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	_ = conn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if line, err := io.ReadAll(conn); err != nil || len(line) != 0 {
+		t.Fatalf("a second connection from one address was greeted: %q %v", line, err)
+	}
+}

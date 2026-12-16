@@ -21,6 +21,11 @@ const samples = 5
 // part of an unknown message is its head, and a camera pushing a megabyte would fill a disk.
 const maxBytes = 512
 
+// maxKinds bounds the tally. Kinds and ids come off the wire, an alarm's id is two device
+// bytes wide, and a sender inventing new ones would otherwise grow the map without end. Past
+// the cap a new kind is counted under Overflow and written nowhere.
+const maxKinds = 1024
+
 // Entry is one kind of thing the gateway could not read, and how often it saw it.
 type Entry struct {
 	Kind  string    `json:"kind"`
@@ -40,6 +45,8 @@ type Log struct {
 	file *os.File
 	now  func() time.Time
 	seen map[string]*Entry
+	// overflow counts the notes that found the tally full.
+	overflow int
 }
 
 // Open starts a journal at path, appending if it is already there. An empty path is the
@@ -72,6 +79,15 @@ func (l *Log) Note(kind, ident string, id uint32, body []byte) {
 
 	l.mu.Lock()
 	e, known := l.seen[key]
+	if !known && len(l.seen) >= maxKinds {
+		l.overflow++
+		first := l.overflow == 1
+		l.mu.Unlock()
+		if first {
+			slog.Warn("raw log is full: new kinds are counted, not kept", slog.Int("kinds", maxKinds))
+		}
+		return
+	}
 	if !known {
 		e = &Entry{Kind: kind, ID: fmt.Sprintf("%#04x", id), First: at, Ident: ident}
 		l.seen[key] = e
@@ -119,6 +135,16 @@ func (l *Log) Seen() []Entry {
 		return out[i].ID < out[j].ID
 	})
 	return out
+}
+
+// Overflow is how many notes arrived after the tally reached maxKinds and were not kept.
+func (l *Log) Overflow() int {
+	if l == nil {
+		return 0
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.overflow
 }
 
 func (l *Log) Close() error {
