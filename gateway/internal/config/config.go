@@ -11,6 +11,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/assettrackhq/fleetsight/gateway/internal/api"
+	"github.com/assettrackhq/fleetsight/gateway/internal/ftp"
+	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
+	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
 type Config struct {
@@ -125,9 +131,6 @@ type Config struct {
 	// already spent as the vendor's own — which no byte on the wire tells apart, so
 	// naming the wrong camera loses it the standard's reading of that id. Naming none,
 	// the default, reads every camera as plain 808, 1078 and T/JSATL12.
-	//
-	// FS_BUS_IDENTS and FS_BUS_FILE are the older names for the streamax-bus profile
-	// and still work; they are folded into these two at load.
 	ProfileIdents map[string][]string
 	ProfileFiles  map[string]string
 	// ProfileDefault is the profile for every camera no list names, which is the whole of
@@ -160,6 +163,26 @@ type Config struct {
 	// times and then lost, and a full queue drops.
 	SpoolDir   string
 	SpoolMaxMB int
+	// ReplayEvery is how often the spooled backlog is offered to the platform again.
+	ReplayEvery time.Duration
+
+	// UsageFile keeps each camera's traffic totals across a restart, beside the spool and never
+	// in it, where they would be read as a batch. UsageEvery is how often they are sent.
+	UsageFile  string
+	UsageEvery time.Duration
+
+	// FTPIdle closes an FTP control socket that has said nothing; a camera uploading holds it
+	// silent for the whole transfer. FTPMaxMB is the largest file one FTP transfer may carry.
+	FTPIdle  time.Duration
+	FTPMaxMB int
+	// S3PartMB is both the part of a multipart upload and the memory one upload holds.
+	S3PartMB int
+
+	// CommandWait is how long a control API call waits for a camera's answer, FrameWait for
+	// a still, and ShutdownWait for the HTTP servers to finish what is in flight on a signal.
+	CommandWait  time.Duration
+	FrameWait    time.Duration
+	ShutdownWait time.Duration
 }
 
 func Load() (Config, error) {
@@ -185,7 +208,7 @@ func Load() (Config, error) {
 		MediaDir:          env("FS_MEDIA_DIR", "./media"),
 		S3Endpoint:        os.Getenv("FS_S3_ENDPOINT"),
 		S3Bucket:          os.Getenv("FS_S3_BUCKET"),
-		S3Region:          env("FS_S3_REGION", "eu-central-1"),
+		S3Region:          env("FS_S3_REGION", media.DefaultRegion),
 		S3Key:             os.Getenv("FS_S3_KEY"),
 		S3Secret:          os.Getenv("FS_S3_SECRET"),
 		FTPAddr:           env("FS_FTP_ADDR", "0.0.0.0:8821"),
@@ -224,24 +247,23 @@ func Load() (Config, error) {
 		PreAuthTimeout:    time.Duration(ev.int("FS_PREAUTH_TIMEOUT_SECONDS", 30)) * time.Second,
 		SessionIdle:       time.Duration(ev.int("FS_SESSION_IDLE_MINUTES", 10)) * time.Minute,
 		ActivityReport:    time.Duration(ev.int("FS_ACTIVITY_REPORT_SECONDS", 60)) * time.Second,
-		QueueSize:         ev.int("FS_QUEUE_SIZE", 10000),
-		BatchMax:          ev.int("FS_BATCH_MAX", 200),
-		BatchInterval:     time.Duration(ev.int("FS_BATCH_INTERVAL_MS", 1000)) * time.Millisecond,
+		QueueSize:         ev.int("FS_QUEUE_SIZE", sink.DefaultQueue),
+		BatchMax:          ev.int("FS_BATCH_MAX", sink.DefaultBatchMax),
+		BatchInterval:     ev.duration("FS_BATCH_INTERVAL_MS", sink.DefaultInterval, time.Millisecond),
 		SpoolDir:          env("FS_SPOOL_DIR", filepath.Join(env("FS_MEDIA_DIR", "./media"), "spool")),
 		SpoolMaxMB:        ev.int("FS_SPOOL_MAX_MB", 512),
+		ReplayEvery:       ev.duration("FS_REPLAY_SECONDS", sink.DefaultReplayEvery, time.Second),
+		UsageEvery:        ev.duration("FS_USAGE_SECONDS", meter.DefaultEvery, time.Second),
+		FTPIdle:           ev.duration("FS_FTP_IDLE_MINUTES", ftp.DefaultIdle, time.Minute),
+		FTPMaxMB:          ev.int("FS_FTP_MAX_MB", ftp.DefaultMaxBytes>>20),
+		S3PartMB:          ev.int("FS_S3_PART_MB", media.DefaultPartSize>>20),
+		CommandWait:       ev.duration("FS_COMMAND_WAIT_SECONDS", api.DefaultCommandWait, time.Second),
+		FrameWait:         ev.duration("FS_FRAME_WAIT_SECONDS", api.DefaultFrameWait, time.Second),
+		// Ten seconds is long enough for a control call to get its answer and short of what an
+		// orchestrator waits before it kills the process.
+		ShutdownWait: ev.duration("FS_SHUTDOWN_SECONDS", 10*time.Second, time.Second),
 	}
-	// The streamax-bus profile under its first two names, kept because deployments are
-	// configured with them. Named both ways, the profile's own variables win.
-	if v := list(os.Getenv("FS_BUS_IDENTS")); len(v) > 0 {
-		if _, named := c.ProfileIdents["streamax-bus"]; !named {
-			c.ProfileIdents["streamax-bus"] = v
-		}
-	}
-	if v := os.Getenv("FS_BUS_FILE"); v != "" {
-		if _, named := c.ProfileFiles["streamax-bus"]; !named {
-			c.ProfileFiles["streamax-bus"] = v
-		}
-	}
+	c.UsageFile = env("FS_USAGE_FILE", usageBeside(c.SpoolDir))
 	if c.IngestURL == "" {
 		ev.add(errors.New("FS_INGEST_URL is required"))
 	}
@@ -262,9 +284,17 @@ func Load() (Config, error) {
 		"FS_UPLOAD_READ_TIMEOUT_SECONDS": c.UploadReadTimeout, "FS_API_READ_TIMEOUT_SECONDS": c.APIReadTimeout,
 		"FS_API_WRITE_TIMEOUT_SECONDS": c.APIWriteTimeout, "FS_HTTP_IDLE_TIMEOUT_SECONDS": c.HTTPIdleTimeout,
 		"FS_SESSION_IDLE_MINUTES": c.SessionIdle, "FS_ACTIVITY_REPORT_SECONDS": c.ActivityReport,
-		"FS_PREAUTH_TIMEOUT_SECONDS": c.PreAuthTimeout,
+		"FS_PREAUTH_TIMEOUT_SECONDS": c.PreAuthTimeout, "FS_BATCH_INTERVAL_MS": c.BatchInterval,
+		"FS_REPLAY_SECONDS": c.ReplayEvery, "FS_USAGE_SECONDS": c.UsageEvery, "FS_FTP_IDLE_MINUTES": c.FTPIdle,
+		"FS_COMMAND_WAIT_SECONDS": c.CommandWait, "FS_FRAME_WAIT_SECONDS": c.FrameWait,
+		"FS_SHUTDOWN_SECONDS": c.ShutdownWait,
 	} {
 		if d <= 0 {
+			ev.add(fmt.Errorf("%s must be above zero", key))
+		}
+	}
+	for key, n := range map[string]int{"FS_FTP_MAX_MB": c.FTPMaxMB, "FS_S3_PART_MB": c.S3PartMB} {
+		if n <= 0 {
 			ev.add(fmt.Errorf("%s must be above zero", key))
 		}
 	}
@@ -285,6 +315,32 @@ func Load() (Config, error) {
 	return c, nil
 }
 
+// ProfilesFor is the part of ProfileIdents and ProfileFiles whose profile name ours accepts.
+// The camera and the tracker listeners read different vendors out of the same two variables.
+func (c Config) ProfilesFor(ours func(name string) bool) (map[string][]string, map[string]string) {
+	idents, files := map[string][]string{}, map[string]string{}
+	for name, ids := range c.ProfileIdents {
+		if ours(name) {
+			idents[name] = ids
+		}
+	}
+	for name, path := range c.ProfileFiles {
+		if ours(name) {
+			files[name] = path
+		}
+	}
+	return idents, files
+}
+
+// usageBeside puts the traffic totals next to the spool directory. No spool keeps them in
+// memory only.
+func usageBeside(spool string) string {
+	if spool == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(filepath.Clean(spool)), "usage.json")
+}
+
 // envErrors collects every setting that could not be read, so a deployment learns all of
 // them from one start rather than one per restart.
 type envErrors struct{ errs []error }
@@ -292,6 +348,12 @@ type envErrors struct{ errs []error }
 func (e *envErrors) add(err error) { e.errs = append(e.errs, err) }
 
 func (e *envErrors) err() error { return errors.Join(e.errs...) }
+
+// duration reads a whole number of unit, falling back to a default the package that uses it
+// keeps beside its reason.
+func (e *envErrors) duration(key string, fallback, unit time.Duration) time.Duration {
+	return time.Duration(e.int(key, int(fallback/unit))) * unit
+}
 
 // int reads a whole number. Unset is the fallback; set and unreadable is an error, because a
 // typo that quietly becomes the default is a setting nobody knows is not in force.

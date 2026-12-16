@@ -26,6 +26,15 @@ const (
 	spillBacklog = 64
 )
 
+// The defaults a deployment starts from: a queue that holds a few minutes of a busy fleet, a
+// batch the platform takes in one request, and a backlog probed twice a minute.
+const (
+	DefaultQueue       = 10000
+	DefaultBatchMax    = 200
+	DefaultInterval    = time.Second
+	DefaultReplayEvery = 30 * time.Second
+)
+
 type Options struct {
 	URL      string
 	Secret   string
@@ -103,16 +112,16 @@ func New(o Options) *Sink {
 		o.Now = time.Now
 	}
 	if o.Queue <= 0 {
-		o.Queue = 10000
+		o.Queue = DefaultQueue
 	}
 	if o.BatchMax <= 0 {
-		o.BatchMax = 200
+		o.BatchMax = DefaultBatchMax
 	}
 	if o.Interval <= 0 {
-		o.Interval = time.Second
+		o.Interval = DefaultInterval
 	}
 	if o.ReplayEvery <= 0 {
-		o.ReplayEvery = 30 * time.Second
+		o.ReplayEvery = DefaultReplayEvery
 	}
 	if o.ReplayRetry <= 0 {
 		o.ReplayRetry = time.Second

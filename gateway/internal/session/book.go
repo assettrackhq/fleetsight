@@ -5,6 +5,7 @@ package session
 import (
 	"log/slog"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -74,17 +75,33 @@ func (b *Book) Has(protocol, ident string) bool {
 	return ok && e.Protocol == protocol
 }
 
-// Idents is who is connected now over protocol.
-func (b *Book) Idents(protocol string) []string {
+// ForSIM matches the twelve digits a JT/T 1078 media header carries to a connected 808
+// camera. The header has six BCD bytes and a fifteen-digit ident does not fit in them, so
+// what arrives is the tail of one. With no match the digits are the ident.
+func (b *Book) ForSIM(sim string) string {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	var out []string
+	found, matches := sim, 0
 	for ident, e := range b.devices {
-		if e.Protocol == protocol {
-			out = append(out, ident)
+		if e.Protocol != "jt808" {
+			continue
+		}
+		if ident == sim {
+			b.mu.Unlock()
+			return ident
+		}
+		if strings.HasSuffix(ident, sim) {
+			found = ident
+			matches++
 		}
 	}
-	return out
+	b.mu.Unlock()
+	// Two idents ending in the same twelve digits would put two cabs in one playlist. It
+	// cannot be resolved from the media channel, so it is said out loud.
+	if matches > 1 {
+		slog.Error("two cameras share the last twelve digits of their ident",
+			slog.String("digits", sim), slog.Int("cameras", matches))
+	}
+	return found
 }
 
 // Len is how many devices are connected, without copying them.

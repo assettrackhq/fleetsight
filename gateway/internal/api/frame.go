@@ -8,10 +8,6 @@ import (
 	"github.com/assettrackhq/jt808"
 )
 
-// frameWait is how long a still may take: the camera dials the media server after the order,
-// usually in three seconds, now and then in thirty.
-const frameWait = 45 * time.Second
-
 // frame is one picture off the card at a moment. The cameras have no command for that: a
 // playback of the one second from that moment is ordered, its first key frame kept, and the
 // playback stopped, so the camera sends little more than the one frame.
@@ -61,7 +57,7 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, done := context.WithTimeout(r.Context(), frameWait)
+	ctx, done := context.WithTimeout(r.Context(), o.FrameWait)
 	defer done()
 	select {
 	case f := <-got:

@@ -3,6 +3,7 @@
 package meter
 
 import (
+	"context"
 	"encoding/json"
 	"log/slog"
 	"net"
@@ -107,6 +108,32 @@ func (m *Meter) Flush() []contract.Usage {
 	sortUsage(keep)
 	m.save(keep)
 	return out
+}
+
+// DefaultEvery is how often the day's totals go to the platform. A minute is as fresh as a
+// monthly allowance needs, and what a crash loses.
+const DefaultEvery = time.Minute
+
+// Send flushes and hands each total that grew to send.
+func (m *Meter) Send(send func(contract.Usage)) {
+	for _, u := range m.Flush() {
+		send(u)
+	}
+}
+
+// Report sends the totals that grew every interval until ctx ends. What the last interval
+// counted is the caller's to send once nothing adds to it any more.
+func (m *Meter) Report(ctx context.Context, every time.Duration, send func(contract.Usage)) {
+	tick := time.NewTicker(every)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			m.Send(send)
+		}
+	}
 }
 
 func (m *Meter) save(totals []contract.Usage) {

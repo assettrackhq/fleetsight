@@ -28,33 +28,20 @@ func TestHalfASettingIsDropped(t *testing.T) {
 	}
 }
 
-func TestTheOlderBusNamesStillLand(t *testing.T) {
+func TestEachListenerGetsItsOwnProfiles(t *testing.T) {
 	platform(t)
-	t.Setenv("FS_BUS_IDENTS", "2080229926")
-	t.Setenv("FS_BUS_FILE", "/srv/buses.txt")
+	t.Setenv("FS_PROFILE_IDENTS", "jimi=111;fmc=222")
+	t.Setenv("FS_PROFILE_FILE", "fmc=/srv/fmc.txt")
 	c, err := Load()
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
-	if got := c.ProfileIdents["streamax-bus"]; !reflect.DeepEqual(got, []string{"2080229926"}) {
-		t.Fatalf("idents: %+v", c.ProfileIdents)
+	idents, files := c.ProfilesFor(func(name string) bool { return name == "fmc" })
+	if !reflect.DeepEqual(idents, map[string][]string{"fmc": {"222"}}) || !reflect.DeepEqual(files, map[string]string{"fmc": "/srv/fmc.txt"}) {
+		t.Fatalf("idents %+v, files %+v", idents, files)
 	}
-	if c.ProfileFiles["streamax-bus"] != "/srv/buses.txt" {
-		t.Fatalf("files: %+v", c.ProfileFiles)
-	}
-}
-
-// Both names set is a deployment mid-migration, and the new name is the one it is moving to.
-func TestTheProfilesOwnNamesWin(t *testing.T) {
-	platform(t)
-	t.Setenv("FS_BUS_IDENTS", "111")
-	t.Setenv("FS_PROFILE_IDENTS", "streamax-bus=222")
-	c, err := Load()
-	if err != nil {
-		t.Fatalf("load: %v", err)
-	}
-	if got := c.ProfileIdents["streamax-bus"]; !reflect.DeepEqual(got, []string{"222"}) {
-		t.Fatalf("idents: %+v", c.ProfileIdents)
+	if _, ok := c.ProfileIdents["jimi"]; !ok {
+		t.Fatalf("the split took from the config: %+v", c.ProfileIdents)
 	}
 }
 
@@ -183,5 +170,15 @@ func TestALaptopSaysUnsignedOutLoud(t *testing.T) {
 	t.Setenv("FS_INGEST_UNSIGNED", "yes")
 	if _, err := Load(); err != nil {
 		t.Fatalf("load: %v", err)
+	}
+}
+
+func TestAZeroLimitIsRefusedNotTakenAsNone(t *testing.T) {
+	platform(t)
+	t.Setenv("FS_FTP_MAX_MB", "0")
+	t.Setenv("FS_COMMAND_WAIT_SECONDS", "0")
+	_, err := Load()
+	if err == nil || !strings.Contains(err.Error(), "FS_FTP_MAX_MB") || !strings.Contains(err.Error(), "FS_COMMAND_WAIT_SECONDS") {
+		t.Fatalf("want both named, got %v", err)
 	}
 }

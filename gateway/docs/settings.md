@@ -20,6 +20,7 @@ the log: batches then go unsigned.
 | `FS_MEDIA_DIR` | `./media` | local file store, `<ident>/<date>/<name>` |
 | `FS_S3_BUCKET` | — | empty keeps files on disk; set, files go to S3-compatible storage under the same key |
 | `FS_S3_ENDPOINT` / `FS_S3_REGION` | — / `eu-central-1` | storage endpoint without the bucket, e.g. `https://fsn1.your-objectstorage.com` |
+| `FS_S3_PART_MB` | `8` | one part of a multipart upload, and the memory one upload holds; S3 needs at least `5` |
 | `FS_S3_KEY` / `FS_S3_SECRET` | — | storage credentials |
 | `FS_DEVICE_TZ` | `Asia/Shanghai` | zone a camera's clock is read in until its own is learned from its live reports |
 | `FS_CLOCKS_FILE` | `<FS_MEDIA_DIR>/clocks.json` | each camera's learned clock offset, kept across restarts; empty keeps none |
@@ -32,18 +33,22 @@ the log: batches then go unsigned.
 | `FS_FTP_PUBLIC_HOST` / `FS_FTP_PUBLIC_PORT` | — / `8821` | the FTP address told to the camera in `0x9206`; empty turns the receiver off |
 | `FS_FTP_USER` / `FS_FTP_PASS` | `fleetsight` / — | FTP login sent with the command; an empty password accepts anyone and warns at startup |
 | `FS_FTP_PASSIVE_FROM` / `FS_FTP_PASSIVE_TO` | `0` / `0` | passive data port range; behind NAT, the forwarded ports |
+| `FS_FTP_IDLE_MINUTES` / `FS_FTP_MAX_MB` | `30` / `1024` | an FTP control socket silent this long is closed; the largest file one transfer may carry |
 | `FS_DIALECT_FILE` | — | dialect files, comma-separated; see [`dialects/`](../dialects/) |
 | `FS_TELTONIKA_IO_FILE` | — | extra Teltonika IO rows, JSON; a bad file stops the gateway at start; see [teltonika](teltonika.md) |
 | `FS_PROFILE_IDENTS` / `FS_PROFILE_FILE` | — | vendor profile per device: `jimi=358001,358002;streamax-bus=2080229926`; empty turns profiles off |
 | `FS_PROFILE_DEFAULT` | — | profile for every camera no list names |
-| `FS_BUS_IDENTS` / `FS_BUS_FILE` | — | aliases for the `streamax-bus` list |
 | `FS_UPLOAD_ADDR` / `FS_UPLOAD_MAX_MB` | — / `256` | HTTP upload listener (Jimi); empty keeps it closed |
 | `FS_UPLOAD_SPOOLS` | `4` | uploads that may hold a file on disk while waiting for the part naming their device; past it the upload is answered 503 |
 | `FS_UPLOAD_READ_TIMEOUT_SECONDS` | `900` | how long one upload may take to arrive; a stalled body is cut at this |
 | `FS_API_READ_TIMEOUT_SECONDS` / `FS_API_WRITE_TIMEOUT_SECONDS` | `30` / `120` | control API request limits; the write side outlasts a still-frame wait |
+| `FS_COMMAND_WAIT_SECONDS` / `FS_FRAME_WAIT_SECONDS` | `5` / `45` | how long a control API call waits for a camera's answer, and for a still |
+| `FS_SHUTDOWN_SECONDS` | `10` | how long the HTTP servers get to finish what is in flight on a signal |
 | `FS_HTTP_IDLE_TIMEOUT_SECONDS` | `120` | idle keep-alive connections on the API and upload listeners |
 | `FS_RAW_LOG` | — | raw log file; empty keeps it in memory only, at `GET /v1/unknown` |
 | `FS_SPOOL_DIR` / `FS_SPOOL_MAX_MB` | `<FS_MEDIA_DIR>/spool` / `512` | spool for undelivered batches; `0` MB turns it off |
+| `FS_REPLAY_SECONDS` | `30` | how often the spooled backlog is offered to the platform again |
+| `FS_USAGE_FILE` / `FS_USAGE_SECONDS` | `usage.json` beside the spool / `60` | each camera's traffic totals across a restart, and how often they are sent |
 | `FS_MAX_CONNS` / `FS_MAX_CONNS_PER_IP` | `10000` / `100` | sockets open on each camera-facing port (808, Teltonika, Howen, media, FTP), in total and from one address, `0` removes the cap; cameras behind one carrier NAT share an address, so raise the second for a large fleet on one mobile network |
 | `FS_PREAUTH_TIMEOUT_SECONDS` | `30` | a socket that has not sent a message from an allowed camera by then is closed |
 | `FS_SESSION_IDLE_MINUTES` | `10` | a camera session that has sent nothing for this long, heartbeats included, is closed and reported offline |

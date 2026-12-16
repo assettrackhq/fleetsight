@@ -193,7 +193,7 @@ func (o Options) playAgain(ident string, body []byte, pending func() bool) {
 		if !pending() {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), commandWait)
+		ctx, cancel := context.WithTimeout(context.Background(), o.CommandWait)
 		_, _ = o.Server.Ask(ctx, ident, jt808.MsgPlayback, body)
 		cancel()
 	}
@@ -283,7 +283,7 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ident := r.PathValue("ident")
-	ctx, cancel := context.WithTimeout(r.Context(), commandWait)
+	ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
 	defer cancel()
 
 	// The pull is known before the order leaves: a camera may open the FTP connection
@@ -524,7 +524,7 @@ func (o Options) queryParams(w http.ResponseWriter, r *http.Request) {
 // software is listening right now, where an open session proves only the modem. It answers
 // 200 whatever the camera did, because silence is the finding and not a fault of the call.
 func (o Options) reach(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), commandWait)
+	ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
 	defer cancel()
 	ask := jt808.QuerySomeParameters{IDs: []uint32{jt808.ParamHeartbeat}}
 	start := time.Now()
