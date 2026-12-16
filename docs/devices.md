@@ -175,38 +175,38 @@ not `2` (no fix). Every other value takes the name below, converted to the unit 
 IO id is kept as `teltonika.<id>`, decimal, and a variable-length value from Codec 8E is hex (IO 385
 goes out as `ble.beacons`).
 
-| IO id         | Parameter                                         | Value                                        |
-| ------------- | ------------------------------------------------- | -------------------------------------------- |
-| 1 to 4        | `din.1` … `din.4`                                 | boolean                                      |
-| 9, 10         | `ain.1`, `ain.2`                                  | V, ×0.001                                    |
-| 11            | `gsm.sim.iccid`                                   | text                                         |
-| 16            | `vehicle.mileage`                                 | km, from m                                   |
-| 21            | `gsm.signal.level`                                | as sent, 0 to 5                              |
-| 25 to 28      | `ble.sensor.temperature.1` … `.4`                 | °C, ×0.01 signed                             |
-| 66            | `external.powersource.voltage`                    | V, ×0.001                                    |
-| 67            | `battery.voltage`                                 | V, ×0.001                                    |
-| 68            | `battery.current`                                 | A, ×0.001                                    |
-| 69            | `gnss.state.enum`                                 | as sent                                      |
-| 72 to 75      | `sensor.temperature.1` … `.4`                     | °C, ×0.1 signed                              |
-| 78            | `ibutton.code`                                    | 16 hex digits, absent when zero              |
-| 83            | `can.fuel.consumed`                               | l, ×0.1                                      |
-| 84            | `can.fuel.volume`                                 | l, ×0.1                                      |
-| 85            | `can.engine.rpm`                                  | as sent                                      |
-| 87            | `can.vehicle.mileage`                             | km, from m                                   |
-| 89            | `can.fuel.level`                                  | %, as sent                                   |
-| 113           | `battery.level`                                   | %, as sent                                   |
-| 179, 180      | `dout.1`, `dout.2`                                | boolean                                      |
-| 181, 182      | `position.pdop`, `position.hdop`                  | ×0.1                                         |
-| 199           | `segment.vehicle.mileage`                         | km, from m                                   |
-| 200           | `sleep.mode.enum`                                 | as sent                                      |
-| 205, 206      | `gsm.cellid`, `gsm.lac`                           | as sent                                      |
-| 239           | `engine.ignition.status`                          | boolean                                      |
-| 240           | `movement.status`                                 | boolean                                      |
-| 241           | `gsm.operator.code`                               | as sent, MCC and MNC together                |
-| 250           | `trip.status`                                     | boolean                                      |
-| 251           | `idle.status`                                     | boolean                                      |
-| 254           | `absolute.acceleration`                           | as sent; `harsh.cornering.angle` when 253 = 3 |
-| 255           | `overspeeding.speed`                              | km/h, as sent                                |
+| IO id    | Parameter                         | Value                                         |
+| -------- | --------------------------------- | --------------------------------------------- |
+| 1 to 4   | `din.1` … `din.4`                 | boolean                                       |
+| 9, 10    | `ain.1`, `ain.2`                  | V, ×0.001                                     |
+| 11       | `gsm.sim.iccid`                   | text                                          |
+| 16       | `vehicle.mileage`                 | km, from m                                    |
+| 21       | `gsm.signal.level`                | as sent, 0 to 5                               |
+| 25 to 28 | `ble.sensor.temperature.1` … `.4` | °C, ×0.01 signed                              |
+| 66       | `external.powersource.voltage`    | V, ×0.001                                     |
+| 67       | `battery.voltage`                 | V, ×0.001                                     |
+| 68       | `battery.current`                 | A, ×0.001                                     |
+| 69       | `gnss.state.enum`                 | as sent                                       |
+| 72 to 75 | `sensor.temperature.1` … `.4`     | °C, ×0.1 signed                               |
+| 78       | `ibutton.code`                    | 16 hex digits, absent when zero               |
+| 83       | `can.fuel.consumed`               | l, ×0.1                                       |
+| 84       | `can.fuel.volume`                 | l, ×0.1                                       |
+| 85       | `can.engine.rpm`                  | as sent                                       |
+| 87       | `can.vehicle.mileage`             | km, from m                                    |
+| 89       | `can.fuel.level`                  | %, as sent                                    |
+| 113      | `battery.level`                   | %, as sent                                    |
+| 179, 180 | `dout.1`, `dout.2`                | boolean                                       |
+| 181, 182 | `position.pdop`, `position.hdop`  | ×0.1                                          |
+| 199      | `segment.vehicle.mileage`         | km, from m                                    |
+| 200      | `sleep.mode.enum`                 | as sent                                       |
+| 205, 206 | `gsm.cellid`, `gsm.lac`           | as sent                                       |
+| 239      | `engine.ignition.status`          | boolean                                       |
+| 240      | `movement.status`                 | boolean                                       |
+| 241      | `gsm.operator.code`               | as sent, MCC and MNC together                 |
+| 250      | `trip.status`                     | boolean                                       |
+| 251      | `idle.status`                     | boolean                                       |
+| 254      | `absolute.acceleration`           | as sent; `harsh.cornering.angle` when 253 = 3 |
+| 255      | `overspeeding.speed`              | km/h, as sent                                 |
 
 A record with priority 2 raises `sos`. When the record's event IO is set, it raises an event from
 these ids:
@@ -214,24 +214,24 @@ these ids:
 | Event IO | Event                                                        |
 | -------- | ------------------------------------------------------------ |
 | 239      | `ignition_on` when 1, `ignition_off` otherwise               |
-| 246      | `tow` when 1                                                  |
-| 247      | `collision`, any non-zero value in `detail`                   |
-| 249      | `device_fault`, with `detail.reason = jamming` when 1         |
-| 252      | `power_cut` when 1                                            |
+| 246      | `tow` when 1                                                 |
+| 247      | `collision`, any non-zero value in `detail`                  |
+| 249      | `device_fault`, with `detail.reason = jamming` when 1        |
+| 252      | `power_cut` when 1                                           |
 | 253      | `harsh_accel`, `harsh_brake` or `harsh_corner` for 1, 2 or 3 |
-| 255      | `overspeed`, the speed in `detail`                            |
+| 255      | `overspeed`, the speed in `detail`                           |
 
 Commands are queued by the server and sent over Codec 12 when the unit is connected. A queued
 command can be withdrawn (`cancelled`), and API keys cannot send commands.
 
-| Command                             | What it does                                   | Who may send                          |
-| ----------------------------------- | ---------------------------------------------- | ------------------------------------- |
-| `output.set {index, on}`            | sets digital output 1 to 4 (`setdigout`)       | owner                                 |
-| `config.get {keys}`                 | reads decimal parameter keys (`getparam`)      | owner and operator                    |
-| `config.set {values}`               | writes decimal parameter keys (`setparam`)     | owner                                 |
-| `reboot`                            | restarts the tracker (`cpureset`)              | owner and operator                    |
-| `position.request`                  | asks for an immediate fix (`getgps`)          | owner and operator                    |
-| `custom {text}`                     | sends raw command text                         | owner                                 |
+| Command                  | What it does                               | Who may send       |
+| ------------------------ | ------------------------------------------ | ------------------ |
+| `output.set {index, on}` | sets digital output 1 to 4 (`setdigout`)   | owner              |
+| `config.get {keys}`      | reads decimal parameter keys (`getparam`)  | owner and operator |
+| `config.set {values}`    | writes decimal parameter keys (`setparam`) | owner              |
+| `reboot`                 | restarts the tracker (`cpureset`)          | owner and operator |
+| `position.request`       | asks for an immediate fix (`getgps`)       | owner and operator |
+| `custom {text}`          | sends raw command text                     | owner              |
 
 The server seeds three Teltonika templates with every organisation. FMB920 gives Ignition, Mileage,
 Power (`external.powersource.voltage`), Battery (`battery.voltage`) and Signal (`gsm.signal.level`);
