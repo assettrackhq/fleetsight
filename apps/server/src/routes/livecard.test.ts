@@ -5,7 +5,8 @@ import type { Vars } from './kit.js';
 process.env.FS_GATEWAY_URL = 'http://gateway.test';
 
 const { db } = await import('../db/client.js');
-const { vehicle } = await import('../db/schema.js');
+const { eq } = await import('drizzle-orm');
+const { audit, vehicle } = await import('../db/schema.js');
 const { live } = await import('./live.js');
 const { Hono } = await import('hono');
 
@@ -80,4 +81,7 @@ it('arms the recording with the card order for a role that may record', async ()
   asked.length = 0;
   await post({ channel: 1, from: '2026-12-08T11:30:00Z', record: true });
   expect(asked[0]?.body.record).toBe(false);
+  // The audit row says what was sent, not what was asked for.
+  const rows = await db.select().from(audit).where(eq(audit.action, 'live.watch'));
+  expect(rows.at(-1)?.detail).toMatchObject({ record: false });
 });
