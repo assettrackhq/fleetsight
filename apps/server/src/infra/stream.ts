@@ -101,7 +101,11 @@ export function subscribe(
   if (who !== null && mine >= limits.stream.mostPerPerson) return null;
   if (who !== null) streamsOf.set(who, mine + 1);
   listeners.set(listener, reader?.org ?? null);
+  /// A stream gives its slot back on abort and again when its loop ends; only the first counts.
+  let given = false;
   return () => {
+    if (given) return;
+    given = true;
     listeners.delete(listener);
     if (who === null) return;
     const left = (streamsOf.get(who) ?? 1) - 1;
