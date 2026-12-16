@@ -45,6 +45,7 @@ export * from './system.js';
 export * from './tacho.js';
 export * from './tachoCompliance.js';
 export * from './tachoDue.js';
+export * from './tachoSync.js';
 export * from './telemetry.js';
 export * from './trips.js';
 export * from './unitGroups.js';

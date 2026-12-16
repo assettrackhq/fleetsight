@@ -115,3 +115,34 @@ export const tachoReminder = pgTable(
   },
   (t) => [primaryKey({ columns: [t.orgId, t.subject, t.subjectId, t.dueOn] })],
 );
+
+export const TACHO_SYNC_KINDS = ['driver', 'vehicle'] as const;
+
+/// The organisation's link to one TachoSync company. The API key is sealed with FS_SECRET_KEY
+/// (infra/sealed.ts) and is never read back out to a person.
+export const tachoSync = pgTable('tacho_sync', {
+  orgId: orgId().primaryKey(),
+  companyId: text('company_id').notNull(),
+  companyName: text('company_name').notNull(),
+  apiKey: text('api_key').notNull(),
+  /// Every remote download before this moment is imported. Moves only after a sweep with no
+  /// failure, so a file that failed is asked for again.
+  checkpoint: stamp('checkpoint'),
+  lastRunAt: stamp('last_run_at'),
+  lastError: text('last_error'),
+  linkedAt: stamp('linked_at').notNull().defaultNow(),
+});
+
+/// Each remote download imported, by TachoSync's own id: the overlapping windows ask for a file
+/// again, and this is what skips it without downloading it twice.
+export const tachoSyncSeen = pgTable(
+  'tacho_sync_seen',
+  {
+    orgId: orgId(),
+    kind: text('kind', { enum: TACHO_SYNC_KINDS }).notNull(),
+    remoteId: text('remote_id').notNull(),
+    fileId: text('file_id').references(() => tachoFile.id, { onDelete: 'set null' }),
+    seenAt: stamp('seen_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.kind, t.remoteId] })],
+);

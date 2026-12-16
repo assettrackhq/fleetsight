@@ -225,6 +225,13 @@
       "when": 1797422865877,
       "tag": "0031_tacho_due",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797427871526,
+      "tag": "0032_tachosync",
+      "breakpoints": true
     }
   ]
 }

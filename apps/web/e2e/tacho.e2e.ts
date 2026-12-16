@@ -42,3 +42,14 @@ test('a card file is uploaded, assigned to a driver, read for infringements and 
   await page.getByRole('dialog').getByRole('link', { name: 'Download' }).click();
   expect((await download).suggestedFilename()).toMatch(/^tachograph_\d{4}-\d{2}-\d{2}_/);
 });
+
+test('an install without FS_SECRET_KEY says so before a TachoSync key is typed', async ({
+  page,
+}) => {
+  await page.goto('/objects/tacho/files');
+  await page.getByRole('button', { name: 'TachoSync' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Teltonika TachoSync' })).toBeVisible();
+  await expect(dialog.getByText('Set FS_SECRET_KEY on this install')).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Find companies' })).toBeDisabled();
+});
