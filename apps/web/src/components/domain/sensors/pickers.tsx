@@ -47,7 +47,7 @@ export const TONE_NAME: Record<SensorTone, () => string> = {
 };
 
 const PICK =
-  'grid place-items-center rounded-md outline-none hover:bg-muted focus-visible:bg-muted aria-pressed:bg-muted';
+  'grid place-items-center rounded-md hover:bg-muted aria-pressed:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring';
 
 /** The icon, its glyph leading the row; the menu is every glyph at once. */
 export function IconRow({

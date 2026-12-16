@@ -71,7 +71,7 @@ export function FindBar({
   return (
     <div className="flex w-full items-center gap-2">
       <div className="relative min-w-0 flex-1">
-        <label className="flex min-h-8 w-full flex-wrap items-center gap-1.5 rounded-md border border-border bg-card px-2.5 py-0.5 focus-within:border-accent">
+        <label className="flex min-h-control w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-card px-2.5 py-0.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           {chips.map((c) => (
             <span

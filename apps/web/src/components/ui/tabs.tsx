@@ -68,7 +68,7 @@ export function Segmented<T extends string>({
             className={cn(
               'relative inline-flex h-full cursor-pointer items-center gap-1.5 rounded-inner px-2.5 text-body transition-colors duration-200',
               iconsOnly && 'flex-1 justify-center',
-              'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
+              'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
               active
                 ? 'font-medium text-accent'
                 : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',

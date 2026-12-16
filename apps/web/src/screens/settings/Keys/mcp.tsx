@@ -54,7 +54,7 @@ export function McpCard() {
       {/* Folded at first: the list is reference, read once, and would push the keys off screen. */}
       <Card className="overflow-hidden p-0">
         <details className="group/tools">
-          <summary className="flex h-head summary-reset items-center gap-2 pr-4 pl-4 select-none hover:bg-muted group-open/tools:border-b group-open/tools:border-border">
+          <summary className="flex h-head summary-reset items-center gap-2 pr-4 pl-4 select-none hover:bg-muted group-open/tools:border-b group-open/tools:border-border focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open/tools:rotate-90" />
             <h3 className="text-body font-semibold">{m.settings_panel_mcp_tools()}</h3>
             <span className="tabular-nums text-label text-muted-foreground">

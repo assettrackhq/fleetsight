@@ -234,7 +234,7 @@ export function SensorRow({
       <button
         type="button"
         onClick={onOpen}
-        className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left outline-none"
+        className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <Glyph className="size-4 shrink-0 text-muted-foreground" />
         <span className={cn('min-w-0 truncate', !sensor.shown && 'text-muted-foreground')}>
