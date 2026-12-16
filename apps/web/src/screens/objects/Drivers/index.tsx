@@ -12,7 +12,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Select } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
-import { Pager } from '@/components/ui/pager';
+import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
@@ -20,8 +20,6 @@ import { useMe } from '../Shell';
 import { DriverStatus } from './look';
 import { NewDriver } from './new';
 import { DriverPanel } from './panel';
-
-const PAGE_SIZE = 50;
 
 type Line = DriverRow & { id: string };
 

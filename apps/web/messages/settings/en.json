@@ -295,6 +295,7 @@
   "settings_text_audit_tacho_assign": "Tachograph file assigned",
   "settings_text_audit_tacho_export": "Tachograph files exported",
   "settings_text_audit_tacho_open": "Tachograph file opened",
+  "settings_text_audit_tacho_compliance": "Driver's infringements read",
   "settings_text_audit_tacho_original": "Tachograph file downloaded",
   "settings_text_audit_tacho_track": "Tachograph tracking date set",
   "settings_text_audit_tacho_untrack": "Tachograph tracking stopped",

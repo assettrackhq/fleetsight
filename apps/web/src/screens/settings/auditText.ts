@@ -61,6 +61,7 @@ const ACTIONS: Record<string, string> = {
   'zone-groups.delete': m.settings_text_audit_zone_groups_delete(),
   'zone-groups.update': m.settings_text_audit_zone_groups_update(),
   'tacho.assign': m.settings_text_audit_tacho_assign(),
+  'tacho.compliance': m.settings_text_audit_tacho_compliance(),
   'tacho.export': m.settings_text_audit_tacho_export(),
   'tacho.open': m.settings_text_audit_tacho_open(),
   'tacho.original': m.settings_text_audit_tacho_original(),

@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { limits } from '../config/limits.js';
 import {
   assignFile,
+  driverCompliance,
   dueFor,
   getFile,
   intake,
@@ -142,4 +143,13 @@ tacho.get('/export', may('tacho.export'), async (c) => {
     ...(query.driverId ? { driverId: query.driverId } : {}),
   });
   return zipResponse(made.entries, `tachograph_${made.from}_${made.to}.zip`);
+});
+
+tacho.get('/drivers/:id/compliance', may('tacho.read'), async (c) => {
+  const id = c.req.param('id');
+  const read = await driverCompliance(id, { from: c.req.query('from'), to: c.req.query('to') });
+  if (!read) return c.json({ error: 'no such driver' }, 404);
+  if ('error' in read) return c.json({ error: read.error }, 400);
+  await viewed(c, 'tacho.compliance', id, { from: read.from, to: read.to });
+  return c.json(read);
 });

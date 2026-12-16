@@ -2,6 +2,7 @@
 // shapes come from @fleetsight-core/contract.
 export type {
   TachoAssignBody,
+  TachoCompliance,
   TachoDue,
   TachoDueList,
   TachoFile,

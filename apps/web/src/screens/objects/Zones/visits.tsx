@@ -8,7 +8,7 @@ import { VehicleFront } from '@/components/icons';
 import { useGo } from '@/components/nav';
 import { Skeletons } from '@/components/ui/feedback';
 import { SearchField } from '@/components/ui/field';
-import { Pager } from '@/components/ui/pager';
+import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { ActionRow, RowGroup } from '@/components/ui/setting-rows';
 import {
   LIST_PRESETS,
@@ -21,8 +21,6 @@ import {
 import { at, clock, day, dayAt, span } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-
-const PAGE_SIZE = 50;
 
 const NAMED = LIST_PRESETS.map((key) => ({
   key,

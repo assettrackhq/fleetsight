@@ -10,7 +10,7 @@ import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Select } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
-import { Pager } from '@/components/ui/pager';
+import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { type Column, DataTable } from '@/components/ui/table';
 import { at, date, size } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
@@ -19,8 +19,6 @@ import { useMe } from '../Shell';
 import { AssignDialog } from './assign';
 import { TachoFrame } from './frame';
 import { Completeness, identityOf, kindName, Signature } from './look';
-
-const PAGE_SIZE = 50;
 
 export function FilesPage({ unmatched = false }: { unmatched?: boolean }) {
   const mayAssign = can(useMe(), 'tacho.upload');
