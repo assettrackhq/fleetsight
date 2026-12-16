@@ -5,7 +5,7 @@ import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand } from '../../db/schema.js';
 import { askGateway } from '../../infra/gateway.js';
 
-type Said = { text?: string; error?: string; code?: string };
+type Said = { text?: string; rttMs?: number; error?: string; code?: string };
 
 export async function deliver(
   row: UnitCommandRow,
@@ -47,6 +47,7 @@ export async function deliver(
       .set({
         state: 'answered',
         reply: said.text ?? null,
+        rttMs: said.rttMs ?? null,
         error: null,
         answeredAt: now,
       })

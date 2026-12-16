@@ -1,5 +1,6 @@
 import { COMMAND_NAMES, COMMAND_STATES } from '@fleetsight-core/contract';
 import { index, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
+import { user } from './access.js';
 import { vehicle } from './fleet.js';
 import { byOrg, orgId, type Row, stamp } from './shared.js';
 
@@ -17,12 +18,16 @@ export const unitCommand = pgTable(
     properties: jsonb('properties').notNull().$type<Record<string, unknown>>().default({}),
     state: text('state', { enum: COMMAND_STATES }).notNull().default('queued'),
     attempts: integer('attempts').notNull().default(0),
+    /// Who sent it; the name is kept so the history still says who after the person is removed.
+    askedBy: text('asked_by').references(() => user.id, { onDelete: 'set null' }),
+    askedByName: text('asked_by_name'),
     reply: text('reply'),
     error: text('error'),
     createdAt: stamp('created_at').notNull().defaultNow(),
     expiresAt: stamp('expires_at').notNull(),
     sentAt: stamp('sent_at'),
     answeredAt: stamp('answered_at'),
+    rttMs: integer('rtt_ms'),
   },
   (t) => [
     index('unit_command_queue').on(t.state, t.createdAt),

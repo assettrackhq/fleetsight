@@ -1,5 +1,5 @@
 {
-  "id": "f6bdf4d8-4cf5-4ca0-a94d-b0ea32378bca",
+  "id": "4493a744-381a-406c-a666-2129c27e4478",
   "prevId": "0c0a36f8-d638-43dd-bde9-6032706ab195",
   "version": "7",
   "dialect": "postgresql",
@@ -1572,6 +1572,18 @@
           "notNull": true,
           "default": 0
         },
+        "asked_by": {
+          "name": "asked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asked_by_name": {
+          "name": "asked_by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "reply": {
           "name": "reply",
           "type": "text",
@@ -1606,6 +1618,12 @@
         "answered_at": {
           "name": "answered_at",
           "type": "timestamp (3) with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rtt_ms": {
+          "name": "rtt_ms",
+          "type": "integer",
           "primaryKey": false,
           "notNull": false
         }
@@ -1694,6 +1712,19 @@
             "id"
           ],
           "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "unit_command_asked_by_user_id_fk": {
+          "name": "unit_command_asked_by_user_id_fk",
+          "tableFrom": "unit_command",
+          "tableTo": "user",
+          "columnsFrom": [
+            "asked_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
           "onUpdate": "no action"
         }
       },

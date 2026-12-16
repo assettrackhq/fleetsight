@@ -1,5 +1,5 @@
 import type { UnitCommand, UnitCommandBody } from '@fleetsight-core/contract';
-import { desc, eq } from 'drizzle-orm';
+import { count, desc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand, vehicle } from '../../db/schema.js';
@@ -15,18 +15,21 @@ export function commandAnswer(row: UnitCommandRow): UnitCommand {
     properties: row.properties,
     state: row.state,
     attempts: row.attempts,
+    askedBy: row.askedByName,
     reply: row.reply,
     error: row.error,
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt.toISOString(),
     sentAt: row.sentAt?.toISOString() ?? null,
     answeredAt: row.answeredAt?.toISOString() ?? null,
+    rttMs: row.rttMs,
   };
 }
 
 export async function enqueueCommand(
   vehicleId: string,
   body: UnitCommandBody,
+  by: { id: string; name: string } | null,
   now = new Date(),
 ): Promise<UnitCommand> {
   const properties: Record<string, unknown> =
@@ -40,6 +43,9 @@ export async function enqueueCommand(
       properties,
       state: 'queued',
       attempts: 0,
+      askedBy: by?.id ?? null,
+      askedByName: by?.name ?? null,
+      createdAt: now,
       expiresAt: new Date(now.getTime() + limits.commands.ttl),
     })
     .returning();
@@ -61,12 +67,21 @@ export async function enqueueCommand(
   return commandAnswer(made);
 }
 
-export async function listCommands(vehicleId: string): Promise<UnitCommand[]> {
-  const rows = await db
-    .select()
-    .from(unitCommand)
-    .where(eq(unitCommand.vehicleId, vehicleId))
-    .orderBy(desc(unitCommand.createdAt), desc(unitCommand.id))
-    .limit(limits.commands.list);
-  return rows.map(commandAnswer);
+/// Newest first, a page at a time.
+export async function listCommands(
+  vehicleId: string,
+  window: { offset: number; limit: number },
+): Promise<{ commands: UnitCommand[]; total: number }> {
+  const mine = eq(unitCommand.vehicleId, vehicleId);
+  const [rows, [counted]] = await Promise.all([
+    db
+      .select()
+      .from(unitCommand)
+      .where(mine)
+      .orderBy(desc(unitCommand.createdAt), desc(unitCommand.id))
+      .offset(window.offset)
+      .limit(window.limit),
+    db.select({ n: count() }).from(unitCommand).where(mine),
+  ]);
+  return { commands: rows.map(commandAnswer), total: counted?.n ?? 0 };
 }

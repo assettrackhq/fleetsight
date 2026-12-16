@@ -30,7 +30,5 @@ export const gatewayLimits = {
     dispatchEvery: num('FS_COMMAND_DISPATCH_SECONDS', 10) * SECOND_MS,
     /// Protects the server: one sweep talks to the gateway this many times at most.
     perRun: num('FS_COMMAND_PER_RUN', 20),
-    /// Protects the server: the newest commands a unit's list answers with.
-    list: num('FS_COMMAND_LIST', 50),
   },
 };

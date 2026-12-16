@@ -4,7 +4,7 @@ import { beforeEach, expect, it } from 'vitest';
 process.env.FS_GATEWAY_URL = 'http://gateway.test';
 
 const { db } = await import('../../db/client.js');
-const { unitCommand, vehicle } = await import('../../db/schema.js');
+const { unitCommand, user, vehicle } = await import('../../db/schema.js');
 const { dispatchCommands, enqueueCommand, listCommands } = await import('./index.js');
 
 await db.insert(vehicle).values([
@@ -28,6 +28,8 @@ global.fetch = (async (...args: Parameters<typeof fetch>) => {
   return made;
 }) as typeof fetch;
 
+const all = { offset: 0, limit: 50 };
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 
@@ -40,13 +42,17 @@ beforeEach(async () => {
 });
 
 it('sends a command to a connected unit and keeps its answer', async () => {
-  gateway = () => json({ text: 'INI:ok' });
+  gateway = () => json({ text: 'INI:ok', rttMs: 140 });
 
-  const made = await enqueueCommand('veh1', {
-    name: 'output.set',
-    properties: { index: 1, on: true },
-  });
-  expect(made).toMatchObject({ state: 'answered', reply: 'INI:ok', attempts: 0 });
+  const made = await enqueueCommand(
+    'veh1',
+    {
+      name: 'output.set',
+      properties: { index: 1, on: true },
+    },
+    null,
+  );
+  expect(made).toMatchObject({ state: 'answered', reply: 'INI:ok', attempts: 0, rttMs: 140 });
   expect(asked).toHaveLength(1);
   expect(asked[0]!.url).toBe('http://gateway.test/v1/devices/cam-1/command');
   expect(asked[0]!.body).toEqual({
@@ -56,7 +62,7 @@ it('sends a command to a connected unit and keeps its answer', async () => {
 });
 
 it('keeps a command queued for an offline unit until dispatch delivers it', async () => {
-  const made = await enqueueCommand('veh2', { name: 'reboot' });
+  const made = await enqueueCommand('veh2', { name: 'reboot' }, null);
   expect(made.state).toBe('queued');
   expect(asked).toHaveLength(0);
 
@@ -64,27 +70,27 @@ it('keeps a command queued for an offline unit until dispatch delivers it', asyn
   gateway = () => json({ text: 'ok' });
   const done = await dispatchCommands();
   expect(done.sent).toBe(1);
-  const [after] = await listCommands('veh2');
+  const [after] = (await listCommands('veh2', all)).commands;
   expect(after).toMatchObject({ state: 'answered', reply: 'ok' });
 });
 
 it('leaves a command queued when the unit is not connected', async () => {
   gateway = () => json({ error: 'not connected', code: 'not_connected' }, 409);
 
-  const made = await enqueueCommand('veh1', { name: 'reboot' });
+  const made = await enqueueCommand('veh1', { name: 'reboot' }, null);
   expect(made).toMatchObject({ state: 'queued', attempts: 0, sentAt: null });
 });
 
 it('fails a command the unit refuses as unsupported', async () => {
   gateway = () => json({ error: 'unsupported command', code: 'unsupported' }, 409);
 
-  const made = await enqueueCommand('veh1', { name: 'custom', properties: { text: 'AT+X' } });
+  const made = await enqueueCommand('veh1', { name: 'custom', properties: { text: 'AT+X' } }, null);
   expect(made).toMatchObject({ state: 'failed', error: 'unsupported command' });
 });
 
 it('fails a command the device refuses without sending it again', async () => {
   gateway = () => json({ error: 'device: refused', code: 'refused' }, 409);
-  const made = await enqueueCommand('veh1', { name: 'reboot' });
+  const made = await enqueueCommand('veh1', { name: 'reboot' }, null);
   expect(made).toMatchObject({ state: 'failed', attempts: 0, error: 'device: refused' });
   await dispatchCommands();
   expect(asked).toHaveLength(1);
@@ -93,37 +99,71 @@ it('fails a command the device refuses without sending it again', async () => {
 it('fails a command after the configured attempts without an answer', async () => {
   gateway = () => json({ error: 'no answer', code: 'no_answer' }, 504);
 
-  const first = await enqueueCommand('veh1', { name: 'position.request' });
+  const first = await enqueueCommand('veh1', { name: 'position.request' }, null);
   expect(first).toMatchObject({ state: 'queued', attempts: 1 });
 
   await dispatchCommands();
-  expect((await listCommands('veh1'))[0]).toMatchObject({ state: 'queued', attempts: 2 });
+  expect((await listCommands('veh1', all)).commands[0]).toMatchObject({
+    state: 'queued',
+    attempts: 2,
+  });
 
   await dispatchCommands();
-  expect((await listCommands('veh1'))[0]).toMatchObject({ state: 'failed', attempts: 3 });
+  expect((await listCommands('veh1', all)).commands[0]).toMatchObject({
+    state: 'failed',
+    attempts: 3,
+  });
 });
 
 it('expires a queued command past its date on dispatch', async () => {
-  await enqueueCommand('veh2', { name: 'reboot' }, new Date(Date.now() - 2 * 24 * 60 * 60 * 1000));
+  await enqueueCommand(
+    'veh2',
+    { name: 'reboot' },
+    null,
+    new Date(Date.now() - 2 * 24 * 60 * 60 * 1000),
+  );
 
   const done = await dispatchCommands();
   expect(done.expired).toBe(1);
-  expect((await listCommands('veh2'))[0]?.state).toBe('expired');
+  expect((await listCommands('veh2', all)).commands[0]?.state).toBe('expired');
 });
 
 it('delivers two commands for one unit in order, one per sweep', async () => {
-  await enqueueCommand('veh2', { name: 'reboot' });
-  await enqueueCommand('veh2', { name: 'position.request' });
+  await enqueueCommand('veh2', { name: 'reboot' }, null);
+  await enqueueCommand('veh2', { name: 'position.request' }, null);
   await db.update(vehicle).set({ connected: true }).where(eq(vehicle.id, 'veh2'));
   gateway = () => json({ text: 'ok' });
 
   await dispatchCommands();
   expect(asked).toHaveLength(1);
   expect(asked[0]!.body.name).toBe('reboot');
-  expect((await listCommands('veh2')).map((one) => one.state)).toEqual(['queued', 'answered']);
+  expect((await listCommands('veh2', all)).commands.map((one) => one.state)).toEqual([
+    'queued',
+    'answered',
+  ]);
 
   await dispatchCommands();
   expect(asked).toHaveLength(2);
   expect(asked[1]!.body.name).toBe('position.request');
-  expect((await listCommands('veh2')).map((one) => one.state)).toEqual(['answered', 'answered']);
+  expect((await listCommands('veh2', all)).commands.map((one) => one.state)).toEqual([
+    'answered',
+    'answered',
+  ]);
+});
+
+it('keeps who sent a command after the person is gone, and pages newest first', async () => {
+  await db
+    .insert(user)
+    .values({ id: 'cmd-u', email: 'cmd@example.com', name: 'Ada', passwordHash: 'x' });
+  const earlier = new Date(Date.now() - 60_000);
+  await enqueueCommand('veh2', { name: 'reboot' }, { id: 'cmd-u', name: 'Ada' }, earlier);
+  await enqueueCommand('veh2', { name: 'position.request' }, null);
+  await db.delete(user).where(eq(user.id, 'cmd-u'));
+  const first = await listCommands('veh2', { offset: 0, limit: 1 });
+  expect(first.total).toBe(2);
+  expect(first.commands).toEqual([
+    expect.objectContaining({ name: 'position.request', askedBy: null }),
+  ]);
+  const second = await listCommands('veh2', { offset: 1, limit: 1 });
+  expect(second.commands).toEqual([expect.objectContaining({ name: 'reboot', askedBy: 'Ada' })]);
 });
