@@ -4,13 +4,15 @@
 import { num } from './env.js';
 import { HOUR_MS, SECOND_MS } from './time.js';
 
+const deadline = num('FS_GATEWAY_DEADLINE_SECONDS', 10) * SECOND_MS;
+
 export const gatewayLimits = {
   /// Talking to the gateway about one camera.
   gateway: {
     /// A command the terminal takes answers in well under a second, and one it ignores comes back
     /// as the gateway's own refusal after about four. Past this the gateway itself is the one not
     /// answering, and a request nobody will ever reply to must not hold a route open.
-    deadline: num('FS_GATEWAY_DEADLINE_SECONDS', 10) * SECOND_MS,
+    deadline,
     /// How long `/health` waits for the gateway's own liveness answer. A probe runs every half
     /// minute and has to finish well inside Docker's own timeout for it.
     healthDeadline: num('FS_GATEWAY_HEALTH_SECONDS', 2) * SECOND_MS,
@@ -30,5 +32,8 @@ export const gatewayLimits = {
     dispatchEvery: num('FS_COMMAND_DISPATCH_SECONDS', 10) * SECOND_MS,
     /// Protects the server: one sweep talks to the gateway this many times at most.
     perRun: num('FS_COMMAND_PER_RUN', 20),
+    /// A command still marked sent this long after it went out lost its answer to a restart: the
+    /// request that sent it gave up at the gateway deadline, so at twice that none is still waiting.
+    stuckAfter: 2 * deadline,
   },
 };

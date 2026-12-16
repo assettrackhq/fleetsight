@@ -1,87 +1,61 @@
-import type { CommandState } from '@fleetsight/contract';
 import { and, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand } from '../../db/schema.js';
-import { askGateway } from '../../infra/gateway.js';
+import { askGateway, commandOutcome } from '../../infra/gateway.js';
 
-type Said = { text?: string; rttMs?: number; error?: string; code?: string };
+type Change = Partial<typeof unitCommand.$inferInsert>;
 
+/// One attempt spent. Past the last one the command fails and keeps the time it went out.
+export function retryOrFail(row: UnitCommandRow, error?: string | null): Change {
+  const attempts = row.attempts + 1;
+  const state = attempts >= limits.commands.attempts ? 'failed' : 'queued';
+  return {
+    state,
+    attempts,
+    ...(state === 'queued' ? { sentAt: null } : {}),
+    ...(error === undefined ? {} : { error }),
+  };
+}
+
+/// Sends a queued command and returns the row as it stands after. A command another sweep or
+/// request claimed first is left to it.
 export async function deliver(
   row: UnitCommandRow,
   ident: string,
   now = new Date(),
-): Promise<CommandState> {
+): Promise<UnitCommandRow> {
   const claimed = await db
     .update(unitCommand)
     .set({ state: 'sent', sentAt: now })
     .where(and(eq(unitCommand.id, row.id), eq(unitCommand.state, 'queued')))
     .returning({ id: unitCommand.id });
   if (claimed.length === 0) {
-    const current = (
-      await db
-        .select({ state: unitCommand.state })
-        .from(unitCommand)
-        .where(eq(unitCommand.id, row.id))
-    )[0];
-    return current?.state ?? row.state;
+    const current = (await db.select().from(unitCommand).where(eq(unitCommand.id, row.id)))[0];
+    return current ?? row;
   }
 
-  const answer = await askGateway(ident, '/command', {
-    name: row.name,
-    properties: row.properties,
-  });
-  if (answer === null) {
-    await db
-      .update(unitCommand)
-      .set({ state: 'queued', sentAt: null })
-      .where(eq(unitCommand.id, row.id));
-    return 'queued';
-  }
-
-  const said = (await answer.json().catch(() => ({}))) as Said;
-
-  if (answer.status === 200) {
-    await db
-      .update(unitCommand)
-      .set({
-        state: 'answered',
-        reply: said.text ?? null,
-        rttMs: said.rttMs ?? null,
-        error: null,
-        answeredAt: now,
-      })
-      .where(eq(unitCommand.id, row.id));
-    return 'answered';
-  }
-
-  if (answer.status === 409 && said.code === 'not_connected') {
-    await db
-      .update(unitCommand)
-      .set({ state: 'queued', sentAt: null })
-      .where(eq(unitCommand.id, row.id));
-    return 'queued';
-  }
-
-  // 409 past not_connected is the device saying no (unsupported, refused): sending it again is no use.
-  if (answer.status === 400 || answer.status === 409) {
-    await db
-      .update(unitCommand)
-      .set({ state: 'failed', error: said.error ?? null })
-      .where(eq(unitCommand.id, row.id));
-    return 'failed';
-  }
-
-  const attempts = row.attempts + 1;
-  const gaveUp = attempts >= limits.commands.attempts;
-  await db
+  const outcome = await commandOutcome(
+    await askGateway(ident, '/command', { name: row.name, properties: row.properties }),
+  );
+  const change: Change =
+    outcome.kind === 'answered'
+      ? {
+          state: 'answered',
+          reply: outcome.text,
+          rttMs: outcome.rttMs,
+          error: null,
+          answeredAt: now,
+        }
+      : outcome.kind === 'offline'
+        ? { state: 'queued', sentAt: null }
+        : outcome.kind === 'refused'
+          ? { state: 'failed', error: outcome.error }
+          : retryOrFail(row, outcome.error);
+  const [saved] = await db
     .update(unitCommand)
-    .set({
-      state: gaveUp ? 'failed' : 'queued',
-      attempts,
-      error: said.error ?? null,
-      sentAt: gaveUp ? now : null,
-    })
-    .where(eq(unitCommand.id, row.id));
-  return gaveUp ? 'failed' : 'queued';
+    .set(change)
+    .where(eq(unitCommand.id, row.id))
+    .returning();
+  return saved ?? row;
 }
