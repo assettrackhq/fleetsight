@@ -18,42 +18,42 @@ export const TRIP_DEFAULTS: TripSettings = {
 };
 
 export const STREETS = [
-  'Hisingsleden 42, Göteborg',
-  'E6 södergående, Kungälv',
-  'Ringögatan 11, Göteborg',
-  'Marieholmsgatan 3, Göteborg',
-  'Gamlestadsvägen 18, Göteborg',
-  'Ullevigatan 7, Göteborg',
+  '1300 NW 22nd St, Miami',
+  'I-95 northbound, North Miami',
+  '3501 NW 7th Ave, Miami',
+  '2001 Biscayne Blvd, Miami',
+  '901 Brickell Ave, Miami',
+  '1015 N America Way, PortMiami',
 ];
 
 /** Six units, each telling a different story: moving, idling, parked, and one gone quiet. */
 export const units: Unit[] = [
   unit('v1', 'Van 3', 'ABC 123', 'moving', {
-    position: { latitude: 57.7205, longitude: 11.9552, speed: 54 },
+    position: { latitude: 25.8107, longitude: -80.24, speed: 54 },
     openEvents: 3,
   }),
   unit('v2', 'Car 7', 'DEF 456', 'idle', {
     icon: 'car',
-    position: { latitude: 57.7412, longitude: 12.0121, speed: 0 },
+    position: { latitude: 25.858, longitude: -80.278, speed: 0 },
     openEvents: 1,
   }),
   unit('v3', 'Truck 1', 'GHI 789', 'moving', {
     icon: 'truck',
-    position: { latitude: 57.8102, longitude: 11.9013, speed: 81 },
+    position: { latitude: 25.8705, longitude: -80.2063, speed: 81 },
     openEvents: 0,
   }),
   unit('v4', 'Pickup 9', 'JKL 012', 'stopped', {
     icon: 'pickup',
-    position: { latitude: 57.6902, longitude: 11.9711, speed: 0 },
+    position: { latitude: 25.7775, longitude: -80.172, speed: 0 },
     openEvents: 2,
   }),
   unit('v5', 'Truck 4', 'MNO 345', 'moving', {
     icon: 'truck',
-    position: { latitude: 57.7651, longitude: 12.0788, speed: 38 },
+    position: { latitude: 25.81, longitude: -80.335, speed: 38 },
     openEvents: 0,
   }),
   unit('v6', 'Van 12', 'PQR 678', 'offline', {
-    position: { latitude: 57.7001, longitude: 11.9302, speed: 0 },
+    position: { latitude: 25.766, longitude: -80.219, speed: 0 },
     openEvents: 1,
   }),
   ...crowd(24),
@@ -61,7 +61,7 @@ export const units: Unit[] = [
 
 /**
  * The rest of the fleet, so the map and the lists look like a working day: spread over the
- * Göteborg area, mostly on the road, a few parked and two gone quiet. Placement is a fixed
+ * Miami area, mostly on the road, a few parked and two gone quiet. Placement is a fixed
  * scatter, not random, so every reload draws the same fleet.
  */
 function crowd(n: number): Unit[] {
@@ -84,8 +84,9 @@ function crowd(n: number): Unit[] {
       {
         icon: kind.icon,
         position: {
-          latitude: 57.62 + ((k * 0.0372) % 0.2),
-          longitude: 11.82 + ((k * 0.0613) % 0.3),
+          latitude: 25.7 + ((k * 0.0372) % 0.2),
+          // West of the bay, so nobody parks in the water.
+          longitude: -80.36 + ((k * 0.0613) % 0.17),
           speed: 35 + ((k * 13) % 50),
         },
         openEvents: k % 4,
@@ -96,7 +97,7 @@ function crowd(n: number): Unit[] {
 
 /** Three groups that overlap: the depot's van, pickup and truck, every truck, every van. */
 export const unitGroups: UnitGroup[] = [
-  { id: 'g1', name: 'Göteborg depot', unitIds: ['v1', 'v3', 'v4'], createdAt: back(200 * DAY) },
+  { id: 'g1', name: 'Miami depot', unitIds: ['v1', 'v3', 'v4'], createdAt: back(200 * DAY) },
   { id: 'g2', name: 'Trucks', unitIds: idsOf('truck'), createdAt: back(200 * DAY) },
   { id: 'g3', name: 'Vans', unitIds: idsOf('van'), createdAt: back(200 * DAY) },
 ];
@@ -128,8 +129,8 @@ export function unit(
     icon: 'van',
     color: 'blue',
     position: {
-      latitude: 57.7,
-      longitude: 11.95,
+      latitude: 25.78,
+      longitude: -80.21,
       speed: 0,
       direction: (i * 57) % 360,
       satellites: offline ? 0 : 8 + (i % 5),
@@ -198,7 +199,7 @@ export const zones: StoredZone[] = [
     id: 'z1',
     name: 'North depot',
     // Wider than the loop live.ts drives Car 7 round this spot, so it stays inside.
-    shape: { kind: 'circle', lat: 57.7412, lon: 12.0121, radiusM: 900 },
+    shape: { kind: 'circle', lat: 25.858, lon: -80.278, radiusM: 900 },
     colour: '#3f6fd8',
     description: null,
     unitGroups: [],
@@ -213,10 +214,10 @@ export const zones: StoredZone[] = [
       parts: [
         {
           points: [
-            { lat: 57.6935, lon: 11.9642 },
-            { lat: 57.6941, lon: 11.9768 },
-            { lat: 57.6874, lon: 11.9795 },
-            { lat: 57.6861, lon: 11.9668 },
+            { lat: 25.7795, lon: -80.176 },
+            { lat: 25.78, lon: -80.169 },
+            { lat: 25.7755, lon: -80.168 },
+            { lat: 25.775, lon: -80.1752 },
           ],
           holes: [],
         },
@@ -230,14 +231,14 @@ export const zones: StoredZone[] = [
   },
   {
     id: 'z3',
-    name: 'Hisingsleden',
+    name: 'NW 36th St',
     // Through where Van 3 drives, so it is on the road.
     shape: {
       kind: 'line',
       points: [
-        { lat: 57.715, lon: 11.93 },
-        { lat: 57.7205, lon: 11.9552 },
-        { lat: 57.729, lon: 11.98 },
+        { lat: 25.8105, lon: -80.26 },
+        { lat: 25.8107, lon: -80.24 },
+        { lat: 25.8108, lon: -80.22 },
       ],
       widthM: 60,
     },

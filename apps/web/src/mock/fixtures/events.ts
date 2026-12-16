@@ -43,8 +43,8 @@ export const events: EventRow[] = Array.from({ length: 90 }, (_, i) => {
     occurredAt: at,
     receivedAt: new Date(Date.parse(at) + MIN).toISOString(),
     position: {
-      latitude: 57.7 + (i % 9) * 0.013,
-      longitude: 11.93 + (i % 7) * 0.021,
+      latitude: 25.76 + (i % 9) * 0.013,
+      longitude: -80.3 + (i % 7) * 0.015,
       speed: type === 'overspeed' ? 96 : 30 + (i % 5) * 9,
     },
     address: pick(STREETS, i),

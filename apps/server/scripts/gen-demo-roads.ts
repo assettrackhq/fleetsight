@@ -12,12 +12,12 @@ const MOCK_PATH = new URL('../../web/src/mock/roads.json', import.meta.url);
 
 /// Where the console mock's STREETS are, in its order: trip n runs from STREETS[k] to STREETS[k + 1].
 const STREETS: [name: string, at: Point][] = [
-  ['Hisingsleden 42, Göteborg', [57.71934, 11.86331]],
-  ['E6 södergående, Kungälv', [57.8705, 11.9805]],
-  ['Ringögatan 11, Göteborg', [57.7206, 11.96269]],
-  ['Marieholmsgatan 3, Göteborg', [57.75539, 12.00273]],
-  ['Gamlestadsvägen 18, Göteborg', [57.73236, 12.00677]],
-  ['Ullevigatan 7, Göteborg', [57.70714, 11.98298]],
+  ['1300 NW 22nd St, Miami', [25.7983, -80.2172]],
+  ['I-95 northbound, North Miami', [25.8705, -80.2063]],
+  ['3501 NW 7th Ave, Miami', [25.808, -80.209]],
+  ['2001 Biscayne Blvd, Miami', [25.795, -80.1885]],
+  ['901 Brickell Ave, Miami', [25.7655, -80.1915]],
+  ['1015 N America Way, PortMiami', [25.7783, -80.1782]],
 ];
 
 /// Points closer to the line than this are dropped: a few metres is under GPS noise, and it keeps
