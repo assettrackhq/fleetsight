@@ -12,8 +12,7 @@ import { EmptyState } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
 import { LineTabs } from '@/components/ui/tabs';
-import { CARD_META } from '@/domain/meta';
-import { label } from '@/format';
+import { CARD_META, eventName } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 
 type Tab = 'comments' | 'activity' | 'looked' | 'events';
@@ -115,7 +114,7 @@ export function stateColumn<T>(of: (row: T) => CardStatus): Column<T> {
 
 const RELATED_COLUMNS: Column<RelatedEvent>[] = [
   timeColumn((r) => r.occurredAt),
-  { key: 'what', header: m.common_term_type(), cell: (r) => label(r.type) },
+  { key: 'what', header: m.common_term_type(), cell: (r) => eventName(r.type) },
   stateColumn((r) => r.reviewStatus),
   {
     key: 'assignee',

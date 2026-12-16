@@ -5,8 +5,9 @@ import { type BoardCounts, type EventPage, type Me, type Unit, useLoad } from '@
 import { FleetUnits } from '@/components/domain/vehicle-icon';
 import type { FrameNav, SidebarCard } from '@/components/layout/Frame';
 import { CAMERAS, camerasToLook } from '@/domain/camera';
+import { eventName } from '@/domain/meta';
 import { DAY_MS } from '@/domain/time';
-import { label, at as when } from '@/format';
+import { at as when } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { type Hit, hitsFor, NAV, SETTINGS, screenName } from './nav';
 import { recentHits, remember, unitSteps } from './recent';
@@ -43,7 +44,7 @@ export function useConsoleHits(query: string, me: Me): Hit[] {
     typed.length >= 2
       ? (found?.events ?? []).map((row) => ({
           key: `event-${row.event.id}`,
-          label: label(row.event.type),
+          label: eventName(row.event.type),
           note: `${row.vehicleName ?? row.event.ident} · ${when(row.event.occurredAt)}`,
           to: `/events/${row.event.id}`,
           group: m.common_term_tasks(),

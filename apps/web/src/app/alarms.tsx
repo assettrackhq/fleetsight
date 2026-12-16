@@ -3,8 +3,7 @@
 // as much as in the one on Events, which is why this is not a screen's business.
 
 import { useShout } from '@/api';
-import { levelMeta } from '@/domain/meta';
-import { label } from '@/format';
+import { eventName, levelMeta } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 import { notifyPermission, useNotifying, wantsToHear } from './notifying';
 import { usePushing } from './push';
@@ -23,7 +22,7 @@ export function Alarms() {
     if (shout.kind !== 'alarm' || !wantsToHear(shout)) return;
     const note = new Notification(shout.unit, {
       body: m.shell_text_alarm_body({
-        type: label(shout.type),
+        type: eventName(shout.type),
         level: levelMeta(shout.severity).label,
       }),
       tag: TAG,

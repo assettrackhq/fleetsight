@@ -12,9 +12,9 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { ScrollArea } from '@/components/ui/scroll';
 import { type Column, DataTable } from '@/components/ui/table';
-import { CARD_META, CARD_ORDER } from '@/domain/meta';
+import { CARD_META, CARD_ORDER, eventName } from '@/domain/meta';
 import type { Period } from '@/domain/period';
-import { day, dist, label, span, speed, stamp } from '@/format';
+import { day, dist, span, speed, stamp } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { DayLegs, KINDS, type Leg, type LegKind, legsOf, onlyKinds } from '../../chronology/list';
 import { writeOpen } from '../../chronology/open';
@@ -79,7 +79,7 @@ const CELLS: Record<
   route: { trip: (t) => [t.startAddress, t.endAddress].filter(Boolean).join(' → ') || null },
   purpose: { trip: (t) => (t.purpose ? PURPOSE[t.purpose] : null) },
   note: { trip: (t) => t.note },
-  type: { task: (e) => label(e.type) },
+  type: { task: (e) => eventName(e.type) },
   status: {
     task: (e) => (
       <Badge tone={CARD_META[e.reviewStatus].tone}>{CARD_META[e.reviewStatus].label}</Badge>
@@ -280,7 +280,7 @@ export function useTaskTypes(scope: Scope): Only {
   return {
     key: 'type',
     label: m.common_term_type(),
-    options: types.map((t) => ({ value: t, label: label(t) })),
+    options: types.map((t) => ({ value: t, label: eventName(t) })),
   };
 }
 
