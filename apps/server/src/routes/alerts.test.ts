@@ -528,7 +528,7 @@ it('takes a removed zone or zone group out of the alerts naming them, audited', 
     };
   expect(await read(onlyDepot)).toMatchObject({ enabled: false, trigger: { zoneIds: [] } });
   expect(await read(both)).toMatchObject({ enabled: true, trigger: { zoneIds: [yard] } });
-  expect(await read(filtered)).toMatchObject({ enabled: true, filters: [] });
+  expect(await read(filtered)).toMatchObject({ enabled: false, filters: [] });
   const rows = await db
     .select({ action: audit.action, target: audit.target, detail: audit.detail })
     .from(audit);
@@ -540,7 +540,7 @@ it('takes a removed zone or zone group out of the alerts naming them, audited', 
   expect(rows).toContainEqual({
     action: 'alerts.replace',
     target: filtered,
-    detail: { zoneGroupRemoved: g, enabled: true },
+    detail: { zoneGroupRemoved: g, enabled: false },
   });
 });
 

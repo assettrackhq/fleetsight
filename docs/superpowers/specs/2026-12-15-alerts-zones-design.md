@@ -53,7 +53,8 @@ route), per-zone dwell reports, zone alerts on units a zone's own scope excludes
   units. (Without this, `inside: false` fires for every unit the zone is not scoped to.)
 - **Deleting a zone or a zone group** strips it from every alert, as deleting a unit or unit group
   does (`forgetScope`). A zone trigger left with no zones and no groups disables its alert; a zone
-  filter left empty is dropped. Audited like the unit case.
+  filter left empty is dropped and disables its alert too, since the alert would otherwise fire
+  everywhere. Audited like the unit case.
 - **Validation:** at least one zone or group; every id exists in the organisation; at most
   `FS_ALERT_ZONES` ids (a new shape limit beside `FS_ALERT_UNITS`, same reason); a zone trigger takes
   no speed/sensor filter (state triggers never do) but may take a schedule filter and a zone filter

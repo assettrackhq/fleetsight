@@ -253,6 +253,27 @@ it('takes a deleted zone and zone group out of the alerts naming them, in the sa
   expect(row?.trigger).toEqual({ kind: 'zone', zoneIds: [yard], groupIds: [], inside: true });
 });
 
+it('switches off an alert whose zone filter a delete leaves empty, rather than widen it', async () => {
+  const depot = await place('Depot', 59.33);
+  const yard = await place('Yard', 59.34);
+  const narrowed = await made({
+    trigger: { kind: 'speed', test: 'above', above: 20 },
+    filters: [{ kind: 'zone', zoneIds: [depot], groupIds: [], inside: true }],
+  });
+  const kept = await made({
+    trigger: { kind: 'speed', test: 'above', above: 20 },
+    filters: [{ kind: 'zone', zoneIds: [depot, yard], groupIds: [], inside: true }],
+  });
+  expect((await deleteZone(depot))?.forgotten).toEqual(
+    expect.arrayContaining([
+      { id: narrowed, enabled: false },
+      { id: kept, enabled: true },
+    ]),
+  );
+  const [row] = await db.select().from(alert).where(eq(alert.id, narrowed));
+  expect([row?.enabled, row?.filters]).toEqual([false, []]);
+});
+
 it('holds cooldown and the daily cap to each zone, one episode per zone', async () => {
   const van = await unit();
   const depot = await place('Depot', 59.33);

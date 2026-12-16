@@ -254,10 +254,10 @@ export async function replaceZone(id: string, body: unknown): Promise<Zone | Ref
   return (await getZone(id)) as Zone;
 }
 
-/** The zone that went, with every visit recorded for it; undefined when there was none. */
 /// Each alert a deleted zone or zone group was taken out of, and whether it is still on.
 export type Forgotten = { id: string; enabled: boolean }[];
 
+/** The zone that went, with every visit recorded for it; undefined when there was none. */
 export async function deleteZone(
   id: string,
 ): Promise<(Zone & { forgotten: Forgotten }) | undefined> {
