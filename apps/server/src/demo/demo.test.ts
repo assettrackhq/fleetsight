@@ -46,6 +46,20 @@ it('opens on the fleet, not on the brand setup', async () => {
   expect(await readSettings()).toMatchObject({ brandSetUp: true, timezone: 'Europe/Warsaw' });
 });
 
+it('keeps what a team would have made by now: depots, a dashboard, a shared clip', async () => {
+  const { listZones, zoneVisits } = await import('../domain/zones/index.js');
+  const { listDashboards } = await import('../domain/dashboards/index.js');
+  const { listClipLinks } = await import('../domain/media/index.js');
+  const depots = await listZones();
+  expect(depots.map((one) => one.name)).toContain('Depot Warszawa');
+  const visits = await Promise.all(
+    depots.map(async (one) => (await zoneVisits(one.id, { offset: 0, limit: 1 })).total),
+  );
+  expect(visits.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+  expect((await listDashboards(null)).length).toBe(1);
+  expect((await listClipLinks({ offset: 0, limit: 5 })).rows.length).toBe(1);
+});
+
 it('puts a fleet on the stand, each unit in a group and carrying a camera', async () => {
   const units = await db.select().from(vehicle);
   expect(units.length).toBe(4);

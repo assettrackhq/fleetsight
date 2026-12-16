@@ -15,7 +15,9 @@ import { assignDrivers } from './drivers.js';
 import { makeFleet, rng } from './fleet.js';
 import { reviewBoard } from './review.js';
 import { nameStand } from './settings.js';
+import { keepShowcase } from './showcase.js';
 import { makeTeam } from './team.js';
+import { makeDepots } from './zones.js';
 
 /// Enough to fill a dashboard and still finish while somebody watches: twelve units over a
 /// fortnight is about thirty thousand reports, which intake takes in well under a minute.
@@ -59,6 +61,8 @@ export async function fillDemo(
   const days = asked.days ?? DEMO_DAYS;
   const seed = asked.seed ?? DEMO_SEED;
   const fleet = await makeFleet(units, rng(seed));
+  /// Before the first day, so intake records the visits as it goes rather than a replay later.
+  await makeDepots();
   const filled: Filled = {
     units: fleet.length,
     days,
@@ -106,7 +110,9 @@ export async function fillDemo(
   const vehicleIds = fleet.map((unit) => unit.id);
   await answerWithAlerts(since, vehicleIds);
   await assignDrivers(since, vehicleIds);
-  await reviewBoard(await makeTeam(), now);
+  const team = await makeTeam();
+  await reviewBoard(team, now);
+  await keepShowcase(team[0]!);
   await nameStand();
   const count = async (type: string): Promise<number> =>
     (await db.select(columns(interval)).from(interval).where(eq(interval.type, type))).length;
