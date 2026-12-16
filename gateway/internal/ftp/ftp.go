@@ -29,6 +29,8 @@ const (
 	// transferMax bounds one file. Twenty minutes of main stream is around 600 MB, which
 	// is the largest window the platform will ask for.
 	transferMax = 1 << 30
+	// replyWait is how long one reply may take to reach a camera that stopped reading.
+	replyWait = 30 * time.Second
 	// lineMax is longer than any path a camera sends and short of a line worth reading.
 	lineMax = 4 << 10
 )
@@ -459,7 +461,7 @@ func (c *session) close() {
 func (c *session) reply(code int, text string) { c.raw(fmt.Sprintf("%d %s\r\n", code, text)) }
 
 func (c *session) raw(s string) {
-	_ = c.conn.SetWriteDeadline(time.Now().Add(30 * time.Second))
+	_ = c.conn.SetWriteDeadline(time.Now().Add(replyWait))
 	_, _ = c.w.WriteString(s)
 	_ = c.w.Flush()
 }

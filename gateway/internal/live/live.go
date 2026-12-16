@@ -394,10 +394,15 @@ type heldFrame struct {
 // than it was filmed. The camera stamps every frame with its own clock, so the spacing of
 // the first second of frames is the rate the file is written at.
 const (
-	rateWindowMs = 1000
+	rateWindowMs = msPerSecond
 	rateMostHeld = 50
 	fallbackFPS  = 25
+	// mostFPS is past any rate a dashcam films at, so a higher reading is a broken stamp.
+	mostFPS = 60
 )
+
+// msPerSecond is the unit a camera stamps its frames in.
+const msPerSecond = 1000
 
 // rateOf is the frames per second the camera's own stamps say, or the fallback when the
 // stamps are missing or say something no camera films at.
@@ -409,8 +414,8 @@ func rateOf(held []heldFrame) int {
 	if last <= first {
 		return fallbackFPS
 	}
-	fps := int(float64(len(held)-1)*1000/float64(last-first) + 0.5)
-	if fps < 1 || fps > 60 {
+	fps := int(float64(len(held)-1)*msPerSecond/float64(last-first) + 0.5)
+	if fps < 1 || fps > mostFPS {
 		return fallbackFPS
 	}
 	return fps

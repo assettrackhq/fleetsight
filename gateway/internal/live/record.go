@@ -283,7 +283,7 @@ func (rec *recorder) finish(log *slog.Logger, done func(Recording)) *Recording {
 		RequestID: rec.arm.RequestID, FootageAt: rec.arm.FootageAt}
 	if rec.fps > 0 && rec.last >= rec.first && !rec.waiting {
 		// The last frame lasts one frame's time, as the file plays it.
-		out.FilmedMs = int64(rec.last-rec.first) + int64(1000/rec.fps)
+		out.FilmedMs = int64(rec.last-rec.first) + msPerSecond/int64(rec.fps)
 	}
 	if info, err := os.Stat(rec.path); err == nil {
 		out.SizeBytes = info.Size()

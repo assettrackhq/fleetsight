@@ -12,7 +12,7 @@ import (
 
 // deviceClock is the zone the standard puts terminal clocks in, and the one the gateway
 // reads by default.
-var deviceClock = time.FixedZone("GMT+8", 8*3600)
+var deviceClock = time.FixedZone("GMT+8", int((8 * time.Hour).Seconds()))
 
 func now() jt808.Time {
 	t := time.Now().In(deviceClock)
@@ -28,12 +28,15 @@ func now() jt808.Time {
 // slightly wrong distance, it reports a different one every time it is asked.
 var odometer = 1_000_000.0
 
+// microdegrees is the scale JT/T 808 puts a latitude and a longitude on the wire in.
+const microdegrees = 1e6
+
 func report(lat, lon float64, alarm *jt808.Addition, every time.Duration) []byte {
 	speed := uint16(400 + rand.IntN(400)) // 40–80 km/h
 	l := jt808.Location{
 		Status:   0b11, // positioned, ACC on
-		Lat:      uint32(lat * 1e6),
-		Lon:      uint32(lon * 1e6),
+		Lat:      uint32(lat * microdegrees),
+		Lon:      uint32(lon * microdegrees),
 		Altitude: 120,
 		Speed:    speed,
 		Heading:  uint16(rand.IntN(360)),

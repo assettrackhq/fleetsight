@@ -61,7 +61,7 @@ func (d *Decoder) Location(ident string, l *jt808.Location, prevAlarm uint32) Re
 		Fix:        l.Fix(),
 		Lat:        lat,
 		Lon:        lon,
-		SpeedKmh:   float64(l.Speed) / 10,
+		SpeedKmh:   float64(l.Speed) / tenths,
 	}
 
 	var prof Profile
@@ -146,7 +146,7 @@ func (d *Decoder) alarmAddition(id uint8, data []byte, f Frame, res *Result) {
 }
 
 // mileageKm reads the mileage addition: tenths of a kilometre in four bytes.
-func mileageKm(d []byte) float64 { return float64(be32(d)) / 10 }
+func mileageKm(d []byte) float64 { return float64(be32(d)) / tenths }
 
 func be32(b []byte) uint32 {
 	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])

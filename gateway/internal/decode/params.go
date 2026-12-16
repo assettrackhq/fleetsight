@@ -40,9 +40,9 @@ func known(a jt808.Addition, out map[string]any) bool {
 	case a.ID == jt808.AddMileage && len(d) == 4:
 		out["vehicle.mileage"] = mileageKm(d)
 	case a.ID == jt808.AddFuel && len(d) == 2:
-		out["fuel.volume"] = float64(be16(d)) / 10
+		out["fuel.volume"] = float64(be16(d)) / tenths
 	case a.ID == jt808.AddSpeed && len(d) == 2:
-		out["tachograph.speed"] = float64(be16(d)) / 10
+		out["tachograph.speed"] = float64(be16(d)) / tenths
 	case a.ID == jt808.AddAlarmEvent && len(d) == 2:
 		out["alarm.event.id"] = be16(d)
 	case a.ID == jt808.AddExtStatus && len(d) == 4:

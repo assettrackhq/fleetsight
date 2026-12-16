@@ -66,7 +66,7 @@ func alarmParams(ext uint8, data []byte, out map[string]any) bool {
 		out[p+".alarm.front_speed"] = a.FrontSpeed
 	}
 	if a.Headway != 0 {
-		out[p+".alarm.headway.duration"] = float64(a.Headway) / 10
+		out[p+".alarm.headway.duration"] = float64(a.Headway) / tenths
 	}
 	if ext == jsatl.ExtHarsh {
 		out[p+".alarm.duration"] = a.Seconds

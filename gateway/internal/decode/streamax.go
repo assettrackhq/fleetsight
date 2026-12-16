@@ -81,7 +81,7 @@ func busWorking(l *jt808.Location) map[string]any {
 	}
 	if limit, ok := streamax.SpeedLimit(l); ok {
 		// The dialect counts in tenths, as the standard does with speed.
-		work["speedLimitKmh"] = float64(limit) / 10
+		work["speedLimitKmh"] = float64(limit) / tenths
 	}
 	return work
 }
