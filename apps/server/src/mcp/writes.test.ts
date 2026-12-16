@@ -276,6 +276,10 @@ it('renames a saved report or replaces its spec, and refuses an id it does not h
 
   const bad = await run('update_saved_report', { reportId: id, spec: { source: 'fuel' } });
   expect(bad.err.code).toBe('bad_request');
+  const before = await lastAudit();
+  const empty = await run('update_saved_report', { reportId: id });
+  expect(empty.err).toMatchObject({ code: 'bad_request', error: 'nothing to change' });
+  expect(await lastAudit()).toEqual(before);
   const gone = await run('update_saved_report', { reportId: 'nope', name: 'x' });
   expect(gone.err.code).toBe('not_found');
   expect(gone.err.hint).toContain('list_saved_reports');
@@ -580,6 +584,8 @@ it('changes the install, field by field, and refuses a change nobody asked for',
 
   const nothing = await run('update_settings', {});
   expect(nothing.err).toMatchObject({ code: 'bad_request' });
+  const flagOnly = await run('update_settings', { dryRun: false });
+  expect(flagOnly.err).toMatchObject({ code: 'bad_request', error: 'nothing to change' });
 
   const bad = await run('update_settings', { timezone: 'Mars/Olympus' });
   expect(bad.answer.isError).toBe(true);

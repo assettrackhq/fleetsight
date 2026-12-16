@@ -34,7 +34,9 @@ export const SETTINGS_WRITES: Record<string, ToolShape> = {
         ),
     },
     run: async (input, caller) => {
-      const fields = Object.keys(input).filter((field) => input[field] !== undefined);
+      const fields = Object.keys(input).filter(
+        (field) => field !== 'dryRun' && input[field] !== undefined,
+      );
       if (fields.length === 0) {
         return fail(
           'bad_request',

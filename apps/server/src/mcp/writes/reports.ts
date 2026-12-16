@@ -43,6 +43,9 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
     },
     run: async (input, caller) => {
       const id = String(input.reportId ?? '');
+      if (input.name === undefined && input.spec === undefined) {
+        return fail('bad_request', 'nothing to change', 'Send a `name`, a `spec`, or both.');
+      }
       const row = await updateReport(id, { name: input.name, spec: input.spec });
       if ('missing' in row) return fail('not_found', `no saved report with id ${id}`, NO_SUCH);
       if ('error' in row) {
