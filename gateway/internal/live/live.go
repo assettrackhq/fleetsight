@@ -308,19 +308,18 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 		w = s.start(st, ident, f.Channel, f.Codec)
 		s.writers[key] = w
 		// The start command carried record:true and the camera has now dialled: the
-		// first key frame is what the intent was waiting for. It starts below, off s.mu.
-		arm, armed := s.pending[key]
-		delete(s.pending, key)
-		s.mu.Unlock()
-		if armed {
+		// first key frame is what the intent was waiting for. It is set up under s.mu, so no
+		// stop or pull check sees the channel between the two; a writer whose rate is not known
+		// yet touches no disk, and the recording starts with the writer's first launch.
+		if arm, armed := s.pending[key]; armed {
+			delete(s.pending, key)
 			if err := w.startRecording(s.opts.recordDir(), ident, int(f.Channel), arm); err != nil {
 				s.log.Warn("pending recording did not start",
 					slog.String("camera", ident), slog.Int("channel", int(f.Channel)), slog.Any("err", err))
 			}
 		}
-	} else {
-		s.mu.Unlock()
 	}
+	s.mu.Unlock()
 
 	if err := w.write(f.Data, f.Key, f.Timestamp); err != nil {
 		s.log.Warn("live write", slog.String("camera", ident), slog.Any("err", err))
@@ -486,8 +485,11 @@ func inputArgs(demuxer string, fps int) []string {
 // rate now known, then hands both the frames that waited for it. Called with w.mu held.
 func (w *writer) launch(fps int) error {
 	w.fps = fps
-	// Yesterday's segments are not this session's; the playlist starts empty.
-	_ = os.RemoveAll(w.dir)
+	// Yesterday's segments are not this session's; the playlist starts empty. A writer launched
+	// by its own stop may share dir with the stream that replaced it, and leaves it alone.
+	if !w.done {
+		_ = os.RemoveAll(w.dir)
+	}
 	if err := os.MkdirAll(w.dir, 0o755); err != nil {
 		return err
 	}

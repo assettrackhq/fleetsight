@@ -209,10 +209,6 @@ func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
 	if w.rec != nil {
 		return nil // Pressing record twice is one recording, not two.
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-
 	started := time.Now().UTC()
 	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405Z")))
 	rec := &recorder{path: path, ident: ident, channel: channel, started: started, problems: &tail{}, waiting: true, arm: arm}
@@ -248,6 +244,9 @@ func (w *writer) stopRecording() (*Recording, error) {
 // launch starts the recording's ffmpeg at the camera's frame rate.
 func (rec *recorder) launch(ffmpeg, demuxer string, fps int) error {
 	rec.fps = fps
+	if err := os.MkdirAll(filepath.Dir(rec.path), 0o755); err != nil {
+		return err
+	}
 	cmd := exec.Command(ffmpeg, append(inputArgs(demuxer, fps),
 		// Fragmented: the file is playable as it is written and survives a process that
 		// is killed, which a plain MP4 whose index is written last does not.
