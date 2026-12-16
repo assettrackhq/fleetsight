@@ -17,6 +17,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
+	clockbook "github.com/assettrackhq/fleetsight/gateway/internal/clock"
 	"github.com/assettrackhq/fleetsight/gateway/internal/device"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
@@ -69,7 +70,10 @@ type Options struct {
 	// Raw is what this build could not read. On the first day of a new camera it is the
 	// most interesting screen there is.
 	Raw *rawlog.Log
-	Loc *time.Location
+	// Loc is the zone a camera's clock is in until Clocks has learned its own: a card search
+	// or a playback is in the camera's clock, so a window in UTC is sent in that zone.
+	Loc    *time.Location
+	Clocks *clockbook.Book
 
 	// framing is the cameras with a still in flight. A camera plays one window at a time, and
 	// a second order would cut the first one's stream off. Set by Handler.
@@ -155,6 +159,11 @@ func (win window) check(w http.ResponseWriter) bool {
 func (w window) from(loc *time.Location) jt808.Time { return clock(w.From, loc) }
 func (w window) to(loc *time.Location) jt808.Time   { return clock(w.To, loc) }
 
+// locOf is the zone of the clock of the camera the request names.
+func (o Options) locOf(r *http.Request) *time.Location {
+	return o.Clocks.Loc(r.PathValue("ident"), o.Loc)
+}
+
 func clock(t time.Time, loc *time.Location) jt808.Time {
 	t = t.In(loc)
 	return jt808.Time{
@@ -188,7 +197,7 @@ func send(w http.ResponseWriter, o Options, r *http.Request, id jt808.MsgID, bod
 	case jt808.MsgResourceList:
 		var list jt808.ResourceList
 		if err := list.Decode(msg.Body); err == nil {
-			out["resources"] = resources(list, o.Loc)
+			out["resources"] = resources(list, o.locOf(r))
 		}
 	case jt808.MsgShootReply:
 		var reply jt808.ShootReply

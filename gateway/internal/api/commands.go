@@ -150,8 +150,8 @@ func (o Options) playback(w http.ResponseWriter, r *http.Request) {
 		UDPPort: uint16(o.MediaUDP),
 		Channel: uint8(in.Channel),
 		Stream:  map[string]uint8{"main": jt808.CardStreamMain, "sub": jt808.CardStreamSub}[in.Stream],
-		From:    in.from(o.Loc),
-		To:      in.to(o.Loc),
+		From:    in.from(o.locOf(r)),
+		To:      in.to(o.locOf(r)),
 	}
 	body := p.AppendBody(nil)
 	if !send(w, o, r, jt808.MsgPlayback, body) {
@@ -205,8 +205,8 @@ func (o Options) listCard(w http.ResponseWriter, r *http.Request) {
 	}
 	p := jt808.QueryResources{
 		Channel: uint8(in.Channel),
-		From:    in.from(o.Loc),
-		To:      in.to(o.Loc),
+		From:    in.from(o.locOf(r)),
+		To:      in.to(o.locOf(r)),
 	}
 	send(w, o, r, jt808.MsgQueryResources, p.AppendBody(nil), jt808.MsgResourceList)
 }
@@ -272,8 +272,8 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 		Password: pass,
 		Path:     path,
 		Channel:  uint8(in.Channel),
-		From:     in.from(o.Loc),
-		To:       in.to(o.Loc),
+		From:     in.from(o.locOf(r)),
+		To:       in.to(o.locOf(r)),
 		Media:    pick(in.Audio, jt808.CardAudioAndVideo, jt808.CardVideoOnly),
 		Stream:   pick(in.Stream == "main", jt808.CardStreamMain, jt808.CardStreamSub),
 		When:     uploadWhen(in.When),

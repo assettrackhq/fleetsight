@@ -48,9 +48,9 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		TCPPort: uint16(o.MediaTCP),
 		UDPPort: uint16(o.MediaUDP),
 		Channel: uint8(in.Channel),
-		From:    clock(in.At, o.Loc),
+		From:    clock(in.At, o.locOf(r)),
 		// A window of no length sends nothing; one second carries the key frame that opens it.
-		To: clock(in.At.Add(time.Second), o.Loc),
+		To: clock(in.At.Add(time.Second), o.locOf(r)),
 	}
 	msg, err := askAgain(r.Context(), o, ident, jt808.MsgPlayback, p.AppendBody(nil))
 	if err != nil {

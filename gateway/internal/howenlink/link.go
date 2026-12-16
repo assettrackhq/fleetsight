@@ -145,7 +145,9 @@ func (s *Server) message(ln *link, f howen.Frame) error {
 }
 
 func (s *Server) status(ln *link, payload []byte) {
-	st, err := howen.ParseStatus(payload, s.opts.Decoder.Loc)
+	// shortcut: a Howen recorder's offset is not learned (only JT/T 808 live reports feed the
+	// book), so it is read in FS_DEVICE_TZ; learn it here too once Howen units are in the field.
+	st, err := howen.ParseStatus(payload, s.opts.Decoder.LocOf(ln.ident))
 	switch {
 	case st.Incomplete != nil:
 		// Firmware newer than the document sends a block nobody can size; every block before

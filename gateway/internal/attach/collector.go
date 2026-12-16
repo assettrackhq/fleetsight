@@ -42,7 +42,7 @@ func (s *Server) started(u *attach.Upload) {
 	if alarmNo == "" {
 		alarmNo = u.Sign.No()
 	}
-	u.Data = &session{alarmNo: alarmNo, at: u.Sign.Time.In(s.opts.Loc).UTC(), done: map[string]bool{}}
+	u.Data = &session{alarmNo: alarmNo, at: u.Sign.Time.In(s.opts.Clocks.Loc(u.Ident, s.opts.Loc)).UTC(), done: map[string]bool{}}
 
 	slog.Info("attachment upload started",
 		slog.String("ident", u.Ident), slog.String("alarm", alarmNo),

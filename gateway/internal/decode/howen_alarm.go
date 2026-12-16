@@ -71,7 +71,7 @@ func (d *Decoder) HowenAlarm(f Frame, a *howen.Alarm) (contract.Event, bool) {
 	f.ReceivedAt = d.Now()
 	f.OccurredAt = f.ReceivedAt
 	for _, c := range []howen.Clock{a.Start, a.Time} {
-		if t, err := c.In(d.Loc); err == nil && !t.IsZero() {
+		if t, err := c.In(d.LocOf(f.Ident)); err == nil && !t.IsZero() {
 			f.OccurredAt = t.UTC()
 			break
 		}

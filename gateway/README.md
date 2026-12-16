@@ -265,8 +265,16 @@ and streams H.264 on `0x9101`. A batch the platform receives:
 }
 ```
 
-Device clocks are read in `FS_DEVICE_TZ` (the standard's GMT+8): `00:31` on the 20th in Shanghai is
-`16:31:00Z` on the 19th.
+Everything the gateway sends on is UTC. JT/T 808 fixes device clocks at GMT+8, but a camera runs on
+whatever its installer set: local time, UTC, the factory's zone. So the gateway learns each camera's
+zone from its live reports: a report with a satellite fix arrives within seconds, and the gap between
+the camera's clock and the arrival, rounded to a quarter hour, is its offset. Three reports in a row
+must agree before an offset is taken or changed, so the clock a camera sends just after it boots, or
+a stray late report, moves nothing; a camera that moves to summer time is followed three reports
+later. A backlog (`0x0704`) is read in the offset learned from the live reports. The same zone turns a
+card search, a playback or a pull window from UTC into the camera's clock. Until a camera's offset is
+learned, its clock is read in `FS_DEVICE_TZ`. Offsets are kept in `FS_CLOCKS_FILE`, so a restart starts
+from them.
 
 ## Control API
 
@@ -357,7 +365,8 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | `FS_S3_BUCKET` | — | empty keeps files on disk; set, files go to S3-compatible storage under the same key |
 | `FS_S3_ENDPOINT` / `FS_S3_REGION` | — / `eu-central-1` | storage endpoint without the bucket, e.g. `https://fsn1.your-objectstorage.com` |
 | `FS_S3_KEY` / `FS_S3_SECRET` | — | storage credentials |
-| `FS_DEVICE_TZ` | `Asia/Shanghai` | time zone of device clocks; a wrong value shifts every timestamp by hours |
+| `FS_DEVICE_TZ` | `Asia/Shanghai` | zone a camera's clock is read in until its own is learned from its live reports |
+| `FS_CLOCKS_FILE` | `<FS_MEDIA_DIR>/clocks.json` | each camera's learned clock offset, kept across restarts; empty keeps none |
 | `FS_MEDIA_SERVER`, `FS_MEDIA_TCP_PORT` | `127.0.0.1`, `1078` | where the camera is told to send live video in `0x9101` |
 | `FS_LIVE_ADDR` | `0.0.0.0:<FS_MEDIA_TCP_PORT>` | where live video is received |
 | `FS_LIVE_DIR` | `<FS_MEDIA_DIR>/live` | HLS playlists and segments |

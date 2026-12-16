@@ -18,6 +18,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/api"
 	"github.com/assettrackhq/fleetsight/gateway/internal/attach"
+	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
 	"github.com/assettrackhq/fleetsight/gateway/internal/config"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
 	"github.com/assettrackhq/fleetsight/gateway/internal/device"
@@ -74,7 +75,12 @@ func main() {
 	}
 	defer raw.Close()
 
-	dec := &decode.Decoder{Loc: cfg.DeviceTZ, Now: time.Now}
+	clocks, err := clock.Open(cfg.ClocksFile)
+	if err != nil {
+		slog.Error("camera clocks", slog.Any("err", err))
+		os.Exit(1)
+	}
+	dec := &decode.Decoder{Loc: cfg.DeviceTZ, Clocks: clocks, Now: time.Now}
 	for _, path := range cfg.DialectFiles {
 		dial, err := decode.LoadDialect(path)
 		if err != nil {
@@ -172,7 +178,7 @@ func main() {
 	}
 
 	files := attach.New(attach.Options{
-		Addr: cfg.AttachAddr, Store: store, Sink: out, Loc: cfg.DeviceTZ,
+		Addr: cfg.AttachAddr, Store: store, Sink: out, Loc: cfg.DeviceTZ, Clocks: clocks,
 		Allows: allow.Allows, Meter: traffic,
 	})
 	go func() {
@@ -261,7 +267,7 @@ func main() {
 		AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
 		FTPHost: cfg.FTPPublicHost, FTPPort: cfg.FTPPublicPort,
 		FTPUser: cfg.FTPUser, FTPPass: cfg.FTPPass,
-		Pulls: pulls, Live: streams, Loc: cfg.DeviceTZ, Raw: raw,
+		Pulls: pulls, Live: streams, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
 	}))
 	go func() {
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
