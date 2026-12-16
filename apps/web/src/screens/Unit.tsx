@@ -8,6 +8,7 @@ import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import {
   Dial,
   History,
+  Send,
   Sliders,
   Tiles,
   VehicleFront,
@@ -20,6 +21,7 @@ import { useSpan } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
 import { UnitChronology } from './unit/chronology';
 import { NARROW_PARAMS } from './unit/chronology/find';
+import { UnitCommands } from './unit/commands';
 import { UnitGeneral } from './unit/general';
 import { UnitTelemetry } from './unit/telemetry';
 import { UnitSettings } from './unit/UnitSettings';
@@ -30,6 +32,7 @@ const TABS = [
   { key: 'chronology', label: m.unit_tab_chronology(), icon: History },
   { key: 'telemetry', label: m.unit_tab_telemetry(), icon: Dial },
   { key: 'video', label: m.common_term_video(), icon: VideoIcon },
+  { key: 'commands', label: m.commands_tab_commands(), icon: Send },
   { key: 'settings', label: m.common_term_settings(), icon: Sliders },
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
@@ -112,6 +115,7 @@ export function UnitScreen({ me }: { me: Me }) {
       {shown === 'chronology' && unit ? <UnitChronology unit={unit} me={me} when={when} /> : null}
       {shown === 'telemetry' && unit ? <UnitTelemetry unit={unit} when={when} /> : null}
       {shown === 'video' && unit ? <UnitVideo unit={unit} me={me} when={when} /> : null}
+      {shown === 'commands' && unit ? <UnitCommands unit={unit} me={me} /> : null}
       {shown === 'settings' && unit ? (
         <UnitSettings key={unit.id} unit={unit} me={me} onSaved={reload} />
       ) : null}

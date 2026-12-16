@@ -3,6 +3,8 @@
 export type {
   CardConfig,
   Channel,
+  CommandName,
+  CommandState,
   DataSeries,
   DataUsage,
   DeviceLogEntry,
@@ -26,6 +28,9 @@ export type {
   Unit,
   UnitCard,
   UnitColor,
+  UnitCommand,
+  UnitCommandBody,
+  UnitCommands,
   UnitGroup,
   UnitGroupPatch,
   UnitGroups,
