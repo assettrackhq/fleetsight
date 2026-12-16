@@ -11,7 +11,7 @@ export interface Caller {
   key: ApiKey | null;
   /// Set when a token arrived but named no live key, which is a different mistake from sending none.
   unresolved?: 'revoked' | 'unknown' | null;
-  /// What the call came through, as the client named itself: `claude-code/2.1`, `fleetsight-cli/0.2.0
+  /// What the call came through, as the client named itself: `claude-code/2.1`, `fleetsight-cli/0.2.1
   /// (codex)`. Said by the caller and not proven, so it goes in the audit beside the key, never
   /// instead of it.
   client?: string;

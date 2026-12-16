@@ -3,7 +3,7 @@
   "name": "app.fleetsight/fleetsight",
   "title": "FleetSight",
   "description": "A fleet of dashcams and trackers in the conversation: units, events, trips, footage, share clips.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "websiteUrl": "https://fleetsight.app/platform/ai-agents/",
   "repository": {
     "url": "https://github.com/assettrackhq/fleetsight",

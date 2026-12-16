@@ -100,7 +100,7 @@ async function attempt(
 }
 
 /// The version a client sees. Bumped when the tools change, not when the server does.
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 
 /**
  * A server for one caller. Over HTTP the transport is built per request, so the key is captured

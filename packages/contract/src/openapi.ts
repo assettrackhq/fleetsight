@@ -89,7 +89,7 @@ export function buildDocument(): Json {
     openapi: '3.1.0',
     info: {
       title: 'FleetSight',
-      version: '0.2.0',
+      version: '0.2.1',
       description:
         "The reviewer's loop over HTTP. A session is a cookie set by /v1/auth/sign-in; API keys " +
         'are served only at /v1/mcp and are not an alternative here.',
