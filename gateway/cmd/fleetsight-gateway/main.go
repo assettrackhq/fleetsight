@@ -53,7 +53,7 @@ func main() {
 	defer stop()
 
 	out := sink.New(sink.Options{
-		URL: cfg.WebhookURL, Secret: cfg.WebhookSecret,
+		URL: cfg.IngestURL, Secret: cfg.IngestSecret,
 		Queue: cfg.QueueSize, BatchMax: cfg.BatchMax, Interval: cfg.BatchInterval,
 		SpoolDir: cfg.SpoolDir, SpoolMaxBytes: int64(cfg.SpoolMaxMB) << 20,
 	})
@@ -283,7 +283,7 @@ func main() {
 	}
 
 	srv := newAPIServer(cfg, api.Handler(api.Options{
-		Token: cfg.APIToken, Server: cameras, Sink: out,
+		Token: cfg.GatewayToken, Server: cameras, Sink: out,
 		Devices:   device.Router{cameras, trackers},
 		Profiles:  profiles.Describe(),
 		MediaHost: cfg.MediaServer, MediaTCP: cfg.MediaTCP, MediaUDP: cfg.MediaUDP,
@@ -307,7 +307,7 @@ func main() {
 		slog.String("ftp", pick(cfg.FTPPublicHost == "", "off", cfg.FTPAddr)),
 		slog.String("api", cfg.APIAddr),
 		slog.String("uploads", pick(cfg.UploadAddr == "", "off", cfg.UploadAddr)),
-		slog.String("platform", cfg.WebhookURL),
+		slog.String("platform", cfg.IngestURL),
 		slog.String("deviceClock", cfg.DeviceTZ.String()))
 
 	<-ctx.Done()

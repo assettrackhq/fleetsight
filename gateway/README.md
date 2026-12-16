@@ -31,8 +31,8 @@ recorder ─TCP Howen──────────►   │
 ## Quick start
 
 ```bash
-FS_WEBHOOK_URL=http://127.0.0.1:5181/v1/ingest FS_WEBHOOK_SECRET=secret \
-FS_JT808_ADDR=127.0.0.1:8808 FS_ATTACH_ADDR=127.0.0.1:8809 FS_API_TOKEN=token \
+FS_INGEST_URL=http://127.0.0.1:5181/v1/ingest FS_INGEST_SECRET=secret \
+FS_JT808_ADDR=127.0.0.1:8808 FS_ATTACH_ADDR=127.0.0.1:8809 FS_GATEWAY_TOKEN=token \
 go run ./cmd/fleetsight-gateway
 ```
 
