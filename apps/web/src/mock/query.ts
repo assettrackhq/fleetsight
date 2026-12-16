@@ -12,7 +12,7 @@ import type {
   Unit,
 } from '@/api';
 import { DAY, driverAt, events, HOUR, MIN, pick, STREETS, scopeIds, users, ymd } from './fixtures';
-import { legOf, pointOn } from './roads';
+import { cornersBetween, legOf, pointOn, roundOf, spotOn } from './roads';
 import { SERIES_SENSORS } from './sensors';
 
 export function page<T>(
@@ -83,6 +83,9 @@ export function seriesFor(u: Unit, from: string, to: string, every = false) {
     return { sensors: SERIES_SENSORS, points };
   const step = every ? 30_000 : Math.max(5000, Math.ceil((end - begin) / 600));
   let odometer = u.odometerKm - 60;
+  // Metres driven since the window began, so the position keeps pace with the speed beside it.
+  let driven = 0;
+  const round = roundOf(u.id);
   for (let t = begin; t <= Math.min(end, Date.now()); t += step) {
     const day = new Date(t).toISOString().slice(0, 10);
     const trip = tripsFor(u, day).find((x) => t >= Date.parse(x.begin) && t <= Date.parse(x.end));
@@ -96,18 +99,17 @@ export function seriesFor(u: Unit, from: string, to: string, every = false) {
         ? Math.max(0, Math.round(trip.avgSpeedKmh + 14 * Math.sin(k / 3 + seed)))
         : 0;
     odometer += (speed * step) / HOUR;
+    driven += (speed / 3.6) * (step / 1000);
+    const [latitude, longitude] = round
+      ? spotOn(round, driven).at
+      : [u.position.latitude, u.position.longitude];
     // Now and then a message without a fix, as messagesFor sends it, and a stretch the modem
     // reports no signal level, so the charts show a gap where a value is missing.
     const noFix = points.length % 37 === 5;
     const quiet = Math.sin(k / 45 + seed) > 0.96;
     points.push({
       at: new Date(t).toISOString(),
-      position: noFix
-        ? null
-        : {
-            latitude: u.position.latitude + 0.012 * Math.sin(k / 70 + seed),
-            longitude: u.position.longitude + 0.021 * Math.cos(k / 90 + seed),
-          },
+      position: noFix ? null : { latitude, longitude },
       values: {
         speed,
         ignition: trip || short ? 1 : 0,
@@ -294,7 +296,8 @@ export function sdClipsFor(u: Unit, from?: string | null): SdClip[] {
 
 /**
  * The day's trips drawn as positions: each one along the streets between its two addresses, one
- * point a minute, faster and slower by turns. Built from the very trips the list shows, so picking
+ * point a minute, faster and slower by turns, and one at every corner of the road between them,
+ * so the line turns where the street does instead of cutting across the block. Built from the very trips the list shows, so picking
  * one narrows the line instead of drawing a second, unrelated day.
  */
 export function trackFor(u: Unit, from: string, to: string): TrackPoint[] {
@@ -315,16 +318,22 @@ export function trackFor(u: Unit, from: string, to: string): TrackPoint[] {
     );
     const perPace = leg.length / pace.reduce((sum, p) => sum + p, 0);
     let metres = 0;
+    const put = (t: number, [lat, lon]: [number, number], speed: number) => {
+      if (t >= begin && t <= end)
+        out.push({
+          at: new Date(t).toISOString(),
+          position: { latitude: lat, longitude: lon, speed },
+        });
+    };
     for (let k = 0; k <= minutes; k += 1) {
       const step = k === 0 ? 0 : (pace[k - 1] ?? 0) * perPace;
-      metres += step;
+      const speed = Math.round((step / 1000) * 60);
       const t = start + k * MIN;
-      if (t < begin || t > end) continue;
-      const [lat, lon] = pointOn(leg, metres);
-      out.push({
-        at: new Date(t).toISOString(),
-        position: { latitude: lat, longitude: lon, speed: Math.round((step / 1000) * 60) },
-      });
+      // Each corner passed this minute, at the moment the even pace of the minute reaches it.
+      for (const [corner, at] of step > 0 ? cornersBetween(leg, metres, metres + step) : [])
+        put(Math.round(t - MIN + ((at - metres) / step) * MIN), corner, speed);
+      metres += step;
+      put(t, pointOn(leg, metres), speed);
     }
   }
   return out;

@@ -3,7 +3,15 @@ import type { Unit, UnitGroup, Zone, ZoneGroup, ZoneVisit } from '@/api';
 import { contains } from '@/domain/geofence';
 import { scopeIds as scopeOf } from '@/domain/unitGroups';
 
+import { roundOf } from '../roads';
+import { CROWD } from './homes.js';
 import { back, DAY, HOUR, MIN, pick } from './time.js';
+
+/** Where a unit stands before it moves: the start of its round, on the street. */
+function seat(id: string) {
+  const [latitude, longitude] = roundOf(id)!.path[0]!;
+  return { latitude, longitude };
+}
 
 /** The install's trip detection defaults, the server's shipped limits. */
 export const TRIP_DEFAULTS: TripSettings = {
@@ -29,40 +37,39 @@ export const STREETS = [
 /** Six units, each telling a different story: moving, idling, parked, and one gone quiet. */
 export const units: Unit[] = [
   unit('v1', 'Van 3', 'ABC 123', 'moving', {
-    position: { latitude: 25.8107, longitude: -80.24, speed: 54 },
+    position: { ...seat('v1'), speed: 54 },
     openEvents: 3,
   }),
   unit('v2', 'Car 7', 'DEF 456', 'idle', {
     icon: 'car',
-    position: { latitude: 25.858, longitude: -80.278, speed: 0 },
+    position: { ...seat('v2'), speed: 0 },
     openEvents: 1,
   }),
   unit('v3', 'Truck 1', 'GHI 789', 'moving', {
     icon: 'truck',
-    position: { latitude: 25.8705, longitude: -80.2063, speed: 81 },
+    position: { ...seat('v3'), speed: 81 },
     openEvents: 0,
   }),
   unit('v4', 'Pickup 9', 'JKL 012', 'stopped', {
     icon: 'pickup',
-    position: { latitude: 25.7775, longitude: -80.172, speed: 0 },
+    position: { ...seat('v4'), speed: 0 },
     openEvents: 2,
   }),
   unit('v5', 'Truck 4', 'MNO 345', 'moving', {
     icon: 'truck',
-    position: { latitude: 25.81, longitude: -80.335, speed: 38 },
+    position: { ...seat('v5'), speed: 38 },
     openEvents: 0,
   }),
   unit('v6', 'Van 12', 'PQR 678', 'offline', {
-    position: { latitude: 25.766, longitude: -80.219, speed: 0 },
+    position: { ...seat('v6'), speed: 0 },
     openEvents: 1,
   }),
-  ...crowd(24),
+  ...crowd(CROWD),
 ];
 
 /**
  * The rest of the fleet, so the map and the lists look like a working day: spread over the
- * Miami area, mostly on the road, a few parked and two gone quiet. Placement is a fixed
- * scatter, not random, so every reload draws the same fleet.
+ * Miami area, mostly on the road, a few parked and two gone quiet.
  */
 function crowd(n: number): Unit[] {
   const kinds = [
@@ -84,9 +91,7 @@ function crowd(n: number): Unit[] {
       {
         icon: kind.icon,
         position: {
-          latitude: 25.7 + ((k * 0.0372) % 0.2),
-          // West of the bay, so nobody parks in the water.
-          longitude: -80.36 + ((k * 0.0613) % 0.17),
+          ...seat(`v${i}`),
           speed: 35 + ((k * 13) % 50),
         },
         openEvents: k % 4,

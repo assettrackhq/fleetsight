@@ -381,8 +381,8 @@
           "trigger": {
             "channel": 1,
             "eventId": "id000022",
-            "lat": 50.024025,
-            "lon": 19.959273,
+            "lat": 50.049962,
+            "lon": 19.935584,
             "speed": 48,
             "type": "distraction"
           },
@@ -2616,8 +2616,8 @@
             "occurredAt": "2026-06-15T09:01:30.000Z",
             "outcome": null,
             "position": {
-              "latitude": 50.024025,
-              "longitude": 19.959273,
+              "latitude": 50.049962,
+              "longitude": 19.935584,
               "speed": 48
             },
             "receivedAt": "2026-06-15T09:01:30.000Z",
@@ -2652,8 +2652,8 @@
             "occurredAt": "2026-06-15T09:00:30.000Z",
             "outcome": null,
             "position": {
-              "latitude": 50.02907,
-              "longitude": 19.956122,
+              "latitude": 50.043547,
+              "longitude": 19.934938,
               "speed": 26
             },
             "receivedAt": "2026-06-15T09:00:30.000Z",
@@ -2871,8 +2871,8 @@
           "trigger": {
             "channel": 1,
             "eventId": "id000013",
-            "lat": 52.191229,
-            "lon": 21.046033,
+            "lat": 52.205753,
+            "lon": 21.03196,
             "speed": 48,
             "type": "harsh_accel"
           },
@@ -2933,8 +2933,8 @@
           "trigger": {
             "channel": 1,
             "eventId": "id000022",
-            "lat": 50.024025,
-            "lon": 19.959273,
+            "lat": 50.049962,
+            "lon": 19.935584,
             "speed": 48,
             "type": "distraction"
           },
@@ -2964,8 +2964,8 @@
           "trigger": {
             "channel": 2,
             "eventId": "id000021",
-            "lat": 50.02907,
-            "lon": 19.956122,
+            "lat": 50.043547,
+            "lon": 19.934938,
             "speed": 26,
             "type": "overspeed"
           },
@@ -3577,9 +3577,9 @@
           "odometerKm": 47938.3,
           "plate": "KR 10274",
           "position": {
-            "direction": 25,
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "direction": 76,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "speed": 0
           },
           "protocol": null,
@@ -3610,9 +3610,9 @@
           "odometerKm": 186208.8,
           "plate": "WX 10137",
           "position": {
-            "direction": 63,
-            "latitude": 52.298296,
-            "longitude": 21.028411,
+            "direction": 190,
+            "latitude": 52.28848,
+            "longitude": 21.041662,
             "speed": 0
           },
           "protocol": null,
@@ -5086,11 +5086,11 @@
               "icon": "dot",
               "key": "heading",
               "label": "Heading",
-              "raw": 25,
+              "raw": 76,
               "state": null,
               "type": "system",
               "unit": "°",
-              "value": "25°"
+              "value": "76°"
             },
             {
               "at": "2026-06-15T09:38:00.000Z",
@@ -5168,11 +5168,11 @@
               "icon": "dot",
               "key": "heading",
               "label": "Heading",
-              "raw": 63,
+              "raw": 190,
               "state": null,
               "type": "system",
               "unit": "°",
-              "value": "63°"
+              "value": "190°"
             },
             {
               "at": "2026-06-15T10:35:00.000Z",
@@ -5755,9 +5755,9 @@
           "openEvents": 3,
           "plate": "KR 10274",
           "position": {
-            "direction": 25,
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "direction": 76,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "satellites": 9,
             "speed": 0
           },
@@ -5834,9 +5834,9 @@
           "openEvents": 4,
           "plate": "WX 10137",
           "position": {
-            "direction": 63,
-            "latitude": 52.298296,
-            "longitude": 21.028411,
+            "direction": 190,
+            "latitude": 52.28848,
+            "longitude": 21.041662,
             "satellites": 7,
             "speed": 0
           },
@@ -5916,9 +5916,9 @@
       "openEvents": 3,
       "plate": "KR 10274",
       "position": {
-        "direction": 25,
-        "latitude": 50.083035,
-        "longitude": 19.952436,
+        "direction": 76,
+        "latitude": 50.088545,
+        "longitude": 19.899431,
         "satellites": 9,
         "speed": 0
       },
@@ -6110,16 +6110,16 @@
           },
           "position": {
             "altitude": 132,
-            "direction": 25,
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "direction": 76,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "satellites": 9,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:38:00.000Z",
           "sensors": {
             "altitude": 132,
-            "heading": 25,
+            "heading": 76,
             "ignition": 0,
             "odometer": 47938.3,
             "satellites": 9,
@@ -6139,16 +6139,16 @@
           },
           "position": {
             "altitude": 66,
-            "direction": 25,
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "direction": 76,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "satellites": 14,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:33:00.000Z",
           "sensors": {
             "altitude": 66,
-            "heading": 25,
+            "heading": 76,
             "ignition": 0,
             "odometer": 47938.3,
             "satellites": 14,
@@ -6168,16 +6168,16 @@
           },
           "position": {
             "altitude": 127,
-            "direction": 25,
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "direction": 76,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "satellites": 8,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:28:00.000Z",
           "sensors": {
             "altitude": 127,
-            "heading": 25,
+            "heading": 76,
             "ignition": 0,
             "odometer": 47938.3,
             "satellites": 8,
@@ -6197,16 +6197,16 @@
           },
           "position": {
             "altitude": 155,
-            "direction": 25,
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "direction": 76,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "satellites": 10,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:23:00.000Z",
           "sensors": {
             "altitude": 155,
-            "heading": 25,
+            "heading": 76,
             "ignition": 0,
             "odometer": 47938.3,
             "satellites": 10,
@@ -6226,16 +6226,16 @@
           },
           "position": {
             "altitude": 206,
-            "direction": 25,
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "direction": 76,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "satellites": 13,
             "speed": 31
           },
           "receivedAt": "2026-06-15T09:18:00.000Z",
           "sensors": {
             "altitude": 206,
-            "heading": 25,
+            "heading": 76,
             "ignition": 1,
             "odometer": 47938.3,
             "satellites": 13,
@@ -6255,16 +6255,16 @@
           },
           "position": {
             "altitude": 224,
-            "direction": 25,
-            "latitude": 50.080923,
-            "longitude": 19.950929,
+            "direction": 256,
+            "latitude": 50.088859,
+            "longitude": 19.900589,
             "satellites": 12,
             "speed": 66
           },
           "receivedAt": "2026-06-15T09:17:30.000Z",
           "sensors": {
             "altitude": 224,
-            "heading": 25,
+            "heading": 256,
             "ignition": 1,
             "odometer": 47938.1,
             "satellites": 12,
@@ -6284,16 +6284,16 @@
           },
           "position": {
             "altitude": 202,
-            "direction": 25,
-            "latitude": 50.076426,
-            "longitude": 19.947721,
+            "direction": 266,
+            "latitude": 50.089539,
+            "longitude": 19.908174,
             "satellites": 10,
             "speed": 61
           },
           "receivedAt": "2026-06-15T09:17:00.000Z",
           "sensors": {
             "altitude": 202,
-            "heading": 25,
+            "heading": 266,
             "ignition": 1,
             "odometer": 47937.5,
             "satellites": 10,
@@ -6313,16 +6313,16 @@
           },
           "position": {
             "altitude": 104,
-            "direction": 0,
-            "latitude": 50.072423,
-            "longitude": 19.94477,
+            "direction": 257,
+            "latitude": 50.089728,
+            "longitude": 19.915261,
             "satellites": 11,
             "speed": 42
           },
           "receivedAt": "2026-06-15T09:16:30.000Z",
           "sensors": {
             "altitude": 104,
-            "heading": 0,
+            "heading": 257,
             "ignition": 1,
             "odometer": 47937,
             "satellites": 11,
@@ -6342,16 +6342,16 @@
           },
           "position": {
             "altitude": 149,
-            "direction": 356,
-            "latitude": 50.069281,
-            "longitude": 19.945054,
+            "direction": 258,
+            "latitude": 50.090661,
+            "longitude": 19.919937,
             "satellites": 13,
             "speed": 33
           },
           "receivedAt": "2026-06-15T09:16:00.000Z",
           "sensors": {
             "altitude": 149,
-            "heading": 356,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47936.7,
             "satellites": 13,
@@ -6371,16 +6371,16 @@
           },
           "position": {
             "altitude": 202,
-            "direction": 2,
-            "latitude": 50.066812,
-            "longitude": 19.945099,
+            "direction": 258,
+            "latitude": 50.091196,
+            "longitude": 19.923701,
             "satellites": 10,
             "speed": 38
           },
           "receivedAt": "2026-06-15T09:15:30.000Z",
           "sensors": {
             "altitude": 202,
-            "heading": 2,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47936.4,
             "satellites": 10,
@@ -6400,16 +6400,16 @@
           },
           "position": {
             "altitude": 61,
-            "direction": 355,
-            "latitude": 50.063969,
-            "longitude": 19.944985,
+            "direction": 272,
+            "latitude": 50.09144,
+            "longitude": 19.928096,
             "satellites": 9,
             "speed": 42
           },
           "receivedAt": "2026-06-15T09:15:00.000Z",
           "sensors": {
             "altitude": 61,
-            "heading": 355,
+            "heading": 272,
             "ignition": 1,
             "odometer": 47936.1,
             "satellites": 9,
@@ -6429,16 +6429,16 @@
           },
           "position": {
             "altitude": 221,
-            "direction": 22,
-            "latitude": 50.060948,
-            "longitude": 19.943934,
+            "direction": 259,
+            "latitude": 50.09153,
+            "longitude": 19.932988,
             "satellites": 12,
             "speed": 53
           },
           "receivedAt": "2026-06-15T09:14:30.000Z",
           "sensors": {
             "altitude": 221,
-            "heading": 22,
+            "heading": 259,
             "ignition": 1,
             "odometer": 47935.7,
             "satellites": 12,
@@ -6458,16 +6458,16 @@
           },
           "position": {
             "altitude": 128,
-            "direction": 9,
-            "latitude": 50.057694,
-            "longitude": 19.94065,
+            "direction": 278,
+            "latitude": 50.091541,
+            "longitude": 19.9391,
             "satellites": 10,
             "speed": 23
           },
           "receivedAt": "2026-06-15T09:14:00.000Z",
           "sensors": {
             "altitude": 128,
-            "heading": 9,
+            "heading": 278,
             "ignition": 1,
             "odometer": 47935.3,
             "satellites": 10,
@@ -6487,16 +6487,16 @@
           },
           "position": {
             "altitude": 62,
-            "direction": 9,
-            "latitude": 50.055991,
-            "longitude": 19.940234,
+            "direction": 301,
+            "latitude": 50.090981,
+            "longitude": 19.941619,
             "satellites": 11,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:13:30.000Z",
           "sensors": {
             "altitude": 62,
-            "heading": 9,
+            "heading": 301,
             "ignition": 1,
             "odometer": 47935.1,
             "satellites": 11,
@@ -6516,16 +6516,16 @@
           },
           "position": {
             "altitude": 99,
-            "direction": 9,
-            "latitude": 50.055991,
-            "longitude": 19.940234,
+            "direction": 301,
+            "latitude": 50.090981,
+            "longitude": 19.941619,
             "satellites": 9,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:13:00.000Z",
           "sensors": {
             "altitude": 99,
-            "heading": 9,
+            "heading": 301,
             "ignition": 1,
             "odometer": 47935.1,
             "satellites": 9,
@@ -6545,16 +6545,16 @@
           },
           "position": {
             "altitude": 178,
-            "direction": 9,
-            "latitude": 50.055991,
-            "longitude": 19.940234,
+            "direction": 301,
+            "latitude": 50.090981,
+            "longitude": 19.941619,
             "satellites": 9,
             "speed": 49
           },
           "receivedAt": "2026-06-15T09:12:30.000Z",
           "sensors": {
             "altitude": 178,
-            "heading": 9,
+            "heading": 301,
             "ignition": 1,
             "odometer": 47935.1,
             "satellites": 9,
@@ -6574,16 +6574,16 @@
           },
           "position": {
             "altitude": 144,
-            "direction": 27,
-            "latitude": 50.054647,
-            "longitude": 19.944341,
+            "direction": 308,
+            "latitude": 50.08878,
+            "longitude": 19.946192,
             "satellites": 7,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:12:00.000Z",
           "sensors": {
             "altitude": 144,
-            "heading": 27,
+            "heading": 308,
             "ignition": 1,
             "odometer": 47934.7,
             "satellites": 7,
@@ -6603,16 +6603,16 @@
           },
           "position": {
             "altitude": 190,
-            "direction": 27,
-            "latitude": 50.054647,
-            "longitude": 19.944341,
+            "direction": 308,
+            "latitude": 50.08878,
+            "longitude": 19.946192,
             "satellites": 13,
             "speed": 35
           },
           "receivedAt": "2026-06-15T09:11:30.000Z",
           "sensors": {
             "altitude": 190,
-            "heading": 27,
+            "heading": 308,
             "ignition": 1,
             "odometer": 47934.7,
             "satellites": 13,
@@ -6632,16 +6632,16 @@
           },
           "position": {
             "altitude": 165,
-            "direction": 32,
-            "latitude": 50.052312,
-            "longitude": 19.942483,
+            "direction": 295,
+            "latitude": 50.087424,
+            "longitude": 19.949661,
             "satellites": 11,
             "speed": 32
           },
           "receivedAt": "2026-06-15T09:11:00.000Z",
           "sensors": {
             "altitude": 165,
-            "heading": 32,
+            "heading": 295,
             "ignition": 1,
             "odometer": 47934.4,
             "satellites": 11,
@@ -6661,16 +6661,16 @@
           },
           "position": {
             "altitude": 125,
-            "direction": 79,
-            "latitude": 50.050615,
-            "longitude": 19.939971,
+            "direction": 286,
+            "latitude": 50.086611,
+            "longitude": 19.953166,
             "satellites": 13,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:10:30.000Z",
           "sensors": {
             "altitude": 125,
-            "heading": 79,
+            "heading": 286,
             "ignition": 1,
             "odometer": 47934.1,
             "satellites": 13,
@@ -6690,16 +6690,16 @@
           },
           "position": {
             "altitude": 113,
-            "direction": 79,
-            "latitude": 50.050615,
-            "longitude": 19.939971,
+            "direction": 286,
+            "latitude": 50.086611,
+            "longitude": 19.953166,
             "satellites": 13,
             "speed": 34
           },
           "receivedAt": "2026-06-15T09:10:00.000Z",
           "sensors": {
             "altitude": 113,
-            "heading": 79,
+            "heading": 286,
             "ignition": 1,
             "odometer": 47934.1,
             "satellites": 13,
@@ -6719,16 +6719,16 @@
           },
           "position": {
             "altitude": 159,
-            "direction": 75,
-            "latitude": 50.050057,
-            "longitude": 19.936102,
+            "direction": 28,
+            "latitude": 50.085029,
+            "longitude": 19.953888,
             "satellites": 12,
             "speed": 45
           },
           "receivedAt": "2026-06-15T09:09:30.000Z",
           "sensors": {
             "altitude": 159,
-            "heading": 75,
+            "heading": 28,
             "ignition": 1,
             "odometer": 47933.8,
             "satellites": 12,
@@ -6748,16 +6748,16 @@
           },
           "position": {
             "altitude": 186,
-            "direction": 335,
-            "latitude": 50.048098,
-            "longitude": 19.933314,
+            "direction": 25,
+            "latitude": 50.081971,
+            "longitude": 19.951676,
             "satellites": 8,
             "speed": 45
           },
           "receivedAt": "2026-06-15T09:09:00.000Z",
           "sensors": {
             "altitude": 186,
-            "heading": 335,
+            "heading": 25,
             "ignition": 1,
             "odometer": 47933.5,
             "satellites": 8,
@@ -6777,16 +6777,16 @@
           },
           "position": {
             "altitude": 145,
-            "direction": 351,
-            "latitude": 50.044851,
-            "longitude": 19.934611,
+            "direction": 25,
+            "latitude": 50.078904,
+            "longitude": 19.949489,
             "satellites": 9,
             "speed": 58
           },
           "receivedAt": "2026-06-15T09:08:30.000Z",
           "sensors": {
             "altitude": 145,
-            "heading": 351,
+            "heading": 25,
             "ignition": 1,
             "odometer": 47933.1,
             "satellites": 9,
@@ -6806,16 +6806,16 @@
           },
           "position": {
             "altitude": 109,
-            "direction": 335,
-            "latitude": 50.040692,
-            "longitude": 19.936408,
+            "direction": 25,
+            "latitude": 50.074952,
+            "longitude": 19.94667,
             "satellites": 7,
             "speed": 52
           },
           "receivedAt": "2026-06-15T09:08:00.000Z",
           "sensors": {
             "altitude": 109,
-            "heading": 335,
+            "heading": 25,
             "ignition": 1,
             "odometer": 47932.6,
             "satellites": 7,
@@ -6835,16 +6835,16 @@
           },
           "position": {
             "altitude": 124,
-            "direction": 321,
-            "latitude": 50.037434,
-            "longitude": 19.939672,
+            "direction": 356,
+            "latitude": 50.071478,
+            "longitude": 19.944832,
             "satellites": 9,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:07:30.000Z",
           "sensors": {
             "altitude": 124,
-            "heading": 321,
+            "heading": 356,
             "ignition": 1,
             "odometer": 47932.2,
             "satellites": 9,
@@ -6864,16 +6864,16 @@
           },
           "position": {
             "altitude": 156,
-            "direction": 321,
-            "latitude": 50.037434,
-            "longitude": 19.939672,
+            "direction": 356,
+            "latitude": 50.071478,
+            "longitude": 19.944832,
             "satellites": 8,
             "speed": 66
           },
           "receivedAt": "2026-06-15T09:07:00.000Z",
           "sensors": {
             "altitude": 156,
-            "heading": 321,
+            "heading": 356,
             "ignition": 1,
             "odometer": 47932.2,
             "satellites": 8,
@@ -6893,16 +6893,16 @@
           },
           "position": {
             "altitude": 179,
-            "direction": 320,
-            "latitude": 50.034166,
-            "longitude": 19.945384,
+            "direction": 2,
+            "latitude": 50.066541,
+            "longitude": 19.945081,
             "satellites": 7,
             "speed": 43
           },
           "receivedAt": "2026-06-15T09:06:30.000Z",
           "sensors": {
             "altitude": 179,
-            "heading": 320,
+            "heading": 2,
             "ignition": 1,
             "odometer": 47931.6,
             "satellites": 7,
@@ -6922,16 +6922,16 @@
           },
           "position": {
             "altitude": 60,
-            "direction": 320,
-            "latitude": 50.031682,
-            "longitude": 19.94858,
+            "direction": 355,
+            "latitude": 50.063325,
+            "longitude": 19.945066,
             "satellites": 14,
             "speed": 40
           },
           "receivedAt": "2026-06-15T09:06:00.000Z",
           "sensors": {
             "altitude": 60,
-            "heading": 320,
+            "heading": 355,
             "ignition": 1,
             "odometer": 47931.3,
             "satellites": 14,
@@ -6951,16 +6951,16 @@
           },
           "position": {
             "altitude": 226,
-            "direction": 293,
-            "latitude": 50.029949,
-            "longitude": 19.95234,
+            "direction": 40,
+            "latitude": 50.060564,
+            "longitude": 19.943449,
             "satellites": 11,
             "speed": 32
           },
           "receivedAt": "2026-06-15T09:05:30.000Z",
           "sensors": {
             "altitude": 226,
-            "heading": 293,
+            "heading": 40,
             "ignition": 1,
             "odometer": 47930.9,
             "satellites": 11,
@@ -6980,16 +6980,16 @@
           },
           "position": {
             "altitude": 159,
-            "direction": 282,
-            "latitude": 50.02923,
-            "longitude": 19.955892,
+            "direction": 40,
+            "latitude": 50.05874,
+            "longitude": 19.941023,
             "satellites": 13,
             "speed": 27
           },
           "receivedAt": "2026-06-15T09:05:00.000Z",
           "sensors": {
             "altitude": 159,
-            "heading": 282,
+            "heading": 40,
             "ignition": 1,
             "odometer": 47930.7,
             "satellites": 13,
@@ -7009,16 +7009,16 @@
           },
           "position": {
             "altitude": 190,
-            "direction": 351,
-            "latitude": 50.028598,
-            "longitude": 19.958785,
+            "direction": 9,
+            "latitude": 50.05676,
+            "longitude": 19.940422,
             "satellites": 12,
             "speed": 22
           },
           "receivedAt": "2026-06-15T09:04:30.000Z",
           "sensors": {
             "altitude": 190,
-            "heading": 351,
+            "heading": 9,
             "ignition": 1,
             "odometer": 47930.4,
             "satellites": 12,
@@ -7038,16 +7038,16 @@
           },
           "position": {
             "altitude": 85,
-            "direction": 342,
-            "latitude": 50.027014,
-            "longitude": 19.959478,
+            "direction": 279,
+            "latitude": 50.055673,
+            "longitude": 19.941176,
             "satellites": 11,
             "speed": 0
           },
           "receivedAt": "2026-06-15T09:04:00.000Z",
           "sensors": {
             "altitude": 85,
-            "heading": 342,
+            "heading": 279,
             "ignition": 1,
             "odometer": 47930.3,
             "satellites": 11,
@@ -7067,16 +7067,16 @@
           },
           "position": {
             "altitude": 97,
-            "direction": 342,
-            "latitude": 50.027014,
-            "longitude": 19.959478,
+            "direction": 279,
+            "latitude": 50.055673,
+            "longitude": 19.941176,
             "satellites": 11,
             "speed": 46
           },
           "receivedAt": "2026-06-15T09:03:30.000Z",
           "sensors": {
             "altitude": 97,
-            "heading": 342,
+            "heading": 279,
             "ignition": 1,
             "odometer": 47930.3,
             "satellites": 11,
@@ -7096,9 +7096,9 @@
           },
           "position": {
             "altitude": 138,
-            "direction": 93,
-            "latitude": 50.023734,
-            "longitude": 19.960295,
+            "direction": 27,
+            "latitude": 50.054071,
+            "longitude": 19.943886,
             "satellites": 13,
             "speed": 50
           },
@@ -7122,16 +7122,16 @@
           },
           "position": {
             "altitude": 200,
-            "direction": 73,
-            "latitude": 50.024796,
-            "longitude": 19.956232,
+            "direction": 40,
+            "latitude": 50.050907,
+            "longitude": 19.940814,
             "satellites": 10,
             "speed": 18
           },
           "receivedAt": "2026-06-15T09:02:30.000Z",
           "sensors": {
             "altitude": 200,
-            "heading": 73,
+            "heading": 40,
             "ignition": 1,
             "odometer": 47929.5,
             "satellites": 10,
@@ -7151,16 +7151,16 @@
           },
           "position": {
             "altitude": 204,
-            "direction": 267,
-            "latitude": 50.024579,
-            "longitude": 19.957537,
+            "direction": 79,
+            "latitude": 50.050472,
+            "longitude": 19.938871,
             "satellites": 8,
             "speed": 29
           },
           "receivedAt": "2026-06-15T09:02:00.000Z",
           "sensors": {
             "altitude": 204,
-            "heading": 267,
+            "heading": 79,
             "ignition": 1,
             "odometer": 47929.3,
             "satellites": 8,
@@ -7180,16 +7180,16 @@
           },
           "position": {
             "altitude": 98,
-            "direction": 5,
-            "latitude": 50.024025,
-            "longitude": 19.959273,
+            "direction": 64,
+            "latitude": 50.049962,
+            "longitude": 19.935584,
             "satellites": 8,
             "speed": 48
           },
           "receivedAt": "2026-06-15T09:01:30.000Z",
           "sensors": {
             "altitude": 98,
-            "heading": 5,
+            "heading": 64,
             "ignition": 1,
             "odometer": 47929.1,
             "satellites": 8,
@@ -7209,16 +7209,16 @@
           },
           "position": {
             "altitude": 186,
-            "direction": 164,
-            "latitude": 50.026324,
-            "longitude": 19.959806,
+            "direction": 335,
+            "latitude": 50.04758,
+            "longitude": 19.933688,
             "satellites": 12,
             "speed": 55
           },
           "receivedAt": "2026-06-15T09:01:00.000Z",
           "sensors": {
             "altitude": 186,
-            "heading": 164,
+            "heading": 335,
             "ignition": 1,
             "odometer": 47928.7,
             "satellites": 12,
@@ -7238,16 +7238,16 @@
           },
           "position": {
             "altitude": 193,
-            "direction": 105,
-            "latitude": 50.02907,
-            "longitude": 19.956122,
+            "direction": 351,
+            "latitude": 50.043547,
+            "longitude": 19.934938,
             "satellites": 9,
             "speed": 26
           },
           "receivedAt": "2026-06-15T09:00:30.000Z",
           "sensors": {
             "altitude": 193,
-            "heading": 105,
+            "heading": 351,
             "ignition": 1,
             "odometer": 47928.2,
             "satellites": 9,
@@ -7267,16 +7267,16 @@
           },
           "position": {
             "altitude": 100,
-            "direction": 113,
-            "latitude": 50.029628,
-            "longitude": 19.953221,
+            "direction": 335,
+            "latitude": 50.041666,
+            "longitude": 19.93569,
             "satellites": 12,
             "speed": 25
           },
           "receivedAt": "2026-06-15T09:00:00.000Z",
           "sensors": {
             "altitude": 100,
-            "heading": 113,
+            "heading": 335,
             "ignition": 1,
             "odometer": 47928,
             "satellites": 12,
@@ -7296,16 +7296,16 @@
           },
           "position": {
             "altitude": 149,
-            "direction": 118,
-            "latitude": 50.030428,
-            "longitude": 19.950586,
+            "direction": 335,
+            "latitude": 50.039973,
+            "longitude": 19.936938,
             "satellites": 13,
             "speed": 26
           },
           "receivedAt": "2026-06-15T08:59:30.000Z",
           "sensors": {
             "altitude": 149,
-            "heading": 118,
+            "heading": 335,
             "ignition": 1,
             "odometer": 47927.8,
             "satellites": 13,
@@ -7325,16 +7325,16 @@
           },
           "position": {
             "altitude": 116,
-            "direction": 142,
-            "latitude": 50.031777,
-            "longitude": 19.948424,
+            "direction": 321,
+            "latitude": 50.038326,
+            "longitude": 19.938537,
             "satellites": 13,
             "speed": 22
           },
           "receivedAt": "2026-06-15T08:59:00.000Z",
           "sensors": {
             "altitude": 116,
-            "heading": 142,
+            "heading": 321,
             "ignition": 1,
             "odometer": 47927.6,
             "satellites": 13,
@@ -7354,16 +7354,16 @@
           },
           "position": {
             "altitude": 173,
-            "direction": 142,
-            "latitude": 50.033069,
-            "longitude": 19.94683,
+            "direction": 318,
+            "latitude": 50.037056,
+            "longitude": 19.940173,
             "satellites": 8,
             "speed": 66
           },
           "receivedAt": "2026-06-15T08:58:30.000Z",
           "sensors": {
             "altitude": 173,
-            "heading": 142,
+            "heading": 318,
             "ignition": 1,
             "odometer": 47927.4,
             "satellites": 8,
@@ -7383,16 +7383,16 @@
           },
           "position": {
             "altitude": 81,
-            "direction": 212,
-            "latitude": 50.035342,
-            "longitude": 19.947918,
+            "direction": 320,
+            "latitude": 50.033783,
+            "longitude": 19.945876,
             "satellites": 10,
             "speed": 55
           },
           "receivedAt": "2026-06-15T08:58:00.000Z",
           "sensors": {
             "altitude": 81,
-            "heading": 212,
+            "heading": 320,
             "ignition": 1,
             "odometer": 47926.8,
             "satellites": 10,
@@ -7412,16 +7412,16 @@
           },
           "position": {
             "altitude": 164,
-            "direction": 220,
-            "latitude": 50.038518,
-            "longitude": 19.952,
+            "direction": 308,
+            "latitude": 50.030733,
+            "longitude": 19.950166,
             "satellites": 11,
             "speed": 23
           },
           "receivedAt": "2026-06-15T08:57:30.000Z",
           "sensors": {
             "altitude": 164,
-            "heading": 220,
+            "heading": 308,
             "ignition": 1,
             "odometer": 47926.4,
             "satellites": 11,
@@ -7441,16 +7441,16 @@
           },
           "position": {
             "altitude": 122,
-            "direction": 226,
-            "latitude": 50.03978,
-            "longitude": 19.953823,
+            "direction": 292,
+            "latitude": 50.029908,
+            "longitude": 19.952514,
             "satellites": 14,
             "speed": 59
           },
           "receivedAt": "2026-06-15T08:57:00.000Z",
           "sensors": {
             "altitude": 122,
-            "heading": 226,
+            "heading": 292,
             "ignition": 1,
             "odometer": 47926.2,
             "satellites": 14,
@@ -7470,16 +7470,16 @@
           },
           "position": {
             "altitude": 139,
-            "direction": 238,
-            "latitude": 50.041749,
-            "longitude": 19.959906,
+            "direction": 349,
+            "latitude": 50.028481,
+            "longitude": 19.958825,
             "satellites": 10,
             "speed": 35
           },
           "receivedAt": "2026-06-15T08:56:30.000Z",
           "sensors": {
             "altitude": 139,
-            "heading": 238,
+            "heading": 349,
             "ignition": 1,
             "odometer": 47925.7,
             "satellites": 10,
@@ -7499,16 +7499,16 @@
           },
           "position": {
             "altitude": 215,
-            "direction": 258,
-            "latitude": 50.04259,
-            "longitude": 19.963715,
+            "direction": 345,
+            "latitude": 50.025967,
+            "longitude": 19.95997,
             "satellites": 13,
             "speed": 57
           },
           "receivedAt": "2026-06-15T08:56:00.000Z",
           "sensors": {
             "altitude": 215,
-            "heading": 258,
+            "heading": 345,
             "ignition": 1,
             "odometer": 47925.4,
             "satellites": 13,
@@ -7528,16 +7528,16 @@
           },
           "position": {
             "altitude": 165,
-            "direction": 244,
-            "latitude": 50.044044,
-            "longitude": 19.969933,
+            "direction": 157,
+            "latitude": 50.027793,
+            "longitude": 19.958987,
             "satellites": 10,
             "speed": 66
           },
           "receivedAt": "2026-06-15T08:55:30.000Z",
           "sensors": {
             "altitude": 165,
-            "heading": 244,
+            "heading": 157,
             "ignition": 1,
             "odometer": 47924.9,
             "satellites": 10,
@@ -7557,16 +7557,16 @@
           },
           "position": {
             "altitude": 139,
-            "direction": 235,
-            "latitude": 50.046465,
-            "longitude": 19.97664,
+            "direction": 112,
+            "latitude": 50.029789,
+            "longitude": 19.952584,
             "satellites": 9,
             "speed": 30
           },
           "receivedAt": "2026-06-15T08:55:00.000Z",
           "sensors": {
             "altitude": 139,
-            "heading": 235,
+            "heading": 112,
             "ignition": 1,
             "odometer": 47924.4,
             "satellites": 9,
@@ -7586,16 +7586,16 @@
           },
           "position": {
             "altitude": 185,
-            "direction": 231,
-            "latitude": 50.047836,
-            "longitude": 19.979413,
+            "direction": 128,
+            "latitude": 50.030921,
+            "longitude": 19.949579,
             "satellites": 12,
             "speed": 31
           },
           "receivedAt": "2026-06-15T08:54:30.000Z",
           "sensors": {
             "altitude": 185,
-            "heading": 231,
+            "heading": 128,
             "ignition": 1,
             "odometer": 47924.1,
             "satellites": 12,
@@ -7615,16 +7615,16 @@
           },
           "position": {
             "altitude": 78,
-            "direction": 233,
-            "latitude": 50.049288,
-            "longitude": 19.982237,
+            "direction": 141,
+            "latitude": 50.032708,
+            "longitude": 19.947293,
             "satellites": 11,
             "speed": 47
           },
           "receivedAt": "2026-06-15T08:54:00.000Z",
           "sensors": {
             "altitude": 78,
-            "heading": 233,
+            "heading": 141,
             "ignition": 1,
             "odometer": 47923.9,
             "satellites": 11,
@@ -7644,16 +7644,16 @@
           },
           "position": {
             "altitude": 240,
-            "direction": 233,
-            "latitude": 50.05143,
-            "longitude": 19.986591,
+            "direction": 212,
+            "latitude": 50.035671,
+            "longitude": 19.948242,
             "satellites": 9,
             "speed": 23
           },
           "receivedAt": "2026-06-15T08:53:30.000Z",
           "sensors": {
             "altitude": 240,
-            "heading": 233,
+            "heading": 212,
             "ignition": 1,
             "odometer": 47923.5,
             "satellites": 9,
@@ -7673,16 +7673,16 @@
           },
           "position": {
             "altitude": 86,
-            "direction": 242,
-            "latitude": 50.052366,
-            "longitude": 19.988834,
+            "direction": 220,
+            "latitude": 50.036988,
+            "longitude": 19.949973,
             "satellites": 9,
             "speed": 32
           },
           "receivedAt": "2026-06-15T08:53:00.000Z",
           "sensors": {
             "altitude": 86,
-            "heading": 242,
+            "heading": 220,
             "ignition": 1,
             "odometer": 47923.3,
             "satellites": 9,
@@ -7702,16 +7702,16 @@
           },
           "position": {
             "altitude": 111,
-            "direction": 242,
-            "latitude": 50.053476,
-            "longitude": 19.992145,
+            "direction": 220,
+            "latitude": 50.038814,
+            "longitude": 19.952392,
             "satellites": 13,
             "speed": 0
           },
           "receivedAt": "2026-06-15T08:52:30.000Z",
           "sensors": {
             "altitude": 111,
-            "heading": 242,
+            "heading": 220,
             "ignition": 1,
             "odometer": 47923,
             "satellites": 13,
@@ -7731,16 +7731,16 @@
           },
           "position": {
             "altitude": 235,
-            "direction": 242,
-            "latitude": 50.053476,
-            "longitude": 19.992145,
+            "direction": 220,
+            "latitude": 50.038814,
+            "longitude": 19.952392,
             "satellites": 9,
             "speed": 30
           },
           "receivedAt": "2026-06-15T08:52:00.000Z",
           "sensors": {
             "altitude": 235,
-            "heading": 242,
+            "heading": 220,
             "ignition": 1,
             "odometer": 47923,
             "satellites": 9,
@@ -7760,16 +7760,16 @@
           },
           "position": {
             "altitude": 217,
-            "direction": 242,
-            "latitude": 50.054516,
-            "longitude": 19.99525,
+            "direction": 238,
+            "latitude": 50.040337,
+            "longitude": 19.95494,
             "satellites": 13,
             "speed": 26
           },
           "receivedAt": "2026-06-15T08:51:30.000Z",
           "sensors": {
             "altitude": 217,
-            "heading": 242,
+            "heading": 238,
             "ignition": 1,
             "odometer": 47922.8,
             "satellites": 13,
@@ -7789,16 +7789,16 @@
           },
           "position": {
             "altitude": 132,
-            "direction": 242,
-            "latitude": 50.055417,
-            "longitude": 19.99794,
+            "direction": 253,
+            "latitude": 50.041168,
+            "longitude": 19.957667,
             "satellites": 10,
             "speed": 67
           },
           "receivedAt": "2026-06-15T08:51:00.000Z",
           "sensors": {
             "altitude": 132,
-            "heading": 242,
+            "heading": 253,
             "ignition": 1,
             "odometer": 47922.6,
             "satellites": 10,
@@ -7818,16 +7818,16 @@
           },
           "position": {
             "altitude": 168,
-            "direction": 191,
-            "latitude": 50.059032,
-            "longitude": 20.002898,
+            "direction": 258,
+            "latitude": 50.042768,
+            "longitude": 19.964991,
             "satellites": 11,
             "speed": 28
           },
           "receivedAt": "2026-06-15T08:50:30.000Z",
           "sensors": {
             "altitude": 168,
-            "heading": 191,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47922,
             "satellites": 11,
@@ -7847,16 +7847,16 @@
           },
           "position": {
             "altitude": 74,
-            "direction": 186,
-            "latitude": 50.061113,
-            "longitude": 20.003305,
+            "direction": 244,
+            "latitude": 50.043464,
+            "longitude": 19.968061,
             "satellites": 13,
             "speed": 44
           },
           "receivedAt": "2026-06-15T08:50:00.000Z",
           "sensors": {
             "altitude": 74,
-            "heading": 186,
+            "heading": 244,
             "ignition": 1,
             "odometer": 47921.8,
             "satellites": 13,
@@ -7876,16 +7876,16 @@
           },
           "position": {
             "altitude": 239,
-            "direction": 267,
-            "latitude": 50.063606,
-            "longitude": 20.005021,
+            "direction": 241,
+            "latitude": 50.044961,
+            "longitude": 19.972635,
             "satellites": 8,
             "speed": 0
           },
           "receivedAt": "2026-06-15T08:49:30.000Z",
           "sensors": {
             "altitude": 239,
-            "heading": 267,
+            "heading": 241,
             "ignition": 1,
             "odometer": 47921.4,
             "satellites": 8,
@@ -7905,16 +7905,16 @@
           },
           "position": {
             "altitude": 203,
-            "direction": 267,
-            "latitude": 50.063606,
-            "longitude": 20.005021,
+            "direction": 241,
+            "latitude": 50.044961,
+            "longitude": 19.972635,
             "satellites": 9,
             "speed": 52
           },
           "receivedAt": "2026-06-15T08:49:00.000Z",
           "sensors": {
             "altitude": 203,
-            "heading": 267,
+            "heading": 241,
             "ignition": 1,
             "odometer": 47921.4,
             "satellites": 9,
@@ -7934,16 +7934,16 @@
           },
           "position": {
             "altitude": 114,
-            "direction": 190,
-            "latitude": 50.064669,
-            "longitude": 20.010101,
+            "direction": 231,
+            "latitude": 50.046996,
+            "longitude": 19.977798,
             "satellites": 10,
             "speed": 30
           },
           "receivedAt": "2026-06-15T08:48:30.000Z",
           "sensors": {
             "altitude": 114,
-            "heading": 190,
+            "heading": 231,
             "ignition": 1,
             "odometer": 47921,
             "satellites": 10,
@@ -7963,16 +7963,16 @@
           },
           "position": {
             "altitude": 224,
-            "direction": 312,
-            "latitude": 50.065477,
-            "longitude": 20.011633,
+            "direction": 231,
+            "latitude": 50.048412,
+            "longitude": 19.980518,
             "satellites": 10,
             "speed": 38
           },
           "receivedAt": "2026-06-15T08:48:00.000Z",
           "sensors": {
             "altitude": 224,
-            "heading": 312,
+            "heading": 231,
             "ignition": 1,
             "odometer": 47920.7,
             "satellites": 10,
@@ -7992,16 +7992,16 @@
           },
           "position": {
             "altitude": 190,
-            "direction": 272,
-            "latitude": 50.064146,
-            "longitude": 20.015172,
+            "direction": 233,
+            "latitude": 50.050163,
+            "longitude": 19.984015,
             "satellites": 14,
             "speed": 59
           },
           "receivedAt": "2026-06-15T08:47:30.000Z",
           "sensors": {
             "altitude": 190,
-            "heading": 272,
+            "heading": 233,
             "ignition": 1,
             "odometer": 47920.4,
             "satellites": 14,
@@ -8021,16 +8021,16 @@
           },
           "position": {
             "altitude": 166,
-            "direction": 321,
-            "latitude": 50.063802,
-            "longitude": 20.021563,
+            "direction": 242,
+            "latitude": 50.05265,
+            "longitude": 19.989682,
             "satellites": 11,
             "speed": 34
           },
           "receivedAt": "2026-06-15T08:47:00.000Z",
           "sensors": {
             "altitude": 166,
-            "heading": 321,
+            "heading": 242,
             "ignition": 1,
             "odometer": 47919.9,
             "satellites": 11,
@@ -8050,16 +8050,16 @@
           },
           "position": {
             "altitude": 69,
-            "direction": 334,
-            "latitude": 50.061591,
-            "longitude": 20.023515,
+            "direction": 242,
+            "latitude": 50.053829,
+            "longitude": 19.9932,
             "satellites": 12,
             "speed": 60
           },
           "receivedAt": "2026-06-15T08:46:30.000Z",
           "sensors": {
             "altitude": 69,
-            "heading": 334,
+            "heading": 242,
             "ignition": 1,
             "odometer": 47919.6,
             "satellites": 12,
@@ -8079,16 +8079,16 @@
           },
           "position": {
             "altitude": 78,
-            "direction": 323,
-            "latitude": 50.057726,
-            "longitude": 20.025483,
+            "direction": 242,
+            "latitude": 50.055909,
+            "longitude": 19.999409,
             "satellites": 9,
             "speed": 65
           },
           "receivedAt": "2026-06-15T08:46:00.000Z",
           "sensors": {
             "altitude": 78,
-            "heading": 323,
+            "heading": 242,
             "ignition": 1,
             "odometer": 47919.1,
             "satellites": 9,
@@ -8108,16 +8108,16 @@
           },
           "position": {
             "altitude": 197,
-            "direction": 234,
-            "latitude": 50.056499,
-            "longitude": 20.026374,
+            "direction": 186,
+            "latitude": 50.059936,
+            "longitude": 20.003106,
             "satellites": 11,
             "speed": 20
           },
           "receivedAt": "2026-06-15T08:45:30.000Z",
           "sensors": {
             "altitude": 197,
-            "heading": 234,
+            "heading": 186,
             "ignition": 1,
             "odometer": 47918.6,
             "satellites": 11,
@@ -8137,16 +8137,16 @@
           },
           "position": {
             "altitude": 211,
-            "direction": 144,
-            "latitude": 50.057704,
-            "longitude": 20.025501,
+            "direction": 186,
+            "latitude": 50.061426,
+            "longitude": 20.003358,
             "satellites": 9,
             "speed": 0
           },
           "receivedAt": "2026-06-15T08:45:00.000Z",
           "sensors": {
             "altitude": 211,
-            "heading": 144,
+            "heading": 186,
             "ignition": 1,
             "odometer": 47918.4,
             "satellites": 9,
@@ -8166,16 +8166,16 @@
           },
           "position": {
             "altitude": 238,
-            "direction": 144,
-            "latitude": 50.057704,
-            "longitude": 20.025501,
+            "direction": 186,
+            "latitude": 50.061426,
+            "longitude": 20.003358,
             "satellites": 10,
             "speed": 47
           },
           "receivedAt": "2026-06-15T08:44:30.000Z",
           "sensors": {
             "altitude": 238,
-            "heading": 144,
+            "heading": 186,
             "ignition": 1,
             "odometer": 47918.4,
             "satellites": 10,
@@ -8195,16 +8195,16 @@
           },
           "position": {
             "altitude": 69,
-            "direction": 167,
-            "latitude": 50.060707,
-            "longitude": 20.024003,
+            "direction": 267,
+            "latitude": 50.063635,
+            "longitude": 20.005859,
             "satellites": 13,
             "speed": 54
           },
           "receivedAt": "2026-06-15T08:44:00.000Z",
           "sensors": {
             "altitude": 69,
-            "heading": 167,
+            "heading": 267,
             "ignition": 1,
             "odometer": 47918,
             "satellites": 13,
@@ -8224,16 +8224,16 @@
           },
           "position": {
             "altitude": 185,
-            "direction": 140,
-            "latitude": 50.064224,
-            "longitude": 20.020991,
+            "direction": 204,
+            "latitude": 50.06534,
+            "longitude": 20.010321,
             "satellites": 13,
             "speed": 47
           },
           "receivedAt": "2026-06-15T08:43:30.000Z",
           "sensors": {
             "altitude": 185,
-            "heading": 140,
+            "heading": 204,
             "ignition": 1,
             "odometer": 47917.6,
             "satellites": 13,
@@ -8253,16 +8253,16 @@
           },
           "position": {
             "altitude": 122,
-            "direction": 76,
-            "latitude": 50.064175,
-            "longitude": 20.015694,
+            "direction": 272,
+            "latitude": 50.064182,
+            "longitude": 20.013816,
             "satellites": 8,
             "speed": 33
           },
           "receivedAt": "2026-06-15T08:43:00.000Z",
           "sensors": {
             "altitude": 122,
-            "heading": 76,
+            "heading": 272,
             "ignition": 1,
             "odometer": 47917.2,
             "satellites": 8,
@@ -8282,16 +8282,16 @@
           },
           "position": {
             "altitude": 183,
-            "direction": 141,
-            "latitude": 50.064929,
-            "longitude": 20.012344,
+            "direction": 275,
+            "latitude": 50.064373,
+            "longitude": 20.017619,
             "satellites": 9,
             "speed": 57
           },
           "receivedAt": "2026-06-15T08:42:30.000Z",
           "sensors": {
             "altitude": 183,
-            "heading": 141,
+            "heading": 275,
             "ignition": 1,
             "odometer": 47916.9,
             "satellites": 9,
@@ -8311,16 +8311,16 @@
           },
           "position": {
             "altitude": 231,
-            "direction": 124,
-            "latitude": 50.067827,
-            "longitude": 20.008055,
+            "direction": 334,
+            "latitude": 50.062571,
+            "longitude": 20.022759,
             "satellites": 7,
             "speed": 48
           },
           "receivedAt": "2026-06-15T08:42:00.000Z",
           "sensors": {
             "altitude": 231,
-            "heading": 124,
+            "heading": 334,
             "ignition": 1,
             "odometer": 47916.4,
             "satellites": 7,
@@ -8340,16 +8340,16 @@
           },
           "position": {
             "altitude": 179,
-            "direction": 191,
-            "latitude": 50.067476,
-            "longitude": 20.004044,
+            "direction": 204,
+            "latitude": 50.059486,
+            "longitude": 20.024015,
             "satellites": 12,
             "speed": 34
           },
           "receivedAt": "2026-06-15T08:41:30.000Z",
           "sensors": {
             "altitude": 179,
-            "heading": 191,
+            "heading": 204,
             "ignition": 1,
             "odometer": 47916,
             "satellites": 12,
@@ -8369,16 +8369,16 @@
           },
           "position": {
             "altitude": 170,
-            "direction": 186,
-            "latitude": 50.070009,
-            "longitude": 20.004465,
+            "direction": 154,
+            "latitude": 50.061883,
+            "longitude": 20.023289,
             "satellites": 8,
             "speed": 63
           },
           "receivedAt": "2026-06-15T08:41:00.000Z",
           "sensors": {
             "altitude": 170,
-            "heading": 186,
+            "heading": 154,
             "ignition": 1,
             "odometer": 47915.7,
             "satellites": 8,
@@ -8398,16 +8398,16 @@
           },
           "position": {
             "altitude": 74,
-            "direction": 154,
-            "latitude": 50.074545,
-            "longitude": 20.003204,
+            "direction": 95,
+            "latitude": 50.064346,
+            "longitude": 20.018114,
             "satellites": 14,
             "speed": 22
           },
           "receivedAt": "2026-06-15T08:40:30.000Z",
           "sensors": {
             "altitude": 74,
-            "heading": 154,
+            "heading": 95,
             "ignition": 1,
             "odometer": 47915.2,
             "satellites": 14,
@@ -8427,16 +8427,16 @@
           },
           "position": {
             "altitude": 194,
-            "direction": 154,
-            "latitude": 50.076021,
-            "longitude": 20.002061,
+            "direction": 85,
+            "latitude": 50.06416,
+            "longitude": 20.015595,
             "satellites": 9,
             "speed": 0
           },
           "receivedAt": "2026-06-15T08:40:00.000Z",
           "sensors": {
             "altitude": 194,
-            "heading": 154,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47915,
             "satellites": 9,
@@ -8456,16 +8456,16 @@
           },
           "position": {
             "altitude": 160,
-            "direction": 154,
-            "latitude": 50.076021,
-            "longitude": 20.002061,
+            "direction": 85,
+            "latitude": 50.06416,
+            "longitude": 20.015595,
             "satellites": 11,
             "speed": 41
           },
           "receivedAt": "2026-06-15T08:39:30.000Z",
           "sensors": {
             "altitude": 160,
-            "heading": 154,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47915,
             "satellites": 11,
@@ -8485,16 +8485,16 @@
           },
           "position": {
             "altitude": 213,
-            "direction": 154,
-            "latitude": 50.078773,
-            "longitude": 19.99993,
+            "direction": 141,
+            "latitude": 50.065444,
+            "longitude": 20.011688,
             "satellites": 9,
             "speed": 26
           },
           "receivedAt": "2026-06-15T08:39:00.000Z",
           "sensors": {
             "altitude": 213,
-            "heading": 154,
+            "heading": 141,
             "ignition": 1,
             "odometer": 47914.7,
             "satellites": 9,
@@ -8514,16 +8514,16 @@
           },
           "position": {
             "altitude": 100,
-            "direction": 161,
-            "latitude": 50.080542,
-            "longitude": 19.99867,
+            "direction": 155,
+            "latitude": 50.066374,
+            "longitude": 20.009241,
             "satellites": 12,
             "speed": 42
           },
           "receivedAt": "2026-06-15T08:38:30.000Z",
           "sensors": {
             "altitude": 100,
-            "heading": 161,
+            "heading": 155,
             "ignition": 1,
             "odometer": 47914.5,
             "satellites": 12,
@@ -8543,16 +8543,16 @@
           },
           "position": {
             "altitude": 189,
-            "direction": 206,
-            "latitude": 50.083601,
-            "longitude": 19.999053,
+            "direction": 64,
+            "latitude": 50.067276,
+            "longitude": 20.005954,
             "satellites": 10,
             "speed": 58
           },
           "receivedAt": "2026-06-15T08:38:00.000Z",
           "sensors": {
             "altitude": 189,
-            "heading": 206,
+            "heading": 64,
             "ignition": 1,
             "odometer": 47914.1,
             "satellites": 10,
@@ -8572,16 +8572,16 @@
           },
           "position": {
             "altitude": 185,
-            "direction": 173,
-            "latitude": 50.087538,
-            "longitude": 20.001263,
+            "direction": 186,
+            "latitude": 50.069701,
+            "longitude": 20.004419,
             "satellites": 8,
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:56:00.000Z",
           "sensors": {
             "altitude": 185,
-            "heading": 173,
+            "heading": 186,
             "ignition": 0,
             "odometer": 47913.6,
             "satellites": 8,
@@ -8601,16 +8601,16 @@
           },
           "position": {
             "altitude": 179,
-            "direction": 173,
-            "latitude": 50.087538,
-            "longitude": 20.001263,
+            "direction": 186,
+            "latitude": 50.069701,
+            "longitude": 20.004419,
             "satellites": 12,
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:51:00.000Z",
           "sensors": {
             "altitude": 179,
-            "heading": 173,
+            "heading": 186,
             "ignition": 0,
             "odometer": 47913.6,
             "satellites": 12,
@@ -8630,16 +8630,16 @@
           },
           "position": {
             "altitude": 124,
-            "direction": 173,
-            "latitude": 50.087538,
-            "longitude": 20.001263,
+            "direction": 186,
+            "latitude": 50.069701,
+            "longitude": 20.004419,
             "satellites": 14,
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:46:00.000Z",
           "sensors": {
             "altitude": 124,
-            "heading": 173,
+            "heading": 186,
             "ignition": 0,
             "odometer": 47913.6,
             "satellites": 14,
@@ -8659,16 +8659,16 @@
           },
           "position": {
             "altitude": 232,
-            "direction": 173,
-            "latitude": 50.087538,
-            "longitude": 20.001263,
+            "direction": 186,
+            "latitude": 50.069701,
+            "longitude": 20.004419,
             "satellites": 13,
             "speed": 25
           },
           "receivedAt": "2026-06-15T06:41:00.000Z",
           "sensors": {
             "altitude": 232,
-            "heading": 173,
+            "heading": 186,
             "ignition": 1,
             "odometer": 47913.6,
             "satellites": 13,
@@ -8688,16 +8688,16 @@
           },
           "position": {
             "altitude": 141,
-            "direction": 85,
-            "latitude": 50.087463,
-            "longitude": 19.998452,
+            "direction": 181,
+            "latitude": 50.07157,
+            "longitude": 20.00458,
             "satellites": 8,
             "speed": 52
           },
           "receivedAt": "2026-06-15T06:40:30.000Z",
           "sensors": {
             "altitude": 141,
-            "heading": 85,
+            "heading": 181,
             "ignition": 1,
             "odometer": 47913.4,
             "satellites": 8,
@@ -8717,16 +8717,16 @@
           },
           "position": {
             "altitude": 218,
-            "direction": 85,
-            "latitude": 50.087145,
-            "longitude": 19.992398,
+            "direction": 154,
+            "latitude": 50.075207,
+            "longitude": 20.002691,
             "satellites": 14,
             "speed": 65
           },
           "receivedAt": "2026-06-15T06:40:00.000Z",
           "sensors": {
             "altitude": 218,
-            "heading": 85,
+            "heading": 154,
             "ignition": 1,
             "odometer": 47913,
             "satellites": 14,
@@ -8746,16 +8746,16 @@
           },
           "position": {
             "altitude": 122,
-            "direction": 119,
-            "latitude": 50.089687,
-            "longitude": 19.986248,
+            "direction": 154,
+            "latitude": 50.07957,
+            "longitude": 19.999313,
             "satellites": 11,
             "speed": 51
           },
           "receivedAt": "2026-06-15T06:39:30.000Z",
           "sensors": {
             "altitude": 122,
-            "heading": 119,
+            "heading": 154,
             "ignition": 1,
             "odometer": 47912.5,
             "satellites": 11,
@@ -8775,16 +8775,16 @@
           },
           "position": {
             "altitude": 105,
-            "direction": 79,
-            "latitude": 50.089914,
-            "longitude": 19.98045,
+            "direction": 195,
+            "latitude": 50.083253,
+            "longitude": 19.998806,
             "satellites": 8,
             "speed": 19
           },
           "receivedAt": "2026-06-15T06:39:00.000Z",
           "sensors": {
             "altitude": 105,
-            "heading": 79,
+            "heading": 195,
             "ignition": 1,
             "odometer": 47912,
             "satellites": 8,
@@ -8804,16 +8804,16 @@
           },
           "position": {
             "altitude": 125,
-            "direction": 79,
-            "latitude": 50.089641,
-            "longitude": 19.978272,
+            "direction": 212,
+            "latitude": 50.084494,
+            "longitude": 19.999882,
             "satellites": 9,
             "speed": 40
           },
           "receivedAt": "2026-06-15T06:38:30.000Z",
           "sensors": {
             "altitude": 125,
-            "heading": 79,
+            "heading": 212,
             "ignition": 1,
             "odometer": 47911.9,
             "satellites": 9,
@@ -8833,16 +8833,16 @@
           },
           "position": {
             "altitude": 108,
-            "direction": 51,
-            "latitude": 50.088726,
-            "longitude": 19.973898,
+            "direction": 173,
+            "latitude": 50.087231,
+            "longitude": 20.001318,
             "satellites": 12,
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:38:00.000Z",
           "sensors": {
             "altitude": 108,
-            "heading": 51,
+            "heading": 173,
             "ignition": 1,
             "odometer": 47911.5,
             "satellites": 12,
@@ -8862,16 +8862,16 @@
           },
           "position": {
             "altitude": 232,
-            "direction": 51,
-            "latitude": 50.088726,
-            "longitude": 19.973898,
+            "direction": 173,
+            "latitude": 50.087231,
+            "longitude": 20.001318,
             "satellites": 7,
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:37:30.000Z",
           "sensors": {
             "altitude": 232,
-            "heading": 51,
+            "heading": 173,
             "ignition": 1,
             "odometer": 47911.5,
             "satellites": 7,
@@ -8891,16 +8891,16 @@
           },
           "position": {
             "altitude": 213,
-            "direction": 51,
-            "latitude": 50.088726,
-            "longitude": 19.973898,
+            "direction": 173,
+            "latitude": 50.087231,
+            "longitude": 20.001318,
             "satellites": 10,
             "speed": 30
           },
           "receivedAt": "2026-06-15T06:37:00.000Z",
           "sensors": {
             "altitude": 213,
-            "heading": 51,
+            "heading": 173,
             "ignition": 1,
             "odometer": 47911.5,
             "satellites": 10,
@@ -8920,16 +8920,16 @@
           },
           "position": {
             "altitude": 135,
-            "direction": 185,
-            "latitude": 50.090477,
-            "longitude": 19.973915,
+            "direction": 85,
+            "latitude": 50.087458,
+            "longitude": 19.99835,
             "satellites": 7,
             "speed": 28
           },
           "receivedAt": "2026-06-15T06:36:30.000Z",
           "sensors": {
             "altitude": 135,
-            "heading": 185,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47911.3,
             "satellites": 7,
@@ -8949,16 +8949,16 @@
           },
           "position": {
             "altitude": 222,
-            "direction": 208,
-            "latitude": 50.092459,
-            "longitude": 19.974813,
+            "direction": 85,
+            "latitude": 50.087286,
+            "longitude": 19.99509,
             "satellites": 8,
             "speed": 27
           },
           "receivedAt": "2026-06-15T06:36:00.000Z",
           "sensors": {
             "altitude": 222,
-            "heading": 208,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47911.1,
             "satellites": 8,
@@ -8978,16 +8978,16 @@
           },
           "position": {
             "altitude": 239,
-            "direction": 146,
-            "latitude": 50.094294,
-            "longitude": 19.975485,
+            "direction": 85,
+            "latitude": 50.087121,
+            "longitude": 19.991947,
             "satellites": 9,
             "speed": 30
           },
           "receivedAt": "2026-06-15T06:35:30.000Z",
           "sensors": {
             "altitude": 239,
-            "heading": 146,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47910.8,
             "satellites": 9,
@@ -9007,16 +9007,16 @@
           },
           "position": {
             "altitude": 161,
-            "direction": 158,
-            "latitude": 50.096317,
-            "longitude": 19.973993,
+            "direction": 113,
+            "latitude": 50.088628,
+            "longitude": 19.989481,
             "satellites": 12,
             "speed": 44
           },
           "receivedAt": "2026-06-15T06:35:00.000Z",
           "sensors": {
             "altitude": 161,
-            "heading": 158,
+            "heading": 113,
             "ignition": 1,
             "odometer": 47910.6,
             "satellites": 12,
@@ -9036,16 +9036,16 @@
           },
           "position": {
             "altitude": 144,
-            "direction": 158,
-            "latitude": 50.098847,
-            "longitude": 19.974431,
+            "direction": 108,
+            "latitude": 50.090042,
+            "longitude": 19.984856,
             "satellites": 14,
             "speed": 53
           },
           "receivedAt": "2026-06-15T06:34:30.000Z",
           "sensors": {
             "altitude": 144,
-            "heading": 158,
+            "heading": 108,
             "ignition": 1,
             "odometer": 47910.2,
             "satellites": 14,
@@ -9065,16 +9065,16 @@
           },
           "position": {
             "altitude": 110,
-            "direction": 247,
-            "latitude": 50.101978,
-            "longitude": 19.974131,
+            "direction": 79,
+            "latitude": 50.089701,
+            "longitude": 19.978745,
             "satellites": 7,
             "speed": 62
           },
           "receivedAt": "2026-06-15T06:34:00.000Z",
           "sensors": {
             "altitude": 110,
-            "heading": 247,
+            "heading": 79,
             "ignition": 1,
             "odometer": 47909.8,
             "satellites": 7,
@@ -9094,16 +9094,16 @@
           },
           "position": {
             "altitude": 82,
-            "direction": 201,
-            "latitude": 50.103851,
-            "longitude": 19.980728,
+            "direction": 185,
+            "latitude": 50.089572,
+            "longitude": 19.973782,
             "satellites": 11,
             "speed": 28
           },
           "receivedAt": "2026-06-15T06:33:30.000Z",
           "sensors": {
             "altitude": 82,
-            "heading": 201,
+            "heading": 185,
             "ignition": 1,
             "odometer": 47909.3,
             "satellites": 11,
@@ -9123,16 +9123,16 @@
           },
           "position": {
             "altitude": 207,
-            "direction": 67,
-            "latitude": 50.103255,
-            "longitude": 19.978906,
+            "direction": 201,
+            "latitude": 50.091649,
+            "longitude": 19.974172,
             "satellites": 14,
             "speed": 25
           },
           "receivedAt": "2026-06-15T06:33:00.000Z",
           "sensors": {
             "altitude": 207,
-            "heading": 67,
+            "heading": 201,
             "ignition": 1,
             "odometer": 47909,
             "satellites": 14,
@@ -9152,16 +9152,16 @@
           },
           "position": {
             "altitude": 200,
-            "direction": 67,
-            "latitude": 50.102534,
-            "longitude": 19.97621,
+            "direction": 208,
+            "latitude": 50.09331,
+            "longitude": 19.97552,
             "satellites": 8,
             "speed": 68
           },
           "receivedAt": "2026-06-15T06:32:30.000Z",
           "sensors": {
             "altitude": 200,
-            "heading": 67,
+            "heading": 208,
             "ignition": 1,
             "odometer": 47908.8,
             "satellites": 8,
@@ -9181,16 +9181,16 @@
           },
           "position": {
             "altitude": 158,
-            "direction": 338,
-            "latitude": 50.099144,
-            "longitude": 19.974242,
+            "direction": 158,
+            "latitude": 50.097982,
+            "longitude": 19.97295,
             "satellites": 7,
             "speed": 52
           },
           "receivedAt": "2026-06-15T06:32:00.000Z",
           "sensors": {
             "altitude": 158,
-            "heading": 338,
+            "heading": 158,
             "ignition": 1,
             "odometer": 47908.3,
             "satellites": 7,
@@ -9210,16 +9210,16 @@
           },
           "position": {
             "altitude": 63,
-            "direction": 48,
-            "latitude": 50.096646,
-            "longitude": 19.970413,
+            "direction": 158,
+            "latitude": 50.101062,
+            "longitude": 19.973017,
             "satellites": 7,
             "speed": 44
           },
           "receivedAt": "2026-06-15T06:31:30.000Z",
           "sensors": {
             "altitude": 63,
-            "heading": 48,
+            "heading": 158,
             "ignition": 1,
             "odometer": 47907.8,
             "satellites": 7,
@@ -9239,16 +9239,16 @@
           },
           "position": {
             "altitude": 108,
-            "direction": 56,
-            "latitude": 50.094468,
-            "longitude": 19.966569,
+            "direction": 338,
+            "latitude": 50.101424,
+            "longitude": 19.972786,
             "satellites": 12,
             "speed": 54
           },
           "receivedAt": "2026-06-15T06:31:00.000Z",
           "sensors": {
             "altitude": 108,
-            "heading": 56,
+            "heading": 338,
             "ignition": 1,
             "odometer": 47907.5,
             "satellites": 12,
@@ -9268,16 +9268,16 @@
           },
           "position": {
             "altitude": 108,
-            "direction": 51,
-            "latitude": 50.092155,
-            "longitude": 19.96144,
+            "direction": 56,
+            "latitude": 50.098122,
+            "longitude": 19.973181,
             "satellites": 10,
             "speed": 39
           },
           "receivedAt": "2026-06-15T06:30:30.000Z",
           "sensors": {
             "altitude": 108,
-            "heading": 51,
+            "heading": 56,
             "ignition": 1,
             "odometer": 47907,
             "satellites": 10,
@@ -9297,16 +9297,16 @@
           },
           "position": {
             "altitude": 84,
-            "direction": 24,
-            "latitude": 50.089953,
-            "longitude": 19.958881,
+            "direction": 48,
+            "latitude": 50.096236,
+            "longitude": 19.969712,
             "satellites": 11,
             "speed": 40
           },
           "receivedAt": "2026-06-15T06:30:00.000Z",
           "sensors": {
             "altitude": 84,
-            "heading": 24,
+            "heading": 48,
             "ignition": 1,
             "odometer": 47906.7,
             "satellites": 11,
@@ -9326,16 +9326,16 @@
           },
           "position": {
             "altitude": 178,
-            "direction": 33,
-            "latitude": 50.08751,
-            "longitude": 19.956195,
+            "direction": 56,
+            "latitude": 50.094296,
+            "longitude": 19.966169,
             "satellites": 8,
             "speed": 68
           },
           "receivedAt": "2026-06-15T06:29:30.000Z",
           "sensors": {
             "altitude": 178,
-            "heading": 33,
+            "heading": 56,
             "ignition": 1,
             "odometer": 47906.3,
             "satellites": 8,
@@ -9355,16 +9355,16 @@
           },
           "position": {
             "altitude": 69,
-            "direction": 115,
-            "latitude": 50.087175,
-            "longitude": 19.949865,
+            "direction": 33,
+            "latitude": 50.091298,
+            "longitude": 19.960114,
             "satellites": 8,
             "speed": 34
           },
           "receivedAt": "2026-06-15T06:29:00.000Z",
           "sensors": {
             "altitude": 69,
-            "heading": 115,
+            "heading": 33,
             "ignition": 1,
             "odometer": 47905.8,
             "satellites": 8,
@@ -9384,16 +9384,16 @@
           },
           "position": {
             "altitude": 165,
-            "direction": 126,
-            "latitude": 50.088429,
-            "longitude": 19.94643,
+            "direction": 34,
+            "latitude": 50.089115,
+            "longitude": 19.958087,
             "satellites": 8,
             "speed": 62
           },
           "receivedAt": "2026-06-15T06:28:30.000Z",
           "sensors": {
             "altitude": 165,
-            "heading": 126,
+            "heading": 34,
             "ignition": 1,
             "odometer": 47905.5,
             "satellites": 8,
@@ -9413,16 +9413,16 @@
           },
           "position": {
             "altitude": 196,
-            "direction": 113,
-            "latitude": 50.091152,
-            "longitude": 19.940596,
+            "direction": 108,
+            "latitude": 50.086255,
+            "longitude": 19.953421,
             "satellites": 7,
             "speed": 45
           },
           "receivedAt": "2026-06-15T06:28:00.000Z",
           "sensors": {
             "altitude": 196,
-            "heading": 113,
+            "heading": 108,
             "ignition": 1,
             "odometer": 47905,
             "satellites": 7,
@@ -9442,16 +9442,16 @@
           },
           "position": {
             "altitude": 223,
-            "direction": 87,
-            "latitude": 50.091678,
-            "longitude": 19.935421,
+            "direction": 115,
+            "latitude": 50.087554,
+            "longitude": 19.948578,
             "satellites": 11,
             "speed": 68
           },
           "receivedAt": "2026-06-15T06:27:30.000Z",
           "sensors": {
             "altitude": 223,
-            "heading": 87,
+            "heading": 115,
             "ignition": 1,
             "odometer": 47904.6,
             "satellites": 11,
@@ -9471,16 +9471,16 @@
           },
           "position": {
             "altitude": 103,
-            "direction": 91,
-            "latitude": 50.091361,
-            "longitude": 19.927525,
+            "direction": 122,
+            "latitude": 50.090587,
+            "longitude": 19.942223,
             "satellites": 14,
             "speed": 25
           },
           "receivedAt": "2026-06-15T06:27:00.000Z",
           "sensors": {
             "altitude": 103,
-            "heading": 91,
+            "heading": 122,
             "ignition": 1,
             "odometer": 47904,
             "satellites": 14,
@@ -9500,16 +9500,16 @@
           },
           "position": {
             "altitude": 179,
-            "direction": 77,
-            "latitude": 50.091176,
-            "longitude": 19.924627,
+            "direction": 105,
+            "latitude": 50.091339,
+            "longitude": 19.939572,
             "satellites": 14,
             "speed": 37
           },
           "receivedAt": "2026-06-15T06:26:30.000Z",
           "sensors": {
             "altitude": 179,
-            "heading": 77,
+            "heading": 105,
             "ignition": 1,
             "odometer": 47903.8,
             "satellites": 14,
@@ -9529,16 +9529,16 @@
           },
           "position": {
             "altitude": 172,
-            "direction": 77,
-            "latitude": 50.090575,
-            "longitude": 19.920408,
+            "direction": 88,
+            "latitude": 50.091667,
+            "longitude": 19.93529,
             "satellites": 13,
             "speed": 48
           },
           "receivedAt": "2026-06-15T06:26:00.000Z",
           "sensors": {
             "altitude": 172,
-            "heading": 77,
+            "heading": 88,
             "ignition": 1,
             "odometer": 47903.5,
             "satellites": 13,
@@ -9558,16 +9558,16 @@
           },
           "position": {
             "altitude": 100,
-            "direction": 79,
-            "latitude": 50.089508,
-            "longitude": 19.915066,
+            "direction": 91,
+            "latitude": 50.091325,
+            "longitude": 19.929729,
             "satellites": 12,
             "speed": 39
           },
           "receivedAt": "2026-06-15T06:25:30.000Z",
           "sensors": {
             "altitude": 100,
-            "heading": 79,
+            "heading": 91,
             "ignition": 1,
             "odometer": 47903.1,
             "satellites": 12,
@@ -9587,9 +9587,9 @@
           },
           "position": {
             "altitude": 182,
-            "direction": 92,
-            "latitude": 50.089395,
-            "longitude": 19.910537,
+            "direction": 78,
+            "latitude": 50.091238,
+            "longitude": 19.925189,
             "satellites": 7,
             "speed": 46
           },
@@ -9613,16 +9613,16 @@
           },
           "position": {
             "altitude": 111,
-            "direction": 86,
-            "latitude": 50.089421,
-            "longitude": 19.905169,
+            "direction": 78,
+            "latitude": 50.090505,
+            "longitude": 19.919939,
             "satellites": 7,
             "speed": 61
           },
           "receivedAt": "2026-06-15T06:24:30.000Z",
           "sensors": {
             "altitude": 111,
-            "heading": 86,
+            "heading": 78,
             "ignition": 1,
             "odometer": 47902.4,
             "satellites": 7,
@@ -9642,16 +9642,16 @@
           },
           "position": {
             "altitude": 199,
-            "direction": 76,
-            "latitude": 50.088346,
-            "longitude": 19.898246,
+            "direction": 92,
+            "latitude": 50.089321,
+            "longitude": 19.913093,
             "satellites": 7,
             "speed": 38
           },
           "receivedAt": "2026-06-15T06:24:00.000Z",
           "sensors": {
             "altitude": 199,
-            "heading": 76,
+            "heading": 92,
             "ignition": 1,
             "odometer": 47901.9,
             "satellites": 7,
@@ -9671,16 +9671,16 @@
           },
           "position": {
             "altitude": 218,
-            "direction": 76,
-            "latitude": 50.08761,
-            "longitude": 19.893964,
+            "direction": 92,
+            "latitude": 50.089404,
+            "longitude": 19.908656,
             "satellites": 13,
             "speed": 41
           },
           "receivedAt": "2026-06-15T06:23:30.000Z",
           "sensors": {
             "altitude": 218,
-            "heading": 76,
+            "heading": 92,
             "ignition": 1,
             "odometer": 47901.6,
             "satellites": 13,
@@ -9700,16 +9700,16 @@
           },
           "position": {
             "altitude": 236,
-            "direction": 264,
-            "latitude": 50.087723,
-            "longitude": 19.892563,
+            "direction": 76,
+            "latitude": 50.089247,
+            "longitude": 19.903903,
             "satellites": 7,
             "speed": 44
           },
           "receivedAt": "2026-06-15T06:23:00.000Z",
           "sensors": {
             "altitude": 236,
-            "heading": 264,
+            "heading": 76,
             "ignition": 1,
             "odometer": 47901.2,
             "satellites": 7,
@@ -9729,16 +9729,16 @@
           },
           "position": {
             "altitude": 81,
-            "direction": 256,
-            "latitude": 50.088374,
-            "longitude": 19.897598,
+            "direction": 76,
+            "latitude": 50.088463,
+            "longitude": 19.898911,
             "satellites": 8,
             "speed": 59
           },
           "receivedAt": "2026-06-15T06:22:30.000Z",
           "sensors": {
             "altitude": 81,
-            "heading": 256,
+            "heading": 76,
             "ignition": 1,
             "odometer": 47900.9,
             "satellites": 8,
@@ -9758,16 +9758,16 @@
           },
           "position": {
             "altitude": 184,
-            "direction": 256,
-            "latitude": 50.08944,
-            "longitude": 19.904286,
+            "direction": 258,
+            "latitude": 50.089428,
+            "longitude": 19.904289,
             "satellites": 7,
             "speed": 56
           },
           "receivedAt": "2026-06-15T06:22:00.000Z",
           "sensors": {
             "altitude": 184,
-            "heading": 256,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47900.4,
             "satellites": 7,
@@ -9787,16 +9787,16 @@
           },
           "position": {
             "altitude": 119,
-            "direction": 271,
-            "latitude": 50.089565,
-            "longitude": 19.910809,
+            "direction": 272,
+            "latitude": 50.089558,
+            "longitude": 19.910808,
             "satellites": 9,
             "speed": 33
           },
           "receivedAt": "2026-06-15T06:21:30.000Z",
           "sensors": {
             "altitude": 119,
-            "heading": 271,
+            "heading": 272,
             "ignition": 1,
             "odometer": 47899.9,
             "satellites": 9,
@@ -9816,16 +9816,16 @@
           },
           "position": {
             "altitude": 129,
-            "direction": 260,
-            "latitude": 50.089637,
-            "longitude": 19.914646,
+            "direction": 257,
+            "latitude": 50.089635,
+            "longitude": 19.914645,
             "satellites": 11,
             "speed": 0
           },
           "receivedAt": "2026-06-15T06:21:00.000Z",
           "sensors": {
             "altitude": 129,
-            "heading": 260,
+            "heading": 257,
             "ignition": 1,
             "odometer": 47899.6,
             "satellites": 11,
@@ -9845,16 +9845,16 @@
           },
           "position": {
             "altitude": 77,
-            "direction": 260,
-            "latitude": 50.089637,
-            "longitude": 19.914646,
+            "direction": 257,
+            "latitude": 50.089635,
+            "longitude": 19.914645,
             "satellites": 11,
             "speed": 58
           },
           "receivedAt": "2026-06-15T06:20:30.000Z",
           "sensors": {
             "altitude": 77,
-            "heading": 260,
+            "heading": 257,
             "ignition": 1,
             "odometer": 47899.6,
             "satellites": 11,
@@ -9874,16 +9874,16 @@
           },
           "position": {
             "altitude": 215,
-            "direction": 257,
-            "latitude": 50.090837,
-            "longitude": 19.921142,
+            "direction": 258,
+            "latitude": 50.090833,
+            "longitude": 19.921144,
             "satellites": 12,
             "speed": 66
           },
           "receivedAt": "2026-06-15T06:20:00.000Z",
           "sensors": {
             "altitude": 215,
-            "heading": 257,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47899.2,
             "satellites": 12,
@@ -10424,11 +10424,11 @@
           "icon": "dot",
           "key": "heading",
           "label": "Heading",
-          "raw": 25,
+          "raw": 76,
           "state": null,
           "type": "system",
           "unit": "°",
-          "value": "25°"
+          "value": "76°"
         },
         {
           "at": "2026-06-15T09:38:00.000Z",
@@ -10925,12 +10925,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.090837,
-            "longitude": 19.921142
+            "latitude": 50.090833,
+            "longitude": 19.921144
           },
           "values": {
             "altitude": 215,
-            "heading": 257,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47899.2,
             "satellites": 12,
@@ -10945,12 +10945,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089637,
-            "longitude": 19.914646
+            "latitude": 50.089635,
+            "longitude": 19.914645
           },
           "values": {
             "altitude": 77,
-            "heading": 260,
+            "heading": 257,
             "ignition": 1,
             "odometer": 47899.6,
             "satellites": 11,
@@ -10965,12 +10965,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089637,
-            "longitude": 19.914646
+            "latitude": 50.089635,
+            "longitude": 19.914645
           },
           "values": {
             "altitude": 129,
-            "heading": 260,
+            "heading": 257,
             "ignition": 1,
             "odometer": 47899.6,
             "satellites": 11,
@@ -10985,12 +10985,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089565,
-            "longitude": 19.910809
+            "latitude": 50.089558,
+            "longitude": 19.910808
           },
           "values": {
             "altitude": 119,
-            "heading": 271,
+            "heading": 272,
             "ignition": 1,
             "odometer": 47899.9,
             "satellites": 9,
@@ -11005,12 +11005,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.08944,
-            "longitude": 19.904286
+            "latitude": 50.089428,
+            "longitude": 19.904289
           },
           "values": {
             "altitude": 184,
-            "heading": 256,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47900.4,
             "satellites": 7,
@@ -11025,12 +11025,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.088374,
-            "longitude": 19.897598
+            "latitude": 50.088463,
+            "longitude": 19.898911
           },
           "values": {
             "altitude": 81,
-            "heading": 256,
+            "heading": 76,
             "ignition": 1,
             "odometer": 47900.9,
             "satellites": 8,
@@ -11045,12 +11045,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.087723,
-            "longitude": 19.892563
+            "latitude": 50.089247,
+            "longitude": 19.903903
           },
           "values": {
             "altitude": 236,
-            "heading": 264,
+            "heading": 76,
             "ignition": 1,
             "odometer": 47901.2,
             "satellites": 7,
@@ -11065,12 +11065,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.08761,
-            "longitude": 19.893964
+            "latitude": 50.089404,
+            "longitude": 19.908656
           },
           "values": {
             "altitude": 218,
-            "heading": 76,
+            "heading": 92,
             "ignition": 1,
             "odometer": 47901.6,
             "satellites": 13,
@@ -11085,12 +11085,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.088346,
-            "longitude": 19.898246
+            "latitude": 50.089321,
+            "longitude": 19.913093
           },
           "values": {
             "altitude": 199,
-            "heading": 76,
+            "heading": 92,
             "ignition": 1,
             "odometer": 47901.9,
             "satellites": 7,
@@ -11105,12 +11105,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089421,
-            "longitude": 19.905169
+            "latitude": 50.090505,
+            "longitude": 19.919939
           },
           "values": {
             "altitude": 111,
-            "heading": 86,
+            "heading": 78,
             "ignition": 1,
             "odometer": 47902.4,
             "satellites": 7,
@@ -11139,12 +11139,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089508,
-            "longitude": 19.915066
+            "latitude": 50.091325,
+            "longitude": 19.929729
           },
           "values": {
             "altitude": 100,
-            "heading": 79,
+            "heading": 91,
             "ignition": 1,
             "odometer": 47903.1,
             "satellites": 12,
@@ -11159,12 +11159,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.090575,
-            "longitude": 19.920408
+            "latitude": 50.091667,
+            "longitude": 19.93529
           },
           "values": {
             "altitude": 172,
-            "heading": 77,
+            "heading": 88,
             "ignition": 1,
             "odometer": 47903.5,
             "satellites": 13,
@@ -11179,12 +11179,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.091176,
-            "longitude": 19.924627
+            "latitude": 50.091339,
+            "longitude": 19.939572
           },
           "values": {
             "altitude": 179,
-            "heading": 77,
+            "heading": 105,
             "ignition": 1,
             "odometer": 47903.8,
             "satellites": 14,
@@ -11199,12 +11199,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.091361,
-            "longitude": 19.927525
+            "latitude": 50.090587,
+            "longitude": 19.942223
           },
           "values": {
             "altitude": 103,
-            "heading": 91,
+            "heading": 122,
             "ignition": 1,
             "odometer": 47904,
             "satellites": 14,
@@ -11219,12 +11219,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.091678,
-            "longitude": 19.935421
+            "latitude": 50.087554,
+            "longitude": 19.948578
           },
           "values": {
             "altitude": 223,
-            "heading": 87,
+            "heading": 115,
             "ignition": 1,
             "odometer": 47904.6,
             "satellites": 11,
@@ -11239,12 +11239,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.091152,
-            "longitude": 19.940596
+            "latitude": 50.086255,
+            "longitude": 19.953421
           },
           "values": {
             "altitude": 196,
-            "heading": 113,
+            "heading": 108,
             "ignition": 1,
             "odometer": 47905,
             "satellites": 7,
@@ -11259,12 +11259,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.088429,
-            "longitude": 19.94643
+            "latitude": 50.089115,
+            "longitude": 19.958087
           },
           "values": {
             "altitude": 165,
-            "heading": 126,
+            "heading": 34,
             "ignition": 1,
             "odometer": 47905.5,
             "satellites": 8,
@@ -11279,12 +11279,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.087175,
-            "longitude": 19.949865
+            "latitude": 50.091298,
+            "longitude": 19.960114
           },
           "values": {
             "altitude": 69,
-            "heading": 115,
+            "heading": 33,
             "ignition": 1,
             "odometer": 47905.8,
             "satellites": 8,
@@ -11299,12 +11299,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.08751,
-            "longitude": 19.956195
+            "latitude": 50.094296,
+            "longitude": 19.966169
           },
           "values": {
             "altitude": 178,
-            "heading": 33,
+            "heading": 56,
             "ignition": 1,
             "odometer": 47906.3,
             "satellites": 8,
@@ -11319,12 +11319,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089953,
-            "longitude": 19.958881
+            "latitude": 50.096236,
+            "longitude": 19.969712
           },
           "values": {
             "altitude": 84,
-            "heading": 24,
+            "heading": 48,
             "ignition": 1,
             "odometer": 47906.7,
             "satellites": 11,
@@ -11339,12 +11339,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.092155,
-            "longitude": 19.96144
+            "latitude": 50.098122,
+            "longitude": 19.973181
           },
           "values": {
             "altitude": 108,
-            "heading": 51,
+            "heading": 56,
             "ignition": 1,
             "odometer": 47907,
             "satellites": 10,
@@ -11359,12 +11359,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.094468,
-            "longitude": 19.966569
+            "latitude": 50.101424,
+            "longitude": 19.972786
           },
           "values": {
             "altitude": 108,
-            "heading": 56,
+            "heading": 338,
             "ignition": 1,
             "odometer": 47907.5,
             "satellites": 12,
@@ -11379,12 +11379,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.096646,
-            "longitude": 19.970413
+            "latitude": 50.101062,
+            "longitude": 19.973017
           },
           "values": {
             "altitude": 63,
-            "heading": 48,
+            "heading": 158,
             "ignition": 1,
             "odometer": 47907.8,
             "satellites": 7,
@@ -11399,12 +11399,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.099144,
-            "longitude": 19.974242
+            "latitude": 50.097982,
+            "longitude": 19.97295
           },
           "values": {
             "altitude": 158,
-            "heading": 338,
+            "heading": 158,
             "ignition": 1,
             "odometer": 47908.3,
             "satellites": 7,
@@ -11419,12 +11419,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.102534,
-            "longitude": 19.97621
+            "latitude": 50.09331,
+            "longitude": 19.97552
           },
           "values": {
             "altitude": 200,
-            "heading": 67,
+            "heading": 208,
             "ignition": 1,
             "odometer": 47908.8,
             "satellites": 8,
@@ -11439,12 +11439,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.103255,
-            "longitude": 19.978906
+            "latitude": 50.091649,
+            "longitude": 19.974172
           },
           "values": {
             "altitude": 207,
-            "heading": 67,
+            "heading": 201,
             "ignition": 1,
             "odometer": 47909,
             "satellites": 14,
@@ -11459,12 +11459,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.103851,
-            "longitude": 19.980728
+            "latitude": 50.089572,
+            "longitude": 19.973782
           },
           "values": {
             "altitude": 82,
-            "heading": 201,
+            "heading": 185,
             "ignition": 1,
             "odometer": 47909.3,
             "satellites": 11,
@@ -11479,12 +11479,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.101978,
-            "longitude": 19.974131
+            "latitude": 50.089701,
+            "longitude": 19.978745
           },
           "values": {
             "altitude": 110,
-            "heading": 247,
+            "heading": 79,
             "ignition": 1,
             "odometer": 47909.8,
             "satellites": 7,
@@ -11499,12 +11499,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.098847,
-            "longitude": 19.974431
+            "latitude": 50.090042,
+            "longitude": 19.984856
           },
           "values": {
             "altitude": 144,
-            "heading": 158,
+            "heading": 108,
             "ignition": 1,
             "odometer": 47910.2,
             "satellites": 14,
@@ -11519,12 +11519,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.096317,
-            "longitude": 19.973993
+            "latitude": 50.088628,
+            "longitude": 19.989481
           },
           "values": {
             "altitude": 161,
-            "heading": 158,
+            "heading": 113,
             "ignition": 1,
             "odometer": 47910.6,
             "satellites": 12,
@@ -11539,12 +11539,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.094294,
-            "longitude": 19.975485
+            "latitude": 50.087121,
+            "longitude": 19.991947
           },
           "values": {
             "altitude": 239,
-            "heading": 146,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47910.8,
             "satellites": 9,
@@ -11559,12 +11559,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.092459,
-            "longitude": 19.974813
+            "latitude": 50.087286,
+            "longitude": 19.99509
           },
           "values": {
             "altitude": 222,
-            "heading": 208,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47911.1,
             "satellites": 8,
@@ -11579,12 +11579,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.090477,
-            "longitude": 19.973915
+            "latitude": 50.087458,
+            "longitude": 19.99835
           },
           "values": {
             "altitude": 135,
-            "heading": 185,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47911.3,
             "satellites": 7,
@@ -11599,12 +11599,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.088726,
-            "longitude": 19.973898
+            "latitude": 50.087231,
+            "longitude": 20.001318
           },
           "values": {
             "altitude": 213,
-            "heading": 51,
+            "heading": 173,
             "ignition": 1,
             "odometer": 47911.5,
             "satellites": 10,
@@ -11619,12 +11619,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.088726,
-            "longitude": 19.973898
+            "latitude": 50.087231,
+            "longitude": 20.001318
           },
           "values": {
             "altitude": 232,
-            "heading": 51,
+            "heading": 173,
             "ignition": 1,
             "odometer": 47911.5,
             "satellites": 7,
@@ -11639,12 +11639,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.088726,
-            "longitude": 19.973898
+            "latitude": 50.087231,
+            "longitude": 20.001318
           },
           "values": {
             "altitude": 108,
-            "heading": 51,
+            "heading": 173,
             "ignition": 1,
             "odometer": 47911.5,
             "satellites": 12,
@@ -11659,12 +11659,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089641,
-            "longitude": 19.978272
+            "latitude": 50.084494,
+            "longitude": 19.999882
           },
           "values": {
             "altitude": 125,
-            "heading": 79,
+            "heading": 212,
             "ignition": 1,
             "odometer": 47911.9,
             "satellites": 9,
@@ -11679,12 +11679,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089914,
-            "longitude": 19.98045
+            "latitude": 50.083253,
+            "longitude": 19.998806
           },
           "values": {
             "altitude": 105,
-            "heading": 79,
+            "heading": 195,
             "ignition": 1,
             "odometer": 47912,
             "satellites": 8,
@@ -11699,12 +11699,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.089687,
-            "longitude": 19.986248
+            "latitude": 50.07957,
+            "longitude": 19.999313
           },
           "values": {
             "altitude": 122,
-            "heading": 119,
+            "heading": 154,
             "ignition": 1,
             "odometer": 47912.5,
             "satellites": 11,
@@ -11719,12 +11719,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.087145,
-            "longitude": 19.992398
+            "latitude": 50.075207,
+            "longitude": 20.002691
           },
           "values": {
             "altitude": 218,
-            "heading": 85,
+            "heading": 154,
             "ignition": 1,
             "odometer": 47913,
             "satellites": 14,
@@ -11739,12 +11739,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.087463,
-            "longitude": 19.998452
+            "latitude": 50.07157,
+            "longitude": 20.00458
           },
           "values": {
             "altitude": 141,
-            "heading": 85,
+            "heading": 181,
             "ignition": 1,
             "odometer": 47913.4,
             "satellites": 8,
@@ -11759,12 +11759,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.087538,
-            "longitude": 20.001263
+            "latitude": 50.069701,
+            "longitude": 20.004419
           },
           "values": {
             "altitude": 232,
-            "heading": 173,
+            "heading": 186,
             "ignition": 1,
             "odometer": 47913.6,
             "satellites": 13,
@@ -11779,12 +11779,12 @@
             "engine.ignition.status": false
           },
           "position": {
-            "latitude": 50.087538,
-            "longitude": 20.001263
+            "latitude": 50.069701,
+            "longitude": 20.004419
           },
           "values": {
             "altitude": 124,
-            "heading": 173,
+            "heading": 186,
             "ignition": 0,
             "odometer": 47913.6,
             "satellites": 14,
@@ -11799,12 +11799,12 @@
             "engine.ignition.status": false
           },
           "position": {
-            "latitude": 50.087538,
-            "longitude": 20.001263
+            "latitude": 50.069701,
+            "longitude": 20.004419
           },
           "values": {
             "altitude": 179,
-            "heading": 173,
+            "heading": 186,
             "ignition": 0,
             "odometer": 47913.6,
             "satellites": 12,
@@ -11819,12 +11819,12 @@
             "engine.ignition.status": false
           },
           "position": {
-            "latitude": 50.087538,
-            "longitude": 20.001263
+            "latitude": 50.069701,
+            "longitude": 20.004419
           },
           "values": {
             "altitude": 185,
-            "heading": 173,
+            "heading": 186,
             "ignition": 0,
             "odometer": 47913.6,
             "satellites": 8,
@@ -11839,12 +11839,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.083601,
-            "longitude": 19.999053
+            "latitude": 50.067276,
+            "longitude": 20.005954
           },
           "values": {
             "altitude": 189,
-            "heading": 206,
+            "heading": 64,
             "ignition": 1,
             "odometer": 47914.1,
             "satellites": 10,
@@ -11859,12 +11859,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.080542,
-            "longitude": 19.99867
+            "latitude": 50.066374,
+            "longitude": 20.009241
           },
           "values": {
             "altitude": 100,
-            "heading": 161,
+            "heading": 155,
             "ignition": 1,
             "odometer": 47914.5,
             "satellites": 12,
@@ -11879,12 +11879,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.078773,
-            "longitude": 19.99993
+            "latitude": 50.065444,
+            "longitude": 20.011688
           },
           "values": {
             "altitude": 213,
-            "heading": 154,
+            "heading": 141,
             "ignition": 1,
             "odometer": 47914.7,
             "satellites": 9,
@@ -11899,12 +11899,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.076021,
-            "longitude": 20.002061
+            "latitude": 50.06416,
+            "longitude": 20.015595
           },
           "values": {
             "altitude": 160,
-            "heading": 154,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47915,
             "satellites": 11,
@@ -11919,12 +11919,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.076021,
-            "longitude": 20.002061
+            "latitude": 50.06416,
+            "longitude": 20.015595
           },
           "values": {
             "altitude": 194,
-            "heading": 154,
+            "heading": 85,
             "ignition": 1,
             "odometer": 47915,
             "satellites": 9,
@@ -11939,12 +11939,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.074545,
-            "longitude": 20.003204
+            "latitude": 50.064346,
+            "longitude": 20.018114
           },
           "values": {
             "altitude": 74,
-            "heading": 154,
+            "heading": 95,
             "ignition": 1,
             "odometer": 47915.2,
             "satellites": 14,
@@ -11959,12 +11959,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.070009,
-            "longitude": 20.004465
+            "latitude": 50.061883,
+            "longitude": 20.023289
           },
           "values": {
             "altitude": 170,
-            "heading": 186,
+            "heading": 154,
             "ignition": 1,
             "odometer": 47915.7,
             "satellites": 8,
@@ -11979,12 +11979,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.067476,
-            "longitude": 20.004044
+            "latitude": 50.059486,
+            "longitude": 20.024015
           },
           "values": {
             "altitude": 179,
-            "heading": 191,
+            "heading": 204,
             "ignition": 1,
             "odometer": 47916,
             "satellites": 12,
@@ -11999,12 +11999,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.067827,
-            "longitude": 20.008055
+            "latitude": 50.062571,
+            "longitude": 20.022759
           },
           "values": {
             "altitude": 231,
-            "heading": 124,
+            "heading": 334,
             "ignition": 1,
             "odometer": 47916.4,
             "satellites": 7,
@@ -12019,12 +12019,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.064929,
-            "longitude": 20.012344
+            "latitude": 50.064373,
+            "longitude": 20.017619
           },
           "values": {
             "altitude": 183,
-            "heading": 141,
+            "heading": 275,
             "ignition": 1,
             "odometer": 47916.9,
             "satellites": 9,
@@ -12039,12 +12039,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.064175,
-            "longitude": 20.015694
+            "latitude": 50.064182,
+            "longitude": 20.013816
           },
           "values": {
             "altitude": 122,
-            "heading": 76,
+            "heading": 272,
             "ignition": 1,
             "odometer": 47917.2,
             "satellites": 8,
@@ -12059,12 +12059,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.064224,
-            "longitude": 20.020991
+            "latitude": 50.06534,
+            "longitude": 20.010321
           },
           "values": {
             "altitude": 185,
-            "heading": 140,
+            "heading": 204,
             "ignition": 1,
             "odometer": 47917.6,
             "satellites": 13,
@@ -12079,12 +12079,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.060707,
-            "longitude": 20.024003
+            "latitude": 50.063635,
+            "longitude": 20.005859
           },
           "values": {
             "altitude": 69,
-            "heading": 167,
+            "heading": 267,
             "ignition": 1,
             "odometer": 47918,
             "satellites": 13,
@@ -12099,12 +12099,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.057704,
-            "longitude": 20.025501
+            "latitude": 50.061426,
+            "longitude": 20.003358
           },
           "values": {
             "altitude": 238,
-            "heading": 144,
+            "heading": 186,
             "ignition": 1,
             "odometer": 47918.4,
             "satellites": 10,
@@ -12119,12 +12119,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.057704,
-            "longitude": 20.025501
+            "latitude": 50.061426,
+            "longitude": 20.003358
           },
           "values": {
             "altitude": 211,
-            "heading": 144,
+            "heading": 186,
             "ignition": 1,
             "odometer": 47918.4,
             "satellites": 9,
@@ -12139,12 +12139,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.056499,
-            "longitude": 20.026374
+            "latitude": 50.059936,
+            "longitude": 20.003106
           },
           "values": {
             "altitude": 197,
-            "heading": 234,
+            "heading": 186,
             "ignition": 1,
             "odometer": 47918.6,
             "satellites": 11,
@@ -12159,12 +12159,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.057726,
-            "longitude": 20.025483
+            "latitude": 50.055909,
+            "longitude": 19.999409
           },
           "values": {
             "altitude": 78,
-            "heading": 323,
+            "heading": 242,
             "ignition": 1,
             "odometer": 47919.1,
             "satellites": 9,
@@ -12179,12 +12179,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.061591,
-            "longitude": 20.023515
+            "latitude": 50.053829,
+            "longitude": 19.9932
           },
           "values": {
             "altitude": 69,
-            "heading": 334,
+            "heading": 242,
             "ignition": 1,
             "odometer": 47919.6,
             "satellites": 12,
@@ -12199,12 +12199,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.063802,
-            "longitude": 20.021563
+            "latitude": 50.05265,
+            "longitude": 19.989682
           },
           "values": {
             "altitude": 166,
-            "heading": 321,
+            "heading": 242,
             "ignition": 1,
             "odometer": 47919.9,
             "satellites": 11,
@@ -12219,12 +12219,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.064146,
-            "longitude": 20.015172
+            "latitude": 50.050163,
+            "longitude": 19.984015
           },
           "values": {
             "altitude": 190,
-            "heading": 272,
+            "heading": 233,
             "ignition": 1,
             "odometer": 47920.4,
             "satellites": 14,
@@ -12239,12 +12239,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.065477,
-            "longitude": 20.011633
+            "latitude": 50.048412,
+            "longitude": 19.980518
           },
           "values": {
             "altitude": 224,
-            "heading": 312,
+            "heading": 231,
             "ignition": 1,
             "odometer": 47920.7,
             "satellites": 10,
@@ -12259,12 +12259,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.064669,
-            "longitude": 20.010101
+            "latitude": 50.046996,
+            "longitude": 19.977798
           },
           "values": {
             "altitude": 114,
-            "heading": 190,
+            "heading": 231,
             "ignition": 1,
             "odometer": 47921,
             "satellites": 10,
@@ -12279,12 +12279,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.063606,
-            "longitude": 20.005021
+            "latitude": 50.044961,
+            "longitude": 19.972635
           },
           "values": {
             "altitude": 203,
-            "heading": 267,
+            "heading": 241,
             "ignition": 1,
             "odometer": 47921.4,
             "satellites": 9,
@@ -12299,12 +12299,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.063606,
-            "longitude": 20.005021
+            "latitude": 50.044961,
+            "longitude": 19.972635
           },
           "values": {
             "altitude": 239,
-            "heading": 267,
+            "heading": 241,
             "ignition": 1,
             "odometer": 47921.4,
             "satellites": 8,
@@ -12319,12 +12319,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.061113,
-            "longitude": 20.003305
+            "latitude": 50.043464,
+            "longitude": 19.968061
           },
           "values": {
             "altitude": 74,
-            "heading": 186,
+            "heading": 244,
             "ignition": 1,
             "odometer": 47921.8,
             "satellites": 13,
@@ -12339,12 +12339,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.059032,
-            "longitude": 20.002898
+            "latitude": 50.042768,
+            "longitude": 19.964991
           },
           "values": {
             "altitude": 168,
-            "heading": 191,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47922,
             "satellites": 11,
@@ -12359,12 +12359,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.055417,
-            "longitude": 19.99794
+            "latitude": 50.041168,
+            "longitude": 19.957667
           },
           "values": {
             "altitude": 132,
-            "heading": 242,
+            "heading": 253,
             "ignition": 1,
             "odometer": 47922.6,
             "satellites": 10,
@@ -12379,12 +12379,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.054516,
-            "longitude": 19.99525
+            "latitude": 50.040337,
+            "longitude": 19.95494
           },
           "values": {
             "altitude": 217,
-            "heading": 242,
+            "heading": 238,
             "ignition": 1,
             "odometer": 47922.8,
             "satellites": 13,
@@ -12399,12 +12399,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.053476,
-            "longitude": 19.992145
+            "latitude": 50.038814,
+            "longitude": 19.952392
           },
           "values": {
             "altitude": 235,
-            "heading": 242,
+            "heading": 220,
             "ignition": 1,
             "odometer": 47923,
             "satellites": 9,
@@ -12419,12 +12419,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.053476,
-            "longitude": 19.992145
+            "latitude": 50.038814,
+            "longitude": 19.952392
           },
           "values": {
             "altitude": 111,
-            "heading": 242,
+            "heading": 220,
             "ignition": 1,
             "odometer": 47923,
             "satellites": 13,
@@ -12439,12 +12439,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.052366,
-            "longitude": 19.988834
+            "latitude": 50.036988,
+            "longitude": 19.949973
           },
           "values": {
             "altitude": 86,
-            "heading": 242,
+            "heading": 220,
             "ignition": 1,
             "odometer": 47923.3,
             "satellites": 9,
@@ -12459,12 +12459,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.05143,
-            "longitude": 19.986591
+            "latitude": 50.035671,
+            "longitude": 19.948242
           },
           "values": {
             "altitude": 240,
-            "heading": 233,
+            "heading": 212,
             "ignition": 1,
             "odometer": 47923.5,
             "satellites": 9,
@@ -12479,12 +12479,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.049288,
-            "longitude": 19.982237
+            "latitude": 50.032708,
+            "longitude": 19.947293
           },
           "values": {
             "altitude": 78,
-            "heading": 233,
+            "heading": 141,
             "ignition": 1,
             "odometer": 47923.9,
             "satellites": 11,
@@ -12499,12 +12499,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.047836,
-            "longitude": 19.979413
+            "latitude": 50.030921,
+            "longitude": 19.949579
           },
           "values": {
             "altitude": 185,
-            "heading": 231,
+            "heading": 128,
             "ignition": 1,
             "odometer": 47924.1,
             "satellites": 12,
@@ -12519,12 +12519,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.046465,
-            "longitude": 19.97664
+            "latitude": 50.029789,
+            "longitude": 19.952584
           },
           "values": {
             "altitude": 139,
-            "heading": 235,
+            "heading": 112,
             "ignition": 1,
             "odometer": 47924.4,
             "satellites": 9,
@@ -12539,12 +12539,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.044044,
-            "longitude": 19.969933
+            "latitude": 50.027793,
+            "longitude": 19.958987
           },
           "values": {
             "altitude": 165,
-            "heading": 244,
+            "heading": 157,
             "ignition": 1,
             "odometer": 47924.9,
             "satellites": 10,
@@ -12559,12 +12559,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.04259,
-            "longitude": 19.963715
+            "latitude": 50.025967,
+            "longitude": 19.95997
           },
           "values": {
             "altitude": 215,
-            "heading": 258,
+            "heading": 345,
             "ignition": 1,
             "odometer": 47925.4,
             "satellites": 13,
@@ -12579,12 +12579,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.041749,
-            "longitude": 19.959906
+            "latitude": 50.028481,
+            "longitude": 19.958825
           },
           "values": {
             "altitude": 139,
-            "heading": 238,
+            "heading": 349,
             "ignition": 1,
             "odometer": 47925.7,
             "satellites": 10,
@@ -12599,12 +12599,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.03978,
-            "longitude": 19.953823
+            "latitude": 50.029908,
+            "longitude": 19.952514
           },
           "values": {
             "altitude": 122,
-            "heading": 226,
+            "heading": 292,
             "ignition": 1,
             "odometer": 47926.2,
             "satellites": 14,
@@ -12619,12 +12619,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.038518,
-            "longitude": 19.952
+            "latitude": 50.030733,
+            "longitude": 19.950166
           },
           "values": {
             "altitude": 164,
-            "heading": 220,
+            "heading": 308,
             "ignition": 1,
             "odometer": 47926.4,
             "satellites": 11,
@@ -12639,12 +12639,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.035342,
-            "longitude": 19.947918
+            "latitude": 50.033783,
+            "longitude": 19.945876
           },
           "values": {
             "altitude": 81,
-            "heading": 212,
+            "heading": 320,
             "ignition": 1,
             "odometer": 47926.8,
             "satellites": 10,
@@ -12659,12 +12659,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.033069,
-            "longitude": 19.94683
+            "latitude": 50.037056,
+            "longitude": 19.940173
           },
           "values": {
             "altitude": 173,
-            "heading": 142,
+            "heading": 318,
             "ignition": 1,
             "odometer": 47927.4,
             "satellites": 8,
@@ -12679,12 +12679,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.031777,
-            "longitude": 19.948424
+            "latitude": 50.038326,
+            "longitude": 19.938537
           },
           "values": {
             "altitude": 116,
-            "heading": 142,
+            "heading": 321,
             "ignition": 1,
             "odometer": 47927.6,
             "satellites": 13,
@@ -12699,12 +12699,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.030428,
-            "longitude": 19.950586
+            "latitude": 50.039973,
+            "longitude": 19.936938
           },
           "values": {
             "altitude": 149,
-            "heading": 118,
+            "heading": 335,
             "ignition": 1,
             "odometer": 47927.8,
             "satellites": 13,
@@ -12719,12 +12719,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.029628,
-            "longitude": 19.953221
+            "latitude": 50.041666,
+            "longitude": 19.93569
           },
           "values": {
             "altitude": 100,
-            "heading": 113,
+            "heading": 335,
             "ignition": 1,
             "odometer": 47928,
             "satellites": 12,
@@ -12739,12 +12739,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.02907,
-            "longitude": 19.956122
+            "latitude": 50.043547,
+            "longitude": 19.934938
           },
           "values": {
             "altitude": 193,
-            "heading": 105,
+            "heading": 351,
             "ignition": 1,
             "odometer": 47928.2,
             "satellites": 9,
@@ -12759,12 +12759,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.026324,
-            "longitude": 19.959806
+            "latitude": 50.04758,
+            "longitude": 19.933688
           },
           "values": {
             "altitude": 186,
-            "heading": 164,
+            "heading": 335,
             "ignition": 1,
             "odometer": 47928.7,
             "satellites": 12,
@@ -12779,12 +12779,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.024025,
-            "longitude": 19.959273
+            "latitude": 50.049962,
+            "longitude": 19.935584
           },
           "values": {
             "altitude": 98,
-            "heading": 5,
+            "heading": 64,
             "ignition": 1,
             "odometer": 47929.1,
             "satellites": 8,
@@ -12799,12 +12799,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.024579,
-            "longitude": 19.957537
+            "latitude": 50.050472,
+            "longitude": 19.938871
           },
           "values": {
             "altitude": 204,
-            "heading": 267,
+            "heading": 79,
             "ignition": 1,
             "odometer": 47929.3,
             "satellites": 8,
@@ -12819,12 +12819,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.024796,
-            "longitude": 19.956232
+            "latitude": 50.050907,
+            "longitude": 19.940814
           },
           "values": {
             "altitude": 200,
-            "heading": 73,
+            "heading": 40,
             "ignition": 1,
             "odometer": 47929.5,
             "satellites": 10,
@@ -12853,12 +12853,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.027014,
-            "longitude": 19.959478
+            "latitude": 50.055673,
+            "longitude": 19.941176
           },
           "values": {
             "altitude": 97,
-            "heading": 342,
+            "heading": 279,
             "ignition": 1,
             "odometer": 47930.3,
             "satellites": 11,
@@ -12873,12 +12873,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.027014,
-            "longitude": 19.959478
+            "latitude": 50.055673,
+            "longitude": 19.941176
           },
           "values": {
             "altitude": 85,
-            "heading": 342,
+            "heading": 279,
             "ignition": 1,
             "odometer": 47930.3,
             "satellites": 11,
@@ -12893,12 +12893,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.028598,
-            "longitude": 19.958785
+            "latitude": 50.05676,
+            "longitude": 19.940422
           },
           "values": {
             "altitude": 190,
-            "heading": 351,
+            "heading": 9,
             "ignition": 1,
             "odometer": 47930.4,
             "satellites": 12,
@@ -12913,12 +12913,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.02923,
-            "longitude": 19.955892
+            "latitude": 50.05874,
+            "longitude": 19.941023
           },
           "values": {
             "altitude": 159,
-            "heading": 282,
+            "heading": 40,
             "ignition": 1,
             "odometer": 47930.7,
             "satellites": 13,
@@ -12933,12 +12933,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.029949,
-            "longitude": 19.95234
+            "latitude": 50.060564,
+            "longitude": 19.943449
           },
           "values": {
             "altitude": 226,
-            "heading": 293,
+            "heading": 40,
             "ignition": 1,
             "odometer": 47930.9,
             "satellites": 11,
@@ -12953,12 +12953,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.031682,
-            "longitude": 19.94858
+            "latitude": 50.063325,
+            "longitude": 19.945066
           },
           "values": {
             "altitude": 60,
-            "heading": 320,
+            "heading": 355,
             "ignition": 1,
             "odometer": 47931.3,
             "satellites": 14,
@@ -12973,12 +12973,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.034166,
-            "longitude": 19.945384
+            "latitude": 50.066541,
+            "longitude": 19.945081
           },
           "values": {
             "altitude": 179,
-            "heading": 320,
+            "heading": 2,
             "ignition": 1,
             "odometer": 47931.6,
             "satellites": 7,
@@ -12993,12 +12993,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.037434,
-            "longitude": 19.939672
+            "latitude": 50.071478,
+            "longitude": 19.944832
           },
           "values": {
             "altitude": 156,
-            "heading": 321,
+            "heading": 356,
             "ignition": 1,
             "odometer": 47932.2,
             "satellites": 8,
@@ -13013,12 +13013,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.037434,
-            "longitude": 19.939672
+            "latitude": 50.071478,
+            "longitude": 19.944832
           },
           "values": {
             "altitude": 124,
-            "heading": 321,
+            "heading": 356,
             "ignition": 1,
             "odometer": 47932.2,
             "satellites": 9,
@@ -13033,12 +13033,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.040692,
-            "longitude": 19.936408
+            "latitude": 50.074952,
+            "longitude": 19.94667
           },
           "values": {
             "altitude": 109,
-            "heading": 335,
+            "heading": 25,
             "ignition": 1,
             "odometer": 47932.6,
             "satellites": 7,
@@ -13053,12 +13053,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.044851,
-            "longitude": 19.934611
+            "latitude": 50.078904,
+            "longitude": 19.949489
           },
           "values": {
             "altitude": 145,
-            "heading": 351,
+            "heading": 25,
             "ignition": 1,
             "odometer": 47933.1,
             "satellites": 9,
@@ -13073,12 +13073,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.048098,
-            "longitude": 19.933314
+            "latitude": 50.081971,
+            "longitude": 19.951676
           },
           "values": {
             "altitude": 186,
-            "heading": 335,
+            "heading": 25,
             "ignition": 1,
             "odometer": 47933.5,
             "satellites": 8,
@@ -13093,12 +13093,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.050057,
-            "longitude": 19.936102
+            "latitude": 50.085029,
+            "longitude": 19.953888
           },
           "values": {
             "altitude": 159,
-            "heading": 75,
+            "heading": 28,
             "ignition": 1,
             "odometer": 47933.8,
             "satellites": 12,
@@ -13113,12 +13113,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.050615,
-            "longitude": 19.939971
+            "latitude": 50.086611,
+            "longitude": 19.953166
           },
           "values": {
             "altitude": 113,
-            "heading": 79,
+            "heading": 286,
             "ignition": 1,
             "odometer": 47934.1,
             "satellites": 13,
@@ -13133,12 +13133,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.050615,
-            "longitude": 19.939971
+            "latitude": 50.086611,
+            "longitude": 19.953166
           },
           "values": {
             "altitude": 125,
-            "heading": 79,
+            "heading": 286,
             "ignition": 1,
             "odometer": 47934.1,
             "satellites": 13,
@@ -13153,12 +13153,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.052312,
-            "longitude": 19.942483
+            "latitude": 50.087424,
+            "longitude": 19.949661
           },
           "values": {
             "altitude": 165,
-            "heading": 32,
+            "heading": 295,
             "ignition": 1,
             "odometer": 47934.4,
             "satellites": 11,
@@ -13173,12 +13173,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.054647,
-            "longitude": 19.944341
+            "latitude": 50.08878,
+            "longitude": 19.946192
           },
           "values": {
             "altitude": 190,
-            "heading": 27,
+            "heading": 308,
             "ignition": 1,
             "odometer": 47934.7,
             "satellites": 13,
@@ -13193,12 +13193,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.054647,
-            "longitude": 19.944341
+            "latitude": 50.08878,
+            "longitude": 19.946192
           },
           "values": {
             "altitude": 144,
-            "heading": 27,
+            "heading": 308,
             "ignition": 1,
             "odometer": 47934.7,
             "satellites": 7,
@@ -13213,12 +13213,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.055991,
-            "longitude": 19.940234
+            "latitude": 50.090981,
+            "longitude": 19.941619
           },
           "values": {
             "altitude": 178,
-            "heading": 9,
+            "heading": 301,
             "ignition": 1,
             "odometer": 47935.1,
             "satellites": 9,
@@ -13233,12 +13233,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.055991,
-            "longitude": 19.940234
+            "latitude": 50.090981,
+            "longitude": 19.941619
           },
           "values": {
             "altitude": 99,
-            "heading": 9,
+            "heading": 301,
             "ignition": 1,
             "odometer": 47935.1,
             "satellites": 9,
@@ -13253,12 +13253,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.055991,
-            "longitude": 19.940234
+            "latitude": 50.090981,
+            "longitude": 19.941619
           },
           "values": {
             "altitude": 62,
-            "heading": 9,
+            "heading": 301,
             "ignition": 1,
             "odometer": 47935.1,
             "satellites": 11,
@@ -13273,12 +13273,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.057694,
-            "longitude": 19.94065
+            "latitude": 50.091541,
+            "longitude": 19.9391
           },
           "values": {
             "altitude": 128,
-            "heading": 9,
+            "heading": 278,
             "ignition": 1,
             "odometer": 47935.3,
             "satellites": 10,
@@ -13293,12 +13293,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.060948,
-            "longitude": 19.943934
+            "latitude": 50.09153,
+            "longitude": 19.932988
           },
           "values": {
             "altitude": 221,
-            "heading": 22,
+            "heading": 259,
             "ignition": 1,
             "odometer": 47935.7,
             "satellites": 12,
@@ -13313,12 +13313,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.063969,
-            "longitude": 19.944985
+            "latitude": 50.09144,
+            "longitude": 19.928096
           },
           "values": {
             "altitude": 61,
-            "heading": 355,
+            "heading": 272,
             "ignition": 1,
             "odometer": 47936.1,
             "satellites": 9,
@@ -13333,12 +13333,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.066812,
-            "longitude": 19.945099
+            "latitude": 50.091196,
+            "longitude": 19.923701
           },
           "values": {
             "altitude": 202,
-            "heading": 2,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47936.4,
             "satellites": 10,
@@ -13353,12 +13353,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.069281,
-            "longitude": 19.945054
+            "latitude": 50.090661,
+            "longitude": 19.919937
           },
           "values": {
             "altitude": 149,
-            "heading": 356,
+            "heading": 258,
             "ignition": 1,
             "odometer": 47936.7,
             "satellites": 13,
@@ -13373,12 +13373,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.072423,
-            "longitude": 19.94477
+            "latitude": 50.089728,
+            "longitude": 19.915261
           },
           "values": {
             "altitude": 104,
-            "heading": 0,
+            "heading": 257,
             "ignition": 1,
             "odometer": 47937,
             "satellites": 11,
@@ -13393,12 +13393,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.076426,
-            "longitude": 19.947721
+            "latitude": 50.089539,
+            "longitude": 19.908174
           },
           "values": {
             "altitude": 202,
-            "heading": 25,
+            "heading": 266,
             "ignition": 1,
             "odometer": 47937.5,
             "satellites": 10,
@@ -13413,12 +13413,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.080923,
-            "longitude": 19.950929
+            "latitude": 50.088859,
+            "longitude": 19.900589
           },
           "values": {
             "altitude": 224,
-            "heading": 25,
+            "heading": 256,
             "ignition": 1,
             "odometer": 47938.1,
             "satellites": 12,
@@ -13433,12 +13433,12 @@
             "engine.ignition.status": true
           },
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436
+            "latitude": 50.088545,
+            "longitude": 19.899431
           },
           "values": {
             "altitude": 206,
-            "heading": 25,
+            "heading": 76,
             "ignition": 1,
             "odometer": 47938.3,
             "satellites": 13,
@@ -13453,12 +13453,12 @@
             "engine.ignition.status": false
           },
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436
+            "latitude": 50.088545,
+            "longitude": 19.899431
           },
           "values": {
             "altitude": 155,
-            "heading": 25,
+            "heading": 76,
             "ignition": 0,
             "odometer": 47938.3,
             "satellites": 10,
@@ -13473,12 +13473,12 @@
             "engine.ignition.status": false
           },
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436
+            "latitude": 50.088545,
+            "longitude": 19.899431
           },
           "values": {
             "altitude": 127,
-            "heading": 25,
+            "heading": 76,
             "ignition": 0,
             "odometer": 47938.3,
             "satellites": 8,
@@ -13493,12 +13493,12 @@
             "engine.ignition.status": false
           },
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436
+            "latitude": 50.088545,
+            "longitude": 19.899431
           },
           "values": {
             "altitude": 66,
-            "heading": 25,
+            "heading": 76,
             "ignition": 0,
             "odometer": 47938.3,
             "satellites": 14,
@@ -13513,12 +13513,12 @@
             "engine.ignition.status": false
           },
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436
+            "latitude": 50.088545,
+            "longitude": 19.899431
           },
           "values": {
             "altitude": 132,
-            "heading": 25,
+            "heading": 76,
             "ignition": 0,
             "odometer": 47938.3,
             "satellites": 9,
@@ -13722,1032 +13722,1032 @@
         {
           "at": "2026-06-15T06:20:00.000Z",
           "position": {
-            "latitude": 50.090837,
-            "longitude": 19.921142,
+            "latitude": 50.090833,
+            "longitude": 19.921144,
             "speed": 66
           }
         },
         {
           "at": "2026-06-15T06:20:30.000Z",
           "position": {
-            "latitude": 50.089637,
-            "longitude": 19.914646,
+            "latitude": 50.089635,
+            "longitude": 19.914645,
             "speed": 58
           }
         },
         {
           "at": "2026-06-15T06:21:00.000Z",
           "position": {
-            "latitude": 50.089637,
-            "longitude": 19.914646,
+            "latitude": 50.089635,
+            "longitude": 19.914645,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T06:21:30.000Z",
           "position": {
-            "latitude": 50.089565,
-            "longitude": 19.910809,
+            "latitude": 50.089558,
+            "longitude": 19.910808,
             "speed": 33
           }
         },
         {
           "at": "2026-06-15T06:22:00.000Z",
           "position": {
-            "latitude": 50.08944,
-            "longitude": 19.904286,
+            "latitude": 50.089428,
+            "longitude": 19.904289,
             "speed": 56
           }
         },
         {
           "at": "2026-06-15T06:22:30.000Z",
           "position": {
-            "latitude": 50.088374,
-            "longitude": 19.897598,
+            "latitude": 50.088463,
+            "longitude": 19.898911,
             "speed": 59
           }
         },
         {
           "at": "2026-06-15T06:23:00.000Z",
           "position": {
-            "latitude": 50.087723,
-            "longitude": 19.892563,
+            "latitude": 50.089247,
+            "longitude": 19.903903,
             "speed": 44
           }
         },
         {
           "at": "2026-06-15T06:23:30.000Z",
           "position": {
-            "latitude": 50.08761,
-            "longitude": 19.893964,
+            "latitude": 50.089404,
+            "longitude": 19.908656,
             "speed": 41
           }
         },
         {
           "at": "2026-06-15T06:24:00.000Z",
           "position": {
-            "latitude": 50.088346,
-            "longitude": 19.898246,
+            "latitude": 50.089321,
+            "longitude": 19.913093,
             "speed": 38
           }
         },
         {
           "at": "2026-06-15T06:24:30.000Z",
           "position": {
-            "latitude": 50.089421,
-            "longitude": 19.905169,
+            "latitude": 50.090505,
+            "longitude": 19.919939,
             "speed": 61
           }
         },
         {
           "at": "2026-06-15T06:25:30.000Z",
           "position": {
-            "latitude": 50.089508,
-            "longitude": 19.915066,
+            "latitude": 50.091325,
+            "longitude": 19.929729,
             "speed": 39
           }
         },
         {
           "at": "2026-06-15T06:26:00.000Z",
           "position": {
-            "latitude": 50.090575,
-            "longitude": 19.920408,
+            "latitude": 50.091667,
+            "longitude": 19.93529,
             "speed": 48
           }
         },
         {
           "at": "2026-06-15T06:26:30.000Z",
           "position": {
-            "latitude": 50.091176,
-            "longitude": 19.924627,
+            "latitude": 50.091339,
+            "longitude": 19.939572,
             "speed": 37
           }
         },
         {
           "at": "2026-06-15T06:27:00.000Z",
           "position": {
-            "latitude": 50.091361,
-            "longitude": 19.927525,
+            "latitude": 50.090587,
+            "longitude": 19.942223,
             "speed": 25
           }
         },
         {
           "at": "2026-06-15T06:27:30.000Z",
           "position": {
-            "latitude": 50.091678,
-            "longitude": 19.935421,
+            "latitude": 50.087554,
+            "longitude": 19.948578,
             "speed": 68
           }
         },
         {
           "at": "2026-06-15T06:28:00.000Z",
           "position": {
-            "latitude": 50.091152,
-            "longitude": 19.940596,
+            "latitude": 50.086255,
+            "longitude": 19.953421,
             "speed": 45
           }
         },
         {
           "at": "2026-06-15T06:28:30.000Z",
           "position": {
-            "latitude": 50.088429,
-            "longitude": 19.94643,
+            "latitude": 50.089115,
+            "longitude": 19.958087,
             "speed": 62
           }
         },
         {
           "at": "2026-06-15T06:29:00.000Z",
           "position": {
-            "latitude": 50.087175,
-            "longitude": 19.949865,
+            "latitude": 50.091298,
+            "longitude": 19.960114,
             "speed": 34
           }
         },
         {
           "at": "2026-06-15T06:29:30.000Z",
           "position": {
-            "latitude": 50.08751,
-            "longitude": 19.956195,
+            "latitude": 50.094296,
+            "longitude": 19.966169,
             "speed": 68
           }
         },
         {
           "at": "2026-06-15T06:30:00.000Z",
           "position": {
-            "latitude": 50.089953,
-            "longitude": 19.958881,
+            "latitude": 50.096236,
+            "longitude": 19.969712,
             "speed": 40
           }
         },
         {
           "at": "2026-06-15T06:30:30.000Z",
           "position": {
-            "latitude": 50.092155,
-            "longitude": 19.96144,
+            "latitude": 50.098122,
+            "longitude": 19.973181,
             "speed": 39
           }
         },
         {
           "at": "2026-06-15T06:31:00.000Z",
           "position": {
-            "latitude": 50.094468,
-            "longitude": 19.966569,
+            "latitude": 50.101424,
+            "longitude": 19.972786,
             "speed": 54
           }
         },
         {
           "at": "2026-06-15T06:31:30.000Z",
           "position": {
-            "latitude": 50.096646,
-            "longitude": 19.970413,
+            "latitude": 50.101062,
+            "longitude": 19.973017,
             "speed": 44
           }
         },
         {
           "at": "2026-06-15T06:32:00.000Z",
           "position": {
-            "latitude": 50.099144,
-            "longitude": 19.974242,
+            "latitude": 50.097982,
+            "longitude": 19.97295,
             "speed": 52
           }
         },
         {
           "at": "2026-06-15T06:32:30.000Z",
           "position": {
-            "latitude": 50.102534,
-            "longitude": 19.97621,
+            "latitude": 50.09331,
+            "longitude": 19.97552,
             "speed": 68
           }
         },
         {
           "at": "2026-06-15T06:33:00.000Z",
           "position": {
-            "latitude": 50.103255,
-            "longitude": 19.978906,
+            "latitude": 50.091649,
+            "longitude": 19.974172,
             "speed": 25
           }
         },
         {
           "at": "2026-06-15T06:33:30.000Z",
           "position": {
-            "latitude": 50.103851,
-            "longitude": 19.980728,
+            "latitude": 50.089572,
+            "longitude": 19.973782,
             "speed": 28
           }
         },
         {
           "at": "2026-06-15T06:34:00.000Z",
           "position": {
-            "latitude": 50.101978,
-            "longitude": 19.974131,
+            "latitude": 50.089701,
+            "longitude": 19.978745,
             "speed": 62
           }
         },
         {
           "at": "2026-06-15T06:34:30.000Z",
           "position": {
-            "latitude": 50.098847,
-            "longitude": 19.974431,
+            "latitude": 50.090042,
+            "longitude": 19.984856,
             "speed": 53
           }
         },
         {
           "at": "2026-06-15T06:35:00.000Z",
           "position": {
-            "latitude": 50.096317,
-            "longitude": 19.973993,
+            "latitude": 50.088628,
+            "longitude": 19.989481,
             "speed": 44
           }
         },
         {
           "at": "2026-06-15T06:35:30.000Z",
           "position": {
-            "latitude": 50.094294,
-            "longitude": 19.975485,
+            "latitude": 50.087121,
+            "longitude": 19.991947,
             "speed": 30
           }
         },
         {
           "at": "2026-06-15T06:36:00.000Z",
           "position": {
-            "latitude": 50.092459,
-            "longitude": 19.974813,
+            "latitude": 50.087286,
+            "longitude": 19.99509,
             "speed": 27
           }
         },
         {
           "at": "2026-06-15T06:36:30.000Z",
           "position": {
-            "latitude": 50.090477,
-            "longitude": 19.973915,
+            "latitude": 50.087458,
+            "longitude": 19.99835,
             "speed": 28
           }
         },
         {
           "at": "2026-06-15T06:37:00.000Z",
           "position": {
-            "latitude": 50.088726,
-            "longitude": 19.973898,
+            "latitude": 50.087231,
+            "longitude": 20.001318,
             "speed": 30
           }
         },
         {
           "at": "2026-06-15T06:37:30.000Z",
           "position": {
-            "latitude": 50.088726,
-            "longitude": 19.973898,
+            "latitude": 50.087231,
+            "longitude": 20.001318,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T06:38:00.000Z",
           "position": {
-            "latitude": 50.088726,
-            "longitude": 19.973898,
+            "latitude": 50.087231,
+            "longitude": 20.001318,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T06:38:30.000Z",
           "position": {
-            "latitude": 50.089641,
-            "longitude": 19.978272,
+            "latitude": 50.084494,
+            "longitude": 19.999882,
             "speed": 40
           }
         },
         {
           "at": "2026-06-15T06:39:00.000Z",
           "position": {
-            "latitude": 50.089914,
-            "longitude": 19.98045,
+            "latitude": 50.083253,
+            "longitude": 19.998806,
             "speed": 19
           }
         },
         {
           "at": "2026-06-15T06:39:30.000Z",
           "position": {
-            "latitude": 50.089687,
-            "longitude": 19.986248,
+            "latitude": 50.07957,
+            "longitude": 19.999313,
             "speed": 51
           }
         },
         {
           "at": "2026-06-15T06:40:00.000Z",
           "position": {
-            "latitude": 50.087145,
-            "longitude": 19.992398,
+            "latitude": 50.075207,
+            "longitude": 20.002691,
             "speed": 65
           }
         },
         {
           "at": "2026-06-15T06:40:30.000Z",
           "position": {
-            "latitude": 50.087463,
-            "longitude": 19.998452,
+            "latitude": 50.07157,
+            "longitude": 20.00458,
             "speed": 52
           }
         },
         {
           "at": "2026-06-15T06:41:00.000Z",
           "position": {
-            "latitude": 50.087538,
-            "longitude": 20.001263,
+            "latitude": 50.069701,
+            "longitude": 20.004419,
             "speed": 25
           }
         },
         {
           "at": "2026-06-15T06:46:00.000Z",
           "position": {
-            "latitude": 50.087538,
-            "longitude": 20.001263,
+            "latitude": 50.069701,
+            "longitude": 20.004419,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T06:51:00.000Z",
           "position": {
-            "latitude": 50.087538,
-            "longitude": 20.001263,
+            "latitude": 50.069701,
+            "longitude": 20.004419,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T06:56:00.000Z",
           "position": {
-            "latitude": 50.087538,
-            "longitude": 20.001263,
+            "latitude": 50.069701,
+            "longitude": 20.004419,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T08:38:00.000Z",
           "position": {
-            "latitude": 50.083601,
-            "longitude": 19.999053,
+            "latitude": 50.067276,
+            "longitude": 20.005954,
             "speed": 58
           }
         },
         {
           "at": "2026-06-15T08:38:30.000Z",
           "position": {
-            "latitude": 50.080542,
-            "longitude": 19.99867,
+            "latitude": 50.066374,
+            "longitude": 20.009241,
             "speed": 42
           }
         },
         {
           "at": "2026-06-15T08:39:00.000Z",
           "position": {
-            "latitude": 50.078773,
-            "longitude": 19.99993,
+            "latitude": 50.065444,
+            "longitude": 20.011688,
             "speed": 26
           }
         },
         {
           "at": "2026-06-15T08:39:30.000Z",
           "position": {
-            "latitude": 50.076021,
-            "longitude": 20.002061,
+            "latitude": 50.06416,
+            "longitude": 20.015595,
             "speed": 41
           }
         },
         {
           "at": "2026-06-15T08:40:00.000Z",
           "position": {
-            "latitude": 50.076021,
-            "longitude": 20.002061,
+            "latitude": 50.06416,
+            "longitude": 20.015595,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T08:40:30.000Z",
           "position": {
-            "latitude": 50.074545,
-            "longitude": 20.003204,
+            "latitude": 50.064346,
+            "longitude": 20.018114,
             "speed": 22
           }
         },
         {
           "at": "2026-06-15T08:41:00.000Z",
           "position": {
-            "latitude": 50.070009,
-            "longitude": 20.004465,
+            "latitude": 50.061883,
+            "longitude": 20.023289,
             "speed": 63
           }
         },
         {
           "at": "2026-06-15T08:41:30.000Z",
           "position": {
-            "latitude": 50.067476,
-            "longitude": 20.004044,
+            "latitude": 50.059486,
+            "longitude": 20.024015,
             "speed": 34
           }
         },
         {
           "at": "2026-06-15T08:42:00.000Z",
           "position": {
-            "latitude": 50.067827,
-            "longitude": 20.008055,
+            "latitude": 50.062571,
+            "longitude": 20.022759,
             "speed": 48
           }
         },
         {
           "at": "2026-06-15T08:42:30.000Z",
           "position": {
-            "latitude": 50.064929,
-            "longitude": 20.012344,
+            "latitude": 50.064373,
+            "longitude": 20.017619,
             "speed": 57
           }
         },
         {
           "at": "2026-06-15T08:43:00.000Z",
           "position": {
-            "latitude": 50.064175,
-            "longitude": 20.015694,
+            "latitude": 50.064182,
+            "longitude": 20.013816,
             "speed": 33
           }
         },
         {
           "at": "2026-06-15T08:43:30.000Z",
           "position": {
-            "latitude": 50.064224,
-            "longitude": 20.020991,
+            "latitude": 50.06534,
+            "longitude": 20.010321,
             "speed": 47
           }
         },
         {
           "at": "2026-06-15T08:44:00.000Z",
           "position": {
-            "latitude": 50.060707,
-            "longitude": 20.024003,
+            "latitude": 50.063635,
+            "longitude": 20.005859,
             "speed": 54
           }
         },
         {
           "at": "2026-06-15T08:44:30.000Z",
           "position": {
-            "latitude": 50.057704,
-            "longitude": 20.025501,
+            "latitude": 50.061426,
+            "longitude": 20.003358,
             "speed": 47
           }
         },
         {
           "at": "2026-06-15T08:45:00.000Z",
           "position": {
-            "latitude": 50.057704,
-            "longitude": 20.025501,
+            "latitude": 50.061426,
+            "longitude": 20.003358,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T08:45:30.000Z",
           "position": {
-            "latitude": 50.056499,
-            "longitude": 20.026374,
+            "latitude": 50.059936,
+            "longitude": 20.003106,
             "speed": 20
           }
         },
         {
           "at": "2026-06-15T08:46:00.000Z",
           "position": {
-            "latitude": 50.057726,
-            "longitude": 20.025483,
+            "latitude": 50.055909,
+            "longitude": 19.999409,
             "speed": 65
           }
         },
         {
           "at": "2026-06-15T08:46:30.000Z",
           "position": {
-            "latitude": 50.061591,
-            "longitude": 20.023515,
+            "latitude": 50.053829,
+            "longitude": 19.9932,
             "speed": 60
           }
         },
         {
           "at": "2026-06-15T08:47:00.000Z",
           "position": {
-            "latitude": 50.063802,
-            "longitude": 20.021563,
+            "latitude": 50.05265,
+            "longitude": 19.989682,
             "speed": 34
           }
         },
         {
           "at": "2026-06-15T08:47:30.000Z",
           "position": {
-            "latitude": 50.064146,
-            "longitude": 20.015172,
+            "latitude": 50.050163,
+            "longitude": 19.984015,
             "speed": 59
           }
         },
         {
           "at": "2026-06-15T08:48:00.000Z",
           "position": {
-            "latitude": 50.065477,
-            "longitude": 20.011633,
+            "latitude": 50.048412,
+            "longitude": 19.980518,
             "speed": 38
           }
         },
         {
           "at": "2026-06-15T08:48:30.000Z",
           "position": {
-            "latitude": 50.064669,
-            "longitude": 20.010101,
+            "latitude": 50.046996,
+            "longitude": 19.977798,
             "speed": 30
           }
         },
         {
           "at": "2026-06-15T08:49:00.000Z",
           "position": {
-            "latitude": 50.063606,
-            "longitude": 20.005021,
+            "latitude": 50.044961,
+            "longitude": 19.972635,
             "speed": 52
           }
         },
         {
           "at": "2026-06-15T08:49:30.000Z",
           "position": {
-            "latitude": 50.063606,
-            "longitude": 20.005021,
+            "latitude": 50.044961,
+            "longitude": 19.972635,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T08:50:00.000Z",
           "position": {
-            "latitude": 50.061113,
-            "longitude": 20.003305,
+            "latitude": 50.043464,
+            "longitude": 19.968061,
             "speed": 44
           }
         },
         {
           "at": "2026-06-15T08:50:30.000Z",
           "position": {
-            "latitude": 50.059032,
-            "longitude": 20.002898,
+            "latitude": 50.042768,
+            "longitude": 19.964991,
             "speed": 28
           }
         },
         {
           "at": "2026-06-15T08:51:00.000Z",
           "position": {
-            "latitude": 50.055417,
-            "longitude": 19.99794,
+            "latitude": 50.041168,
+            "longitude": 19.957667,
             "speed": 67
           }
         },
         {
           "at": "2026-06-15T08:51:30.000Z",
           "position": {
-            "latitude": 50.054516,
-            "longitude": 19.99525,
+            "latitude": 50.040337,
+            "longitude": 19.95494,
             "speed": 26
           }
         },
         {
           "at": "2026-06-15T08:52:00.000Z",
           "position": {
-            "latitude": 50.053476,
-            "longitude": 19.992145,
+            "latitude": 50.038814,
+            "longitude": 19.952392,
             "speed": 30
           }
         },
         {
           "at": "2026-06-15T08:52:30.000Z",
           "position": {
-            "latitude": 50.053476,
-            "longitude": 19.992145,
+            "latitude": 50.038814,
+            "longitude": 19.952392,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T08:53:00.000Z",
           "position": {
-            "latitude": 50.052366,
-            "longitude": 19.988834,
+            "latitude": 50.036988,
+            "longitude": 19.949973,
             "speed": 32
           }
         },
         {
           "at": "2026-06-15T08:53:30.000Z",
           "position": {
-            "latitude": 50.05143,
-            "longitude": 19.986591,
+            "latitude": 50.035671,
+            "longitude": 19.948242,
             "speed": 23
           }
         },
         {
           "at": "2026-06-15T08:54:00.000Z",
           "position": {
-            "latitude": 50.049288,
-            "longitude": 19.982237,
+            "latitude": 50.032708,
+            "longitude": 19.947293,
             "speed": 47
           }
         },
         {
           "at": "2026-06-15T08:54:30.000Z",
           "position": {
-            "latitude": 50.047836,
-            "longitude": 19.979413,
+            "latitude": 50.030921,
+            "longitude": 19.949579,
             "speed": 31
           }
         },
         {
           "at": "2026-06-15T08:55:00.000Z",
           "position": {
-            "latitude": 50.046465,
-            "longitude": 19.97664,
+            "latitude": 50.029789,
+            "longitude": 19.952584,
             "speed": 30
           }
         },
         {
           "at": "2026-06-15T08:55:30.000Z",
           "position": {
-            "latitude": 50.044044,
-            "longitude": 19.969933,
+            "latitude": 50.027793,
+            "longitude": 19.958987,
             "speed": 66
           }
         },
         {
           "at": "2026-06-15T08:56:00.000Z",
           "position": {
-            "latitude": 50.04259,
-            "longitude": 19.963715,
+            "latitude": 50.025967,
+            "longitude": 19.95997,
             "speed": 57
           }
         },
         {
           "at": "2026-06-15T08:56:30.000Z",
           "position": {
-            "latitude": 50.041749,
-            "longitude": 19.959906,
+            "latitude": 50.028481,
+            "longitude": 19.958825,
             "speed": 35
           }
         },
         {
           "at": "2026-06-15T08:57:00.000Z",
           "position": {
-            "latitude": 50.03978,
-            "longitude": 19.953823,
+            "latitude": 50.029908,
+            "longitude": 19.952514,
             "speed": 59
           }
         },
         {
           "at": "2026-06-15T08:57:30.000Z",
           "position": {
-            "latitude": 50.038518,
-            "longitude": 19.952,
+            "latitude": 50.030733,
+            "longitude": 19.950166,
             "speed": 23
           }
         },
         {
           "at": "2026-06-15T08:58:00.000Z",
           "position": {
-            "latitude": 50.035342,
-            "longitude": 19.947918,
+            "latitude": 50.033783,
+            "longitude": 19.945876,
             "speed": 55
           }
         },
         {
           "at": "2026-06-15T08:58:30.000Z",
           "position": {
-            "latitude": 50.033069,
-            "longitude": 19.94683,
+            "latitude": 50.037056,
+            "longitude": 19.940173,
             "speed": 66
           }
         },
         {
           "at": "2026-06-15T08:59:00.000Z",
           "position": {
-            "latitude": 50.031777,
-            "longitude": 19.948424,
+            "latitude": 50.038326,
+            "longitude": 19.938537,
             "speed": 22
           }
         },
         {
           "at": "2026-06-15T08:59:30.000Z",
           "position": {
-            "latitude": 50.030428,
-            "longitude": 19.950586,
+            "latitude": 50.039973,
+            "longitude": 19.936938,
             "speed": 26
           }
         },
         {
           "at": "2026-06-15T09:00:00.000Z",
           "position": {
-            "latitude": 50.029628,
-            "longitude": 19.953221,
+            "latitude": 50.041666,
+            "longitude": 19.93569,
             "speed": 25
           }
         },
         {
           "at": "2026-06-15T09:00:30.000Z",
           "position": {
-            "latitude": 50.02907,
-            "longitude": 19.956122,
+            "latitude": 50.043547,
+            "longitude": 19.934938,
             "speed": 26
           }
         },
         {
           "at": "2026-06-15T09:01:00.000Z",
           "position": {
-            "latitude": 50.026324,
-            "longitude": 19.959806,
+            "latitude": 50.04758,
+            "longitude": 19.933688,
             "speed": 55
           }
         },
         {
           "at": "2026-06-15T09:01:30.000Z",
           "position": {
-            "latitude": 50.024025,
-            "longitude": 19.959273,
+            "latitude": 50.049962,
+            "longitude": 19.935584,
             "speed": 48
           }
         },
         {
           "at": "2026-06-15T09:02:00.000Z",
           "position": {
-            "latitude": 50.024579,
-            "longitude": 19.957537,
+            "latitude": 50.050472,
+            "longitude": 19.938871,
             "speed": 29
           }
         },
         {
           "at": "2026-06-15T09:02:30.000Z",
           "position": {
-            "latitude": 50.024796,
-            "longitude": 19.956232,
+            "latitude": 50.050907,
+            "longitude": 19.940814,
             "speed": 18
           }
         },
         {
           "at": "2026-06-15T09:03:30.000Z",
           "position": {
-            "latitude": 50.027014,
-            "longitude": 19.959478,
+            "latitude": 50.055673,
+            "longitude": 19.941176,
             "speed": 46
           }
         },
         {
           "at": "2026-06-15T09:04:00.000Z",
           "position": {
-            "latitude": 50.027014,
-            "longitude": 19.959478,
+            "latitude": 50.055673,
+            "longitude": 19.941176,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:04:30.000Z",
           "position": {
-            "latitude": 50.028598,
-            "longitude": 19.958785,
+            "latitude": 50.05676,
+            "longitude": 19.940422,
             "speed": 22
           }
         },
         {
           "at": "2026-06-15T09:05:00.000Z",
           "position": {
-            "latitude": 50.02923,
-            "longitude": 19.955892,
+            "latitude": 50.05874,
+            "longitude": 19.941023,
             "speed": 27
           }
         },
         {
           "at": "2026-06-15T09:05:30.000Z",
           "position": {
-            "latitude": 50.029949,
-            "longitude": 19.95234,
+            "latitude": 50.060564,
+            "longitude": 19.943449,
             "speed": 32
           }
         },
         {
           "at": "2026-06-15T09:06:00.000Z",
           "position": {
-            "latitude": 50.031682,
-            "longitude": 19.94858,
+            "latitude": 50.063325,
+            "longitude": 19.945066,
             "speed": 40
           }
         },
         {
           "at": "2026-06-15T09:06:30.000Z",
           "position": {
-            "latitude": 50.034166,
-            "longitude": 19.945384,
+            "latitude": 50.066541,
+            "longitude": 19.945081,
             "speed": 43
           }
         },
         {
           "at": "2026-06-15T09:07:00.000Z",
           "position": {
-            "latitude": 50.037434,
-            "longitude": 19.939672,
+            "latitude": 50.071478,
+            "longitude": 19.944832,
             "speed": 66
           }
         },
         {
           "at": "2026-06-15T09:07:30.000Z",
           "position": {
-            "latitude": 50.037434,
-            "longitude": 19.939672,
+            "latitude": 50.071478,
+            "longitude": 19.944832,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:08:00.000Z",
           "position": {
-            "latitude": 50.040692,
-            "longitude": 19.936408,
+            "latitude": 50.074952,
+            "longitude": 19.94667,
             "speed": 52
           }
         },
         {
           "at": "2026-06-15T09:08:30.000Z",
           "position": {
-            "latitude": 50.044851,
-            "longitude": 19.934611,
+            "latitude": 50.078904,
+            "longitude": 19.949489,
             "speed": 58
           }
         },
         {
           "at": "2026-06-15T09:09:00.000Z",
           "position": {
-            "latitude": 50.048098,
-            "longitude": 19.933314,
+            "latitude": 50.081971,
+            "longitude": 19.951676,
             "speed": 45
           }
         },
         {
           "at": "2026-06-15T09:09:30.000Z",
           "position": {
-            "latitude": 50.050057,
-            "longitude": 19.936102,
+            "latitude": 50.085029,
+            "longitude": 19.953888,
             "speed": 45
           }
         },
         {
           "at": "2026-06-15T09:10:00.000Z",
           "position": {
-            "latitude": 50.050615,
-            "longitude": 19.939971,
+            "latitude": 50.086611,
+            "longitude": 19.953166,
             "speed": 34
           }
         },
         {
           "at": "2026-06-15T09:10:30.000Z",
           "position": {
-            "latitude": 50.050615,
-            "longitude": 19.939971,
+            "latitude": 50.086611,
+            "longitude": 19.953166,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:11:00.000Z",
           "position": {
-            "latitude": 50.052312,
-            "longitude": 19.942483,
+            "latitude": 50.087424,
+            "longitude": 19.949661,
             "speed": 32
           }
         },
         {
           "at": "2026-06-15T09:11:30.000Z",
           "position": {
-            "latitude": 50.054647,
-            "longitude": 19.944341,
+            "latitude": 50.08878,
+            "longitude": 19.946192,
             "speed": 35
           }
         },
         {
           "at": "2026-06-15T09:12:00.000Z",
           "position": {
-            "latitude": 50.054647,
-            "longitude": 19.944341,
+            "latitude": 50.08878,
+            "longitude": 19.946192,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:12:30.000Z",
           "position": {
-            "latitude": 50.055991,
-            "longitude": 19.940234,
+            "latitude": 50.090981,
+            "longitude": 19.941619,
             "speed": 49
           }
         },
         {
           "at": "2026-06-15T09:13:00.000Z",
           "position": {
-            "latitude": 50.055991,
-            "longitude": 19.940234,
+            "latitude": 50.090981,
+            "longitude": 19.941619,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:13:30.000Z",
           "position": {
-            "latitude": 50.055991,
-            "longitude": 19.940234,
+            "latitude": 50.090981,
+            "longitude": 19.941619,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:14:00.000Z",
           "position": {
-            "latitude": 50.057694,
-            "longitude": 19.94065,
+            "latitude": 50.091541,
+            "longitude": 19.9391,
             "speed": 23
           }
         },
         {
           "at": "2026-06-15T09:14:30.000Z",
           "position": {
-            "latitude": 50.060948,
-            "longitude": 19.943934,
+            "latitude": 50.09153,
+            "longitude": 19.932988,
             "speed": 53
           }
         },
         {
           "at": "2026-06-15T09:15:00.000Z",
           "position": {
-            "latitude": 50.063969,
-            "longitude": 19.944985,
+            "latitude": 50.09144,
+            "longitude": 19.928096,
             "speed": 42
           }
         },
         {
           "at": "2026-06-15T09:15:30.000Z",
           "position": {
-            "latitude": 50.066812,
-            "longitude": 19.945099,
+            "latitude": 50.091196,
+            "longitude": 19.923701,
             "speed": 38
           }
         },
         {
           "at": "2026-06-15T09:16:00.000Z",
           "position": {
-            "latitude": 50.069281,
-            "longitude": 19.945054,
+            "latitude": 50.090661,
+            "longitude": 19.919937,
             "speed": 33
           }
         },
         {
           "at": "2026-06-15T09:16:30.000Z",
           "position": {
-            "latitude": 50.072423,
-            "longitude": 19.94477,
+            "latitude": 50.089728,
+            "longitude": 19.915261,
             "speed": 42
           }
         },
         {
           "at": "2026-06-15T09:17:00.000Z",
           "position": {
-            "latitude": 50.076426,
-            "longitude": 19.947721,
+            "latitude": 50.089539,
+            "longitude": 19.908174,
             "speed": 61
           }
         },
         {
           "at": "2026-06-15T09:17:30.000Z",
           "position": {
-            "latitude": 50.080923,
-            "longitude": 19.950929,
+            "latitude": 50.088859,
+            "longitude": 19.900589,
             "speed": 66
           }
         },
         {
           "at": "2026-06-15T09:18:00.000Z",
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "speed": 31
           }
         },
         {
           "at": "2026-06-15T09:23:00.000Z",
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:28:00.000Z",
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:33:00.000Z",
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "speed": 0
           }
         },
         {
           "at": "2026-06-15T09:38:00.000Z",
           "position": {
-            "latitude": 50.083035,
-            "longitude": 19.952436,
+            "latitude": 50.088545,
+            "longitude": 19.899431,
             "speed": 0
           }
         }
