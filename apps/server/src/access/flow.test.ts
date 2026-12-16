@@ -57,7 +57,7 @@ it('turns an invitation into a user with the role it carried', async () => {
   expect((await outstandingInvites()).map((one) => one.id)).toContain(row.id);
 
   const done = await acceptInvite(token, 'A New Hand', PASSWORD);
-  expect(done).toEqual({ ok: true, userId: expect.any(String) });
+  expect(done).toEqual({ ok: true, userId: expect.any(String), name: 'A New Hand' });
 
   const made = (await db.select().from(user).where(eq(user.email, 'new@example.com')))[0];
   expect(made?.role).toBe('operator');
