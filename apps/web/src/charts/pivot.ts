@@ -2,6 +2,7 @@
 // A spec may group on two levels already, so no form here asks the server for anything new.
 
 import type { ReportResult } from '@/api';
+import { eventName } from '@/domain/meta';
 import { bucket } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { chartValue, measureKey } from './rows';
@@ -23,7 +24,8 @@ export type Pivot = {
   measure: string;
 };
 
-const day = (key: string, value: string) => (key === 'day' ? bucket(value) : value);
+/// The same names the slices of `sliced` carry, so a band reads alike in every form.
+const named = (key: string, value: string) => (key === 'day' ? bucket(value) : eventName(value));
 
 /**
  * The matrix an answer grouped twice makes, or null when it is grouped once: a form that needs a
@@ -39,7 +41,7 @@ export function pivoted(result: ReportResult, field?: string): Pivot | null {
   const sums = new Map<string, number>();
   const per = new Map<string, Map<string, number>>();
   for (const row of result.rows) {
-    const side = day(down, String(row[down] ?? '—'));
+    const side = named(down, String(row[down] ?? '—'));
     const band = String(row[across] ?? '—');
     const value = chartValue(row[measure]);
     if (!per.has(side)) {
@@ -57,7 +59,8 @@ export function pivoted(result: ReportResult, field?: string): Pivot | null {
       ? [...sums.keys()].sort()
       : [...sums.entries()].sort((a, b) => b[1] - a[1]).map(([band]) => band);
   const kept = across === 'day' ? ranked : ranked.slice(0, BANDS_MOST);
-  const bands = ranked.length > kept.length ? [...kept, REST] : kept.map((one) => day(across, one));
+  const shown = kept.map((one) => named(across, one));
+  const bands = ranked.length > kept.length ? [...shown, REST] : shown;
   const cells = labels.map((side) => {
     const line = per.get(side) ?? new Map<string, number>();
     const row = kept.map((band) => line.get(band) ?? 0);

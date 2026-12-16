@@ -19,9 +19,10 @@ import { DayTimeline, ZoomBar } from '@/components/domain/video/DayTimeline';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { usableChannels } from '@/domain/channels';
+import { eventName } from '@/domain/meta';
 import { ofDay, type Period } from '@/domain/period';
 import { DAY_MS, iso, todayYmd } from '@/domain/time';
-import { label, span as spanOf, day as ymdOf } from '@/format';
+import { span as spanOf, day as ymdOf } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { type Quality, RequestControls } from './controls';
@@ -97,7 +98,7 @@ export function UnitFootage({
   const speed = track.map((p) => ({ at: Date.parse(p.at), kmh: p.position.speed }));
   const marks = (events?.events ?? []).map(({ event }) => ({
     at: Date.parse(event.occurredAt),
-    label: label(event.type),
+    label: eventName(event.type),
   }));
 
   const channels = lanes.map((l) => l.n).filter((n) => !off.includes(n));

@@ -23,10 +23,10 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { MenuCheck } from '@/components/ui/menu';
 import { type Column, ColumnPicker, DataTable, useShownColumns } from '@/components/ui/table';
-import { CARD_META } from '@/domain/meta';
+import { CARD_META, eventName } from '@/domain/meta';
 import { addDays, ofDay, type When } from '@/domain/period';
 import { MINUTE_MS, todayYmd } from '@/domain/time';
-import { ago, dist, label, span, speed, spotOf, stamp } from '@/format';
+import { ago, dist, span, speed, spotOf, stamp } from '@/format';
 import { cn } from '@/lib/cn';
 import { type Codec, commaList, usePersisted } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
@@ -191,7 +191,7 @@ function TimelineDay({
           dot="event"
           active={e.id === event}
           onClick={() => onEvent(e)}
-          title={label(e.type)}
+          title={eventName(e.type)}
           line={eventLine(e, people)}
           aside={
             <Badge tone={CARD_META[e.reviewStatus].tone}>{CARD_META[e.reviewStatus].label}</Badge>

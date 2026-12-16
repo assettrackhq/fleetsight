@@ -9,9 +9,8 @@ import { Badge } from '@/components/ui/badge';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { Select } from '@/components/ui/field';
 import { type Column, ColumnPicker, DataTable, useShownColumns } from '@/components/ui/table';
-import { CARD_META } from '@/domain/meta';
+import { CARD_META, eventName } from '@/domain/meta';
 import type { When } from '@/domain/period';
-import { label } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 const STATES = ['all', 'new', 'in_review', 'action_needed', 'done'] as const;
@@ -71,7 +70,7 @@ export function EventsModule({ unit, when, picked, onEvent }: EventsProps) {
               dot="event"
               active={r.event.id === picked}
               onClick={() => onEvent(r.event.id)}
-              title={label(r.event.type)}
+              title={eventName(r.event.type)}
               line={eventLine(r.event, people)}
               aside={
                 <Badge tone={CARD_META[r.event.reviewStatus].tone}>
@@ -127,7 +126,7 @@ type EventLine = EventRow & { id: string };
 const EVENT_DEFAULTS = ['what', 'state'];
 const EVENT_COLUMNS: Column<EventLine>[] = [
   timeColumn((r) => r.event.occurredAt),
-  { key: 'what', header: m.common_term_type(), cell: (r) => label(r.event.type) },
+  { key: 'what', header: m.common_term_type(), cell: (r) => eventName(r.event.type) },
   {
     key: 'state',
     header: m.common_term_status(),

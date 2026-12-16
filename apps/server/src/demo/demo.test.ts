@@ -26,6 +26,50 @@ const NOW = Date.parse('2026-12-09T10:30:00Z');
 vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
 const filled = await fillDemo({ units: 4, days: 10, seed: 7 });
 
+it('works the board the way a team keeping up with it would', async () => {
+  const cards = (await db.select().from(event)).filter((c) => c.onBoard);
+  const by = (status: string) => cards.filter((c) => c.reviewStatus === status);
+  const today = new Date('2026-12-09T00:00:00Z');
+  expect(by('new').every((c) => c.occurredAt >= today)).toBe(true);
+  expect(by('in_review').length).toBe(4);
+  expect(by('action_needed').length).toBe(3);
+  const done = by('done');
+  expect(done.length).toBeGreaterThan(by('new').length);
+  expect(done.every((c) => c.outcome && c.assigneeId && c.reviewAt! > c.occurredAt)).toBe(true);
+  expect(done.every((c) => c.reviewAt!.getTime() <= NOW)).toBe(true);
+  const { eventComment } = await import('../db/schema.js');
+  expect((await db.select().from(eventComment)).some((c) => c.kind === 'comment')).toBe(true);
+});
+
+it('opens on the fleet, not on the brand setup', async () => {
+  const { readSettings } = await import('../domain/settings/index.js');
+  expect(await readSettings()).toMatchObject({ brandSetUp: true, timezone: 'Europe/Warsaw' });
+});
+
+it('keeps what a team would have made by now: depots, a dashboard, a shared clip', async () => {
+  const { listZones, zoneVisits } = await import('../domain/zones/index.js');
+  const { listDashboards } = await import('../domain/dashboards/index.js');
+  const { listClipLinks } = await import('../domain/media/index.js');
+  const depots = await listZones();
+  expect(depots.map((one) => one.name)).toContain('Depot Warszawa');
+  const visits = await Promise.all(
+    depots.map(async (one) => (await zoneVisits(one.id, { offset: 0, limit: 1 })).total),
+  );
+  expect(visits.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+  expect((await listDashboards(null)).length).toBe(1);
+  expect((await listClipLinks({ offset: 0, limit: 5 })).rows.length).toBe(1);
+});
+
+it('puts tachographs on the download schedule, one in each state', async () => {
+  const { dueFor } = await import('../domain/tacho/index.js');
+  const due = await dueFor({}, new Date(NOW));
+  if ('error' in due) throw new Error(due.error);
+  expect(new Set(due.filter((one) => one.subject === 'vehicle').map((one) => one.state))).toEqual(
+    new Set(['ok', 'soon', 'overdue']),
+  );
+  expect(due.filter((one) => one.subject === 'driver').length).toBe(4);
+});
+
 it('puts a fleet on the stand, each unit in a group and carrying a camera', async () => {
   const units = await db.select().from(vehicle);
   expect(units.length).toBe(4);
@@ -47,16 +91,19 @@ it('drives it, and the driving becomes trips rather than one long day', async ()
 });
 
 it('leaves cards worth looking at, and a clip behind the worst of them', async () => {
-  const cards = await db.select().from(event);
-  expect(cards.length).toBeGreaterThan(20);
-  expect(cards.every((c) => c.onBoard)).toBe(true);
+  const events = await db.select().from(event);
+  const cards = events.filter((c) => c.onBoard);
+  expect(cards.length).toBeGreaterThan(10);
+  /// Harsh driving is most of what cameras raise and pops up instead, so the board stays readable.
+  expect(cards.length).toBeLessThan(events.length / 2);
   expect(new Set(cards.map((c) => c.type)).size).toBeGreaterThan(4);
 
   const clips = await db.select().from(media);
   expect(clips.length).toBeGreaterThan(0);
-  /// Pending, because a stand has no video behind it: a row claiming to be ready is a player that
-  /// fails rather than one that says it is waiting.
-  expect(clips.every((m) => m.status === 'pending' && m.eventId !== null)).toBe(true);
+  expect(clips.every((m) => m.status === 'ready' && m.eventId !== null)).toBe(true);
+  /// Ready means a file a player can open, not a row that says so.
+  const { media: storage } = await import('../ports/index.js');
+  expect(await storage().size(clips[0]!.storageKey)).toBe(clips[0]!.sizeBytes);
 });
 
 /// Not a built-in: the stand makes its alerts by name through the same save a person's form uses,
@@ -66,8 +113,10 @@ it('makes its alerts as a person would, and they are what put the cards on the b
   const alerts = await listAlerts();
   expect(alerts.length).toBeGreaterThan(0);
   expect(alerts.every((one) => one.createdByName === 'Demo')).toBe(true);
-  const fired = await db.select().from(alertFiring).where(eq(alertFiring.status, 'fired'));
-  expect(fired.length).toBe((await db.select().from(event)).length);
+  /// One answer for every event: fired, or capped once a unit has had its card or pop-up that day.
+  const firings = await db.select().from(alertFiring);
+  expect(firings.length).toBe((await db.select().from(event)).length);
+  expect(new Set(firings.map((one) => one.status))).toEqual(new Set(['fired', 'capped']));
 });
 
 it('answers its history with its own alerts only, never one a person made', async () => {

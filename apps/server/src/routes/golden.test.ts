@@ -57,8 +57,8 @@ const viewer: User = {
 
 await db.insert(user).values([owner, viewer]);
 await fillDemo({ units: 3, days: 2, seed: 7 });
-/// The demo draws no zone, as an install starts with none, so one is put far from its roads for the
-/// zone reads to have a row. Written past the route, whose id is a random UUID.
+/// A zone far from the roads, in a group, so the zone group reads have a row. Written past the
+/// route, whose id is a random UUID.
 await db.insert(zone).values({
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Far yard',
@@ -116,12 +116,20 @@ const QUERY: Record<string, string> = {
 
 /// A `createdAt` or `updatedAt` the database's own default filled reads the real clock, which the
 /// fake timers do not reach, so such a moment is replaced by a placeholder. Every other moment the
-/// code computed from the pinned clock, and is held as it is.
+/// code computed from the pinned clock, and is held as it is. A zone made through the domain, as the
+/// demo's depots are, has a random UUID, so each is named by the order it first appears in.
 function settled(json: string) {
-  return json.replace(
-    /"(createdAt|updatedAt)": "(\d{4}-\d\d-\d\dT[\d:.]+Z)"/g,
-    (all, key: string, at: string) => (new Date(at) > NOW ? `"${key}": "<database clock>"` : all),
-  );
+  const uuids = new Map<string, string>();
+  return json
+    .replace(
+      /"(createdAt|updatedAt)": "(\d{4}-\d\d-\d\dT[\d:.]+Z)"/g,
+      (all, key: string, at: string) => (new Date(at) > NOW ? `"${key}": "<database clock>"` : all),
+    )
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g, (uuid) => {
+      if (uuid.startsWith('00000000-')) return uuid;
+      if (!uuids.has(uuid)) uuids.set(uuid, `<uuid ${uuids.size + 1}>`);
+      return uuids.get(uuid) ?? uuid;
+    });
 }
 
 function bodyOf(answer: unknown): unknown {

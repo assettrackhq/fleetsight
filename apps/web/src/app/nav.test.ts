@@ -66,6 +66,8 @@ describe('screenName', () => {
     expect(screenName('/settings')).toBe('Install');
     expect(screenName('/settings/email')).toBe('Email');
     expect(screenName('/settings/people/p1')).toBe('People');
+    expect(screenName('/objects/zones')).toBe('Zones');
+    expect(screenName('/objects/drivers/d1')).toBe('Drivers');
   });
 
   it('names nothing for a path no screen holds', () => {

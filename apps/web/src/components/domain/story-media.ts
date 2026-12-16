@@ -1,8 +1,7 @@
 import type { Media, MediaRow } from '@/api';
 import { ClipStack, type Icon, Radio, RotateCcwClock } from '@/components/icons';
 import type { Tone } from '@/components/ui/tone';
-import { SOURCE_META } from '@/domain/meta';
-import { label } from '@/format';
+import { eventName, SOURCE_META } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 
 /** A live recording of several cameras, shown and played as one item. */
@@ -33,7 +32,7 @@ export function storyTitle(item: Media): string {
   // page a pull is asked for on.
   if (item.story.kind === 'recording' || item.eventType === 'live_recording')
     return m.common_badge_live();
-  if (item.eventType) return label(item.eventType);
+  if (item.eventType) return eventName(item.eventType);
   if (item.story.kind === 'pull') return m.common_term_history();
   return SOURCE_META[item.source]?.label ?? m.video_term_file();
 }

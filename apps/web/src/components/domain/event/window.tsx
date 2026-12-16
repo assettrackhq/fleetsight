@@ -12,8 +12,9 @@ import {
   useLoad,
 } from '@/api';
 import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
+import { eventName } from '@/domain/meta';
 import { MINUTE_MS } from '@/domain/time';
-import { label, spotOf } from '@/format';
+import { spotOf } from '@/format';
 import type { PlayerControl } from './player';
 
 /** Others' changes show up within this, without anyone reloading. */
@@ -66,7 +67,7 @@ export function footageOf(data: EventDetails): FootageSource {
     current: event.id,
     media: data.media,
     window: eventWindow(data),
-    mark: spot ? { ...spot, title: label(event.type) } : null,
+    mark: spot ? { ...spot, title: eventName(event.type) } : null,
   };
 }
 

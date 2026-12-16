@@ -26,8 +26,8 @@ import { Dot } from '@/components/ui/badge';
 import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { type Column, DataTable } from '@/components/ui/table';
 import { CAMERA_META, reasonsText } from '@/domain/camera';
-import { SD_META, UNIT_META } from '@/domain/meta';
-import { ago, dist, hours, label, span, speed, spotOf } from '@/format';
+import { eventName, SD_META, UNIT_META } from '@/domain/meta';
+import { ago, dist, hours, span, speed, spotOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { Figures, Items } from './items';
 import { type BodyProps, type Config, type Item, picked, type Source } from './model';
@@ -112,7 +112,7 @@ function MapBody({ scope, config, period, go }: BodyProps) {
                   ...spot,
                   tone: 'warning' as const,
                   kind: 'event' as const,
-                  title: label(e.type),
+                  title: eventName(e.type),
                   onClick: () => go('chronology', e.id),
                 },
               ]
