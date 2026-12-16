@@ -1,0 +1,73 @@
+// Zones under the fleet: each filled faintly and outlined in its own colour, a line zone as its route
+// over a band its width across, and its name in that colour on the map's own halo.
+import { GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
+import { useMemo } from 'react';
+import type { Zone } from '@/api/schema';
+import { zoneNames, zoneOutlines } from '@/domain/zones';
+import { useTheme } from '@/theme';
+
+/** The deepest zoom a band is scaled to; MapLibre interpolates its width between 0 and this. */
+const MAX_ZOOM = 24;
+/** Below this the names crowd the fleet's dots, so only the outlines are drawn. */
+const NAMES_ZOOM = 10;
+
+export function ZoneLayer({ zones }: { zones: Zone[] }) {
+  const { c } = useTheme();
+  const outlines = useMemo(() => zoneOutlines(zones), [zones]);
+  const names = useMemo(() => zoneNames(zones), [zones]);
+  const band = [
+    'interpolate',
+    ['exponential', 2],
+    ['zoom'],
+    0,
+    ['get', 'band'],
+    MAX_ZOOM,
+    ['*', ['get', 'band'], 2 ** MAX_ZOOM],
+  ] as unknown as number;
+
+  return (
+    <>
+      <GeoJSONSource id="zones" data={outlines}>
+        <Layer
+          id="zones-band"
+          type="line"
+          source="zones"
+          filter={['==', ['geometry-type'], 'LineString']}
+          layout={{ 'line-cap': 'round', 'line-join': 'round' }}
+          paint={{ 'line-color': ['get', 'colour'], 'line-opacity': 0.2, 'line-width': band }}
+        />
+        <Layer
+          id="zones-fill"
+          type="fill"
+          source="zones"
+          filter={['!=', ['geometry-type'], 'LineString']}
+          paint={{ 'fill-color': ['get', 'colour'], 'fill-opacity': 0.14 }}
+        />
+        <Layer
+          id="zones-line"
+          type="line"
+          source="zones"
+          paint={{ 'line-color': ['get', 'colour'], 'line-width': 2 }}
+        />
+      </GeoJSONSource>
+      <GeoJSONSource id="zone-names" data={names}>
+        <Layer
+          id="zone-names"
+          type="symbol"
+          source="zone-names"
+          minzoom={NAMES_ZOOM}
+          layout={{
+            'text-field': ['get', 'name'],
+            'text-size': 12,
+            'text-font': ['Open Sans Bold'],
+          }}
+          paint={{
+            'text-color': ['get', 'colour'],
+            'text-halo-color': c.card,
+            'text-halo-width': 1.5,
+          }}
+        />
+      </GeoJSONSource>
+    </>
+  );
+}
