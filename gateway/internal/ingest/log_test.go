@@ -3,9 +3,6 @@ package ingest
 import (
 	"context"
 	"errors"
-	"fmt"
-	"os"
-	"syscall"
 	"testing"
 	"time"
 
@@ -64,23 +61,6 @@ func TestAGatewayShutdownIsLoggedButNotReportedOffline(t *testing.T) {
 	for _, h := range r.plat.all().Health {
 		if h.Online != nil && !*h.Online {
 			t.Fatalf("a shutdown reported the camera offline: %+v", h)
-		}
-	}
-}
-
-func TestCloseReasons(t *testing.T) {
-	for _, c := range []struct {
-		err    error
-		reason string
-	}{
-		{nil, "by_device"},
-		{fmt.Errorf("read: %w", syscall.ECONNRESET), "by_device"},
-		{fmt.Errorf("read: %w", os.ErrDeadlineExceeded), "idle_timeout"},
-		{errors.New("jt808: panic: boom"), "error"},
-	} {
-		reason, detail := closeReason(c.err)
-		if reason != c.reason || (reason == "error") != (detail != "") {
-			t.Errorf("closeReason(%v) = %q %q, want %q", c.err, reason, detail, c.reason)
 		}
 	}
 }

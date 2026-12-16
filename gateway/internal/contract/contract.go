@@ -147,6 +147,8 @@ type LogEntry struct {
 	Reason string `json:"reason,omitempty"`
 	// Detail is free text: the remote address of an opened session, the error of a close.
 	Detail string `json:"detail,omitempty"`
+	// Protocol is what the device speaks, on session.opened: jt808 or teltonika.
+	Protocol string `json:"protocol,omitempty"`
 	// Command is the message id of a command.* entry, written 0x8106.
 	Command string `json:"command,omitempty"`
 	// RttMs is a command's round trip, on command.answered.
