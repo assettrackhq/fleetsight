@@ -3,7 +3,6 @@
 package live
 
 import (
-	"bytes"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -186,12 +185,12 @@ func (s *Server) recorded(r Recording) {
 // recorder is the second ffmpeg: the same frames, one file, no segments.
 type recorder struct {
 	cmd      *exec.Cmd
-	in       *os.File
+	in       pipe
 	path     string
 	channel  int
 	ident    string
 	started  time.Time
-	problems *bytes.Buffer
+	problems *tail
 	// waiting is true until the next key frame. An MP4 that starts on a P frame opens on
 	// grey blocks in every player there is.
 	waiting bool
@@ -210,13 +209,9 @@ func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
 	if w.rec != nil {
 		return nil // Pressing record twice is one recording, not two.
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-
 	started := time.Now().UTC()
 	path := filepath.Join(dir, fmt.Sprintf("%s-%d-%s.mp4", safe(ident), channel, started.Format("20060102T150405Z")))
-	rec := &recorder{path: path, ident: ident, channel: channel, started: started, problems: &bytes.Buffer{}, waiting: true, arm: arm}
+	rec := &recorder{path: path, ident: ident, channel: channel, started: started, problems: &tail{}, waiting: true, arm: arm}
 	// Before the frame rate is known the recording waits with the stream, and starts with it.
 	if w.fps > 0 {
 		if err := rec.launch(w.ffmpeg, w.demuxer, w.fps); err != nil {
@@ -249,27 +244,20 @@ func (w *writer) stopRecording() (*Recording, error) {
 // launch starts the recording's ffmpeg at the camera's frame rate.
 func (rec *recorder) launch(ffmpeg, demuxer string, fps int) error {
 	rec.fps = fps
+	if err := os.MkdirAll(filepath.Dir(rec.path), 0o755); err != nil {
+		return err
+	}
 	cmd := exec.Command(ffmpeg, append(inputArgs(demuxer, fps),
 		// Fragmented: the file is playable as it is written and survives a process that
 		// is killed, which a plain MP4 whose index is written last does not.
 		"-movflags", "+frag_keyframe+empty_moov+default_base_moof",
 		"-f", "mp4", rec.path,
 	)...)
-	in, err := cmd.StdinPipe()
+	in, err := startFed(cmd, rec.problems)
 	if err != nil {
 		return err
 	}
-	cmd.Stderr = rec.problems
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("ffmpeg: %w", err)
-	}
-	pipe, ok := in.(*os.File)
-	if !ok {
-		_ = in.Close()
-		_ = cmd.Process.Kill()
-		return errors.New("stdin is not a pipe")
-	}
-	rec.cmd, rec.in = cmd, pipe
+	rec.cmd, rec.in = cmd, in
 	return nil
 }
 
@@ -278,8 +266,8 @@ func (rec *recorder) launch(ffmpeg, demuxer string, fps int) error {
 func (rec *recorder) finish(log *slog.Logger, done func(Recording)) *Recording {
 	if rec.cmd != nil {
 		_ = rec.in.Close()
-		if err := reap(rec.cmd, recorderWait); err != nil && rec.problems.Len() > 0 {
-			log.Warn("ffmpeg", slog.String("file", rec.path), slog.String("said", rec.problems.String()))
+		if err := reap(rec.cmd, recorderWait); err != nil {
+			log.Warn("ffmpeg", slog.String("file", rec.path), slog.Any("err", err), slog.String("said", rec.problems.String()))
 		}
 	}
 

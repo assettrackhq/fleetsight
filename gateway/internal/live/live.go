@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -163,9 +162,14 @@ func (s *Server) Close() error {
 	}
 	s.writers = map[string]*writer{}
 	s.pending = map[string]Arm{}
+	s.kept.Add(len(writers))
 	s.mu.Unlock()
+	// In parallel and under closeWait: a writer stuck behind a full disk takes feedWait to let go.
 	for _, w := range writers {
-		w.stop()
+		go func() {
+			defer s.kept.Done()
+			w.stop()
+		}()
 	}
 
 	done := make(chan struct{})
@@ -301,16 +305,12 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 			}
 			return
 		}
-		var err error
-		w, err = s.start(st, ident, f.Channel, f.Codec)
-		if err != nil {
-			s.mu.Unlock()
-			s.log.Error("live writer", slog.String("camera", ident), slog.Any("err", err))
-			return
-		}
+		w = s.start(st, ident, f.Channel, f.Codec)
 		s.writers[key] = w
 		// The start command carried record:true and the camera has now dialled: the
-		// first key frame is what the intent was waiting for.
+		// first key frame is what the intent was waiting for. It is set up under s.mu, so no
+		// stop or pull check sees the channel between the two; a writer whose rate is not known
+		// yet touches no disk, and the recording starts with the writer's first launch.
 		if arm, armed := s.pending[key]; armed {
 			delete(s.pending, key)
 			if err := w.startRecording(s.opts.recordDir(), ident, int(f.Channel), arm); err != nil {
@@ -351,15 +351,9 @@ func demuxerFor(codec uint8) (string, bool) {
 	}
 }
 
-// start spawns the one process per channel that does the cutting.
-func (s *Server) start(owner *stream.Stream, ident string, channel uint8, codec uint8) (*writer, error) {
+// start makes the writer for one channel, under s.mu: it touches no disk and runs nothing.
+func (s *Server) start(owner *stream.Stream, ident string, channel uint8, codec uint8) *writer {
 	dir := filepath.Join(s.opts.Dir, safe(ident), strconv.Itoa(int(channel)))
-	// Yesterday's segments are not this session's; the playlist starts empty.
-	_ = os.RemoveAll(dir)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
-	}
-
 	demuxer, _ := demuxerFor(codec)
 	key := chanKey(ident, int(channel))
 	keep, flags := strconv.Itoa(s.opts.Keep), "delete_segments+independent_segments+omit_endlist+temp_file"
@@ -385,7 +379,7 @@ func (s *Server) start(owner *stream.Stream, ident string, channel uint8, codec 
 		filepath.Join(dir, "index.m3u8"),
 	)
 	w := &writer{
-		owner: owner, dir: dir, log: s.log, problems: &bytes.Buffer{}, out: out,
+		owner: owner, dir: dir, log: s.log, problems: &tail{}, out: out,
 		ffmpeg: s.opts.FFmpeg, demuxer: demuxer, onRecorded: s.recorded, kept: &s.kept,
 		linger: s.opts.Linger, ident: ident, channel: int(channel),
 	}
@@ -395,7 +389,7 @@ func (s *Server) start(owner *stream.Stream, ident string, channel uint8, codec 
 		now := s.writers[key]
 		return now != nil && now != w
 	}
-	return w, nil
+	return w
 }
 
 // writer is one ffmpeg process: frames in, segments out.
@@ -403,11 +397,11 @@ type writer struct {
 	// owner is the connection whose frames it carries, so the end of a different
 	// connection cannot close it.
 	owner    *stream.Stream
-	in       io.WriteCloser
+	in       pipe
 	cmd      *exec.Cmd
 	dir      string
 	log      *slog.Logger
-	problems *bytes.Buffer
+	problems *tail
 	// What a second ffmpeg would need to keep this channel, if anybody presses record.
 	ffmpeg     string
 	demuxer    string
@@ -491,14 +485,18 @@ func inputArgs(demuxer string, fps int) []string {
 // rate now known, then hands both the frames that waited for it. Called with w.mu held.
 func (w *writer) launch(fps int) error {
 	w.fps = fps
-	cmd := exec.Command(w.ffmpeg, append(inputArgs(w.demuxer, fps), w.out...)...)
-	in, err := cmd.StdinPipe()
-	if err != nil {
+	// Yesterday's segments are not this session's; the playlist starts empty. A writer launched
+	// by its own stop may share dir with the stream that replaced it, and leaves it alone.
+	if !w.done {
+		_ = os.RemoveAll(w.dir)
+	}
+	if err := os.MkdirAll(w.dir, 0o755); err != nil {
 		return err
 	}
-	cmd.Stderr = w.problems
-	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("ffmpeg: %w", err)
+	cmd := exec.Command(w.ffmpeg, append(inputArgs(w.demuxer, fps), w.out...)...)
+	in, err := startFed(cmd, w.problems)
+	if err != nil {
+		return err
 	}
 	w.cmd, w.in = cmd, in
 	w.log.Info("live stream open", slog.String("camera", w.ident), slog.Int("channel", w.channel),
@@ -575,20 +573,6 @@ func writeAnnexB(out io.Writer, frame []byte) error {
 	return err
 }
 
-// reap waits for a stopped process to exit, and kills it when it has not within limit.
-func reap(cmd *exec.Cmd, limit time.Duration) error {
-	wait := make(chan error, 1)
-	go func() { wait <- cmd.Wait() }()
-	select {
-	case err := <-wait:
-		return err
-	case <-time.After(limit):
-		_ = cmd.Process.Kill()
-		<-wait
-		return nil
-	}
-}
-
 func (w *writer) stop() {
 	w.mu.Lock()
 	if w.done {
@@ -604,7 +588,7 @@ func (w *writer) stop() {
 	}
 	rec := w.rec
 	w.rec = nil
-	if w.in != nil {
+	if w.cmd != nil {
 		_ = w.in.Close()
 	}
 	w.mu.Unlock()
@@ -623,8 +607,8 @@ func (w *writer) stop() {
 		// ffmpeg finishes the segment it is on and writes the playlist out; a process
 		// that will not go gets one kill rather than a stuck goroutine.
 		if w.cmd != nil {
-			if err := reap(w.cmd, segmenterWait); err != nil && w.problems.Len() > 0 {
-				w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.String("said", strings.TrimSpace(w.problems.String())))
+			if err := reap(w.cmd, segmenterWait); err != nil {
+				w.log.Warn("ffmpeg", slog.String("dir", w.dir), slog.Any("err", err), slog.String("said", w.problems.String()))
 			}
 			w.kept.Done()
 		}
