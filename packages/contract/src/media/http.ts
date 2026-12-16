@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { apiError, bytes, commentBody, okAnswer, pageQuery } from '../primitives.js';
 import type { Route } from '../route.js';
 import {
@@ -55,6 +56,12 @@ export const MEDIA_ROUTES: Route[] = [
     path: '/v1/media/{id}/file',
     summary: 'The file itself. Ranges are served, so a player can seek.',
     action: null,
+    query: z.object({
+      download: z
+        .string()
+        .optional()
+        .describe('`1` hands it over as a download, which needs `media.download`.'),
+    }),
     kind: 'file',
     serves: 'the stored clip, photo or audio',
     answers: {
@@ -134,9 +141,9 @@ export const MEDIA_ROUTES: Route[] = [
     method: 'get',
     path: '/v1/media/shares',
     summary: 'A page of every link ever made, newest first, with how often each was opened.',
-    action: null,
+    action: 'media.share',
     query: pageQuery,
-    answers: { 200: shares, 401: apiError },
+    answers: { 200: shares, 401: apiError, 403: apiError },
   },
   {
     method: 'delete',
@@ -166,6 +173,6 @@ export const MEDIA_ROUTES: Route[] = [
     action: null,
     kind: 'file',
     serves: 'the shared clip',
-    answers: { 200: bytes, 206: bytes, 404: apiError, 410: apiError, 416: bytes },
+    answers: { 200: bytes, 206: bytes, 400: apiError, 404: apiError, 410: apiError, 416: bytes },
   },
 ];

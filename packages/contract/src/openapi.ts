@@ -1,6 +1,7 @@
 // The OpenAPI document, built from the route table. OpenAPI 3.1 schema objects are JSON Schema
 // 2020-12, which is what zod emits, so no second description of anything is needed here.
 import { z } from 'zod';
+import pkg from '../package.json' with { type: 'json' };
 import { ROUTES, type Route } from './routes.js';
 
 type Json = Record<string, unknown>;
@@ -95,9 +96,9 @@ export function buildDocument(): Json {
     openapi: '3.1.0',
     info: {
       title: 'FleetSight',
-      version: '0.2.2',
+      version: pkg.version,
       description:
-        "The reviewer's loop over HTTP. A session is a cookie set by /v1/auth/sign-in; API keys " +
+        'Every HTTP route this install serves. A session is a cookie set by /v1/auth/sign-in; API keys ' +
         'are served only at /v1/mcp and are not an alternative here.',
       license: { name: 'Apache-2.0' },
     },

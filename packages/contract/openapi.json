@@ -3,7 +3,7 @@
   "info": {
     "title": "FleetSight",
     "version": "0.2.2",
-    "description": "The reviewer's loop over HTTP. A session is a cookie set by /v1/auth/sign-in; API keys are served only at /v1/mcp and are not an alternative here.",
+    "description": "Every HTTP route this install serves. A session is a cookie set by /v1/auth/sign-in; API keys are served only at /v1/mcp and are not an alternative here.",
     "license": {
       "name": "Apache-2.0"
     }
@@ -4004,6 +4004,9 @@
         "summary": "The originals overlapping a period as one zip, with a list of what is missing.",
         "parameters": [],
         "responses": {
+          "200": {
+            "description": "application/zip"
+          },
           "400": {
             "description": "A refusal.",
             "content": {
@@ -8304,6 +8307,9 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "application/zip"
+          },
           "401": {
             "description": "A refusal.",
             "content": {
@@ -8618,6 +8624,15 @@
             "in": "path",
             "required": true,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "`1` hands it over as a download, which needs `media.download`.",
               "type": "string"
             }
           }
@@ -9237,8 +9252,19 @@
                 }
               }
             }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
-        }
+        },
+        "x-fleetsight-action": "media.share"
       }
     },
     "/v1/media/shares/{id}": {
@@ -9395,6 +9421,16 @@
           },
           "206": {
             "description": "the shared clip"
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "404": {
             "description": "A refusal.",
@@ -10405,6 +10441,16 @@
                 "schema": {
                   "$ref": "#/components/schemas/ApiError"
                 }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateCopy"
               }
             }
           }
@@ -21079,6 +21125,19 @@
           }
         },
         "required": ["groups", "templates"],
+        "additionalProperties": false
+      },
+      "TemplateCopy": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": ["install", "private"]
+          }
+        },
         "additionalProperties": false
       },
       "TemplateGroup": {

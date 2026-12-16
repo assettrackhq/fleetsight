@@ -162,6 +162,14 @@ export const dashboardPatch = z
   })
   .meta({ id: 'DashboardPatch' });
 
+/// Both optional: the copy takes the template's name, and is the install's by default.
+export const templateCopy = z
+  .object({
+    name: z.string().optional(),
+    visibility: z.enum(['install', 'private']).optional(),
+  })
+  .meta({ id: 'TemplateCopy' });
+
 /// A live link runs the question on every open; a snapshot keeps the answer it was made from.
 export const SHARE_MODES = ['live', 'snapshot'] as const;
 export const screenShareMode = z.enum(SHARE_MODES).meta({ id: 'ScreenShareMode' });
@@ -248,6 +256,7 @@ export const DASHBOARD_ROUTES: Route[] = [
     path: '/v1/dashboards/templates/{id}',
     summary: "A copy of a template, saved as this install's own screen.",
     action: 'report.save',
+    body: templateCopy,
     answers: { 201: dashboard, 400: apiError, 401: apiError, 403: apiError, 404: apiError },
   },
   {

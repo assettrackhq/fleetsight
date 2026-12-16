@@ -86,9 +86,10 @@ export const allowedOf = (role: Role) => ACTIONS.filter((act) => can(role, act))
 /**
  * The ceiling: what a key may ever reach, whatever its own set says. Read the fleet, review a card,
  * pull footage, share a clip, run and save a report, change the install's settings, draw a zone,
- * read and write alerts, read the audit log. Three actions stay outside it whatever role the key
- * carries — `keys.write` would let a key mint itself a wider one, `users.write` would let it lock its owner out of the console, and
- * `media.delete` would let it destroy the evidence the product exists to keep.
+ * read and write alerts, read the audit log. Everything else stays outside it whatever role the key
+ * carries, and three of those on principle: `keys.write` would let a key mint itself a wider one,
+ * `users.write` would let it lock its owner out of the console, and `media.delete` would let it
+ * destroy the evidence the product exists to keep.
  */
 export const KEY_ACTIONS: readonly Action[] = [
   'card.write',

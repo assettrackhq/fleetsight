@@ -1,5 +1,6 @@
-// Who may sign in, with what role, and the invitations still outstanding. The last owner cannot be
-// demoted or removed, which is why two of these routes answer 409.
+// Who may sign in, with what role, and the invitations still outstanding. A 409 is a conflict with
+// who is already here: the last owner demoted or removed, a person removing themselves, an address
+// somebody already signs in with.
 import { z } from 'zod';
 import { action, role } from './access.js';
 import { answer, apiError, isoDate, okAnswer } from './primitives.js';

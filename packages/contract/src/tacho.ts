@@ -154,6 +154,6 @@ export const TACHO_ROUTES: Route[] = [
     query: tachoExportQuery,
     kind: 'file',
     serves: 'application/zip',
-    answers: { 400: apiError, ...refused, 413: apiError },
+    answers: { 200: bytes, 400: apiError, ...refused, 413: apiError },
   },
 ];
