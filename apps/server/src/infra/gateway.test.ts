@@ -74,6 +74,8 @@ it.each([
   [409, 'busy', 'retry'],
   [404, undefined, 'refused'],
   [502, undefined, 'retry'],
+  [429, undefined, 'retry'],
+  [408, undefined, 'retry'],
 ])('reads a command answered %i %s as %s', async (status, code, kind) => {
   const body = JSON.stringify(code ? { error: 'no', code } : { error: 'no' });
   expect((await commandOutcome(new Response(body, { status }))).kind).toBe(kind);
