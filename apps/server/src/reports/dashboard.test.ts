@@ -43,6 +43,16 @@ describe('drawnOf', () => {
       expect(drawnOf(bars, ask([{ field }]), 'week')).toMatchObject({ groupBy: [{ field }] });
   });
 
+  it('leaves out a condition still being typed, down through all and any, and keeps the rest', () => {
+    const typed = { field: 'type', op: '=', value: 'harsh_brake' };
+    const blank = { field: 'severity', op: '=', value: '' };
+    const filter = [blank, { any: [typed, blank] }, { all: [blank] }];
+    expect(drawnOf({ ...bars, show: 'pie' }, { ...ask(), filter }, undefined)).toEqual({
+      ...ask(),
+      filter: [{ any: [typed] }],
+    });
+  });
+
   it('moves a chart split by time to the page grouping, and charts an unsplit one by day', () => {
     expect(drawnOf(bars, ask([{ field: 'day' }]), 'month')).toMatchObject({
       groupBy: [{ field: 'day', granularity: 'month' }],
