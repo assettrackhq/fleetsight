@@ -66,14 +66,14 @@ so a number you report is the number the owner sees on screen.
 | Tell me when a unit speeds, idles, raises an event or a sensor turns | save_alert |
 | What would an alert have fired on a unit over its last days? | test_alert |
 | Drop an alert; its firings stay in the log | delete_alert |
-| Change the install itself — zone, units, retention, sharing | update_settings |
+| Change the install itself — name, zone, units, sharing; retention is a console write | update_settings |
 
 ## Rules
 
 - **Read before you write.** A card's id comes from \`list_events\`, a unit's from \`list_units\`.
   Never build an id out of a name or a plate.
 - **Walk a list, do not swallow it.** Lists answer \`{rows, total, nextCursor}\`. Pass \`nextCursor\`
-  back unread to get the next page, and ask for \`fields\` when you only need two of them.
+  back unread as \`cursor\` to get the next page, and ask for \`fields\` when you only need two of them.
 - **A window is days.** Dates are \`YYYY-MM-DD\` in the install's time zone. With no \`from\`,
   \`list_events\` reaches back to the first card stored and \`get_idling\` to the first day kept.
 - **An error is data.** A refusal carries \`{error, code, hint}\`: read the hint and fix the call
