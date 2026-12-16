@@ -1,4 +1,4 @@
-import type { UnitCommand, UnitCommandBody } from '@fleetsight-core/contract';
+import type { UnitCommand, UnitCommandBody } from '@fleetsight/contract';
 import { count, desc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
