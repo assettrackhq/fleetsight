@@ -258,7 +258,7 @@ export function EventPlayer({
                   type="button"
                   onClick={toggle}
                   onDoubleClick={() => focus(first.lane)}
-                  className="absolute inset-0 grid cursor-pointer place-items-center text-label text-white/50"
+                  className="absolute inset-0 grid cursor-pointer place-items-center text-label text-white/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
                 >
                   {m.events_text_no_video_here()}
                 </button>
