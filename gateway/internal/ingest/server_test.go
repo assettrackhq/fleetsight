@@ -392,3 +392,57 @@ func TestACameraSocketIsMeteredUnderItsIdent(t *testing.T) {
 		t.Fatalf("usage = %+v, want one row for 1001 covering register, answer and auth", got)
 	}
 }
+
+// A camera that asks the time gets UTC in 0x8004, not a general reply that tells it nothing.
+func TestATimeQueryIsAnsweredWithUTC(t *testing.T) {
+	r := newRig(t, Options{})
+	dev := r.camera(t, "2081107352")
+	if _, err := dev.Send(msgQueryTime, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := make(chan *jt808.Message, 8)
+	go func() {
+		for {
+			m, err := dev.Read()
+			if err != nil {
+				close(got)
+				return
+			}
+			// Read reuses one message, so the next frame would overwrite this one under the test.
+			got <- &jt808.Message{Header: m.Header, Body: append([]byte(nil), m.Body...)}
+		}
+	}()
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case m, ok := <-got:
+			if !ok {
+				t.Fatal("connection closed before the time came")
+			}
+			if m.Header.ID == jt808.MsgPlatformReply {
+				var g jt808.GeneralReply
+				if g.Decode(m.Body) == nil && g.ID == msgQueryTime {
+					t.Fatal("the time query got a general reply")
+				}
+				continue
+			}
+			if m.Header.ID != msgServerTime {
+				continue
+			}
+			if len(m.Body) != 6 {
+				t.Fatalf("body %x", m.Body)
+			}
+			var bcd [6]int
+			for i, b := range m.Body {
+				bcd[i] = int(b>>4)*10 + int(b&0x0f)
+			}
+			at := time.Date(2000+bcd[0], time.Month(bcd[1]), bcd[2], bcd[3], bcd[4], bcd[5], 0, time.UTC)
+			if d := time.Since(at); d < -2*time.Second || d > 2*time.Second {
+				t.Fatalf("answered %v, %v from now in UTC", at, d)
+			}
+			return
+		case <-deadline:
+			t.Fatal("no 0x8004 within 3s")
+		}
+	}
+}

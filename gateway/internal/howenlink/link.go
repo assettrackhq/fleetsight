@@ -141,8 +141,7 @@ func (s *Server) message(ln *link, f howen.Frame) error {
 }
 
 func (s *Server) status(ln *link, payload []byte) {
-	// shortcut: a Howen recorder's offset is not learned (only JT/T 808 live reports feed the
-	// book), so it is read in FS_DEVICE_TZ; learn it here too once Howen units are in the field.
+	// A Howen recorder declares no zone, so it is read in FS_DEVICE_TZ.
 	st, err := howen.ParseStatus(payload, s.opts.Decoder.LocOf(ln.ident))
 	switch {
 	case st.Incomplete != nil:

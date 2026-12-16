@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/server"
@@ -55,10 +54,6 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 			s.opts.Raw.Note("unreadable", sess.Ident(), uint32(m.Header.ID), m.Body)
 			return
 		}
-		// A live report says what the camera's clock is; a backlog is late on purpose. A fix is
-		// not required: a camera indoors keeps a set clock, and one never set is years off,
-		// which the book refuses.
-		s.opts.Decoder.Clocks.Observe(sess.Ident(), st.loc.Time.In(time.UTC), s.opts.Decoder.Now())
 		res := s.opts.Decoder.Location(sess.Ident(), &st.loc, st.prevAlarm)
 		st.prevAlarm = st.loc.Alarm
 		s.emit(sess, res)
@@ -97,6 +92,9 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 
 	case jt808.MsgFTPUploadDone:
 		s.uploadDone(sess.Ident(), m)
+
+	case msgQueryTime:
+		s.answerTime(sess)
 
 	default:
 		// Everything else the camera decided to send. The session layer answers the
@@ -213,4 +211,26 @@ func (s *Server) storeFile(sess *server.Session, st *state, m *jt808.Message) {
 		jt808.MultimediaReply{ID: f.ID}.AppendBody(nil)); err != nil {
 		slog.Warn("acknowledging a media upload", slog.String("ident", ident), slog.Any("err", err))
 	}
+}
+
+// The time query of JT/T 808-2019 (0x0004) and its answer (0x8004), which the protocol library
+// does not name: the camera asks, the platform answers with UTC, and a camera that keeps its
+// clock from the platform sets it from that.
+const (
+	msgQueryTime  jt808.MsgID = 0x0004
+	msgServerTime jt808.MsgID = 0x8004
+)
+
+// answerTime tells the camera the time in UTC, as BCD YY-MM-DD-hh-mm-ss.
+func (s *Server) answerTime(sess *server.Session) {
+	now := s.opts.Now().UTC()
+	t := jt808.Time{
+		Year: uint8(now.Year() % 100), Month: uint8(now.Month()), Day: uint8(now.Day()),
+		Hour: uint8(now.Hour()), Minute: uint8(now.Minute()), Second: uint8(now.Second()),
+	}
+	if err := sess.Send(msgServerTime, t.AppendBCD(nil)); err != nil {
+		slog.Warn("time query not answered", slog.String("ident", sess.Ident()), slog.Any("err", err))
+		return
+	}
+	slog.Info("camera asked the time", slog.String("ident", sess.Ident()))
 }

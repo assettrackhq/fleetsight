@@ -16,9 +16,10 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
-// A camera set to Swedish winter time, read as the standard's GMT+8, landed seven hours early.
-// Once its live reports agree on UTC+1 its positions arrive in UTC, and the zone outlives a restart.
-func TestACameraOnItsOwnClockReportsInUTC(t *testing.T) {
+// A BSJ camera set to GMT+1 that states it in 0x0131 has every report read in GMT+1, from the
+// first one on: read as the standard's GMT+8 it landed seven hours early. The zone it stated
+// outlives a restart.
+func TestACameraThatStatesItsZoneReportsInUTC(t *testing.T) {
 	platform := newPlatform(t)
 	defer platform.Close()
 	out := sink.New(sink.Options{URL: platform.URL, Secret: "shh", Interval: 50 * time.Millisecond})
@@ -31,11 +32,10 @@ func TestACameraOnItsOwnClockReportsInUTC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 12, 16, 14, 24, 48, 0, time.UTC)
 	addr := freeAddr(t)
 	srv := ingest.New(ingest.Options{
 		Addr:    addr,
-		Decoder: &decode.Decoder{Loc: time.FixedZone("GMT+8", 8*3600), Clocks: clocks, Now: func() time.Time { return now }},
+		Decoder: &decode.Decoder{Loc: time.FixedZone("GMT+8", 8*3600), Clocks: clocks, Now: time.Now},
 		Sink:    out,
 	})
 	go func() { _ = srv.Run() }()
@@ -50,33 +50,29 @@ func TestACameraOnItsOwnClockReportsInUTC(t *testing.T) {
 	if err := dev.Heartbeat(); err != nil {
 		t.Fatal(err)
 	}
-	wall := now.Add(time.Hour)
-	for i := 0; i < 3; i++ {
-		l := jt808.Location{
-			// ACC on, no fix: the camera sits indoors, as the one on production does.
-			Status: 0b01, Lat: 59329300, Lon: 18068600, Speed: 300,
-			Time: jt808.Time{
-				Year: uint8(wall.Year() % 100), Month: uint8(wall.Month()), Day: uint8(wall.Day()),
-				Hour: uint8(wall.Hour()), Minute: uint8(wall.Minute()), Second: uint8(wall.Second()),
-			},
-		}
-		if _, err := dev.Send(jt808.MsgLocation, l.AppendBody(nil)); err != nil {
-			t.Fatal(err)
-		}
+	// 15:24:48 on a GMT+1 clock, the 0xEB block carrying 0x0131: +1 hour, 0 minutes, flag 0.
+	l := jt808.Location{
+		Status: 0b01, Lat: 59329300, Lon: 18068600,
+		Time: jt808.Time{Year: 26, Month: 12, Day: 16, Hour: 15, Minute: 24, Second: 48},
+		Additions: []jt808.Addition{{ID: 0xEB, Data: []byte{
+			0x00, 0x06, 0x00, 0x89, 0xff, 0xff, 0xff, 0xff,
+			0x00, 0x0a, 0x01, 0x31, 0x01, 0x00, 0x00, 0, 0, 0, 0, 0,
+		}}},
+	}
+	if _, err := dev.Send(jt808.MsgLocation, l.AppendBody(nil)); err != nil {
+		t.Fatal(err)
 	}
 
-	var last contract.Position
+	var got []contract.Position
 	platform.await(t, func(contract.Batch) bool {
-		n := 0
+		got = nil
 		for _, b := range platform.all() {
-			for _, p := range b.Positions {
-				n, last = n+1, p
-			}
+			got = append(got, b.Positions...)
 		}
-		return n >= 3
+		return len(got) >= 1
 	})
-	if !last.OccurredAt.Equal(now) {
-		t.Fatalf("third report at %v, want %v", last.OccurredAt, now)
+	if want := time.Date(2026, 12, 16, 14, 24, 48, 0, time.UTC); !got[0].OccurredAt.Equal(want) {
+		t.Fatalf("report at %v, want %v", got[0].OccurredAt, want)
 	}
 	again, err := clock.Open(path)
 	if err != nil {

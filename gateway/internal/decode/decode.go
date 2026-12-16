@@ -12,14 +12,14 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 )
 
-// LocOf is the zone ident's clock runs in: learned, or Loc until it is.
+// LocOf is the zone ident's clock runs in: the one it declared, or Loc.
 func (d *Decoder) LocOf(ident string) *time.Location { return d.Clocks.Loc(ident, d.Loc) }
 
 type Decoder struct {
-	// Loc is the zone a camera's clock is read in until Clocks has learned its own. JT/T 808
+	// Loc is the zone a camera's clock is read in until Clocks knows its own. JT/T 808
 	// fixes it at GMT+8, but cameras are set by whoever installed them.
 	Loc *time.Location
-	// Clocks learns each camera's zone from its live reports. Nil reads every camera in Loc.
+	// Clocks holds each camera's declared zone. Nil reads every camera in Loc.
 	Clocks *clock.Book
 	Now    func() time.Time
 	Dial   []Dialect
@@ -54,6 +54,10 @@ type Attachment struct {
 // same device, which is what makes a held alarm one event instead of a stream of them.
 func (d *Decoder) Location(ident string, l *jt808.Location, prevAlarm uint32) Result {
 	now := d.Now()
+	if offset, ok := declaredZone(l); ok {
+		// Recorded before this report's own time is read, so the first report already uses it.
+		d.Clocks.Declare(ident, offset)
+	}
 	at := l.Time.In(d.LocOf(ident)).UTC()
 	if at.IsZero() {
 		at = now
