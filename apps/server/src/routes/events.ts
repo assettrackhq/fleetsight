@@ -2,6 +2,7 @@
 // thread, and the two writes a person makes on a card — a review patch and a comment.
 
 import { Hono } from 'hono';
+import { limits } from '../config/limits.js';
 import { CARD_STATUS, eventReview, lineOf } from '../domain/core/index.js';
 import {
   addComment,
@@ -45,8 +46,11 @@ events.get('/:id/package', may('media.download'), async (c) => {
   if (!zipFits([{ name: 'report.json', size: report.length }, ...found])) {
     return c.json({ error: 'this incident is over 4 GB: download its files one by one' }, 413);
   }
-  if (ids.length > 0) {
-    await holdClips({ ids, reason: `incident package ${id}` }, { id: me.id, name: me.name });
+  /// holdClips takes a page of ids at a time and refuses a longer list outright, so an incident
+  /// with more clips than that is held page by page rather than not at all.
+  for (let at = 0; at < ids.length; at += limits.pages.media.most) {
+    const page = ids.slice(at, at + limits.pages.media.most);
+    await holdClips({ ids: page, reason: `incident package ${id}` }, { id: me.id, name: me.name });
   }
   await audited(c, 'media.package', id, { digest: made.digest, files: ids.length });
   return zipResponse(
