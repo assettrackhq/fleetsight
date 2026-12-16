@@ -28,9 +28,15 @@ type Row = {
 export type TachoExport = {
   from: string;
   to: string;
-  entries: { name: string; data: Uint8Array }[];
+  entries: { name: string; size: number; data: AsyncIterable<Uint8Array> | Uint8Array }[];
   files: number;
 };
+
+/// Opened only when the zip reaches the entry, so an export holds one original at a time and one
+/// file descriptor, however many files it names.
+async function* original(key: string): AsyncGenerator<Uint8Array> {
+  yield* media().open(key) as AsyncIterable<Uint8Array>;
+}
 
 const stamp = (at: Date) => at.toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '_');
 
@@ -83,7 +89,8 @@ function missingText(from: string, to: string, scope: Subject[], rows: Row[], go
 }
 
 /**
- * The archive's entries for a query, the refusal a bad query earns, or the count over the limit.
+ * The archive's entries for a query, each with its size for the 4 GB check, the refusal a bad query
+ * earns, or the count over the limit.
  * With a vehicle or a driver named, only their files and their own gaps; with neither, every file
  * of the period, matched or not, and every tracked vehicle and driver card.
  */
@@ -130,21 +137,21 @@ export async function tachoExport(
   const entries: TachoExport['entries'] = [];
   const gone: Row[] = [];
   for (const row of rows.sort((a, b) => (a.firstDay ?? '').localeCompare(b.firstDay ?? ''))) {
-    const data = await media().read(row.storageKey);
-    if (!data) {
+    const size = media().holds(row.storageKey) ? await media().size(row.storageKey) : null;
+    if (size === null) {
       gone.push(row);
       continue;
     }
     let name = exportName(row);
     for (let n = 2; taken.has(name); n++) name = exportName(row).replace(/\.ddd$/, `_${n}.ddd`);
     taken.add(name);
-    entries.push({ name, data: new Uint8Array(data) });
+    entries.push({ name, size, data: original(row.storageKey) });
   }
   const missing = new TextEncoder().encode(missingText(from, to, scope, rows, gone));
   return {
     from,
     to,
     files: entries.length,
-    entries: [...entries, { name: 'MISSING.txt', data: missing }],
+    entries: [...entries, { name: 'MISSING.txt', size: missing.byteLength, data: missing }],
   };
 }

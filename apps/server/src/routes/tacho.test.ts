@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
@@ -308,6 +308,18 @@ it('exports the originals of a period with what no file covers', async () => {
 
   const rows = await db.select().from(audit);
   expect(rows.filter((r) => r.action === 'tacho.export')).toHaveLength(2);
+});
+
+it('refuses an export over 4 GB before it writes an audit row or a byte', async () => {
+  const before = (await db.select().from(audit)).length;
+  const size = vi.spyOn(deps().media, 'size').mockResolvedValue(0xffffffff);
+  try {
+    const res = await call('GET', '/v1/tacho/export?from=2020-01-01&to=2020-12-31', asOperator);
+    expect(res.status).toBe(413);
+  } finally {
+    size.mockRestore();
+  }
+  expect((await db.select().from(audit)).length).toBe(before);
 });
 
 it("reads a driver's infringements from every card file of theirs, merged by day", async () => {
