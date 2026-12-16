@@ -21,12 +21,14 @@
 
 ---
 
-# FleetSight: self-hosted fleet tracking and dash-cam video for MDVR cameras
+# FleetSight: self-hosted fleet tracking, dash-cam video and tachograph files
 
 FleetSight is an open-source alternative to CMSv6: a self-hosted (AGPL-3.0) GPS tracking and video
-telematics server for MDVR dashcams that speak JT/T 808, JT/T 1078 and T/JSATL12. One VM with 2 GB
-of memory runs the camera gateway, Postgres and a web console with live video, alarm clips, trips,
-reports and an MCP server of 52 tools. Cameras connect to it directly, with no vendor cloud in
+telematics server for MDVR dashcams that speak JT/T 808, JT/T 1078 and T/JSATL12, Howen recorders,
+and plain Teltonika GPS trackers. It also keeps a fleet's tachograph files: driver card and vehicle
+unit downloads, their due dates and the driving and rest times read out of them. One VM with 2 GB
+of memory runs the device gateway, Postgres and a web console with live video, alarm clips, trips,
+reports and an MCP server of 52 tools. Devices connect to it directly, with no vendor cloud in
 between.
 
 Sizing, hosts, install steps and what the open edition leaves out, on one page:
@@ -46,8 +48,24 @@ Docker Compose install.
 **Which dash cameras work with FleetSight?**
 Any MDVR or AI dash cam that reports over JT/T 808 and streams over JT/T 1078; ADAS and DMS alarms
 with attachments need T/JSATL12 (苏标). The gateway carries profiles for Streamax bus firmware and for
-Jimi, for the fields the standard leaves open;
+Jimi, for the fields the standard leaves open, and takes Howen recorders on their own H-protocol;
 [`gateway/docs/limitations.md`](gateway/docs/limitations.md) lists what is known not to work yet.
+
+**Does it track vehicles without a camera?**
+Yes. Teltonika FMB, FMC, FMM and FMU trackers (FMB920, FMC920, FMC130, FMC650 and the rest) report
+to the same gateway over Codec 8, 8 Extended and 16 on port 5027, with the IMEI as the device ID.
+Ignition, mileage, voltages, CAN values, iButton and the tracker's own events (harsh driving, crash,
+overspeed, towing, jamming) land under the same names a camera's do, so a tracker and a camera sit
+on one map and in one report. [docs/devices.md](docs/devices.md) lists every IO it maps.
+
+**Does it handle tachographs?**
+It keeps the files. Driver card and vehicle unit `.ddd` files are uploaded by drag and drop or
+imported every hour from Teltonika TachoSync, checked against the EU root certificates, matched to
+the driver and the vehicle, and kept as filed. The console shows when each card (28 days) and each
+vehicle unit (90 days) is next due, mails a reminder when a relay is set, exports a period as a ZIP for an inspection and
+reads a driver's indicative infringements under 561/2006. The remote download itself is done by
+TachoSync and the company card stays with the customer: this install holds no card and speaks no
+tachograph protocol of its own.
 
 **How big a server does a small fleet need?**
 About 3.5 GB of disk per camera at the default 90-day retention and 2 GB of memory in total, so two

@@ -13,29 +13,44 @@ first, not the schema: nothing here counts vehicles or gates on them.
 
 ## Kept
 
-| Screen        | What it is for                                                                   |
-| ------------- | -------------------------------------------------------------------------------- |
-| Sign-in       | Password, then a six-digit code when the account has two-step verification on.   |
-| Monitoring    | The map and the unit list, one beside the other: who is moving, idling, off air. |
-| Units         | A unit's own page — its track, its trips, its camera, its last day.              |
-| Events        | Cards, filtered by day, type, severity and review state.                         |
-| Event detail  | The clip, the position, who it belongs to and what was done about it.            |
-| Live          | What a camera sees right now, and a recording started from the tile.             |
-| Media library | Every clip the server holds, found by unit and day and watched again.            |
-| Reports       | The three templates, plus a saved question of the owner's own making.            |
-| History       | Footage pulled off the card: what was asked for, and where each request stands.  |
-| Settings      | The fleet's name, zone and units, retention, sharing, people, keys, the theme.   |
+| Screen        | What it is for                                                                    |
+| ------------- | --------------------------------------------------------------------------------- |
+| Sign-in       | Password, then a six-digit code when the account has two-step verification on.    |
+| Monitoring    | The map and the unit list, one beside the other: who is moving, idling, off air.  |
+| Units         | A unit's own page — its track, its trips, its camera, its last day.               |
+| Events        | Cards, filtered by day, type, severity and review state.                          |
+| Event detail  | The clip, the position, who it belongs to and what was done about it.             |
+| Live          | What a camera sees right now, and a recording started from the tile.              |
+| Media library | Every clip the server holds, found by unit and day and watched again.             |
+| Reports       | The three templates, plus a saved question of the owner's own making.             |
+| History       | Footage pulled off the card: what was asked for, and where each request stands.   |
+| Drivers       | Who drives for the fleet, their cards and keys, and who drove which vehicle when. |
+| Tachograph    | Card and vehicle unit files: what is due, what was filed, what matched nothing.   |
+| Settings      | The fleet's name, zone and units, retention, sharing, people, keys, the theme.    |
 
-Thirty-seven Postgres tables. Every one but `organization` carries an `org_id`, and this install holds one organization.
+A unit is whatever reports to the gateway: a camera over JT/T 808, a Howen recorder, or a Teltonika
+tracker with no video at all. They share one map, one set of parameter names and one report, and a
+screen that needs video simply has nothing to show for a tracker.
 
-Three roles (owner, operator, viewer) are answered from one table of sixteen actions. Video is the
+Fifty-six Postgres tables. Every one but `organization` carries an `org_id`, and this install holds one organization.
+
+Three roles (owner, operator, viewer) are answered from one table of twenty-six actions. Video is the
 sensitive thing here, so a viewer watches and takes no copy, an operator works the fleet, and only
-an owner hands out access or changes the install. People arrive by an invitation link with a code, which the
+an owner hands out access or changes the install. Drivers and their tachograph files are personal
+data, so a viewer sees neither. People arrive by an invitation link with a code, which the
 server mails when the install has been given a relay and the inviter hands over otherwise.
 
+**Tachograph files are kept, not downloaded.** A driver card or vehicle unit file arrives by upload
+or from Teltonika TachoSync, is stored byte for byte, checked for its signature and matched to a
+driver or a vehicle. Due dates (28 days for a card, 90 for a vehicle unit) are an estimate from the
+last day a counted download covers, a daily job mails a reminder, a period exports as a ZIP, and a
+driver's infringements are read from their card files on request. No tachograph file is deleted
+automatically.
+
 **Agents are a first-class caller, not an add-on.** An API key carries a role through the same
-action table, and `/v1/mcp`, or `fleetsight mcp` over stdio, answers thirty-seven tools on it: the
-fleet, the cards, trips, sensors, reports and dashboards, and the writes that go with them. A key
+action table, and `/v1/mcp`, or `fleetsight mcp` over stdio, answers fifty-two tools on it: the
+fleet, the cards, trips, sensors, reports and dashboards, and the writes that go with them. Drivers
+and tachograph files are not among them: no key holds a driver or tachograph action. A key
 cannot sign in to the console, cannot create keys, manage people or delete footage whatever role it
 carries, and every write it makes is a
 row in the same audit log a person's writes land in.
