@@ -163,18 +163,21 @@ async function twostep(words: string[]): Promise<void> {
   say(`${email.toLowerCase()}  two-step off, signed out everywhere`);
 }
 
-const positive = (given: string | true | undefined): number | undefined => {
+/// A whole number above zero, or nothing when the flag was not given; anything else is a typo.
+const positive = (name: string, given: string | true | undefined): number | undefined => {
+  if (given === undefined) return undefined;
   const n = Number(given);
-  return typeof given === 'string' && Number.isFinite(n) && n > 0 ? Math.floor(n) : undefined;
+  if (typeof given === 'string' && Number.isInteger(n) && n > 0) return n;
+  misuse(`--${name} takes a whole number above zero`);
 };
 
 /// A stand, not a fixture: everything goes in through the same intake a camera is read by, so what
 /// the console shows here is what it would show on a real fleet.
 async function demo(_words: string[], flags: Flags): Promise<void> {
   const { fillDemo } = await import('../demo/index.js');
-  const units = positive(flags.units);
-  const days = positive(flags.days);
-  const seed = positive(flags.seed);
+  const units = positive('units', flags.units);
+  const days = positive('days', flags.days);
+  const seed = positive('seed', flags.seed);
   const filled = await fillDemo({
     ...(units === undefined ? {} : { units }),
     ...(days === undefined ? {} : { days }),
@@ -262,6 +265,16 @@ const REMOTE: Record<string, (words: string[], flags: Flags) => Promise<void>> =
   logout,
 };
 
+/// A malformed --url or FLEETSIGHT_URL throws from `new URL` wherever it is first read; it is the
+/// caller's typo, not a crash.
+const typo =
+  (machine: boolean) =>
+  (err: unknown): never => {
+    const bad = err as { code?: string; input?: string };
+    if (bad?.code !== 'ERR_INVALID_URL') throw err;
+    return usage(machine, `not a URL: ${bad.input}`, 'e.g. https://fleet.example.com');
+  };
+
 const { command, words, flags } = parse(process.argv.slice(2));
 const strayFlag = () => Object.keys(flags).find((name) => !(FLAGS[command] ?? []).includes(name));
 if (Object.hasOwn(REMOTE, command)) {
@@ -270,7 +283,7 @@ if (Object.hasOwn(REMOTE, command)) {
   const stray = command === 'call' ? undefined : strayFlag();
   if (stray)
     usage(machine, `${command} takes no --${stray}`, `\`fleetsight help\` lists its flags.`);
-  await REMOTE[command]?.(words, flags);
+  await REMOTE[command]?.(words, flags).catch(typo(machine));
   process.exit(EXIT.ok);
 }
 const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
@@ -279,7 +292,7 @@ const stray = strayFlag();
 if (stray) misuse(`${command || 'help'} takes no --${stray}. \`fleetsight help\` lists the flags.`);
 const opened = run === help ? null : await openDeps();
 if (opened) install(opened);
-await run(words, flags);
+await Promise.resolve(run(words, flags)).catch(typo(forMachine(flags.json === true)));
 /// PGlite's Postgres can leave a timer of its own armed (after `demo`, for one), which holds the
 /// process open; every command but `mcp`, which goes on serving its pipe, is done once it returns.
 if (opened && command !== 'mcp') await opened.database.close();
