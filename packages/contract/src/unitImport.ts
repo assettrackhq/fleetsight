@@ -19,7 +19,12 @@ export type UnitImportRow = z.infer<typeof unitImportRow>;
 
 export const unitImport = z
   .object({
-    rows: z.array(unitImportRow),
+    rows: z
+      .array(unitImportRow)
+      .min(1)
+      .describe(
+        "Up to the install's limit. A row that breaks this shape comes back as an error line, not a refusal of the list.",
+      ),
     dryRun: z.boolean().optional().describe('Say what each row would do and write nothing.'),
   })
   .meta({ id: 'UnitImport' });
@@ -27,7 +32,6 @@ export type UnitImport = z.infer<typeof unitImport>;
 
 /// `same` is a row that matches its unit already; `error` is a row left out, with the reason.
 export const IMPORT_OUTCOMES = ['add', 'update', 'same', 'error'] as const;
-export type ImportOutcome = (typeof IMPORT_OUTCOMES)[number];
 
 export const unitImportLine = answer({
   ident: z.string(),

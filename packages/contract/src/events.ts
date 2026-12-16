@@ -1,18 +1,25 @@
 import { z } from 'zod';
 import { mediaRow } from './media/index.js';
-import { answer, apiError, commentBody, eventQuery, isoDate } from './primitives.js';
+import {
+  answer,
+  apiError,
+  bytes,
+  cardFilters,
+  commentBody,
+  eventQuery,
+  isoDate,
+} from './primitives.js';
 import type { Route } from './route.js';
 import { PURPOSES } from './telemetry.js';
 
-/// A card on the board: someone picks it up, someone has to act, then it is done. Four states,
-/// because three of them are work and the fourth is the only way out.
 /// What a line on a thread is: a card's thread holds the first four, a trip's holds `comment` and
 /// `purpose`.
 export const EVENT_COMMENT_KINDS = ['comment', 'status', 'assignee', 'outcome'] as const;
 export const TRIP_COMMENT_KINDS = ['comment', 'purpose'] as const;
 export const COMMENT_KINDS = [...EVENT_COMMENT_KINDS, 'purpose'] as const;
-export type CommentKind = (typeof COMMENT_KINDS)[number];
 
+/// A card on the board: someone picks it up, someone has to act, then it is done. Four states,
+/// because three of them are work and the fourth is the only way out.
 export const CARD_STATUS = ['new', 'in_review', 'action_needed', 'done'] as const;
 export type CardStatus = (typeof CARD_STATUS)[number];
 
@@ -166,9 +173,10 @@ export const EVENT_ROUTES: Route[] = [
   {
     method: 'get',
     path: '/v1/events/counts',
-    summary: "The numbers over the board's columns, under the same filters as the list.",
+    summary:
+      "The numbers over the board's columns, under the list's filters; every column is counted.",
     action: null,
-    query: eventQuery,
+    query: cardFilters,
     answers: { 200: boardCounts, 401: apiError },
   },
   {
@@ -209,6 +217,6 @@ export const EVENT_ROUTES: Route[] = [
     action: 'media.download',
     kind: 'file',
     serves: 'application/zip',
-    answers: { 401: apiError, 403: apiError, 404: apiError, 413: apiError },
+    answers: { 200: bytes, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
   },
 ];

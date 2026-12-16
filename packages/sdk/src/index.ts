@@ -71,11 +71,14 @@ type Query = Record<string, string | number | undefined>;
 
 type NumericFilter = 'severity' | 'page' | 'pageSize';
 
-/// The board's filters, named by the contract's query. They go on the wire as strings, so the three
-/// that are numbers may be passed as numbers.
+/// The list's query, named by the contract's. It goes on the wire as strings, so the three that are
+/// numbers may be passed as numbers.
 export type EventQuery = {
   [K in keyof z.input<typeof eventQuery>]?: K extends NumericFilter ? number : string;
 };
+
+/// The board's filters alone, which the column counts take: every column is counted.
+export type CardFilters = Omit<EventQuery, 'review' | 'assignee' | 'page' | 'pageSize'>;
 
 function json(text: string): unknown {
   try {
@@ -150,7 +153,7 @@ export function createClient(options: ClientOptions = {}) {
     events: (query: EventQuery = {}, opts?: CallOptions): Promise<EventPage> =>
       request('GET', '/v1/events', eventPage, { query }, opts),
 
-    eventCounts: (query: EventQuery = {}, opts?: CallOptions): Promise<BoardCounts> =>
+    eventCounts: (query: CardFilters = {}, opts?: CallOptions): Promise<BoardCounts> =>
       request('GET', '/v1/events/counts', boardCounts, { query }, opts),
 
     event: (id: string, opts?: CallOptions): Promise<EventDetails> =>

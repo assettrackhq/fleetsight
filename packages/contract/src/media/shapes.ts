@@ -7,9 +7,7 @@ export const MEDIA_KINDS = ['clip', 'photo', 'audio', 'other'] as const;
 export const MEDIA_SOURCES = ['event', 'live', 'sd'] as const;
 export const MEDIA_STATUS = ['pending', 'ready', 'gone'] as const;
 
-export type MediaKind = (typeof MEDIA_KINDS)[number];
 export type MediaSource = (typeof MEDIA_SOURCES)[number];
-export type MediaStatus = (typeof MEDIA_STATUS)[number];
 export const STORY_KINDS = ['recording', 'pull', 'event', 'file'] as const;
 
 /**

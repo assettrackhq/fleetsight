@@ -42,7 +42,6 @@ export const cardConfig = answer({
     .describe('How the card draws its data: list, map, table, number, line, bars, pie, text.'),
   fields: z.array(z.string()).describe('Picked fields in the order shown; empty shows them all.'),
   only: z.record(z.string(), z.array(z.string())).describe('Per narrowing, the values kept.'),
-  time: z.string().optional().describe('No longer read: every card follows the page period.'),
   title: z.string().optional(),
   widget: widget
     .optional()
@@ -56,10 +55,6 @@ export const cardConfig = answer({
     .describe(
       'A `report` card showing a saved template, as a table over the page’s units and period. It wins over `widget`.',
     ),
-  compare: z
-    .enum(['period', 'month', 'year'])
-    .optional()
-    .describe('No longer read: every chart compares with the period the page compares with.'),
 }).meta({ id: 'CardConfig' });
 export type CardConfig = z.infer<typeof cardConfig>;
 
@@ -70,7 +65,9 @@ export const unitCard = answer({
     .int()
     .min(0)
     .optional()
-    .describe('The first column, from 0, of twelve. Cards stored before positions have none.'),
+    .describe(
+      'The first column, from 0, of twelve. A card without x and y goes in the first free place.',
+    ),
   y: z.number().int().min(0).optional().describe('The first row, from 0.'),
   w: z.number().int().describe('Columns across, of twelve.'),
   h: z.number().int().describe('Rows down.'),

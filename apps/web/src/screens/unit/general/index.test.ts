@@ -75,7 +75,7 @@ describe('cleanCards', () => {
       key: `${data}-${show}`,
       w: 1,
       h: 1,
-      config: { data, show, fields: [], only, compare: 'month' },
+      config: { data, show, fields: [], only },
     });
     const cards = cleanCards([
       card('video', 'library', { camera: ['1'] }),
@@ -85,7 +85,6 @@ describe('cleanCards', () => {
     expect(cards.map((c) => c.config.show)).toEqual(['library', 'line', 'line']);
     expect(cards[0]?.config.only).toEqual({ camera: ['1'] });
     expect(cards[1]?.config).toMatchObject({ widget: { view: { field: 'value' } } });
-    expect(cards[1]?.config.compare).toBeUndefined();
   });
 
   it('keeps every card and holds sizes to the grid', () => {

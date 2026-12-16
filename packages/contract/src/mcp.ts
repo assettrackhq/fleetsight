@@ -55,13 +55,13 @@ export const MCP_TOOLS: readonly McpTool[] = [
   {
     name: 'list_alerts',
     does: 'The alerts this install keeps: the units each covers, what triggers it, its level and actions.',
-    action: null,
+    action: 'alerts.read',
     writes: false,
   },
   {
     name: 'alert_firings',
     does: 'What the alerts fired, newest first, for one alert or all, with each action’s result.',
-    action: null,
+    action: 'alerts.read',
     writes: false,
   },
   {
@@ -319,6 +319,3 @@ export const MCP_TOOLS: readonly McpTool[] = [
     writes: true,
   },
 ];
-
-export const mcpTool = (name: string): McpTool | undefined =>
-  MCP_TOOLS.find((tool) => tool.name === name);

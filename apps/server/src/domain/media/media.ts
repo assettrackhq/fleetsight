@@ -84,7 +84,8 @@ export async function mediaOfEvent(eventId: string, vehicleName: string | null) 
   ).map((r) => shownMedia(r.row, vehicleName, Number(r.shared) > 0));
 }
 
-export async function searchMedia(input: MediaSearch) {
+/// `of` narrows to the story holding one file; it is an argument of its own so no query string can set it.
+export async function searchMedia(input: MediaSearch, of?: string) {
   const unit = input.unit;
   const units = await scopeIds(unitsOf(input.units), unitsOf(input.groups));
   const source = SOURCES.find((one) => one === input.source);
@@ -104,8 +105,8 @@ export async function searchMedia(input: MediaSearch) {
     from ? gte(media.startedAt, from) : undefined,
     to ? lte(media.startedAt, to) : undefined,
     input.q?.trim() ? sql`${media.title} ilike ${`%${input.q.trim()}%`}` : undefined,
-    input.of
-      ? sql`${storyKey('media')} = (select ${storyKey('m3')} from media m3 where m3.id = ${input.of})`
+    of
+      ? sql`${storyKey('media')} = (select ${storyKey('m3')} from media m3 where m3.id = ${of})`
       : undefined,
     // A story is one item: its first file stands for it and carries every file as parts.
     sql`${media.id} = (select m2.id from media m2 where ${storyKey('m2')} = ${storyKey('media')}
@@ -162,7 +163,7 @@ export async function searchMedia(input: MediaSearch) {
 
 /** The library item a file belongs to: its story, the way the list shows it. */
 export async function mediaItemOf(id: string) {
-  return (await searchMedia({ of: id, pageSize: '1' })).media[0] ?? null;
+  return (await searchMedia({ pageSize: '1' }, id)).media[0] ?? null;
 }
 
 export interface HoldInput {

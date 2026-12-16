@@ -2,7 +2,7 @@
 // what was read from them. Card files and the VU records of who drove are personal data, so every
 // route names an action of its own and no API key holds one.
 import { z } from 'zod';
-import { answer, apiError, bytes, isoDate, paged, pageQuery } from './primitives.js';
+import { answer, apiError, bytes, isoDate, isoDay, paged, pageQuery } from './primitives.js';
 import type { Route } from './route.js';
 
 export const TACHO_FILE_KINDS = ['vu', 'card'] as const;
@@ -17,7 +17,6 @@ export type TachoCompleteness = (typeof TACHO_COMPLETENESS)[number];
 export type TachoSignature = (typeof TACHO_SIGNATURE)[number];
 export type TachoGeneration = (typeof TACHO_GENERATIONS)[number];
 
-const day = z.iso.date();
 const named = answer({ id: z.string(), name: z.string() });
 
 export const tachoFile = answer({
@@ -29,8 +28,8 @@ export const tachoFile = answer({
   source: z.enum(TACHO_SOURCES),
   receivedAt: isoDate,
   downloadedAt: isoDate.nullable().describe('When the unit or the card was read, from the file.'),
-  firstDay: day.nullable().describe('The first day of activity the file holds.'),
-  lastDay: day.nullable().describe('The last day of activity the file holds.'),
+  firstDay: isoDay.nullable().describe('The first day of activity the file holds.'),
+  lastDay: isoDay.nullable().describe('The last day of activity the file holds.'),
   completeness: z.enum(TACHO_COMPLETENESS),
   generation: z.enum(TACHO_GENERATIONS).nullable(),
   cardType: z.enum(TACHO_CARD_TYPES).nullable().describe('Null for a VU file.'),
@@ -86,8 +85,8 @@ export type TachoAssignBody = z.infer<typeof tachoAssignBody>;
 /// `driverId` alone it is that driver's own copy (165/2014 Art. 33(2)).
 export const tachoExportQuery = z
   .object({
-    from: day,
-    to: day,
+    from: isoDay,
+    to: isoDay,
     vehicleId: z.string().optional(),
     driverId: z.string().optional(),
   })
@@ -154,6 +153,6 @@ export const TACHO_ROUTES: Route[] = [
     query: tachoExportQuery,
     kind: 'file',
     serves: 'application/zip',
-    answers: { 400: apiError, ...refused, 413: apiError },
+    answers: { 200: bytes, 400: apiError, ...refused, 413: apiError },
   },
 ];

@@ -9,8 +9,6 @@ export const role = z.enum(ROLES).meta({ id: 'Role' });
 
 export const action = z.enum(ACTIONS).meta({ id: 'Action' });
 
-/// Who is signed in. The same shape answers sign-in and `GET /v1/auth/me`, so a client has one
-/// place to keep the session's person.
 /// What this install allows wherever the console offers a choice, in the units its `FS_` variables
 /// take, so a picker never offers what the server would refuse. They change only with a restart.
 export const installLimits = answer({
@@ -39,6 +37,8 @@ export const actingFor = z
   .meta({ id: 'ActingFor' });
 export type ActingFor = z.infer<typeof actingFor>;
 
+/// Who is signed in. The same shape answers sign-in and `GET /v1/auth/me`, so a client has one
+/// place to keep the session's person.
 export const me = answer({
   id: z.string(),
   email: z.string(),

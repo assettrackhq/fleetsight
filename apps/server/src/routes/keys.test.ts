@@ -444,6 +444,16 @@ it('mints a key with the set asked for, and refuses one nobody of that role coul
   expect(narrowRole.status).toBe(400);
 });
 
+it('refuses a role outside the table rather than minting a viewer', async () => {
+  const res = await as(owner, '/v1/keys', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'Admin', role: 'admin' }),
+  });
+  expect(res.status).toBe(400);
+  expect((await answer(res)).error).toBe('no such role');
+});
+
 it('refuses an empty set and a term outside the limits', async () => {
   const empty = await as(owner, '/v1/keys', {
     method: 'POST',

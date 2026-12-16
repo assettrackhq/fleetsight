@@ -141,7 +141,6 @@ export const DEVICE_LOG_EVENTS = [
   'command.answered',
   'command.failed',
 ] as const;
-export type DeviceLogEvent = (typeof DEVICE_LOG_EVENTS)[number];
 
 /// Every line a unit's log may hold: the gateway's events, and the server's own when it gives up
 /// recomputing the unit's trips. Only the gateway's arrive in a batch.
@@ -158,7 +157,6 @@ export const DEVICE_LOG_REASONS = [
   'no_answer',
   'refused',
 ] as const;
-export type DeviceLogReason = (typeof DEVICE_LOG_REASONS)[number];
 
 export const ingestLogEntry = z
   .strictObject({

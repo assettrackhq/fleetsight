@@ -45,7 +45,7 @@ export const STREAM_ROUTES: Route[] = [
      * `file` because the body is an event stream and not one JSON answer: the drift check would have
      * nothing to parse, and the row exists so the surface test still names the path. 503 is the
      * install already holding as many streams as it will; the console falls back to asking on a
-     * timer, which is what it did before this route existed.
+     * timer.
      */
     method: 'get',
     path: '/v1/stream',

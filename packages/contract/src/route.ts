@@ -15,8 +15,9 @@ import type { z } from 'zod';
  *
  * A route of bytes still refuses in `{ error }`, so its refusals are described and checked like
  * any other. An `opaque` route refuses in its own words too — the MCP transport answers a bad
- * Accept header in JSON-RPC — so the drift check leaves it alone entirely, and the statuses such a
- * row names are what this server's own guard answers before the transport is reached.
+ * Accept header in JSON-RPC — so the drift check leaves it alone entirely. Such a row names its
+ * 200 as `bytes`, and beside it only what this server's own guard answers before the transport is
+ * reached.
  */
 export type RouteKind = 'json' | 'file' | 'opaque';
 
@@ -25,7 +26,8 @@ export type Route = {
   /// OpenAPI's spelling, with `{id}` where Hono writes `:id`.
   path: string;
   summary: string;
-  /// The action a caller must hold, or null when any signed-in person may call it.
+  /// The action a caller must hold, or null when it needs none: any signed-in person, or anybody at
+  /// all on a route that reads no session, such as a share link's or the sign-in itself.
   action: string | null;
   query?: z.ZodObject;
   body?: z.ZodType;

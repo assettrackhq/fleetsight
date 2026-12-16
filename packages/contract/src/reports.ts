@@ -53,7 +53,6 @@ export const COLUMN_SHAPES = [
   'sec',
   'bytes',
 ] as const;
-export type ColumnShape = (typeof COLUMN_SHAPES)[number];
 
 /// A column as the answer names it. `align` is only ever `right`, because a number is the only
 /// thing that moves. `shape` is absent when the engine has nothing to say about the cells.

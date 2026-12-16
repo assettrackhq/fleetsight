@@ -2,7 +2,7 @@
 // reading is indicative: compensation of reduced weekly rests, ferry and train interruptions and
 // national derogations are not weighed, and a day no file covers is a gap, never a rest.
 import { z } from 'zod';
-import { answer, apiError } from './primitives.js';
+import { answer, apiError, isoDay } from './primitives.js';
 import type { Route } from './route.js';
 
 export const TACHO_INFRINGEMENT_RULES = [
@@ -16,13 +16,11 @@ export const TACHO_INFRINGEMENT_RULES = [
   'weekly_rest_reduced_consecutive',
 ] as const;
 export const TACHO_SEVERITIES = ['minor', 'serious', 'very_serious'] as const;
-export type TachoInfringementRule = (typeof TACHO_INFRINGEMENT_RULES)[number];
 
-const day = z.iso.date();
 const minutes = z.number().int().nonnegative();
 
 export const tachoComplianceQuery = z
-  .object({ from: day, to: day })
+  .object({ from: isoDay, to: isoDay })
   .meta({ id: 'TachoComplianceQuery' });
 
 export const tachoInfringement = answer({
@@ -37,7 +35,7 @@ export const tachoInfringement = answer({
 export type TachoInfringement = z.infer<typeof tachoInfringement>;
 
 export const tachoDayTotals = answer({
-  date: day,
+  date: isoDay,
   driving: minutes,
   work: minutes,
   availability: minutes,
@@ -45,12 +43,12 @@ export const tachoDayTotals = answer({
   unknown: minutes.describe('No card in the slot, or nothing recorded inside a recorded day.'),
 }).meta({ id: 'TachoDayTotals' });
 
-export const tachoGap = answer({ from: day, to: day }).meta({ id: 'TachoGap' });
+export const tachoGap = answer({ from: isoDay, to: isoDay }).meta({ id: 'TachoGap' });
 
 export const tachoCompliance = answer({
   driverId: z.string(),
-  from: day,
-  to: day,
+  from: isoDay,
+  to: isoDay,
   timeZone: z.string().describe("The install's time zone, which days and weeks are counted in."),
   files: z.number().int().nonnegative().describe('Card files read, the days before `from` too.'),
   infringements: z.array(tachoInfringement),

@@ -43,7 +43,10 @@ const CALLS: Record<keyof FleetSightClient, ((c: FleetSightClient) => unknown) |
   signOut: (c) => c.signOut(),
   me: (c) => c.me(),
   events: (c) => c.events(EVERY_FILTER),
-  eventCounts: (c) => c.eventCounts(EVERY_FILTER),
+  eventCounts: (c) => {
+    const { review, assignee, page, pageSize, ...filters } = EVERY_FILTER;
+    return c.eventCounts(filters);
+  },
   event: (c) => c.event('ID'),
   comments: (c) => c.comments('ID'),
   review: (c) => c.review('ID', { status: 'done' }),

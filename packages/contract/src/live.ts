@@ -89,7 +89,12 @@ export const layouts = answer({ layouts: z.array(layout) }).meta({ id: 'Layouts'
 export type Layouts = z.infer<typeof layouts>;
 
 export const newLayout = z
-  .object({ name: z.string().optional().describe("'Layout' when empty."), tiles: z.array(tile) })
+  .object({
+    name: z.string().optional().describe("'Layout' when empty."),
+    tiles: z
+      .array(tile.omit({ id: true }).extend({ span: tile.shape.span.optional() }))
+      .describe('A tile is given its id when the wall is read; span is 1 when absent.'),
+  })
   .meta({ id: 'NewLayout' });
 
 export const LIVE_ROUTES: Route[] = [
@@ -130,6 +135,7 @@ export const LIVE_ROUTES: Route[] = [
     kind: 'opaque',
     serves: "the gateway's own JSON, passed through",
     answers: {
+      200: bytes,
       400: apiError,
       401: apiError,
       403: apiError,
@@ -149,6 +155,7 @@ export const LIVE_ROUTES: Route[] = [
     kind: 'opaque',
     serves: "the gateway's own JSON, passed through",
     answers: {
+      200: bytes,
       400: apiError,
       401: apiError,
       403: apiError,

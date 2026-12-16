@@ -110,6 +110,22 @@ it("refuses save_alert to an operator's key, which may still read alerts", async
   expect(listed.isError).toBeFalsy();
 });
 
+it('refuses list_alerts and alert_firings to a key without alerts.read', async () => {
+  const key = { ...CALLER.key, id: 'key-blind', role: 'viewer', actions: [] };
+  const client = new Client({ name: 'test', version: '0' });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([
+    client.connect(clientSide),
+    createFleetMcpServer({ key: key as typeof CALLER.key }).connect(serverSide),
+  ]);
+  for (const name of ['list_alerts', 'alert_firings']) {
+    const answer = (await client.callTool({ name, arguments: {} })) as {
+      structuredContent?: { code?: string };
+    };
+    expect(answer.structuredContent?.code).toBe('not_allowed');
+  }
+});
+
 it('lets a key set no outside address, and keep only those a person already set', async () => {
   const mail = (addresses: string[]) => ({
     ...fatigue,
