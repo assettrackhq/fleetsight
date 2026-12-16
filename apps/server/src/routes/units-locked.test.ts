@@ -117,6 +117,40 @@ describe('an install whose units its provider adds', () => {
     expect((answer.structuredContent as { code?: string }).code).toBe('units_locked');
   });
 
+  it('refuses an agent a new device ID on a unit it has', async () => {
+    const answer = await WRITES.update_unit!.run(
+      { unitId: 'kept', ident: '356789012345006' },
+      CALLER,
+    );
+    expect((answer.structuredContent as { code?: string }).code).toBe('units_locked');
+  });
+
+  it('lets an agent add a unit by its protocol, and fix its ID, once unlocked', async () => {
+    await lock(false);
+    // Over the wire the SDK keeps only the declared inputs; anything else is dropped unseen.
+    expect(Object.keys(WRITES.add_unit!.input)).toContain('protocol');
+    expect(Object.keys(WRITES.update_unit!.input)).toEqual(
+      expect.arrayContaining(['ident', 'protocol']),
+    );
+    const short = await WRITES.add_unit!.run(
+      { name: 'T', ident: '3567890123', protocol: 'teltonika' },
+      CALLER,
+    );
+    expect((short.structuredContent as { error?: string }).error).toMatch(/IMEI/);
+    await WRITES.add_unit!.run(
+      { name: 'T', ident: '3567 8901 2345 007', protocol: 'teltonika' },
+      CALLER,
+    );
+    const [made] = await db.select().from(vehicle).where(eq(vehicle.ident, '356789012345007'));
+    expect(made).toMatchObject({ expectedProtocol: 'teltonika', cameraChannels: null });
+    await WRITES.update_unit!.run({ unitId: made?.id, ident: '356789012345008' }, CALLER);
+    const [fixed] = await db
+      .select()
+      .from(vehicle)
+      .where(eq(vehicle.id, made?.id ?? ''));
+    expect(fixed?.ident).toBe('356789012345008');
+  });
+
   it('adds units again once unlocked', async () => {
     await lock(false);
     expect((await send('POST', '/vehicles', { name: 'Y', ident: '356789012345005' })).status).toBe(

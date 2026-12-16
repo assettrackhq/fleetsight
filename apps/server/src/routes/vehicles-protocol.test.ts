@@ -6,7 +6,9 @@ import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
-const { dataUsage, organization, telemetry, vehicle } = await import('../db/schema.js');
+const { dataUsage, event, organization, paramKeys, telemetry, vehicle } = await import(
+  '../db/schema.js'
+);
 const { acrossOrgs, withOrg } = await import('../db/org.js');
 const { vehicles } = await import('./vehicles.js');
 const { settings } = await import('./settings.js');
@@ -157,6 +159,49 @@ describe('a unit whose ID changes', () => {
     expect(res.status).toBe(400);
   });
 
+  it('claims what the device sent under its true ID once a mistyped one is fixed', async () => {
+    const made = (await (
+      await send('POST', '/vehicles', {
+        name: 'R7',
+        ident: '356789012340007',
+        protocol: 'teltonika',
+      })
+    ).json()) as Made;
+    const at = new Date(3_000);
+    await db.insert(event).values({
+      id: 'alarm-true-id',
+      key: 'alarm-true-id',
+      ident: '356789012340008',
+      type: 'harsh_braking',
+      occurredAt: at,
+      receivedAt: at,
+    });
+    const res = await send('PATCH', `/vehicles/${made.id}`, { ident: '356789012340008' });
+    expect(res.status).toBe(200);
+    const [alarm] = await db.select().from(event).where(eq(event.key, 'alarm-true-id'));
+    expect(alarm?.vehicleId).toBe(made.id);
+  });
+
+  it('takes an ID a removed unit left history under, adding its traffic up', async () => {
+    const made = (await (
+      await send('POST', '/vehicles', {
+        name: 'R8',
+        ident: '356789012340009',
+        protocol: 'teltonika',
+      })
+    ).json()) as Made;
+    for (const ident of ['356789012340009', '356789012340010']) {
+      await db.insert(dataUsage).values({ ident, day: '2026-12-02', bytes: 100 });
+      await db.insert(paramKeys).values({ ident, digest: 'same', keys: ['a'] });
+    }
+    const res = await send('PATCH', `/vehicles/${made.id}`, { ident: '356789012340010' });
+    expect(res.status).toBe(200);
+    const used = await db.select().from(dataUsage).where(eq(dataUsage.ident, '356789012340010'));
+    expect(used.map((u) => u.bytes)).toEqual([200]);
+    const keys = await db.select().from(paramKeys).where(eq(paramKeys.ident, '356789012340010'));
+    expect(keys).toHaveLength(1);
+  });
+
   it('gives a tracker made a camera two channels, as a new camera gets', async () => {
     const made = (await (
       await send('POST', '/vehicles', {
@@ -182,5 +227,25 @@ describe('a unit whose ID changes', () => {
     const changed = (await res.json()) as Made;
     expect(changed.expectedProtocol).toBe('teltonika');
     expect(changed.cameraChannels).toBeNull();
+  });
+});
+
+describe('an import that names each device’s protocol', () => {
+  it('reads each ID for its protocol, as a unit added by hand is', async () => {
+    const res = await send('POST', '/vehicles/import', {
+      rows: [
+        { ident: '000012345679', protocol: 'jt808' },
+        { ident: '3567890123', protocol: 'teltonika' },
+        { ident: '356789012340011', protocol: 'teltonika' },
+      ],
+    });
+    expect(res.status).toBe(200);
+    const { lines } = (await res.json()) as {
+      lines: { ident: string; outcome: string; error: string | null }[];
+    };
+    expect(lines[0]).toMatchObject({ ident: '12345679', outcome: 'add' });
+    expect(lines[1]?.error).toMatch(/IMEI/);
+    const [tracker] = await db.select().from(vehicle).where(eq(vehicle.ident, '356789012340011'));
+    expect(tracker).toMatchObject({ expectedProtocol: 'teltonika', cameraChannels: null });
   });
 });

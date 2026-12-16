@@ -2,7 +2,7 @@
 // writes, so the unit's history moves with it: its track, sensors, alarms, clips and SIM traffic
 // stay the unit's instead of being left under an ID nothing claims any more.
 import { DEVICE_KINDS, type DeviceProtocol, deviceIdOf } from '@fleetsight/contract';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { columns, type Tx } from '../../db/client.js';
 import {
   dataUsage,
@@ -54,12 +54,35 @@ export async function rekeyed(tx: Tx, id: string, patch: UnitPatch): Promise<Rek
     .from(vehicle)
     .where(eq(vehicle.ident, read.ident));
   if (held) return 'taken';
-  await moveHistory(tx, unit.ident, read.ident);
+  await moveHistory(tx, unit.id, unit.ident, read.ident);
   return { set };
 }
 
-/// Every row a device wrote under `from`, now under `to`.
-async function moveHistory(tx: Tx, from: string, to: string): Promise<void> {
+/// Every row a device wrote under `from`, now under `to`, and what the device sent under `to` before
+/// any unit claimed it, now the unit's: the common fix is a mistyped ID whose device already dialled.
+/// Rows `to` already holds the same key for (left by a removed unit, or the device itself) win; the
+/// old ones are dropped, except SIM traffic, which adds up.
+async function moveHistory(tx: Tx, unitId: string, from: string, to: string): Promise<void> {
+  await tx.execute(sql`
+    update ${dataUsage} t set bytes = t.bytes + o.bytes from ${dataUsage} o
+    where o.ident = ${from} and t.ident = ${to} and t.org_id = o.org_id and t.day = o.day`);
+  await tx.execute(sql`
+    delete from ${dataUsage} o using ${dataUsage} t
+    where o.ident = ${from} and t.ident = ${to} and t.org_id = o.org_id and t.day = o.day`);
+  await tx.execute(sql`
+    delete from ${paramKeys} o using ${paramKeys} t
+    where o.ident = ${from} and t.ident = ${to} and t.org_id = o.org_id and t.digest = o.digest`);
+  await tx.execute(sql`
+    delete from ${telemetry} o using ${telemetry} t
+    where o.ident = ${from} and t.ident = ${to} and t.at = o.at`);
+  await tx.execute(sql`
+    delete from ${sensorChange} o using ${sensorChange} t
+    where o.ident = ${from} and t.ident = ${to} and t.key = o.key and t.at = o.at`);
   for (const table of [telemetry, paramKeys, sensorChange, event, recording, media, dataUsage])
     await tx.update(table).set({ ident: to }).where(eq(table.ident, from));
+  for (const table of [event, media])
+    await tx
+      .update(table)
+      .set({ vehicleId: unitId })
+      .where(and(eq(table.ident, to), isNull(table.vehicleId)));
 }

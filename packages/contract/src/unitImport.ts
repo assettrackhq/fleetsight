@@ -1,6 +1,7 @@
 // Bringing a fleet in from a list: one row per camera, matched by ident, so the same list sent
 // again changes nothing and a corrected list changes only what was corrected.
 import { z } from 'zod';
+import { DEVICE_PROTOCOLS } from './ingest.js';
 import { answer, apiError } from './primitives.js';
 import type { Route } from './route.js';
 
@@ -8,6 +9,10 @@ import type { Route } from './route.js';
 export const unitImportRow = z
   .object({
     ident: z.string(),
+    protocol: z
+      .enum(DEVICE_PROTOCOLS)
+      .optional()
+      .describe('What the device speaks; the ident is read for it. Today’s rules when absent.'),
     name: z.string().optional().describe('The plate, then the ident, when absent.'),
     plate: z.string().optional(),
     model: z.string().optional(),

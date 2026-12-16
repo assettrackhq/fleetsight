@@ -1,4 +1,4 @@
-import type { UnitImportRow } from '@fleetsight/contract';
+import { DEVICE_PROTOCOLS, type UnitImportRow } from '@fleetsight/contract';
 import { z } from 'zod';
 import { forgetScope } from '../../domain/alerts/index.js';
 import {
@@ -14,7 +14,7 @@ import {
   UNIT_ICONS,
   unitPatchOf,
 } from '../../domain/fleet/index.js';
-import { LOCKED, unitsLocked } from '../../domain/fleet/locked.js';
+import { changesDevice, LOCKED, unitsLocked } from '../../domain/fleet/locked.js';
 import { audited } from '../caller.js';
 import { noUnit } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -32,6 +32,12 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
       ident: z
         .string()
         .describe('The terminal id the camera authenticates with. One device, one unit.'),
+      protocol: z
+        .enum(DEVICE_PROTOCOLS)
+        .optional()
+        .describe(
+          'What the device speaks: jt808 for a JT/T 808 camera (terminal ID, 6 to 20 digits), teltonika for a Teltonika tracker (IMEI, 15 digits, no camera). The ID is checked for it.',
+        ),
       plate: z.string().optional().describe('Registration plate.'),
       model: z.string().optional().describe('Vehicle model, as it is written on the fleet list.'),
       cameraChannels: z
@@ -55,7 +61,9 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
             unit.error,
             unit.field === 'channels'
               ? 'Leave `cameraChannels` out for two.'
-              : 'The device number is the ident the camera reports; unclaimed ones are on the Cameras screen.',
+              : unit.field === 'ident' || unit.field === 'protocol'
+                ? 'Send the ID as the device reports it, for the protocol named; spaces and dashes are dropped.'
+                : 'The device number is the ident the camera reports; unclaimed ones are on the Cameras screen.',
           );
         }
         const made = await addUnit(unit);
@@ -136,6 +144,19 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
       vin: z.string().optional().describe('Vehicle identification number.'),
       icon: z.enum(UNIT_ICONS).optional().describe('The vehicle the map draws it as.'),
       color: z.enum(UNIT_COLORS).optional().describe('The paint the map draws it in.'),
+      ident: z
+        .string()
+        .optional()
+        .describe(
+          "A new device ID, read for the unit's protocol. The unit's track, alarms and clips move with it.",
+        ),
+      protocol: z
+        .enum(DEVICE_PROTOCOLS)
+        .optional()
+        .describe(
+          'What the device speaks: jt808 for a JT/T 808 camera (terminal ID, 6 to 20 digits), teltonika for a Teltonika tracker (IMEI, 15 digits, no camera). Changing it changes what the unit was added as.',
+        ),
+
       channels: z
         .array(z.unknown())
         .optional()
@@ -149,6 +170,8 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
     },
     run: async (input, caller) => {
       const id = String(input.unitId ?? '');
+      if (changesDevice(input) && (await unitsLocked()))
+        return fail(LOCKED.code, LOCKED.error, 'Ask your provider to change the device.');
       const patch = unitPatchOf(input);
       if ('error' in patch) {
         return fail(

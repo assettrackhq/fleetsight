@@ -266,7 +266,7 @@ export async function changeUnit(
     })
     .catch((err: unknown) => {
       // Another organisation's unit holds the new ID: only the unique index could see it.
-      if (violatedUnique(err) !== null) return 'taken' as const;
+      if (violatedUnique(err) === 'vehicle_ident_unique') return 'taken' as const;
       throw err;
     });
   if (typeof updated !== 'object' || updated === null || 'error' in updated) return updated;

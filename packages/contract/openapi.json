@@ -24384,6 +24384,15 @@
           "ident": {
             "type": "string"
           },
+          "protocol": {
+            "description": "What the device speaks; the ident is read for it. Today’s rules when absent.",
+            "type": "string",
+            "enum": [
+              "jt808",
+              "teltonika",
+              "howen"
+            ]
+          },
           "name": {
             "description": "The plate, then the ident, when absent.",
             "type": "string"
