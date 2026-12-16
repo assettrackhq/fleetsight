@@ -14780,6 +14780,11 @@
               "command.failed"
             ]
           },
+          "protocol": {
+            "description": "Sent on session.opened: what the device speaks.",
+            "type": "string",
+            "enum": ["jt808", "teltonika"]
+          },
           "reason": {
             "type": "string",
             "enum": [
