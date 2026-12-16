@@ -347,6 +347,7 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | Variable | Default | Purpose |
 |---|---|---|
 | `FS_JT808_ADDR` | `0.0.0.0:8808` | JT/T 808 listener |
+| `FS_HOWEN_ADDR` | — | Howen H-protocol listener; empty turns it off |
 | `FS_ALLOW_IDENTS` / `FS_ALLOW_FILE` | — | the allowlist; empty accepts every camera |
 | `FS_ATTACH_ADDR` / `FS_ATTACH_PORT` | `0.0.0.0:8809` / `8809` | attachment listener, and the port told to the camera |
 | `FS_PUBLIC_HOST` | `127.0.0.1` | the host told to the camera in `0x9208`; behind NAT it differs from the listener |

@@ -15,7 +15,10 @@ import (
 
 type Config struct {
 	// JT808Addr is where cameras connect.
-	JT808Addr  string
+	JT808Addr string
+	// HowenAddr is where Howen recorders on their own H-protocol connect. Empty keeps
+	// the listener off: a recorder is pointed at it on purpose, never found by default.
+	HowenAddr  string
 	AttachAddr string
 	APIAddr    string
 	// APIReadTimeout and APIWriteTimeout bound one control API request; the write side has to
@@ -159,6 +162,7 @@ func Load() (Config, error) {
 	mediaTCP := ev.port("FS_MEDIA_TCP_PORT", 1078, false)
 	c := Config{
 		JT808Addr:         env("FS_JT808_ADDR", "0.0.0.0:8808"),
+		HowenAddr:         env("FS_HOWEN_ADDR", ""),
 		AttachAddr:        env("FS_ATTACH_ADDR", "0.0.0.0:8809"),
 		APIAddr:           env("FS_API_ADDR", "127.0.0.1:8080"),
 		PublicHost:        env("FS_PUBLIC_HOST", "127.0.0.1"),

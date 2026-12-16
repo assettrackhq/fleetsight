@@ -46,6 +46,15 @@ func TestEveryEmittedTypeIsInTheCatalog(t *testing.T) {
 	for _, a := range alarmBitTypes {
 		add(a.kind, fmt.Sprintf("alarmBitTypes[bit %d]", a.bit))
 	}
+	for code, kind := range howenAlarms {
+		add(kind, fmt.Sprintf("howenAlarms[%d]", code))
+	}
+	for sub, kind := range howenInputs {
+		add(kind, fmt.Sprintf("howenInputs[%d]", sub))
+	}
+	for sub, kind := range howenDriving {
+		add(kind, fmt.Sprintf("howenDriving[%d]", sub))
+	}
 	add(busFatigue, "streamax busFatigue")
 	add(obstructedType, "video obstructedType")
 

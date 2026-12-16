@@ -20,9 +20,9 @@ func (s *Server) note(e contract.LogEntry) {
 	s.opts.Sink.Log(e)
 }
 
-// closeReason reads why a session's socket ended from the error the library closed it with.
-// Its scanner turns EOF into nil, so nil is the camera hanging up.
-func closeReason(err error) (reason, detail string) {
+// CloseReason reads why a session's socket ended from the error it closed with, for both
+// listeners. The jt808 scanner turns EOF into nil, so nil is the camera hanging up.
+func CloseReason(err error) (reason, detail string) {
 	var ne net.Error
 	switch {
 	case err == nil, errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.Is(err, syscall.ECONNRESET):

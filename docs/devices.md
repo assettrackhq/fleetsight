@@ -108,6 +108,53 @@ those ids never take the names above. None of them is mapped yet:
 | 0x17   | `jt808.0x17` | what the bus is doing on it                         |
 | 0xE4   | `jt808.0xe4` | the speed limit in force, in 0.1 km/h               |
 
+## Howen H-protocol
+
+Howen recorders that speak their own protocol rather than JT/T 808 connect to `FS_HOWEN_ADDR`,
+which is off until it is set. The recorder's device number is its ident, and the same allowlist
+as JT/T 808 decides which recorders are let in. The gateway subscribes every recorder to all the
+status and alarm blocks the protocol defines. Video, file pulls and commands are not carried
+over this protocol yet.
+
+| Source                          | Name                                                | Kind    |
+| ------------------------------- | --------------------------------------------------- | ------- |
+| location, fix                   | `position.valid`                                    | bool    |
+| location, accuracy              | `howen.position.accuracy`                           | number  |
+| basic, ACC                      | `engine.ignition.status`                            | bool    |
+| basic, brake                    | `howen.brake.status`                                | bool    |
+| basic, left and right indicator | `howen.turn.left.status`, `howen.turn.right.status` | bool    |
+| basic, reverse                  | `howen.reverse.status`                              | bool    |
+| basic, doors                    | `howen.doors.bitmask`                               | number  |
+| statistics, total mileage       | `vehicle.mileage`                                   | km      |
+| statistics, mileage today       | `howen.mileage.today`                               | km      |
+| network, signal                 | `howen.gsm.signal.level`                            | 1 to 10 |
+
+A disk the recorder calls abnormal sets the SD card to failing; a full disk is not a fault,
+because a recorder overwrites its oldest footage by design.
+
+Alarms become events by their event code, and for codes 4 (inputs) and 30 (driver and road
+assistance) by the sub-code as well:
+
+| Code            | Event                         | Code                | Event                |
+| --------------- | ----------------------------- | ------------------- | -------------------- |
+| 3               | `camera_obstructed`           | 20                  | `device_fault` (GPS) |
+| 5               | `sos`                         | 24                  | `harsh_accel`        |
+| 7               | `overspeed`                   | 25                  | `harsh_brake`        |
+| 12              | `harsh_driving`               | 31                  | `ignition_on`        |
+| 15              | `door`                        | 37                  | `tow`                |
+| 16              | `device_fault` (storage)      | 4_1                 | `sos` (panic input)  |
+| 17              | `fatigue`                     | 4_2 to 4_4          | `door`               |
+| 19              | `ignition_off` (abnormal ACC) | 30_2                | `lane_departure`     |
+| 30_4            | `pedestrian`                  | 30_17               | `forward_collision`  |
+| 30_18           | `tailgating`                  | 30_33, 30_65, 30_66 | `fatigue`            |
+| 30_34           | `phone_use`                   | 30_35               | `smoking`            |
+| 30_67           | `lens_blocked`                | 30_68               | `distraction`        |
+| 30_69           | `no_seatbelt`                 | 30_70               | `no_driver`          |
+| 30_96 to 30_101 | `blind_spot`                  |                     |                      |
+
+An alarm takes the recorder's last reported position. Its end is not sent on: the start already
+carried everything. A code without a row here is kept in the gateway's raw journal with its JSON.
+
 ## What the server does with them
 
 - Telemetry keeps columns for four of them until sensors read parameters: `position.valid`,

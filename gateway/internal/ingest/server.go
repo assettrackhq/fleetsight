@@ -350,7 +350,7 @@ func (s *Server) offline(sess *server.Session, err error) {
 		s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: "gateway_restart"})
 		return
 	}
-	reason, detail := closeReason(err)
+	reason, detail := CloseReason(err)
 	s.note(contract.LogEntry{Ident: st.ident, Event: "session.closed", Reason: reason, Detail: detail})
 	offline := false
 	s.opts.Sink.Health(contract.Health{Ident: st.ident, At: s.opts.Now(), Online: &offline})

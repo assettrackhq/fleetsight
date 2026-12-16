@@ -78,9 +78,9 @@ func TestCloseReasons(t *testing.T) {
 		{fmt.Errorf("read: %w", os.ErrDeadlineExceeded), "idle_timeout"},
 		{errors.New("jt808: panic: boom"), "error"},
 	} {
-		reason, detail := closeReason(c.err)
+		reason, detail := CloseReason(c.err)
 		if reason != c.reason || (reason == "error") != (detail != "") {
-			t.Errorf("closeReason(%v) = %q %q, want %q", c.err, reason, detail, c.reason)
+			t.Errorf("CloseReason(%v) = %q %q, want %q", c.err, reason, detail, c.reason)
 		}
 	}
 }
