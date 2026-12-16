@@ -24,10 +24,12 @@ async function sha256Of(key: string): Promise<string> {
   return hash.digest('hex');
 }
 
-/// Object keys in a hash have to be in a fixed order or the same package digests twice. Dates are
-/// already ISO strings by the time they get here; anything else is left to JSON.stringify.
-function canonical(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+/// Object keys in a hash have to be in a fixed order or the same package digests twice. A Date is
+/// hashed as the ISO string report.json carries, so a reader can recompute the digest from the file.
+export function canonical(value: unknown): string {
+  if (value === null || typeof value !== 'object' || value instanceof Date) {
+    return JSON.stringify(value) ?? 'null';
+  }
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   const entries = Object.entries(value as Record<string, unknown>)
     .filter(([, v]) => v !== undefined)
@@ -105,7 +107,7 @@ export async function incidentPackage(eventId: string, by: Packager) {
       ),
     )
     .orderBy(asc(telemetry.at))
-    .limit(limits.incident.trackRows);
+    .limit(limits.incident.trackRows + 1);
 
   /// The handling trail: the event's own rows plus anything done to one of its clips. A package
   /// without it says what happened and not who looked.
@@ -140,8 +142,10 @@ export async function incidentPackage(eventId: string, by: Packager) {
       /// A gap in a track is an answer, so an invalid fix is carried with its flag rather than
       /// dropped: "the device said nothing here" is evidence too.
       minutesEitherSide: limits.incident.trackMinutes,
-      truncated: track.length >= limits.incident.trackRows,
-      positions: track.map((p) => ({ ...p, at: p.at.toISOString() })),
+      truncated: track.length > limits.incident.trackRows,
+      positions: track
+        .slice(0, limits.incident.trackRows)
+        .map((p) => ({ ...p, at: p.at.toISOString() })),
     },
     thread: (
       await db
