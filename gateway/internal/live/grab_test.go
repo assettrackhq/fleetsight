@@ -43,11 +43,7 @@ func TestCardKeepsWholePlaylist(t *testing.T) {
 	args := func() string {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		w, err := s.start(nil, "cam", 1, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return strings.Join(w.out, " ")
+		return strings.Join(s.start(nil, "cam", 1, 0).out, " ")
 	}
 	if a := args(); !strings.Contains(a, "-hls_list_size 6") || !strings.Contains(a, "delete_segments") {
 		t.Fatalf("live keeps a sliding window: %s", a)
@@ -74,7 +70,7 @@ func TestCardAskedUntilItsStreamOrAStop(t *testing.T) {
 	}
 	s.PlayingCard("cam", 2, true)
 	s.mu.Lock()
-	_, _ = s.start(nil, "cam", 2, 0)
+	_ = s.start(nil, "cam", 2, 0)
 	s.mu.Unlock()
 	if s.CardAsked("cam", 2) {
 		t.Fatal("the stream that answered spends the order")
