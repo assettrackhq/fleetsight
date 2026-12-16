@@ -5,8 +5,19 @@ import {
   TACHO_GENERATIONS,
   TACHO_SIGNATURE,
   TACHO_SOURCES,
+  TACHO_SUBJECTS,
 } from '@fleetsight-core/contract';
-import { bigint, date, index, jsonb, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  date,
+  index,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  unique,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { driver } from './drivers.js';
 import { vehicle } from './fleet.js';
 import { orgId, type Row, stamp } from './shared.js';
@@ -41,6 +52,11 @@ export const tachoFile = pgTable(
     plateNation: text('plate_nation'),
     cardNumber: text('card_number'),
     cardNation: text('card_nation'),
+    /// A card file's expiry, as the card states it.
+    cardExpiresOn: date('card_expires_on'),
+    /// The company card a VU file names as its last downloader, `<nation>:<number>`: the cards this
+    /// fleet downloads with, which tell its own company locks from another company's.
+    downloadedBy: text('downloaded_by'),
     vehicleId: text('vehicle_id').references(() => vehicle.id, { onDelete: 'set null' }),
     driverId: text('driver_id').references(() => driver.id, { onDelete: 'set null' }),
   },
@@ -53,3 +69,49 @@ export const tachoFile = pgTable(
 );
 
 export type TachoFileRow = Row<typeof tachoFile>;
+
+/// A vehicle unit under tracking, and the day its count starts while it has no download.
+export const tachoUnit = pgTable(
+  'tacho_unit',
+  {
+    orgId: orgId(),
+    vehicleId: text('vehicle_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    trackedFrom: date('tracked_from').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.vehicleId] })],
+);
+
+/// A company lock a VU file records. Kept apart from the file, because each download repeats the
+/// locks of the ones before it and the due list reads them without opening a file.
+export const tachoLock = pgTable(
+  'tacho_lock',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    vehicleId: text('vehicle_id')
+      .notNull()
+      .references(() => vehicle.id, { onDelete: 'cascade' }),
+    lockIn: stamp('lock_in'),
+    lockOut: stamp('lock_out'),
+    companyName: text('company_name').notNull(),
+    companyCard: text('company_card'),
+  },
+  (t) => [
+    unique('tacho_lock_once').on(t.orgId, t.vehicleId, t.lockIn, t.companyCard).nullsNotDistinct(),
+  ],
+);
+
+/// One reminder letter per subject and due date: a due date that moves is a new reminder.
+export const tachoReminder = pgTable(
+  'tacho_reminder',
+  {
+    orgId: orgId(),
+    subject: text('subject', { enum: TACHO_SUBJECTS }).notNull(),
+    subjectId: text('subject_id').notNull(),
+    dueOn: date('due_on').notNull(),
+    sentAt: stamp('sent_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.orgId, t.subject, t.subjectId, t.dueOn] })],
+);

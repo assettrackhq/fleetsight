@@ -23,6 +23,7 @@ import { SETTINGS_ROUTES } from './settings.js';
 import { STREAM_ROUTES } from './stream.js';
 import { SYSTEM_ROUTES } from './system.js';
 import { TACHO_ROUTES } from './tacho.js';
+import { TACHO_DUE_ROUTES } from './tachoDue.js';
 import { TELEMETRY_ROUTES } from './telemetry.js';
 import { TRIP_ROUTES } from './trips.js';
 import { UNIT_GROUP_ROUTES } from './unitGroups.js';
@@ -47,6 +48,7 @@ export const ROUTES: Route[] = [
   ...ZONE_GROUP_ROUTES,
   ...DRIVER_ROUTES,
   ...TACHO_ROUTES,
+  ...TACHO_DUE_ROUTES,
   ...ALERT_ROUTES,
   ...ALERT_TEST_ROUTES,
   ...WEBHOOK_ROUTES,

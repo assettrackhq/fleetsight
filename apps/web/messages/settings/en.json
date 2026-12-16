@@ -295,6 +295,8 @@
   "settings_text_audit_tacho_assign": "Tachograph file assigned",
   "settings_text_audit_tacho_open": "Tachograph file opened",
   "settings_text_audit_tacho_original": "Tachograph file downloaded",
+  "settings_text_audit_tacho_track": "Tachograph tracking date set",
+  "settings_text_audit_tacho_untrack": "Tachograph tracking stopped",
   "settings_text_audit_tacho_upload": "Tachograph file uploaded",
   "settings_text_audit_keys_mint": "Key created",
   "settings_text_audit_keys_revoke": "Key revoked",

@@ -63,6 +63,8 @@ const ACTIONS: Record<string, string> = {
   'tacho.assign': m.settings_text_audit_tacho_assign(),
   'tacho.open': m.settings_text_audit_tacho_open(),
   'tacho.original': m.settings_text_audit_tacho_original(),
+  'tacho.track': m.settings_text_audit_tacho_track(),
+  'tacho.untrack': m.settings_text_audit_tacho_untrack(),
   'tacho.upload': m.settings_text_audit_tacho_upload(),
 };
 

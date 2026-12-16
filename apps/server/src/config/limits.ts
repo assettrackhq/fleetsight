@@ -7,6 +7,7 @@ import { env, num, within } from './env.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
 import { shapeLimits } from './shapeLimits.js';
+import { tachoLimits } from './tachoLimits.js';
 import { DAY_MS, HOUR_MS, MINUTE_MS, SECOND_MS } from './time.js';
 
 /**
@@ -21,6 +22,7 @@ export const limits = {
   ...accessLimits,
   ...sensorLimits,
   ...shapeLimits,
+  ...tachoLimits,
   /// What the board calls a unit, and when it gives up on one.
   units: {
     offlineAfter: num('FS_OFFLINE_AFTER_MINUTES', 10) * MINUTE_MS,
@@ -344,7 +346,4 @@ export const limits = {
     /// A sign-in heading or welcome line, a sentence.
     longestLine: num('FS_BRAND_LONGEST_LINE', 160),
   },
-
-  /// Refused with 413 above this: a year of VU download with detailed speed is a few MB, a card ~30 KB.
-  tacho: { fileBytes: num('FS_TACHO_FILE_MB', 16) * 1024 * 1024 },
 } as const;
