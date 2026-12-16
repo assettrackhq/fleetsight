@@ -83,6 +83,30 @@ it('stores the log of a known camera, skips an unknown one, clamps the future an
   expect(future?.at.getTime()).toBeLessThanOrEqual(Date.now());
 });
 
+it('learns the protocol from a session.opened and drops the channels of a Teltonika tracker', async () => {
+  await db.insert(vehicle).values([
+    { id: 'veh-teltonika', ident: 'cam-teltonika', name: 'Tracker' },
+    { id: 'veh-jt808', ident: 'cam-jt808', name: 'Camera' },
+  ]);
+  const batch: IngestBatch = {
+    gateway: 'gw-1',
+    sentAt: at(30),
+    log: [
+      { ident: 'cam-teltonika', at: at(20), event: 'session.opened', protocol: 'teltonika' },
+      { ident: 'cam-jt808', at: at(20), event: 'session.opened', protocol: 'jt808' },
+    ],
+  };
+  await ingestBatch(batch);
+
+  const rows = await db.select().from(vehicle);
+  const teltonika = rows.find((row) => row.id === 'veh-teltonika');
+  const jt808 = rows.find((row) => row.id === 'veh-jt808');
+  expect(teltonika?.protocol).toBe('teltonika');
+  expect(teltonika?.cameraChannels).toBeNull();
+  expect(jt808?.protocol).toBe('jt808');
+  expect(jt808?.cameraChannels).toBe(2);
+});
+
 it('reads the log newest first, a page at a time', async () => {
   const first = await get('/v1/vehicles/veh-1/log?pageSize=2');
   expect(first.status).toBe(200);

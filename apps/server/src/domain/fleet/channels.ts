@@ -13,7 +13,11 @@ export const isChannelNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= CHANNELS_MAX;
 
 /** Every channel the camera has, stored names first and defaults for the rest. */
-export function channelsOf(unit: { cameraChannels: number; channels: Channel[] }): Channel[] {
+export function channelsOf(unit: {
+  cameraChannels: number | null;
+  channels: Channel[];
+}): Channel[] {
+  if (unit.cameraChannels === null) return [];
   return Array.from({ length: Math.max(1, unit.cameraChannels) }, (_, i) => {
     const kept = unit.channels[i];
     return {
@@ -24,7 +28,7 @@ export function channelsOf(unit: { cameraChannels: number; channels: Channel[] }
 }
 
 export function channelOn(
-  unit: { cameraChannels: number; channels: Channel[] },
+  unit: { cameraChannels: number | null; channels: Channel[] },
   channel: number,
 ): boolean {
   return channelsOf(unit)[channel - 1]?.on === true;

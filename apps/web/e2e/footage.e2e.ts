@@ -5,7 +5,7 @@ import { read } from './read.ts';
 
 test('footage asked for on a unit lands among the requests', async ({ page }) => {
   const { vehicles } = await read<Units>(page, '/v1/vehicles');
-  const unit = vehicles.find((one) => one.cameraChannels > 0);
+  const unit = vehicles.find((one) => (one.cameraChannels ?? 0) > 0);
   expect(unit, 'the demo fleet has a camera').toBeDefined();
 
   await page.goto(`/units/${unit?.id}`);

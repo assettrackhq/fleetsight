@@ -20,7 +20,7 @@ const both = () =>
       .select({ org: sensorTemplate.orgId, name: sensorTemplate.name })
       .from(sensorTemplate)
       .where(inArray(sensorTemplate.orgId, ['to-a', 'to-b']))
-      .orderBy(sensorTemplate.orgId),
+      .orderBy(sensorTemplate.orgId, sensorTemplate.id),
   );
 
 beforeAll(async () => {
@@ -63,10 +63,24 @@ it("renames and deletes A's template without touching B's", async () => {
   expect(renamed && 'error' in renamed ? renamed.error : null).toBeNull();
   expect(await both()).toEqual([
     { org: 'to-a', name: 'Renamed' },
+    { org: 'to-a', name: 'Teltonika FMB130' },
+    { org: 'to-a', name: 'Teltonika FMB920' },
+    { org: 'to-a', name: 'Teltonika FMC130' },
     { org: 'to-b', name: 'JT/T 808 EH26' },
+    { org: 'to-b', name: 'Teltonika FMB130' },
+    { org: 'to-b', name: 'Teltonika FMB920' },
+    { org: 'to-b', name: 'Teltonika FMC130' },
   ]);
   // B's unit follows B's template, which is no reason to keep A's.
   const gone = await asA(() => deleteTemplate('eh26'));
   expect(gone && 'error' in gone ? gone.error : null).toBeNull();
-  expect(await both()).toEqual([{ org: 'to-b', name: 'JT/T 808 EH26' }]);
+  expect(await both()).toEqual([
+    { org: 'to-a', name: 'Teltonika FMB130' },
+    { org: 'to-a', name: 'Teltonika FMB920' },
+    { org: 'to-a', name: 'Teltonika FMC130' },
+    { org: 'to-b', name: 'JT/T 808 EH26' },
+    { org: 'to-b', name: 'Teltonika FMB130' },
+    { org: 'to-b', name: 'Teltonika FMB920' },
+    { org: 'to-b', name: 'Teltonika FMC130' },
+  ]);
 });

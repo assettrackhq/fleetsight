@@ -144,7 +144,7 @@ export const UNIT_READS: Record<string, ToolShape> = {
         return noUnit(id);
       }
       return ok(
-        `${unit.name}${unit.plate ? ` (${unit.plate})` : ''}, ${unit.cameraChannels} channel${unit.cameraChannels === 1 ? '' : 's'}.`,
+        `${unit.name}${unit.plate ? ` (${unit.plate})` : ''}, ${unit.cameraChannels === null ? 'no camera' : `${unit.cameraChannels} channel${unit.cameraChannels === 1 ? '' : 's'}`}.`,
         {
           unit: vehicleAnswer(unit),
           dataByDay: await usageByDay(unit.ident),

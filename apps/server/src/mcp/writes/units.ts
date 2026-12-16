@@ -36,8 +36,11 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
       cameraChannels: z
         .number()
         .int()
+        .nullable()
         .optional()
-        .describe(`How many camera channels the unit has, 1 to ${CHANNELS_MAX}. Two by default.`),
+        .describe(
+          `How many camera channels the unit has, 1 to ${CHANNELS_MAX}; null for a unit with no camera. Two by default.`,
+        ),
       idempotencyKey,
     },
     run: (input, caller) =>
