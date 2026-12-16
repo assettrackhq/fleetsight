@@ -205,6 +205,7 @@ const SAMPLE: Record<string, Record<string, unknown>> = {
   update_unit: { unitId: 'veh-1', name: 'nope' },
   remove_unit: { unitId: 'veh-1' },
   delete_unit_group: { groupId: 'grp-1' },
+  list_commands: { vehicleId: 'veh-1' },
   zone_visits: { zoneId: 'zone-1' },
   save_zone: {
     name: 'nope',

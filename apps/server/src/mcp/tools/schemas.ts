@@ -67,6 +67,10 @@ export const schemas = {
       .describe('ISO end: visits that begin before it. No bound when absent.'),
     ...paging,
   },
+  list_commands: {
+    vehicleId: z.string().describe('The unit, from `list_units`.'),
+    ...paging,
+  },
   list_alerts: {
     ...listing,
   },

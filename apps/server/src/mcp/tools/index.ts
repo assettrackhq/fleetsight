@@ -1,6 +1,7 @@
 // The reading tools: what each takes, the scope its key wants and the domain call behind it.
 import type { ToolShape } from '../shapes.js';
 import { ALERT_READS } from './alerts.js';
+import { COMMAND_READS } from './commands.js';
 import { DASHBOARD_READS } from './dashboards.js';
 import { EVENT_READS } from './events.js';
 import { REPORT_READS } from './reports.js';
@@ -18,6 +19,7 @@ export const READS: Record<string, ToolShape> = {
   zone_visits: ZONE_READS.zone_visits!,
   list_alerts: ALERT_READS.list_alerts!,
   alert_firings: ALERT_READS.alert_firings!,
+  list_commands: COMMAND_READS.list_commands!,
   test_alert: ALERT_READS.test_alert!,
   list_events: EVENT_READS.list_events!,
   get_idling: UNIT_READS.get_idling!,
