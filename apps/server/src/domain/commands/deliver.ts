@@ -1,4 +1,4 @@
-import type { CommandState } from '@fleetsight-core/contract';
+import type { CommandState } from '@fleetsight/contract';
 import { and, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
