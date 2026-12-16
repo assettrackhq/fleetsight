@@ -49,8 +49,10 @@ func (s *Server) serveConn(c net.Conn) {
 			break
 		}
 		if ln == nil {
+			// Nothing is kept from a sender that has not said who it is: the raw log is for
+			// what admitted recorders send, and the gate's deadline ends a connection that
+			// never registers.
 			if f.Type != howen.Register {
-				s.opts.Raw.Note("before_register", "", uint32(f.Type), f.Payload)
 				continue
 			}
 			if ln, err = s.register(c, f.Payload); err != nil {

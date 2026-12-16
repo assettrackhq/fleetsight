@@ -35,12 +35,13 @@ default. An empty `FS_WEBHOOK_SECRET` is allowed and logs a warning: batches the
 | `FS_PROFILE_DEFAULT` | — | profile for every camera no list names |
 | `FS_BUS_IDENTS` / `FS_BUS_FILE` | — | aliases for the `streamax-bus` list |
 | `FS_UPLOAD_ADDR` / `FS_UPLOAD_MAX_MB` | — / `256` | HTTP upload listener (Jimi); empty keeps it closed |
+| `FS_UPLOAD_SPOOLS` | `4` | uploads that may hold a file on disk while waiting for the part naming their device; past it the upload is answered 503 |
 | `FS_UPLOAD_READ_TIMEOUT_SECONDS` | `900` | how long one upload may take to arrive; a stalled body is cut at this |
 | `FS_API_READ_TIMEOUT_SECONDS` / `FS_API_WRITE_TIMEOUT_SECONDS` | `30` / `120` | control API request limits; the write side outlasts a still-frame wait |
 | `FS_HTTP_IDLE_TIMEOUT_SECONDS` | `120` | idle keep-alive connections on the API and upload listeners |
 | `FS_RAW_LOG` | — | raw log file; empty keeps it in memory only, at `GET /v1/unknown` |
 | `FS_SPOOL_DIR` / `FS_SPOOL_MAX_MB` | `<FS_MEDIA_DIR>/spool` / `512` | spool for undelivered batches; `0` MB turns it off |
-| `FS_MAX_CONNS` / `FS_MAX_CONNS_PER_IP` | `10000` / `100` | sockets open on the camera port, in total and from one address, `0` removes the cap; cameras behind one carrier NAT share an address, so raise the second for a large fleet on one mobile network |
+| `FS_MAX_CONNS` / `FS_MAX_CONNS_PER_IP` | `10000` / `100` | sockets open on each camera-facing port (808, Teltonika, Howen, media, FTP), in total and from one address, `0` removes the cap; cameras behind one carrier NAT share an address, so raise the second for a large fleet on one mobile network |
 | `FS_PREAUTH_TIMEOUT_SECONDS` | `30` | a socket that has not sent a message from an allowed camera by then is closed |
 | `FS_SESSION_IDLE_MINUTES` | `10` | a camera session that has sent nothing for this long, heartbeats included, is closed and reported offline |
 | `FS_ACTIVITY_REPORT_SECONDS` | `60` | the least time between two reports of a connected camera's last traffic to the platform |

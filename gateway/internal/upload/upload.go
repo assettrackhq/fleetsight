@@ -33,18 +33,21 @@ type Options struct {
 	// MaxBytes is the largest body accepted. A camera that has been saving clips for a
 	// week will try to send the week.
 	MaxBytes int64
-	// MemBytes is how much of a body is held in memory before the rest goes to a
-	// temporary file. Small: a clip belongs on disk, not in the heap of a gateway that
-	// is also decoding positions.
-	MemBytes int64
+	// Spools is how many uploads may hold a file on disk at once while they wait for the
+	// callbackBody that names their device; past it such an upload is refused with 503.
+	// Zero means one.
+	Spools int
 	// Meter counts each file against its camera. Nil counts nothing.
 	Meter *meter.Meter
 	Now   func() time.Time
+
+	spools chan struct{}
 }
 
 // Handler is the receiver's routes. One per vendor: the body shapes have nothing in common
 // beyond being multipart, so there is nothing to share but the listener and the allowlist.
 func Handler(o Options) http.Handler {
+	o.spools = make(chan struct{}, max(o.Spools, 1))
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /jimi", o.jimi)
 	return mux

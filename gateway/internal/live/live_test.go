@@ -3,6 +3,7 @@
 package live_test
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -297,5 +298,36 @@ func TestAStreamFromAnUnknownSenderIsNotMetered(t *testing.T) {
 	time.Sleep(200 * time.Millisecond)
 	if got := traffic.Flush(); len(got) != 0 {
 		t.Fatalf("a stranger's stream was metered: %+v", got)
+	}
+}
+
+func TestAStreamFromAnUnknownSenderGetsNoWriterAndIsHungUpOn(t *testing.T) {
+	dir := t.TempDir()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := live.New(live.Options{
+		Dir: dir, FFmpeg: fakeFFmpeg(t),
+		Known:          func(string) bool { return false },
+		PreAuthTimeout: 200 * time.Millisecond,
+	})
+	go func() { _ = srv.Serve(l) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	conn, err := net.Dial("tcp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	if _, err := conn.Write(frame(stream.FrameI, 1, 1, "picture")); err != nil {
+		t.Fatal(err)
+	}
+	_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+	if _, err := conn.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the gateway kept a stranger's connection open: %v", err)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("a stranger's stream got a directory: %v", entries)
 	}
 }

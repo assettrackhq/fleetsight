@@ -121,3 +121,20 @@ func TestQuietWithoutAFile(t *testing.T) {
 		t.Fatal("a nil journal has to be a working one that records nothing")
 	}
 }
+
+func TestTheTallyStopsGrowingAtItsCapAndCountsTheRest(t *testing.T) {
+	l, _ := Open("", nil)
+	for id := range uint32(maxKinds + 10) {
+		l.Note("alarm", "1", id, nil)
+	}
+	if got := len(l.Seen()); got != maxKinds {
+		t.Fatalf("tally holds %d kinds, cap is %d", got, maxKinds)
+	}
+	if got := l.Overflow(); got != 10 {
+		t.Fatalf("overflow %d, want 10", got)
+	}
+	l.Note("alarm", "1", 0, nil)
+	if l.Seen()[0].Count != 2 {
+		t.Fatal("a kind already kept stopped counting once the tally was full")
+	}
+}

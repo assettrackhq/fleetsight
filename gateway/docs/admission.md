@@ -20,5 +20,14 @@ the protocol defines as a refusal; a Howen recorder has no refusal in its protoc
 is closed. Every refused number is listed at `GET /v1/knocking`, which is how the platform offers
 a new device to be claimed.
 
-All listeners share the connection gate: `FS_MAX_CONNS`, `FS_MAX_CONNS_PER_IP`,
-`FS_PREAUTH_TIMEOUT_SECONDS` and `FS_SESSION_IDLE_MINUTES` apply to each of them.
+Every camera-facing socket port sits behind the connection gate: `FS_MAX_CONNS`,
+`FS_MAX_CONNS_PER_IP` and `FS_PREAUTH_TIMEOUT_SECONDS` apply to the 808, Teltonika, Howen, media
+and FTP ports alike, and `FS_SESSION_IDLE_MINUTES` to the three protocol ports. On the media port a
+connection is admitted when its first packet names a camera connected over 808; anything else is
+read, dropped and closed at the pre-auth timeout, with no directory and no ffmpeg. On the FTP port
+the login is what admits a session.
+
+The Jimi upload port checks the device in `callbackBody` before it reads the file, so a file from a
+number no list names never reaches the store. A camera that sends the file part first has it held
+in a temporary file until `callbackBody` arrives; `FS_UPLOAD_SPOOLS` caps how many may be held at
+once, and an upload past it is answered 503.

@@ -4,6 +4,7 @@ package upload
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -60,8 +61,8 @@ func receiver(t *testing.T, allows func(string) bool) (http.Handler, *media.Dir,
 	s := &sink{}
 	return Handler(Options{
 		Store: store, Sink: s, Allows: allows,
-		MaxBytes: 1 << 20, MemBytes: 4096,
-		Now: func() time.Time { return time.Unix(alarmTime, 0).UTC() },
+		MaxBytes: 1 << 20,
+		Now:      func() time.Time { return time.Unix(alarmTime, 0).UTC() },
 	}), store, s
 }
 
@@ -213,17 +214,17 @@ func TestABodyOverTheLimitIsRefusedRatherThanRead(t *testing.T) {
 		t.Fatalf("store: %v", err)
 	}
 	s := &sink{}
-	h := Handler(Options{Store: store, Sink: s, MaxBytes: 512, MemBytes: 256, Now: time.Now})
+	h := Handler(Options{Store: store, Sink: s, MaxBytes: 512, Now: time.Now})
 
 	rec := post(t, h, `{"imei":"358001","alarmTime":1772359200,"mimeType":"video/mp4"}`,
 		"a.mp4", bytes.Repeat([]byte("x"), 4096))
-	if rec.Code != http.StatusBadRequest || len(s.got) != 0 {
+	if rec.Code != http.StatusRequestEntityTooLarge || len(s.got) != 0 {
 		t.Fatalf("status %d, stored %+v", rec.Code, s.got)
 	}
 }
 
 func TestWithNoStoreTheCameraIsToldToKeepTheFile(t *testing.T) {
-	h := Handler(Options{Sink: &sink{}, MaxBytes: 1 << 20, MemBytes: 4096})
+	h := Handler(Options{Sink: &sink{}, MaxBytes: 1 << 20})
 	rec := post(t, h, `{"imei":"358001","alarmTime":1772359200}`, "a.jpg", []byte("x"))
 	// Not a success: a camera told the upload was taken deletes its copy.
 	if rec.Code != http.StatusServiceUnavailable {
@@ -265,5 +266,114 @@ func TestAnImeiThatIsAPathIsRefusedBeforeAnythingIsStored(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(store.Root); len(entries) != 0 {
 		t.Fatalf("the store was written to: %v", entries)
+	}
+}
+
+// postFileFirst sends the file part before callbackBody, the order nothing rules out.
+func postFileFirst(t *testing.T, h http.Handler, body, name string, file []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	part, err := w.CreateFormFile("file", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.WriteField("callbackBody", body); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/jimi", &buf)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAFileSentBeforeItsBodyIsStoredOnceTheBodyNamesTheDevice(t *testing.T) {
+	h, _, s := receiver(t, func(id string) bool { return id == "358001" })
+	rec := postFileFirst(t, h, `{"imei":"358001","alarmTime":1772359200,"mimeType":"video/mp4"}`, "a.mp4", []byte("clip"))
+	if rec.Code != http.StatusOK || len(s.got) != 1 || s.got[0].SizeBytes != 4 {
+		t.Fatalf("status %d, stored %+v", rec.Code, s.got)
+	}
+}
+
+func TestAFileSentBeforeTheBodyOfAnUnknownDeviceIsNotKept(t *testing.T) {
+	root := t.TempDir()
+	store, err := media.NewDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &sink{}
+	h := Handler(Options{Store: store, Sink: s, MaxBytes: 1 << 20, Allows: func(string) bool { return false }})
+	rec := postFileFirst(t, h, `{"imei":"358001","alarmTime":1772359200}`, "a.mp4", []byte("clip"))
+	if rec.Code != http.StatusNotFound || len(s.got) != 0 {
+		t.Fatalf("status %d, stored %+v", rec.Code, s.got)
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Fatalf("the shelf holds a stranger's file: %v", entries)
+	}
+}
+
+func TestAnUnknownDeviceWhoseBodyComesFirstIsRefusedBeforeItsFileIsRead(t *testing.T) {
+	h, _, s := receiver(t, func(string) bool { return false })
+	pr, pw := io.Pipe()
+	w := multipart.NewWriter(pw)
+	go func() {
+		_ = w.WriteField("callbackBody", `{"imei":"358001"}`)
+		part, _ := w.CreateFormFile("file", "a.mp4")
+		// A body that never ends: the answer has to come without reading it.
+		for {
+			if _, err := part.Write(bytes.Repeat([]byte("x"), 1<<16)); err != nil {
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() { _ = pr.Close() })
+	req := httptest.NewRequest(http.MethodPost, "/jimi", pr)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || len(s.got) != 0 {
+		t.Fatalf("status %d, stored %+v", rec.Code, s.got)
+	}
+}
+
+func TestSpoolsPastTheCapAreRefused(t *testing.T) {
+	store, err := media.NewDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := Options{Store: store, Sink: &sink{}, MaxBytes: 1 << 20, Spools: 1}
+	h := Handler(o)
+	// One upload holds the only spool: its file is in, its body never comes.
+	pr, pw := io.Pipe()
+	w := multipart.NewWriter(pw)
+	held := make(chan struct{})
+	go func() {
+		part, _ := w.CreateFormFile("file", "a.mp4")
+		_, _ = part.Write([]byte("clip"))
+		_, _ = w.CreatePart(map[string][]string{"Content-Disposition": {`form-data; name="other"`}})
+		close(held)
+	}()
+	req := httptest.NewRequest(http.MethodPost, "/jimi", pr)
+	req.Header.Set("Content-Type", w.FormDataContentType())
+	done := make(chan struct{})
+	go func() { h.ServeHTTP(httptest.NewRecorder(), req); close(done) }()
+	<-held
+	time.Sleep(50 * time.Millisecond)
+
+	rec := postFileFirst(t, h, `{"imei":"358001"}`, "b.mp4", []byte("clip"))
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d with the only spool taken", rec.Code)
+	}
+	_ = pw.Close()
+	<-done
+	if rec := postFileFirst(t, h, `{"imei":"358001"}`, "c.mp4", []byte("clip")); rec.Code != http.StatusOK {
+		t.Fatalf("status %d once the spool was free again", rec.Code)
 	}
 }
