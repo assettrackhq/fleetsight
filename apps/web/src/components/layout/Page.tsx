@@ -1,7 +1,7 @@
 // Page chrome: one row of back arrow or icon, title, tabs and actions, over the grey sheet.
 // Filters belong to the content, so they open the sheet instead of crowding the header.
 
-import type { ReactNode } from 'react';
+import { type ReactNode, useLayoutEffect, useRef } from 'react';
 import { ArrowLeft, type Icon } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { returnTo } from '@/lib/back';
@@ -100,8 +100,21 @@ export function PageHeader({
 
 /** The grey rounded panel a screen's content sits on, under the white frame. */
 export function Sheet({ className, children }: { className?: string; children: ReactNode }) {
+  const self = useRef<HTMLDivElement>(null);
+  // The height inside the padding, for h-sheet: whatever sits above the sheet (the acting banner, a
+  // header that wraps) is already taken off it, which a sum over the window cannot know.
+  useLayoutEffect(() => {
+    const el = self.current;
+    if (!el) return;
+    const watch = new ResizeObserver(([entry]) => {
+      if (entry) el.style.setProperty('--sheet-height', `${entry.contentRect.height}px`);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   return (
     <div
+      ref={self}
       // A pane grown to full screen covers this box: see components/ui/full.ts.
       data-sheet
       className={cn(
