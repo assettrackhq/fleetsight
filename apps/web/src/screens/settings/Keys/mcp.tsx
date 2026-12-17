@@ -3,10 +3,8 @@
 
 import { type McpInfo, useLoad } from '@/api';
 import { MetaBadge } from '@/components/domain/MetaBadge';
-import { Check, ChevronRight, Copy, FileText, Network } from '@/components/icons';
-import { Button } from '@/components/ui/button';
+import { ChevronRight, FileText, Network } from '@/components/icons';
 import { Card } from '@/components/ui/card';
-import { useCopy } from '@/components/ui/copy';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { RowSection, ValueRow } from '@/components/ui/setting-rows';
@@ -70,28 +68,5 @@ export function McpCard() {
         </details>
       </Card>
     </>
-  );
-}
-
-export function Copyable({ value, multiline = false }: { value: string; multiline?: boolean }) {
-  const [copied, copy] = useCopy();
-  return (
-    <div className="flex items-start gap-2">
-      <pre
-        className={`min-w-0 flex-1 overflow-x-auto rounded-lg border border-border bg-muted/50 px-3 py-2 font-mono text-label ${
-          multiline ? 'whitespace-pre' : 'truncate'
-        }`}
-      >
-        {value}
-      </pre>
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label={m.common_button_copy()}
-        onClick={() => copy(value)}
-      >
-        {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-      </Button>
-    </div>
   );
 }
