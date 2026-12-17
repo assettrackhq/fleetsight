@@ -219,8 +219,7 @@ export async function messagesBetween(id: string, from: number, to: number) {
         satellites: r.satellites,
       },
       alarms: r.alarms,
-      /// The four the server keeps columns for are read from them: what each message said,
-      /// with the server's own word on whether its fix counts.
+      /// The fix is read from its columns, with the server's own word on whether it counts.
       params: { ...params[i], ...namedColumns(r) },
       sensors: availableAt(shown, values[i], isValue),
       ...(one ? { address: r.valid ? await addressAt(r.lat, r.lon) : null } : {}),

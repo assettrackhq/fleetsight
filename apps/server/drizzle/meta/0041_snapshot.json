@@ -1,5 +1,5 @@
 {
-  "id": "1d93fb89-5aa6-42f5-9da8-da0014acbaeb",
+  "id": "bd888a42-3d79-43a8-aff2-16a76773d989",
   "prevId": "30e19a68-6d0a-4952-a7ae-751330125bd1",
   "version": "7",
   "dialect": "postgresql",
@@ -2351,27 +2351,6 @@
         }
       },
       "indexes": {
-        "event_key": {
-          "name": "event_key",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "event_occurred": {
           "name": "event_occurred",
           "columns": [
@@ -2586,7 +2565,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "event_key_unique": {
+          "name": "event_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "key"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -3260,13 +3247,12 @@
         }
       },
       "compositePrimaryKeys": {
-        "sensor_change_ident_key_at_org_id_pk": {
-          "name": "sensor_change_ident_key_at_org_id_pk",
+        "sensor_change_ident_key_at_pk": {
+          "name": "sensor_change_ident_key_at_pk",
           "columns": [
             "ident",
             "key",
-            "at",
-            "org_id"
+            "at"
           ]
         }
       },
@@ -3513,12 +3499,11 @@
         }
       },
       "compositePrimaryKeys": {
-        "telemetry_ident_at_org_id_pk": {
-          "name": "telemetry_ident_at_org_id_pk",
+        "telemetry_ident_at_pk": {
+          "name": "telemetry_ident_at_pk",
           "columns": [
             "ident",
-            "at",
-            "org_id"
+            "at"
           ]
         }
       },
@@ -4440,27 +4425,6 @@
         }
       },
       "indexes": {
-        "media_key": {
-          "name": "media_key",
-          "columns": [
-            {
-              "expression": "org_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "key",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "media_event": {
           "name": "media_event",
           "columns": [
@@ -4661,7 +4625,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "media_key_unique": {
+          "name": "media_key_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "key"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false

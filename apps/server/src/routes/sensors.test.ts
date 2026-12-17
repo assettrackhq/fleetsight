@@ -5,7 +5,8 @@ import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
-const { paramKeys, sensorChange, telemetry, vehicle } = await import('../db/schema.js');
+const { paramKeys, sensor, sensorChange, telemetry, vehicle } = await import('../db/schema.js');
+const { and, eq, inArray } = await import('drizzle-orm');
 const { latestReadings } = await import('../domain/ingest/index.js');
 const { readingsOf } = await import('../domain/ingest/sensors.js');
 const { readPage } = await import('../domain/ingest/lookBack.js');
@@ -16,6 +17,24 @@ const { sensors } = await import('./sensors.js');
 const { limits } = await import('../config/limits.js');
 const MAX_POINTS = limits.sensors.chartPoints;
 const { Hono } = await import('hono');
+
+/// Units as the move to raw parameters left them: the rows these tests store are from before it,
+/// and carry the old names, which their sensors read from the columns that held them.
+const LEGACY = {
+  ignition: '(bit(jt808.status, 1) ?? engine.ignition.status)',
+  signal: '(jt808.0x30 ?? gsm.signal.level)',
+  odometer: '((jt808.0x01 / 10) ?? vehicle.mileage)',
+};
+async function legacyUnits(rows: typeof vehicle.$inferInsert | (typeof vehicle.$inferInsert)[]) {
+  const list = [rows].flat().map((r) => ({ ...r, protocol: 'jt808' as const }));
+  await db.insert(vehicle).values(list);
+  const ids = list.map((r) => r.id);
+  for (const [id, formula] of Object.entries(LEGACY))
+    await db
+      .update(sensor)
+      .set({ formula })
+      .where(and(inArray(sensor.vehicleId, ids), eq(sensor.id, id)));
+}
 
 const owner: User = {
   id: 'u1',
@@ -42,7 +61,7 @@ app.use('*', async (c, next) => {
 });
 app.route('/', sensors);
 
-await db.insert(vehicle).values([
+await legacyUnits([
   { id: 'veh-1', name: 'Van', ident: 'ident-1' },
   { id: 'veh-2', name: 'Empty', ident: 'ident-2' },
 ]);
@@ -344,7 +363,7 @@ it('reads the latest sensors of many units in fleet order, skipping ids that are
 });
 
 it('shows the last valid value and its time, never the Use value', async () => {
-  await db.insert(vehicle).values({ id: 'veh-3', name: 'Temp', ident: 'ident-3' });
+  await legacyUnits({ id: 'veh-3', name: 'Temp', ident: 'ident-3' });
   const [carried, bare] = await db
     .insert(paramKeys)
     .values([
@@ -383,7 +402,7 @@ it('shows the last valid value and its time, never the Use value', async () => {
 
 it('finds a last valid value older than one look-back page', async () => {
   expect(limits.sensors.latestPage).toBe(2);
-  await db.insert(vehicle).values({ id: 'veh-4', name: 'Deep', ident: 'ident-4' });
+  await legacyUnits({ id: 'veh-4', name: 'Deep', ident: 'ident-4' });
   const [carried, bare] = await db
     .insert(paramKeys)
     .values([
@@ -416,7 +435,7 @@ it('finds a last valid value older than one look-back page', async () => {
 });
 
 it('reads the fix a device sent off a message stored with a key set', async () => {
-  await db.insert(vehicle).values({ id: 'veh-fix', name: 'Fix', ident: 'ident-fix' });
+  await legacyUnits({ id: 'veh-fix', name: 'Fix', ident: 'ident-fix' });
   const [set] = await db
     .insert(paramKeys)
     .values({ ident: 'ident-fix', digest: digestOf(['position.valid']), keys: ['position.valid'] })
@@ -434,7 +453,7 @@ it('reads the fix a device sent off a message stored with a key set', async () =
 
 it('reads a sensor nothing ever carried in the same statements whatever the history length', async () => {
   const unit = async (id: string, n: number) => {
-    await db.insert(vehicle).values({ id, name: id, ident: `ident-${id}` });
+    await legacyUnits({ id, name: id, ident: `ident-${id}` });
     const [set] = await db
       .insert(paramKeys)
       .values({
@@ -466,7 +485,7 @@ it('walks back in pages of 2, 20, 200 and then the most, one page at a time', as
   const most = limits.sensors.lookBackPageMost;
   (limits.sensors as { lookBackPageMost: number }).lookBackPageMost = 500;
   try {
-    await db.insert(vehicle).values({ id: 'veh-w', name: 'Walk', ident: 'ident-w' });
+    await legacyUnits({ id: 'veh-w', name: 'Walk', ident: 'ident-w' });
     const [set] = await db
       .insert(paramKeys)
       .values({
@@ -509,7 +528,7 @@ async function prevUnit(id: string, ain: (number | null)[], y: string | Record<s
   const { inputsOf } = await import('../domain/ingest/along.js');
   const { paramsAlong } = await import('../domain/ingest/paramsRead.js');
   const ident = `ident-${id}`;
-  await db.insert(vehicle).values({ id, name: id, ident });
+  await legacyUnits({ id, name: id, ident });
   const [carried, bare] = await db
     .insert(paramKeys)
     .values([
@@ -613,7 +632,7 @@ it('finds a blocked value older than the page it blocked in when a bound nulls t
 
 it('reads a message without a fix: ignition moves, speed keeps its last fix and its time', async () => {
   const at = Date.UTC(2026, 4, 9, 9);
-  await db.insert(vehicle).values({ id: 'veh-nofix', name: 'Parked', ident: 'ident-nofix' });
+  await legacyUnits({ id: 'veh-nofix', name: 'Parked', ident: 'ident-nofix' });
   await db.insert(telemetry).values([
     { ident: 'ident-nofix', at: new Date(at), valid: true, speedKmh: 50, acc: false },
     { ident: 'ident-nofix', at: new Date(at + 60_000), valid: false, speedKmh: 0, acc: true },
@@ -632,7 +651,7 @@ it('reads a message without a fix: ignition moves, speed keeps its last fix and 
 it('reads prev() across a message without a fix alike in the chart and the table', async () => {
   const at = Date.UTC(2026, 4, 10, 9);
   const ident = 'ident-gap';
-  await db.insert(vehicle).values({ id: 'veh-gap', name: 'Gap', ident });
+  await legacyUnits({ id: 'veh-gap', name: 'Gap', ident });
   await db
     .insert(telemetry)
     .values(
@@ -662,7 +681,7 @@ it('reads prev() across a message without a fix alike in the chart and the table
 it('starts a preview where the chart would: prev() reads the message before', async () => {
   const at = (i: number) => new Date(Date.UTC(2026, 4, 11, 9) + i * 1000);
   const ident = 'ident-preview';
-  await db.insert(vehicle).values({ id: 'veh-preview', name: 'Preview', ident });
+  await legacyUnits({ id: 'veh-preview', name: 'Preview', ident });
   await db.insert(telemetry).values(Array.from({ length: 30 }, (_, i) => ({ ident, at: at(i) })));
   await db
     .insert(sensorChange)
@@ -695,7 +714,7 @@ it('starts a preview where the chart would: prev() reads the message before', as
 it('reads Speed N/A for a unit that never had a fix, without walking its history', async () => {
   const unit = async (id: string, n: number) => {
     const ident = `ident-${id}`;
-    await db.insert(vehicle).values({ id, name: id, ident });
+    await legacyUnits({ id, name: id, ident });
     const [keys] = await db
       .insert(paramKeys)
       .values({ ident, digest: digestOf(['position.valid']), keys: ['position.valid'] })
@@ -720,7 +739,7 @@ it('finds an old fix past many messages without one, in the same statements howe
   const unit = async (id: string, n: number) => {
     const ident = `ident-${id}`;
     const t = (i: number) => new Date(Date.UTC(2026, 4, 13, 9) + i * 1000);
-    await db.insert(vehicle).values({ id, name: id, ident });
+    await legacyUnits({ id, name: id, ident });
     await db.insert(telemetry).values([
       { ident, at: t(0), valid: true, speedKmh: 33 },
       ...Array.from({ length: n }, (_, i) => ({
@@ -744,7 +763,7 @@ it('jumps to the old fix once the last other open sensor is found further back',
   const unit = async (id: string, n: number) => {
     const ident = `ident-${id}`;
     const t = (i: number) => new Date(Date.UTC(2026, 4, 14, 9) + i * 1000);
-    await db.insert(vehicle).values({ id, name: id, ident });
+    await legacyUnits({ id, name: id, ident });
     const [bare, fuel] = await db
       .insert(paramKeys)
       .values([
@@ -779,7 +798,7 @@ it('jumps to the old fix once the last other open sensor is found further back',
 it('reads a formula that holds without its parameter as a single pass does', async () => {
   const at = Date.UTC(2026, 4, 15, 9);
   const ident = 'ident-held';
-  await db.insert(vehicle).values({ id: 'veh-held', name: 'Held', ident });
+  await legacyUnits({ id: 'veh-held', name: 'Held', ident });
   const [keys] = await db
     .insert(paramKeys)
     .values({ ident, digest: digestOf(['position.valid']), keys: ['position.valid'] })
@@ -803,7 +822,7 @@ it('skips keyed messages that never carry a key to the newest one stored before 
   const unit = async (id: string, n: number) => {
     const ident = `ident-${id}`;
     const t = (i: number) => new Date(Date.UTC(2026, 4, 16, 9) + i * 1000);
-    await db.insert(vehicle).values({ id, name: id, ident });
+    await legacyUnits({ id, name: id, ident });
     const keys = ['engine.ignition.status', 'position.valid'];
     const [set] = await db
       .insert(paramKeys)
@@ -839,7 +858,7 @@ it('skips keyed messages that never carry a key to the newest one stored before 
 it('draws a window past the evaluated limit when no sensor reads prev(), as evaluating every message would', async () => {
   const ident = 'ident-thin';
   const t = (i: number) => new Date(Date.UTC(2026, 4, 17, 9) + i * 1000);
-  await db.insert(vehicle).values({ id: 'veh-thin', name: 'Thin', ident });
+  await legacyUnits({ id: 'veh-thin', name: 'Thin', ident });
   await db.insert(telemetry).values(
     Array.from({ length: 300 }, (_, i) => ({
       ident,
@@ -912,7 +931,7 @@ it('draws a window past the evaluated limit when no sensor reads prev(), as eval
 it('draws a message without a fix as a point with no position, thinned or every one', async () => {
   const at = Date.UTC(2026, 4, 11, 9);
   const ident = 'ident-sky';
-  await db.insert(vehicle).values({ id: 'veh-sky', name: 'Garage', ident });
+  await legacyUnits({ id: 'veh-sky', name: 'Garage', ident });
   await db.insert(telemetry).values(
     [true, false, false].map((valid, i) => ({
       ident,

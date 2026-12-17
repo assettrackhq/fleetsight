@@ -33,7 +33,7 @@ export const ingestPosition = z
       .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
       .optional()
       .describe(
-        'Everything else the report carried, under the names docs/devices.md lists (`position.valid`, `engine.ignition.status`, `vehicle.mileage`); an id nobody has mapped is hex under its protocol id (`jt808.0xe1`).',
+        'The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. A value no fixed-width integer holds is hex (`jt808.0xe1`).',
       ),
   })
   .meta({ id: 'IngestPosition' });

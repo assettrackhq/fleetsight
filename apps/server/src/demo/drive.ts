@@ -52,6 +52,17 @@ const pick = (random: () => number): (typeof KINDS)[number] => {
 const between = (random: () => number, low: number, high: number): number =>
   low + Math.floor(random() * (high - low + 1));
 
+/// The demo units are JT/T 808 cameras: mileage, item 0x01, is in tenths of a km as sent.
+export const MILEAGE = 'jt808.0x01';
+
+/// A report's items as a JT/T 808 camera sends them: status word with ACC (bit 0) and positioned
+/// (bit 1), mileage and signal level.
+const asSent = (acc: boolean, positioned: boolean, km: number, signal: number) => ({
+  'jt808.status': (acc ? 1 : 0) | (positioned ? 2 : 0),
+  [MILEAGE]: Math.round(km * 10),
+  'jt808.0x30': signal,
+});
+
 export interface Day {
   positions: IngestPosition[];
   events: IngestEvent[];
@@ -134,9 +145,7 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
         kind: 'live',
         params: {
           'position.valid': valid,
-          'engine.ignition.status': true,
-          'vehicle.mileage': Math.round(odometerKm * 10) / 10,
-          'gsm.signal.level': between(random, 14, 31),
+          ...asSent(true, valid, odometerKm, between(random, 14, 31)),
         },
       });
 
@@ -185,9 +194,7 @@ export function driveDay(unit: Unit, midnight: number, random: () => number): Da
         kind: 'live',
         params: {
           'position.valid': true,
-          'engine.ignition.status': false,
-          'vehicle.mileage': Math.round(odometerKm * 10) / 10,
-          'gsm.signal.level': between(random, 14, 31),
+          ...asSent(false, true, odometerKm, between(random, 14, 31)),
         },
       });
     }

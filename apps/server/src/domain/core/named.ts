@@ -1,7 +1,12 @@
-// The four parameters the server reads into columns of its own (`valid`, `acc`, `odometer_km`, `rssi`),
-// read off a message once, so intake, the clock and the engine agree on what a message said.
+// The fix a message's `params` carry under a reserved key, read off it once, so intake, the clock and
+// the engine agree on what a message said. Every other parameter is the device's own, as sent.
 import type { IngestPosition } from '@fleetsight/contract';
 
+/**
+ * `valid` is the device's fix. The other three are the names a gateway gave values before
+ * parameters were raw; telemetry's columns `acc`, `odometer_km` and `rssi` keep them for a message
+ * that still carries one, and a message whose key set names one reads it from its column.
+ */
 export const NAMED = {
   valid: 'position.valid',
   ignition: 'engine.ignition.status',

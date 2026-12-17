@@ -183,3 +183,11 @@ func TestAZeroLimitIsRefusedNotTakenAsNone(t *testing.T) {
 		t.Fatalf("want both named, got %v", err)
 	}
 }
+
+func TestTheTeltonikaIOFileIsRefused(t *testing.T) {
+	platform(t)
+	t.Setenv("FS_TELTONIKA_IO_FILE", "/etc/io.json")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "sensors") {
+		t.Fatalf("started with FS_TELTONIKA_IO_FILE set: %v", err)
+	}
+}

@@ -1,7 +1,8 @@
-// Package mapping says what FleetSight calls each value a Teltonika record carries.
+// Package mapping turns a Teltonika record into a position and events; every IO goes out as teltonika.<id>, value as sent.
 package mapping
 
 import (
+	"encoding/hex"
 	"fmt"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 
 // Map turns one record into the position it reports and the events it raises. kind is "live" or "batch".
 func (t Table) Map(ident string, r *teltonika.Record, kind string, received time.Time) (contract.Position, []contract.Event) {
-	if t.rows == nil {
+	if t.fixed == nil {
 		t = Default()
 	}
 	at := recordTime(r.Timestamp, received)
@@ -33,7 +34,7 @@ func (t Table) Map(ident string, r *teltonika.Record, kind string, received time
 		AltitudeM:  int(r.GPS.Altitude),
 		Satellites: &n,
 		Kind:       kind,
-		Params:     params(t.rows, r, fix),
+		Params:     params(r, fix),
 	}
 	return pos, events(ident, r, at, received, fix)
 }
@@ -47,35 +48,18 @@ func recordTime(ms uint64, fallback time.Time) time.Time {
 	return time.UnixMilli(int64(ms)).UTC()
 }
 
-func params(rows map[uint16]ioRow, r *teltonika.Record, fix bool) map[string]any {
+func params(r *teltonika.Record, fix bool) map[string]any {
 	out := map[string]any{"position.valid": fix}
 	for _, io := range r.IOs {
-		row, ok := rows[io.ID]
-		if !ok {
-			out[fmt.Sprintf("teltonika.%d", io.ID)] = float64(io.Value)
-			continue
+		var v any = io.Value
+		if io.Width == 8 {
+			// Above 2^53 a JSON number loses digits; the spec prints 8-byte values (iButton, ICCID) in hex too.
+			v = fmt.Sprintf("%016x", io.Value)
 		}
-		v, keep := convert(row.conv, io)
-		if !keep {
-			continue
-		}
-		name := row.name
-		if io.ID == 254 && cornering(r) {
-			name = "harsh.cornering.angle"
-		}
-		out[name] = v
+		out[fmt.Sprintf("teltonika.%d", io.ID)] = v
 	}
 	for _, nx := range r.NXs {
-		name := "ble.beacons"
-		if nx.ID != 385 {
-			name = fmt.Sprintf("teltonika.%d", nx.ID)
-		}
-		out[name] = hexValue(nx.Value)
+		out[fmt.Sprintf("teltonika.%d", nx.ID)] = hex.EncodeToString(nx.Value)
 	}
 	return out
-}
-
-func cornering(r *teltonika.Record) bool {
-	v, _, ok := r.IO(253)
-	return ok && v == 3
 }

@@ -3542,7 +3542,7 @@
           "color": "blue",
           "connected": false,
           "createdAt": "2026-06-15T15:30:00.000Z",
-          "expectedProtocol": null,
+          "expectedProtocol": "jt808",
           "icon": "van",
           "id": "id000006",
           "ident": "demo-003",
@@ -3558,7 +3558,7 @@
             "longitude": 18.64662,
             "speed": 0
           },
-          "protocol": null,
+          "protocol": "jt808",
           "vin": "DEMO0000000000003"
         },
         {
@@ -3576,7 +3576,7 @@
           "color": "blue",
           "connected": true,
           "createdAt": "2026-06-15T15:30:00.000Z",
-          "expectedProtocol": null,
+          "expectedProtocol": "jt808",
           "icon": "van",
           "id": "id000005",
           "ident": "demo-002",
@@ -3592,7 +3592,7 @@
             "longitude": 19.899431,
             "speed": 0
           },
-          "protocol": null,
+          "protocol": "jt808",
           "vin": "DEMO0000000000002"
         },
         {
@@ -3610,7 +3610,7 @@
           "color": "blue",
           "connected": true,
           "createdAt": "2026-06-15T15:30:00.000Z",
-          "expectedProtocol": null,
+          "expectedProtocol": "jt808",
           "icon": "van",
           "id": "id000004",
           "ident": "demo-001",
@@ -3626,7 +3626,7 @@
             "longitude": 21.041662,
             "speed": 0
           },
-          "protocol": null,
+          "protocol": "jt808",
           "vin": "DEMO0000000000001"
         }
       ]
@@ -4509,7 +4509,7 @@
                 }
               },
               "formulas": [
-                "engine.ignition.status"
+                "bit(jt808.status, 1)"
               ],
               "icon": "key",
               "id": "ignition",
@@ -4528,7 +4528,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "vehicle.mileage"
+                "jt808.0x01 / 10"
               ],
               "icon": "milestone",
               "id": "mileage",
@@ -4556,7 +4556,7 @@
                 }
               },
               "formulas": [
-                "storage.fault.bitmask != 0"
+                "jt808.0x17 != 0"
               ],
               "icon": "hardDrive",
               "id": "storage",
@@ -4575,7 +4575,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "gsm.signal.level"
+                "jt808.0x30"
               ],
               "icon": "signal",
               "id": "signal",
@@ -4610,7 +4610,7 @@
                 }
               },
               "formulas": [
-                "engine.ignition.status"
+                "teltonika.239 != 0"
               ],
               "icon": "key",
               "id": "ignition",
@@ -4629,7 +4629,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "vehicle.mileage"
+                "teltonika.16 * 0.001"
               ],
               "icon": "milestone",
               "id": "mileage",
@@ -4648,7 +4648,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "external.powersource.voltage"
+                "teltonika.66 * 0.001"
               ],
               "icon": "plug",
               "id": "power",
@@ -4667,7 +4667,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "battery.voltage"
+                "teltonika.67 * 0.001"
               ],
               "icon": "battery",
               "id": "battery",
@@ -4686,7 +4686,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "gsm.signal.level"
+                "teltonika.21"
               ],
               "icon": "signal",
               "id": "signal",
@@ -4714,7 +4714,7 @@
                 }
               },
               "formulas": [
-                "din.1"
+                "teltonika.1"
               ],
               "icon": "power",
               "id": "input1",
@@ -4733,7 +4733,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "sensor.temperature.1"
+                "signed(teltonika.72, 32) * 0.1"
               ],
               "icon": "thermometer",
               "id": "temperature",
@@ -4768,7 +4768,7 @@
                 }
               },
               "formulas": [
-                "engine.ignition.status"
+                "teltonika.239 != 0"
               ],
               "icon": "key",
               "id": "ignition",
@@ -4787,7 +4787,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "vehicle.mileage"
+                "teltonika.16 * 0.001"
               ],
               "icon": "milestone",
               "id": "mileage",
@@ -4806,7 +4806,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "external.powersource.voltage"
+                "teltonika.66 * 0.001"
               ],
               "icon": "plug",
               "id": "power",
@@ -4825,7 +4825,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "battery.voltage"
+                "teltonika.67 * 0.001"
               ],
               "icon": "battery",
               "id": "battery",
@@ -4844,7 +4844,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "gsm.signal.level"
+                "teltonika.21"
               ],
               "icon": "signal",
               "id": "signal",
@@ -4879,7 +4879,7 @@
                 }
               },
               "formulas": [
-                "engine.ignition.status"
+                "teltonika.239 != 0"
               ],
               "icon": "key",
               "id": "ignition",
@@ -4898,7 +4898,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "vehicle.mileage"
+                "teltonika.16 * 0.001"
               ],
               "icon": "milestone",
               "id": "mileage",
@@ -4917,7 +4917,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "external.powersource.voltage"
+                "teltonika.66 * 0.001"
               ],
               "icon": "plug",
               "id": "power",
@@ -4936,7 +4936,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "battery.voltage"
+                "teltonika.67 * 0.001"
               ],
               "icon": "battery",
               "id": "battery",
@@ -4955,7 +4955,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "gsm.signal.level"
+                "teltonika.21"
               ],
               "icon": "signal",
               "id": "signal",
@@ -4983,7 +4983,7 @@
                 }
               },
               "formulas": [
-                "din.1"
+                "teltonika.1"
               ],
               "icon": "power",
               "id": "input1",
@@ -5002,7 +5002,7 @@
               "channel": null,
               "digital": null,
               "formulas": [
-                "sensor.temperature.1"
+                "signed(teltonika.72, 32) * 0.1"
               ],
               "icon": "thermometer",
               "id": "temperature",
@@ -5661,7 +5661,7 @@
           "dataTotalBytes": 0,
           "distanceTodayKm": 0,
           "engineHours": 0,
-          "expectedProtocol": null,
+          "expectedProtocol": "jt808",
           "fix": false,
           "icon": "van",
           "id": "id000006",
@@ -5680,7 +5680,7 @@
             "satellites": 0,
             "speed": 0
           },
-          "protocol": null,
+          "protocol": "jt808",
           "stateMs": 0,
           "status": "offline",
           "trip": {
@@ -5739,7 +5739,7 @@
           "dataTotalBytes": 8485809,
           "distanceTodayKm": 43.6,
           "engineHours": 1.1,
-          "expectedProtocol": null,
+          "expectedProtocol": "jt808",
           "fix": true,
           "icon": "van",
           "id": "id000005",
@@ -5758,7 +5758,7 @@
             "satellites": 9,
             "speed": 0
           },
-          "protocol": null,
+          "protocol": "jt808",
           "stateMs": 22320000,
           "status": "stopped",
           "trip": {
@@ -5819,7 +5819,7 @@
           "dataTotalBytes": 5322621,
           "distanceTodayKm": 50.4,
           "engineHours": 1.4,
-          "expectedProtocol": null,
+          "expectedProtocol": "jt808",
           "fix": true,
           "icon": "van",
           "id": "id000004",
@@ -5838,7 +5838,7 @@
             "satellites": 7,
             "speed": 0
           },
-          "protocol": null,
+          "protocol": "jt808",
           "stateMs": 18900000,
           "status": "stopped",
           "trip": {
@@ -5902,7 +5902,7 @@
       "dataTotalBytes": 8485809,
       "distanceTodayKm": 43.6,
       "engineHours": 1.1,
-      "expectedProtocol": null,
+      "expectedProtocol": "jt808",
       "fix": true,
       "icon": "van",
       "id": "id000005",
@@ -5921,7 +5921,7 @@
         "satellites": 9,
         "speed": 0
       },
-      "protocol": null,
+      "protocol": "jt808",
       "stateMs": 22320000,
       "status": "stopped",
       "trip": {
@@ -6102,11 +6102,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": false,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479383,
+            "jt808.0x30": 28,
+            "jt808.status": 2,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47938.3
+            "position.valid": true
           },
           "position": {
             "altitude": 132,
@@ -6132,11 +6132,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": false,
-            "gsm.signal.level": 27,
+            "jt808.0x01": 479383,
+            "jt808.0x30": 27,
+            "jt808.status": 2,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47938.3
+            "position.valid": true
           },
           "position": {
             "altitude": 66,
@@ -6162,11 +6162,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": false,
-            "gsm.signal.level": 20,
+            "jt808.0x01": 479383,
+            "jt808.0x30": 20,
+            "jt808.status": 2,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47938.3
+            "position.valid": true
           },
           "position": {
             "altitude": 127,
@@ -6192,11 +6192,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": false,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479383,
+            "jt808.0x30": 22,
+            "jt808.status": 2,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47938.3
+            "position.valid": true
           },
           "position": {
             "altitude": 155,
@@ -6222,11 +6222,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479383,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47938.3
+            "position.valid": true
           },
           "position": {
             "altitude": 206,
@@ -6252,11 +6252,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479381,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47938.1
+            "position.valid": true
           },
           "position": {
             "altitude": 224,
@@ -6282,11 +6282,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 479375,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47937.5
+            "position.valid": true
           },
           "position": {
             "altitude": 202,
@@ -6312,11 +6312,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479370,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47937
+            "position.valid": true
           },
           "position": {
             "altitude": 104,
@@ -6342,11 +6342,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 24,
+            "jt808.0x01": 479367,
+            "jt808.0x30": 24,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47936.7
+            "position.valid": true
           },
           "position": {
             "altitude": 149,
@@ -6372,11 +6372,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479364,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47936.4
+            "position.valid": true
           },
           "position": {
             "altitude": 202,
@@ -6402,11 +6402,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479361,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47936.1
+            "position.valid": true
           },
           "position": {
             "altitude": 61,
@@ -6432,11 +6432,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479357,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47935.7
+            "position.valid": true
           },
           "position": {
             "altitude": 221,
@@ -6462,11 +6462,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 479353,
+            "jt808.0x30": 18,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47935.3
+            "position.valid": true
           },
           "position": {
             "altitude": 128,
@@ -6492,11 +6492,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 21,
+            "jt808.0x01": 479351,
+            "jt808.0x30": 21,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47935.1
+            "position.valid": true
           },
           "position": {
             "altitude": 62,
@@ -6522,11 +6522,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 17,
+            "jt808.0x01": 479351,
+            "jt808.0x30": 17,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47935.1
+            "position.valid": true
           },
           "position": {
             "altitude": 99,
@@ -6552,11 +6552,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479351,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47935.1
+            "position.valid": true
           },
           "position": {
             "altitude": 178,
@@ -6582,11 +6582,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 24,
+            "jt808.0x01": 479347,
+            "jt808.0x30": 24,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47934.7
+            "position.valid": true
           },
           "position": {
             "altitude": 144,
@@ -6612,11 +6612,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 17,
+            "jt808.0x01": 479347,
+            "jt808.0x30": 17,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47934.7
+            "position.valid": true
           },
           "position": {
             "altitude": 190,
@@ -6642,11 +6642,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 21,
+            "jt808.0x01": 479344,
+            "jt808.0x30": 21,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47934.4
+            "position.valid": true
           },
           "position": {
             "altitude": 165,
@@ -6672,11 +6672,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 479341,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47934.1
+            "position.valid": true
           },
           "position": {
             "altitude": 125,
@@ -6702,11 +6702,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 30,
+            "jt808.0x01": 479341,
+            "jt808.0x30": 30,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47934.1
+            "position.valid": true
           },
           "position": {
             "altitude": 113,
@@ -6732,11 +6732,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 19,
+            "jt808.0x01": 479338,
+            "jt808.0x30": 19,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47933.8
+            "position.valid": true
           },
           "position": {
             "altitude": 159,
@@ -6762,11 +6762,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 479335,
+            "jt808.0x30": 18,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47933.5
+            "position.valid": true
           },
           "position": {
             "altitude": 186,
@@ -6792,11 +6792,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 26,
+            "jt808.0x01": 479331,
+            "jt808.0x30": 26,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47933.1
+            "position.valid": true
           },
           "position": {
             "altitude": 145,
@@ -6822,11 +6822,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479326,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47932.6
+            "position.valid": true
           },
           "position": {
             "altitude": 109,
@@ -6852,11 +6852,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479322,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47932.2
+            "position.valid": true
           },
           "position": {
             "altitude": 124,
@@ -6882,11 +6882,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479322,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47932.2
+            "position.valid": true
           },
           "position": {
             "altitude": 156,
@@ -6912,11 +6912,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479316,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47931.6
+            "position.valid": true
           },
           "position": {
             "altitude": 179,
@@ -6942,11 +6942,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 30,
+            "jt808.0x01": 479313,
+            "jt808.0x30": 30,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47931.3
+            "position.valid": true
           },
           "position": {
             "altitude": 60,
@@ -6972,11 +6972,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 27,
+            "jt808.0x01": 479309,
+            "jt808.0x30": 27,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47930.9
+            "position.valid": true
           },
           "position": {
             "altitude": 226,
@@ -7002,11 +7002,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 14,
+            "jt808.0x01": 479307,
+            "jt808.0x30": 14,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47930.7
+            "position.valid": true
           },
           "position": {
             "altitude": 159,
@@ -7032,11 +7032,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479304,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47930.4
+            "position.valid": true
           },
           "position": {
             "altitude": 190,
@@ -7062,11 +7062,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 20,
+            "jt808.0x01": 479303,
+            "jt808.0x30": 20,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47930.3
+            "position.valid": true
           },
           "position": {
             "altitude": 85,
@@ -7092,11 +7092,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 20,
+            "jt808.0x01": 479303,
+            "jt808.0x30": 20,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47930.3
+            "position.valid": true
           },
           "position": {
             "altitude": 97,
@@ -7122,11 +7122,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 21,
+            "jt808.0x01": 479299,
+            "jt808.0x30": 21,
+            "jt808.status": 1,
             "position.fix": false,
-            "position.valid": true,
-            "vehicle.mileage": 47929.9
+            "position.valid": true
           },
           "position": {
             "altitude": 138,
@@ -7152,11 +7152,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479295,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47929.5
+            "position.valid": true
           },
           "position": {
             "altitude": 200,
@@ -7182,11 +7182,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 17,
+            "jt808.0x01": 479293,
+            "jt808.0x30": 17,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47929.3
+            "position.valid": true
           },
           "position": {
             "altitude": 204,
@@ -7212,11 +7212,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479291,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47929.1
+            "position.valid": true
           },
           "position": {
             "altitude": 98,
@@ -7242,11 +7242,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479287,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47928.7
+            "position.valid": true
           },
           "position": {
             "altitude": 186,
@@ -7272,11 +7272,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479282,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47928.2
+            "position.valid": true
           },
           "position": {
             "altitude": 193,
@@ -7302,11 +7302,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479280,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47928
+            "position.valid": true
           },
           "position": {
             "altitude": 100,
@@ -7332,11 +7332,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 21,
+            "jt808.0x01": 479278,
+            "jt808.0x30": 21,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47927.8
+            "position.valid": true
           },
           "position": {
             "altitude": 149,
@@ -7362,11 +7362,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479276,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47927.6
+            "position.valid": true
           },
           "position": {
             "altitude": 116,
@@ -7392,11 +7392,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 23,
+            "jt808.0x01": 479274,
+            "jt808.0x30": 23,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47927.4
+            "position.valid": true
           },
           "position": {
             "altitude": 173,
@@ -7422,11 +7422,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 16,
+            "jt808.0x01": 479268,
+            "jt808.0x30": 16,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47926.8
+            "position.valid": true
           },
           "position": {
             "altitude": 81,
@@ -7452,11 +7452,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 23,
+            "jt808.0x01": 479264,
+            "jt808.0x30": 23,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47926.4
+            "position.valid": true
           },
           "position": {
             "altitude": 164,
@@ -7482,11 +7482,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 479262,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47926.2
+            "position.valid": true
           },
           "position": {
             "altitude": 122,
@@ -7512,11 +7512,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479257,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47925.7
+            "position.valid": true
           },
           "position": {
             "altitude": 139,
@@ -7542,11 +7542,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 19,
+            "jt808.0x01": 479254,
+            "jt808.0x30": 19,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47925.4
+            "position.valid": true
           },
           "position": {
             "altitude": 215,
@@ -7572,11 +7572,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 16,
+            "jt808.0x01": 479249,
+            "jt808.0x30": 16,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47924.9
+            "position.valid": true
           },
           "position": {
             "altitude": 165,
@@ -7602,11 +7602,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 26,
+            "jt808.0x01": 479244,
+            "jt808.0x30": 26,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47924.4
+            "position.valid": true
           },
           "position": {
             "altitude": 139,
@@ -7632,11 +7632,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479241,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47924.1
+            "position.valid": true
           },
           "position": {
             "altitude": 185,
@@ -7662,11 +7662,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 16,
+            "jt808.0x01": 479239,
+            "jt808.0x30": 16,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47923.9
+            "position.valid": true
           },
           "position": {
             "altitude": 78,
@@ -7692,11 +7692,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479235,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47923.5
+            "position.valid": true
           },
           "position": {
             "altitude": 240,
@@ -7722,11 +7722,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479233,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47923.3
+            "position.valid": true
           },
           "position": {
             "altitude": 86,
@@ -7752,11 +7752,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 17,
+            "jt808.0x01": 479230,
+            "jt808.0x30": 17,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47923
+            "position.valid": true
           },
           "position": {
             "altitude": 111,
@@ -7782,11 +7782,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 27,
+            "jt808.0x01": 479230,
+            "jt808.0x30": 27,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47923
+            "position.valid": true
           },
           "position": {
             "altitude": 235,
@@ -7812,11 +7812,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479228,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47922.8
+            "position.valid": true
           },
           "position": {
             "altitude": 217,
@@ -7842,11 +7842,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 21,
+            "jt808.0x01": 479226,
+            "jt808.0x30": 21,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47922.6
+            "position.valid": true
           },
           "position": {
             "altitude": 132,
@@ -7872,11 +7872,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 14,
+            "jt808.0x01": 479220,
+            "jt808.0x30": 14,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47922
+            "position.valid": true
           },
           "position": {
             "altitude": 168,
@@ -7902,11 +7902,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 16,
+            "jt808.0x01": 479218,
+            "jt808.0x30": 16,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47921.8
+            "position.valid": true
           },
           "position": {
             "altitude": 74,
@@ -7932,11 +7932,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 25,
+            "jt808.0x01": 479214,
+            "jt808.0x30": 25,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47921.4
+            "position.valid": true
           },
           "position": {
             "altitude": 239,
@@ -7962,11 +7962,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 17,
+            "jt808.0x01": 479214,
+            "jt808.0x30": 17,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47921.4
+            "position.valid": true
           },
           "position": {
             "altitude": 203,
@@ -7992,11 +7992,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 23,
+            "jt808.0x01": 479210,
+            "jt808.0x30": 23,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47921
+            "position.valid": true
           },
           "position": {
             "altitude": 114,
@@ -8022,11 +8022,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479207,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47920.7
+            "position.valid": true
           },
           "position": {
             "altitude": 224,
@@ -8052,11 +8052,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479204,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47920.4
+            "position.valid": true
           },
           "position": {
             "altitude": 190,
@@ -8082,11 +8082,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 23,
+            "jt808.0x01": 479199,
+            "jt808.0x30": 23,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47919.9
+            "position.valid": true
           },
           "position": {
             "altitude": 166,
@@ -8112,11 +8112,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479196,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47919.6
+            "position.valid": true
           },
           "position": {
             "altitude": 69,
@@ -8142,11 +8142,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479191,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47919.1
+            "position.valid": true
           },
           "position": {
             "altitude": 78,
@@ -8172,11 +8172,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 21,
+            "jt808.0x01": 479186,
+            "jt808.0x30": 21,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47918.6
+            "position.valid": true
           },
           "position": {
             "altitude": 197,
@@ -8202,11 +8202,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 479184,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47918.4
+            "position.valid": true
           },
           "position": {
             "altitude": 211,
@@ -8232,11 +8232,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 26,
+            "jt808.0x01": 479184,
+            "jt808.0x30": 26,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47918.4
+            "position.valid": true
           },
           "position": {
             "altitude": 238,
@@ -8262,11 +8262,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479180,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47918
+            "position.valid": true
           },
           "position": {
             "altitude": 69,
@@ -8292,11 +8292,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479176,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47917.6
+            "position.valid": true
           },
           "position": {
             "altitude": 185,
@@ -8322,11 +8322,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 30,
+            "jt808.0x01": 479172,
+            "jt808.0x30": 30,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47917.2
+            "position.valid": true
           },
           "position": {
             "altitude": 122,
@@ -8352,11 +8352,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 23,
+            "jt808.0x01": 479169,
+            "jt808.0x30": 23,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47916.9
+            "position.valid": true
           },
           "position": {
             "altitude": 183,
@@ -8382,11 +8382,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479164,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47916.4
+            "position.valid": true
           },
           "position": {
             "altitude": 231,
@@ -8412,11 +8412,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 16,
+            "jt808.0x01": 479160,
+            "jt808.0x30": 16,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47916
+            "position.valid": true
           },
           "position": {
             "altitude": 179,
@@ -8442,11 +8442,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 23,
+            "jt808.0x01": 479157,
+            "jt808.0x30": 23,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47915.7
+            "position.valid": true
           },
           "position": {
             "altitude": 170,
@@ -8472,11 +8472,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 30,
+            "jt808.0x01": 479152,
+            "jt808.0x30": 30,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47915.2
+            "position.valid": true
           },
           "position": {
             "altitude": 74,
@@ -8502,11 +8502,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 20,
+            "jt808.0x01": 479150,
+            "jt808.0x30": 20,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47915
+            "position.valid": true
           },
           "position": {
             "altitude": 194,
@@ -8532,11 +8532,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479150,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47915
+            "position.valid": true
           },
           "position": {
             "altitude": 160,
@@ -8562,11 +8562,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479147,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47914.7
+            "position.valid": true
           },
           "position": {
             "altitude": 213,
@@ -8592,11 +8592,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 479145,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47914.5
+            "position.valid": true
           },
           "position": {
             "altitude": 100,
@@ -8622,11 +8622,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 25,
+            "jt808.0x01": 479141,
+            "jt808.0x30": 25,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47914.1
+            "position.valid": true
           },
           "position": {
             "altitude": 189,
@@ -8652,11 +8652,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": false,
-            "gsm.signal.level": 19,
+            "jt808.0x01": 479136,
+            "jt808.0x30": 19,
+            "jt808.status": 2,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47913.6
+            "position.valid": true
           },
           "position": {
             "altitude": 185,
@@ -8682,11 +8682,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": false,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 479136,
+            "jt808.0x30": 18,
+            "jt808.status": 2,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47913.6
+            "position.valid": true
           },
           "position": {
             "altitude": 179,
@@ -8712,11 +8712,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": false,
-            "gsm.signal.level": 14,
+            "jt808.0x01": 479136,
+            "jt808.0x30": 14,
+            "jt808.status": 2,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47913.6
+            "position.valid": true
           },
           "position": {
             "altitude": 124,
@@ -8742,11 +8742,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 479136,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47913.6
+            "position.valid": true
           },
           "position": {
             "altitude": 232,
@@ -8772,11 +8772,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479134,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47913.4
+            "position.valid": true
           },
           "position": {
             "altitude": 141,
@@ -8802,11 +8802,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 14,
+            "jt808.0x01": 479130,
+            "jt808.0x30": 14,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47913
+            "position.valid": true
           },
           "position": {
             "altitude": 218,
@@ -8832,11 +8832,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 25,
+            "jt808.0x01": 479125,
+            "jt808.0x30": 25,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47912.5
+            "position.valid": true
           },
           "position": {
             "altitude": 122,
@@ -8862,11 +8862,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 27,
+            "jt808.0x01": 479120,
+            "jt808.0x30": 27,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47912
+            "position.valid": true
           },
           "position": {
             "altitude": 105,
@@ -8892,11 +8892,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 479119,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47911.9
+            "position.valid": true
           },
           "position": {
             "altitude": 125,
@@ -8922,11 +8922,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 479115,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47911.5
+            "position.valid": true
           },
           "position": {
             "altitude": 108,
@@ -8952,11 +8952,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 17,
+            "jt808.0x01": 479115,
+            "jt808.0x30": 17,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47911.5
+            "position.valid": true
           },
           "position": {
             "altitude": 232,
@@ -8982,11 +8982,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479115,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47911.5
+            "position.valid": true
           },
           "position": {
             "altitude": 213,
@@ -9012,11 +9012,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 23,
+            "jt808.0x01": 479113,
+            "jt808.0x30": 23,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47911.3
+            "position.valid": true
           },
           "position": {
             "altitude": 135,
@@ -9042,11 +9042,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479111,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47911.1
+            "position.valid": true
           },
           "position": {
             "altitude": 222,
@@ -9072,11 +9072,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 479108,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47910.8
+            "position.valid": true
           },
           "position": {
             "altitude": 239,
@@ -9102,11 +9102,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479106,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47910.6
+            "position.valid": true
           },
           "position": {
             "altitude": 161,
@@ -9132,11 +9132,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 26,
+            "jt808.0x01": 479102,
+            "jt808.0x30": 26,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47910.2
+            "position.valid": true
           },
           "position": {
             "altitude": 144,
@@ -9162,11 +9162,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 479098,
+            "jt808.0x30": 18,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47909.8
+            "position.valid": true
           },
           "position": {
             "altitude": 110,
@@ -9192,11 +9192,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 14,
+            "jt808.0x01": 479093,
+            "jt808.0x30": 14,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47909.3
+            "position.valid": true
           },
           "position": {
             "altitude": 82,
@@ -9222,11 +9222,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479090,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47909
+            "position.valid": true
           },
           "position": {
             "altitude": 207,
@@ -9252,11 +9252,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 25,
+            "jt808.0x01": 479088,
+            "jt808.0x30": 25,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47908.8
+            "position.valid": true
           },
           "position": {
             "altitude": 200,
@@ -9282,11 +9282,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 27,
+            "jt808.0x01": 479083,
+            "jt808.0x30": 27,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47908.3
+            "position.valid": true
           },
           "position": {
             "altitude": 158,
@@ -9312,11 +9312,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 24,
+            "jt808.0x01": 479078,
+            "jt808.0x30": 24,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47907.8
+            "position.valid": true
           },
           "position": {
             "altitude": 63,
@@ -9342,11 +9342,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 23,
+            "jt808.0x01": 479075,
+            "jt808.0x30": 23,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47907.5
+            "position.valid": true
           },
           "position": {
             "altitude": 108,
@@ -9372,11 +9372,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 479070,
+            "jt808.0x30": 18,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47907
+            "position.valid": true
           },
           "position": {
             "altitude": 108,
@@ -9402,11 +9402,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 26,
+            "jt808.0x01": 479067,
+            "jt808.0x30": 26,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47906.7
+            "position.valid": true
           },
           "position": {
             "altitude": 84,
@@ -9432,11 +9432,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 19,
+            "jt808.0x01": 479063,
+            "jt808.0x30": 19,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47906.3
+            "position.valid": true
           },
           "position": {
             "altitude": 178,
@@ -9462,11 +9462,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 24,
+            "jt808.0x01": 479058,
+            "jt808.0x30": 24,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47905.8
+            "position.valid": true
           },
           "position": {
             "altitude": 69,
@@ -9492,11 +9492,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 27,
+            "jt808.0x01": 479055,
+            "jt808.0x30": 27,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47905.5
+            "position.valid": true
           },
           "position": {
             "altitude": 165,
@@ -9522,11 +9522,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 17,
+            "jt808.0x01": 479050,
+            "jt808.0x30": 17,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47905
+            "position.valid": true
           },
           "position": {
             "altitude": 196,
@@ -9552,11 +9552,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479046,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47904.6
+            "position.valid": true
           },
           "position": {
             "altitude": 223,
@@ -9582,11 +9582,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 479040,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47904
+            "position.valid": true
           },
           "position": {
             "altitude": 103,
@@ -9612,11 +9612,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 28,
+            "jt808.0x01": 479038,
+            "jt808.0x30": 28,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47903.8
+            "position.valid": true
           },
           "position": {
             "altitude": 179,
@@ -9642,11 +9642,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 479035,
+            "jt808.0x30": 18,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47903.5
+            "position.valid": true
           },
           "position": {
             "altitude": 172,
@@ -9672,11 +9672,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 20,
+            "jt808.0x01": 479031,
+            "jt808.0x30": 20,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47903.1
+            "position.valid": true
           },
           "position": {
             "altitude": 100,
@@ -9702,11 +9702,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 479028,
+            "jt808.0x30": 15,
+            "jt808.status": 1,
             "position.fix": false,
-            "position.valid": true,
-            "vehicle.mileage": 47902.8
+            "position.valid": true
           },
           "position": {
             "altitude": 182,
@@ -9732,11 +9732,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 21,
+            "jt808.0x01": 479024,
+            "jt808.0x30": 21,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47902.4
+            "position.valid": true
           },
           "position": {
             "altitude": 111,
@@ -9762,11 +9762,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 14,
+            "jt808.0x01": 479019,
+            "jt808.0x30": 14,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47901.9
+            "position.valid": true
           },
           "position": {
             "altitude": 199,
@@ -9792,11 +9792,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 24,
+            "jt808.0x01": 479016,
+            "jt808.0x30": 24,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47901.6
+            "position.valid": true
           },
           "position": {
             "altitude": 218,
@@ -9822,11 +9822,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 24,
+            "jt808.0x01": 479012,
+            "jt808.0x30": 24,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47901.2
+            "position.valid": true
           },
           "position": {
             "altitude": 236,
@@ -9852,11 +9852,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 479009,
+            "jt808.0x30": 18,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47900.9
+            "position.valid": true
           },
           "position": {
             "altitude": 81,
@@ -9882,11 +9882,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 21,
+            "jt808.0x01": 479004,
+            "jt808.0x30": 21,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47900.4
+            "position.valid": true
           },
           "position": {
             "altitude": 184,
@@ -9912,11 +9912,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 26,
+            "jt808.0x01": 478999,
+            "jt808.0x30": 26,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47899.9
+            "position.valid": true
           },
           "position": {
             "altitude": 119,
@@ -9942,11 +9942,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 20,
+            "jt808.0x01": 478996,
+            "jt808.0x30": 20,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47899.6
+            "position.valid": true
           },
           "position": {
             "altitude": 129,
@@ -9972,11 +9972,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 478996,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47899.6
+            "position.valid": true
           },
           "position": {
             "altitude": 77,
@@ -10002,11 +10002,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 22,
+            "jt808.0x01": 478992,
+            "jt808.0x30": 22,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47899.2
+            "position.valid": true
           },
           "position": {
             "altitude": 215,
@@ -10032,11 +10032,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 17,
+            "jt808.0x01": 478986,
+            "jt808.0x30": 17,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47898.6
+            "position.valid": true
           },
           "position": {
             "altitude": 151,
@@ -10062,11 +10062,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 31,
+            "jt808.0x01": 478982,
+            "jt808.0x30": 31,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47898.2
+            "position.valid": true
           },
           "position": {
             "altitude": 217,
@@ -10092,11 +10092,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 478978,
+            "jt808.0x30": 18,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47897.8
+            "position.valid": true
           },
           "position": {
             "altitude": 62,
@@ -10122,11 +10122,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 16,
+            "jt808.0x01": 478975,
+            "jt808.0x30": 16,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47897.5
+            "position.valid": true
           },
           "position": {
             "altitude": 135,
@@ -10152,11 +10152,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 30,
+            "jt808.0x01": 478971,
+            "jt808.0x30": 30,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47897.1
+            "position.valid": true
           },
           "position": {
             "altitude": 184,
@@ -10182,11 +10182,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 29,
+            "jt808.0x01": 478967,
+            "jt808.0x30": 29,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47896.7
+            "position.valid": true
           },
           "position": {
             "altitude": 200,
@@ -10212,11 +10212,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 30,
+            "jt808.0x01": 478965,
+            "jt808.0x30": 30,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47896.5
+            "position.valid": true
           },
           "position": {
             "altitude": 207,
@@ -10242,11 +10242,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 16,
+            "jt808.0x01": 478960,
+            "jt808.0x30": 16,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47896
+            "position.valid": true
           },
           "position": {
             "altitude": 124,
@@ -10272,11 +10272,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 14,
+            "jt808.0x01": 478955,
+            "jt808.0x30": 14,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47895.5
+            "position.valid": true
           },
           "position": {
             "altitude": 178,
@@ -10302,11 +10302,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 18,
+            "jt808.0x01": 478955,
+            "jt808.0x30": 18,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47895.5
+            "position.valid": true
           },
           "position": {
             "altitude": 239,
@@ -10332,11 +10332,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 19,
+            "jt808.0x01": 478953,
+            "jt808.0x30": 19,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47895.3
+            "position.valid": true
           },
           "position": {
             "altitude": 74,
@@ -10362,11 +10362,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 20,
+            "jt808.0x01": 478950,
+            "jt808.0x30": 20,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47895
+            "position.valid": true
           },
           "position": {
             "altitude": 66,
@@ -10392,11 +10392,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 15,
+            "jt808.0x01": 478948,
+            "jt808.0x30": 15,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47894.8
+            "position.valid": true
           },
           "position": {
             "altitude": 237,
@@ -10422,11 +10422,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 26,
+            "jt808.0x01": 478944,
+            "jt808.0x30": 26,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47894.4
+            "position.valid": true
           },
           "position": {
             "altitude": 156,
@@ -10452,11 +10452,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 14,
+            "jt808.0x01": 478942,
+            "jt808.0x30": 14,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47894.2
+            "position.valid": true
           },
           "position": {
             "altitude": 71,
@@ -10482,11 +10482,11 @@
           "alarms": [],
           "kind": "live",
           "params": {
-            "engine.ignition.status": true,
-            "gsm.signal.level": 30,
+            "jt808.0x01": 478940,
+            "jt808.0x30": 30,
+            "jt808.status": 3,
             "position.fix": true,
-            "position.valid": true,
-            "vehicle.mileage": 47894
+            "position.valid": true
           },
           "position": {
             "altitude": 73,
@@ -10600,11 +10600,11 @@
   "/v1/vehicles/{id}/sensors/config": {
     "body": {
       "parameters": [
-        "engine.ignition.status",
-        "gsm.signal.level",
+        "jt808.0x01",
+        "jt808.0x30",
+        "jt808.status",
         "position.satellites",
-        "position.valid",
-        "vehicle.mileage"
+        "position.valid"
       ],
       "sensors": [
         {
@@ -10638,7 +10638,7 @@
               "word": "On"
             }
           },
-          "formula": "engine.ignition.status",
+          "formula": "bit(jt808.status, 1)",
           "icon": "key",
           "id": "ignition",
           "intervals": [],
@@ -10674,7 +10674,7 @@
           "calibration": [],
           "channel": null,
           "digital": null,
-          "formula": "gsm.signal.level",
+          "formula": "jt808.0xe8_0x2003_4 ?? jt808.0x30",
           "icon": "signal",
           "id": "signal",
           "intervals": [],
@@ -10728,7 +10728,7 @@
           "calibration": [],
           "channel": null,
           "digital": null,
-          "formula": "vehicle.mileage",
+          "formula": "jt808.0x01 / 10",
           "icon": "milestone",
           "id": "odometer",
           "intervals": [],
@@ -10754,7 +10754,9 @@
           "alarms": [],
           "at": "2026-06-15T06:12:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478940,
+            "jt808.0x30": 30,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.0647,
@@ -10774,7 +10776,9 @@
           "alarms": [],
           "at": "2026-06-15T06:12:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478942,
+            "jt808.0x30": 14,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.066347,
@@ -10794,7 +10798,9 @@
           "alarms": [],
           "at": "2026-06-15T06:13:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478944,
+            "jt808.0x30": 26,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.068219,
@@ -10814,7 +10820,9 @@
           "alarms": [],
           "at": "2026-06-15T06:13:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478948,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.071435,
@@ -10834,7 +10842,9 @@
           "alarms": [],
           "at": "2026-06-15T06:14:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478950,
+            "jt808.0x30": 20,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.073698,
@@ -10854,7 +10864,9 @@
           "alarms": [],
           "at": "2026-06-15T06:14:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478953,
+            "jt808.0x30": 19,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.075526,
@@ -10874,7 +10886,9 @@
           "alarms": [],
           "at": "2026-06-15T06:15:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478955,
+            "jt808.0x30": 18,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.077502,
@@ -10894,7 +10908,9 @@
           "alarms": [],
           "at": "2026-06-15T06:15:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478955,
+            "jt808.0x30": 14,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.077502,
@@ -10914,7 +10930,9 @@
           "alarms": [],
           "at": "2026-06-15T06:16:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478960,
+            "jt808.0x30": 16,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.08125,
@@ -10934,7 +10952,9 @@
           "alarms": [],
           "at": "2026-06-15T06:16:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478965,
+            "jt808.0x30": 30,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.08552,
@@ -10954,7 +10974,9 @@
           "alarms": [],
           "at": "2026-06-15T06:17:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478967,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.086641,
@@ -10974,7 +10996,9 @@
           "alarms": [],
           "at": "2026-06-15T06:17:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478971,
+            "jt808.0x30": 30,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087725,
@@ -10994,7 +11018,9 @@
           "alarms": [],
           "at": "2026-06-15T06:18:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478975,
+            "jt808.0x30": 16,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090327,
@@ -11014,7 +11040,9 @@
           "alarms": [],
           "at": "2026-06-15T06:18:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478978,
+            "jt808.0x30": 18,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091322,
@@ -11034,7 +11062,9 @@
           "alarms": [],
           "at": "2026-06-15T06:19:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478982,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091673,
@@ -11054,7 +11084,9 @@
           "alarms": [],
           "at": "2026-06-15T06:19:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478986,
+            "jt808.0x30": 17,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091424,
@@ -11074,7 +11106,9 @@
           "alarms": [],
           "at": "2026-06-15T06:20:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478992,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090833,
@@ -11094,7 +11128,9 @@
           "alarms": [],
           "at": "2026-06-15T06:20:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478996,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089635,
@@ -11114,7 +11150,9 @@
           "alarms": [],
           "at": "2026-06-15T06:21:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478996,
+            "jt808.0x30": 20,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089635,
@@ -11134,7 +11172,9 @@
           "alarms": [],
           "at": "2026-06-15T06:21:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 478999,
+            "jt808.0x30": 26,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089558,
@@ -11154,7 +11194,9 @@
           "alarms": [],
           "at": "2026-06-15T06:22:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479004,
+            "jt808.0x30": 21,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089428,
@@ -11174,7 +11216,9 @@
           "alarms": [],
           "at": "2026-06-15T06:22:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479009,
+            "jt808.0x30": 18,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.088463,
@@ -11194,7 +11238,9 @@
           "alarms": [],
           "at": "2026-06-15T06:23:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479012,
+            "jt808.0x30": 24,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089247,
@@ -11214,7 +11260,9 @@
           "alarms": [],
           "at": "2026-06-15T06:23:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479016,
+            "jt808.0x30": 24,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089404,
@@ -11234,7 +11282,9 @@
           "alarms": [],
           "at": "2026-06-15T06:24:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479019,
+            "jt808.0x30": 14,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089321,
@@ -11254,7 +11304,9 @@
           "alarms": [],
           "at": "2026-06-15T06:24:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479024,
+            "jt808.0x30": 21,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090505,
@@ -11274,7 +11326,9 @@
           "alarms": [],
           "at": "2026-06-15T06:25:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479028,
+            "jt808.0x30": 15,
+            "jt808.status": 1
           },
           "position": {
             "latitude": 50.091238,
@@ -11294,7 +11348,9 @@
           "alarms": [],
           "at": "2026-06-15T06:25:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479031,
+            "jt808.0x30": 20,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091325,
@@ -11314,7 +11370,9 @@
           "alarms": [],
           "at": "2026-06-15T06:26:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479035,
+            "jt808.0x30": 18,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091667,
@@ -11334,7 +11392,9 @@
           "alarms": [],
           "at": "2026-06-15T06:26:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479038,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091339,
@@ -11354,7 +11414,9 @@
           "alarms": [],
           "at": "2026-06-15T06:27:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479040,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090587,
@@ -11374,7 +11436,9 @@
           "alarms": [],
           "at": "2026-06-15T06:27:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479046,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087554,
@@ -11394,7 +11458,9 @@
           "alarms": [],
           "at": "2026-06-15T06:28:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479050,
+            "jt808.0x30": 17,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.086255,
@@ -11414,7 +11480,9 @@
           "alarms": [],
           "at": "2026-06-15T06:28:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479055,
+            "jt808.0x30": 27,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089115,
@@ -11434,7 +11502,9 @@
           "alarms": [],
           "at": "2026-06-15T06:29:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479058,
+            "jt808.0x30": 24,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091298,
@@ -11454,7 +11524,9 @@
           "alarms": [],
           "at": "2026-06-15T06:29:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479063,
+            "jt808.0x30": 19,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.094296,
@@ -11474,7 +11546,9 @@
           "alarms": [],
           "at": "2026-06-15T06:30:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479067,
+            "jt808.0x30": 26,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.096236,
@@ -11494,7 +11568,9 @@
           "alarms": [],
           "at": "2026-06-15T06:30:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479070,
+            "jt808.0x30": 18,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.098122,
@@ -11514,7 +11590,9 @@
           "alarms": [],
           "at": "2026-06-15T06:31:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479075,
+            "jt808.0x30": 23,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.101424,
@@ -11534,7 +11612,9 @@
           "alarms": [],
           "at": "2026-06-15T06:31:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479078,
+            "jt808.0x30": 24,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.101062,
@@ -11554,7 +11634,9 @@
           "alarms": [],
           "at": "2026-06-15T06:32:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479083,
+            "jt808.0x30": 27,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.097982,
@@ -11574,7 +11656,9 @@
           "alarms": [],
           "at": "2026-06-15T06:32:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479088,
+            "jt808.0x30": 25,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.09331,
@@ -11594,7 +11678,9 @@
           "alarms": [],
           "at": "2026-06-15T06:33:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479090,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091649,
@@ -11614,7 +11700,9 @@
           "alarms": [],
           "at": "2026-06-15T06:33:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479093,
+            "jt808.0x30": 14,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089572,
@@ -11634,7 +11722,9 @@
           "alarms": [],
           "at": "2026-06-15T06:34:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479098,
+            "jt808.0x30": 18,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089701,
@@ -11654,7 +11744,9 @@
           "alarms": [],
           "at": "2026-06-15T06:34:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479102,
+            "jt808.0x30": 26,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090042,
@@ -11674,7 +11766,9 @@
           "alarms": [],
           "at": "2026-06-15T06:35:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479106,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.088628,
@@ -11694,7 +11788,9 @@
           "alarms": [],
           "at": "2026-06-15T06:35:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479108,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087121,
@@ -11714,7 +11810,9 @@
           "alarms": [],
           "at": "2026-06-15T06:36:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479111,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087286,
@@ -11734,7 +11832,9 @@
           "alarms": [],
           "at": "2026-06-15T06:36:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479113,
+            "jt808.0x30": 23,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087458,
@@ -11754,7 +11854,9 @@
           "alarms": [],
           "at": "2026-06-15T06:37:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479115,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087231,
@@ -11774,7 +11876,9 @@
           "alarms": [],
           "at": "2026-06-15T06:37:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479115,
+            "jt808.0x30": 17,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087231,
@@ -11794,7 +11898,9 @@
           "alarms": [],
           "at": "2026-06-15T06:38:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479115,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087231,
@@ -11814,7 +11920,9 @@
           "alarms": [],
           "at": "2026-06-15T06:38:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479119,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.084494,
@@ -11834,7 +11942,9 @@
           "alarms": [],
           "at": "2026-06-15T06:39:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479120,
+            "jt808.0x30": 27,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.083253,
@@ -11854,7 +11964,9 @@
           "alarms": [],
           "at": "2026-06-15T06:39:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479125,
+            "jt808.0x30": 25,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.07957,
@@ -11874,7 +11986,9 @@
           "alarms": [],
           "at": "2026-06-15T06:40:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479130,
+            "jt808.0x30": 14,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.075207,
@@ -11894,7 +12008,9 @@
           "alarms": [],
           "at": "2026-06-15T06:40:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479134,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.07157,
@@ -11914,7 +12030,9 @@
           "alarms": [],
           "at": "2026-06-15T06:41:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479136,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.069701,
@@ -11934,7 +12052,9 @@
           "alarms": [],
           "at": "2026-06-15T06:46:00.000Z",
           "params": {
-            "engine.ignition.status": false
+            "jt808.0x01": 479136,
+            "jt808.0x30": 14,
+            "jt808.status": 2
           },
           "position": {
             "latitude": 50.069701,
@@ -11954,7 +12074,9 @@
           "alarms": [],
           "at": "2026-06-15T06:51:00.000Z",
           "params": {
-            "engine.ignition.status": false
+            "jt808.0x01": 479136,
+            "jt808.0x30": 18,
+            "jt808.status": 2
           },
           "position": {
             "latitude": 50.069701,
@@ -11974,7 +12096,9 @@
           "alarms": [],
           "at": "2026-06-15T06:56:00.000Z",
           "params": {
-            "engine.ignition.status": false
+            "jt808.0x01": 479136,
+            "jt808.0x30": 19,
+            "jt808.status": 2
           },
           "position": {
             "latitude": 50.069701,
@@ -11994,7 +12118,9 @@
           "alarms": [],
           "at": "2026-06-15T08:38:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479141,
+            "jt808.0x30": 25,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.067276,
@@ -12014,7 +12140,9 @@
           "alarms": [],
           "at": "2026-06-15T08:38:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479145,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.066374,
@@ -12034,7 +12162,9 @@
           "alarms": [],
           "at": "2026-06-15T08:39:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479147,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.065444,
@@ -12054,7 +12184,9 @@
           "alarms": [],
           "at": "2026-06-15T08:39:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479150,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.06416,
@@ -12074,7 +12206,9 @@
           "alarms": [],
           "at": "2026-06-15T08:40:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479150,
+            "jt808.0x30": 20,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.06416,
@@ -12094,7 +12228,9 @@
           "alarms": [],
           "at": "2026-06-15T08:40:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479152,
+            "jt808.0x30": 30,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.064346,
@@ -12114,7 +12250,9 @@
           "alarms": [],
           "at": "2026-06-15T08:41:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479157,
+            "jt808.0x30": 23,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.061883,
@@ -12134,7 +12272,9 @@
           "alarms": [],
           "at": "2026-06-15T08:41:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479160,
+            "jt808.0x30": 16,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.059486,
@@ -12154,7 +12294,9 @@
           "alarms": [],
           "at": "2026-06-15T08:42:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479164,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.062571,
@@ -12174,7 +12316,9 @@
           "alarms": [],
           "at": "2026-06-15T08:42:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479169,
+            "jt808.0x30": 23,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.064373,
@@ -12194,7 +12338,9 @@
           "alarms": [],
           "at": "2026-06-15T08:43:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479172,
+            "jt808.0x30": 30,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.064182,
@@ -12214,7 +12360,9 @@
           "alarms": [],
           "at": "2026-06-15T08:43:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479176,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.06534,
@@ -12234,7 +12382,9 @@
           "alarms": [],
           "at": "2026-06-15T08:44:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479180,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.063635,
@@ -12254,7 +12404,9 @@
           "alarms": [],
           "at": "2026-06-15T08:44:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479184,
+            "jt808.0x30": 26,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.061426,
@@ -12274,7 +12426,9 @@
           "alarms": [],
           "at": "2026-06-15T08:45:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479184,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.061426,
@@ -12294,7 +12448,9 @@
           "alarms": [],
           "at": "2026-06-15T08:45:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479186,
+            "jt808.0x30": 21,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.059936,
@@ -12314,7 +12470,9 @@
           "alarms": [],
           "at": "2026-06-15T08:46:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479191,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.055909,
@@ -12334,7 +12492,9 @@
           "alarms": [],
           "at": "2026-06-15T08:46:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479196,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.053829,
@@ -12354,7 +12514,9 @@
           "alarms": [],
           "at": "2026-06-15T08:47:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479199,
+            "jt808.0x30": 23,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.05265,
@@ -12374,7 +12536,9 @@
           "alarms": [],
           "at": "2026-06-15T08:47:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479204,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.050163,
@@ -12394,7 +12558,9 @@
           "alarms": [],
           "at": "2026-06-15T08:48:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479207,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.048412,
@@ -12414,7 +12580,9 @@
           "alarms": [],
           "at": "2026-06-15T08:48:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479210,
+            "jt808.0x30": 23,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.046996,
@@ -12434,7 +12602,9 @@
           "alarms": [],
           "at": "2026-06-15T08:49:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479214,
+            "jt808.0x30": 17,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.044961,
@@ -12454,7 +12624,9 @@
           "alarms": [],
           "at": "2026-06-15T08:49:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479214,
+            "jt808.0x30": 25,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.044961,
@@ -12474,7 +12646,9 @@
           "alarms": [],
           "at": "2026-06-15T08:50:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479218,
+            "jt808.0x30": 16,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.043464,
@@ -12494,7 +12668,9 @@
           "alarms": [],
           "at": "2026-06-15T08:50:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479220,
+            "jt808.0x30": 14,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.042768,
@@ -12514,7 +12690,9 @@
           "alarms": [],
           "at": "2026-06-15T08:51:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479226,
+            "jt808.0x30": 21,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.041168,
@@ -12534,7 +12712,9 @@
           "alarms": [],
           "at": "2026-06-15T08:51:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479228,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.040337,
@@ -12554,7 +12734,9 @@
           "alarms": [],
           "at": "2026-06-15T08:52:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479230,
+            "jt808.0x30": 27,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.038814,
@@ -12574,7 +12756,9 @@
           "alarms": [],
           "at": "2026-06-15T08:52:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479230,
+            "jt808.0x30": 17,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.038814,
@@ -12594,7 +12778,9 @@
           "alarms": [],
           "at": "2026-06-15T08:53:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479233,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.036988,
@@ -12614,7 +12800,9 @@
           "alarms": [],
           "at": "2026-06-15T08:53:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479235,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.035671,
@@ -12634,7 +12822,9 @@
           "alarms": [],
           "at": "2026-06-15T08:54:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479239,
+            "jt808.0x30": 16,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.032708,
@@ -12654,7 +12844,9 @@
           "alarms": [],
           "at": "2026-06-15T08:54:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479241,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.030921,
@@ -12674,7 +12866,9 @@
           "alarms": [],
           "at": "2026-06-15T08:55:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479244,
+            "jt808.0x30": 26,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.029789,
@@ -12694,7 +12888,9 @@
           "alarms": [],
           "at": "2026-06-15T08:55:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479249,
+            "jt808.0x30": 16,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.027793,
@@ -12714,7 +12910,9 @@
           "alarms": [],
           "at": "2026-06-15T08:56:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479254,
+            "jt808.0x30": 19,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.025967,
@@ -12734,7 +12932,9 @@
           "alarms": [],
           "at": "2026-06-15T08:56:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479257,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.028481,
@@ -12754,7 +12954,9 @@
           "alarms": [],
           "at": "2026-06-15T08:57:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479262,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.029908,
@@ -12774,7 +12976,9 @@
           "alarms": [],
           "at": "2026-06-15T08:57:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479264,
+            "jt808.0x30": 23,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.030733,
@@ -12794,7 +12998,9 @@
           "alarms": [],
           "at": "2026-06-15T08:58:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479268,
+            "jt808.0x30": 16,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.033783,
@@ -12814,7 +13020,9 @@
           "alarms": [],
           "at": "2026-06-15T08:58:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479274,
+            "jt808.0x30": 23,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.037056,
@@ -12834,7 +13042,9 @@
           "alarms": [],
           "at": "2026-06-15T08:59:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479276,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.038326,
@@ -12854,7 +13064,9 @@
           "alarms": [],
           "at": "2026-06-15T08:59:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479278,
+            "jt808.0x30": 21,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.039973,
@@ -12874,7 +13086,9 @@
           "alarms": [],
           "at": "2026-06-15T09:00:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479280,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.041666,
@@ -12894,7 +13108,9 @@
           "alarms": [],
           "at": "2026-06-15T09:00:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479282,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.043547,
@@ -12914,7 +13130,9 @@
           "alarms": [],
           "at": "2026-06-15T09:01:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479287,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.04758,
@@ -12934,7 +13152,9 @@
           "alarms": [],
           "at": "2026-06-15T09:01:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479291,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.049962,
@@ -12954,7 +13174,9 @@
           "alarms": [],
           "at": "2026-06-15T09:02:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479293,
+            "jt808.0x30": 17,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.050472,
@@ -12974,7 +13196,9 @@
           "alarms": [],
           "at": "2026-06-15T09:02:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479295,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.050907,
@@ -12994,7 +13218,9 @@
           "alarms": [],
           "at": "2026-06-15T09:03:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479299,
+            "jt808.0x30": 21,
+            "jt808.status": 1
           },
           "position": {
             "latitude": 50.054071,
@@ -13014,7 +13240,9 @@
           "alarms": [],
           "at": "2026-06-15T09:03:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479303,
+            "jt808.0x30": 20,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.055673,
@@ -13034,7 +13262,9 @@
           "alarms": [],
           "at": "2026-06-15T09:04:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479303,
+            "jt808.0x30": 20,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.055673,
@@ -13054,7 +13284,9 @@
           "alarms": [],
           "at": "2026-06-15T09:04:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479304,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.05676,
@@ -13074,7 +13306,9 @@
           "alarms": [],
           "at": "2026-06-15T09:05:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479307,
+            "jt808.0x30": 14,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.05874,
@@ -13094,7 +13328,9 @@
           "alarms": [],
           "at": "2026-06-15T09:05:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479309,
+            "jt808.0x30": 27,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.060564,
@@ -13114,7 +13350,9 @@
           "alarms": [],
           "at": "2026-06-15T09:06:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479313,
+            "jt808.0x30": 30,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.063325,
@@ -13134,7 +13372,9 @@
           "alarms": [],
           "at": "2026-06-15T09:06:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479316,
+            "jt808.0x30": 15,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.066541,
@@ -13154,7 +13394,9 @@
           "alarms": [],
           "at": "2026-06-15T09:07:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479322,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.071478,
@@ -13174,7 +13416,9 @@
           "alarms": [],
           "at": "2026-06-15T09:07:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479322,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.071478,
@@ -13194,7 +13438,9 @@
           "alarms": [],
           "at": "2026-06-15T09:08:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479326,
+            "jt808.0x30": 22,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.074952,
@@ -13214,7 +13460,9 @@
           "alarms": [],
           "at": "2026-06-15T09:08:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479331,
+            "jt808.0x30": 26,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.078904,
@@ -13234,7 +13482,9 @@
           "alarms": [],
           "at": "2026-06-15T09:09:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479335,
+            "jt808.0x30": 18,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.081971,
@@ -13254,7 +13504,9 @@
           "alarms": [],
           "at": "2026-06-15T09:09:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479338,
+            "jt808.0x30": 19,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.085029,
@@ -13274,7 +13526,9 @@
           "alarms": [],
           "at": "2026-06-15T09:10:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479341,
+            "jt808.0x30": 30,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.086611,
@@ -13294,7 +13548,9 @@
           "alarms": [],
           "at": "2026-06-15T09:10:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479341,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.086611,
@@ -13314,7 +13570,9 @@
           "alarms": [],
           "at": "2026-06-15T09:11:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479344,
+            "jt808.0x30": 21,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.087424,
@@ -13334,7 +13592,9 @@
           "alarms": [],
           "at": "2026-06-15T09:11:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479347,
+            "jt808.0x30": 17,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.08878,
@@ -13354,7 +13614,9 @@
           "alarms": [],
           "at": "2026-06-15T09:12:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479347,
+            "jt808.0x30": 24,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.08878,
@@ -13374,7 +13636,9 @@
           "alarms": [],
           "at": "2026-06-15T09:12:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479351,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090981,
@@ -13394,7 +13658,9 @@
           "alarms": [],
           "at": "2026-06-15T09:13:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479351,
+            "jt808.0x30": 17,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090981,
@@ -13414,7 +13680,9 @@
           "alarms": [],
           "at": "2026-06-15T09:13:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479351,
+            "jt808.0x30": 21,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090981,
@@ -13434,7 +13702,9 @@
           "alarms": [],
           "at": "2026-06-15T09:14:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479353,
+            "jt808.0x30": 18,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091541,
@@ -13454,7 +13724,9 @@
           "alarms": [],
           "at": "2026-06-15T09:14:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479357,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.09153,
@@ -13474,7 +13746,9 @@
           "alarms": [],
           "at": "2026-06-15T09:15:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479361,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.09144,
@@ -13494,7 +13768,9 @@
           "alarms": [],
           "at": "2026-06-15T09:15:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479364,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.091196,
@@ -13514,7 +13790,9 @@
           "alarms": [],
           "at": "2026-06-15T09:16:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479367,
+            "jt808.0x30": 24,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.090661,
@@ -13534,7 +13812,9 @@
           "alarms": [],
           "at": "2026-06-15T09:16:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479370,
+            "jt808.0x30": 28,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089728,
@@ -13554,7 +13834,9 @@
           "alarms": [],
           "at": "2026-06-15T09:17:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479375,
+            "jt808.0x30": 29,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.089539,
@@ -13574,7 +13856,9 @@
           "alarms": [],
           "at": "2026-06-15T09:17:30.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479381,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.088859,
@@ -13594,7 +13878,9 @@
           "alarms": [],
           "at": "2026-06-15T09:18:00.000Z",
           "params": {
-            "engine.ignition.status": true
+            "jt808.0x01": 479383,
+            "jt808.0x30": 31,
+            "jt808.status": 3
           },
           "position": {
             "latitude": 50.088545,
@@ -13614,7 +13900,9 @@
           "alarms": [],
           "at": "2026-06-15T09:23:00.000Z",
           "params": {
-            "engine.ignition.status": false
+            "jt808.0x01": 479383,
+            "jt808.0x30": 22,
+            "jt808.status": 2
           },
           "position": {
             "latitude": 50.088545,
@@ -13634,7 +13922,9 @@
           "alarms": [],
           "at": "2026-06-15T09:28:00.000Z",
           "params": {
-            "engine.ignition.status": false
+            "jt808.0x01": 479383,
+            "jt808.0x30": 20,
+            "jt808.status": 2
           },
           "position": {
             "latitude": 50.088545,
@@ -13654,7 +13944,9 @@
           "alarms": [],
           "at": "2026-06-15T09:33:00.000Z",
           "params": {
-            "engine.ignition.status": false
+            "jt808.0x01": 479383,
+            "jt808.0x30": 27,
+            "jt808.status": 2
           },
           "position": {
             "latitude": 50.088545,
@@ -13674,7 +13966,9 @@
           "alarms": [],
           "at": "2026-06-15T09:38:00.000Z",
           "params": {
-            "engine.ignition.status": false
+            "jt808.0x01": 479383,
+            "jt808.0x30": 28,
+            "jt808.status": 2
           },
           "position": {
             "latitude": 50.088545,

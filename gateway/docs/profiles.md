@@ -60,8 +60,8 @@ say what it holds:
 | First two bytes | Content | Destination |
 | --- | --- | --- |
 | `0x2002` | send mode, stored-report flag | not used |
-| `0x2003` | battery, signal level, vehicle voltage | parameters: `battery.voltage`, `external.powersource.voltage`, `gsm.signal.level` |
-| `0x2005` | optional device status fields | parameters, only the fields present |
+| `0x2003` | battery, signal level, vehicle voltage | parameter `jt808.0xe8`, hex as sent |
+| `0x2005` | optional device status fields | parameter `jt808.0xe8`, hex as sent |
 | anything else | an alarm code without payload | a product event, or the raw log |
 
 Codes with the same meaning (`0x0401`/`0x0413`, harsh braking) map to one event. Codes the product

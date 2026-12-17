@@ -14,10 +14,10 @@ describe('sensorTemplatesAnswer', () => {
     ) as SensorTemplates;
     const eh26 = templates.find((t) => t.id === 'eh26');
     expect(eh26?.entries.map((e) => [e.name, e.formulas])).toEqual([
-      ['Ignition', ['engine.ignition.status']],
-      ['Mileage', ['vehicle.mileage']],
-      ['Storage', ['storage.fault.bitmask != 0']],
-      ['Signal', ['gsm.signal.level']],
+      ['Ignition', ['bit(jt808.status, 1)']],
+      ['Mileage', ['jt808.0x01 / 10']],
+      ['Storage', ['jt808.0x17 != 0']],
+      ['Signal', ['jt808.0x30']],
     ]);
   });
 

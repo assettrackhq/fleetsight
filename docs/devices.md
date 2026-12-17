@@ -2,20 +2,18 @@
 
 What a camera, a recorder or a tracker sends reaches the platform as a message of two parts: the
 **standard** GNSS fix, the same for every device, and the device's own **parameters**. This page
-lists what each protocol adapter in `gateway/` maps, and how a device is added.
+lists what each protocol adapter in `gateway/` sends, and how a device is added.
 
 ## Names
 
-One grammar for every name: lowercase, dotted, general to specific, no unit in the name. The last
-segment says the kind of value where there is one: `.status` (a lasting boolean), `.event`, `.alarm`,
-`.enum`, `.count`, `.level`, `.voltage`, `.duration`, `.bitmask`. A thing a device has several of
-takes a number segment (`ain.1`). Values carry no unit either: the adapter converts what the
-protocol sends to km/h, km, m, degrees, volts, litres and seconds.
+A parameter is named `<protocol>.<native id>` and carries the value as the device sent it: the id
+and the number are the ones the manufacturer's spec lists, so a user finds a parameter there. The
+gateway renames nothing and rescales nothing. An integer of a known width is sent as that unsigned
+integer; anything else (a variable-length value, an 8-byte Teltonika value, a JT/T 808 addition of
+an unexpected length) is the bytes as lowercase hex. Nothing a device sent is dropped.
 
-A mapped parameter has no protocol in its name, so two devices that report the same fact under
-different ids end up under one name. What is not mapped keeps its protocol id under the protocol's
-prefix (`jt808.0xe1`) with the bytes as hex, and is renamed once when somebody maps it. Nothing a
-device sent is dropped.
+What a value means (ignition, mileage, signal, voltage, fuel, temperature) and its unit are the
+work of sensors over these keys. Each protocol has a default sensor set (below).
 
 ## Standard
 
@@ -32,73 +30,55 @@ Every adapter produces these; a device that cannot is not supported.
 
 The gateway adds `ident` (which device) and `receivedAt` (when it took the message).
 
-`position.valid` is a parameter every adapter sets. The gateway sends an invalid fix as it came; the
+`position.valid` is a basic field every adapter sets. It travels among the parameters under that
+reserved key, and is not a device parameter. The gateway sends an invalid fix as it came; the
 server decides what it means: the unit does not move, no distance is added, the point is not drawn.
 A message without `position.valid` counts as no fix. The server also refuses a fix at 0,0, outside
 the globe or from the future, whatever the device said.
 
 ## JT/T 808, JT/T 1078, T/JSATL12
 
-`gateway/internal/decode/params.go` and `params_alarm.go`. A known id with the wrong length is kept
-as `jt808.0xNN`.
+`gateway/internal/decode/params.go`. Ids are two lowercase hex digits.
 
-| Source                    | Name                                                          | Kind         | Note                                                                          |
-| ------------------------- | ------------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------- |
-| alarm word                | `alarm.bitmask`                                               | 32 bits      | the bits that are set also travel by name in `alarms`                         |
-| status word               | `status.bitmask`                                              | 32 bits      |                                                                               |
-| status bit 0 (ACC)        | `engine.ignition.status`                                      | boolean      |                                                                               |
-| status bit 1 (positioned) | `position.valid`                                              | boolean      |                                                                               |
-| status bit 12             | `door.lock.status`                                            | boolean      | true when locked                                                              |
-| status bits 18 to 21      | `gnss.constellation.enum`                                     | text         | `BeiDou`, `GLONASS`, `GPS`, `Galileo`, joined by `+`; absent when none is set |
-| 0x01                      | `vehicle.mileage`                                             | km           |                                                                               |
-| 0x02                      | `fuel.volume`                                                 | l            |                                                                               |
-| 0x03                      | `tachograph.speed`                                            | km/h         | the tachograph's speed, beside the GNSS one                                   |
-| 0x04                      | `alarm.event.id`                                              | number       | the alarm a person has to confirm                                             |
-| 0x14 (1078)               | `video.alarm.bitmask`                                         | 32 bits      |                                                                               |
-| 0x15 (1078)               | `video.signal.lost.bitmask`                                   | 32 bits      | one bit per channel                                                           |
-| 0x16 (1078)               | `video.obstructed.bitmask`                                    | 32 bits      | one bit per channel                                                           |
-| 0x17 (1078)               | `storage.fault.bitmask`                                       | 16 bits      | one bit per storage unit                                                      |
-| 0x25                      | `vehicle.signal.bitmask`                                      | 32 bits      | the extended vehicle signal word: lights, indicators, brake                   |
-| 0x2a                      | `io.bitmask`                                                  | 16 bits      |                                                                               |
-| 0x2b                      | `ain.0`, `ain.1`                                              | raw AD value | AD0 and AD1, numbered as the standard numbers them                            |
-| 0x30                      | `gsm.signal.level`                                            | number       | as the modem grades it                                                        |
-| 0x31                      | `position.satellites`                                         | count        | the standard field                                                            |
-| 0x64, 0x65, 0x66, 0x67    | `adas.alarm.*`, `dms.alarm.*`, `bsd.alarm.*`, `harsh.alarm.*` |              | the parts below                                                               |
-| 0xEB                      | `jt808.0xeb_0xNNNN`                                           | hex          | one per vendor item, by the item's id                                         |
-| any other id              | `jt808.0xNN`                                                  | hex          |                                                                               |
+| Source                          | Name                  | Value                                                                           |
+| ------------------------------- | --------------------- | ------------------------------------------------------------------------------- |
+| alarm word                      | `jt808.alarm`         | 32-bit unsigned integer; the bits that are set also travel by name in `alarms`  |
+| status word                     | `jt808.status`        | 32-bit unsigned integer; bit 0 is ACC, bit 1 the fix                            |
+| status bit 1 (positioned)       | `position.valid`      | boolean                                                                         |
+| 0x01, 0x02, 0x03, 0x04          | `jt808.0x01` …        | unsigned integer of 4, 2, 2, 2 bytes; 0x01 is 0.1 km, 0x02 0.1 l, 0x03 0.1 km/h |
+| 0x14, 0x15, 0x16 (1078)         | `jt808.0x14` …        | 4-byte unsigned integer                                                         |
+| 0x17 (1078)                     | `jt808.0x17`          | 2-byte unsigned integer                                                         |
+| 0x25, 0x2b                      | `jt808.0x25` …        | 4-byte unsigned integer; 0x2b holds AD1 in the high and AD0 in the low 16 bits  |
+| 0x2a                            | `jt808.0x2a`          | 2-byte unsigned integer                                                         |
+| 0x30                            | `jt808.0x30`          | 1-byte unsigned integer, as the modem grades it                                 |
+| 0x31                            | `position.satellites` | the basic field only                                                            |
+| 0xEB                            | `jt808.0xeb_0xNNNN`   | hex, one per vendor item, by the item's id                                      |
+| any other id, or a wrong length | `jt808.0xNN`          | hex; this includes the T/JSATL12 alarms 0x64 to 0x67                            |
 
-The parts of an alarm addition, under its prefix:
-
-| Name                      | Kind   | Note                                             |
-| ------------------------- | ------ | ------------------------------------------------ |
-| `.alarm.type`             | text   | the standard's name for the code, or `code 0xNN` |
-| `.alarm.id`               | number |                                                  |
-| `.alarm.state`            | text   | `none`, `start`, `end`                           |
-| `.alarm.level`            | text   | `minor`, `severe`; absent when not sent          |
-| `.alarm.fatigue.level`    | number | DMS, when not zero                               |
-| `.alarm.front_speed`      | km/h   | ADAS, when not zero                              |
-| `.alarm.headway.duration` | s      | ADAS, when not zero                              |
-| `.alarm.duration`         | s      | harsh driving only                               |
-| `.alarm.threshold`        | number | harsh driving only                               |
-| `.alarm.speed`            | km/h   |                                                  |
-| `.alarm.altitude`         | m      |                                                  |
-| `.alarm.number`           | text   | the alarm number its files are filed under       |
-| `.alarm.file.count`       | count  |                                                  |
+In a sensor formula `bit(x, n)` counts from 1, so ACC is `bit(jt808.status, 1)`.
 
 ### Profile `jimi`
 
-Addition 0xE8, read by sub-type; the addition itself also travels as `jt808.0xe8`.
+Addition 0xE8 travels whole as `jt808.0xe8`, hex. A sub-type that parses also sends its fields as
+sent, unscaled; one that does not goes to the journal.
 
-| Source                             | Name                           | Kind   |
-| ---------------------------------- | ------------------------------ | ------ |
-| 0x2003 and 0x2005, battery         | `battery.voltage`              | V      |
-| 0x2003 and 0x2005, external supply | `external.powersource.voltage` | V      |
-| 0x2003, signal                     | `gsm.signal.level`             | number |
+| Name                       | Value                                                      |
+| -------------------------- | ---------------------------------------------------------- |
+| `jt808.0xe8_0x2003_1`      | 0x2003, charging when 1                                    |
+| `jt808.0xe8_0x2003_2`      | 0x2003, battery bars                                       |
+| `jt808.0xe8_0x2003_3`      | 0x2003, the cell in 0.01 V                                 |
+| `jt808.0xe8_0x2003_4`      | 0x2003, signal, as the modem grades it                     |
+| `jt808.0xe8_0x2003_5`      | 0x2003, the supply in 0.01 V                               |
+| `jt808.0xe8_0x2005_0x0001` | 0x2005 item, the cell in 0.01 V                            |
+| `jt808.0xe8_0x2005_0x0003` | 0x2005 item, the cell in %                                 |
+| `jt808.0xe8_0x2005_0x0005` | 0x2005 item, the SIM's ICCID, hex                          |
+| `jt808.0xe8_0x2005_0x2001` | 0x2005 item, the supply in 0.1 V                           |
+| `jt808.0xe8_0x2005_0xNNNN` | any other 0x2005 item: an integer up to 4 bytes, hex above |
 
 ### Profile `streamax-bus`
 
 The profile reuses 0x14 to 0x17 for other things than JT/T 1078 does, so on a device it names
-those ids never take the names above. None of them is mapped yet:
+those ids are hex whatever their length:
 
 | Source | Name         | What the bytes are                                  |
 | ------ | ------------ | --------------------------------------------------- |
@@ -116,18 +96,20 @@ as JT/T 808 decides which recorders are let in. The gateway subscribes every rec
 status and alarm blocks the protocol defines. Video, file pulls and commands are not carried
 over this protocol yet.
 
-| Source                          | Name                                                | Kind    |
-| ------------------------------- | --------------------------------------------------- | ------- |
-| location, fix                   | `position.valid`                                    | bool    |
-| location, accuracy              | `howen.position.accuracy`                           | number  |
-| basic, ACC                      | `engine.ignition.status`                            | bool    |
-| basic, brake                    | `howen.brake.status`                                | bool    |
-| basic, left and right indicator | `howen.turn.left.status`, `howen.turn.right.status` | bool    |
-| basic, reverse                  | `howen.reverse.status`                              | bool    |
-| basic, doors                    | `howen.doors.bitmask`                               | number  |
-| statistics, total mileage       | `vehicle.mileage`                                   | km      |
-| statistics, mileage today       | `howen.mileage.today`                               | km      |
-| network, signal                 | `howen.gsm.signal.level`                            | 1 to 10 |
+The protocol numbers no fields, so a parameter is named `howen.<block>.<field>` after the V2.6
+blocks, in the frame's own units.
+
+| Source              | Name                                               | Value                  |
+| ------------------- | -------------------------------------------------- | ---------------------- |
+| location, fix       | `position.valid`                                   | boolean                |
+| location, accuracy  | `howen.location.accuracy`                          | as sent                |
+| basic, ACC          | `howen.basic.acc`                                  | boolean                |
+| basic, brake        | `howen.basic.brake`                                | boolean                |
+| basic, indicators   | `howen.basic.turn_left`, `howen.basic.turn_right`  | boolean                |
+| basic, reverse      | `howen.basic.reverse`                              | boolean                |
+| basic, doors        | `howen.basic.doors`                                | bit per open door      |
+| statistics, mileage | `howen.statistics.total`, `howen.statistics.today` | m                      |
+| network, signal     | `howen.network.signal`                             | 1 to 10; absent when 0 |
 
 A disk the recorder calls abnormal sets the SD card to failing; a full disk is not a fault,
 because a recorder overwrites its oldest footage by design.
@@ -171,58 +153,15 @@ CRC or a mismatched record count gets no acknowledgement and the device resends.
 milliseconds, so `FS_DEVICE_TZ` does not apply.
 
 `position.valid` is true when the fix has satellites, the latitude is not `0x7FFFFFFF` and IO 69 is
-not `2` (no fix). Every other value takes the name below, converted to the unit shown; an unmapped
-IO id is kept as `teltonika.<id>`, decimal, and a variable-length value from Codec 8E is hex (IO 385
-goes out as `ble.beacons`).
-
-| IO id    | Parameter                         | Value                                         |
-| -------- | --------------------------------- | --------------------------------------------- |
-| 1 to 4   | `din.1` … `din.4`                 | boolean                                       |
-| 9, 10    | `ain.1`, `ain.2`                  | V, ×0.001                                     |
-| 11       | `gsm.sim.iccid`                   | text                                          |
-| 16       | `vehicle.mileage`                 | km, from m                                    |
-| 21       | `gsm.signal.level`                | as sent, 0 to 5                               |
-| 25 to 28 | `ble.sensor.temperature.1` … `.4` | °C, ×0.01 signed                              |
-| 66       | `external.powersource.voltage`    | V, ×0.001                                     |
-| 67       | `battery.voltage`                 | V, ×0.001                                     |
-| 68       | `battery.current`                 | A, ×0.001                                     |
-| 69       | `gnss.state.enum`                 | as sent                                       |
-| 72 to 75 | `sensor.temperature.1` … `.4`     | °C, ×0.1 signed                               |
-| 78       | `ibutton.code`                    | 16 hex digits, absent when zero               |
-| 83       | `can.fuel.consumed`               | l, ×0.1                                       |
-| 84       | `can.fuel.volume`                 | l, ×0.1                                       |
-| 85       | `can.engine.rpm`                  | as sent                                       |
-| 87       | `can.vehicle.mileage`             | km, from m                                    |
-| 89       | `can.fuel.level`                  | %, as sent                                    |
-| 113      | `battery.level`                   | %, as sent                                    |
-| 179, 180 | `dout.1`, `dout.2`                | boolean                                       |
-| 181, 182 | `position.pdop`, `position.hdop`  | ×0.1                                          |
-| 199      | `segment.vehicle.mileage`         | km, from m                                    |
-| 200      | `sleep.mode.enum`                 | as sent                                       |
-| 205, 206 | `gsm.cellid`, `gsm.lac`           | as sent                                       |
-| 239      | `engine.ignition.status`          | boolean                                       |
-| 240      | `movement.status`                 | boolean                                       |
-| 241      | `gsm.operator.code`               | as sent, MCC and MNC together                 |
-| 250      | `trip.status`                     | boolean                                       |
-| 251      | `idle.status`                     | boolean                                       |
-| 254      | `absolute.acceleration`           | as sent; `harsh.cornering.angle` when 253 = 3 |
-| 255      | `overspeeding.speed`              | km/h, as sent                                 |
-
-An install names the IOs it configured in the Teltonika Configurator in a JSON file given as
-`FS_TELTONIKA_IO_FILE`, without a release:
-
-```json
-[{ "id": 270, "name": "fuel.level.1", "as": "deci" }]
-```
-
-`as` is one of `value` (the default), `milli`, `deci`, `truth`, `signed_deci` and `signed_centi`. A
-row overrides a built-in id of the same number. A bad file, an unknown key among them, stops the
-gateway at start and names the file.
+not `2` (no fix). Every IO goes out as `teltonika.<id>`, the AVL id in decimal, as sent: an IO of
+1, 2 or 4 bytes is that unsigned integer, an 8-byte IO (iButton, ICCID) is 16 hex digits, and a
+variable-length value from Codec 8E is hex. Signed values (temperatures) and scaled ones (mV, m)
+stay as the spec lists them; a sensor reads them. The FS_TELTONIKA_IO_FILE setting is gone, and
+the gateway refuses to start while it is set.
 
 An FMC640 or FMC650 is named under the `fmc6xx` profile in `FS_PROFILE_IDENTS` or
 `FS_PROFILE_FILE`, as the 808 profiles are (`FS_PROFILE_IDENTS=fmc6xx=356307042441013`). It
-reads GNSS status from IO 71 and leaves ids 81–89 unnamed, since they mean other things on that
-family; every other tracker reads the table above.
+reads GNSS status from IO 71 and counts a fix when it is `3`; every other tracker reads IO 69.
 
 A record with priority 2 raises `sos`. When the record's event IO is set, it raises an event from
 these ids:
@@ -249,37 +188,57 @@ command can be withdrawn (`cancelled`), and API keys cannot send commands.
 | `position.request`       | asks for an immediate fix (`getgps`)       | owner and operator |
 | `custom {text}`          | sends raw command text                     | owner              |
 
-The server seeds three Teltonika templates with every organisation. FMB920 gives Ignition, Mileage,
-Power (`external.powersource.voltage`), Battery (`battery.voltage`) and Signal (`gsm.signal.level`);
-FMB130 and FMC130 give the same sensors and add Input 1 (`din.1`) and Temperature
-(`sensor.temperature.1`).
+The server seeds four templates with every organisation, over the raw keys with the scaling as
+formulas. FMB920 gives Ignition (`teltonika.239 != 0`), Mileage (`teltonika.16 * 0.001`, km),
+Power and Battery (`teltonika.66`, `teltonika.67`, ×0.001 to V) and Signal (`teltonika.21`); FMB130
+and FMC130 add Input 1 (`teltonika.1`) and Temperature (`teltonika.72`, signed, ×0.1 to °C). EH26
+gives Ignition (`bit(jt808.status, 1)`), Mileage (`jt808.0x01 / 10`), Storage (`jt808.0x17`) and
+Signal (`jt808.0x30`).
 
 ## What the server does with them
 
-- Telemetry keeps columns for four of them until sensors read parameters: `position.valid`,
-  `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`. A device that sends no
-  mileage or ignition leaves the unit's last value as it was.
-- Every other parameter is stored when it changes (`sensor_change`). The mileage, the signal and
-  the validity are not, since their columns hold them for every message; nor are
-  `jt808.0xeb_0x00b2` and `jt808.0xeb_0x00d5`, the SIM's ICCID and the modem's IMEI.
+- Every unit gets its protocol's default sensors, keeping the ids `ignition`, `odometer` and
+  `signal`:
+
+  | Protocol  | Ignition               | Odometer, km                     | Signal                              |
+  | --------- | ---------------------- | -------------------------------- | ----------------------------------- |
+  | Teltonika | `teltonika.239 != 0`   | `teltonika.16 * 0.001`           | `teltonika.21`                      |
+  | JT/T 808  | `bit(jt808.status, 1)` | `jt808.0x01 / 10`                | `jt808.0xe8_0x2003_4 ?? jt808.0x30` |
+  | Howen     | `howen.basic.acc`      | `howen.statistics.total * 0.001` | `howen.network.signal`              |
+
+  A unit whose protocol is not known yet gets the GPS-only system sensors, and its protocol's
+  defaults when the server first learns it, as long as nobody changed them.
+- Telemetry keeps `position.valid` as a column. Its `acc` and `odometer_km` columns hold what the
+  unit's Ignition and Mileage sensors read, so trips and boards keep their queries.
+- Every other parameter is stored when it changes (`sensor_change`), the mileage and signal
+  included. Only the SIM's ICCID and the modem's IMEI are not.
 - A message read back (`GET /v1/vehicles/{id}/messages`) carries its parameters under these names.
+- Migration 0041 moved stored history to these names and rewrote formulas over the old ones. A unit
+  whose protocol nobody knew then is moved when its protocol is first learned. Some old names were
+  values intake rebuilt, which no formula rebuilds from what the device sends now. A sensor over one
+  of them reads the old history and nothing new, and its owner rebuilds it from the raw key:
+
+  | Old name                                    | Now                                                    |
+  | ------------------------------------------- | ------------------------------------------------------ |
+  | `adas.*`, `dms.*`, `bsd.*`, `harsh.alarm.*` | the T/JSATL12 additions as hex, `jt808.0x64` to `0x67` |
+  | `gnss.constellation.enum` (`GPS+BeiDou`)    | `jt808.status`, bits 19 to 22                          |
+  | `ibutton.code` (byte-reversed, 0 left out)  | `teltonika.78`, 16 hex digits as sent                  |
+  | `gsm.sim.iccid` (decimal)                   | `teltonika.11`, hex, not stored                        |
+- The alarms column is shown only for protocols with an alarm word (JT/T 808 and its profiles).
 
 ## Adding a device
 
 1. **Capture.** Put what the device sends in `gateway/testdata/<device>/` as hex, one message per
    file (`0200.hex` is a JT/T 808 location report body). The folder's name is the profile the
    device runs, when it runs one.
-2. **Map.** The adapter produces the standard fix and `position.valid`, gives each value it
-   understands a name in the grammar above (an existing name when the fact is the same) and
-   converts it to the standard unit. The rest goes out under the protocol's prefix. Add the rows to
-   this page.
+2. **Map.** The adapter produces the standard fix and `position.valid`, and sends every other
+   value under `<protocol>.<native id>` as the device sent it. Add the rows to this page.
 3. **Expect.** Beside the capture, write the position the gateway must send for it
    (`0200.json`). `internal/decode/capture_test.go` fails when a standard parameter is missing or
    the position differs, and the protocol is supported when its captures pass.
 4. **Template.** A device model's template says which sensors (ignition, mileage, storage) its
-   units get from these parameters. A model's template lives in a migration like
-   `0034_teltonika_templates.sql`; the four columns above are all the server reads, and a new device
-   needs no change above the gateway.
+   units get from these parameters, with any scaling as a formula. A model's template lives in a
+   migration like `0034_teltonika_templates.sql`; a new device needs no change above the gateway.
 
 `gateway/testdata/jt808` is built to the letter of the standards rather than captured;
 `gateway/testdata/streamax-bus` is a report a terminal sent.

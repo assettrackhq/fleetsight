@@ -1,6 +1,7 @@
 // What the message table and its file can hold of a message, as one list: the table draws `show`,
 // the file writes `raw`, so the two never disagree on which columns there are or their order.
 
+import { hasAlarms } from '@fleetsight/contract';
 import type { SensorSeries, Unit } from '@/api';
 import { readout } from '@/charts/trend';
 import { atExact, coord } from '@/format';
@@ -32,7 +33,11 @@ export const CONSTANT = [IDENT, 'unit.name'];
 const plain = (v: number | string | boolean | undefined): Cell =>
   v === undefined ? '' : typeof v === 'boolean' ? Number(v) : v;
 
-export function fieldsOf(unit: Pick<Unit, 'ident' | 'name'>, items: Item[], steps: string[]) {
+export function fieldsOf(
+  unit: Pick<Unit, 'ident' | 'name' | 'protocol' | 'expectedProtocol'>,
+  items: Item[],
+  steps: string[],
+) {
   const message = m.unit_term_message();
   const own = (key: string, header: string, text: boolean, raw: (p: Point) => Cell) => ({
     key,
@@ -62,7 +67,9 @@ export function fieldsOf(unit: Pick<Unit, 'ident' | 'name'>, items: Item[], step
       ...own('lon', m.common_term_longitude(), false, (p) => p.position?.longitude ?? ''),
       show: (p) => (p.position ? coord(p.position.longitude) : '—'),
     },
-    own('alarms', m.common_term_alarms(), true, (p) => p.alarms.join(', ')),
+    ...(hasAlarms(unit.protocol ?? unit.expectedProtocol)
+      ? [own('alarms', m.common_term_alarms(), true, (p) => p.alarms.join(', '))]
+      : []),
     ...items.map(
       (item): Field => ({
         key: item.key,

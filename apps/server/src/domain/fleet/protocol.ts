@@ -1,15 +1,18 @@
 import type { DeviceProtocol } from '@fleetsight/contract';
-import { and, eq, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '../../db/client.js';
 import { vehicle } from '../../db/schema.js';
 
 /// A device says what it speaks when its session opens. A Teltonika tracker carries no camera, so its unit loses
-/// its channels the moment that is first heard; a unit already known to speak the protocol is left alone.
+/// its channels the moment that is first heard; a unit already known to speak the protocol is left alone. A unit
+/// heard speaking another protocol gets that protocol's default sensors, if its own are still a seeded set.
+/// The units whose sensors changed, for the caller to recompute once the batch is committed.
 export async function noteProtocols(
   tx: Tx,
   log: readonly { ident: string; event: string; protocol?: DeviceProtocol }[],
   known: Map<string, string>,
-): Promise<void> {
+): Promise<string[]> {
+  const learned: string[] = [];
   const opening = new Map<string, DeviceProtocol>();
   for (const line of log) {
     if (line.event !== 'session.opened' || !line.protocol) continue;
@@ -17,10 +20,33 @@ export async function noteProtocols(
     if (vehicleId) opening.set(vehicleId, line.protocol);
   }
   for (const [vehicleId, protocol] of opening) {
+    const [was] = await tx
+      .select({ protocol: vehicle.protocol, expected: vehicle.expectedProtocol })
+      .from(vehicle)
+      .where(eq(vehicle.id, vehicleId));
+    if (!was || was.protocol === protocol) continue;
+    if (await learnSensors(tx, vehicleId, protocol, was.protocol === null && was.expected === null))
+      learned.push(vehicleId);
     const set = protocol === 'teltonika' ? { protocol, cameraChannels: null } : { protocol };
-    await tx
-      .update(vehicle)
-      .set(set)
-      .where(and(eq(vehicle.id, vehicleId), sql`${vehicle.protocol} IS DISTINCT FROM ${protocol}`));
+    await tx.update(vehicle).set(set).where(eq(vehicle.id, vehicleId));
   }
+  return learned;
+}
+
+/// The unit's sensors become the defaults of `protocol` when they are still a seeded set; true when
+/// they changed. A unit `fresh` to any protocol was left out of migration 0041, so its history still
+/// holds the names intake gave before: it moves to the raw keys, and sensors not just seeded read them.
+export async function learnSensors(
+  tx: Tx,
+  vehicleId: string,
+  protocol: string | null,
+  fresh = false,
+): Promise<boolean> {
+  const done = await tx.execute(
+    sql`SELECT app.learn_sensors(org_id, id, ${protocol}) AS changed FROM ${vehicle} WHERE id = ${vehicleId}`,
+  );
+  const changed = (done as unknown as { rows: { changed: boolean }[] }).rows[0]?.changed === true;
+  if (fresh && protocol)
+    await tx.execute(sql`SELECT app.rename_params(${vehicleId}, ${protocol}, ${!changed})`);
+  return changed;
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/teltonika/mapping"
 )
 
-// Profiles says which IO table each tracker reads, assigned by IMEI the way 808 profiles are.
+// Profiles says which fix rule each tracker reads, assigned by IMEI the way 808 profiles are.
 type Profiles struct {
 	lists []assigned
 	def   mapping.Table
@@ -26,18 +26,11 @@ func IsProfile(name string) bool {
 	return ok
 }
 
-func NewProfiles(idents map[string][]string, files map[string]string, ioFile string) (*Profiles, error) {
+func NewProfiles(idents map[string][]string, files map[string]string) (*Profiles, error) {
 	load := func(name string) (mapping.Table, error) {
 		table, ok := mapping.Profile(name)
 		if !ok {
 			return mapping.Table{}, fmt.Errorf("unknown teltonika profile %q: this build has %s", name, strings.Join(mapping.ProfileNames(), ", "))
-		}
-		if ioFile != "" {
-			var err error
-			table, err = mapping.LoadIOFile(ioFile, table)
-			if err != nil {
-				return mapping.Table{}, err
-			}
 		}
 		return table, nil
 	}

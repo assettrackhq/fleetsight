@@ -9,7 +9,7 @@ import { telemetry, vehicle } from '../db/schema.js';
 import { ingestBatch } from '../domain/ingest/index.js';
 import type { Job } from '../ports/index.js';
 import { writeClips } from './clips.js';
-import { type Day, driveDay, EVERY_MS } from './drive.js';
+import { type Day, driveDay, EVERY_MS, MILEAGE } from './drive.js';
 import { makeFleet, rng, type Unit } from './fleet.js';
 import { DEMO_SEED, dayRandom } from './index.js';
 
@@ -75,7 +75,7 @@ async function baseOf(ident: string, day: Day, since: number): Promise<number> {
     .orderBy(desc(telemetry.at))
     .limit(1);
   const reached = day.positions.filter((p) => Date.parse(p.timestamp) <= since).at(-1);
-  return (last[0]?.km ?? 0) - Number(reached?.params?.['vehicle.mileage'] ?? 0);
+  return (last[0]?.km ?? 0) - Number(reached?.params?.[MILEAGE] ?? 0) / 10;
 }
 
 async function send(day: Day, base: number, since: number, now: number): Promise<void> {
@@ -95,8 +95,7 @@ async function send(day: Day, base: number, since: number, now: number): Promise
       ...p,
       params: {
         ...p.params,
-        'vehicle.mileage':
-          Math.round((base + Number(p.params?.['vehicle.mileage'] ?? 0)) * 10) / 10,
+        [MILEAGE]: Math.round(base * 10 + Number(p.params?.[MILEAGE] ?? 0)),
       },
     })),
     events,

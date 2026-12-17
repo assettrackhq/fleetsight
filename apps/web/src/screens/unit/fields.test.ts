@@ -3,7 +3,12 @@ import { toCsv } from '@/lib/csv';
 import { csvLines, fieldsOf, inView, type Point } from './fields';
 import { PARAM } from './params';
 
-const unit = { ident: '865432107', name: 'Van "7"' };
+const unit = {
+  ident: '865432107',
+  name: 'Van "7"',
+  protocol: 'jt808' as const,
+  expectedProtocol: null,
+};
 const items = [
   { key: 'speed', label: 'Speed', unit: 'km/h', param: false, text: false },
   { key: 'ignition', label: 'Ignition', unit: '', param: false, text: false },
@@ -44,6 +49,14 @@ describe('the telemetry file', () => {
     expect(row).toEqual([at, '865432107', 'Van "7"', 4.5, 'sos, tilt', 1234.5, 1, 0]);
     const [, bare] = csvLines(fields, ['speed'], [point(at, { values: {} })]);
     expect(bare).toEqual([at, '865432107', '']);
+  });
+
+  it('has no alarms column for a protocol without an alarm word', () => {
+    const tracker = fieldsOf({ ...unit, protocol: 'teltonika' }, items, []);
+    expect(tracker.some((f) => f.key === 'alarms')).toBe(false);
+    expect(fieldsOf({ ...unit, protocol: null }, items, []).some((f) => f.key === 'alarms')).toBe(
+      true,
+    );
   });
 
   it('quotes every cell, doubles quotes and defuses formulas', () => {

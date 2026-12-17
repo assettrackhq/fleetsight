@@ -15,10 +15,10 @@ const { compileSet, createSensor, listSensors, sensorsOf, templateSensors } = aw
 );
 
 const EH26 = [
-  ['Ignition', 'ignition', 'engine.ignition.status', '', 'key', null],
-  ['Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone', null],
-  ['Storage', 'storage', 'storage.fault.bitmask != 0', '', 'hardDrive', null],
-  ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
+  ['Ignition', 'ignition', 'bit(jt808.status, 1)', '', 'key', null],
+  ['Mileage', 'mileage', 'jt808.0x01 / 10', 'km', 'milestone', null],
+  ['Storage', 'storage', 'jt808.0x17 != 0', '', 'hardDrive', null],
+  ['Signal', 'custom', 'jt808.0x30', '', 'signal', null],
 ];
 
 const entriesOf = (org: string) =>
@@ -82,7 +82,7 @@ it('gives a new organisation the Teltonika templates beside EH26', async () => {
       id: 'ignition',
       name: 'Ignition',
       type: 'ignition',
-      formulas: ['engine.ignition.status'],
+      formulas: ['teltonika.239 != 0'],
       unit: '',
       icon: 'key',
       digital: { on: { word: 'On', tone: 'neutral' }, off: { word: 'Off', tone: 'neutral' } },
@@ -91,7 +91,7 @@ it('gives a new organisation the Teltonika templates beside EH26', async () => {
       id: 'mileage',
       name: 'Mileage',
       type: 'mileage',
-      formulas: ['vehicle.mileage'],
+      formulas: ['teltonika.16 * 0.001'],
       unit: 'km',
       icon: 'milestone',
       digital: null,
@@ -100,7 +100,7 @@ it('gives a new organisation the Teltonika templates beside EH26', async () => {
       id: 'power',
       name: 'Power',
       type: 'custom',
-      formulas: ['external.powersource.voltage'],
+      formulas: ['teltonika.66 * 0.001'],
       unit: 'V',
       icon: 'plug',
       digital: null,
@@ -109,7 +109,7 @@ it('gives a new organisation the Teltonika templates beside EH26', async () => {
       id: 'battery',
       name: 'Battery',
       type: 'custom',
-      formulas: ['battery.voltage'],
+      formulas: ['teltonika.67 * 0.001'],
       unit: 'V',
       icon: 'battery',
       digital: null,
@@ -118,7 +118,7 @@ it('gives a new organisation the Teltonika templates beside EH26', async () => {
       id: 'signal',
       name: 'Signal',
       type: 'custom',
-      formulas: ['gsm.signal.level'],
+      formulas: ['teltonika.21'],
       unit: '',
       icon: 'signal',
       digital: null,

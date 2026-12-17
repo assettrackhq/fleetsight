@@ -39,7 +39,7 @@ function fixes(
       'position.speed': speedAt(s),
       'position.direction': 0,
       'position.altitude': 20,
-      params: { 'position.valid': true, 'engine.ignition.status': true, ...params(s) },
+      params: { 'position.valid': true, 'jt808.status': 1, ...params(s) },
     });
   return out;
 }
@@ -49,7 +49,8 @@ async function send(positions: IngestPosition[], late = 0) {
   vi.setSystemTime(newest + 5_000 + late);
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
-const unit = async (id: string) => await db.insert(vehicle).values({ id, ident: id, name: id });
+const unit = async (id: string) =>
+  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
 
 const TASK = { kind: 'task', assignee: null, note: '' } as const;
 /// An alert as a person saves it, made long ago so history is not before it.
@@ -179,7 +180,7 @@ it('follows the unit trip and idling, idling held longer than the alert asks', a
       1860,
       2400,
       () => 0,
-      () => ({ 'engine.ignition.status': false }),
+      () => ({ 'jt808.status': 0 }),
       60,
     ),
   ]);

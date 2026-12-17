@@ -51,6 +51,9 @@ export interface Owed {
   /// The events stored and the camera reasons begun or cleared, for the alerts to match. Absent on
   /// a queue row written before alerts heard moments.
   moments?: Moment[];
+  /// The units that took their protocol's sensors, whose whole history is recomputed with them as
+  /// changeUnit asks. Absent on a queue row written before.
+  learned?: string[];
 }
 
 /**
@@ -126,7 +129,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
     await writeHealth(tx, batch.health ?? []);
     await writeUsage(tx, batch.usage ?? []);
     await writeLog(tx, batch.log ?? [], known);
-    await noteProtocols(tx, batch.log ?? [], known);
+    const learned = await noteProtocols(tx, batch.log ?? [], known);
     /// Read against the rows before the batch: a fix brings a camera back online as a notice does,
     /// which is all a batch without notices can change. A notice is heard when it says; a reason
     /// without a time of its own clears with it.
@@ -155,6 +158,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
         const first = entry.messages[0];
         return first ? [{ vehicleId: entry.vehicleId, from: first.timestamp.toISOString() }] : [];
       }),
+      learned,
     };
     if (seq !== undefined) await tx.update(batchQueue).set({ owed }).where(eq(batchQueue.seq, seq));
     return { written, alarms, clips, owed };
@@ -198,6 +202,7 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
 async function settle(owed: Owed): Promise<void> {
   for (const pull of owed.pulls) await finishPull(pull.requestId, pull.mediaIds, pull.sizeBytes);
   for (const kind of owed.refresh) publish({ kind });
+  for (const id of owed.learned ?? []) await requestReplay(id, new Date(0));
   for (const verdict of owed.verdicts) await failedOnCamera(verdict.requestId, verdict.result);
   await fireMoments(owed.moments ?? [], new Date(), stateAt);
 }

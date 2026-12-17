@@ -64,7 +64,8 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
     'position.altitude': 20,
     'position.speed': 110,
     'position.direction': 0,
-    params: { 'position.valid': true, 'engine.ignition.status': true },
+    // Status word: ACC on (bit 0) and positioned (bit 1).
+    params: { 'position.valid': true, 'jt808.status': 3 },
   }));
   const fed = await page.request.post('/v1/ingest', {
     data: { gateway: 'e2e', sentAt: new Date().toISOString(), positions },

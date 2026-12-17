@@ -29,7 +29,7 @@ function fix(ident: string, minute: number, patch: Partial<IngestPosition> = {})
     'position.direction': 90,
     'position.altitude': 5,
     ...patch,
-    params: { 'position.valid': true, 'engine.ignition.status': true, ...patch.params },
+    params: { 'position.valid': true, 'jt808.status': 1, ...patch.params },
   };
 }
 
@@ -58,7 +58,7 @@ it('moves a unit to its newest fix whatever the order of the batch, and keeps wh
     positions: [
       fix('b-order', 5),
       fix('b-order', 9),
-      fix('b-order', 2, { params: { 'vehicle.mileage': 1_000 } }),
+      fix('b-order', 2, { params: { 'jt808.0x01': 10_000 } }),
     ],
   });
   /// The newest fix, 9, has no odometer; the older fix that has one does not stand in for it.
@@ -346,9 +346,9 @@ it('records the set of keys each message carried, one row per distinct set', asy
         .orderBy(telemetry.at)
     ).map((r) => r.keys);
   expect(await sets()).toEqual([
-    ['ain.0', 'engine.ignition.status', 'position.valid'],
-    ['ain.0', 'engine.ignition.status', 'position.valid'],
-    ['ain.1', 'engine.ignition.status', 'position.valid'],
+    ['ain.0', 'jt808.status', 'position.valid'],
+    ['ain.0', 'jt808.status', 'position.valid'],
+    ['ain.1', 'jt808.status', 'position.valid'],
   ]);
   const before = await db.$count(paramKeys);
   await send({ positions: [fix('b-keys', 4, { params: { 'ain.0': 3 } })] });
@@ -367,8 +367,8 @@ it('counts satellites as carried only when the message had them', async () => {
       .orderBy(telemetry.at)
   ).map((r) => r.keys);
   expect(sets).toEqual([
-    ['engine.ignition.status', 'position.satellites', 'position.valid'],
-    ['engine.ignition.status', 'position.valid'],
+    ['jt808.status', 'position.satellites', 'position.valid'],
+    ['jt808.status', 'position.valid'],
   ]);
 });
 
@@ -396,7 +396,7 @@ it('counts a named key as not carried when its value is one its column cannot ho
       .orderBy(telemetry.at)
   ).map((r) => r.keys);
   expect(sets).toEqual([
-    ['ain.0', 'position.valid'],
-    ['engine.ignition.status', 'gsm.signal.level', 'position.valid', 'vehicle.mileage'],
+    ['ain.0', 'jt808.status', 'position.valid'],
+    ['gsm.signal.level', 'jt808.status', 'position.valid', 'vehicle.mileage'],
   ]);
 });

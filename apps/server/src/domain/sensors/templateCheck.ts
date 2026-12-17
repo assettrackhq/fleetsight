@@ -93,7 +93,7 @@ async function systemSensors(): Promise<SensorDef[]> {
   const rows = await rowsOf<
     Pick<SensorDef, 'id' | 'name' | 'formula' | 'unit' | 'icon' | 'digital'>
   >(
-    sql`SELECT id, name, formula, unit, icon, digital FROM app.default_sensors() WHERE type = 'system' ORDER BY position`,
+    sql`SELECT id, name, formula, unit, icon, digital FROM app.default_sensors(NULL) WHERE type = 'system' ORDER BY position`,
   );
   return rows.map((r) => withDefaults({ ...r, type: 'system' }));
 }
