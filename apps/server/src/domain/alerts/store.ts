@@ -72,13 +72,21 @@ export const withoutAddresses = (one: Alert): Alert => ({
   }),
 });
 
-/// A letter's result lists the addresses it went to, outside ones among them.
+/// A letter's result lists the addresses it went to, outside ones among them; a push's lists the
+/// browsers' push endpoints, each enough to tell one person's browser from another.
 export const firingWithoutAddresses = (firing: AlertFiring): AlertFiring => ({
   ...firing,
   actions: firing.actions.map((action) => {
-    if (action.kind !== 'email' || !action.result) return action;
-    const { to: _, done: __, ...kept } = action.result;
-    return { ...action, result: kept };
+    if (!action.result) return action;
+    if (action.kind === 'email') {
+      const { to: _, done: __, ...kept } = action.result;
+      return { ...action, result: kept };
+    }
+    if (action.kind === 'push') {
+      const { done: _, ...kept } = action.result;
+      return { ...action, result: kept };
+    }
+    return action;
   }),
 });
 
