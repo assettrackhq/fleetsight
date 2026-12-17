@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { api, type Me, useSend } from '@/api';
+import { Mail, UserRound } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Input, Row } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
+import { InputRow, ValueRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import type { AccountProps } from '.';
 
@@ -28,33 +29,31 @@ export function ProfileSection({ me, refresh }: AccountProps) {
 
   return (
     <form
-      className="grid gap-3 p-3"
+      className="contents"
       onSubmit={(e) => {
         e.preventDefault();
         if (ready) void save();
       }}
     >
-      <Row label={m.account_field_first_name()}>
-        <Input
-          autoComplete="given-name"
-          maxLength={100}
-          value={firstName}
-          onChange={(e) => setFirstName(e.currentTarget.value)}
-        />
-      </Row>
-      <Row label={m.account_field_last_name()}>
-        <Input
-          autoComplete="family-name"
-          maxLength={100}
-          value={lastName}
-          onChange={(e) => setLastName(e.currentTarget.value)}
-        />
-      </Row>
-      <Row label={m.common_term_email()}>
-        <p className="text-body text-muted-foreground">{me.email}</p>
-      </Row>
-      <Problem error={error} />
-      <div>
+      <InputRow
+        icon={UserRound}
+        label={m.account_field_first_name()}
+        autoComplete="given-name"
+        maxLength={100}
+        value={firstName}
+        onChange={(e) => setFirstName(e.currentTarget.value)}
+      />
+      <InputRow
+        icon={UserRound}
+        label={m.account_field_last_name()}
+        autoComplete="family-name"
+        maxLength={100}
+        value={lastName}
+        onChange={(e) => setLastName(e.currentTarget.value)}
+      />
+      <ValueRow icon={Mail} label={m.common_term_email()} value={me.email} />
+      <div className="flex items-center justify-end gap-3 px-4 py-2">
+        <Problem error={error} />
         <Button type="submit" variant="accent" size="sm" disabled={!ready}>
           {m.common_button_save()}
         </Button>

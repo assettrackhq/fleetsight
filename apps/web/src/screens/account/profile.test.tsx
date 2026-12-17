@@ -9,7 +9,7 @@ it('shows the names as fields, the email as text and a Save that waits for a cha
   const html = renderToStaticMarkup(<ProfileSection me={me} refresh={() => {}} />);
   for (const text of ['First name', 'value="Ada"', 'Last name', 'value="Lovelace"', 'Save'])
     expect(html).toContain(text);
-  expect(html).toMatch(/<p[^>]*>ada@example.com<\/p>/);
+  expect(html).toMatch(/<span[^>]*>ada@example.com<\/span>/);
   expect(html.match(/<input/g)).toHaveLength(2);
   expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*Save/);
 });
