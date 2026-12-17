@@ -74,15 +74,22 @@ async function moveHistory(tx: Tx, unitId: string, from: string, to: string): Pr
   await tx.execute(sql`
     delete from ${dataUsage} o using ${dataUsage} t
     where o.ident = ${from} and t.ident = ${to} and t.org_id = o.org_id and t.day = o.day`);
+  // A key set `to` already holds wins, so the messages naming the one about to go are pointed at
+  // it first: `keys_id` has no foreign key, and a dangling one reads as a message without keys.
+  await tx.execute(sql`
+    update ${telemetry} m set keys_id = t.id from ${paramKeys} o, ${paramKeys} t
+    where m.ident = ${from} and m.keys_id = o.id
+      and o.ident = ${from} and t.ident = ${to} and t.org_id = o.org_id and t.digest = o.digest`);
   await tx.execute(sql`
     delete from ${paramKeys} o using ${paramKeys} t
     where o.ident = ${from} and t.ident = ${to} and t.org_id = o.org_id and t.digest = o.digest`);
   await tx.execute(sql`
     delete from ${telemetry} o using ${telemetry} t
-    where o.ident = ${from} and t.ident = ${to} and t.at = o.at`);
+    where o.ident = ${from} and t.ident = ${to} and t.org_id = o.org_id and t.at = o.at`);
   await tx.execute(sql`
     delete from ${sensorChange} o using ${sensorChange} t
-    where o.ident = ${from} and t.ident = ${to} and t.key = o.key and t.at = o.at`);
+    where o.ident = ${from} and t.ident = ${to} and t.org_id = o.org_id and t.key = o.key
+      and t.at = o.at`);
   for (const table of [telemetry, paramKeys, sensorChange, event, recording, media, dataUsage])
     await tx.update(table).set({ ident: to }).where(eq(table.ident, from));
   for (const table of [event, media])

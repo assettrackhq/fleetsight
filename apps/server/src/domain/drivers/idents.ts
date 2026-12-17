@@ -6,6 +6,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db, violatedUnique } from '../../db/client.js';
 import { driver, driverIdent } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { atomically } from '../core/index.js';
 import { dayField, type Refusal, refused } from './input.js';
 
 type IdentRow = typeof driverIdent.$inferSelect;
@@ -26,6 +27,8 @@ const CARD_NUMBER = /^[A-Z0-9]{1,16}$/;
 /// Issuing states as the card and the VU write them: the distinguishing sign, `D`, `PL`, `EST`.
 const STATE = /^[A-Z]{1,3}$/;
 
+const ERASED_IDENT = 'this driver was erased; no ident can be added';
+
 type Input = { kind?: unknown; value?: unknown; issuingState?: unknown; expiresOn?: unknown };
 
 /** The new ident, a refusal, or undefined when there is no such driver. */
@@ -38,7 +41,7 @@ export async function addIdent(
     .from(driver)
     .where(eq(driver.id, driverId));
   if (!owner) return undefined;
-  if (owner.erasedAt) return { error: 'this driver was erased; no ident can be added' };
+  if (owner.erasedAt) return { error: ERASED_IDENT };
   if (!(DRIVER_IDENT_KINDS as readonly unknown[]).includes(input.kind))
     return { error: `kind is one of ${DRIVER_IDENT_KINDS.join(', ')}` };
   const kind = input.kind as DriverIdent['kind'];
@@ -66,11 +69,22 @@ export async function addIdent(
       return { error: 'only a tachograph card has an issuing state and an expiry' };
   }
   try {
-    const [row] = await db
-      .insert(driverIdent)
-      .values({ id: newId(), driverId, kind, value, issuingState, expiresOn })
-      .returning();
-    return identOut(row as IdentRow);
+    // The erasure deletes idents in its own transaction; with the driver's row locked here, an
+    // ident cannot land after it and outlive the erasure.
+    return await atomically(async () => {
+      const [locked] = await db
+        .select({ erasedAt: driver.erasedAt })
+        .from(driver)
+        .where(eq(driver.id, driverId))
+        .for('update');
+      if (!locked) return undefined;
+      if (locked.erasedAt) return { error: ERASED_IDENT };
+      const [row] = await db
+        .insert(driverIdent)
+        .values({ id: newId(), driverId, kind, value, issuingState, expiresOn })
+        .returning();
+      return identOut(row as IdentRow);
+    });
   } catch (error) {
     if (violatedUnique(error) !== null)
       return { error: 'a current ident already has this value; end that one first' };

@@ -194,7 +194,12 @@ describe('a unit whose ID changes', () => {
     ).json()) as Made;
     for (const ident of ['356789012340009', '356789012340010']) {
       await db.insert(dataUsage).values({ ident, day: '2026-12-02', bytes: 100 });
-      await db.insert(paramKeys).values({ ident, digest: 'same', keys: ['a'] });
+      const [set] = await db
+        .insert(paramKeys)
+        .values({ ident, digest: 'same', keys: ['a'] })
+        .returning({ id: paramKeys.id });
+      if (ident === '356789012340009')
+        await db.insert(telemetry).values({ ident, at: new Date(4_000), keysId: set!.id });
     }
     const res = await send('PATCH', `/vehicles/${made.id}`, { ident: '356789012340010' });
     expect(res.status).toBe(200);
@@ -202,6 +207,11 @@ describe('a unit whose ID changes', () => {
     expect(used.map((u) => u.bytes)).toEqual([200]);
     const keys = await db.select().from(paramKeys).where(eq(paramKeys.ident, '356789012340010'));
     expect(keys).toHaveLength(1);
+    const [moved] = await db
+      .select()
+      .from(telemetry)
+      .where(eq(telemetry.at, new Date(4_000)));
+    expect(moved?.keysId).toBe(keys[0]!.id);
   });
 
   it('refuses a unit added as a protocol it cannot be added with yet', async () => {

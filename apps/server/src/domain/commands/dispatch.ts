@@ -27,8 +27,19 @@ export async function dispatchCommands(
   let failed = 0;
   for (const row of stuck) {
     const change = retryOrFail(row);
-    await db.update(unitCommand).set(change).where(eq(unitCommand.id, row.id));
-    if (change.state === 'failed') failed += 1;
+    // The attempt it saw, still unanswered: an answer that landed after the select stands.
+    const taken = await db
+      .update(unitCommand)
+      .set(change)
+      .where(
+        and(
+          eq(unitCommand.id, row.id),
+          eq(unitCommand.state, 'sent'),
+          eq(unitCommand.sentAt, row.sentAt!),
+        ),
+      )
+      .returning({ id: unitCommand.id });
+    if (taken.length > 0 && change.state === 'failed') failed += 1;
   }
 
   if (!gatewayConfigured()) return { sent: 0, expired, failed };

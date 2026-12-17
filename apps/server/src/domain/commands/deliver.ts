@@ -52,10 +52,16 @@ export async function deliver(
         : outcome.kind === 'refused'
           ? { state: 'failed', error: outcome.error }
           : retryOrFail(row, outcome.error);
+  // Only the attempt this call claimed is closed: a sweep that took it back as stuck, or an
+  // output switch that superseded it meanwhile, has the last word.
   const [saved] = await db
     .update(unitCommand)
     .set(change)
-    .where(eq(unitCommand.id, row.id))
+    .where(
+      and(eq(unitCommand.id, row.id), eq(unitCommand.state, 'sent'), eq(unitCommand.sentAt, now)),
+    )
     .returning();
-  return saved ?? row;
+  if (saved) return saved;
+  const current = (await db.select().from(unitCommand).where(eq(unitCommand.id, row.id)))[0];
+  return current ?? row;
 }

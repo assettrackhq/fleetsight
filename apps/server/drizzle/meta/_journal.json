@@ -288,6 +288,13 @@
       "when": 1797521972000,
       "tag": "0040_personal_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797528809498,
+      "tag": "0041_org_scoped_keys",
+      "breakpoints": true
     }
   ]
 }

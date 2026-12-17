@@ -152,10 +152,20 @@ export async function updateUnitGroup(
   if (members !== undefined && 'error' in members) return members;
   let moved: string[] = [];
   try {
-    await db.transaction(async (tx) => {
+    const found = await db.transaction(async (tx) => {
+      // Two member lists sent at once would each delete the old members and insert their own,
+      // the second insert then failing on the first one's rows; the row lock puts them in turn.
+      const held = await tx
+        .select({ id: unitGroup.id })
+        .from(unitGroup)
+        .where(eq(unitGroup.id, id))
+        .for('update');
+      if (held.length === 0) return false;
       if (name !== undefined) await tx.update(unitGroup).set({ name }).where(eq(unitGroup.id, id));
       if (members !== undefined) moved = await setMembers(tx, id, members);
+      return true;
     });
+    if (!found) return undefined;
   } catch (error) {
     if (name !== undefined && violatedUnique(error) !== null) return taken(name);
     throw error;

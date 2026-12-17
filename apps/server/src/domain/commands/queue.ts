@@ -1,5 +1,5 @@
 import type { UnitCommand, UnitCommandBody } from '@fleetsight/contract';
-import { and, count, desc, eq, sql } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand, vehicle } from '../../db/schema.js';
@@ -73,6 +73,7 @@ export async function enqueueCommand(
 
 /// Only the latest wish for an output counts: an older switch of the same output still waiting
 /// would otherwise run after it once the unit dials in, and leave the output the wrong way round.
+/// One already on its way is cancelled too, so an offline answer cannot put it back in the queue.
 async function supersede(vehicleId: string, index: number): Promise<void> {
   await db
     .update(unitCommand)
@@ -80,7 +81,7 @@ async function supersede(vehicleId: string, index: number): Promise<void> {
     .where(
       and(
         eq(unitCommand.vehicleId, vehicleId),
-        eq(unitCommand.state, 'queued'),
+        inArray(unitCommand.state, ['queued', 'sent']),
         eq(unitCommand.name, 'output.set'),
         sql`${unitCommand.properties}->>'index' = ${String(index)}`,
       ),

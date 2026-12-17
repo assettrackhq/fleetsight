@@ -15,6 +15,7 @@ import {
   jsonb,
   pgTable,
   text,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { event } from './events.js';
 import { vehicle } from './fleet.js';
@@ -45,7 +46,7 @@ export const media = pgTable(
   {
     orgId: orgId(),
     id: text('id').primaryKey(),
-    key: text('key').notNull().unique(),
+    key: text('key').notNull(),
 
     ident: text('ident').notNull(),
     vehicleId: text('vehicle_id').references(() => vehicle.id, { onDelete: 'set null' }),
@@ -83,6 +84,8 @@ export const media = pgTable(
     storyKey: text('story_key').notNull().default(''),
   },
   (t) => [
+    /// Within an organisation: a removed unit's ident taken up by another leaves its keys behind.
+    uniqueIndex('media_key').on(t.orgId, t.key),
     index('media_event').on(t.eventId),
     index('media_recording').on(t.recordingId),
     index('media_vehicle_started').on(t.vehicleId, t.startedAt),

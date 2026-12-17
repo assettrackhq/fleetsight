@@ -201,6 +201,11 @@ export async function writeMedia(
   const pulls = new Map<string, Promise<string | undefined>>();
   const rows: { m: Part<'media'>[number]; id: string; startedAt: Date; row: MediaRow }[] = [];
   for (const m of files) {
+    // A file the camera did not finish sending is not a clip anyone can play, and the table has no
+    // state for it: kept as `ready` it would play broken, and its key would shut out the full
+    // file a resend brings. Its bytes stay where the gateway put them, since a resend lands on the
+    // same storage key.
+    if (m.status === 'failed') continue;
     const startedAt = ms(m.startedAt);
     const id = newId();
     const rec = m.kind === 'live_record' ? await recordingForClip(m.ident, startedAt) : undefined;

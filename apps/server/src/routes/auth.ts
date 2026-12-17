@@ -24,6 +24,7 @@ import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 import { DAY_MS, MINUTE_MS } from '../config/time.js';
 import type { User } from '../db/schema.js';
+import { atomically } from '../domain/core/index.js';
 import {
   markSeen,
   personByEmail,
@@ -220,11 +221,15 @@ auth.post('/password', signedIn, async (c) => {
         return c.json({ error: `at least ${PASSWORD_MIN} characters` }, 400);
       }
 
-      await setPasswordHash(me.id, await hashPassword(body.next));
+      const passwordHash = await hashPassword(body.next);
       // A password is changed because somebody else may hold it, so every session but this one goes
-      // with it: a cookie taken before the change would otherwise outlive it by a month.
-      const dropped = await endOtherSessions(me.id, getCookie(c, COOKIE));
-      await audited(c, 'users.password', me.id, { sessionsEnded: dropped });
+      // with it, in the same transaction: a cookie taken before the change would otherwise outlive
+      // it by a month.
+      await atomically(async () => {
+        await setPasswordHash(me.id, passwordHash);
+        const dropped = await endOtherSessions(me.id, getCookie(c, COOKIE));
+        await audited(c, 'users.password', me.id, { sessionsEnded: dropped });
+      });
       return c.json({ ok: true });
     },
   );

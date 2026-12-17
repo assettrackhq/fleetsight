@@ -176,3 +176,19 @@ it('keeps only one of two switches of one output asked at once', async () => {
   const states = (await listCommands('veh3', all)).commands.map((one) => one.state).sort();
   expect(states).toEqual(['cancelled', 'queued']);
 });
+
+it('keeps a switch cancelled when a newer one overtakes it on its way', async () => {
+  let release!: (answer: Response) => void;
+  gateway = () => new Promise<Response>((done) => (release = done)) as unknown as Response;
+  const set = (on: boolean) =>
+    enqueueCommand('veh1', { name: 'output.set', properties: { index: 3, on } }, null);
+  const first = set(true);
+  await new Promise((done) => setTimeout(done, 50));
+  const slow = release;
+  gateway = () => json({ text: 'ok' });
+  await set(false);
+  slow(json({ error: 'gone', code: 'not_connected' }, 409));
+  expect((await first)?.state).toBe('cancelled');
+  const states = (await listCommands('veh1', all)).commands.map((one) => one.state).sort();
+  expect(states).toEqual(['answered', 'cancelled']);
+});
