@@ -202,14 +202,7 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
       <Problem error={error} />
       <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,620px)]">
         <div className="grid min-w-0 gap-3">
-          <RowSection
-            title={m.settings_panel_mail()}
-            lead={
-              <p className="px-4 pt-1 pb-2 text-label text-muted-foreground">
-                {m.settings_text_mail_lead()}
-              </p>
-            }
-          >
+          <RowSection title={m.settings_panel_mail()}>
             <ValueRow
               icon={Mail}
               label={m.settings_field_sender()}
@@ -277,14 +270,7 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
               {field('digestButton', m.settings_field_letter_button())}
             </>,
           )}
-          <RowSection
-            title={m.settings_panel_type_names()}
-            lead={
-              <p className="px-4 pt-1 pb-2 text-label text-muted-foreground">
-                {m.settings_text_type_names_lead()}
-              </p>
-            }
-          >
+          <RowSection title={m.settings_panel_type_names()}>
             {data.eventTypes.map((type) => (
               <TextRow
                 key={type}

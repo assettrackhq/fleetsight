@@ -1,7 +1,7 @@
 // The links with the open-card badge, and one card when something needs a person.
 // Brand and search on top, the account at the foot. Collapsed it becomes an icon rail.
 
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { BoardCounts, Me } from '@/api';
 import { PanelLeft } from '@/components/icons';
@@ -44,6 +44,24 @@ export function Sidebar({
   const setOpen = (to: string, open: boolean) => setOpened((prev) => ({ ...prev, [to]: open }));
   // Settings lists a dozen pages under its row; the card would push the open one out of view.
   const inSettings = pathname.startsWith('/settings');
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || !pathname) return;
+    // By hand, not scrollIntoView, which also scrolls the boxes above the list. Again once a list
+    // has opened, since the page's row has no room to be brought into view while it opens.
+    const show = (e?: TransitionEvent) => {
+      if (e && e.propertyName !== 'grid-template-rows') return;
+      const row = nav.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+      const box = nav.getBoundingClientRect();
+      if (!row) return;
+      if (row.top < box.top) nav.scrollTop += row.top - box.top;
+      else if (row.bottom > box.bottom) nav.scrollTop += row.bottom - box.bottom;
+    };
+    show();
+    nav.addEventListener('transitionend', show);
+    return () => nav.removeEventListener('transitionend', show);
+  }, [pathname]);
 
   return (
     <aside
@@ -81,7 +99,10 @@ export function Sidebar({
         <CommandPalette me={me} useHits={nav.useHits} opened={nav.opened} collapsed={collapsed} />
       </div>
       {scope && !collapsed ? <div className="shrink-0 px-2 pt-2">{scope}</div> : null}
-      <nav className="flex-1 space-y-px overflow-x-hidden overflow-y-auto px-2 pt-2 pb-2">
+      <nav
+        ref={navRef}
+        className="flex-1 space-y-px overflow-x-hidden overflow-y-auto px-2 pt-2 pb-2"
+      >
         {nav.items.map((item) => (
           <Row
             key={item.to}
