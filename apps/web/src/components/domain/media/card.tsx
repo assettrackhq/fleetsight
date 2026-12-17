@@ -31,9 +31,15 @@ export function MediaCard({
   const gone = status === 'gone';
   const pending = status === 'pending';
   // One frame per camera, the first file of each, four at the most.
-  const frames = [
-    ...new Map(filesOf(item).map((f) => [f.channel ?? f.id, f] as const)).values(),
-  ].slice(0, 4);
+  const seen = new Set<string | number>();
+  const frames = filesOf(item)
+    .filter((f) => {
+      const key = f.channel ?? f.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, 4);
   return (
     <IssueCard
       frames={gone ? [] : frames}

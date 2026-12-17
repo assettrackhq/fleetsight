@@ -3,7 +3,7 @@ import { type Me, type Media, type MediaPage, type Unit, useLoad } from '@/api';
 import { limits } from '@/app/limits';
 import { CARD_GRID, IssueSkeletons } from '@/components/domain/IssueCard';
 import { MediaCard } from '@/components/domain/media/card';
-import { EmptyState } from '@/components/ui/feedback';
+import { EmptyState, FailedState } from '@/components/ui/feedback';
 import { addDays, ofDay, type When } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
 import { ago, day } from '@/format';
@@ -58,23 +58,23 @@ export function MediaModule({
   // flash in and collapse while the feed walked back through them. Only when the reach holds more
   // than one page does each day read its own.
   const today = todayYmd();
-  const { data: reach, reload } = useLoad<MediaPage>(
-    when.above
-      ? null
-      : `/media?unit=${unit.id}&from=${ofDay(addDays(today, 1 - TIMELINE_DAYS)).from}&to=${ofDay(today).to}&pageSize=${limits().mediaPageMost}`,
+  const {
+    data: reach,
+    error,
+    reload,
+  } = useLoad<MediaPage>(
+    `/media?unit=${unit.id}&from=${ofDay(addDays(today, 1 - TIMELINE_DAYS)).from}&to=${ofDay(today).to}&pageSize=${limits().mediaPageMost}`,
   );
   useOnMediaChanged(reload);
+  if (error && !reach)
+    return <FailedState title={m.common_error_unreachable()} error={error} onRetry={reload} />;
   const known = !reach ? undefined : reach.total <= reach.media.length ? reach.media : null;
-
-  // The unit page picks its day in its header, so it shows that one day only.
-  if (when.above)
-    return <MediaDay unit={unit} ymd={when.ymd} card={card} register={() => {}} known={null} />;
   return (
     <DayFeed
       unit={unit}
       when={when}
       empty={
-        known?.length === 0 ? (
+        known?.length === 0 && inReachWindow(when.ymd, today) ? (
           <EmptyState
             title={m.monitoring_empty_media_quiet({ days: TIMELINE_DAYS })}
             text={
@@ -92,6 +92,11 @@ export function MediaModule({
   );
 }
 
+/** Whether a day falls in the stretch the reach read covers: the last TIMELINE_DAYS ending today. */
+export function inReachWindow(ymd: string, today = todayYmd()): boolean {
+  return ymd >= addDays(today, 1 - TIMELINE_DAYS) && ymd <= today;
+}
+
 function MediaDay({
   unit,
   ymd,
@@ -107,27 +112,41 @@ function MediaDay({
   known: Media[] | null | undefined;
 }) {
   const period = ofDay(ymd);
-  const { data: own, reload } = useLoad<MediaPage>(
-    known === null
-      ? `/media?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=${limits().mediaPageMost}`
-      : null,
+  const today = todayYmd();
+  const inReach = inReachWindow(ymd, today);
+  const fromReach = inReach && known !== null;
+  const {
+    data: own,
+    error: ownError,
+    reload,
+  } = useLoad<MediaPage>(
+    fromReach
+      ? null
+      : `/media?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=${limits().mediaPageMost}`,
   );
   useOnMediaChanged(reload);
-  const data = known
-    ? { media: known.filter((item) => day(new Date(item.startedAt)) === ymd) }
+  const data = fromReach
+    ? known
+      ? { media: known.filter((item) => day(new Date(item.startedAt)) === ymd) }
+      : null
     : own;
   const media = [...(data?.media ?? [])].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
   // While the reach loads only today holds a place, so nothing further down flashes in.
-  if (known === undefined && ymd !== todayYmd()) return <section ref={register} data-day={ymd} />;
+  if (fromReach && known === undefined && ymd !== today)
+    return <section ref={register} data-day={ymd} />;
+  if (ownError && !own)
+    return (
+      <section ref={register} data-day={ymd}>
+        <FailedState title={m.common_error_unreachable()} error={ownError} onRetry={reload} />
+      </section>
+    );
   if (data && media.length === 0) return <section ref={register} data-day={ymd} />;
   const clips = media.filter((item) => item.kind !== 'photo');
   return (
     <section ref={register} data-day={ymd}>
       <h3 className={cn(PART_HEAD, 'gap-2')}>
         <span className="shrink-0">
-          {ymd === todayYmd()
-            ? m.common_badge_today()
-            : dayHeading.format(new Date(`${ymd}T00:00:00`))}
+          {ymd === today ? m.common_badge_today() : dayHeading.format(new Date(`${ymd}T00:00:00`))}
         </span>
         {media.length ? (
           <span className="tabular-nums ml-auto font-normal text-muted-foreground">
@@ -145,6 +164,11 @@ function MediaDay({
       <div className={cn(CARD_GRID, 'p-3')}>
         {data ? media.map(card) : <IssueSkeletons n={1} frames />}
       </div>
+      {own && own.total > media.length ? (
+        <p className="border-t border-border px-4 py-2 text-label text-muted-foreground">
+          {m.monitoring_text_newest_of({ count: media.length, total: own.total })}
+        </p>
+      ) : null}
     </section>
   );
 }

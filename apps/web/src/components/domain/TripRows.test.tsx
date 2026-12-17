@@ -21,6 +21,11 @@ const trip: UnitTrip = {
 const html = (t: UnitTrip, mayWrite = true) =>
   renderToStaticMarkup(<TripRows trip={t} mayWrite={mayWrite} onUpdate={() => {}} />);
 
+const control = (out: string, label: string) =>
+  [...out.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)]
+    .map((m) => m[0])
+    .find((button) => button.includes(label)) ?? '';
+
 describe('TripRows', () => {
   it('sends a typed number, a decimal comma read as a point', () => {
     expect(typedTrip('stillSeconds', '90', trip.settings)).toEqual({ trip: { stillSeconds: 90 } });
@@ -55,14 +60,31 @@ describe('TripRows', () => {
     expect(out).toContain('Ignition and speed');
   });
 
-  it('shows speed only and holds it without an Ignition sensor', () => {
+  it('shows speed only and holds detection without an Ignition sensor', () => {
     const out = html({
       ...trip,
       settings: { ...trip.settings, detection: 'speed' },
       ignitionSensor: false,
     });
     expect(out).toContain('Speed only');
-    expect(out.match(/<button[^>]*disabled=""[^>]*>/g)).toHaveLength(1);
-    expect(html(trip).match(/<button[^>]*disabled=""[^>]*>/g)).toBeNull();
+    expect(control(out, 'Movement detection')).toContain('disabled=""');
+    expect(control(out, 'Minimum moving speed')).not.toContain('disabled=""');
+    expect(control(html(trip), 'Movement detection')).not.toContain('disabled=""');
+  });
+
+  it('holds every trip control when the reader may not write', () => {
+    const out = html(trip, false);
+    for (const label of [
+      'Movement detection',
+      'Minimum moving speed',
+      'Minimum parking time',
+      'Minimum moving time',
+      'Minimum trip time',
+      'Minimum trip distance',
+      'Minimum idling time',
+      'Longest gap between messages',
+    ]) {
+      expect(control(out, label)).toContain('disabled=""');
+    }
   });
 });

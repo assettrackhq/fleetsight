@@ -53,6 +53,21 @@
   "parts_select_icon_weight": "Weight",
   "parts_select_in_a_day": "In a day",
   "parts_select_in_a_week": "In a week",
+  "parts_select_in_days": [
+    {
+      "declarations": [
+        "input days",
+        "local daysPlural = days: plural"
+      ],
+      "selectors": [
+        "daysPlural"
+      ],
+      "match": {
+        "daysPlural=one": "In {days} day",
+        "daysPlural=*": "In {days} days"
+      }
+    }
+  ],
   "parts_select_longest": [
     {
       "declarations": [
@@ -74,7 +89,6 @@
   "parts_table_created": "Created",
   "parts_table_views": "Views",
   "parts_text_active_count": "{count} active",
-  "parts_text_discarded": "Discarded.",
   "parts_text_empty": "empty",
   "parts_text_expires_on": "Expires {day}.",
   "parts_text_groups": [
@@ -100,8 +114,6 @@
   "parts_text_map_unavailable": "This browser cannot draw the map right now",
   "parts_text_no_fix": "no fix",
   "parts_text_not_answering": "Not answering, trying again…",
-  "parts_text_saved_as_event": "Saved as an event.",
-  "parts_text_saved_to_library": "Saved to the library.",
   "parts_text_stops_working": "Stops working {day}, {time}.",
   "parts_text_time_of": "{at} of {total}",
   "parts_text_units": [
@@ -138,14 +150,17 @@
   "parts_tip_open_unit": "Open the unit",
   "parts_tip_pause_recording": "Pause recording",
   "parts_tip_pick_day": "Pick a day",
+  "parts_tip_quality_switch": "{current}, {target}",
   "parts_tip_quote": "Quote",
   "parts_tip_remove_timer": "Remove timer",
   "parts_tip_resume_recording": "Resume recording",
+  "parts_tip_select_unit": "Select {name}",
   "parts_tip_stop_recording": "Stop recording",
   "parts_tip_strikethrough": "Strikethrough",
   "parts_tip_switch_to_hd": "Switch to HD",
   "parts_tip_switch_to_sd": "Switch to SD",
   "parts_tip_view_options": "View options",
+  "parts_tip_zoom_group": "Zoom to {count} units",
   "parts_title_link_ready": "The link is ready",
   "parts_title_links": "Links"
 }

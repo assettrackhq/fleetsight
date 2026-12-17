@@ -68,6 +68,7 @@
   "video_text_someone": "someone",
   "video_text_will_be_removed": "{camera}: will be removed by retention",
   "video_tip_asked_history": "Asked for the history",
+  "video_tip_cameras_size": "{names} · {size}",
   "video_tip_length": "Length",
   "video_tip_locked_by": "Locked by {name}: retention keeps it",
   "video_tip_open_event": "Open the event",

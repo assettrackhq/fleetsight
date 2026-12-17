@@ -35,4 +35,33 @@ describe('Rich', () => {
     expect(plain).toContain('two &lt; three &amp; four &gt; one');
     expect(html('<img src=x onerror=alert(1)>')).not.toContain('<img');
   });
+
+  it('leaves markers inside words and around spaces as text', () => {
+    const file = html('my_file_name');
+    expect(file).not.toContain('<em');
+    expect(file).toContain('my_file_name');
+    const times = html('2 * 3 * 4');
+    expect(times).not.toContain('<em');
+    expect(times).toContain('2 * 3 * 4');
+  });
+
+  it('breaks a quote run into one line per quoted line', () => {
+    const quote = html('> first\n> second');
+    expect(quote).toContain('<blockquote');
+    expect(quote).toMatch(/<br\s*\/?>/);
+    expect(quote).toContain('first');
+    expect(quote).toContain('second');
+    expect(quote).not.toContain('firstsecond');
+  });
+
+  it('strips indented list markers and draws the nested list', () => {
+    const nested = html('- one\n  - two');
+    expect(nested).not.toContain('  - two');
+    expect(nested).toContain('one');
+    expect(nested).toContain('two');
+    expect(nested.match(/<ul/g)).toHaveLength(2);
+    expect(nested.match(/<li/g)).toHaveLength(2);
+    const numbered = html('1. one\n   1. two');
+    expect(numbered.match(/<ol/g)).toHaveLength(2);
+  });
 });

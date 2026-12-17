@@ -62,6 +62,11 @@ export interface MapOptions {
   scrollZoom?: boolean;
 }
 
+/** An error before the style ever loaded leaves the map blank; source and tile errors are partial. */
+export function styleFailed(styled: boolean, event: object): boolean {
+  return !styled && !('tile' in event) && !('sourceId' in event);
+}
+
 /**
  * One map for the life of the container. The returned map is null until the first style has
  * loaded, which is the point at which sources and markers may be added.
@@ -100,11 +105,24 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
     // buttons, which MapControls lifts by the bar's height.
     gl.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
     gl.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 88 }), 'bottom-right');
+    let styled = false;
+    const onStyle = () => {
+      styled = true;
+    };
+    const onError = (event: maplibregl.ErrorEvent) => {
+      if (styleFailed(styled, event)) setFailed(true);
+    };
+    const onLoad = () => setReady(gl);
+    gl.on('style.load', onStyle);
+    gl.on('error', onError);
+    gl.on('load', onLoad);
     restyle(gl, theme, shown);
     if (options.scrollZoom === false) gl.scrollZoom.disable();
     map.current = gl;
-    gl.on('load', () => setReady(gl));
     return () => {
+      gl.off('style.load', onStyle);
+      gl.off('error', onError);
+      gl.off('load', onLoad);
       gl.remove();
       map.current = null;
       setReady(null);
@@ -173,21 +191,24 @@ export function frame(
   { padding = 64, maxZoom = 15, duration = 0, covered = 0 } = {},
 ): void {
   if (seats[0] === undefined) return;
+  // Panes float over the map's left edge; the places go in the part still showing, unless
+  // that strip is too thin to frame anything in, when they go under the panes as before.
+  const room = map.getContainer().clientWidth - 2 * padding - 160;
+  const under = covered <= room ? covered : 0;
   if (seats.length === 1) {
-    map.jumpTo({ center: seats[0], zoom: Math.min(14, maxZoom) });
+    map.easeTo({
+      center: seats[0],
+      zoom: Math.min(14, maxZoom),
+      offset: [under / 2, 0],
+      duration,
+    });
     return;
   }
   const bounds = new maplibregl.LngLatBounds();
   for (const seat of seats) bounds.extend(seat);
-  // Panes float over the map's left edge; the places go in the part still showing, unless
-  // that strip is too thin to frame anything in, when they go under the panes as before.
-  const room = map.getContainer().clientWidth - 2 * padding - 160;
-  const left = padding + (covered <= room ? covered : 0);
-  const around = { top: padding, bottom: padding, right: padding, left };
+  const around = { top: padding, bottom: padding, right: padding, left: padding + under };
   map.fitBounds(bounds, { padding: around, maxZoom, duration });
 }
-
-export { maplibregl };
 
 /**
  * Keeps one marker on `cursor`, and says whether there is one. A marker must have a position

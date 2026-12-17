@@ -7,7 +7,6 @@
   "events_button_reopen": "Reopen",
   "events_button_resolve": "Resolve",
   "events_button_show_every_camera": "Show every camera",
-  "events_empty_no_events": "No events",
   "events_empty_no_messages_in_window": "No messages in this window",
   "events_empty_no_sensors_picked": "No sensors picked",
   "events_empty_nothing_here": "Nothing here",
@@ -33,6 +32,7 @@
   "events_text_activity_purpose_cleared": "{name} cleared the purpose",
   "events_text_activity_recorded": "{name} recorded this",
   "events_text_activity_reported": "{name} reported this",
+  "events_text_activity_requested": "{name} requested this footage",
   "events_text_activity_unassigned": "{name} removed the assignee",
   "events_text_card_hint": "Drag to another column, or press the left or right arrow to move it.",
   "events_text_card_moved": "{title} moved to {state}",
@@ -48,6 +48,7 @@
   "events_tip_five_at_a_time": "Up to five sensors at a time",
   "events_tip_screenshot_camera": "Screenshot {camera}",
   "events_tip_sensors_chart": "Sensor chart",
+  "events_tip_speed_rate": "Speed {rate}×",
   "events_tip_take_off_chart": "Take {sensor} off the chart",
   "events_tip_watch_alone": "Watch {camera} alone"
 }

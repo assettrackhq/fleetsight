@@ -12,6 +12,11 @@ import { m } from '@/paraglide/messages.js';
 const stills = new Map<string, string>();
 const STILL_WIDTH = 480;
 
+/** Whether a file has a preview Frames can show: a photo itself, or a clip as its first still. */
+export function hasFrame(kind: string): boolean {
+  return kind === 'photo' || kind === 'clip';
+}
+
 function keep(id: string, video: HTMLVideoElement) {
   if (stills.has(id) || !video.videoWidth) return;
   const scale = Math.min(1, STILL_WIDTH / video.videoWidth);
@@ -55,7 +60,7 @@ export function Frames({
     watch.observe(el);
     return () => watch.disconnect();
   }, [near]);
-  const shown = files.slice(0, 4).filter((f) => !failed.includes(f.id));
+  const shown = files.slice(0, 4).filter((f) => !failed.includes(f.id) && hasFrame(f.kind));
   const fail = (id: string) => setFailed((was) => [...was, id]);
   const [ready, setReady] = useState<string[]>([]);
   const done = (id: string) => setReady((was) => (was.includes(id) ? was : [...was, id]));

@@ -226,6 +226,21 @@
   "common_text_times": "×{count}",
   "common_tip_clear_selection": "Clear the selection (Esc)",
   "common_tip_event_at": "{event} {time}",
+  "common_tip_event_crowd": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "Zoom in on {count} event here",
+        "countPlural=*": "Zoom in on {count} events here"
+      }
+    }
+  ],
   "common_tip_move_down": "Move {name} down",
   "common_tip_move_up": "Move {name} up",
   "common_tip_playback_position": "Playback position",

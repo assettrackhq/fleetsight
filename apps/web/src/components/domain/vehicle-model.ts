@@ -8,7 +8,7 @@
 import type { Material, Mesh, MeshStandardMaterial, Object3D } from 'three';
 import type { UnitIcon } from '@/api';
 
-export type Three = typeof import('three');
+type Three = typeof import('three');
 export type Model = { root: Object3D; paint: MeshStandardMaterial };
 
 /** Painted white: the white is the paint, the red and blue on them are lights. */

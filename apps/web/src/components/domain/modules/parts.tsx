@@ -5,7 +5,7 @@ import { ChevronRight, Road, SquareParking, Watch } from '@/components/icons';
 import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import type { When } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
-import { span } from '@/format';
+import { dist, span } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -34,28 +34,20 @@ export function DayBar({
   onChange?: () => void;
   children?: ReactNode;
 }) {
-  if (when.above && !children) return null;
   return (
-    <div
-      className={cn(
-        'sticky top-0 z-10 border-b border-border bg-card/95 backdrop-blur-sm',
-        when.above ? 'px-3 pb-2' : 'px-3 py-1.5',
-      )}
-    >
-      {when.above ? null : (
-        <DayStrip
-          unitId={unit.id}
-          ymd={when.ymd}
-          metric={metric}
-          size={when.strip ?? 4}
-          arrows={false}
-          dots
-          onYmd={(next) => {
-            onChange?.();
-            when.setYmd(next);
-          }}
-        />
-      )}
+    <div className="sticky top-0 z-10 border-b border-border bg-card/95 px-3 py-1.5 backdrop-blur-sm">
+      <DayStrip
+        unitId={unit.id}
+        ymd={when.ymd}
+        metric={metric}
+        size={when.strip ?? 4}
+        arrows={false}
+        dots
+        onYmd={(next) => {
+          onChange?.();
+          when.setYmd(next);
+        }}
+      />
       {children}
     </div>
   );
@@ -118,7 +110,7 @@ export function DayHead({
         <span className="tabular-nums ml-auto flex min-w-0 items-center gap-1.5 font-normal whitespace-nowrap text-muted-foreground">
           <span className="inline-flex items-center gap-1" title={m.common_term_distance()}>
             <Road className="size-3" />
-            {Math.round(km)} km
+            {dist(km, 0)}
           </span>
           <span className="inline-flex items-center gap-1" title={m.monitoring_tip_driving()}>
             <Watch className="size-3" />

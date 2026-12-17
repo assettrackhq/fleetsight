@@ -55,6 +55,11 @@ export function firstMonth(range: DateRange | undefined, today = new Date()): Da
     : new Date(today.getFullYear(), today.getMonth() - 1);
 }
 
+/** The last local day a range starting on `from` may reach, counted in calendar days. */
+export function reachEnd(from: Date, mostDays: number): Date {
+  return new Date(from.getFullYear(), from.getMonth(), from.getDate() + mostDays - 1);
+}
+
 /** One end of the range as typed text; only a whole valid day reaches `onDay`, and blur restores. */
 function DayInput({
   label,
@@ -139,9 +144,7 @@ export function PeriodField<K extends string>({
   };
   /** While an end is awaited, the days past the longest span cannot be picked. */
   const reach =
-    mostDays && draft?.from && !draft.to
-      ? [{ after: new Date(draft.from.getTime() + (mostDays - 1) * DAY_MS) }]
-      : [];
+    mostDays && draft?.from && !draft.to ? [{ after: reachEnd(draft.from, mostDays) }] : [];
   /**
    * A typed end: kept in order (swapped if it passes the other end), never future, never too long.
    * Days compare as days: a range ending today holds today's last millisecond, still to come.
@@ -188,7 +191,6 @@ export function PeriodField<K extends string>({
           ) : null}
           <PopoverPrimitive.Trigger
             ref={anchor}
-            aria-label={label}
             onPointerEnter={preloadCalendar}
             onFocus={preloadCalendar}
             className="inline-flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5"

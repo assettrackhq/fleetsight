@@ -2,7 +2,6 @@
 // position runs through it, and a click on it moves the video. The window is zoomed and dragged on
 // the chart itself, inside a wider stretch.
 
-export { nearest } from '@/charts/svg';
 export { lanesOf } from './lanes.js';
 export { setPicked, toggled, usePicked } from './picks.js';
 export * from './sensors.js';

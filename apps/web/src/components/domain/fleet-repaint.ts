@@ -33,3 +33,21 @@ export function memory<E extends object>() {
     return true;
   };
 }
+
+const actions = new WeakMap<HTMLElement, () => void>();
+
+/** Makes a marker a keyboard button whose action is the latest handler it was given. */
+export function markerButton(el: HTMLElement, label: string, run: () => void) {
+  actions.set(el, run);
+  if (el.getAttribute('role') !== 'button') {
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.onclick = () => actions.get(el)?.();
+    el.onkeydown = (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      actions.get(el)?.();
+    };
+  }
+  if (el.getAttribute('aria-label') !== label) el.setAttribute('aria-label', label);
+}

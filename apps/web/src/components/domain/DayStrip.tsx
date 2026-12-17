@@ -16,9 +16,48 @@ export type DayMetric = 'messages' | 'trips' | 'events' | 'media';
 const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'short' });
 const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 
+const STEP_PX = 40;
+
 /** The last day shown so `ymd` sits in a strip of `size`, never past today. */
-function lastShown(ymd: string, size: number, today: string): string {
+export function lastShown(ymd: string, size: number, today: string): string {
   return [addDays(ymd, Math.floor(size / 2)), today].sort()[0] ?? today;
+}
+
+export type StripState = { last: string; picked: string };
+export type StripChange = { kind: 'page'; days: number } | { kind: 'pick'; ymd: string };
+
+/** The window pages or slides, and follows a newly picked day only when it falls outside it. */
+export function moveStrip(
+  state: StripState,
+  change: StripChange,
+  size: number,
+  today: string,
+): StripState {
+  if (change.kind === 'page') {
+    return { ...state, last: [addDays(state.last, change.days), today].sort()[0] ?? today };
+  }
+  const first = addDays(state.last, -(size - 1));
+  const last =
+    change.ymd < first || change.ymd > state.last ? lastShown(change.ymd, size, today) : state.last;
+  return { last, picked: change.ymd };
+}
+
+export type BrowsedMonth = { scope: string; month: string };
+
+/** The marks' month follows the calendar's own, until the day or unit moves out from under it. */
+export function shownMonthOf(browsed: BrowsedMonth | null, scope: string, ymd: string): string {
+  return browsed?.scope === scope ? browsed.month : ymd.slice(0, 7);
+}
+
+export type Swipe = { pointer: number; x: number };
+
+export function swipeStart(pointer: number, pointerType: string, x: number): Swipe | null {
+  return pointerType === 'mouse' ? null : { pointer, x };
+}
+
+/** Days to slide for the swipe ending at `x`; a pointer that did not start the swipe moves nothing. */
+export function swipeDays(swipe: Swipe | null, pointer: number, x: number): number | null {
+  return swipe && swipe.pointer === pointer ? -Math.round((x - swipe.x) / STEP_PX) : null;
 }
 
 export function DayStrip({
@@ -47,11 +86,15 @@ export function DayStrip({
   className?: string;
 }) {
   const today = ymdOf(new Date());
-  const [last, setLast] = useState(() => lastShown(ymd, size, today));
+  const [state, setState] = useState<StripState>(() => ({
+    last: lastShown(ymd, size, today),
+    picked: ymd,
+  }));
   // A day picked off the calendar outside the strip brings the strip to it.
-  const first = addDays(last, -(size - 1));
-  const end = ymd < first || ymd > last ? lastShown(ymd, size, today) : last;
-  if (end !== last) setLast(end);
+  const current =
+    state.picked === ymd ? state : moveStrip(state, { kind: 'pick', ymd }, size, today);
+  if (current !== state) setState(current);
+  const end = current.last;
   const days = Array.from({ length: size }, (_, i) => addDays(end, i - (size - 1)));
   const { data } = useLoad<DayCounts>(
     metric ? `/vehicles/${unitId}/days?from=${days[0]}&to=${end}` : null,
@@ -60,8 +103,10 @@ export function DayStrip({
   const count = new Map((data?.days ?? []).map((d) => [d.day, metric ? d[metric] : 0]));
 
   // The calendar dots the days of the month it shows that hold anything.
-  const [month, setMonth] = useState<string | null>(null);
-  const shownMonth = month ?? ymd.slice(0, 7);
+  const [browsed, setBrowsed] = useState<BrowsedMonth | null>(null);
+  const scope = `${unitId}|${ymd}`;
+  const shownMonth = shownMonthOf(browsed, scope, ymd);
+  if (browsed && browsed.scope !== scope) setBrowsed(null);
   const monthEnd = addDays(`${addDays(`${shownMonth}-28`, 4).slice(0, 7)}-01`, -1);
   const { data: inMonth } = useLoad<DayCounts>(
     metric && `${shownMonth}-01` <= today
@@ -76,11 +121,10 @@ export function DayStrip({
   // A sideways scroll or a swipe moves the row a day at a time.
   const slide = (days: number) => {
     if (days === 0) return;
-    setLast([addDays(end, days), today].sort()[0] ?? today);
+    setState((s) => moveStrip(s, { kind: 'page', days }, size, today));
   };
   const scrolled = useRef(0);
-  const swipe = useRef<number | null>(null);
-  const STEP_PX = 40;
+  const swipe = useRef<Swipe | null>(null);
   const row = useRef<HTMLDivElement>(null);
   const latestSlide = useRef(slide);
   latestSlide.current = slide;
@@ -107,12 +151,19 @@ export function DayStrip({
       ref={row}
       className={cn('flex touch-pan-y items-stretch gap-1', className)}
       onPointerDown={(e) => {
-        if (e.pointerType !== 'mouse') swipe.current = e.clientX;
+        swipe.current = swipeStart(e.pointerId, e.pointerType, e.clientX);
       }}
       onPointerUp={(e) => {
-        if (swipe.current === null) return;
-        slide(-Math.round((e.clientX - swipe.current) / STEP_PX));
+        const days = swipeDays(swipe.current, e.pointerId, e.clientX);
+        if (days === null) return;
         swipe.current = null;
+        slide(days);
+      }}
+      onPointerCancel={(e) => {
+        if (swipe.current?.pointer === e.pointerId) swipe.current = null;
+      }}
+      onLostPointerCapture={(e) => {
+        if (swipe.current?.pointer === e.pointerId) swipe.current = null;
       }}
     >
       {arrows ? (
@@ -120,7 +171,7 @@ export function DayStrip({
           type="button"
           aria-label={m.parts_tip_earlier_days()}
           className={arrow}
-          onClick={() => setLast(addDays(end, -size))}
+          onClick={() => setState((s) => moveStrip(s, { kind: 'page', days: -size }, size, today))}
         >
           <ChevronLeft className="size-4" />
         </button>
@@ -175,10 +226,7 @@ export function DayStrip({
           aria-label={m.parts_tip_later_days()}
           disabled={end >= today}
           className={arrow}
-          onClick={() => {
-            // Days compare as text: the earlier of two is the first once sorted.
-            setLast([addDays(end, size), today].sort()[0] ?? today);
-          }}
+          onClick={() => setState((s) => moveStrip(s, { kind: 'page', days: size }, size, today))}
         >
           <ChevronRight className="size-4" />
         </button>
@@ -193,9 +241,9 @@ export function DayStrip({
         max={today}
         marked={marked}
         footer={calendarFooter}
-        onMonth={(shown) => setMonth(ymdOf(shown).slice(0, 7))}
+        onMonth={(shown) => setBrowsed({ scope, month: ymdOf(shown).slice(0, 7) })}
         onChange={(e) => {
-          setMonth(null);
+          setBrowsed(null);
           onYmd(e.currentTarget.value);
         }}
         className={cn(

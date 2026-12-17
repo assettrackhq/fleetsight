@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moveTo, snap, under } from './arrange';
+import { grown, moved, moveTo, snap, under } from './arrange';
 
 describe('snap', () => {
   it('turns a pixel drag into whole tracks, rounding at half a track', () => {
@@ -21,6 +21,24 @@ describe('under', () => {
     expect(under(boxes, 10, 10)).toBe(0);
     expect(under(boxes, 150, 49)).toBe(1);
     expect(under(boxes, 105, 10)).toBe(-1);
+  });
+});
+
+describe('grown', () => {
+  it('stops an edge drag at the grid edge, and keeps a left or top drag’s far edge', () => {
+    expect(grown(7, 1, 6, 5, 12)).toBe(5);
+    expect(grown(7, 1, 4, 5, 12)).toBe(4);
+    expect(grown(2, -1, 8, 5, 12)).toBe(7);
+    expect(grown(undefined, 1, 8, 5, 12)).toBe(8);
+    expect(grown(7, 0, 8, 5, 12)).toBe(8);
+  });
+});
+
+describe('moved', () => {
+  it('keeps a moved card inside the columns, so overshooting does not build up', () => {
+    expect(moved(7, 3, 5, 12)).toBe(7);
+    expect(moved(2, -4, 5, 12)).toBe(0);
+    expect(moved(2, 2, 5, 12)).toBe(4);
   });
 });
 

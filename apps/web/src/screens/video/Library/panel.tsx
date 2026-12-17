@@ -170,7 +170,7 @@ export function StoryPanel({
           />
           <div className="pt-4">
             {tab === 'comments' ? (
-              <StoryThread id={item.id} me={me} />
+              <StoryThread key={item.id} id={item.id} me={me} />
             ) : tab === 'looked' ? (
               <WhoLooked page={looked} targets={looks} />
             ) : (

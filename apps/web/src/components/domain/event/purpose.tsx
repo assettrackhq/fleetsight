@@ -6,7 +6,7 @@ import { MoreMenu } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 
-const NAME: Record<Purpose | 'none', string> = {
+export const PURPOSE_NAME: Record<Purpose | 'none', string> = {
   business: m.common_term_business(),
   private: m.common_term_private(),
   none: m.common_text_not_set(),
@@ -31,17 +31,18 @@ export function TripPurpose({
   const { send, busy, error } = useSend();
 
   async function save(next: Purpose | null) {
-    setPurpose(next);
     const saved = await send(
       () => api.post(`/vehicles/${vehicleId}/trips/purpose`, { begin: trip.begin, purpose: next }),
       m.common_receipt_saved(),
     );
-    if (saved) onSaved();
+    if (!saved) return;
+    setPurpose(next);
+    onSaved();
   }
 
   const shown = (
     <>
-      <ClipboardList /> {NAME[purpose ?? 'none']}
+      <ClipboardList /> {PURPOSE_NAME[purpose ?? 'none']}
     </>
   );
   return (
@@ -58,7 +59,7 @@ export function TripPurpose({
             items={(['business', 'private', 'none'] as const)
               .filter((one) => one !== (purpose ?? 'none'))
               .map((one) => ({
-                label: NAME[one],
+                label: PURPOSE_NAME[one],
                 onSelect: () => void save(one === 'none' ? null : one),
               }))}
           />

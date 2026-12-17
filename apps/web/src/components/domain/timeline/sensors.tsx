@@ -90,10 +90,10 @@ export function SensorPanel({
         <p className="py-6 text-center text-label text-muted-foreground">
           {m.events_empty_no_messages_in_window()}
         </p>
-      ) : lines.length === 0 && !bare ? (
+      ) : lines.length === 0 ? (
         <EmptyState
           title={m.events_empty_no_sensors_picked()}
-          action={untitled ? undefined : add}
+          action={bare || untitled ? undefined : add}
         />
       ) : (
         <TrendLanes
@@ -187,11 +187,13 @@ export function SensorAdd({
   picked: Picked[];
   onPicked: (next: Picked[]) => void;
 }) {
-  const free = TONES.map((_, slot) => slot).filter((slot) => !picked.some((p) => p.slot === slot));
+  const known = new Set(series.sensors.map((s) => s.key));
+  const here = picked.filter((p) => known.has(p.key));
+  const free = TONES.map((_, slot) => slot).filter((slot) => !here.some((p) => p.slot === slot));
   return (
     <AddSensor
       sensors={series.sensors}
-      picked={picked.map((p) => p.key)}
+      picked={here.map((p) => p.key)}
       full={free.length === 0}
       onToggle={(key, on) =>
         onPicked(
@@ -245,6 +247,11 @@ function AddSensor({
             />
           </div>
           <div className="min-h-0 overflow-y-auto p-1">
+            {shown.length === 0 ? (
+              <p className="px-2.5 pt-1.5 pb-1 text-label text-muted-foreground">
+                {m.common_empty_nothing_matches()}
+              </p>
+            ) : null}
             {shown.map((s) => {
               const on = picked.includes(s.key);
               return (

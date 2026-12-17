@@ -186,9 +186,12 @@ export function paintVehicle(el: HTMLCanvasElement, look: VehicleLook): [number,
   if (!image) {
     if (!later.has(el)) whenVehicle(look.kind ?? 'van', () => repaintLater(el));
     later.set(el, look);
-  } else if (shown.get(el) !== image) {
-    shown.set(el, image);
-    el.getContext('2d')?.putImageData(image, 0, 0);
+  } else {
+    later.delete(el);
+    if (shown.get(el) !== image) {
+      shown.set(el, image);
+      el.getContext('2d')?.putImageData(image, 0, 0);
+    }
   }
   // The camera looks at the model's ground point, which is the picture's middle.
   return [0, 0];

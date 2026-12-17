@@ -3,7 +3,7 @@
 import type { Media, Unit } from '@/api';
 import { CameraChip, WhenChips } from '@/components/domain/chips';
 import type { Frame } from '@/components/domain/chrome';
-import { filesOf, spanOf, total } from '@/components/domain/story-media';
+import { filesOf, heldOf, spanOf, total } from '@/components/domain/story-media';
 import {
   ClipStack,
   HardDrive,
@@ -21,21 +21,18 @@ import { seconds, size } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
-/**
- * The day, the clock range and the length; in the pane also who made it. A card says the
- * minute, short enough to sit on one line; the pane says the second.
- */
-export function StoryWhen({ item, compact = false }: { item: Media; compact?: boolean }) {
+/** The day, the clock range and the length; in the pane also who made it. */
+export function StoryWhen({ item }: { item: Media }) {
   const span = spanOf(item);
   return (
     <>
-      <WhenChips from={iso(span.from)} to={iso(span.to)} compact={compact} />
+      <WhenChips from={iso(span.from)} to={iso(span.to)} />
       {item.kind === 'photo' ? null : (
         <Chip title={m.video_tip_length()}>
           <Timer /> {seconds(span.to - span.from)}
         </Chip>
       )}
-      {!compact && item.story.by ? (
+      {item.story.by ? (
         <Chip
           title={
             item.story.kind === 'pull' ? m.video_tip_asked_history() : m.video_tip_recorded_live()
@@ -67,11 +64,16 @@ export function StoryChips({
   const channels = [...new Set(files.map((f) => f.channel))].sort((a, b) => (a ?? 0) - (b ?? 0));
   const names = channels.map((ch) => (ch ? channelName(unit, ch) : m.common_term_camera()));
   const shared = files.some((f) => f.shared);
+  const held = heldOf(item);
   return (
     <>
       <CameraChip
         names={names}
-        title={withSize ? undefined : `${names.join(', ')} · ${size(total(item))}`}
+        title={
+          withSize
+            ? undefined
+            : m.video_tip_cameras_size({ names: names.join(', '), size: size(total(item)) })
+        }
       />
       {withSize ? (
         <Chip title={m.video_tip_size()}>
@@ -83,9 +85,9 @@ export function StoryChips({
           <MonitorPlay /> {frame.height}p
         </Chip>
       ) : null}
-      {item.heldUntil ? (
+      {held ? (
         <Chip
-          title={m.video_tip_locked_by({ name: item.heldByName ?? m.video_text_someone() })}
+          title={m.video_tip_locked_by({ name: held.heldByName ?? m.video_text_someone() })}
           tone="bg-warning/15 text-warning"
         >
           <Lock />

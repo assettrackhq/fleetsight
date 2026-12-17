@@ -14,7 +14,7 @@ const RETRY_MS = 1500;
 const SAY_MS = 1500;
 
 /** Plays `url` into `video`, retrying while the camera is still dialling in; returns the teardown. */
-function startStream(
+export function startStream(
   video: HTMLVideoElement,
   url: string,
   onBytes?: (bytes: number) => void,
@@ -55,7 +55,10 @@ function startStream(
       if (!data.fatal || gone) return;
       // A fatal error on a live stream is usually the camera reconnecting.
       if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-      else retry = setTimeout(() => hls.loadSource(url), RETRY_MS);
+      else {
+        clearTimeout(retry);
+        retry = setTimeout(() => void (gone || hls.loadSource(url)), RETRY_MS);
+      }
     });
     // Loading the source again here would parse it again, and never get to playing.
     hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
@@ -73,7 +76,8 @@ function startStream(
     play();
     // Safari reports a missing playlist as a media error and then stops trying.
     video.onerror = () => {
-      if (!gone) retry = setTimeout(play, RETRY_MS);
+      clearTimeout(retry);
+      if (!gone) retry = setTimeout(() => void (gone || play()), RETRY_MS);
     };
   };
 
@@ -142,12 +146,13 @@ function Said({ word }: { word: string }) {
 type Quality = { sd: boolean; onToggle: () => void; disabled?: string };
 
 function QualityButton({ quality, say }: { quality: Quality; say: (word: string) => void }) {
+  const current = quality.sd ? m.common_term_sd() : m.common_term_hd();
   const target = quality.sd ? m.parts_tip_switch_to_hd() : m.parts_tip_switch_to_sd();
   return (
     <button
       type="button"
       title={quality.disabled ?? target}
-      aria-label={target}
+      aria-label={m.parts_tip_quality_switch({ current, target })}
       disabled={quality.disabled !== undefined}
       onClick={(e) => {
         e.stopPropagation();
@@ -268,6 +273,8 @@ export function Stream({
   // What the camera actually sends: the only way to tell SD from HD on a small tile.
   const [size, setSize] = useState<string | null>(null);
   const [held, setHeldState] = useState(false);
+  const told = useRef({ onLive, onHeld });
+  told.current = { onLive, onHeld };
   const setHeld = (yes: boolean) => {
     setHeldState(yes);
     onHeld?.(yes);
@@ -285,6 +292,10 @@ export function Stream({
     const video = ref.current;
     if (!video) return;
     setPlaying(false);
+    setHeldState(false);
+    told.current.onHeld?.(false);
+    told.current.onLive?.(false);
+    setSize(null);
     return startStream(video, url, onBytes, fromStart);
   }, [url, onBytes, fromStart]);
   const tell = (video: HTMLVideoElement) => {

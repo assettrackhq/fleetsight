@@ -3,18 +3,15 @@
 
 import { SECOND_MS } from '@fleetsight/contract';
 import { useEffect, useState } from 'react';
-import { Circle, Pause, Play, Square, X } from '@/components/icons';
-import { Link } from '@/components/nav';
+import { Circle, Pause, Play, Square } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { mmss } from '@/format';
-import { rememberReturn } from '@/lib/back';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import {
   AUTO_STOP_MS,
   decide,
   extend,
-  forget,
   longestRecording,
   pause,
   type Rec,
@@ -86,6 +83,7 @@ export function RecordingTimer({ rec }: { rec: Rec }) {
             className={cn(PART, 'text-danger')}
           >
             {dot}
+            <span className="sr-only">{m.parts_tip_remove_timer()}</span>
             <span className="tabular-nums">−{mmss(Math.max(0, left))}</span>
           </button>
           <button
@@ -128,77 +126,6 @@ export function RecordingTimer({ rec }: { rec: Rec }) {
         <Square className="size-3 fill-current" />
       </button>
     </span>
-  );
-}
-
-/** After the last camera went off: the choice, then what came of it. */
-export function RecordingEnded({ rec, className }: { rec: Rec; className?: string }) {
-  const box = cn(
-    'basis-full space-y-2 rounded-md border border-border bg-card px-3 py-2 text-label',
-    className,
-  );
-  const close = (
-    <button
-      type="button"
-      onClick={() => forget(rec.key)}
-      aria-label={m.common_button_close()}
-      className="ml-auto grid size-5 place-items-center rounded text-muted-foreground hover:text-foreground"
-    >
-      <X className="size-3" />
-    </button>
-  );
-  // A discarded recording leaves nothing to say.
-  if (rec.outcome?.at === 'discarded') return null;
-  if (rec.outcome)
-    return (
-      <div className={cn(box, 'flex items-center gap-2 space-y-0')}>
-        <span>
-          {rec.outcome.at === 'event' ? (
-            <>
-              {m.parts_text_saved_as_event()}{' '}
-              <Link
-                to={`/events/${rec.outcome.eventId}`}
-                onClick={rememberReturn}
-                className="font-medium text-accent hover:underline"
-              >
-                {m.parts_button_open_it()}
-              </Link>
-            </>
-          ) : rec.outcome.at === 'library' ? (
-            m.parts_text_saved_to_library()
-          ) : (
-            m.parts_text_discarded()
-          )}
-        </span>
-        {close}
-      </div>
-    );
-  return (
-    <div className={box}>
-      <p>
-        {rec.unitName} · {mmss((rec.endedAt ?? Date.now()) - (rec.liveAt ?? rec.startedAt))}
-      </p>
-      <div className="flex flex-wrap gap-1.5">
-        <Button
-          size="sm"
-          variant="accent"
-          disabled={rec.busy}
-          onClick={() => void decide(rec.key, 'library')}
-        >
-          {m.common_button_save()}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-danger!"
-          disabled={rec.busy}
-          onClick={() => void decide(rec.key, 'discard')}
-        >
-          {m.parts_button_discard()}
-        </Button>
-      </div>
-      {rec.problem ? <p className="text-danger">{rec.problem}</p> : null}
-    </div>
   );
 }
 

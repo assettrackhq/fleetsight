@@ -26,12 +26,20 @@ export const CONTEXT_MS = MINUTE_MS;
 /** How far either side of the event the sensor window may be zoomed out or panned. */
 export const OUTER_MS = 10 * MINUTE_MS;
 
+/** The event's end, when the raw detail holds a valid instant. */
+export function endedAtOf(detail: unknown): string | undefined {
+  if (typeof detail !== 'object' || detail === null) return undefined;
+  const { endedAt } = detail as { endedAt?: unknown };
+  if (typeof endedAt !== 'string' || !Number.isFinite(Date.parse(endedAt))) return undefined;
+  return endedAt;
+}
+
 /** The stretch of time the event covers: the recording, the clips, or the moment and around it. */
 export function eventWindow(data: EventDetails): { from: number; to: number } {
-  const detail = (data.event.detail ?? {}) as { endedAt?: string };
+  const endedAt = endedAtOf(data.event.detail);
   const start = Date.parse(data.event.occurredAt);
   const clips = data.media.filter((m) => m.kind === 'clip');
-  if (detail.endedAt) return { from: start, to: Date.parse(detail.endedAt) };
+  if (endedAt) return { from: start, to: Date.parse(endedAt) };
   if (clips.length > 0)
     return {
       from: Math.min(...clips.map((c) => Date.parse(c.startedAt))),

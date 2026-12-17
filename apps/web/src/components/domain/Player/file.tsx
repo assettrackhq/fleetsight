@@ -87,7 +87,10 @@ export function FilePlayer({
         muted={muted}
         playsInline
         onClick={controls ? toggle : undefined}
-        onError={() => setBroken(true)}
+        onError={(e) => {
+          setBroken(true);
+          videoProps?.onError?.(e);
+        }}
         onPlay={(e) => {
           setPlaying(true);
           videoProps?.onPlay?.(e);
@@ -100,7 +103,10 @@ export function FilePlayer({
           setT(e.currentTarget.currentTime);
           videoProps?.onTimeUpdate?.(e);
         }}
-        onLoadedMetadata={(e) => setLength(e.currentTarget.duration || 0)}
+        onLoadedMetadata={(e) => {
+          setLength(e.currentTarget.duration || 0);
+          videoProps?.onLoadedMetadata?.(e);
+        }}
         className="size-full cursor-pointer object-contain"
       />
       {label ? (

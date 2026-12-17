@@ -8,9 +8,9 @@ import { type PointerEvent, type RefObject, useRef, useState } from 'react';
 import { ROW_HEIGHT } from '@/domain/dashboards';
 import { cn } from '@/lib/cn';
 
-export type Placed = { key: string; w: number; h: number; x?: number; y?: number };
+type Placed = { key: string; w: number; h: number; x?: number; y?: number };
 /** Which way an edge grows the card: -1 from the left or top, 1 from the right or bottom. */
-export type Axis = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
+type Axis = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 type Box = { left: number; top: number; right: number; bottom: number };
 type Drag<T> =
   | {
@@ -31,6 +31,23 @@ export const snap = (span: number, by: number, track: number, gap: number) =>
 /** The index of the box the point is in, or -1 over a gap. */
 export const under = (boxes: Box[], x: number, y: number) =>
   boxes.findIndex((b) => x >= b.left && x < b.right && y >= b.top && y < b.bottom);
+
+/** The column a card moved `by` tracks lands in, kept wholly on the grid. */
+export function moved(x: number, by: number, w: number, columns: number) {
+  return Math.min(Math.max(0, x + by), columns - w);
+}
+
+/** The width a placed card's side drag gives it, stopping at the grid's far edge. */
+export function grown(
+  x: number | undefined,
+  axis: -1 | 0 | 1,
+  w: number,
+  was: number,
+  columns: number,
+) {
+  if (axis === 0 || x === undefined) return w;
+  return Math.min(w, axis < 0 ? x + was : columns - x);
+}
 
 /** The list with the item at `from` taken out and put back at `to`. */
 export function moveTo<T>(list: T[], from: number, to: number): T[] {
@@ -102,8 +119,8 @@ export function useArrange<T extends Placed>(
       let h = d.axis.y
         ? snap(d.one.h, d.axis.y * (e.clientY - d.y), rowTrack(), gap('rowGap'))
         : d.one.h;
-      // A placed card grown from its left or top edge keeps its far edge, and stops at the grid's.
-      if (d.axis.x < 0 && x !== undefined) w = Math.min(w, x + d.one.w);
+      // A placed card grown from its left or top edge keeps its far edge, and either side stops at the grid's.
+      if (d.axis.x && x !== undefined) w = grown(x, d.axis.x, w, d.one.w, columns);
       if (d.axis.y < 0 && y !== undefined) h = Math.min(h, y + d.one.h);
       put(
         list.map((one) => {
@@ -120,7 +137,7 @@ export function useArrange<T extends Placed>(
     }
     if (x !== undefined && y !== undefined) {
       const to = {
-        x: Math.max(0, x + snap(0, e.clientX - d.x, d.track, gap('columnGap'))),
+        x: moved(x, snap(0, e.clientX - d.x, d.track, gap('columnGap')), d.one.w, columns),
         y: Math.max(0, y + snap(0, e.clientY - d.y, rowTrack(), gap('rowGap'))),
       };
       put(list.map((one) => (one.key === d.key ? { ...one, ...to } : one)));

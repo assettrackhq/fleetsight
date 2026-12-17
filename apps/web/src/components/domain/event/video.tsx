@@ -17,7 +17,7 @@ type Media = FootageSource['media'][number];
 type Toggle = { on: boolean; set: (on: boolean) => void };
 
 /** What the video part holds that must survive the caller laying it out elsewhere. */
-export type VideoState = {
+type VideoState = {
   off: string[];
   setOff: (off: string[]) => void;
   zoomed: string | null;
@@ -84,10 +84,12 @@ function Photos({
   photos,
   name,
   onZoom,
+  url,
 }: {
   photos: Media[];
   name: (channel: number | null) => string;
   onZoom: (id: string) => void;
+  url: (id: string) => string;
 }) {
   if (photos.length === 0) return null;
   return (
@@ -100,7 +102,7 @@ function Photos({
           className="cursor-zoom-in"
         >
           <img
-            src={`/v1/media/${photo.id}/file`}
+            src={url(photo.id)}
             alt={name(photo.channel)}
             className="aspect-video w-full rounded-lg border border-border object-cover"
           />
@@ -145,6 +147,7 @@ export function FootageVideo({
   const show = source.show ?? { map: true, sensors: true };
   const lanes = [...new Map(clips.map((c) => [laneOf(c), c])).values()];
   const shown = clips.filter((c) => !state.off.includes(laneOf(c))).map((c) => c.id);
+  const url = (id: string) => source.src?.(id) ?? `/v1/media/${id}/file`;
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
@@ -160,7 +163,7 @@ export function FootageVideo({
         <EventPlayer
           parts={clips.map((c) => ({
             id: c.id,
-            src: source.src?.(c.id) ?? `/v1/media/${c.id}/file`,
+            src: url(c.id),
             startedAt: c.startedAt,
             durationMs: c.durationMs,
             label: name(c.channel),
@@ -178,9 +181,9 @@ export function FootageVideo({
       ) : map.on ? (
         <div className="aspect-video max-h-[70vh] w-full overflow-hidden rounded-lg">{mapTile}</div>
       ) : null}
-      <Photos photos={photos} name={name} onZoom={state.setZoomed} />
+      <Photos photos={photos} name={name} onZoom={state.setZoomed} url={url} />
       <Lightbox
-        src={state.zoomed ? `/v1/media/${state.zoomed}/file` : null}
+        src={state.zoomed ? url(state.zoomed) : null}
         alt={m.common_term_photo()}
         onClose={() => state.setZoomed(null)}
       />

@@ -3,7 +3,7 @@
 import { type ReactNode, useState } from 'react';
 import { can } from '@/access';
 import { api, type Me, type Media, type Unit, useSend } from '@/api';
-import { filesOf, storyTitle } from '@/components/domain/story-media';
+import { filesOf, heldOf, storyStatus, storyTitle } from '@/components/domain/story-media';
 import { ArrowDownToLine, ClipStack, Lock, LockOpen, Pencil, Share } from '@/components/icons';
 import { Button, buttonStyles } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
@@ -45,8 +45,10 @@ export function useStoryActions({
   /** Locks every file of the story against retention, or unlocks them; one press, no questions. */
   async function lock() {
     const ids = filesOf(item).map((f) => f.id);
-    await send(() => api.post(item.heldUntil ? '/media/release' : '/media/hold', { ids }));
-    onChanged();
+    const done = await send(() =>
+      api.post(heldOf(item) ? '/media/release' : '/media/hold', { ids }),
+    );
+    if (done !== undefined) onChanged();
   }
 
   async function drop() {
@@ -57,6 +59,7 @@ export function useStoryActions({
     onChanged();
   }
 
+  const held = heldOf(item);
   const entries: Entries = {
     share:
       can(me, 'media.share') && shareable(item).length > 0
@@ -78,8 +81,8 @@ export function useStoryActions({
         : null,
     lock: can(me, 'media.hold')
       ? {
-          label: item.heldUntil ? m.video_menu_unlock() : m.video_menu_lock(),
-          icon: item.heldUntil ? <LockOpen /> : <Lock />,
+          label: held ? m.video_menu_unlock() : m.video_menu_lock(),
+          icon: held ? <LockOpen /> : <Lock />,
           onSelect: () => void lock(),
           disabled: busy,
         }
@@ -187,7 +190,7 @@ export function StoryActions({
   onChanged: () => void;
 }) {
   const actions = useStoryActions({ item, unit, me, onChanged });
-  if (item.status === 'gone') return null;
+  if (storyStatus(item) === 'gone') return null;
   const files = filesOf(item);
   const items = [actions.share, actions.rename, actions.event, actions.lock, actions.drop].filter(
     (x): x is MenuItem => x !== null,
