@@ -62,7 +62,10 @@ export function LibraryBody({
       <div className={fill ? 'min-h-0 flex-1' : undefined}>
         <SplitView
           fill={fill}
-          storageKey="fs.split.library"
+          // The library's own page lays the story over its sheet; a unit's video keeps it beside.
+          overlay={!fill}
+          // Laid over or beside, the width is a share of a different box, so each keeps its own.
+          storageKey={fill ? 'fs.split.library' : 'fs.split.library.page'}
           aside={
             open ? (
               <StoryPanel
