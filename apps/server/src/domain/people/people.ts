@@ -16,6 +16,7 @@ import { acrossOrgs } from '../../db/org.js';
 import { type User, user } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { isZone } from '../../reports/day.js';
+import { fullName, splitName } from './names.js';
 
 export const listPeople = async (): Promise<User[]> =>
   await db.select(columns(user)).from(user).orderBy(asc(user.name), asc(user.id));
@@ -59,7 +60,7 @@ export async function addPerson(input: {
   return (
     await db
       .insert(user)
-      .values({ id: newId(), ...input })
+      .values({ id: newId(), ...input, ...splitName(input.name) })
       .returning(columns(user))
   )[0]!;
 }
@@ -117,7 +118,10 @@ export const updatePerson = (
     if (!found) return { refused: 'missing' } as const;
 
     const patch: Partial<typeof user.$inferInsert> = {};
-    if (typeof body.name === 'string' && body.name.trim()) patch.name = body.name.trim();
+    if (typeof body.name === 'string' && body.name.trim()) {
+      patch.name = body.name.trim();
+      Object.assign(patch, splitName(patch.name));
+    }
     if (body.role !== undefined) {
       if (!isRole(body.role)) return { refused: 'role' } as const;
       if (found.role === 'owner' && body.role !== 'owner' && owners === 1) {
@@ -133,6 +137,17 @@ export const updatePerson = (
       )[0]!,
     };
   });
+
+/// A person's own name, in its two parts; the whole name is kept from them.
+export async function setProfile(id: string, firstName: string, lastName: string): Promise<User> {
+  return (
+    await db
+      .update(user)
+      .set({ firstName, lastName, name: fullName(firstName, lastName) })
+      .where(eq(user.id, id))
+      .returning(columns(user))
+  )[0]!;
+}
 
 export const removePerson = (id: string): Promise<'removed' | 'missing' | 'last_owner'> =>
   db.transaction(async () => {
