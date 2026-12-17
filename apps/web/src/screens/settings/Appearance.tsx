@@ -1,4 +1,4 @@
-// How this console looks to the person reading it, in three cards and the charts: colour, shape and
+// How this console looks to the person reading it, in groups of rows and the charts: colour, shape and
 // type, then numbers and motion. None of it is the install's, so every row takes effect as it is
 // picked and there is no Save button; it is kept for this account, so the next browser they sign in
 // from looks the same. Each option carries a glyph of what it does.
@@ -24,13 +24,13 @@ import {
   Monitor,
   Moon,
   Palette,
+  RotateCcw,
   Rows3,
   Square,
   Sun,
   Type,
 } from '@/components/icons';
-import { Button } from '@/components/ui/button';
-import { PickRow, RowSection, SegmentRow } from '@/components/ui/setting-rows';
+import { ActionRow, PickRow, RowGroup, SegmentRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { ChartLook } from './Charts.tsx';
 import { AccentDot, withGlyphs } from './look.tsx';
@@ -63,27 +63,20 @@ function Card({
   children: ReactNode;
 }) {
   return (
-    <RowSection
-      title={title}
-      action={
-        isPlainAppearance(...fields) ? undefined : (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={m.settings_button_reset_section({ section: title })}
-            onClick={() => resetAppearance(...fields)}
-          >
-            {m.settings_button_reset()}
-          </Button>
-        )
-      }
-    >
+    <RowGroup title={title}>
       {children}
-    </RowSection>
+      {isPlainAppearance(...fields) ? null : (
+        <ActionRow
+          icon={RotateCcw}
+          label={m.settings_button_reset_section({ section: title })}
+          onClick={() => resetAppearance(...fields)}
+        />
+      )}
+    </RowGroup>
   );
 }
 
-export function AppearanceSettings() {
+export function AppearanceRows() {
   const look = useAppearance();
   const segment = (field: keyof typeof SEGMENTS) => {
     const row = SEGMENTS[field];

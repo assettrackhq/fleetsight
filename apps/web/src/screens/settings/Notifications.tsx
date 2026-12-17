@@ -14,13 +14,20 @@ import {
   useNotifying,
 } from '@/app/notifying';
 import { pushSupported, startPush, stopPush, usePushing } from '@/app/push';
-import { Check, Layers, ListChecks, ListFilter, Mail, Monitor } from '@/components/icons';
-import { Button } from '@/components/ui/button';
+import {
+  Check,
+  Layers,
+  ListChecks,
+  ListFilter,
+  Mail,
+  Monitor,
+  RotateCcw,
+} from '@/components/icons';
 import {
   ActionRow,
   PickManyRow,
   PickRow,
-  RowSection,
+  RowGroup,
   SwitchRow,
   ValueRow,
 } from '@/components/ui/setting-rows';
@@ -61,7 +68,7 @@ async function setDesktop(on: boolean) {
   if (notifyPermission() === 'granted' && pushSupported()) await startPush().catch(() => {});
 }
 
-export function NotificationSettings() {
+export function NotificationRows() {
   const want = useNotifying();
   const permission = notifyPermission();
   // The browser's answer changes nothing the screen subscribes to.
@@ -72,17 +79,8 @@ export function NotificationSettings() {
   const { groups } = useUnitGroups();
 
   return (
-    <div className="grid gap-4">
-      <RowSection
-        title={m.common_term_notifications()}
-        action={
-          isPlainNotifying() ? undefined : (
-            <Button variant="ghost" size="sm" onClick={() => resetNotifying()}>
-              {m.settings_button_reset()}
-            </Button>
-          )
-        }
-      >
+    <>
+      <RowGroup title={m.common_term_notifications()}>
         {permission === 'denied' ? (
           <>
             <ValueRow
@@ -127,9 +125,12 @@ export function NotificationSettings() {
             {m.settings_text_mail_not_set_up()}
           </p>
         ) : null}
-      </RowSection>
+        {isPlainNotifying() ? null : (
+          <ActionRow icon={RotateCcw} label={m.settings_button_reset()} onClick={resetNotifying} />
+        )}
+      </RowGroup>
 
-      <RowSection title={m.settings_panel_what_reaches_you()}>
+      <RowGroup title={m.settings_panel_what_reaches_you()}>
         <PickRow
           icon={ListFilter}
           label={m.settings_field_only_from()}
@@ -162,9 +163,9 @@ export function NotificationSettings() {
           onChange={(picked) => setNotifying({ groups: picked })}
         />
         <QuietRow quiet={want.quiet} onChange={(quiet) => setNotifying({ quiet })} />
-      </RowSection>
+      </RowGroup>
 
       <MutesSection mutes={want.mutes} />
-    </div>
+    </>
   );
 }

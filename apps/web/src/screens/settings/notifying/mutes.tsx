@@ -2,7 +2,7 @@ import { liveMutes, type Mute } from '@fleetsight/contract';
 import { say, type Units, useLoad } from '@/api';
 import { addMute, dropMute } from '@/app/notifying';
 import { VolumeX } from '@/components/icons';
-import { ActionRow, RowSection } from '@/components/ui/setting-rows';
+import { ActionRow, RowGroup } from '@/components/ui/setting-rows';
 import { eventName } from '@/domain/meta';
 import { at } from '@/format';
 import { m } from '@/paraglide/messages.js';
@@ -24,14 +24,8 @@ export function MutesSection({ mutes }: { mutes: Mute[] }) {
   const unitName = (id: string) => data?.vehicles.find((one) => one.id === id)?.name ?? id;
 
   return (
-    <RowSection
-      title={m.settings_panel_muted()}
-      lead={
-        <p className="px-4 pt-1 pb-2 text-label text-muted-foreground">
-          {m.settings_text_muted_lead()}
-        </p>
-      }
-    >
+    <RowGroup title={m.settings_panel_muted()}>
+      <p className="px-2 pb-2 text-label text-muted-foreground">{m.settings_text_muted_lead()}</p>
       {live.map((mute) => (
         <ActionRow
           key={`${mute.unitId}:${mute.type}`}
@@ -50,6 +44,6 @@ export function MutesSection({ mutes }: { mutes: Mute[] }) {
           }}
         />
       ))}
-    </RowSection>
+    </RowGroup>
   );
 }

@@ -13,7 +13,7 @@ const NAME_OF = {
 };
 
 /// Light, dark or whatever the system says, where the rest of the account's own switches are. The
-/// whole of the look is in Settings → Appearance; this row is the one switch worth a click.
+/// whole of the look is in the Account page's Appearance section; this row is the one switch worth a click.
 function Appearance({ collapsed }: { collapsed: boolean }) {
   const { theme } = useAppearance();
   const Glyph = GLYPH_OF[theme];
