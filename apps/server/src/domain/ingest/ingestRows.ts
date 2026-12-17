@@ -224,12 +224,13 @@ export async function writeMedia(
     rows.map((r) => r.row),
     (chunk) => tx.insert(media).values(chunk).onConflictDoNothing().returning({ key: media.key }),
   );
-  /// The last file stored for a unit is the last clip it sent.
+  /// The newest clip a unit sent; an older one delivered later, an SD pull among them, moves nothing.
   const lastClip = new Map<string, Date>();
   for (const { m, id, startedAt, row } of rows) {
     if (!added.delete(row.key)) continue;
     written.count += 1;
-    lastClip.set(m.ident, startedAt);
+    const known = lastClip.get(m.ident);
+    if (!known || startedAt > known) lastClip.set(m.ident, startedAt);
     if (!m.requestId) continue;
     const got = written.pulled.get(m.requestId) ?? { mediaIds: [], sizeBytes: 0 };
     got.mediaIds.push(id);
@@ -239,7 +240,7 @@ export async function writeMedia(
   const clips = [...lastClip];
   for (let from = 0; from < clips.length; from += limits.ingest.rowsPerInsert) {
     await tx.execute(sql`
-      update ${vehicle} set camera_last_clip_at = u.at
+      update ${vehicle} set camera_last_clip_at = greatest(${vehicle.cameraLastClipAt}, u.at)
       from (values ${sql.join(
         clips
           .slice(from, from + limits.ingest.rowsPerInsert)
