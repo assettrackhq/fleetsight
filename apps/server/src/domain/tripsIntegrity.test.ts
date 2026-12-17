@@ -206,6 +206,15 @@ it('keeps rssi from the Signal sensor', async () => {
   expect(rows.map((r) => r.rssi)).toEqual([21, 0]);
 });
 
+it('keeps a batch whose Signal reading rssi cannot hold', async () => {
+  await unit('huge');
+  await send([pos('huge', 0, { params: { 'jt808.0x30': 2 ** 40 } }), pos('huge', 1)]);
+
+  const rows = await db.select().from(telemetry).where(eq(telemetry.ident, 'huge'));
+  expect(rows.map((r) => r.rssi)).toEqual([0, 0]);
+  expect(rows.every((r) => r.acc)).toBe(true);
+});
+
 it('rejoins a trip the sweep closed when the rest of it arrives after the sweep', async () => {
   await unit('swept');
   await send(moving('swept', 0, 10));

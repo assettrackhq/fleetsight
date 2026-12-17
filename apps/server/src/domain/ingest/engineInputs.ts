@@ -285,7 +285,11 @@ export async function engineInputs(
         const rssi = signal ? values?.get(signal) : null;
         columnsOf.set(`${m.ident}\u0000${m.timestamp.getTime()}`, {
           acc: acc ? values?.get(acc) === 1 : undefined,
-          rssi: typeof rssi === 'number' ? Math.round(rssi) : undefined,
+          /// telemetry.rssi is a NOT NULL int4: a reading it cannot hold leaves the column alone.
+          rssi:
+            typeof rssi === 'number' && Number.isFinite(rssi) && Math.abs(rssi) < 2 ** 31
+              ? Math.round(rssi)
+              : undefined,
         });
         return {
           ...m,
