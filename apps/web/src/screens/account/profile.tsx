@@ -1,17 +1,22 @@
 import { useState } from 'react';
-import { api, useSend } from '@/api';
+import { api, type Me, useSend } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input, Row } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 import type { AccountProps } from '.';
 
+/** A one-word name is a name: only the first name must be there. */
+export function canSave(me: Me, next: { firstName: string; lastName: string }, busy: boolean) {
+  const changed = next.firstName !== me.firstName || next.lastName !== me.lastName;
+  return !busy && changed && !!next.firstName.trim();
+}
+
 export function ProfileSection({ me, refresh }: AccountProps) {
   const { send, busy, error } = useSend();
   const [firstName, setFirstName] = useState(me.firstName);
   const [lastName, setLastName] = useState(me.lastName);
-  const changed = firstName !== me.firstName || lastName !== me.lastName;
-  const ready = !busy && changed && !!firstName.trim() && !!lastName.trim();
+  const ready = canSave(me, { firstName, lastName }, busy);
 
   async function save() {
     const done = await send(

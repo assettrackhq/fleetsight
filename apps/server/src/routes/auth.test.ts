@@ -204,10 +204,16 @@ it('keeps a person own first and last name, trimmed, and says it with the whole 
   expect(rows.some((r) => r.target === owner.id)).toBe(true);
 });
 
-it('refuses an empty last name and a first name past 100 characters', async () => {
+it('keeps a one-word name: an empty last name leaves the first name as the whole name', async () => {
   const cookie = await signIn();
-  expect((await putProfile(cookie, { firstName: 'Ada', lastName: ' ' })).status).toBe(400);
-  expect((await putProfile(cookie, { firstName: 'Ada', lastName: '' })).status).toBe(400);
+  const res = await putProfile(cookie, { firstName: 'Anna', lastName: '' });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ firstName: 'Anna', lastName: '', name: 'Anna' });
+});
+
+it('refuses an empty first name and one past 100 characters', async () => {
+  const cookie = await signIn();
+  expect((await putProfile(cookie, { firstName: ' ', lastName: 'L' })).status).toBe(400);
   expect((await putProfile(cookie, { firstName: 'a'.repeat(101), lastName: 'L' })).status).toBe(
     400,
   );

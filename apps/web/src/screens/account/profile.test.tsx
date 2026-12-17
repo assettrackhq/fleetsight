@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import type { Me } from '@/api';
-import { ProfileSection } from './profile';
+import { canSave, ProfileSection } from './profile';
 
 const me = { id: 'u1', email: 'ada@example.com', firstName: 'Ada', lastName: 'Lovelace' } as Me;
 
@@ -12,4 +12,10 @@ it('shows the names as fields, the email as text and a Save that waits for a cha
   expect(html).toMatch(/<p[^>]*>ada@example.com<\/p>/);
   expect(html.match(/<input/g)).toHaveLength(2);
   expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*Save/);
+});
+
+it('lets Save through with an empty last name, but not with an empty first name', () => {
+  expect(canSave(me, { firstName: 'Ada', lastName: '' }, false)).toBe(true);
+  expect(canSave(me, { firstName: ' ', lastName: 'Lovelace' }, false)).toBe(false);
+  expect(canSave(me, { firstName: 'Ada', lastName: 'Lovelace' }, false)).toBe(false);
 });

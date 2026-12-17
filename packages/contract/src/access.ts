@@ -61,7 +61,7 @@ export type Me = z.infer<typeof me>;
 export const profileBody = z
   .object({
     firstName: z.string().trim().min(1).max(100),
-    lastName: z.string().trim().min(1).max(100),
+    lastName: z.string().trim().max(100),
   })
   .meta({ id: 'ProfileBody' });
 export type ProfileBody = z.infer<typeof profileBody>;
