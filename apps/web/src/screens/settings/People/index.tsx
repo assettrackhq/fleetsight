@@ -20,7 +20,6 @@ import { ROLE_META, ROLES } from '@/domain/meta';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
-import { AccountSection } from './accountSection';
 import { RemoveDialog } from './dialogs';
 import { InvitationPanel, InvitationsCard } from './invites';
 import { InvitePanel, PersonPanel } from './panel';
@@ -117,7 +116,6 @@ export function PeopleSettings() {
 
   const users = data?.users ?? null;
   const owners = (users ?? []).filter((u) => u.role === 'owner').length;
-  // The session copy is fixed at sign-in; the loaded list is what a change to the badge moves.
   const mine = (users ?? []).find((u) => u.id === me.id);
   const mayWrite = can((mine ?? me).role, 'users.write');
   const person = (users ?? []).find((u) => u.id === open) ?? null;
@@ -208,7 +206,6 @@ export function PeopleSettings() {
             open={openInvite}
             onOpen={(id) => show(null, id)}
           />
-          <AccountSection mine={mine} reload={reload} />
         </div>
       </SplitView>
 
