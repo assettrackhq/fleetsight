@@ -1,14 +1,9 @@
-// The keys an owner mints for agents: list, mint, revoke. The secret is in one response only.
+// Every person's API keys, for whoever may manage them: list and revoke. A key is minted by its
+// owner, under /v1/auth/keys or through the device flow, never here.
 // A revoked key is kept and not deleted, so the audit log's actor still has a row to name.
 
 import { Hono } from 'hono';
-import {
-  actionsOf,
-  createApiKey,
-  keyCeiling,
-  listApiKeys,
-  revokeApiKey,
-} from '../access/apikey.js';
+import { actionsOf, keyCeiling, listApiKeys, revokeApiKey } from '../access/apikey.js';
 import type { Terms } from '../access/device.js';
 import { type Action, isRole } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
@@ -73,36 +68,6 @@ export function termsOf(parsed: unknown): Terms | { error: string } {
   }
   return { name, role, actions, expiresAt: new Date(Date.now() + days * DAY_MS) };
 }
-
-keys.post('/', may('keys.write'), async (c) => {
-  const terms = termsOf(await c.req.json().catch(() => null));
-  if ('error' in terms) return c.json(terms, 400);
-  const { name, role, actions, expiresAt } = terms;
-
-  const me = c.get('user');
-  const { row, token } = await createApiKey({
-    name,
-    role,
-    createdBy: me?.name ?? '',
-    ownerUserId: me?.id ?? null,
-    actions,
-    expiresAt,
-  });
-
-  /// The prefix, never the token: the audit log is read on a screen, and a key on that screen is
-  /// a password nobody meant to hand out.
-  await audited(c, 'keys.mint', row.id, {
-    name,
-    role,
-    prefix: row.prefix,
-    actions,
-    expiresAt: expiresAt.toISOString(),
-  });
-
-  /// The one time the token exists outside the holder's hands. Nothing stores it, so a person who
-  /// loses it mints another.
-  return c.json({ ...shown(row), secret: token }, 201);
-});
 
 keys.delete('/:id', may('keys.write'), async (c) => {
   const id = c.req.param('id');

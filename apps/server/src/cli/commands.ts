@@ -5,7 +5,6 @@ import { PGlite } from '@electric-sql/pglite';
 import { PASSWORD_MIN } from '@fleetsight/contract';
 import { eq, or, sql } from 'drizzle-orm';
 import { createApiKey } from '../access/apikey.js';
-import { isRole, type Role } from '../access/rbac.js';
 import { stopTwoFactor } from '../access/twofactor.js';
 import { requestReplay, serially } from '../adapters/engine/index.js';
 import { hashPassword, randomPassword } from '../auth/password.js';
@@ -21,24 +20,30 @@ import { writeAudit } from '../infra/audit.js';
 import { deps } from '../ports/index.js';
 
 /**
- * A key, minted and written down. The token is answered once and never stored: what goes into the
- * table is its hash, exactly as the Settings screen's own route does it, so a key issued on the box
- * and a key issued in the console are the same thing with the same audit line behind them.
+ * A key for the person who signs in as `ownerEmail`, minted in their organisation and written
+ * down. The token is answered once and never stored: what goes into the table is its hash, exactly
+ * as the console's own route does it, so a key issued on the box and a key made on the Account page
+ * are the same thing with the same audit line behind them.
  */
 export async function issueKey(
   name: string,
-  role: Role,
+  ownerEmail: string,
 ): Promise<{ token: string; prefix: string; id: string }> {
-  const { row, token } = await createApiKey({ name, role, createdBy: 'cli' });
-  await writeAudit({
-    actorName: 'cli',
-    action: 'keys.mint',
-    target: row.id,
-    /// The prefix, never the token: an audit line is read on a screen.
-    detail: { name, role, prefix: row.prefix, by: 'cli' },
+  const owner = await personByEmail(ownerEmail.trim().toLowerCase());
+  if (!owner) throw new Error(`nobody signs in as ${ownerEmail} here`);
+  const org = await personOrg(owner.id);
+  if (!org) throw new Error(`no organisation holds ${ownerEmail}`);
+  return await withOrg(org, async () => {
+    const { row, token } = await createApiKey({ name, owner });
+    await writeAudit({
+      actorName: 'cli',
+      action: 'keys.mint',
+      target: row.id,
+      /// The prefix, never the token: an audit line is read on a screen.
+      detail: { name, owner: owner.id, role: owner.role, prefix: row.prefix, by: 'cli' },
+    });
+    return { token, prefix: row.prefix, id: row.id };
   });
-
-  return { token, prefix: row.prefix, id: row.id };
 }
 
 /**
@@ -233,8 +238,3 @@ export function parse(argv: readonly string[]): {
   }
   return { command: words[0] ?? '', words: words.slice(1), flags };
 }
-
-/// A role from the command line, or nothing: a key quietly issued as `viewer` because the word was
-/// misspelled is a support call three weeks later.
-export const roleOf = (value: string | true | undefined): Role | null =>
-  isRole(value) ? value : null;

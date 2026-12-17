@@ -56,14 +56,6 @@ export const KEY_ROUTES: Route[] = [
     answers: { 200: keys, 401: apiError },
   },
   {
-    method: 'post',
-    path: '/v1/keys',
-    summary: 'Mint a key. The token is in this answer and nowhere else.',
-    action: 'keys.write',
-    body: newKey,
-    answers: { 201: keyMade, 400: apiError, 401: apiError, 403: apiError },
-  },
-  {
     method: 'delete',
     path: '/v1/keys/{id}',
     summary: 'Revoke a key. The row stays, so the audit log keeps its actor.',

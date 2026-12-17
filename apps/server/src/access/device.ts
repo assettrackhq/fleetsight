@@ -6,7 +6,7 @@ import { limits } from '../config/limits.js';
 import { SECOND_MS } from '../config/time.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, currentOrg, withOrg } from '../db/org.js';
-import { type ApiKey, type DeviceLogin, deviceLogin } from '../db/schema.js';
+import { type ApiKey, type DeviceLogin, deviceLogin, user } from '../db/schema.js';
 import { newId } from '../infra/id.js';
 import { state } from '../ports/index.js';
 import { createApiKey, hashApiKey } from './apikey.js';
@@ -160,15 +160,26 @@ async function collect(hash: string, now: Date): Promise<Collected> {
   }
 
   const org = login.orgId as string;
+  /// The key is the approver's, so it is minted only while the approver is still there: one removed
+  /// between approving and this poll leaves the code refused, and no key that belongs to nobody.
+  const approver = login.approverId
+    ? (
+        await withOrg(org, () =>
+          db
+            .select({ id: user.id, name: user.name, role: user.role })
+            .from(user)
+            .where(eq(user.id, login.approverId as string)),
+        )
+      )[0]
+    : undefined;
+  if (!approver) {
+    await acrossOrgs(() =>
+      db.update(deviceLogin).set({ state: 'denied' }).where(eq(deviceLogin.id, login.id)),
+    );
+    return { state: 'denied' };
+  }
   const made = await withOrg(org, () =>
-    createApiKey({
-      name: login.keyName ?? login.client,
-      role: login.role ?? 'viewer',
-      createdBy: login.approverName ?? '',
-      ownerUserId: login.approverId,
-      actions: login.actions ?? [],
-      expiresAt: login.keyExpiresAt,
-    }),
+    createApiKey({ name: login.keyName ?? login.client, owner: approver }),
   );
   await withOrg(org, () =>
     db.update(deviceLogin).set({ keyId: made.row.id }).where(eq(deviceLogin.id, login.id)),

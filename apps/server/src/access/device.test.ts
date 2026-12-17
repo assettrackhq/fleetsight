@@ -17,11 +17,14 @@ vi.mock('./apikey.js', async (original) => {
 
 const { db } = await import('../db/client.js');
 const { acrossOrgs, currentOrg } = await import('../db/org.js');
-const { deviceLogin } = await import('../db/schema.js');
+const { deviceLogin, user } = await import('../db/schema.js');
 const { limits } = await import('../config/limits.js');
 const { collectDevice, startDevice, startWait } = await import('./device.js');
 
 it('leaves an approved code collectable when the key cannot be minted', async () => {
+  await db
+    .insert(user)
+    .values({ id: 'u-ap', email: 'ap@example.com', role: 'viewer', passwordHash: 'x' });
   const made = await startDevice({ client: 'cli', ip: '192.0.2.1' });
   await acrossOrgs(() =>
     db
@@ -29,9 +32,8 @@ it('leaves an approved code collectable when the key cannot be minted', async ()
       .set({
         state: 'approved',
         orgId: currentOrg(),
-        role: 'viewer',
+        approverId: 'u-ap',
         keyName: 'laptop',
-        actions: [],
       })
       .where(eq(deviceLogin.userCode, made.userCode)),
   );

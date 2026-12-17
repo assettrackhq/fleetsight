@@ -1095,63 +1095,6 @@
             }
           }
         }
-      },
-      "post": {
-        "summary": "Mint a key. The token is in this answer and nowhere else.",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "description": "The answer.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/KeyMade"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewKey"
-              }
-            }
-          }
-        },
-        "x-fleetsight-action": "keys.write"
       }
     },
     "/v1/keys/{id}": {

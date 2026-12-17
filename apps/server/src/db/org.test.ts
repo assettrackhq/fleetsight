@@ -56,12 +56,24 @@ it("writes what a signed-in person does as their organisation's", async () => {
   expect(signedIn.status).toBe(200);
   const cookie = signedIn.headers.get('set-cookie')?.split(';')[0] ?? '';
 
-  const minted = await app.request('/v1/keys', {
+  /// A key minted through the device flow: the approval and the mint are both the signed-in
+  /// person's writes.
+  const json = { 'content-type': 'application/json' };
+  const started = (await (
+    await app.request('/v1/device', { method: 'POST', headers: json, body: '{}' })
+  ).json()) as { deviceCode: string; userCode: string };
+  const approved = await app.request(`/v1/device/${started.userCode}/approve`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', cookie },
-    body: JSON.stringify({ name: 'Agent', role: 'viewer' }),
+    headers: { ...json, cookie },
+    body: JSON.stringify({ name: 'Agent' }),
   });
-  expect(minted.status).toBe(201);
+  expect(approved.status).toBe(200);
+  const minted = await app.request('/v1/device/token', {
+    method: 'POST',
+    headers: json,
+    body: JSON.stringify({ deviceCode: started.deviceCode }),
+  });
+  expect(minted.status).toBe(200);
 
   const orgs = async (table: typeof session | typeof apiKey | typeof audit) =>
     new Set(
@@ -71,21 +83,20 @@ it("writes what a signed-in person does as their organisation's", async () => {
   expect(await orgs(apiKey)).toEqual(new Set(['acme']));
   expect(await orgs(audit)).toEqual(new Set(['acme']));
 
-  const { secret } = (await minted.json()) as { secret: string };
+  const { id, secret } = (await minted.json()) as { id: string; secret: string };
   await acrossOrgs(() => db.update(apiKey).set({ orgId: 'beta' }));
-  const mixed = await app.request('/v1/keys', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', cookie, authorization: `Bearer ${secret}` },
-    body: JSON.stringify({ name: 'Second', role: 'viewer' }),
+  const mixed = await app.request(`/v1/keys/${id}`, {
+    method: 'DELETE',
+    headers: { cookie, authorization: `Bearer ${secret}` },
   });
   expect(mixed.status).toBe(401);
   expect(await mixed.json()).toEqual({
     error: 'a key cannot use this route: speak MCP at /v1/mcp',
   });
-  const second = await acrossOrgs(() =>
-    db.select({ org: apiKey.orgId }).from(apiKey).where(eq(apiKey.name, 'Second')),
+  const [kept] = await acrossOrgs(() =>
+    db.select({ revokedAt: apiKey.revokedAt }).from(apiKey).where(eq(apiKey.id, id)),
   );
-  expect(second).toEqual([]);
+  expect(kept?.revokedAt).toBeNull();
 });
 
 it('runs work nobody asked for once in every organisation', async () => {

@@ -13,10 +13,15 @@ const person = (id: string, role: 'owner' | 'operator' | 'viewer') =>
 /** A key whose stored role and set say less than its owner holds, so a read that trusted the row
  *  would show it. */
 async function keyOf(ownerUserId: string | null) {
-  const { row, token } = await createApiKey({ name: 'k', role: 'viewer', createdBy: 'x' });
+  const { row, token } = await createApiKey({
+    name: 'k',
+    owner: { id: 'u-mint', name: 'x', role: 'viewer' },
+  });
   await db.update(apiKey).set({ ownerUserId, actions: [] }).where(eq(apiKey.id, row.id));
   return token;
 }
+
+await person('u-mint', 'viewer');
 
 const resolved = async (token: string) => {
   const read = await readApiKey(token);

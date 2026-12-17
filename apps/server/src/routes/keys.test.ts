@@ -5,7 +5,6 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
-import type { Action } from '../access/rbac.js';
 
 const store = mkdtempSync(join(tmpdir(), 'fleetsight-'));
 const ports = await import('../ports/index.js');
@@ -15,8 +14,16 @@ ports.install({ ...ports.deps(), media: diskMedia(store) });
 const { db } = await import('../db/client.js');
 const { apiKey, audit, user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
-const { hashApiKey, KEY_ACTIONS, keyCeiling, keyMay, PREFIX, readApiKey, readApiKeyHeader } =
-  await import('../access/apikey.js');
+const {
+  createApiKey,
+  hashApiKey,
+  KEY_ACTIONS,
+  keyCeiling,
+  keyMay,
+  PREFIX,
+  readApiKey,
+  readApiKeyHeader,
+} = await import('../access/apikey.js');
 const { ACTIONS } = await import('../access/rbac.js');
 const { TOOLS } = await import('../mcp/catalog.js');
 const { SERVED } = await import('../mcp/handlers.js');
@@ -58,18 +65,18 @@ const as = (who: { cookie: string }, path: string, init: RequestInit = {}) =>
 const answer = async (res: Response) =>
   (await res.json()) as { error?: string; revokedAt?: string | null };
 
-async function mint(name: string, role: string) {
-  const res = await as(owner, '/v1/keys', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name, role }),
+/** A key the owner holds: no route here mints, so the store is called the way the Account page's
+ *  route and the device flow call it. */
+async function mint(name: string) {
+  const { row, token } = await createApiKey({
+    name,
+    owner: { id: 'u1', name: 'Owner', role: 'owner' },
   });
-  expect(res.status).toBe(201);
-  return (await res.json()) as { id: string; prefix: string; secret: string; role: string };
+  return { id: row.id, prefix: row.prefix, secret: token };
 }
 
 it('hands the token over once and keeps nothing that could give it back', async () => {
-  const made = await mint('Agent', 'operator');
+  const made = await mint('Agent');
 
   expect(made.secret.startsWith(PREFIX)).toBe(true);
   /// 32 bytes of base64url is exactly 43 characters. A length test that only says "over 40" would
@@ -86,7 +93,7 @@ it('hands the token over once and keeps nothing that could give it back', async 
 });
 
 it('resolves the key a token stands for, and nothing else', async () => {
-  const made = await mint('Resolver', 'viewer');
+  const made = await mint('Resolver');
 
   const resolved = await readApiKey(made.secret);
   const read = resolved && 'key' in resolved ? resolved.key : undefined;
@@ -118,7 +125,7 @@ it('reads a key out of either header and leaves any other bearer alone', async (
 });
 
 it('stops resolving a key once it is revoked, and revoking twice is not an error', async () => {
-  const made = await mint('Doomed', 'operator');
+  const made = await mint('Doomed');
   expect(await readApiKey(made.secret)).toHaveProperty('key');
 
   const first = await as(owner, `/v1/keys/${made.id}`, { method: 'DELETE' });
@@ -186,16 +193,16 @@ it('keeps every key off every action the console keeps to itself, whatever role 
   expect(keyMay(narrow, 'report.save')).toBe(false);
 });
 
-it('mints only for an owner, and lets anybody signed in read the list', async () => {
-  const refused = await as(viewer, '/v1/keys', {
+it('mints nothing here, and lets anybody signed in read the list', async () => {
+  /// A key is always somebody's own: there is no fleet key to mint for nobody.
+  const gone = await as(owner, '/v1/keys', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Mine', role: 'owner' }),
+    body: JSON.stringify({ name: 'Fleet', role: 'owner' }),
   });
-  expect(refused.status).toBe(403);
-  expect((await answer(refused)).error).toBe('not allowed: keys.write');
+  expect(gone.status).toBe(404);
 
-  const made = await mint('Listed', 'viewer');
+  const made = await mint('Listed');
   const listed = await as(viewer, '/v1/keys');
   expect(listed.status).toBe(200);
   const body = (await listed.json()) as { keys: { id: string; prefix: string; hash?: string }[] };
@@ -205,20 +212,6 @@ it('mints only for an owner, and lets anybody signed in read the list', async ()
   expect(mine?.prefix).toBe(made.prefix);
   /// The digest is not the token, and it is still not the console's business.
   expect(body.keys.every((k) => k.hash === undefined)).toBe(true);
-});
-
-it('refuses a mint with no name, whatever the body is', async () => {
-  for (const body of ['{"name":"   "}', 'null', '"a key"', 'not json at all', '']) {
-    const res = await as(owner, '/v1/keys', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body,
-    });
-    /// A JSON `null` parses, so a route that only guards the parse reads `name` off it and answers
-    /// 500 instead of saying what is missing.
-    expect(res.status).toBe(400);
-    expect((await answer(res)).error).toBe('a key needs a name');
-  }
 });
 
 it('asks a caller with no session, or a bearer that is no key, to sign in', async () => {
@@ -234,7 +227,7 @@ it('asks a caller with no session, or a bearer that is no key, to sign in', asyn
 });
 
 it('reads a key only at /v1/mcp: elsewhere it is refused unread, even beside a cookie', async () => {
-  const made = await mint('Wanderer', 'owner');
+  const made = await mint('Wanderer');
   const lastUsed = async () =>
     (await db.select().from(apiKey)).find((r) => r.id === made.id)?.lastUsedAt;
   const elsewhere = 'a key cannot use this route: speak MCP at /v1/mcp';
@@ -283,7 +276,7 @@ it('reads a key only at /v1/mcp: elsewhere it is refused unread, even beside a c
 });
 
 it("names the client a key spoke through in the audit row, from the CLI's header or the user agent", async () => {
-  const made = await mint('Harnessed', 'viewer');
+  const made = await mint('Harnessed');
   const callThrough = (headers: Record<string, string>) =>
     app.request('/v1/mcp', {
       method: 'POST',
@@ -317,7 +310,7 @@ it("names the client a key spoke through in the audit row, from the CLI's header
 it('stamps a key as used at most once a window, however often it is read', async () => {
   const { limits } = await import('../config/limits.js');
   const { eq } = await import('drizzle-orm');
-  const made = await mint('Busy', 'viewer');
+  const made = await mint('Busy');
   const stored = async () =>
     (await db.select().from(apiKey).where(eq(apiKey.id, made.id)))[0]?.lastUsedAt;
 
@@ -384,12 +377,12 @@ it('builds the endpoint from the host asked for, and from nothing a caller can a
   expect(safe.endpoint).toBe('http://localhost/v1/mcp');
 });
 
-it('writes the mint and the revoke into the audit log, and the token into neither', async () => {
-  const made = await mint('Audited', 'operator');
+it('writes the revoke into the audit log, and the token nowhere', async () => {
+  const made = await mint('Audited');
   await as(owner, `/v1/keys/${made.id}`, { method: 'DELETE' });
 
   const rows = (await db.select().from(audit)).filter((row) => row.target === made.id);
-  expect(rows.map((row) => row.action).sort()).toEqual(['keys.mint', 'keys.revoke']);
+  expect(rows.map((row) => row.action)).toEqual(['keys.revoke']);
   expect(rows.every((row) => row.actorName === 'Owner')).toBe(true);
   /// Both rows name the key the way a screen may show it, and neither names it the way a holder
   /// would use it.
@@ -397,95 +390,6 @@ it('writes the mint and the revoke into the audit log, and the token into neithe
     true,
   );
   expect(JSON.stringify(rows)).not.toContain(made.secret);
-});
-
-it('mints a key with the set asked for, and refuses one nobody of that role could hold', async () => {
-  const made = await as(owner, '/v1/keys', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      name: 'Nightly digest',
-      role: 'operator',
-      actions: ['report.run', 'report.save'],
-      expiresInDays: 30,
-    }),
-  });
-  expect(made.status).toBe(201);
-  const key = (await made.json()) as { id: string; actions: Action[]; expiresAt: string };
-  expect(key.actions).toEqual(['report.run', 'report.save']);
-  const listed = (await (await as(owner, '/v1/keys')).json()) as {
-    keys: { id: string; actions: Action[] | null; expiresAt: string | null }[];
-  };
-  const mine = listed.keys.find((row) => row.id === key.id);
-  /// What the screen shows has to be the set the key carries, not the set of its role: a list that
-  /// showed the role's would tell the owner a narrow key is wide.
-  expect(mine?.actions).toEqual(['report.run', 'report.save']);
-  expect(new Date(String(mine?.expiresAt)).getTime()).toBeGreaterThan(Date.now());
-
-  /// Outside the ceiling is refused rather than filtered: an owner who asked for a key that deletes
-  /// footage must be told no, not handed a key that silently cannot.
-  for (const outside of ['keys.write', 'users.write', 'media.delete'] as const) {
-    const refused = await as(owner, '/v1/keys', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Too much', role: 'owner', actions: [outside] }),
-    });
-    expect(refused.status).toBe(400);
-    expect((await answer(refused)).error).toContain(outside);
-  }
-
-  /// A viewer's ceiling holds nothing a key may write, so asking for a write by that role is the
-  /// same refusal: the role table decides, and there is no second list beside it.
-  const narrowRole = await as(owner, '/v1/keys', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Viewer that writes', role: 'viewer', actions: ['card.write'] }),
-  });
-  expect(narrowRole.status).toBe(400);
-});
-
-it('refuses a role outside the table rather than minting a viewer', async () => {
-  const res = await as(owner, '/v1/keys', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Admin', role: 'admin' }),
-  });
-  expect(res.status).toBe(400);
-  expect((await answer(res)).error).toBe('no such role');
-});
-
-it('refuses an empty set and a term outside the limits', async () => {
-  const empty = await as(owner, '/v1/keys', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Nothing', role: 'operator', actions: [] }),
-  });
-  expect(empty.status).toBe(400);
-  expect((await answer(empty)).error).toContain('at least one');
-
-  const notAList = await as(owner, '/v1/keys', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ name: 'Wrong shape', role: 'operator', actions: 'report.run' }),
-  });
-  expect(notAList.status).toBe(400);
-
-  for (const days of [0, -1, 400]) {
-    const refused = await as(owner, '/v1/keys', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ name: 'Forever', role: 'operator', expiresInDays: days }),
-    });
-    expect(refused.status).toBe(400);
-    expect((await answer(refused)).error).toContain('days');
-  }
-
-  /// A key minted without a term still gets one: the default is a term, not its absence.
-  const defaulted = await mint('Defaulted', 'operator');
-  const listed = (await (await as(owner, '/v1/keys')).json()) as {
-    keys: { id: string; expiresAt: string | null }[];
-  };
-  expect(listed.keys.find((row) => row.id === defaulted.id)?.expiresAt).toBeTruthy();
 });
 
 it('publishes what a key may carry, and points a caller without one at it', async () => {

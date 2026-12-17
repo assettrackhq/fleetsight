@@ -69,8 +69,9 @@ it('hands the approved key to the first poll and to no other', async () => {
   const got = await poll(started.deviceCode);
   expect(got.status).toBe(200);
   const key = (await got.json()) as { id: string; secret: string; role: string };
-  expect(key.role).toBe('operator');
-  /// The key acts as the person who approved it, whatever role the stored row was minted with.
+  /// The key acts as the person who approved it, whatever role the approval asked for.
+  expect(key.role).toBe('owner');
+  /// So does every later read of it.
   expect(await readApiKey(key.secret)).toMatchObject({ key: { id: key.id, role: 'owner' } });
 
   const again = await poll(started.deviceCode);
@@ -138,6 +139,24 @@ it('holds an approval to what the approver may hand out', async () => {
 it('answers a poll with no code or a made-up one', async () => {
   expect((await post('/v1/device/token', {})).status).toBe(400);
   expect((await poll('not-a-code')).status).toBe(404);
+});
+
+it('mints the key for the person who approved it, and none once that person is gone', async () => {
+  const { apiKey } = await import('../db/schema.js');
+  const bob = await signIn('d-bob', 'd-bob@example.com', 'owner');
+  const kept = await start();
+  expect((await approve(kept.userCode, bob)).status).toBe(200);
+  const key = (await (await poll(kept.deviceCode)).json()) as { id: string };
+  const [row] = await db.select().from(apiKey).where(eq(apiKey.id, key.id));
+  expect(row).toMatchObject({ ownerUserId: 'd-bob', expiresAt: null });
+
+  const orphan = await start();
+  expect((await approve(orphan.userCode, bob)).status).toBe(200);
+  const before = (await db.select().from(apiKey)).length;
+  await db.delete(user).where(eq(user.id, 'd-bob'));
+  expect((await poll(orphan.deviceCode)).status).toBe(403);
+  expect((await poll(orphan.deviceCode)).status).toBe(403);
+  expect((await db.select().from(apiKey)).length).toBe(before);
 });
 
 it('answers 429 with a wait when one address keeps starting sign-ins', async () => {
