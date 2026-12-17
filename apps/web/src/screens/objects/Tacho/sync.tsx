@@ -128,6 +128,7 @@ export function SyncDialog({
               <Input
                 type="password"
                 autoComplete="off"
+                disabled={busy}
                 value={apiKey}
                 onChange={(e) => {
                   setApiKey(e.target.value);

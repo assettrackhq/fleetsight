@@ -11,6 +11,8 @@ const SOURCE_LABEL: Record<string, string> = {
   media: m.reports_term_video_clips(),
   units: m.common_term_units(),
   health: m.reports_term_camera_health(),
+  zoneVisits: m.reports_term_zone_visits(),
+  stops: m.reports_term_stops(),
 };
 export const sourceLabel = (source: string) => SOURCE_LABEL[source] ?? source;
 
@@ -195,7 +197,9 @@ export function withGrouping(
 
 /** What a run is sent: a condition still being typed is left out rather than refused. */
 export function runnable(spec: ReportTemplate): ReportTemplate {
-  const filter = spec.filter?.filter((c) => c.value !== '' && c.value !== undefined);
+  const filled = (value: unknown) =>
+    value !== '' && value !== undefined && !(Array.isArray(value) && value.length === 0);
+  const filter = spec.filter?.filter((c) => filled(c.value));
   return { ...spec, filter: filter?.length ? filter : undefined };
 }
 

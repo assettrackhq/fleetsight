@@ -63,6 +63,7 @@ export function format(value: Cell, shape: Column['shape']): Cell {
   }
 }
 
-/// A camera that needs somebody to look at it: a failing card, a blocked lens.
-const ALARMS: Record<string, string> = { sd: 'failing', obstructed: 'yes' };
-export const alarming = (key: string, value: Cell | undefined) => ALARMS[key] === value;
+/// A camera that needs somebody to look at it: a failing or missing card, a blocked lens.
+const ALARMS: Record<string, string[]> = { sd: ['failing', 'missing'], obstructed: ['yes'] };
+export const alarming = (key: string, value: Cell | undefined) =>
+  ALARMS[key]?.includes(String(value)) ?? false;

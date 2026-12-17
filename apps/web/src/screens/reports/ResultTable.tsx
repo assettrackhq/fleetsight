@@ -86,7 +86,7 @@ export function ResultTable({
   const count = result?.rows.length ?? 0;
   return (
     <Card className="relative min-w-0 overflow-hidden">
-      {!result ? (
+      {!result || (count === 0 && busy) ? (
         busy ? (
           <div className="space-y-2 p-4">
             <Skeletons n={6} className="h-8 w-full" />

@@ -3,10 +3,11 @@ import type { ReportResult } from '@/api';
 import { save, toCsv } from '@/lib/csv';
 import { heading } from './cells';
 
-const linesOf = (result: ReportResult) => [
-  ...result.rows,
-  ...(result.totals ? [result.totals] : []),
-];
+const linesOf = (result: ReportResult): ReportResult['rows'] => {
+  const totals = result.totals;
+  if (!totals || !result.columns.some((c) => Object.hasOwn(totals, c.key))) return result.rows;
+  return [...result.rows, totals];
+};
 
 export function csv(result: ReportResult, name: string) {
   const lines = [
@@ -17,7 +18,11 @@ export function csv(result: ReportResult, name: string) {
 }
 
 export function markdown(result: ReportResult, name: string) {
-  const cell = (value: string | number | undefined) => String(value ?? '').replaceAll('|', '\\|');
+  const cell = (value: string | number | undefined) =>
+    String(value ?? '')
+      .replaceAll('\\', '\\\\')
+      .replaceAll('|', '\\|')
+      .replaceAll(/\r\n|\r|\n/g, ' ');
   const lines = [
     `| ${result.columns.map((c) => cell(heading(c, true))).join(' | ')} |`,
     `| ${result.columns.map((c) => (c.align === 'right' ? '---:' : '---')).join(' | ')} |`,

@@ -101,7 +101,11 @@ export function GroupPanel({
       <Confirm
         open={dropping}
         onClose={() => setDropping(false)}
-        onConfirm={() => void onDelete()}
+        onConfirm={() => {
+          // Closed first: a second press would delete again, and the dialog hides a refusal.
+          setDropping(false);
+          void onDelete();
+        }}
         title={m.common_dialog_delete_name({ name: saved })}
         {...(dropBody ? { body: dropBody } : {})}
         verb={m.common_dialog_delete_confirm()}
@@ -125,6 +129,8 @@ export function Members<T extends { id: string }>({
   mayWrite,
   placeholder,
   emptyIcon,
+  emptyTitle,
+  error,
 }: {
   rows: T[] | undefined;
   columns: Column<T>[];
@@ -134,15 +140,17 @@ export function Members<T extends { id: string }>({
   mayWrite: boolean;
   placeholder: string;
   emptyIcon: ReactNode;
+  emptyTitle: string;
+  error?: string | null;
 }) {
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
   const shown = rows?.filter((row) => !q || text(row).toLowerCase().includes(q));
   const hidden = new Set(members.filter((id) => !shown?.some((row) => row.id === id)));
-  const write = (picked: Set<string>) =>
-    onMembers(
-      (rows ?? []).filter((row) => hidden.has(row.id) || picked.has(row.id)).map((r) => r.id),
-    );
+  const write = (picked: Set<string>) => {
+    if (!rows) return;
+    onMembers(rows.filter((row) => hidden.has(row.id) || picked.has(row.id)).map((r) => r.id));
+  };
   const ticked = new Set(members);
   const flip = (id: string) => {
     const next = new Set(ticked);
@@ -163,12 +171,17 @@ export function Members<T extends { id: string }>({
         <DataTable
           dense
           rows={shown}
-          loading={!rows}
+          loading={!rows && !error}
           columns={columns}
           {...(mayWrite
             ? { selected: ticked, onSelect: write, onRowClick: (row: T) => flip(row.id) }
             : {})}
-          empty={<EmptyState icon={emptyIcon} title={m.common_empty_nothing_matches()} />}
+          empty={
+            <EmptyState
+              icon={emptyIcon}
+              title={q ? m.common_empty_nothing_matches() : emptyTitle}
+            />
+          }
         />
       </Card>
     </div>
