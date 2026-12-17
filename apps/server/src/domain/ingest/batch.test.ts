@@ -241,6 +241,21 @@ it('counts an alarm, a clip and a day of usage once however often the batch repe
   ]);
 });
 
+it('drops a day of usage too large to store, rounds a fraction and keeps the rest', async () => {
+  await send({
+    usage: [
+      { ident: 'usage-odd', day: '2026-05-04', bytes: 1.5 },
+      { ident: 'usage-odd', day: '2026-05-05', bytes: 1e30 },
+      { ident: 'usage-odd', day: '2026-05-06', bytes: 64 },
+    ],
+  });
+  const rows = await db.select().from(dataUsage).where(eq(dataUsage.ident, 'usage-odd'));
+  expect(rows.map((r) => [r.day, r.bytes]).sort()).toEqual([
+    ['2026-05-04', 2],
+    ['2026-05-06', 64],
+  ]);
+});
+
 it('restores the old value on a stored message that an earlier batch left without parameters', async () => {
   const fuel = (minute: number, fuelPct: number) => fix('b-old', minute, { params: { fuelPct } });
   await send({ positions: [fuel(0, 50), fix('b-old', 10)] });

@@ -101,7 +101,7 @@ export async function writeHealth(tx: Tx, health: Part<'health'>): Promise<void>
 export async function writeUsage(tx: Tx, usage: Part<'usage'>): Promise<void> {
   const days = new Map<string, { ident: string; day: string; bytes: number }>();
   for (const u of usage) {
-    if (!dayOf(u.day) || !Number.isFinite(u.bytes) || u.bytes < 0) continue;
+    if (!dayOf(u.day) || !(u.bytes >= 0 && u.bytes <= Number.MAX_SAFE_INTEGER)) continue;
     const key = `${u.ident}\u0000${u.day}`;
     const bytes = Math.round(u.bytes);
     const seen = days.get(key);
