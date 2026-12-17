@@ -53,9 +53,12 @@ const read = (row: Row): Dashboard => ({
   definition: readDefinition(row.definition, counted()),
 });
 
-const named = (name: unknown): string | null => {
+const named = (name: unknown): string | { error: string } => {
   const trimmed = typeof name === 'string' ? name.trim() : '';
-  return trimmed === '' ? null : trimmed.slice(0, limits.text.longestName);
+  if (trimmed === '') return { error: 'a name' };
+  return trimmed.length > limits.text.longestName
+    ? { error: `a name is at most ${limits.text.longestName} characters` }
+    : trimmed;
 };
 
 /// Private means private from everyone, the owner of the install included: a screen somebody is
@@ -105,7 +108,7 @@ export async function saveDashboard(
   visibility: Visibility = 'install',
 ): Promise<Dashboard | { error: string }> {
   const title = named(name);
-  if (!title) return { error: 'a name' };
+  if (typeof title !== 'string') return title;
   const parsed = await parseDefinition(value);
   if ('error' in parsed) return parsed;
   const row = (
@@ -139,7 +142,7 @@ export async function updateDashboard(
   const values: Partial<Row> = { updatedAt: new Date() };
   if (patch.name !== undefined) {
     const title = named(patch.name);
-    if (!title) return { error: 'a name' };
+    if (typeof title !== 'string') return title;
     values.name = title;
   }
   if (patch.visibility !== undefined) {

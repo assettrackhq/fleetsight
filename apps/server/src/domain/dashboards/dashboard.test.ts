@@ -328,3 +328,13 @@ it('says the report is gone when it is deleted between the check and the write',
     missing: true,
   });
 });
+
+it('refuses a screen or a report named past the longest name', async () => {
+  const long = 'x'.repeat(81);
+  const refused = { error: 'a name is at most 80 characters' };
+  expect(await saveDashboard(long, screen([]), ME)).toEqual(refused);
+  expect(await saveReport(long, { source: 'units', columns: ['unit'] }, ME)).toEqual(refused);
+  const kept = await saveReport('Short', { source: 'units', columns: ['unit'] }, ME);
+  if ('error' in kept) throw new Error(kept.error);
+  expect(await updateReport(kept.id, { name: long })).toEqual(refused);
+});

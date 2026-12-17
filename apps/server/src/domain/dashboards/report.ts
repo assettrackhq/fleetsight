@@ -153,7 +153,13 @@ export async function getSavedReport(id: string): Promise<SavedTemplate | undefi
 export const templateById = async (id: string): Promise<ReportTemplate | undefined> =>
   (await getSavedReport(id))?.spec;
 
-const named = (name: unknown): string => (typeof name === 'string' ? name.trim() : '');
+const named = (name: unknown): string | { error: string } => {
+  const trimmed = typeof name === 'string' ? name.trim() : '';
+  if (trimmed === '') return { error: 'a name' };
+  return trimmed.length > limits.text.longestName
+    ? { error: `a name is at most ${limits.text.longestName} characters` }
+    : trimmed;
+};
 
 /**
  * A template kept under a name. The console's route and an agent's tool both come through here, so
@@ -165,7 +171,8 @@ export async function saveReport(
   spec: unknown,
   actor: Actor,
 ): Promise<SavedTemplate | { error: string }> {
-  if (named(name) === '') return { error: 'a name' };
+  const title = named(name);
+  if (typeof title !== 'string') return title;
   const ok = checked(spec);
   if ('error' in ok) return ok;
   const row = (
@@ -173,7 +180,7 @@ export async function saveReport(
       .insert(savedReport)
       .values({
         id: newId(),
-        name: named(name),
+        name: title,
         query: ok.template,
         createdBy: actor.id,
         createdByName: actor.name,
@@ -191,8 +198,9 @@ export async function updateReport(
   if (!(await getSavedReport(id))) return { error: 'no such report', missing: true };
   const values: Partial<typeof savedReport.$inferInsert> = {};
   if (patch.name !== undefined) {
-    if (named(patch.name) === '') return { error: 'a name' };
-    values.name = named(patch.name);
+    const title = named(patch.name);
+    if (typeof title !== 'string') return title;
+    values.name = title;
   }
   if (patch.spec !== undefined) {
     const ok = checked(patch.spec);

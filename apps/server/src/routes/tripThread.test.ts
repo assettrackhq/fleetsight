@@ -169,3 +169,24 @@ it('refuses a trip note from a viewer, without words, or on a trip that is not t
   expect((await get(asViewer, '/v1/vehicles/v1/trips/thread?begin=soon')).status).toBe(400);
   expect((await get(asViewer, `/v1/vehicles/v2/trips/thread?begin=${BEGIN}`)).status).toBe(404);
 });
+
+it('writes one purpose line when the same purpose is set twice at once', async () => {
+  const begin = '2026-05-05T08:00:00.000Z';
+  await db.insert(interval).values({
+    id: 'trip-race',
+    vehicleId: 'v1',
+    type: 'trip',
+    begin: new Date(begin),
+    end: new Date('2026-05-05T09:00:00.000Z'),
+    metrics: {},
+  });
+  const set = { begin, purpose: 'private' };
+  await Promise.all([
+    post(asOwner, '/v1/vehicles/v1/trips/purpose', set),
+    post(asOwner, '/v1/vehicles/v1/trips/purpose', set),
+  ]);
+  const { thread } = (await (
+    await get(asViewer, `/v1/vehicles/v1/trips/thread?begin=${begin}`)
+  ).json()) as { thread: Line[] };
+  expect(thread.filter((l) => l.kind === 'purpose')).toHaveLength(1);
+});

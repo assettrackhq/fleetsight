@@ -7,7 +7,7 @@ import { columns, db, rowsOf } from '../../db/client.js';
 import { interval, telemetry, tripComment, tripNote } from '../../db/schema.js';
 import { daySpan } from '../../reports/day.js';
 import type { Actor } from '../core/index.js';
-import { addressesAt } from '../core/index.js';
+import { addressesAt, atomically, lockKey } from '../core/index.js';
 import { driversAt } from '../drivers/index.js';
 import { installZone } from '../settings/index.js';
 import { zoneNamesAt } from '../zones/index.js';
@@ -243,18 +243,23 @@ export async function setTripPurpose(
       .where(and(eq(interval.vehicleId, id), eq(interval.type, 'trip'), eq(interval.begin, begin)))
   )[0];
   if (!trip) return null;
-  const before = (
+  /// The note and its Activity line change together, and of two changes at once the second reads
+  /// what the first wrote, so the thread records each change once.
+  return atomically(async () => {
+    await lockKey(`trip-note:${id}:${begin.toISOString()}`);
+    const before = (
+      await db
+        .select(columns(tripNote))
+        .from(tripNote)
+        .where(and(eq(tripNote.vehicleId, id), eq(tripNote.begin, begin)))
+    )[0];
+    const row = { purpose, byName: actor.name, updatedAt: new Date() };
     await db
-      .select(columns(tripNote))
-      .from(tripNote)
-      .where(and(eq(tripNote.vehicleId, id), eq(tripNote.begin, begin)))
-  )[0];
-  const row = { purpose, byName: actor.name, updatedAt: new Date() };
-  await db
-    .insert(tripNote)
-    .values({ vehicleId: id, begin, ...row })
-    .onConflictDoUpdate({ target: [tripNote.vehicleId, tripNote.begin], set: row });
-  if ((before?.purpose ?? null) !== purpose)
-    await addTripLine(id, begin, actor, purpose ?? '', 'purpose');
-  return { purpose };
+      .insert(tripNote)
+      .values({ vehicleId: id, begin, ...row })
+      .onConflictDoUpdate({ target: [tripNote.vehicleId, tripNote.begin], set: row });
+    if ((before?.purpose ?? null) !== purpose)
+      await addTripLine(id, begin, actor, purpose ?? '', 'purpose');
+    return { purpose };
+  });
 }
