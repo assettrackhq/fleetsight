@@ -78,12 +78,12 @@ export function polygonsOf(shape: ZoneShape): [number, number][][][] {
   return shape.parts.map(framed).map((part) => [close(part.points), ...part.holes.map(close)]);
 }
 
-/** Every corner of a shape, for framing a map on it. */
 /** A line's route as `[lon, lat]`, each step the short way round, so one across the 180° meridian
  * is drawn across it and not around the globe. */
 export const routeOf = (points: Point[]): [number, number][] =>
   unwrapped(points).map((p) => [p.lon, p.lat]);
 
+/** Every corner of a shape, for framing a map on it. */
 export const cornersOf = (shape: ZoneShape): [number, number][] =>
   shape.kind === 'line' ? routeOf(shape.points) : polygonsOf(shape).flat(2);
 

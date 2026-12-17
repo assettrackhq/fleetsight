@@ -11,21 +11,27 @@ export function useUrlFilters() {
   /** Several filters at once, such as both ends of a date span, in one history entry. */
   const setMany = useCallback(
     (patch: Record<string, string | null>) => {
-      const next = new URLSearchParams(params);
-      for (const [key, value] of Object.entries(patch)) {
-        if (value) next.set(key, value);
-        else next.delete(key);
-      }
-      if (!('page' in patch)) next.delete('page');
-      setParams(next, { replace: true });
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          for (const [key, value] of Object.entries(patch)) {
+            if (value) next.set(key, value);
+            else next.delete(key);
+          }
+          if (!('page' in patch)) next.delete('page');
+          return next;
+        },
+        { replace: true },
+      );
     },
-    [params, setParams],
+    [setParams],
   );
   const set = useCallback(
     (key: string, value: string | null) => setMany({ [key]: value }),
     [setMany],
   );
 
-  const page = Number(params.get('page') ?? '1');
+  const rawPage = Number(params.get('page'));
+  const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   return { params, set, setMany, page, setPage: (n: number) => set('page', String(n)) };
 }

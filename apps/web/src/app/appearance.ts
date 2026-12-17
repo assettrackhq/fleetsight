@@ -14,8 +14,8 @@ export type { Appearance };
 
 const KEY = 'fleetsight-appearance';
 
-/// The two keys this was kept under before it was one store. Read once, then written back under
-/// the new key, so a browser that was already set up keeps its look.
+/// Legacy keys the theme and chart switches were split across. Read only when the current key is
+/// empty, then written under the current key so the fallback is used once.
 const OLD = { theme: 'fleetsight-theme', chart: 'fleetsight-chart-look' };
 
 // The browser chrome follows --background from styles/theme.css; a meta tag cannot read a token.
@@ -58,7 +58,10 @@ function fromOldKeys(): string {
   return JSON.stringify({ ...charts, ...(theme ? { theme } : {}) });
 }
 
-let look = parse(readLocal(KEY, '') || fromOldKeys());
+const stored = readLocal(KEY, '');
+const old = stored ? '' : fromOldKeys();
+let look = parse(stored || old);
+if (!stored && old) writeLocal(KEY, JSON.stringify(look));
 const watching = new Set<() => void>();
 
 const dark = () =>
@@ -95,9 +98,12 @@ export function applyStoredAppearance() {
     send();
   });
   // The system's own setting can turn under a console left open overnight.
-  window
-    .matchMedia('(prefers-color-scheme: dark)')
-    .addEventListener('change', () => look.theme === 'system' && apply(look));
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (look.theme !== 'system') return;
+    look = { ...look };
+    apply(look);
+    for (const tell of watching) tell();
+  });
 }
 
 export function setAppearance(change: Partial<Appearance>) {
@@ -117,6 +123,8 @@ const same = (one: Appearance, two: Appearance | null) =>
   two !== null && FIELDS.every((key) => one[key] === two[key]);
 
 function send() {
+  clearTimeout(later);
+  later = undefined;
   const sending = look;
   // A look that failed to reach the server is still the look this browser applies; the next
   // change sends it again, because `kept` is only moved on an answer.
@@ -129,8 +137,10 @@ function send() {
 }
 
 function push() {
-  if (kept === undefined || same(look, kept)) return;
+  if (kept === undefined) return;
   clearTimeout(later);
+  later = undefined;
+  if (same(look, kept)) return;
   later = setTimeout(send, SETTLE_MS);
 }
 
@@ -140,6 +150,8 @@ function push() {
  */
 export function adoptAppearance(saved: Appearance | null) {
   kept = saved;
+  clearTimeout(later);
+  later = undefined;
   if (saved === null) {
     push();
     return;
@@ -153,6 +165,7 @@ export function adoptAppearance(saved: Appearance | null) {
 /// Signing out leaves nowhere to write: the browser keeps its look, the next person's `me` decides.
 export function forgetAppearanceRow() {
   clearTimeout(later);
+  later = undefined;
   kept = undefined;
 }
 

@@ -28,21 +28,22 @@ export type Pivot = {
 const named = (key: string, value: string) => (key === 'day' ? bucket(value) : eventName(value));
 
 /**
- * The matrix an answer grouped twice makes, or null when it is grouped once: a form that needs a
- * second level says so by falling back, rather than drawing an empty chart.
+ * The matrix an answer grouped twice makes, or null when it is grouped once or has no rows: a
+ * form that needs a second level says so by falling back, rather than drawing an empty chart.
  */
 export function pivoted(result: ReportResult, field?: string): Pivot | null {
   const measure = measureKey(result, field);
   const dims = result.columns.filter((one) => one.key !== measure).map((one) => one.key);
   const [down, across] = dims;
-  if (!measure || !down || !across) return null;
+  if (!measure || !down || !across || result.rows.length === 0) return null;
 
   const labels: string[] = [];
   const sums = new Map<string, number>();
   const per = new Map<string, Map<string, number>>();
   for (const row of result.rows) {
     const side = named(down, String(row[down] ?? '—'));
-    const band = String(row[across] ?? '—');
+    const band =
+      across === 'day' ? String(row[across] ?? '—') : named(across, String(row[across] ?? '—'));
     const value = chartValue(row[measure]);
     if (!per.has(side)) {
       per.set(side, new Map());
@@ -59,7 +60,7 @@ export function pivoted(result: ReportResult, field?: string): Pivot | null {
       ? [...sums.keys()].sort()
       : [...sums.entries()].sort((a, b) => b[1] - a[1]).map(([band]) => band);
   const kept = across === 'day' ? ranked : ranked.slice(0, BANDS_MOST);
-  const shown = kept.map((one) => named(across, one));
+  const shown = across === 'day' ? kept.map((one) => named(across, one)) : kept;
   const bands = ranked.length > kept.length ? [...shown, REST] : shown;
   const cells = labels.map((side) => {
     const line = per.get(side) ?? new Map<string, number>();

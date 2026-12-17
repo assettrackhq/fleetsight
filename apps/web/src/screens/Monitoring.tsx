@@ -1,7 +1,7 @@
 // The screen the console opens on: the fleet on a map, with at most two panes floating over it.
 // Map or table, the same filters and the same selection, all of it kept in the URL so a view is a link.
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Me, Media, SensorSeries, TrackPoint, Units, Zones } from '@/api';
 import { useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
@@ -11,6 +11,8 @@ import { useRecordings } from '@/components/domain/recording';
 import { setPicked, toggled, usePicked } from '@/components/domain/timeline';
 import { Beacon, History, MapIcon, Radio } from '@/components/icons';
 import { PageHeader, Sheet } from '@/components/layout/Page';
+import { Button } from '@/components/ui/button';
+import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
 import { CAMERAS, camerasToLook } from '@/domain/camera';
 import { useDay } from '@/domain/period';
@@ -42,15 +44,22 @@ export function Monitoring({ me }: { me: Me }) {
   const when = useDay();
   const [media, setMedia] = useState<Media | null>(null);
 
-  const { data } = useLoad<Units>('/vehicles', POLL_MS.near, 'units');
+  const {
+    data,
+    error: unitsError,
+    reload: reloadUnits,
+  } = useLoad<Units>('/vehicles', POLL_MS.near, 'units');
   const zones = useLoad<Zones>('/zones').data?.zones;
   const units = data?.vehicles ?? null;
 
   const looking = useMemo(() => camerasToLook(units ?? []), [units]);
-  const shown =
-    status === CAMERAS
-      ? looking
-      : (units ?? []).filter((unit) => status === 'all' || unit.status === status);
+  const shown = useMemo(
+    () =>
+      status === CAMERAS
+        ? looking
+        : (units ?? []).filter((unit) => status === 'all' || unit.status === status),
+    [status, looking, units],
+  );
   const title = unitsTitle(status, looking.length);
   const stateMenu = (
     <StateMenu
@@ -62,8 +71,13 @@ export function Monitoring({ me }: { me: Me }) {
   const chosen = units?.find((unit) => unit.id === unitId) ?? null;
   const { trip, reloadTrip, points } = useMapOverlay(chosen, url, when);
   const [chips, setChips] = useCardChips(unitId);
-  const row = useRef<HTMLDivElement>(null);
+  // A new ref per view lets the observer attach when the map pane comes back into the tree.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the view is what makes the ref new
+  const row = useMemo<RefObject<HTMLDivElement | null>>(() => ({ current: null }), [view]);
   const covered = useCovered(row);
+  const setUrl = useRef(url.set);
+  setUrl.current = url.set;
+  const select = useCallback((id: string) => setUrl.current({ unit: id, trip: null }), []);
   const track = sensorKeys.length ? sensorTrack : points;
   const moment = useMoment(track, clock, series);
 
@@ -140,6 +154,14 @@ export function Monitoring({ me }: { me: Me }) {
           />
         }
       />
+      {unitsError ? (
+        <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+          <Problem error={unitsError} />
+          <Button variant="outline" size="sm" onClick={reloadUnits}>
+            {m.common_button_try_again()}
+          </Button>
+        </div>
+      ) : null}
       <Sheet className="@container relative overflow-hidden">
         {view === 'playback' ? (
           <PlaybackView me={me} units={units} url={url} zones={zones} />
@@ -156,7 +178,7 @@ export function Monitoring({ me }: { me: Me }) {
             <FleetMap
               units={shown}
               selectedId={unitId}
-              onSelect={(id) => set({ unit: id, trip: null })}
+              onSelect={select}
               track={track}
               cursor={moment.cursor ?? (sensorKeys.length || module === 'timeline' ? cursor : null)}
               marks={shownMarks}
@@ -178,7 +200,7 @@ export function Monitoring({ me }: { me: Me }) {
                 health={status === CAMERAS}
                 units={units ? shown : null}
                 chosen={unitId}
-                onPick={(id) => set({ unit: id, trip: null })}
+                onPick={select}
               />
               {chosen ? (
                 <UnitPanels

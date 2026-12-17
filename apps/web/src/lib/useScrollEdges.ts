@@ -14,10 +14,20 @@ export function useScrollEdges(scroller: RefObject<Element | null>) {
     measure();
     el.addEventListener('scroll', measure);
     const seen = new ResizeObserver(measure);
-    seen.observe(el);
-    for (const child of el.children) seen.observe(child);
+    const watch = () => {
+      seen.disconnect();
+      seen.observe(el);
+      for (const child of el.children) seen.observe(child);
+    };
+    watch();
+    const changed = new MutationObserver(() => {
+      watch();
+      measure();
+    });
+    changed.observe(el, { childList: true });
     return () => {
       el.removeEventListener('scroll', measure);
+      changed.disconnect();
       seen.disconnect();
     };
   }, [scroller]);

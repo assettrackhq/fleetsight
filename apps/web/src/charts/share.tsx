@@ -18,6 +18,18 @@ const percent = (one: Slice, whole: number) => Math.round((one.value / whole) * 
 /// A waffle is a hundred cells, so a cell is a percent and the count is the answer.
 const WAFFLE = 100;
 
+type Part = Slice & { key: string };
+
+/** Labels repeat for real groups and the remainder, so a slice's key also carries its occurrence. */
+function keyed(slices: Slice[]): Part[] {
+  const seen = new Map<string, number>();
+  return slices.map((one) => {
+    const count = (seen.get(one.label) ?? 0) + 1;
+    seen.set(one.label, count);
+    return { ...one, key: `${one.label}-${count}` };
+  });
+}
+
 export function Share({ result, field }: { result: ReportResult; field?: string }) {
   const style = useStyle();
   const all = sliced(result, field).filter((one) => one.value > 0);
@@ -27,6 +39,7 @@ export function Share({ result, field }: { result: ReportResult; field?: string 
   const rest = all.slice(SLICES_MOST).reduce((sum, one) => sum + one.value, 0);
   const slices =
     rest > 0 ? [...head, { label: m.kit_term_everything_else(), value: rest, shown: '' }] : head;
+  const parts = keyed(slices);
   const whole = slices.reduce((sum, one) => sum + one.value, 0) || 1;
 
   return (
@@ -38,17 +51,17 @@ export function Share({ result, field }: { result: ReportResult; field?: string 
         )}
       >
         {style === 'segments' ? (
-          <Waffle slices={slices} whole={whole} />
+          <Waffle slices={parts} whole={whole} />
         ) : style === 'neon' ? (
-          <Rings slices={slices} whole={whole} />
+          <Rings slices={parts} whole={whole} />
         ) : (
-          <Donut slices={slices} style={style} whole={whole} />
+          <Donut slices={parts} style={style} whole={whole} />
         )}
       </div>
       {/* The legend is the slice labels: identity is never colour alone. */}
       <ul className="min-w-0 flex-1 space-y-1 overflow-auto text-label">
-        {slices.map((slice, index) => (
-          <li key={slice.label} className="flex items-center gap-1.5">
+        {parts.map((slice, index) => (
+          <li key={slice.key} className="flex items-center gap-1.5">
             <span
               className={cn(
                 'size-2 shrink-0',
@@ -72,7 +85,7 @@ export function Share({ result, field }: { result: ReportResult; field?: string 
  * hues, which still tells them apart on a greyscale print. Every style but the plain one writes the
  * whole in the middle.
  */
-function Donut({ slices, style, whole }: { slices: Slice[]; style: ChartStyle; whole: number }) {
+function Donut({ slices, style, whole }: { slices: Part[]; style: ChartStyle; whole: number }) {
   const id = useId();
   const half = style === 'hatch';
   const soft = style === 'gradient';
@@ -82,7 +95,7 @@ function Donut({ slices, style, whole }: { slices: Slice[]; style: ChartStyle; w
         <PieChart>
           <defs>
             {slices.map((slice, at) => (
-              <Paint key={slice.label} id={`${id}-${at}`} style={style} ink={tone(at)} />
+              <Paint key={slice.key} id={`${id}-${at}`} style={style} ink={tone(at)} />
             ))}
           </defs>
           <Pie
@@ -103,7 +116,7 @@ function Donut({ slices, style, whole }: { slices: Slice[]; style: ChartStyle; w
           >
             {slices.map((slice, at) => (
               <Cell
-                key={slice.label}
+                key={slice.key}
                 fill={half && at > 0 ? paintUrl(`${id}-${at}`, 'hatch') : tone(at)}
                 stroke={half ? tone(at) : undefined}
               />
@@ -127,11 +140,18 @@ function Donut({ slices, style, whole }: { slices: Slice[]; style: ChartStyle; w
 }
 
 /** A hundred cells filled part by part: a share read as a count, which an angle never is. */
-function Waffle({ slices, whole }: { slices: Slice[]; whole: number }) {
-  /// Each part takes its rounded percent; the last takes what rounding left, so the cells add up.
-  const counts = slices.map((one) => Math.round((one.value / whole) * WAFFLE));
-  const spare = WAFFLE - counts.reduce((sum, one) => sum + one, 0);
-  counts[counts.length - 1] = Math.max(0, (counts.at(-1) ?? 0) + spare);
+function Waffle({ slices, whole }: { slices: Part[]; whole: number }) {
+  /// Each part takes its floor; the leftover cells go to the largest remainders, so the cells add up.
+  const counts = slices.map((one) => Math.floor((one.value / whole) * WAFFLE));
+  let left = WAFFLE - counts.reduce((sum, one) => sum + one, 0);
+  const order = slices
+    .map((one, at) => ({ at, rest: (one.value / whole) * WAFFLE - (counts[at] ?? 0) }))
+    .sort((a, b) => b.rest - a.rest);
+  for (const { at } of order) {
+    if (left <= 0) break;
+    counts[at] = (counts[at] ?? 0) + 1;
+    left -= 1;
+  }
   const cells = counts.flatMap((count, at) => Array.from({ length: count }, () => at));
   return (
     <div className="grid h-full grid-cols-10 content-center gap-[2px]">
@@ -156,7 +176,7 @@ function Waffle({ slices, whole }: { slices: Slice[]; whole: number }) {
 const RING = { box: 100, width: 5, gap: 3 };
 
 /** Each part as a ring of its own, outermost the largest, glowing on a dark card. */
-function Rings({ slices, whole }: { slices: Slice[]; whole: number }) {
+function Rings({ slices, whole }: { slices: Part[]; whole: number }) {
   const id = useId();
   const centre = RING.box / 2;
   return (
@@ -181,7 +201,7 @@ function Rings({ slices, whole }: { slices: Slice[]; whole: number }) {
         const round = 2 * Math.PI * r;
         const length = (slice.value / whole) * round;
         return (
-          <g key={slice.label} transform={`rotate(-90 ${centre} ${centre})`}>
+          <g key={slice.key} transform={`rotate(-90 ${centre} ${centre})`}>
             <title>{`${slice.label} · ${percent(slice, whole)}%`}</title>
             <circle
               cx={centre}

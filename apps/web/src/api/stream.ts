@@ -25,7 +25,7 @@ function deliver(shout: Shout): void {
 
 function open(): void {
   /// A browser that has no `EventSource` — or a test environment standing in for one — leaves every
-  /// screen on the timer it polled with before this existed.
+  /// screen on its own polling timer.
   if (source || typeof EventSource === 'undefined') return;
   const opened = new EventSource('/v1/stream', { withCredentials: true });
   source = opened;
@@ -43,9 +43,9 @@ function open(): void {
     /// A network drop leaves the source CONNECTING and the browser retries by itself. A source
     /// that is CLOSED was refused for good (a 401 once the session ended): drop it, ask who is
     /// signed in, and try again later if somebody still listens.
-    if (opened.readyState !== EventSource.CLOSED) return;
+    if (source !== opened || opened.readyState !== EventSource.CLOSED) return;
     opened.close();
-    if (source === opened) source = null;
+    source = null;
     sessionLost();
     setTimeout(() => {
       for (const set of handlers.values()) if (set.size > 0) return open();

@@ -51,9 +51,10 @@ export function useInfinite<T>(
   /// re-renders every row that was already there.
   const shown = useRef({ path, tick, count: 0 });
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new path resets the count
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new path starts over
   useEffect(() => {
     setCount(1);
+    setError(null);
   }, [path]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick is the reload trigger
@@ -61,10 +62,13 @@ export function useInfinite<T>(
     if (path === null) return;
     const was = shown.current;
     // The count resets a render later than the path, so this pass would ask the new filter for the
-    // pages the previous one had grown to. It is answered by the next pass.
-    if (was.path !== path && count !== 1) return;
+    // pages the previous one had grown to. Reset it and let the next pass ask for page one.
+    if (was.path !== path && count !== 1) {
+      setCount(1);
+      return;
+    }
     const grew = was.path === path && was.tick === tick && count > was.count;
-    const from = grew ? count : 1;
+    const from = grew ? was.count + 1 : 1;
     let live = true;
     busy.current = true;
     const sep = path.includes('?') ? '&' : '?';
@@ -86,8 +90,14 @@ export function useInfinite<T>(
         busy.current = false;
       },
       (failed: Error) => {
-        if (live) setError(failed.message);
+        if (!live) return;
         busy.current = false;
+        // Rows of another path must not stand under this one's error.
+        if (was.path !== path) {
+          setPages([]);
+          setTotal(0);
+        }
+        setError(failed.message);
       },
     );
     return () => {
@@ -99,9 +109,9 @@ export function useInfinite<T>(
   useShout(path === null ? null : (on ?? null), bump);
 
   useEffect(() => {
-    if (!every) return;
+    if (!every || path === null) return;
     return pollWhileVisible(every, () => setTick((n) => n + 1));
-  }, [every]);
+  }, [every, path]);
 
   const items = path === null || pages.length === 0 ? null : pages.flat();
   const more = useCallback(() => {

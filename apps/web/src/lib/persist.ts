@@ -53,12 +53,18 @@ export function shownCodec<K extends string>(keys: readonly K[]): Codec<Shown<K>
   };
 }
 
-/** State that outlives the page: read once from `key`, written back on every set. */
+/** State that outlives the page: read from `key`, written back on every set. */
 export function usePersisted<T>(key: string, fallback: string, codec: Codec<T>) {
-  const [value, setValue] = useState(() => codec.decode(readLocal(key, fallback)));
+  const [stored, setStored] = useState(() => ({
+    key,
+    value: codec.decode(readLocal(key, fallback)),
+  }));
+  const current =
+    stored.key === key ? stored : { key, value: codec.decode(readLocal(key, fallback)) };
+  if (current !== stored) setStored(current);
   const set = (next: T) => {
-    setValue(next);
+    setStored({ key, value: next });
     writeLocal(key, codec.encode(next));
   };
-  return [value, set] as const;
+  return [current.value, set] as const;
 }

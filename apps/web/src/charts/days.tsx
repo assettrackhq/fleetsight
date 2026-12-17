@@ -74,7 +74,7 @@ export function Calendar({
   const days = result.rows
     .map((row) => ({ key: String(row.day ?? ''), value: chartValue(row[measure ?? '']) }))
     .filter((one) => Number.isFinite(dayAt(one.key)));
-  if (!measure || days.length === 0) return plain;
+  if (!measure || days.length === 0 || days.some((one) => one.value < 0)) return plain;
   const by = new Map(days.map((one) => [one.key, one.value]));
   const first = Math.min(...days.map((one) => dayAt(one.key)));
   const last = Math.max(...days.map((one) => dayAt(one.key)));

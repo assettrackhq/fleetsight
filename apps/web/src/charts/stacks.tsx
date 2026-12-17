@@ -126,7 +126,7 @@ export function Stack({ result, field, share = false, plain }: Twice) {
 export function Field({ result, field, plain }: Twice) {
   const matrix = pivoted(result, field);
   if (!matrix) return plain;
-  const top = Math.max(...matrix.cells.flat(), 1);
+  const top = Math.max(0, ...matrix.cells.flat()) || 1;
   const column = result.columns.find((one) => one.key === matrix.measure);
 
   return (
