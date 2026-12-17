@@ -8,6 +8,7 @@ import { Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/feedback';
 import { SearchField } from '@/components/ui/field';
+import { useLayer } from '@/components/ui/field/shared';
 import { MenuCheck } from '@/components/ui/menu';
 import { TIP_ABOVE } from '@/components/ui/tip';
 import { iso } from '@/domain/time';
@@ -216,6 +217,7 @@ function AddSensor({
   full: boolean;
   onToggle: (key: string, on: boolean) => void;
 }) {
+  const layer = useLayer();
   const [find, setFind] = useState('');
   const shown = sensors.filter((s) => s.label.toLowerCase().includes(find.trim().toLowerCase()));
   return (
@@ -230,7 +232,7 @@ function AddSensor({
           <Plus className="size-3.5" /> {m.common_term_sensor()}
         </Button>
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
           align="end"
           sideOffset={4}

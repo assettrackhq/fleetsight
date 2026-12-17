@@ -58,7 +58,7 @@ export function DateField({
   footer?: ReactNode;
   'aria-label'?: string;
 }) {
-  const { anchor, layer } = useLayer();
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   const picked = parseDay(value);
   const from = parseDay(min);
@@ -70,7 +70,6 @@ export function DateField({
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Trigger
-        ref={anchor}
         disabled={disabled}
         aria-label={ariaLabel}
         onPointerEnter={preloadCalendar}

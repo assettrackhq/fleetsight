@@ -7,6 +7,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Plus, Search, Sliders, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { useLayer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -60,6 +61,7 @@ export function FindBar({
   /** The page's one way to make another of what it lists, a visible button beside the search. */
   create?: { label: string; onSelect: () => void };
 }) {
+  const layer = useLayer();
   const [text, setText] = useState('');
   const [focus, setFocus] = useState(false);
   const [closeLater] = useState(() => delayedOff(150, () => setFocus(false)));
@@ -159,7 +161,7 @@ export function FindBar({
               <Sliders className="size-4" />
             </Button>
           </Popover.Trigger>
-          <Popover.Portal>
+          <Popover.Portal container={layer}>
             <Popover.Content
               align="end"
               sideOffset={4}

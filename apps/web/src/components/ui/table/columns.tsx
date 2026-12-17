@@ -1,6 +1,7 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { useState } from 'react';
 import { Columns3 } from '@/components/icons';
+import { useLayer } from '@/components/ui/field/shared';
 import { usePersisted } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { SearchField } from '../field';
@@ -48,6 +49,7 @@ export function ColumnPicker<T>({
   chosen: string[];
   onChoose: (next: string[]) => void;
 }) {
+  const layer = useLayer();
   const [text, setText] = useState('');
   const offered = columns.filter((c) => !c.fixed);
   const name = (c: Column<T>) => c.label ?? (typeof c.header === 'string' ? c.header : c.key);
@@ -63,7 +65,7 @@ export function ColumnPicker<T>({
       >
         <Columns3 className="size-3.5" />
       </PopoverPrimitive.Trigger>
-      <PopoverPrimitive.Portal>
+      <PopoverPrimitive.Portal container={layer}>
         <PopoverPrimitive.Content
           align="end"
           sideOffset={4}

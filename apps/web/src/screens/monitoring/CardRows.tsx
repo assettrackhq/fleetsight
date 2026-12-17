@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { moveTo } from '@/components/domain/arrange';
 import { ChevronRight, Ellipsis, GripVertical, Pencil } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -150,6 +151,7 @@ export function CardMenu({
   onRows: (next: Rows) => void;
   onEdit: () => void;
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -158,7 +160,7 @@ export function CardMenu({
           <Ellipsis className="size-4" />
         </Button>
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
           align="end"
           sideOffset={4}

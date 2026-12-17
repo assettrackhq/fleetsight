@@ -127,7 +127,7 @@ export function PeriodField<K extends string>({
   custom?: string;
   className?: string;
 }) {
-  const { anchor, layer } = useLayer();
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>(rangeOf(value));
   const [month, setMonth] = useState(firstMonth(draft));
@@ -167,7 +167,6 @@ export function PeriodField<K extends string>({
     <PopoverPrimitive.Root open={open} onOpenChange={toggle}>
       {off ? (
         <PopoverPrimitive.Trigger
-          ref={anchor}
           onPointerEnter={preloadCalendar}
           onFocus={preloadCalendar}
           className={cn(base, CHIP, 'text-muted-foreground hover:text-foreground')}
@@ -190,7 +189,7 @@ export function PeriodField<K extends string>({
             </button>
           ) : null}
           <PopoverPrimitive.Trigger
-            ref={anchor}
+            aria-label={label}
             onPointerEnter={preloadCalendar}
             onFocus={preloadCalendar}
             className="inline-flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5"

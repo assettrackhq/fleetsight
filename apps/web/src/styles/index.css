@@ -174,10 +174,26 @@
      font-size because a great many sizes in this console are written in px, which a font-size
      would leave where they are. */
   [data-scale='small'] {
-    zoom: 0.92;
+    --scale: 0.92;
   }
   [data-scale='large'] {
-    zoom: 1.1;
+    --scale: 1.1;
+  }
+  :root {
+    zoom: var(--scale, 1);
+  }
+  /* Radix places a popup with a translate in viewport pixels, measured with the zoom already in
+     them, and the zoom then scales the translate a second time: the popup lands up and to the left
+     of its trigger, narrower than it. The wrapper undoes the zoom so the translate lands where it
+     was measured, and the popup inside takes it back so it is drawn at the console's size; the
+     sizes Radix measured come back through --popup-* in the popup's own pixels. */
+  [data-radix-popper-content-wrapper] {
+    zoom: calc(1 / var(--scale, 1));
+  }
+  [data-radix-popper-content-wrapper] > * {
+    zoom: var(--scale, 1);
+    --popup-anchor-width: calc(var(--radix-popper-anchor-width) / var(--scale, 1));
+    --popup-height: calc(var(--radix-popper-available-height) / var(--scale, 1));
   }
 }
 

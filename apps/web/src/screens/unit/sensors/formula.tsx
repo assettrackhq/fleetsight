@@ -5,6 +5,7 @@ import * as Popover from '@radix-ui/react-popover';
 import { useRef, useState } from 'react';
 import { Sigma } from '@/components/icons';
 import { Textarea } from '@/components/ui/field';
+import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW } from '@/components/ui/menu';
 import { Head } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';
@@ -90,6 +91,7 @@ export function FormulaInput({
   rows = 2,
   className,
 }: FormulaProps & { rows?: number; className?: string }) {
+  const layer = useLayer();
   const field = useRef<HTMLTextAreaElement>(null);
   const [word, setWord] = useState<Word | null>(null);
   const [lit, setLit] = useState(0);
@@ -152,13 +154,13 @@ export function FormulaInput({
             }}
           />
         </Popover.Anchor>
-        <Popover.Portal>
+        <Popover.Portal container={layer}>
           <Popover.Content
             align="start"
             sideOffset={4}
             collisionPadding={8}
             onOpenAutoFocus={(e) => e.preventDefault()}
-            className="z-50 max-h-64 w-(--radix-popover-trigger-width) min-w-56 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
+            className="z-50 max-h-64 w-(--popup-anchor-width) min-w-56 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
           >
             {shown.map((s, i) => (
               <button
