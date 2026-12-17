@@ -22,18 +22,23 @@ export function StoryName({
   const { send, busy, error, clear } = useSend();
   const [draft, setDraft] = useState<string | null>(null);
   const closing = useRef(false);
+  const saving = useRef(false);
   useEffect(() => {
     onError?.(error);
   }, [error, onError]);
   if (!may) return <>{storyTitle(item)}</>;
 
   async function save(text: string) {
+    if (saving.current) return;
     if (text.trim() === (item.title ?? '')) {
       closing.current = true;
       setDraft(null);
       return;
     }
-    if ((await send(() => api.patch(`/media/${item.id}`, { title: text }))) === undefined) return;
+    saving.current = true;
+    const saved = await send(() => api.patch(`/media/${item.id}`, { title: text }));
+    saving.current = false;
+    if (saved === undefined) return;
     closing.current = true;
     setDraft(null);
     onChanged();
@@ -60,6 +65,8 @@ export function StoryName({
             void save(draft);
           }
           if (e.key === 'Escape') {
+            // The page's Escape stack would close the story with the field.
+            e.stopPropagation();
             closing.current = true;
             clear();
             setDraft(null);
