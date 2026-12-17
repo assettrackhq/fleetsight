@@ -174,6 +174,14 @@ users.delete('/:id', may('users.write'), async (c) => {
   if (done === 'missing') return c.json({ error: 'no such person' }, 404);
   if (done === 'last_owner') return c.json({ error: 'the last owner keeps the keys' }, 409);
   await audited(c, 'users.remove', id);
+  for (const key of done.revoked)
+    await audited(c, 'keys.revoke', key.id, {
+      name: key.name,
+      owner: id,
+      prefix: key.prefix,
+      lastUsedAt: key.lastUsedAt,
+      personRemoved: id,
+    });
   for (const alertId of await forgetPerson(id))
     await audited(c, 'alerts.replace', alertId, { personRemoved: id });
   return c.json({ ok: true });

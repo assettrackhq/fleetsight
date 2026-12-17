@@ -252,7 +252,7 @@ const FLAGS: Record<string, readonly string[]> = {
   seed: ['email', 'password', 'ident', 'vehicle'],
   password: ['password'],
   demo: ['units', 'days', 'seed'],
-  key: ['role'],
+  key: ['owner'],
   mcp: ['key'],
   ...REMOTE_FLAGS,
 };

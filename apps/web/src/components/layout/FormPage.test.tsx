@@ -45,3 +45,8 @@ it('keeps the outline sticky and off small screens', () => {
   expect(nav).toContain('lg:block');
   expect(nav).toContain('sticky');
 });
+
+it('draws the page when the address carries a malformed escape', () => {
+  const html = draw(['a', 'b', 'c'], '/account#%E0%A4%A');
+  expect(html).toMatch(/<a[^>]*href="#a"[^>]*aria-current="true"/);
+});

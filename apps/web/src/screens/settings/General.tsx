@@ -4,6 +4,7 @@
 import { useMemo } from 'react';
 import { can } from '@/access';
 import { api, type Settings, type SettingsPatch, useLoad, useSend } from '@/api';
+import { brandChanged } from '@/app/brand';
 import { Archive, Clock, Ruler, Tag } from '@/components/icons';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
@@ -39,6 +40,8 @@ export function General() {
   async function keep(patch: SettingsPatch) {
     await send(() => api.put('/settings', patch), m.common_receipt_saved());
     reload();
+    /// The install's name is the brand's name too: the tab title reads it from /brand.
+    if (patch.installName !== undefined) brandChanged();
   }
 
   return (

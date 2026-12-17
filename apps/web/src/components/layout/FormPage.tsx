@@ -83,6 +83,15 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
  * Brings a section to the top of the box that scrolls it. By hand, not scrollIntoView or the
  * browser's own anchor jump, which also scroll every box above it and pushed the whole console up.
  */
+/** The section a hash names; a malformed escape names none rather than throwing in render. */
+function sectionOf(hash: string): string {
+  try {
+    return decodeURIComponent(hash.slice(1));
+  } catch {
+    return '';
+  }
+}
+
 function reveal(id: string) {
   const el = document.getElementById(id);
   let box = el?.parentElement;
@@ -107,7 +116,7 @@ function useCurrent(
 ) {
   const ids = sections.map((s) => s.id).join(' ');
   const { hash } = useLocation();
-  const asked = decodeURIComponent(hash.slice(1));
+  const asked = sectionOf(hash);
   const [current, setCurrent] = useState(() =>
     ids.split(' ').includes(asked) ? asked : sections[0]?.id,
   );

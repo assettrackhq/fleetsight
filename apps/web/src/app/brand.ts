@@ -28,7 +28,7 @@ export function lookOf(brand: Brand, name: string, mode: 'light' | 'dark'): Bran
 }
 
 /// Every reader shares one entry, so asking any of them to reload refreshes all: a sign-in or a
-/// sign-out changes whose brand this is, and a save on the Brand screen changes the brand itself.
+/// sign-out changes whose brand this is, and renaming the install changes the name it carries.
 const reloads = new Set<() => void>();
 export const brandChanged = () => {
   for (const reload of reloads) reload();

@@ -53,7 +53,10 @@ it('keeps one owner when two owners remove each other at once', async () => {
     if (one.id !== 'rm-a' && one.id !== 'rm-b') await updatePerson(one.id, { role: 'viewer' });
   }
   const answers = await Promise.all([removePerson('rm-a'), removePerson('rm-b')]);
-  expect([...answers].sort()).toEqual(['last_owner', 'removed']);
+  expect(answers.map((one) => (typeof one === 'string' ? one : 'removed')).sort()).toEqual([
+    'last_owner',
+    'removed',
+  ]);
   expect((await listPeople()).filter((one) => one.role === 'owner')).toHaveLength(1);
 });
 
@@ -97,7 +100,7 @@ it('keeps an invitation when the person who sent it is removed', async () => {
     role: 'viewer',
     createdBy: gone.id,
   });
-  expect(await removePerson(gone.id)).toBe('removed');
+  expect(await removePerson(gone.id)).toEqual({ revoked: [] });
   const left = (await db.select().from(invite).where(eq(invite.id, row.id)))[0];
   expect(left).toBeDefined();
   expect(left?.createdBy).toBeNull();

@@ -13,7 +13,7 @@ import { isRole } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { acrossOrgs } from '../../db/org.js';
-import { type User, user } from '../../db/schema.js';
+import { type ApiKey, type User, user } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { isZone } from '../../reports/day.js';
 import { fullName, splitName } from './names.js';
@@ -149,13 +149,17 @@ export async function setProfile(id: string, firstName: string, lastName: string
   )[0]!;
 }
 
-export const removePerson = (id: string): Promise<'removed' | 'missing' | 'last_owner'> =>
+/** The keys it revokes come back, so the caller can audit each one: a key ends here without a
+ *  revoke of its own. */
+export const removePerson = (
+  id: string,
+): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner'> =>
   db.transaction(async () => {
     const owners = await lockOwners();
     const found = await personById(id);
     if (!found) return 'missing' as const;
     if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
-    await revokeKeysOf(id);
+    const revoked = await revokeKeysOf(id);
     await db.delete(user).where(eq(user.id, id));
-    return 'removed' as const;
+    return { revoked };
   });

@@ -53,3 +53,17 @@ it('keeps brandFrom and brandIn for the enterprise build', () => {
   const next = brandIn(brandFrom(undefined), { monogram: 'NW' });
   expect(next).toMatchObject({ monogram: 'NW' });
 });
+
+it('answers a write with the stored settings and audits only what changed', async () => {
+  const res = await app.request('/settings', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fleetName: 'North', sharing: null, timezone: null }),
+  });
+  const saved = (await res.json()) as Record<string, unknown>;
+  expect(saved).not.toHaveProperty('brand');
+  expect(saved).not.toHaveProperty('unitsLocked');
+  expect(saved.fleetName).toBe('North');
+  const { rows } = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 });
+  expect(rows[0]?.detail).toEqual({ fields: ['fleetName'] });
+});
