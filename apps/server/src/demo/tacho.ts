@@ -1,11 +1,11 @@
 // The stand's tachographs: three units on the download schedule, one in each state the due list
-// shows, and cards for the first drivers, one of them running out. No files: a download from a
+// shows, and cards for the stand's first drivers, one of them running out. No files: a download from a
 // real tachograph would name another fleet's vehicles and drivers.
 import { TACHO_DUE_DAYS } from '@fleetsight/contract';
 import { DAY_MS } from '../config/time.js';
 import { db } from '../db/client.js';
 import { tachoUnit } from '../db/schema.js';
-import { addIdent, listDrivers } from '../domain/drivers/index.js';
+import { addIdent } from '../domain/drivers/index.js';
 import { trackUnit } from '../domain/tacho/index.js';
 
 const VU = TACHO_DUE_DAYS.vehicle;
@@ -17,17 +17,19 @@ const EXPIRING_DAYS = 20;
 
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 
-export async function makeTachographs(vehicleIds: string[], now = Date.now()): Promise<void> {
+export async function makeTachographs(
+  vehicleIds: string[],
+  driverIds: string[],
+  now = Date.now(),
+): Promise<void> {
   if ((await db.select({ id: tachoUnit.vehicleId }).from(tachoUnit).limit(1)).length > 0) return;
   for (const [i, back] of SINCE_DOWNLOAD.entries()) {
     const vehicleId = vehicleIds[i];
     if (vehicleId) await trackUnit(vehicleId, day(now - back * DAY_MS));
   }
-  const drivers = await listDrivers({ offset: 0, limit: CARDS });
-  if ('error' in drivers) throw new Error(drivers.error);
-  for (const [i, one] of drivers.drivers.entries()) {
+  for (const [i, driverId] of driverIds.slice(0, CARDS).entries()) {
     const expires = i === 0 ? now + EXPIRING_DAYS * DAY_MS : now + (CARD_YEARS * 365 - i) * DAY_MS;
-    const made = await addIdent(one.driver.id, {
+    const made = await addIdent(driverId, {
       kind: 'tacho_card',
       value: `PL${String(1_000_473 + i * 7).padStart(14, '0')}`,
       issuingState: 'PL',

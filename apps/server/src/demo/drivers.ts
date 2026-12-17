@@ -17,9 +17,11 @@ const NAMES = [
   'Krzysztof Jankowski',
 ];
 
-export async function assignDrivers(since: Date, vehicleIds: string[]): Promise<void> {
+/// The drivers it made; none when the organisation already has drivers, real or from a fill before.
+export async function assignDrivers(since: Date, vehicleIds: string[]): Promise<string[]> {
   const known = await listDrivers({ offset: 0, limit: 1 });
-  if ('error' in known || known.total > 0) return;
+  if ('error' in known || known.total > 0) return [];
+  const drivers: string[] = [];
   for (const [i, vehicleId] of vehicleIds.entries()) {
     const made = await createDriver({
       name: NAMES[i] ?? `Driver ${i + 1}`,
@@ -30,5 +32,7 @@ export async function assignDrivers(since: Date, vehicleIds: string[]): Promise<
     const assigned = await assign(made.id, { vehicleId, beganAt: since.toISOString() }, null);
     if (!assigned || 'error' in assigned)
       throw new Error(`no assignment for ${vehicleId}: ${assigned?.error ?? 'no driver'}`);
+    drivers.push(made.id);
   }
+  return drivers;
 }

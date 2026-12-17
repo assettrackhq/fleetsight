@@ -1,6 +1,6 @@
 // The board a team that keeps up with it would have: today's cards still new, a few being looked
 // at, a few waiting on somebody, and the rest closed with what came of them.
-import { and, asc, desc, eq, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm';
 import { DAY_MS } from '../config/time.js';
 import { columns, db } from '../db/client.js';
 import { event, eventComment, type User } from '../db/schema.js';
@@ -28,9 +28,14 @@ const SEEN = 'Watched the clip, the alarm is right. Calling the driver after the
 /**
  * Works the stand's board as of `now`, through the same review a person makes, then dates each move
  * to an hour or a few after its event, as a team that reviews the same day would have made it.
- * Only cards still new are touched, so a second fill leaves what the first one decided.
+ * Only the stand's own cards still new are touched, so a second fill leaves what the first one
+ * decided and an organisation's real cards are never worked.
  */
-export async function reviewBoard(team: User[], now = Date.now()): Promise<void> {
+export async function reviewBoard(
+  team: User[],
+  vehicleIds: string[],
+  now = Date.now(),
+): Promise<void> {
   const [lead, second] = team.filter((one) => one.role === 'operator');
   if (!lead || !second) return;
   const today = Math.floor(now / DAY_MS) * DAY_MS;
@@ -39,6 +44,7 @@ export async function reviewBoard(team: User[], now = Date.now()): Promise<void>
     .from(event)
     .where(
       and(
+        inArray(event.vehicleId, vehicleIds),
         eq(event.onBoard, true),
         eq(event.reviewStatus, 'new'),
         lt(event.occurredAt, new Date(today)),
