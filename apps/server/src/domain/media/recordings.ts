@@ -8,6 +8,7 @@ import { event, media, recording, sdRequest, vehicle } from '../../db/schema.js'
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { media as storage } from '../../ports/index.js';
+import { atomically, lockKey } from '../core/index.js';
 import { fixAt } from './fixAt.js';
 
 export const LIVE_TYPE = 'live_recording';
@@ -59,8 +60,22 @@ function shown(row: TableRow<typeof event>) {
   return rest;
 }
 
-/** The card for a recording: where the unit was when it began, every camera's clip in its detail. */
-export async function saveAsEvent(row: Row) {
+/**
+ * The card for a recording: where the unit was when it began, every camera's clip in its detail.
+ * Two saves at once make one card: the second waits for the first and keeps the event it made.
+ */
+export function saveAsEvent(row: Row) {
+  return atomically(async () => {
+    await lockKey(`recording-event:${row.id}`);
+    const [fresh] = await db
+      .select(columns(recording))
+      .from(recording)
+      .where(eq(recording.id, row.id));
+    return await writeEvent(fresh ?? row);
+  });
+}
+
+async function writeEvent(row: Row) {
   if (row.eventId) {
     const kept = (await db.select(columns(event)).from(event).where(eq(event.id, row.eventId)))[0];
     return kept ? shown(kept) : null;

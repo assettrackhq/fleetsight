@@ -10,6 +10,7 @@ const { dispatchCommands, enqueueCommand, listCommands } = await import('./index
 await db.insert(vehicle).values([
   { id: 'veh1', ident: 'cam-1', name: 'Van Alpha', connected: true },
   { id: 'veh2', ident: 'cam-2', name: 'Van Beta', connected: false },
+  { id: 'veh3', ident: 'cam-3', name: 'Van Gamma', connected: false },
 ]);
 
 type Answer = Response | null;
@@ -166,4 +167,12 @@ it('keeps who sent a command after the person is gone, and pages newest first', 
   ]);
   const second = await listCommands('veh2', { offset: 1, limit: 1 });
   expect(second.commands).toEqual([expect.objectContaining({ name: 'reboot', askedBy: 'Ada' })]);
+});
+
+it('keeps only one of two switches of one output asked at once', async () => {
+  const set = (on: boolean) =>
+    enqueueCommand('veh3', { name: 'output.set', properties: { index: 2, on } }, null);
+  await Promise.all([set(true), set(false)]);
+  const states = (await listCommands('veh3', all)).commands.map((one) => one.state).sort();
+  expect(states).toEqual(['cancelled', 'queued']);
 });

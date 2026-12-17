@@ -36,10 +36,8 @@ tachoSync.delete('/', may('settings.write'), async (c) => {
 
 tachoSync.post('/run', may('settings.write'), async (c) => {
   const state = await syncOnce();
-  /// Asked after the run, not before it: an unlink between a check and the run would otherwise
-  /// answer as an install with the import switched off.
-  if (!state) {
-    return (await syncState()).configured
+  if ('skipped' in state) {
+    return state.skipped === 'offline'
       ? c.json({ error: 'TachoSync is switched off on this install' }, 502)
       : c.json({ error: 'TachoSync is not linked' }, 404);
   }

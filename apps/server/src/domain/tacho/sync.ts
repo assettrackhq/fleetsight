@@ -128,12 +128,15 @@ const seenBefore = async (kind: RemoteKind, remoteId: string) =>
 /**
  * One pass over the window since the checkpoint, less the overlap. A file that fails is not marked
  * seen and holds the checkpoint where it was, so the next sweep asks for it again; the others are
- * kept as they arrive. Returns null when nothing is linked or the import is switched off.
+ * kept as they arrive. Says why it did not run when the import is switched off or nothing is linked,
+ * decided where it decided not to run rather than asked again after.
  */
-export async function syncOnce(now = new Date()): Promise<TachoSyncState | null> {
-  if (offline()) return null;
+export async function syncOnce(
+  now = new Date(),
+): Promise<TachoSyncState | { skipped: 'offline' | 'unlinked' }> {
   const [link] = await db.select().from(tachoSync);
-  if (!link) return null;
+  if (!link) return { skipped: 'unlinked' };
+  if (offline()) return { skipped: 'offline' };
   const failures: string[] = [];
   const from = link.checkpoint
     ? new Date(link.checkpoint.getTime() - limits.tachoSync.overlap)

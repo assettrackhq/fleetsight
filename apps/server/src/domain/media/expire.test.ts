@@ -97,5 +97,29 @@ it('stops after a batch of refusals when the store is down', async () => {
   };
 
   expect(await expireClips(NOW)).toBe(0);
-  expect(calls).toBeLessThanOrEqual(batch);
+  expect(calls).toBe(batch);
+});
+
+it('keeps a clip a hold reached after the sweep picked it', async () => {
+  await db.delete(media);
+  stuck.clear();
+  removed.length = 0;
+  for (const n of [1, 2]) await clip(n);
+  const { media: store } = ports.deps();
+  const remove = store.remove;
+  /// The hold lands while the first file is being deleted, after the second was selected.
+  store.remove = async (key) => {
+    await db
+      .update(media)
+      .set({ heldUntil: new Date(NOW.getTime() + DAY) })
+      .where(eq(media.id, 'm2'));
+    return remove(key);
+  };
+  try {
+    expect(await expireClips(NOW)).toBe(1);
+  } finally {
+    store.remove = remove;
+  }
+  expect(removed).toEqual(['k1.mp4']);
+  expect(await status(2)).toBe('ready');
 });

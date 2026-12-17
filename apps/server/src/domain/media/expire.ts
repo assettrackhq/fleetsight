@@ -12,6 +12,8 @@ import { media as storage } from '../../ports/index.js';
  * stops the sweep nor takes a place in the batch from the clips behind it. A batch's worth of
  * refusals ends the pass: a store that is down is not walked through to the end of the backlog.
  */
+const unheld = (now: Date) => or(isNull(media.heldUntil), lt(media.heldUntil, now));
+
 export async function expireClips(now: Date): Promise<number> {
   const skipped: string[] = [];
   let expired = 0;
@@ -26,7 +28,7 @@ export async function expireClips(now: Date): Promise<number> {
         and(
           eq(media.status, 'ready'),
           lt(media.expiresAt, now),
-          or(isNull(media.heldUntil), lt(media.heldUntil, now)),
+          unheld(now),
           skipped.length > 0 ? notInArray(media.id, skipped) : undefined,
         ),
       )
@@ -36,11 +38,23 @@ export async function expireClips(now: Date): Promise<number> {
 
     for (const row of due) {
       try {
-        await storage().remove(row.storageKey);
-        // The row stays as `gone`: an owner asking why a clip is missing deserves an answer, and
-        // one row is cheaper than the clip was.
-        await db.update(media).set({ status: 'gone' }).where(eq(media.id, row.id));
-        expired += 1;
+        /// The row is locked and read again before the file goes: a hold that landed since the
+        /// select keeps it, and one arriving now waits and then finds it gone.
+        const went = await db.transaction(async () => {
+          const [still] = await db
+            .select({ id: media.id })
+            .from(media)
+            .where(and(eq(media.id, row.id), eq(media.status, 'ready'), unheld(now)))
+            .for('update');
+          if (!still) return false;
+          await storage().remove(row.storageKey);
+          // The row stays as `gone`: an owner asking why a clip is missing deserves an answer, and
+          // one row is cheaper than the clip was.
+          await db.update(media).set({ status: 'gone' }).where(eq(media.id, row.id));
+          return true;
+        });
+        if (went) expired += 1;
+        else skipped.push(row.id);
       } catch (err) {
         skipped.push(row.id);
         failed('expiring a clip', err, { id: row.id, key: row.storageKey });
