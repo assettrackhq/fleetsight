@@ -2,7 +2,6 @@
 // endpoint is. Three screens in Settings, and nothing they share but the role that opens them.
 import { z } from 'zod';
 import { role } from './access.js';
-import { brand } from './brand.js';
 import { letters } from './letters.js';
 import { answer, apiError, bytes, isoDate } from './primitives.js';
 import type { Route } from './route.js';
@@ -21,10 +20,6 @@ export const storedSettings = answer({
   retentionDays: z.number().int(),
   sharing: sharingRules,
   letters,
-  brand,
-  brandSetUp: z
-    .boolean()
-    .describe('Whether someone finished or skipped the brand setup, which is offered once.'),
 }).meta({ id: 'StoredSettings' });
 export type StoredSettings = z.infer<typeof storedSettings>;
 
@@ -59,11 +54,7 @@ export const settings = answer({
 export type Settings = z.infer<typeof settings>;
 
 /// Only what the call carries is written, and the camera block cannot be written at all.
-/// The brand is many fields edited one at a time, so a write names only those it changes.
-export const settingsPatch = storedSettings
-  .partial()
-  .extend({ brand: brand.partial().optional() })
-  .meta({ id: 'SettingsPatch' });
+export const settingsPatch = storedSettings.partial().meta({ id: 'SettingsPatch' });
 export type SettingsPatch = z.infer<typeof settingsPatch>;
 
 /// Who a row's actor is: somebody signed in to the console, an agent over MCP (a key, or the

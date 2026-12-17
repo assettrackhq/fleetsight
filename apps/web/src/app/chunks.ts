@@ -4,7 +4,6 @@
 export const chunk = {
   account: () => import('@/screens/account'),
   board: () => import('@/screens/dashboards/Board'),
-  brandSetup: () => import('@/screens/settings/Brand/Setup.tsx'),
   dashboards: () => import('@/screens/dashboards/Board/tabs.tsx'),
   device: () => import('@/screens/Device.tsx'),
   eventDetail: () => import('@/screens/EventDetail.tsx'),

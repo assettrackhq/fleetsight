@@ -8,7 +8,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { event, setting } from '../../db/schema.js';
 import { isZone } from '../../reports/day.js';
-import { brandFrom, brandIn } from './brand.js';
+import { brandFrom } from './brand.js';
 import { checkLetters, lettersFrom, lettersToStore } from './lettersStore.js';
 
 const DEFAULTS = {
@@ -42,13 +42,12 @@ export type Settings = {
   sharing: Sharing;
   letters: Letters;
   brand: Brand;
-  brandSetUp: boolean;
   /// Written by whoever provides the install, never through a settings write: see fleet/locked.ts.
   unitsLocked: boolean;
 };
 
-/// A write names only the brand fields it changes; every other key is replaced whole.
-export type SettingsChange = Omit<Partial<Settings>, 'brand'> & { brand?: Partial<Brand> };
+/// The brand is read for /v1/brand and letters but is not written from here.
+export type SettingsChange = Omit<Partial<Settings>, 'brand'>;
 
 /// One JSON row, so a value an older version wrote may be missing a key or hold the wrong shape,
 /// read on a path that must not throw. A role this build does not grant is dropped here
@@ -90,7 +89,6 @@ export async function readSettings(): Promise<Settings> {
     sharing: stored.has('sharing') ? sharingFrom(stored.get('sharing')) : NO_SHARING,
     letters: lettersFrom(stored.get('letters')),
     brand: brandFrom(stored.get('brand')),
-    brandSetUp: stored.get('brandSetUp') === true,
     unitsLocked: stored.get('unitsLocked') === true,
   };
 }
@@ -129,12 +127,6 @@ export async function updateSettings(body: SettingsChange): Promise<Settings | {
       : checkLetters(body.letters, (await readSettings()).letters);
   if (typeof letters === 'string') return { error: letters };
   const writes: [string, unknown][] = [];
-  if (body.brand !== undefined) {
-    const brand = brandIn((await readSettings()).brand, body.brand);
-    if ('error' in brand) return brand;
-    writes.push(['brand', brand]);
-  }
-  if (typeof body.brandSetUp === 'boolean') writes.push(['brandSetUp', body.brandSetUp]);
   for (const key of ['installName', 'fleetName'] as const) {
     const name = body[key];
     if (typeof name !== 'string') continue;
