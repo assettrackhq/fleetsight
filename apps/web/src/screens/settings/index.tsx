@@ -8,7 +8,7 @@ import { AlertsSettings } from './Alerts';
 import { AlertFiringsPage } from './Alerts/firings';
 import { AuditSettings } from './Audit.tsx';
 import { EmailSettings } from './Email.tsx';
-import { Install } from './Install.tsx';
+import { General } from './General.tsx';
 import { KeysSettings } from './Keys';
 import { PeopleSettings } from './People';
 import { SensorTemplatesSettings } from './SensorTemplates';
@@ -20,7 +20,7 @@ export function SettingsRoutes({ me }: { me: Me }) {
   return (
     <Routes>
       <Route element={<SettingsShell me={me} />}>
-        <Route index element={<Install />} />
+        <Route index element={<General />} />
         <Route path="brand" element={<Navigate to="/settings" replace />} />
         <Route path="appearance" element={<Navigate to="/account#appearance" replace />} />
         <Route path="notifications" element={<Navigate to="/account#notifications" replace />} />
