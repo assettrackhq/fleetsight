@@ -7,9 +7,10 @@ vi.mock('@/app/appearance', async (original) => ({
   useAppearance: () => ({ density: 'comfortable' }),
 }));
 // useLoad reads an external store with no server snapshot, so a static render cannot run it.
+const load = vi.hoisted(() => ({ error: null as string | null }));
 vi.mock('@/api', async (original) => ({
   ...(await original<typeof import('@/api')>()),
-  useLoad: () => ({ data: undefined, error: null, reload: () => {} }),
+  useLoad: () => ({ data: undefined, error: load.error, loading: false, reload: () => {} }),
 }));
 
 import { KeyRows, KeysSection } from './keys';
@@ -36,4 +37,12 @@ it('offers to create a key and shows the MCP endpoint', () => {
   const html = renderToStaticMarkup(<KeysSection me={{ id: 'u1' } as Me} refresh={() => {}} />);
   expect(html).toContain('Create API key');
   expect(html).toContain('MCP endpoint');
+});
+
+it('does not say there are no keys when the list could not be read', () => {
+  load.error = 'The server did not answer';
+  const html = renderToStaticMarkup(<KeysSection me={{ id: 'u1' } as Me} refresh={() => {}} />);
+  load.error = null;
+  expect(html).toContain('The server did not answer');
+  expect(html).not.toContain('No API keys');
 });

@@ -46,6 +46,11 @@ it('keeps the outline sticky and off small screens', () => {
   expect(nav).toContain('sticky');
 });
 
+it('draws the page when the address carries a malformed escape', () => {
+  const html = draw(['a', 'b', 'c'], '/account#%E0%A4%A');
+  expect(html).toMatch(/<a[^>]*href="#a"[^>]*aria-current="true"/);
+});
+
 it('marks the section crossing the top, not a nearer top that is still off screen', () => {
   // A tall section from -1500 to 900 fills the 0-800 view; the next starts below it, unseen,
   // though its top is nearer the line than the tall one's.

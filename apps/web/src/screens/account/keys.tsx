@@ -120,7 +120,9 @@ export function KeysSection(_: AccountProps) {
   return (
     <>
       <Problem error={revokeError ?? loadError} />
-      <KeyRows keys={data?.keys ?? []} loading={loading} onRevoke={(k) => setRevoking(k)} />
+      {data || !loadError ? (
+        <KeyRows keys={data?.keys ?? []} loading={loading} onRevoke={(k) => setRevoking(k)} />
+      ) : null}
       <ActionRow
         icon={Plus}
         label={m.account_button_create_key()}
