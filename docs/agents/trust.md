@@ -1,25 +1,33 @@
 # Keys, attribution and what never leaves
 
-## A key is a narrow principal
+## A key is a person's, and acts as that person
 
-An agent never signs in as a person. It holds an API key minted in the console (Settings → Keys &
-MCP), with `fleetsight key issue <name> --role <role>` on the server, or through `fleetsight login`,
-which a person approves in the console; every call it makes is that key's.
+An agent never signs in with a password. It holds an API key a person made for themselves: in the
+console under Account → API keys, with `fleetsight key issue <name> --owner <email>` on the server,
+or through `fleetsight login`, which that person approves in the console. Every call the key makes
+is audited as the key, with its owner named in the row's `detail.owner`.
 
 ```mermaid
 flowchart LR
-  O[owner in the console] -- mints --> K["key fsk_…<br/>role, action set, expiry"]
+  P[a person] -- "makes, for themselves" --> K["key fsk_…<br/>owner, no expiry"]
   K -- "only at /v1/mcp" --> S[MCP server]
   K -. "any other route" .-> X["401 ELSEWHERE"]
-  S --> G{"guard: role ∧ KEY_ACTIONS ∧ the key's set"}
+  S --> R["owner's role now"]
+  R --> G{"guard: owner's role ∧ KEY_ACTIONS"}
 ```
 
-- A key carries a role and its own set of actions, chosen when it is minted; a write needs all
-  three to allow it ([calls.md](calls.md) has the check).
+- A key acts with its owner's role as it stands at each call, inside `KEY_ACTIONS`: a promotion or
+  a demotion takes effect on the next call, and no key reaches `keys.write`, `users.write` or
+  `media.delete`, whoever owns it ([calls.md](calls.md) has the check).
+- A key has no expiry. It ends when its owner or anyone who may manage keys revokes it, or with its
+  owner: removing a person revokes their keys in the same transaction, and a key with no owner
+  never resolves.
+- There are no organisation keys. Migration 0040 revoked every key that had no owner, with one
+  audit row per organisation saying how many.
 - A key works only at `/v1/mcp`. Every other route answers 401 with `ELSEWHERE`, which
   `routes/elsewhere.test.ts` holds over the whole route table, so a leaked key cannot drive the
   console's API.
-- A key may expire, and its last use is stamped, so a forgotten key shows up as one.
+- Its last use is stamped, so a forgotten key shows up as one.
 - The database stores a hash of the key, never the key. It is shown once, when it is minted.
 - Every answer is scrubbed of anything shaped like a key (`redact` in `mcp/wire.ts`), error
   messages included, so a key that reaches a log line or a note does not reach the model.
@@ -46,8 +54,9 @@ shows and says, not by a check:
 
 - the code, the client that asked for it, the address it asked from and when;
 - a warning to approve only a code the person's own terminal printed a moment ago;
-- the key's terms, chosen by the approver under the same ceiling as a key minted by hand, so an
-  approval cannot hand out more than the approver may.
+- the key's name. The key is the approver's own and acts with the approver's role, so any signed-in
+  person may approve, and an approval cannot hand out more than the approver holds. An approver
+  removed before the terminal collects the key leaves the code refused and no key minted.
 
 A code lives ten minutes and yields one key, collected once. Each step leaves an audit row:
 `keys.approve` or `keys.deny` by the person who decided, and `keys.mint` with `detail.via: device`
@@ -55,8 +64,8 @@ when the terminal collects the key, attributed to the approver.
 
 ## Which client made the call
 
-An audit row names the key, and a key may be shared by several clients: the same operator key in
-Claude Code, in a cron script and in the CLI. So each call made with a key also records the
+An audit row names the key and its owner, and a key may be shared by several clients: the same
+person's key in Claude Code, in a cron script and in the CLI. So each call made with a key also records the
 client that sent it, in the row's `detail.client`.
 
 ```mermaid

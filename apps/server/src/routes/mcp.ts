@@ -1,5 +1,5 @@
-// The MCP endpoint, and the card the Settings screen draws beside it: a person's GET is told
-// where to paste a key, an agent's POST speaks the protocol. The tools themselves live in mcp/.
+// The MCP endpoint, and the card the Account page's API keys section draws beside it: a person's
+// GET is told where to paste a key, an agent's POST speaks the protocol. The tools themselves live in mcp/.
 
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { Context } from 'hono';

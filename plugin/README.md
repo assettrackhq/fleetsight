@@ -22,5 +22,5 @@ where Claude Code expects it, and points back at this folder.
 
 ## Any other client
 
-Issue a key (Settings → API keys, or `fleetsight key issue <name> --role <role>`), export it as
+Make a key (Account → API keys, or `fleetsight key issue <name> --owner <email>`), export it as
 `FLEETSIGHT_KEY`, then take the snippet for your client from [`clients/`](clients/README.md).
