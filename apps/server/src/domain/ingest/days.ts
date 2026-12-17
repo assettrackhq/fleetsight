@@ -57,7 +57,12 @@ export async function dayCounts(id: string, from: string, to: string): Promise<D
             .select({ n: count() })
             .from(event)
             .where(
-              and(eq(event.vehicleId, id), gte(event.occurredAt, start), lt(event.occurredAt, end)),
+              and(
+                eq(event.vehicleId, id),
+                eq(event.onBoard, true),
+                gte(event.occurredAt, start),
+                lt(event.occurredAt, end),
+              ),
             )
         )[0],
       ),

@@ -3,7 +3,7 @@ import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
-const { interval, telemetry, vehicle } = await import('../db/schema.js');
+const { event, interval, telemetry, vehicle } = await import('../db/schema.js');
 const { trips } = await import('./trips.js');
 const { Hono } = await import('hono');
 
@@ -273,6 +273,26 @@ it('counts each day of a stretch, and refuses a stretch it will not count', asyn
   };
   expect(body.days.map((d) => d.day)).toEqual(['2026-05-03', '2026-05-04']);
   expect(body.days[1]?.trips).toBe(3);
+  /// Only events on the board count, the ones the day itself lists.
+  const card = (id: string, onBoard: boolean) => ({
+    id,
+    key: id,
+    ident: 'ident-1',
+    vehicleId: 'veh-1',
+    type: 'harsh_brake',
+    severity: 2,
+    confidence: 0.8,
+    occurredAt: new Date('2026-05-04T09:00:00.000Z'),
+    receivedAt: new Date('2026-05-04T09:00:00.000Z'),
+    onBoard,
+  });
+  await db.insert(event).values([card('ev-board', true), card('ev-kept', false)]);
+  const counted = (await (
+    await app.request('/veh-1/days?from=2026-05-04&to=2026-05-04')
+  ).json()) as {
+    days: { events: number }[];
+  };
+  expect(counted.days[0]?.events).toBe(1);
   expect((await app.request('/veh-1/days?from=2026-05-04&to=2026-05-03')).status).toBe(400);
   expect((await app.request('/veh-1/days?from=2026-01-01&to=2026-05-04')).status).toBe(400);
   expect((await app.request('/nobody/days?from=2026-05-03&to=2026-05-04')).status).toBe(404);
