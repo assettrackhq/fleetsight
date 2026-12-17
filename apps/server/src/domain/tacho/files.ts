@@ -18,7 +18,7 @@ import { media } from '../../ports/index.js';
 import { addIdent } from '../drivers/index.js';
 import { driverByCard, vehicleByVin } from './match.js';
 import { readTacho, VERIFIER } from './read.js';
-import { recordUnit } from './units.js';
+import { forgetUnit, recordUnit } from './units.js';
 
 type Refusal = { error: string };
 type Joined = TachoFileRow & { vehicleName: string | null; driverName: string | null };
@@ -82,36 +82,40 @@ export async function intake(
       ? await driverByCard(reading.identity.cardNation, reading.identity.cardNumber)
       : null;
   const id = newId();
+  /// The row and what it records land together: a unit recorded apart from its file would be lost
+  /// for good, since the same bytes again find the file and record nothing.
   try {
-    await db.insert(tachoFile).values({
-      id,
-      kind: reading.kind,
-      sha256,
-      storageKey,
-      size: bytes.byteLength,
-      fileName: meta.fileName,
-      source: meta.source,
-      receivedAt,
-      downloadedAt: reading.downloadedAt,
-      firstDay: reading.firstDay,
-      lastDay: reading.lastDay,
-      completeness: reading.completeness,
-      generation: reading.generation,
-      cardType: reading.cardType,
-      signature: reading.signature,
-      verifier: VERIFIER,
-      warnings: reading.warnings,
-      ...reading.identity,
-      cardExpiresOn: reading.cardExpiresOn,
-      downloadedBy: reading.downloadedBy,
-      vehicleId,
-      driverId,
+    await db.transaction(async () => {
+      await db.insert(tachoFile).values({
+        id,
+        kind: reading.kind,
+        sha256,
+        storageKey,
+        size: bytes.byteLength,
+        fileName: meta.fileName,
+        source: meta.source,
+        receivedAt,
+        downloadedAt: reading.downloadedAt,
+        firstDay: reading.firstDay,
+        lastDay: reading.lastDay,
+        completeness: reading.completeness,
+        generation: reading.generation,
+        cardType: reading.cardType,
+        signature: reading.signature,
+        verifier: VERIFIER,
+        warnings: reading.warnings,
+        ...reading.identity,
+        cardExpiresOn: reading.cardExpiresOn,
+        downloadedBy: reading.downloadedBy,
+        vehicleId,
+        driverId,
+      });
+      if (vehicleId) await recordUnit(vehicleId, reading, reading.firstDay, receivedAt);
     });
   } catch (error) {
-    if (violatedUnique(error) === null) throw error;
+    if (violatedUnique(error) !== 'tacho_file_sha256') throw error;
     return intake(bytes, meta);
   }
-  if (vehicleId) await recordUnit(vehicleId, reading, reading.firstDay, receivedAt);
   return { file: fileOut((await rowOf(id)) as Joined), created: true };
 }
 
@@ -191,10 +195,13 @@ export async function assignFile(
       .from(vehicle)
       .where(eq(vehicle.id, body.vehicleId));
     if (!unit) return { error: `no vehicle ${body.vehicleId}` };
-    await db.update(tachoFile).set({ vehicleId: unit.id }).where(eq(tachoFile.id, id));
     const bytes = await media().read(row.storageKey);
     const reading = bytes ? await readTacho(bytes, row.receivedAt) : null;
-    await recordUnit(unit.id, reading, row.firstDay, row.receivedAt);
+    await db.transaction(async () => {
+      if (row.vehicleId && row.vehicleId !== unit.id) await forgetUnit(row.vehicleId, reading);
+      await db.update(tachoFile).set({ vehicleId: unit.id }).where(eq(tachoFile.id, id));
+      await recordUnit(unit.id, reading, row.firstDay, row.receivedAt);
+    });
   } else {
     if (typeof body.driverId !== 'string' || body.vehicleId !== undefined)
       return { error: 'a card file is given a driverId' };
