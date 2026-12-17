@@ -578,6 +578,16 @@ it('leaves outside addresses out for whoever may not change alerts', async () =>
     tries: 1,
     result: { to: ['dispatch@outside.test'], done: ['dispatch@outside.test'], held: [] },
   });
+  await db.insert(alertAction).values({
+    id: 'a-push',
+    firingId: 'f-mail',
+    index: 1,
+    kind: 'push',
+    action: { kind: 'push', to: { userIds: [], roles: ['owner'], groupPeople: false } },
+    status: 'done',
+    tries: 1,
+    result: { alarmAt: '2026-12-02T10:00:00.000Z', done: ['https://push.example.com/browser-1'] },
+  });
   const seen = async (cookie: string) => ({
     listed: (
       (await (await call('GET', '/v1/alerts', cookie)).json()) as {
@@ -593,15 +603,16 @@ it('leaves outside addresses out for whoever may not change alerts', async () =>
       (await (await call('GET', `/v1/alerts/${made.id}/firings`, cookie)).json()) as {
         firings: { actions: { result: object | null }[] }[];
       }
-    ).firings[0]?.actions[0]?.result,
+    ).firings[0]?.actions.map((one) => one.result),
   });
   const viewer = await seen(asViewer);
   expect(viewer.listed).not.toHaveProperty('addresses');
   expect(viewer.one).not.toHaveProperty('addresses');
-  expect(viewer.fired).toEqual({ held: [] });
+  expect(viewer.fired).toEqual([{ held: [] }, { alarmAt: '2026-12-02T10:00:00.000Z' }]);
   const owner = await seen(asOwner);
   expect(owner.one).toMatchObject({ addresses: ['dispatch@outside.test'] });
-  expect(owner.fired).toMatchObject({ to: ['dispatch@outside.test'] });
+  expect(owner.fired?.[0]).toMatchObject({ to: ['dispatch@outside.test'] });
+  expect(owner.fired?.[1]).toMatchObject({ done: ['https://push.example.com/browser-1'] });
 });
 
 it('leaves webhook urls out for whoever may not change alerts', async () => {
