@@ -35,6 +35,8 @@ const person = (id: string, role: User['role']): User => ({
   email: `${id}@example.com`,
   name: id,
   role,
+  firstName: '',
+  lastName: '',
   passwordHash: HASH,
   totpSecret: null,
   totpBackupHashes: null,

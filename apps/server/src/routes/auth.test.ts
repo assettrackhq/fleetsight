@@ -27,6 +27,8 @@ const owner: User = {
   email: 'owner@example.com',
   name: 'Olga Owner',
   role: 'owner',
+  firstName: '',
+  lastName: '',
   passwordHash: await hashPassword(PASSWORD),
   totpSecret: null,
   totpBackupHashes: null,

@@ -42,6 +42,7 @@ const keyFor = (role: Role, patch: Partial<ApiKey> = {}): ApiKey => ({
   role,
   prefix: 'fsk_abcdefgh',
   hash: `hash-${role}`,
+  ownerUserId: null,
   createdBy: 'Owner',
   createdAt: new Date(0),
   lastUsedAt: null,

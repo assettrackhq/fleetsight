@@ -22,6 +22,8 @@ const me: User = {
   email: 'push@example.com',
   name: 'Pusher',
   role: 'operator',
+  firstName: '',
+  lastName: '',
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,

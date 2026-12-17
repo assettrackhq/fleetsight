@@ -11,6 +11,8 @@ export const user = pgTable(
     /// Unique across organisations: an address signs in to one, and sign-in finds it by the address.
     email: text('email').notNull().unique(),
     name: text('name').notNull().default(''),
+    firstName: text('first_name').notNull().default(''),
+    lastName: text('last_name').notNull().default(''),
     /// Three roles. The owner changes settings, an operator works the fleet, a viewer only looks.
     role: text('role', { enum: ROLES }).notNull().default('viewer'),
     passwordHash: text('password_hash').notNull(),
@@ -105,8 +107,11 @@ export const apiKey = pgTable(
     prefix: text('prefix').notNull(),
     /// Unique, which is also the index the Bearer header is resolved through.
     hash: text('hash').notNull().unique(),
-    /// The name of whoever minted it and not their id: a key outlives the person who made it, and the
-    /// audit row already keeps the id.
+    /// The person the key acts for; it resolves to their role at each call. Null once they are
+    /// removed, and removing them revokes the key first, so a null owner is never a live key.
+    ownerUserId: text('owner_user_id').references(() => user.id, { onDelete: 'set null' }),
+    /// The name of whoever minted it, kept as text: the owner may be removed, and the audit row
+    /// already keeps the id.
     createdBy: text('created_by').notNull().default(''),
     createdAt: stamp('created_at').notNull().defaultNow(),
     /// The actions this key may reach, always a subset of what its role allows and of the ceiling in
@@ -117,7 +122,7 @@ export const apiKey = pgTable(
     lastUsedAt: stamp('last_used_at'),
     revokedAt: stamp('revoked_at'),
   },
-  (t) => [byOrg('api_key', t)],
+  (t) => [index('api_key_owner').on(t.ownerUserId), byOrg('api_key', t)],
 );
 
 export type User = Row<typeof user>;

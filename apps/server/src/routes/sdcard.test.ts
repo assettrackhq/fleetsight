@@ -18,6 +18,8 @@ const owner: User = {
   email: 'owner@example.com',
   name: 'Owner',
   role: 'owner',
+  firstName: '',
+  lastName: '',
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,
