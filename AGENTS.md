@@ -10,11 +10,10 @@ apps/server/src/
   routes/     HTTP: parse the input, call the domain, write the audit row, shape the JSON
   mcp/        the same domain over MCP: catalog.ts (the contract's tool list), tools/ (reads),
               writes/ (writes), wire.ts (errors and paging), server.ts (the shared factory).
-              caller.ts, shapes.ts and common.ts sit under both tools/ and writes/, handlers.ts joins them:
-              tools/ and writes/ import upward from those, never from each other
+              caller.ts, shapes.ts and common.ts serve both tools/ and writes/, handlers.ts joins
+              them; tools/ and writes/ never import each other
   domain/     every query and what an answer means; the only layer routes and mcp call for data.
-              Twelve modules: core, settings, fleet, ingest, sensors, media, events, people, dashboards, zones,
-              alerts, drivers
+              One folder per module, each listed in the biome.json overrides
   access/     the guard and the key store; the action table itself is in packages/contract
   reports/    the reports engine: spec, catalog, run, render; knows nothing about storage
   adapters/   the telematics engine's ports onto this database
@@ -25,7 +24,6 @@ apps/server/src/
   jobs/       interval sweeps, retention, the SD pull queue
   infra/      ids, signatures, TOTP, the audit log
   cli/        `fleetsight` — seed, keys, the stdio MCP server
-  routes/drift.ts  the contract check every test runs behind; see "The contract"
 apps/web/src/ React + Vite console: screens/, components/, domain/, api/, stories/
 apps/web/messages/  every text the console shows, one en.json per module; see "Text in the console"
 packages/contract/  Apache-2.0: every shape, every route, every MCP tool; openapi.json is generated
@@ -40,9 +38,8 @@ plugin/       what an agent client installs: .mcp.json, skills/fleetsight/SKILL.
 
 `packages/contract` is the one description of what this install serves. The server answers from it,
 the console and the SDK read their types out of it, `openapi.json` is generated from it, and the
-mobile client and any later admin API have nothing else to read. Nothing it describes is described
-a second time anywhere else: a shape, a route, an enum or a permission that exists in two places
-drifts, and the whole point of the package is that there is nowhere for drift to hide.
+mobile client reads nothing else. Nothing it describes is declared a second time anywhere else:
+a shape, a route, an enum or a permission that exists in two places drifts.
 
 What lives there, and so may not be redeclared:
 
@@ -64,8 +61,7 @@ code reads goes there and the schema file imports it. Enums a schema or a route 
 (`UNIT_STATUS`, `MEDIA_KINDS`, `PULL_STATES`) stay beside their schema; a schema in the entry chunk
 is a bundle regression.
 
-`route.ts` gives each row a `kind`, and documents all three on the type: what each one means, and
-why a route the contract cannot describe is still listed.
+Each route row has a `kind`; `route.ts` documents the three kinds on the type.
 
 ### Changing the surface
 
@@ -74,9 +70,9 @@ why a route the contract cannot describe is still listed.
 2. The route or tool in the server, calling the domain as always.
 3. `pnpm --filter @fleetsight/contract openapi`. The generated `openapi.json` is committed and
    the server imports it, so a surface change that skips this fails `routes/contract.test.ts`.
-4. The console and the SDK take the type from the contract, and a hand-written copy of a wire shape
-   is the one thing this layout exists to prevent: `apps/web/src/api/types/contract.test.ts` holds
-   that rule, and says there which declarations are the console's own.
+4. The console and the SDK take the type from the contract, never a hand-written copy:
+   `apps/web/src/api/types/contract.test.ts` holds that, and lists the declarations that are the
+   console's own.
 
 ### What catches drift
 
@@ -84,7 +80,7 @@ Four checks, failing in different places on purpose: `routes/surface.test.ts` (t
 serve the same list of paths), `routes/drift.ts` (a middleware the suite switches on, which parses
 every answer against the schema the table names for that status), `routes/drift.test.ts` (it walks
 the rows no other test happens to call) and `mcp/surface.test.ts` (the same for the tool list, down
-to the skill document and the README's count). Each of those files opens by saying what it holds.
+to the skill document and the README's count).
 
 A test that mounts a sub-app directly instead of `buildApp()` is outside the middleware's reach: its
 paths are relative and no route row matches them. That is fine for a test about one handler, but
@@ -103,23 +99,21 @@ Biome's `noRestrictedImports` (see `biome.json`) holds three boundaries; a viola
   import each other directly. Tests are exempt. A new module is a folder, an `index.ts` and a pair
   of patterns in the `biome.json` overrides that hold this rule.
 
-`pnpm max-lines` (`scripts/max-lines.sh`) holds one more, and fails the build on its own.
+`pnpm max-lines` (`scripts/max-lines.sh`): no `.ts` or `.tsx` source file is over 350 lines; test
+files are exempt, and the script prints the recipe when it refuses a file. `db/schema.ts` only
+re-exports `db/schema/`, because drizzle-kit names that path.
 
-- No `.ts` or `.tsx` source file is over 350 lines; test files are exempt. The script prints the
-  recipe when it refuses a file. `db/schema.ts` is split the other way round: its parts live in
-  `db/schema/` and the file itself re-exports them, because drizzle-kit names that path and every
-  importer keeps working.
+`node scripts/doc-paths.mjs`: every file this document and the other written instructions name
+exists.
 
 ## Conventions the linter does not check
 
 - A number an install might want different goes in `apps/server/src/config/limits.ts` with its own
   `FS_*` variable, never inline in the file that uses it.
-- A number in `limits.ts` is there for one of two reasons, and its comment says which. Either it
-  protects the server: a page, a window, a size, and a request that reaches it is refused with an
-  error, never cut short without a word. Or it is a product threshold, and the comment gives the
-  reason for that value. No limit leaves stored data out of a result without saying so: a
-  recalculation, a history and a report cover everything the install keeps, and what it keeps is the
-  install's retention.
+- A number in `limits.ts` either protects the server (a page, a window, a size: a request past it
+  is refused with an error, never cut short silently) or is a product threshold, and its comment
+  says which and why that value. No limit drops stored data from a result silently: a
+  recalculation, a history and a report cover everything the install keeps under its retention.
 - HTTP errors are `{ error }` with a status. MCP errors come from `fail(code, error, hint)` in
   `mcp/wire.ts`: the hint says what to do instead, because an agent reads it.
 - Every write by a person or a key leaves a row through `writeAudit`.
@@ -148,17 +142,15 @@ Biome's `noRestrictedImports` (see `biome.json`) holds three boundaries; a viola
 
 ## Commits and pull requests
 
-A commit message is read later by people and by agents running `git log` and `git blame`, so it
-says what a reader cannot get back from the diff. `scripts/commit-msg.mjs` holds the rules marked
-(checked): the `commit-msg` hook in `.githooks/` runs it on every commit once `pnpm install` has set
-`core.hooksPath`, and the `commits` job in CI runs it on every commit a push, a pull request or a
-merge group adds.
+A commit message says what a reader cannot get back from the diff. `scripts/commit-msg.mjs` holds
+the rules marked (checked): the `commit-msg` hook in `.githooks/` runs it once `pnpm install` has
+set `core.hooksPath`, and the `commits` job in CI runs it on every commit a push, a pull request or
+a merge group adds.
 
 - **Subject:** one sentence in the present tense saying what the change does, at most 72
   characters, no trailing period, no prefix (`feat:`, `server:`), no ticket number (checked).
   "The gateway moves into this repository", not "Move gateway" or "feat(gateway): move".
-- **A blank line after the subject**, always (checked). Without it git reads the whole first
-  paragraph as the subject, and `git log --oneline` shows a cut-off paragraph.
+- **A blank line after the subject**, always (checked).
 - **Body:** prose in the present tense. Why the change is needed, what it does that the diff does
   not make obvious, and the alternative that was weighed and rejected when there was one. What is
   left out on purpose is said too. No list of files, no story of the session ("first I tried…").
@@ -170,23 +162,20 @@ merge group adds.
   - `Link: <url>` for an issue, a discussion or a document the change rests on.
   - `Co-authored-by: Name <email>` for a person only.
 - **No marker of a tool or a model** (checked): no `Co-authored-by` for an agent, no
-  `Assisted-by`, `Generated-by`, `Made-with`, `Claude-Session`, no "Generated with …" line. Nearly
-  every commit here is written by an agent, so the marker would tell nothing, and the person who
-  commits answers for it.
+  `Assisted-by`, `Generated-by`, `Made-with`, `Claude-Session`, no "Generated with …" line. The
+  person who commits answers for it.
 - `WIP`, `fixup!` and `squash!` commits may live on a branch; CI refuses them, so they are squashed
   or reworded before the branch merges. A merge commit says how a conflict was resolved.
 - **A pull request** follows `.github/pull_request_template.md`: its title obeys the subject rule
   (checked), and its description says why, what changes and what is not covered, and ends with the
-  trailers, `Checked:` among them (checked: CI reads the title and the description as the squash
-  commit they become).
-  A squash merge takes the title and the description into history, so they are written for it.
+  trailers, `Checked:` among them (checked). The squash merge makes them the commit, so they are
+  written as one.
 - **A pull request that repairs one merged before** says so with `Fixes:`, even minutes later: a
   broken `main` and its repair are found by `git log --grep Fixes`, and by nothing else.
 - **Merging** goes through the merge queue: `gh pr merge N --squash` puts the pull request in it,
-  and the queue runs ci over the squash commit on top of the current `main` before it lands. Two
-  pull requests green on their own still break `main` together; this is where that is caught, and
-  where a title edited after the last push is read as the commit it becomes. `--admin` skips the
-  queue and is for an emergency only.
+  and the queue runs CI over the squash commit on top of the current `main`, which catches two pull
+  requests that are green alone and break `main` together. `--admin` skips the queue and is for an
+  emergency only.
 - **Review** leaves a trace on the pull request. One from outside is reviewed by the maintainer who
   merges it, since only maintainers can. A maintainer's own is reviewed by an agent before it
   merges, and that review is posted on the pull request (`/code-review --comment`), not kept in a
@@ -212,9 +201,8 @@ renamed message fails type-check.
 - A new message file is also a line in `project.inlang/settings.json`. Its plugins load from
   `node_modules` only, so a build needs no network and runs the versions the lockfile pins.
 
-Storybook (`pnpm --filter @fleetsight/web storybook`, :6006) shows the kit and two
-inventories read from the source on each load: Inventory/Icons (every icon, the lucide glyph
-behind it, the files using it) and Inventory/Texts (every message by module and element, and
+Storybook shows the kit and two inventories read from the source: Inventory/Icons (every icon, its
+lucide glyph, the files using it) and Inventory/Texts (every message by module and element, and
 where it is used).
 
 ## Adding an MCP tool
@@ -248,6 +236,8 @@ What CI runs, and what to run before handing work back:
 
 ```sh
 pnpm check                                    # biome: format, lint, import boundaries
+pnpm max-lines
+node scripts/doc-paths.mjs
 pnpm -r type-check
 pnpm mobile-types                             # the mobile client's types, emitted from openapi.json
 pnpm -r test                                  # vitest in server and web
