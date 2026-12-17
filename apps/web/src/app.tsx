@@ -151,7 +151,7 @@ interface ShellProps {
 }
 
 function Shell({ me, onSignedOut, refresh }: ShellProps) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   return (
     <AppShell
       me={me}
@@ -181,7 +181,7 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
     >
       <Alarms />
       <Receipt />
-      <ErrorBoundary resetKey={pathname}>
+      <ErrorBoundary resetKey={`${pathname}${search}`}>
         <Routes>
           <Route path="/" element={<Monitoring me={me} />} />
           <Route path="/units/:id" element={<UnitScreen me={me} />} />

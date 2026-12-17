@@ -8,16 +8,22 @@ import { FailedState } from './feedback';
  */
 export class ErrorBoundary extends Component<
   { children: ReactNode; resetKey: string },
-  { error: Error | null }
+  { error: Error | null; resetKey: string }
 > {
-  state: { error: Error | null } = { error: null };
+  state: { error: Error | null; resetKey: string } = {
+    error: null,
+    resetKey: this.props.resetKey,
+  };
 
   static getDerivedStateFromError(error: Error) {
     return { error };
   }
 
-  componentDidUpdate(before: { resetKey: string }) {
-    if (this.state.error && before.resetKey !== this.props.resetKey) this.setState({ error: null });
+  static getDerivedStateFromProps(
+    props: { resetKey: string },
+    state: { error: Error | null; resetKey: string },
+  ) {
+    return props.resetKey === state.resetKey ? null : { error: null, resetKey: props.resetKey };
   }
 
   render() {

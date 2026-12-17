@@ -53,6 +53,9 @@ export function FoldedStrip({
   onClose?: () => void;
 }) {
   const titleId = useId();
+  useEffect(() => {
+    self.current?.querySelector<HTMLElement>('button')?.focus();
+  }, [self]);
   return (
     <section
       ref={self}

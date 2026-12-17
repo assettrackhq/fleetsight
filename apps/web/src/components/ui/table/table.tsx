@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { useStepKeys } from '@/lib/keys';
 import { readLocal, writeLocal } from '@/lib/persist';
+import { m } from '@/paraglide/messages.js';
 import { Skeleton } from '../feedback';
 
 export interface Column<T> {
@@ -175,11 +176,18 @@ export function DataTable<T extends { id: string }>({
               <th className={cn('hidden w-9 py-0.5 pl-4 sm:table-cell', head)}>
                 <input
                   type="checkbox"
+                  aria-label={m.kit_tip_select_all_rows()}
                   className="size-3.5 accent-[var(--accent)]"
                   checked={allSelected}
-                  onChange={() =>
-                    onSelect(allSelected ? new Set() : new Set((rows ?? []).map((r) => r.id)))
-                  }
+                  onChange={() => {
+                    if (!rows?.length) return;
+                    const next = new Set(selected);
+                    for (const r of rows) {
+                      if (allSelected) next.delete(r.id);
+                      else next.add(r.id);
+                    }
+                    onSelect(next);
+                  }}
                 />
               </th>
             ) : null}
@@ -269,7 +277,10 @@ export function DataTable<T extends { id: string }>({
                       // keyboard too rather than being reachable with a mouse alone.
                       tabIndex={onRowClick ? 0 : undefined}
                       onKeyDown={(e) => {
-                        if (onRowClick && e.key === 'Enter') onRowClick(row);
+                        if (!onRowClick || e.target !== e.currentTarget || e.repeat) return;
+                        if (e.key !== 'Enter' && e.key !== ' ') return;
+                        e.preventDefault();
+                        onRowClick(row);
                       }}
                       className={cn(
                         'h-row',
@@ -292,6 +303,7 @@ export function DataTable<T extends { id: string }>({
                         >
                           <input
                             type="checkbox"
+                            aria-label={m.kit_tip_select_row()}
                             className="size-3.5 accent-[var(--accent)]"
                             checked={selected.has(row.id)}
                             onChange={() => toggle(row.id)}

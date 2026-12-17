@@ -40,10 +40,12 @@ export function SplitView({
     width.editor ? initial : Number(readLocal(storageKey, String(initial))) || initial,
   );
 
-  function drag(e: React.PointerEvent) {
+  function drag(e: React.PointerEvent<HTMLButtonElement>) {
     const el = box.current;
     if (!el) return;
     e.preventDefault();
+    // Capture so a release outside the window still ends the drag instead of leaving it live.
+    e.currentTarget.setPointerCapture(e.pointerId);
     const rect = el.getBoundingClientRect();
     const clamp = (x: number) =>
       Math.min(rect.width - MIN_PX, Math.max(MIN_PX, rect.right - x)) / rect.width;
@@ -55,12 +57,14 @@ export function SplitView({
     const up = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       document.body.style.cursor = '';
       writeLocal(storageKey, String(last));
     };
     document.body.style.cursor = 'col-resize';
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   }
 
   return (

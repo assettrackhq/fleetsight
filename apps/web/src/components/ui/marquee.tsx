@@ -20,14 +20,17 @@ export function Marquee({ text, className }: { text: string; className?: string 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the text is the trigger
   useLayoutEffect(() => {
     const el = box.current;
+    const content = line.current;
     if (!el) return;
-    const measure = () => setOver((line.current?.offsetWidth ?? 0) > el.clientWidth);
+    const measure = () => setOver((content?.offsetWidth ?? 0) > el.clientWidth);
     measure();
     const seen = new ResizeObserver(measure);
     seen.observe(el);
+    if (content) seen.observe(content);
     return () => seen.disconnect();
   }, [text]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new text changes the distance to travel
   useEffect(() => {
     const host = box.current?.closest<HTMLElement>('[data-copy]');
     const strip = line.current?.parentElement;
@@ -50,12 +53,13 @@ export function Marquee({ text, className }: { text: string; className?: string 
     };
     host.addEventListener('pointerenter', start);
     host.addEventListener('pointerleave', stop);
+    if (host.matches(':hover')) start();
     return () => {
       stop();
       host.removeEventListener('pointerenter', start);
       host.removeEventListener('pointerleave', stop);
     };
-  }, [over]);
+  }, [over, text]);
 
   return (
     <span

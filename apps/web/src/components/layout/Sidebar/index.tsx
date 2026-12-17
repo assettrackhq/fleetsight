@@ -97,6 +97,7 @@ export function Sidebar({
         ))}
         {settings && inSettings ? (
           <Row
+            key={settings.to}
             item={settings}
             me={me}
             pathname={pathname}

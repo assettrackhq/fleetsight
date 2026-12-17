@@ -1,7 +1,7 @@
 // The shell every panel that floats over the map wears: one head, one close button, a body that scrolls.
 // Every panel is the same width, bar a detail beside a list, and folds sideways to a strip.
 
-import { type ComponentProps, type ReactNode, useId, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { ArrowLeft, ChevronDown, Maximize2, Minimize2, PanelLeft } from '@/components/icons';
 import { Button, CloseButton } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -71,6 +71,7 @@ export function Panel({
   const [folded, setFolded] = useState(false);
   const self = useRef<HTMLElement>(null);
   const titleId = useId();
+  const foldId = useId();
   const [full, setFull] = useFull(pane, self);
   const fullItem: MenuItem = {
     label: full ? m.kit_tip_exit_full_screen() : m.common_button_full_screen(),
@@ -80,7 +81,14 @@ export function Panel({
   // Only a closable pane was opened, so only that one scrolls into view; a fixed pane, like a
   // board's column, would drag its row sideways.
   useRevealSideways(self, onClose !== undefined);
-  if (folded && !full)
+  const stripped = folded && !full;
+  const wasStripped = useRef(false);
+  useEffect(() => {
+    if (wasStripped.current === stripped) return;
+    wasStripped.current = stripped;
+    if (!stripped) document.getElementById(foldId)?.focus();
+  }, [stripped, foldId]);
+  if (stripped)
     return (
       <FoldedStrip
         self={self}
@@ -129,6 +137,7 @@ export function Panel({
         )}
         {foldable && !full ? (
           <Button
+            id={foldId}
             variant="ghost"
             size="icon"
             onClick={() => setFolded(true)}

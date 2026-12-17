@@ -75,6 +75,7 @@ export function MoreMenu({
       <Popover.Portal container={layer}>
         <Popover.Content
           align="start"
+          aria-label={label}
           sideOffset={4}
           collisionPadding={8}
           className="z-50 max-h-[var(--popup-height)] w-48 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
@@ -114,6 +115,7 @@ export function GearMenu({ items }: { items: MenuItem[] }) {
   return (
     <MoreMenu
       items={items}
+      label={m.common_term_settings()}
       trigger={
         <Button
           variant="outline"

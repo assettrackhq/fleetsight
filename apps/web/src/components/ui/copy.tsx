@@ -15,9 +15,17 @@ const HOLD_MS = 2 * SECOND_MS;
 export function useCopy() {
   const [copied, setCopied] = useState(false);
   const timer = useRef(0);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      window.clearTimeout(timer.current);
+    };
+  }, []);
   const copy = (text: string) =>
     void navigator.clipboard?.writeText(text).then(() => {
+      if (!alive.current) return;
       setCopied(true);
       window.clearTimeout(timer.current);
       timer.current = window.setTimeout(() => setCopied(false), HOLD_MS);

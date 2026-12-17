@@ -31,7 +31,7 @@ export function CommandPalette({
     function onKey(event: KeyboardEvent) {
       // The frame keeps a second sidebar mounted for the drawer, display:none on whichever size
       // is not in use, so only the palette whose button is laid out answers the shortcut.
-      if (!button.current?.checkVisibility()) return;
+      if (!button.current?.checkVisibility() || event.isComposing) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setOpen(true);
@@ -94,6 +94,7 @@ function Dialog({
 }) {
   const navigate = useGo();
   const ref = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const listId = useId();
   const [query, setQuery] = useState('');
   const [at, setAt] = useState(0);
@@ -105,16 +106,30 @@ function Dialog({
     : found;
   const counts = new Map<string, number>();
   for (const h of hits) counts.set(h.group, (counts.get(h.group) ?? 0) + 1);
-  const active = hits[Math.min(at, hits.length - 1)];
+  const activeAt = hits.length > 0 ? Math.min(Math.max(at, 0), hits.length - 1) : -1;
+  const active = activeAt >= 0 ? hits[activeAt] : undefined;
 
-  useEffect(() => ref.current?.showModal(), []);
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    dialog.showModal();
+    input.current?.focus();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
+  function dismiss() {
+    if (ref.current?.open) ref.current.close();
+    onClose();
+  }
 
   function go(hit: Hit | undefined) {
     if (!hit) return;
     // A row inside a step names its parent once it stands among the recent ones.
     opened?.(step ? { ...hit, note: step.label, ...(step.unit ? { unit: step.unit } : {}) } : hit);
     navigate(hit.to);
-    onClose();
+    dismiss();
   }
 
   function enter(parent: Hit | null) {
@@ -131,12 +146,14 @@ function Dialog({
       // Escape takes back one thing at a time: the query, then the step, then the palette.
       onCancel={(event) => {
         event.preventDefault();
-        if (query) setQuery('');
-        else if (step) enter(null);
-        else onClose();
+        if (query) {
+          setQuery('');
+          setAt(0);
+        } else if (step) enter(null);
+        else dismiss();
       }}
       onClick={(event) => {
-        if (event.target === ref.current) onClose();
+        if (event.target === ref.current) dismiss();
       }}
       className="fixed inset-x-0 top-[14vh] mx-auto w-[calc(100vw-2rem)] max-w-xl rounded-xl border border-border bg-card p-0 text-foreground shadow-pop"
     >
@@ -154,6 +171,7 @@ function Dialog({
           </button>
         ) : null}
         <input
+          ref={input}
           autoFocus
           value={query}
           placeholder={m.shell_field_search_everything()}
@@ -161,16 +179,17 @@ function Dialog({
           role="combobox"
           aria-expanded={hits.length > 0}
           aria-controls={listId}
-          aria-activedescendant={active ? `${listId}-${active.key}` : undefined}
+          aria-activedescendant={active ? `${listId}-${activeAt}` : undefined}
           autoComplete="off"
           onChange={(event) => {
             setQuery(event.target.value);
             setAt(0);
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
             if (event.key === 'ArrowDown') {
               event.preventDefault();
-              setAt((n) => Math.min(n + 1, hits.length - 1));
+              setAt((n) => Math.max(0, Math.min(n + 1, hits.length - 1)));
             } else if (event.key === 'ArrowUp') {
               event.preventDefault();
               setAt((n) => Math.max(n - 1, 0));
@@ -202,12 +221,12 @@ function Dialog({
         {hits.map((hit, i) => (
           <Option
             key={hit.key}
-            id={`${listId}-${hit.key}`}
+            id={`${listId}-${i}`}
             hit={hit}
             heading={hit.group !== hits[i - 1]?.group ? hit.group : null}
             count={counts.get(hit.group) ?? 0}
             needle={needle}
-            active={hit === active}
+            active={i === activeAt}
             onEnter={() => setAt(i)}
             onPick={() => go(hit)}
           />
