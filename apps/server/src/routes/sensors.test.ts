@@ -413,6 +413,23 @@ it('finds a last valid value older than one look-back page', async () => {
   expect(now.find((s) => s.key === 'odometer')).toMatchObject({ value: 'N/A', at: null });
 });
 
+it('reads the fix a device sent off a message stored with a key set', async () => {
+  await db.insert(vehicle).values({ id: 'veh-fix', name: 'Fix', ident: 'ident-fix' });
+  const [set] = await db
+    .insert(paramKeys)
+    .values({ ident: 'ident-fix', digest: digestOf(['position.valid']), keys: ['position.valid'] })
+    .returning();
+  const at = (m: number) => new Date(Date.UTC(2026, 4, 6, 9, m));
+  await db.insert(telemetry).values([
+    { ident: 'ident-fix', at: at(0), keysId: set?.id, fix: true },
+    { ident: 'ident-fix', at: at(1), keysId: set?.id, fix: false },
+  ]);
+  await createSensor('veh-fix', { name: 'Own fix', type: 'custom', formula: 'position.fix' });
+  const now = (await latestReadings('veh-fix')) ?? [];
+  expect(now.find((s) => s.label === 'Own fix')).toMatchObject({ at: at(1).toISOString() });
+  expect(now.find((s) => s.label === 'Own fix')?.value).not.toBe('N/A');
+});
+
 it('reads a sensor nothing ever carried in the same statements whatever the history length', async () => {
   const unit = async (id: string, n: number) => {
     await db.insert(vehicle).values({ id, name: id, ident: `ident-${id}` });
