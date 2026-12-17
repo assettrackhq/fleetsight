@@ -13,6 +13,7 @@ import { SplitView } from '@/components/layout/SplitView';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Copyable } from '@/components/ui/copyable';
 import { EmptyState } from '@/components/ui/feedback';
 import { Confirm, Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
@@ -22,7 +23,7 @@ import { ago, at } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
-import { Copyable, McpCard } from './mcp';
+import { McpCard } from './mcp';
 import { type KeyDraft, KeyPanel, NewKeyPanel } from './panel';
 
 const expired = (at: string | null) => at !== null && Date.parse(at) <= Date.now();

@@ -67,7 +67,7 @@
   "settings_dialog_two_step_hint": "The second step is only yours to add.",
   "settings_dialog_type_password_title": "Type your password",
   "settings_empty_no_invitations": "Nothing outstanding",
-  "settings_empty_no_keys": "No keys yet",
+  "settings_empty_no_keys": "No API keys",
   "settings_error_import_empty": "There are no rows under the header line.",
   "settings_error_import_no_ident": "The first line needs an ident or IMEI column.",
   "settings_error_passwords_differ": "The two do not match.",
@@ -169,7 +169,7 @@
   "settings_panel_your_account": "Your account",
   "settings_receipt_audit_export_cut": "The file holds only {count} entries; narrow the filters for the rest",
   "settings_receipt_invitation_withdrawn": "Invitation withdrawn.",
-  "settings_receipt_key_revoked": "{name} no longer works.",
+  "settings_receipt_key_revoked": "{name} revoked.",
   "settings_receipt_link_ready": "Link ready for {email}.",
   "settings_receipt_new_link": "A new link for {email} — the one before it no longer works.",
   "settings_receipt_password_changed": "Password changed. Every other device has to sign in again.",
@@ -717,5 +717,12 @@
   "settings_text_audit_zones_replace": "Zone changed",
   "settings_term_alert_rule": "Alert rule",
   "settings_term_webhook": "Webhook",
-  "settings_term_zone": "Zone"
+  "settings_term_zone": "Zone",
+  "settings_panel_organization": "Organization",
+  "settings_field_keep_video_for": "Keep video for",
+  "settings_table_owner": "Owner",
+  "settings_table_created": "Created",
+  "settings_text_no_owner": "No owner",
+  "settings_panel_created_by": "Created by {name}",
+  "settings_dialog_revoke_key_text": "Agents using this key stop working."
 }

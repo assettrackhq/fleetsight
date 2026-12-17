@@ -16,8 +16,8 @@ import { TopBar } from './TopBar';
 export interface FrameNav {
   /** The sidebar's rows, in order. */
   items: NavItem[];
-  /** Reached from the account menu; the sidebar lists it only while one of its pages is open. */
-  settings?: NavItem;
+  /** The signed-in person's own page, reached from the account menu. */
+  account?: NavItem;
   /** What ⌘K offers for a query. A hook: the open palette calls it on every render. */
   useHits: (query: string, me: Me) => Hit[];
   /** Told of every row the palette opens, for an app that keeps the places opened lately. */

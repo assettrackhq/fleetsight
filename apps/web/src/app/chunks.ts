@@ -2,6 +2,7 @@
 // components; a link warms one under the pointer, so the click has nothing left to wait for.
 
 export const chunk = {
+  account: () => import('@/screens/account'),
   board: () => import('@/screens/dashboards/Board'),
   brandSetup: () => import('@/screens/settings/Brand/Setup.tsx'),
   dashboards: () => import('@/screens/dashboards/Board/tabs.tsx'),
@@ -39,6 +40,7 @@ const OF_PATH: Array<[RegExp, keyof typeof chunk]> = [
   [/^\/video\/requests\/?$/, 'history'],
   [/^\/video/, 'library'],
   [/^\/settings/, 'settings'],
+  [/^\/account/, 'account'],
   [/^\/objects/, 'objects'],
   [/^\/device\/?$/, 'device'],
   [/^\/share\/[^/]+/, 'share'],

@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import type { BoardCounts, Me } from '@/api';
 import { isActive, type NavItem, subLinks } from '@/app/nav';
 import { ChevronRight } from '@/components/icons';
@@ -97,9 +98,7 @@ function Row({
         >
           {item.label}
         </Link>
-        {subs.map((sub) => (
-          <SubLink key={sub.label} {...sub} />
-        ))}
+        <SubLinks subs={subs} />
       </Flyout>
     );
   if (subs.length === 0) return link;
@@ -138,14 +137,24 @@ function Row({
         <div className="overflow-hidden">
           {/* The guide line sits under the icons, 10px of padding plus half a 16px glyph. */}
           <div className="mt-0.5 ml-4.5 space-y-px border-l border-border pl-2">
-            {subs.map((sub) => (
-              <SubLink key={sub.label} {...sub} />
-            ))}
+            <SubLinks subs={subs} />
           </div>
         </div>
       </div>
     </div>
   );
+}
+
+/** A section's pages, with a caption over the first page of each run of one group. */
+function SubLinks({ subs }: { subs: ReturnType<typeof subLinks> }) {
+  return subs.map((sub, i) => (
+    <Fragment key={sub.label}>
+      {sub.group && sub.group !== subs[i - 1]?.group ? (
+        <p className="truncate px-2 pt-2 pb-0.5 text-caption text-muted-foreground">{sub.group}</p>
+      ) : null}
+      <SubLink {...sub} />
+    </Fragment>
+  ));
 }
 
 /** One view or page of the screen above it, in the tree or in the rail's flyout. */

@@ -26,10 +26,38 @@ describe('subLinks', () => {
     expect(subLinks(reports, '/reports', owner)).toEqual([]);
   });
 
+  it('lists Settings in order, under the captions Units, Alerts and Users', () => {
+    const links = subLinks(SETTINGS, '/settings', owner);
+    expect(links.map((tab) => tab.label)).toEqual([
+      'General',
+      'Units',
+      'Sensor templates',
+      'Views',
+      'Alerts',
+      'Email templates',
+      'Users',
+      'API keys',
+      'Audit',
+    ]);
+    const group = (label: string) => links.find((tab) => tab.label === label)?.group;
+    expect(group('General')).toBeUndefined();
+    expect([group('Units'), group('Views')]).toEqual(['Units', 'Units']);
+    expect([group('Alerts'), group('Email templates')]).toEqual(['Alerts', 'Alerts']);
+    expect([group('Users'), group('API keys'), group('Audit')]).toEqual([
+      'Users',
+      'Users',
+      'Users',
+    ]);
+  });
+
   it('leaves out a page the role may not open', () => {
-    const labels = (me: Me) => subLinks(SETTINGS, '/settings', me).map((tab) => tab.label);
-    expect(labels(owner)).toContain('Audit');
-    expect(labels(viewer)).not.toContain('Audit');
+    const labels = subLinks(SETTINGS, '/settings', viewer).map((tab) => tab.label);
+    for (const gated of ['API keys', 'Views', 'Email templates', 'Audit'])
+      expect(labels).not.toContain(gated);
+  });
+
+  it('ends the sidebar with Settings', () => {
+    expect(NAV.at(-1)?.to).toBe('/settings');
   });
 });
 
@@ -63,9 +91,10 @@ describe('screenName', () => {
   it('names the most specific screen a path is on', () => {
     expect(screenName('/')).toBe('Monitoring');
     expect(screenName('/units/u1')).toBe('Monitoring');
-    expect(screenName('/settings')).toBe('Install');
-    expect(screenName('/settings/email')).toBe('Email');
-    expect(screenName('/settings/people/p1')).toBe('People');
+    expect(screenName('/settings')).toBe('General');
+    expect(screenName('/settings/email')).toBe('Email templates');
+    expect(screenName('/settings/users/p1')).toBe('Users');
+    expect(screenName('/account')).toBe('Account');
     expect(screenName('/objects/zones')).toBe('Zones');
     expect(screenName('/objects/drivers/d1')).toBe('Drivers');
   });
