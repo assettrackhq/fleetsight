@@ -5355,7 +5355,7 @@
         },
         {
           "cardExpired": false,
-          "cardExpiresOn": "2029-06-13",
+          "cardExpiresOn": "2029-06-12",
           "coveredThrough": null,
           "dueOn": "2026-07-12",
           "id": "id000067",
@@ -5367,7 +5367,7 @@
         },
         {
           "cardExpired": false,
-          "cardExpiresOn": "2029-06-12",
+          "cardExpiresOn": "2029-06-13",
           "coveredThrough": null,
           "dueOn": "2026-07-12",
           "id": "id000065",
