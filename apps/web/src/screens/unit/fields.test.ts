@@ -20,6 +20,17 @@ const point = (at: string, over: Partial<Point> = {}): Point => ({
 });
 const fields = fieldsOf(unit, items, ['ignition', `${PARAM}din1`]);
 
+describe('a message without a fix', () => {
+  it('shows a dash for latitude and longitude but writes an empty cell', () => {
+    const field = (key: string) => fields.find((f) => f.key === key);
+    const bare = point('2026-12-09T07:51:37.000Z', { position: null });
+    expect(field('lat')?.show(bare)).toBe('—');
+    expect(field('lon')?.show(bare)).toBe('—');
+    expect(field('lat')?.raw(bare)).toBe('');
+    expect(field('lon')?.raw(bare)).toBe('');
+  });
+});
+
 describe('the telemetry file', () => {
   it('writes Time, the device id and the picked columns in the table order', () => {
     const [head] = csvLines(fields, ['speed', 'lat', `${PARAM}driver`], []);

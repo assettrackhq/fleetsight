@@ -2,22 +2,28 @@ import { useCallback, useEffect } from 'react';
 import type { useSearchParams } from 'react-router-dom';
 import { type Opened, writeOpen } from './open';
 
-export type Show = (item: Opened | null, nextView?: 'map') => void;
+export type Show = (item: Opened | null, nextView?: 'map', replace?: boolean) => void;
 
-/** Opens an item in the address, or closes the pane; `nextView` switches the view in the same step. */
+/**
+ * Opens an item in the address, or closes the pane; `nextView` switches the view in the same step.
+ * A close nobody clicked passes `replace`, or Back would return to what is closed again.
+ */
 export function useShow(setParams: ReturnType<typeof useSearchParams>[1]): Show {
   return useCallback(
-    (item, nextView) =>
-      setParams((p) => {
-        if (item) p.set('open', writeOpen(item));
-        else {
-          p.delete('open');
-          // A card closed at full screen: the next one opens beside the list again.
-          p.delete('full');
-        }
-        if (nextView) p.set('view', nextView);
-        return p;
-      }),
+    (item, nextView, replace) =>
+      setParams(
+        (p) => {
+          if (item) p.set('open', writeOpen(item));
+          else {
+            p.delete('open');
+            // A card closed at full screen: the next one opens beside the list again.
+            p.delete('full');
+          }
+          if (nextView) p.set('view', nextView);
+          return p;
+        },
+        { replace },
+      ),
     [setParams],
   );
 }

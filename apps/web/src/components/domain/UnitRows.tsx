@@ -6,7 +6,7 @@ import {
   UNIT_PROTOCOLS,
   type UnitProtocol,
 } from '@fleetsight/contract';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Channel, Unit, UnitPatch } from '@/api';
 import {
   Boxes,
@@ -74,6 +74,7 @@ export function UnitRows({
   onUpdate,
   named = false,
   locked = true,
+  groupsRow,
 }: {
   unit: Unit;
   groups: string[];
@@ -83,6 +84,8 @@ export function UnitRows({
   named?: boolean;
   /** The device ID and type stay as they are: the install's provider adds units, or it is unknown. */
   locked?: boolean;
+  /** Stands in for the groups row while `groups` is not known. */
+  groupsRow?: ReactNode;
 }) {
   // Each write sends the whole list, so it builds on the last one sent, not on the copy from the
   // last reload: a toggle then a rename in one menu would otherwise undo the toggle.
@@ -162,15 +165,17 @@ export function UnitRows({
           disabled={!mayWrite}
           onChange={(model) => onUpdate({ model })}
         />
-        <ActionRow
-          icon={Boxes}
-          label={m.common_term_groups()}
-          value={groups.length > 0 ? groups.join(', ') : m.common_badge_none()}
-          onClick={() => {
-            rememberReturn();
-            void go('/objects/unit-groups');
-          }}
-        />
+        {groupsRow ?? (
+          <ActionRow
+            icon={Boxes}
+            label={m.common_term_groups()}
+            value={groups.length > 0 ? groups.join(', ') : m.common_badge_none()}
+            onClick={() => {
+              rememberReturn();
+              void go('/objects/unit-groups');
+            }}
+          />
+        )}
       </RowGroup>
       <RowGroup
         title={

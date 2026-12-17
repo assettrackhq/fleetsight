@@ -86,4 +86,13 @@ describe('fits', () => {
     expect(fits(cards, { x: 5, y: 0, w: 6, h: 2 })).toBe(false);
     expect(fits(cards, { x: 8, y: 0, w: 6, h: 2 })).toBe(false);
   });
+
+  it('refuses a spot above or beside the grid, or one with no size', () => {
+    const cards = [{ key: 'a', w: 6, h: 2, x: 0, y: 0 }];
+    expect(fits(cards, { x: 0, y: -1, w: 3, h: 2 })).toBe(false);
+    expect(fits(cards, { x: -1, y: 0, w: 3, h: 2 })).toBe(false);
+    expect(fits(cards, { x: 0, y: 0, w: 0, h: 2 })).toBe(false);
+    expect(fits(cards, { x: 0, y: 0, w: 3, h: 0 })).toBe(false);
+    expect(fits(cards, { x: 6, y: 0, w: 6, h: 2 })).toBe(true);
+  });
 });

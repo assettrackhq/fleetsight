@@ -1,16 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import {
   boundOf,
+  entriesAfter,
+  type IntervalRow,
   intervalRow,
-  intervalsOf,
+  intervalsWire,
   numberOf,
+  type PointRow,
   pastedPoints,
   pointRow,
-  pointsOf,
-  rowsAfter,
-  sendOf,
+  pointsWire,
+  same,
+  settledEntries,
+  stableKey,
   typedOr,
 } from './calibration';
+
+const pointsOf = (rows: PointRow[]) => pointsWire(rows.map((row) => ({ row, saved: null })));
+const intervalsOf = (rows: IntervalRow[]) =>
+  intervalsWire(rows.map((row) => ({ row, saved: null })));
 
 describe('pastedPoints', () => {
   it('reads two columns copied out of a spreadsheet', () => {
@@ -90,6 +98,36 @@ describe('the rows on the wire', () => {
       { from: 0, to: null, word: 'Warm', tone: 'neutral' },
     ]);
   });
+  it('keeps a saved point when a cell is blank or unreadable, and omits an incomplete new row', () => {
+    expect(
+      pointsWire([
+        { row: { x: '1.x', y: '5' }, saved: { x: 0, y: 0 } },
+        { row: { x: '', y: '2' }, saved: { x: 3, y: 4 } },
+        { row: { x: '1.x', y: '' }, saved: null },
+        { row: { x: '7', y: '8' }, saved: null },
+      ]),
+    ).toEqual([
+      { x: 0, y: 5 },
+      { x: 3, y: 2 },
+      { x: 7, y: 8 },
+    ]);
+  });
+
+  it('keeps a saved interval when an endpoint is unreadable or the word is blank', () => {
+    const cold = { from: 0, to: 10, word: 'Cold', tone: 'red' as const };
+    expect(
+      intervalsWire([
+        { row: { from: 'abc', to: '10', word: 'Cold', tone: 'red' }, saved: cold },
+        { row: { from: '5', to: '', word: '', tone: 'blue' }, saved: cold },
+        { row: { from: 'abc', to: '1', word: 'Warm', tone: 'neutral' }, saved: null },
+        { row: { from: '  ', to: '0', word: 'Frozen', tone: 'blue' }, saved: null },
+      ]),
+    ).toEqual([
+      { from: 0, to: 10, word: 'Cold', tone: 'red' },
+      { from: 5, to: null, word: 'Cold', tone: 'blue' },
+      { from: null, to: 0, word: 'Frozen', tone: 'blue' },
+    ]);
+  });
 });
 
 describe('a number as typed', () => {
@@ -112,33 +150,51 @@ describe('a number as typed', () => {
 });
 
 describe('rows over what is saved', () => {
-  const saved = [{ x: 0, y: 0 }];
-
-  it('sends only what differs from the saved value', () => {
-    expect(
-      sendOf(
-        [
-          { x: '0', y: '0' },
-          { x: '5', y: '' },
-        ],
-        saved,
-        pointsOf,
-      ),
-    ).toBeNull();
-    expect(sendOf([{ x: '0', y: '1' }], saved, pointsOf)).toEqual([{ x: 0, y: 1 }]);
+  it('gives a saved row back what is sent for its blank and unreadable cells only', () => {
+    const points = settledEntries(
+      [
+        { row: { x: '', y: '1.x' }, saved: { x: 3, y: 4 } },
+        { row: { x: '1,5', y: '' }, saved: { x: 0, y: 0 } },
+        { row: { x: '', y: '7' }, saved: null },
+      ],
+      pointRow,
+      pointsWire,
+    );
+    expect(points.map((e) => e.row)).toEqual([
+      { x: '3', y: '4' },
+      { x: '1,5', y: '0' },
+      { x: '', y: '7' },
+    ]);
+    const cold = { from: 0, to: 10, word: 'Cold', tone: 'red' as const };
+    const [interval] = settledEntries(
+      [{ row: { from: 'abc', to: '', word: ' ', tone: 'blue' as const }, saved: cold }],
+      intervalRow,
+      intervalsWire,
+    );
+    expect(interval?.row).toEqual({ from: '0', to: '', word: 'Cold', tone: 'blue' });
   });
 
-  it('keeps rows being typed while they say what is saved, and rebuilds them after a reload', () => {
-    const typed = [
-      { x: '0', y: '0' },
-      { x: '5', y: '' },
+  it('recognises the same interval whatever order a jsonb answer names its keys in', () => {
+    const saved = [{ to: 10, from: 0, tone: 'red' as const, word: 'Cold' }];
+    const typed = [{ from: '0', to: '10', word: 'Cold', tone: 'red' as const }];
+    expect(same(intervalsOf(typed), saved)).toBe(true);
+    expect(stableKey({ from: 0, to: 10, word: 'Cold', tone: 'red' })).toBe(
+      stableKey({ word: 'Cold', tone: 'red', to: 10, from: 0 }),
+    );
+  });
+
+  it('keeps saved origins across a reload that changes nothing, including a just-saved row', () => {
+    const cold = { from: 0, to: 10, word: 'Cold', tone: 'red' as const };
+    const entries = [
+      { row: { from: '0', to: '10', word: 'Cold', tone: 'red' as const }, saved: cold },
     ];
-    expect(rowsAfter(typed, saved, pointRow, pointsOf)).toBe(typed);
-    expect(rowsAfter(typed, [{ x: 1, y: 2 }], pointRow, pointsOf)).toEqual([{ x: '1', y: '2' }]);
-  });
-
-  it('keeps an interval with no word on screen', () => {
-    const typed = [{ from: '1', to: '2', word: '', tone: 'red' as const }];
-    expect(rowsAfter(typed, [], intervalRow, intervalsOf)).toBe(typed);
+    expect(entriesAfter(entries, [cold], intervalRow, intervalsWire)).toEqual(entries);
+    const warm = { from: 1, to: 2, word: 'Warm', tone: 'neutral' as const };
+    const added = {
+      row: { from: '1', to: '2', word: 'Warm', tone: 'neutral' as const },
+      saved: null,
+    };
+    const after = entriesAfter([...entries, added], [cold, warm], intervalRow, intervalsWire);
+    expect(after[1]?.saved).toEqual(warm);
   });
 });

@@ -2,7 +2,7 @@
 // then the same legs as its list, or every trip, stop and task as a row of a table.
 
 import { type ReactNode, useMemo } from 'react';
-import { type EventPage, type EventRow, type People, type Trips, type Unit, useLoad } from '@/api';
+import { type EventRow, type People, type Trips, type Unit, useLoad } from '@/api';
 import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { PURPOSE } from '@/components/domain/modules/feed.js';
 import { DayHead } from '@/components/domain/modules/parts.js';
@@ -10,14 +10,16 @@ import { periodText } from '@/components/domain/PeriodField';
 import { History, Route } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { ScrollArea } from '@/components/ui/scroll';
 import { type Column, DataTable } from '@/components/ui/table';
 import { CARD_META, CARD_ORDER, eventName } from '@/domain/meta';
-import type { Period } from '@/domain/period';
+import { type Period, useSpan } from '@/domain/period';
 import { day, dist, span, speed, stamp } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { DayLegs, KINDS, type Leg, type LegKind, legsOf, onlyKinds } from '../../chronology/list';
 import { writeOpen } from '../../chronology/open';
+import { useAllEvents } from '../../load';
 import { ChartBody } from './custom';
 import { ChartRows, charted, START } from './custom-panel';
 import {
@@ -58,6 +60,16 @@ const lasted = (t: Trip) => Date.parse(t.end) - Date.parse(t.begin);
 export type Who = (id: string | null) => string;
 type Value = ReactNode | number | string | null;
 
+export type Row =
+  | { id: string; at: string; kind: 'trip'; trip: Trip }
+  | { id: string; at: string; kind: 'stop'; stop: Stop }
+  | { id: string; at: string; kind: 'task'; task: Event };
+
+const byTrip =
+  (pick: (t: Trip) => number) =>
+  (r: Row): number | null =>
+    r.kind === 'trip' ? pick(r.trip) : null;
+
 /** Each field's value for a trip, a stop and a task; a field a row does not have is left out. */
 const CELLS: Record<
   string,
@@ -65,17 +77,22 @@ const CELLS: Record<
     trip?: (t: Trip) => Value;
     stop?: (s: Stop) => Value;
     task?: (e: Event, who: Who) => Value;
-    sort?: (t: Trip) => number;
+    sort?: (r: Row) => string | number | null;
   }
 > = {
-  distance: { trip: (t) => dist(t.distanceKm), sort: (t) => t.distanceKm },
+  distance: { trip: (t) => dist(t.distanceKm), sort: byTrip((t) => t.distanceKm) },
   duration: {
     trip: (t) => span(lasted(t)),
-    stop: (s) => (s.until ? span(Date.parse(s.until) - Date.parse(s.at)) : null),
-    sort: lasted,
+    stop: (s) => (s.until && s.fromKnown ? span(Date.parse(s.until) - Date.parse(s.at)) : null),
+    sort: (r) => {
+      if (r.kind === 'trip') return lasted(r.trip);
+      if (r.kind === 'stop' && r.stop.until && r.stop.fromKnown)
+        return Date.parse(r.stop.until) - Date.parse(r.stop.at);
+      return null;
+    },
   },
-  maxSpeed: { trip: (t) => speed(t.maxSpeedKmh), sort: (t) => t.maxSpeedKmh },
-  avgSpeed: { trip: (t) => speed(t.avgSpeedKmh), sort: (t) => t.avgSpeedKmh },
+  maxSpeed: { trip: (t) => speed(t.maxSpeedKmh), sort: byTrip((t) => t.maxSpeedKmh) },
+  avgSpeed: { trip: (t) => speed(t.avgSpeedKmh), sort: byTrip((t) => t.avgSpeedKmh) },
   route: { trip: (t) => [t.startAddress, t.endAddress].filter(Boolean).join(' → ') || null },
   purpose: { trip: (t) => (t.purpose ? PURPOSE[t.purpose] : null) },
   note: { trip: (t) => t.note },
@@ -84,6 +101,7 @@ const CELLS: Record<
     task: (e) => (
       <Badge tone={CARD_META[e.reviewStatus].tone}>{CARD_META[e.reviewStatus].label}</Badge>
     ),
+    sort: (r) => (r.kind === 'task' ? CARD_ORDER.indexOf(r.task.reviewStatus) : null),
   },
   assignee: { task: (e, who) => who(e.assigneeId) },
   place: { trip: (t) => t.endAddress, stop: (s) => s.place, task: (e) => e.address },
@@ -108,11 +126,6 @@ function keptLegs(legs: Leg[], config: Config, allowed: LegKind[]): Leg[] {
   return onlyKinds(narrowed, kindsOf(config, allowed));
 }
 
-export type Row =
-  | { id: string; at: string; kind: 'trip'; trip: Trip }
-  | { id: string; at: string; kind: 'stop'; stop: Stop }
-  | { id: string; at: string; kind: 'task'; task: Event };
-
 const KIND_LABEL: Record<LegKind, string> = {
   trip: m.common_term_trip(),
   stop: m.unit_term_parking(),
@@ -120,24 +133,24 @@ const KIND_LABEL: Record<LegKind, string> = {
 };
 
 /** One row per kept trip, stop and task, newest first. A leg kept only for its tasks has no row. */
-function rowsOf(legs: Leg[], kinds: LegKind[]): Row[] {
+export function rowsOf(legs: Leg[], kinds: LegKind[]): Row[] {
   return legs.flatMap((leg): Row[] => {
     const own: Row[] = !kinds.includes(leg.kind)
       ? []
       : leg.kind === 'trip'
         ? [
             {
-              id: writeOpen({ kind: 'trip', id: leg.trip.id }),
+              id: writeOpen({ kind: 'trip', id: leg.trip.begin }),
               at: leg.at,
               kind: 'trip',
               trip: leg.trip,
             },
           ]
-        : [{ id: writeOpen({ kind: 'stop', at: leg.at }), at: leg.at, kind: 'stop', stop: leg }];
+        : [{ id: writeOpen({ kind: 'stop', at: leg.key }), at: leg.at, kind: 'stop', stop: leg }];
     const tasks = [...leg.events]
       .reverse()
       .map((e): Row => ({ id: e.id, at: e.occurredAt, kind: 'task', task: e }));
-    return [...own, ...tasks];
+    return [...own, ...tasks].sort((a, b) => b.at.localeCompare(a.at));
   });
 }
 
@@ -169,12 +182,12 @@ export function columnsOf(config: Config, who: Who, kinds: LegKind[]): Column<Ro
         header: f.label,
         className: ['route', 'note', 'place'].includes(f.key) ? 'max-w-60 truncate' : undefined,
         cell: (r) => cellOf(r, f.key, who),
-        sort: sort
-          ? (r) => (r.kind === 'trip' ? sort(r.trip) : null)
-          : (r) => {
-              const v = cellOf(r, f.key, who);
-              return typeof v === 'string' ? v : null;
-            },
+        sort:
+          sort ??
+          ((r) => {
+            const v = cellOf(r, f.key, who);
+            return typeof v === 'string' ? v : null;
+          }),
       };
     }),
   ];
@@ -207,33 +220,41 @@ export function Rows({
 }: BodyProps & { allowed: LegKind[] }) {
   const unit = scope.unit as Unit;
   const { from, to } = period;
-  const { data: loaded } = useLoad<Trips>(
+  const { data: loaded, error: tripsError } = useLoad<Trips>(
     given ? null : `/vehicles/${unit.id}/trips?from=${from}&to=${to}`,
   );
   const trips = given ?? loaded;
-  // shortcut: the newest 100 of the period only; page through once a unit holds more in a month.
-  const { data: events } = useLoad<EventPage>(
+  const { data: events, error: eventsError } = useAllEvents(
     `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=${PAGE_SIZE.period}`,
     POLL_MS.slow,
+    'events',
   );
-  const { data: people } = useLoad<People>('/users');
+  const { data: people, error: peopleError } = useLoad<People>('/users', POLL_MS.slow);
   const legs = useMemo(
     () =>
       keptLegs(
         legsOf(
           trips?.trips ?? [],
-          (events?.events ?? []).map((r) => r.event),
+          (events ?? []).map((r) => r.event),
         ),
         config,
         allowed,
       ),
     [trips, events, config, allowed],
   );
-  if (!trips || !events) return <Skeletons n={4} className={ROW_SKELETON} />;
+  const loadError = (given ? null : tripsError) ?? eventsError;
+  if (!loadError && (!trips || !events)) return <Skeletons n={4} className={ROW_SKELETON} />;
+  if (!trips || !events)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <Problem error={loadError ?? peopleError} />
+      </div>
+    );
   const empty = <EmptyState icon={<Route />} title={m.common_empty_nothing_in_period()} />;
   const who: Who = (id) => people?.users.find((u) => u.id === id)?.name ?? '—';
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <Problem error={loadError ?? peopleError} />
       {allowed.includes('trip') ? <Summary trips={trips.trips} period={period} /> : null}
       {config.show === 'table' ? (
         <DataTable
@@ -250,10 +271,12 @@ export function Rows({
             legs={legs}
             people={people}
             trip={null}
-            onTrip={(t) => go('chronology', t ? writeOpen({ kind: 'trip', id: t.id }) : undefined)}
+            onTrip={(t) =>
+              go('chronology', t ? writeOpen({ kind: 'trip', id: t.begin }) : undefined)
+            }
             event={null}
             onEvent={(id) => go('chronology', id)}
-            onStop={(at) => go('chronology', writeOpen({ kind: 'stop', at }))}
+            onStop={(key) => go('chronology', writeOpen({ kind: 'stop', at: key }))}
           />
         </ScrollArea>
       ) : (
@@ -269,17 +292,17 @@ export const STATUS: Only = {
   options: CARD_ORDER.map((s) => ({ value: s, label: CARD_META[s].label })),
 };
 
-/** The task types the scope's units have had. */
+/** The task types the scope's units have had in the period the cards show. */
 export function useTaskTypes(scope: Scope): Only {
-  // shortcut: the types among the newest 100 tasks; a type older than those is not offered.
-  const { data } = useLoad<EventPage>(`/events?${unitsQuery(scope)}&pageSize=${PAGE_SIZE.period}`);
-  const types = useMemo(
-    () => [...new Set((data?.events ?? []).map((r) => r.event.type))].sort(),
-    [data],
+  const { from, to } = useSpan().period;
+  const { data } = useAllEvents(
+    `/events?${unitsQuery(scope)}&from=${from}&to=${to}&pageSize=${PAGE_SIZE.period}`,
   );
+  const types = useMemo(() => [...new Set((data ?? []).map((r) => r.event.type))].sort(), [data]);
   return {
     key: 'type',
     label: m.common_term_type(),
+    named: eventName,
     options: types.map((t) => ({ value: t, label: eventName(t) })),
   };
 }

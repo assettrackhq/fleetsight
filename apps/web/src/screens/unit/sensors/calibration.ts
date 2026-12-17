@@ -1,5 +1,6 @@
 // A sensor's tables as the panel edits them, a row of text per point or interval, and as the wire
-// carries them. Only a whole row is sent: a row being typed stays on screen until it is one.
+// carries them. Only a whole row is sent: a row being typed stays on screen until it is one, and a
+// saved row keeps its saved value where a cell is blank or not a number.
 
 import type { CalibrationPoint, SensorInterval, SensorTone } from '@fleetsight/contract';
 import { cells, delimiterOf } from '@/lib/csv';
@@ -9,32 +10,73 @@ export { boundOf, numberOf } from '@/lib/number';
 
 export type PointRow = { x: string; y: string };
 export type IntervalRow = { from: string; to: string; word: string; tone: SensorTone };
+/** A row as edited, with the saved item it started from, or null for a newly added row. */
+export type RowEntry<T, R> = { row: R; saved: T | null };
 
 /** A value as typed; text that is not a number, empty included, keeps the saved one. */
 export const typedOr = (text: string, saved: number) => numberOf(text) ?? saved;
 
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const canonical = (value: unknown): unknown => {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, x]) => [k, canonical(x)]),
+    );
+  return value;
+};
 
-/** The rows to show once the saved value changes: kept while they say the same, else rebuilt. */
-export const rowsAfter = <T, R>(
-  rows: R[],
+/** Whether two wire values say the same, whatever order a jsonb answer names the keys in. */
+export const same = (a: unknown, b: unknown) =>
+  JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+
+/** The saved value as a key that changes only when what it says changes. */
+export const stableKey = (value: unknown) => JSON.stringify(canonical(value));
+
+/** A saved row's blank or unreadable cells take back what is sent for them. */
+export const settledEntries = <T, R extends Record<string, string>>(
+  entries: RowEntry<T, R>[],
+  toRow: (t: T) => R,
+  wire: (entries: RowEntry<T, R>[]) => T[],
+): RowEntry<T, R>[] =>
+  entries.map((entry) => {
+    const [sent] = entry.saved ? wire([entry]) : [];
+    if (sent === undefined) return entry;
+    const back = toRow(sent);
+    const row = Object.fromEntries(
+      Object.entries(entry.row).map(([key, text]) => {
+        const readable = key === 'word' ? text.trim() !== '' : numberOf(text) !== null;
+        return [key, readable ? text : back[key]];
+      }),
+    ) as R;
+    return { ...entry, row };
+  });
+
+/** The entries to show once the saved value changes, keeping each row and its saved origin in step. */
+export const entriesAfter = <T, R>(
+  entries: RowEntry<T, R>[],
   saved: T[],
   toRow: (t: T) => R,
-  wire: (r: R[]) => T[],
-) => (same(wire(rows), saved) ? rows : saved.map(toRow));
-
-/** What the rows send, or null when it is what is saved. */
-export function sendOf<T, R>(rows: R[], saved: T[], wire: (r: R[]) => T[]): T[] | null {
-  const next = wire(rows);
-  return same(next, saved) ? null : next;
-}
+  wire: (entries: RowEntry<T, R>[]) => T[],
+) => {
+  if (!same(wire(entries), saved)) return saved.map((t) => ({ row: toRow(t), saved: t }));
+  let at = 0;
+  return entries.map((entry) => {
+    if (!wire([entry]).length) return entry;
+    const t = saved[at];
+    at += 1;
+    return t === undefined ? entry : { row: entry.row, saved: t };
+  });
+};
 
 export const pointRow = (p: CalibrationPoint): PointRow => ({ x: String(p.x), y: String(p.y) });
 
-export function pointsOf(rows: PointRow[]): CalibrationPoint[] {
-  return rows.flatMap((r) => {
-    const x = numberOf(r.x);
-    const y = numberOf(r.y);
+export function pointsWire(entries: RowEntry<CalibrationPoint, PointRow>[]): CalibrationPoint[] {
+  return entries.flatMap(({ row, saved }) => {
+    const x = numberOf(row.x);
+    const y = numberOf(row.y);
+    if (saved) return [{ x: x ?? saved.x, y: y ?? saved.y }];
     return x === null || y === null ? [] : [{ x, y }];
   });
 }
@@ -46,11 +88,26 @@ export const intervalRow = (i: SensorInterval): IntervalRow => ({
   tone: i.tone,
 });
 
-/** An empty end is open; whether from is under to is the server's to say. */
-export function intervalsOf(rows: IntervalRow[]): SensorInterval[] {
-  return rows.flatMap((r) => {
-    const word = r.word.trim();
-    return word ? [{ from: numberOf(r.from), to: numberOf(r.to), word, tone: r.tone }] : [];
+// An empty end is open; whether from is under to is the server's to say.
+const endpointOf = (
+  text: string,
+  saved: SensorInterval | null,
+  key: 'from' | 'to',
+): number | null | 'invalid' => {
+  if (!text.trim()) return null;
+  const n = numberOf(text);
+  if (n !== null) return n;
+  return saved ? saved[key] : 'invalid';
+};
+
+export function intervalsWire(entries: RowEntry<SensorInterval, IntervalRow>[]): SensorInterval[] {
+  return entries.flatMap(({ row, saved }) => {
+    const word = row.word.trim() || saved?.word || '';
+    if (!word) return [];
+    const from = endpointOf(row.from, saved, 'from');
+    const to = endpointOf(row.to, saved, 'to');
+    if (from === 'invalid' || to === 'invalid') return [];
+    return [{ from, to, word, tone: row.tone }];
   });
 }
 

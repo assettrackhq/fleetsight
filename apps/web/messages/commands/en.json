@@ -73,6 +73,8 @@
   "commands_button_send": "Send",
   "commands_button_queue": "Queue",
   "commands_button_withdraw": "Withdraw",
+  "commands_button_order_label": "{command} — {verb}",
+  "commands_button_withdraw_label": "Withdraw — {command}, {at}",
   "commands_dialog_confirm": "{command} on {name}?",
   "commands_table_asked": "Asked",
   "commands_table_command": "Command",
@@ -91,5 +93,6 @@
   "commands_receipt_withdrawn": "Withdrawn.",
   "commands_text_by": "by {name}",
   "commands_text_system": "by the system",
-  "commands_text_rtt": "answered in {ms} ms"
+  "commands_text_rtt": "answered in {ms} ms",
+  "commands_field_keys_placeholder": "2001, 2002"
 }

@@ -30,7 +30,7 @@ test('a sensor is added from a preset, read on General, moved to the top and del
   const panel = page.getByRole('region', { name: NAME });
   const formula = panel.getByRole('textbox', { name: 'Formula' });
   await formula.pressSequentially('gsm.sig');
-  await page.getByRole('button', { name: PARAMETER, exact: true }).click();
+  await page.getByRole('option', { name: PARAMETER, exact: true }).click();
   await expect(formula).toHaveValue(PARAMETER);
   const previewed = page.waitForResponse(
     (r) =>

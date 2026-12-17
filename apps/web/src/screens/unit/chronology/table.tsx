@@ -16,7 +16,9 @@ type Row = {
   item: Opened;
   kind: string;
   begin: string;
+  fromKnown: boolean;
   end: string | null;
+  ongoing: boolean;
   title: string;
   place: string | null;
   km: number | null;
@@ -24,27 +26,33 @@ type Row = {
 };
 
 /** Every leg and every task in it as its own row, newest first. */
-export function rowsOf(legs: Leg[]): Row[] {
+function rowsOf(legs: Leg[]): Row[] {
   return legs.flatMap((leg) => {
     const own: Row =
       leg.kind === 'trip'
         ? {
-            id: writeOpen({ kind: 'trip', id: leg.trip.id }),
-            item: { kind: 'trip', id: leg.trip.id },
+            id: writeOpen({ kind: 'trip', id: leg.trip.begin }),
+            item: { kind: 'trip', id: leg.trip.begin },
             kind: m.common_term_trip(),
             begin: leg.trip.begin,
+            fromKnown: true,
             end: leg.trip.end,
-            title: [leg.trip.startAddress, leg.trip.endAddress].filter(Boolean).join(' → '),
+            ongoing: false,
+            title:
+              [leg.trip.startAddress, leg.trip.endAddress].filter(Boolean).join(' → ') ||
+              m.common_term_trip(),
             place: leg.trip.endAddress,
             km: leg.trip.distanceKm,
             status: null,
           }
         : {
-            id: writeOpen({ kind: 'stop', at: leg.at }),
-            item: { kind: 'stop', at: leg.at },
+            id: writeOpen({ kind: 'stop', at: leg.key }),
+            item: { kind: 'stop', at: leg.key },
             kind: m.unit_term_parking(),
             begin: leg.at,
+            fromKnown: leg.fromKnown,
             end: leg.until,
+            ongoing: leg.ongoing,
             title: m.common_badge_parked(),
             place: leg.place,
             km: null,
@@ -55,7 +63,9 @@ export function rowsOf(legs: Leg[]): Row[] {
       item: { kind: 'task', id: e.id },
       kind: m.unit_term_task(),
       begin: e.occurredAt,
+      fromKnown: true,
       end: null,
+      ongoing: false,
       title: eventName(e.type),
       place: e.address,
       km: null,
@@ -65,20 +75,21 @@ export function rowsOf(legs: Leg[]): Row[] {
   });
 }
 
-const lasted = (row: Row) => (row.end ? Date.parse(row.end) - Date.parse(row.begin) : null);
+const lasted = (row: Row) =>
+  row.fromKnown && row.end ? Date.parse(row.end) - Date.parse(row.begin) : null;
 
 const COLUMNS: Column<Row>[] = [
   { key: 'kind', header: m.common_term_type(), cell: (r) => r.kind, sort: (r) => r.kind },
   {
     key: 'begin',
     header: m.common_term_start(),
-    cell: (r) => stamp(r.begin),
+    cell: (r) => (r.fromKnown ? stamp(r.begin) : m.unit_text_before({ time: stamp(r.begin) })),
     sort: (r) => r.begin,
   },
   {
     key: 'end',
     header: m.common_term_end(),
-    cell: (r) => (r.end ? stamp(r.end) : '—'),
+    cell: (r) => (r.end ? stamp(r.end) : r.ongoing ? m.unit_text_still_there() : '—'),
     hide: 'md',
   },
   {

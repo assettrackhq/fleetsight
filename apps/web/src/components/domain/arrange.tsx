@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn';
 
 type Placed = { key: string; w: number; h: number; x?: number; y?: number };
 /** Which way an edge grows the card: -1 from the left or top, 1 from the right or bottom. */
-type Axis = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
+export type Axis = { x: -1 | 0 | 1; y: -1 | 0 | 1 };
 type Box = { left: number; top: number; right: number; bottom: number };
 type Drag<T> =
   | {

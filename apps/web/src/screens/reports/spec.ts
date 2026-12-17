@@ -18,8 +18,8 @@ const TRIP: SpecCondition = { field: 'kind', op: '=', value: 'trip' };
 const TIMES = ['day', 'week', 'month'] as const;
 const TIME_LABEL: Record<string, string> = {
   day: m.common_term_day(),
-  week: m.reports_select_week(),
-  month: m.reports_select_month(),
+  week: m.common_term_week(),
+  month: m.common_term_month(),
 };
 /** The unit is the scope's, so neither its id nor its groups list is a column of a row. */
 const SCOPE_KEYS = new Set(['unitId', 'unitGroup']);

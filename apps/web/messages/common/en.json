@@ -140,6 +140,7 @@
   "common_term_max_speed": "Max speed",
   "common_term_messages": "Messages",
   "common_term_model": "Model",
+  "common_term_month": "Month",
   "common_term_monitoring": "Monitoring",
   "common_term_name": "Name",
   "common_term_note": "Note",
@@ -198,6 +199,7 @@
   "common_term_user": "User",
   "common_term_van": "Van",
   "common_term_video": "Video",
+  "common_term_week": "Week",
   "common_term_vin": "VIN",
   "common_term_zones": "Zones",
   "common_text_channels": [

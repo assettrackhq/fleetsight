@@ -65,10 +65,15 @@ export const SHOW_LABEL: Record<Show, string> = {
   uptime: m.labels_select_view_uptime(),
 };
 
-export type Config = Omit<CardConfig, 'show' | 'time'> & { show: Show };
+export type Config = Omit<CardConfig, 'show'> & { show: Show };
 
 export type Field = { key: string; label: string };
-export type Only = { key: string; label: string; options: { value: string; label: string }[] };
+export type Only = {
+  key: string;
+  label: string;
+  options: { value: string; label: string }[];
+  named?: (value: string) => string;
+};
 
 export type Go = (tab: UnitTab, open?: string, view?: string) => void;
 

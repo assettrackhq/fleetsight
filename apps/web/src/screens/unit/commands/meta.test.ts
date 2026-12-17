@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Me, Unit, UnitCommand } from '@/api';
 import { keysOf } from './forms';
-import { carried, refusal } from './meta';
+import { carried, refusal, replyOf } from './meta';
 
 const unit = (protocol: Unit['protocol']) => ({ protocol }) as Unit;
 const me = (role: Me['role']) => ({ role }) as Me;
@@ -34,4 +34,12 @@ test('a history row names what the command carried', () => {
 test('parameter ids are read the way a manual is pasted', () => {
   expect(keysOf(' 2001, 2002;2003\n2001 ')).toEqual(['2001', '2002', '2003']);
   expect(keysOf(' , ')).toEqual([]);
+});
+
+test('a history reply shows the answer or the error, and paints only a failure red', () => {
+  const row = (reply: string | null, error: string | null) => ({ reply, error }) as UnitCommand;
+  expect(replyOf(row('', 'timeout'))).toEqual({ text: 'timeout', failed: true });
+  expect(replyOf(row('ok', 'timeout'))).toEqual({ text: 'ok', failed: false });
+  expect(replyOf(row('', ''))).toBeNull();
+  expect(replyOf(row(null, null))).toBeNull();
 });

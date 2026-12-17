@@ -1,13 +1,15 @@
 // Tasks: what the unit's alerts asked of people, with their status and assignee, apart from the
 // trips and parking of its events. Across many units, one table with the unit each task is on.
 
-import { type EventPage, type People, useLoad } from '@/api';
+import { type People, useLoad } from '@/api';
 import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { ClipStack } from '@/components/icons';
 import { useGo } from '@/components/nav';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
 import { m } from '@/paraglide/messages.js';
+import { useAllEvents } from '../../load';
 import { ChartBody } from './custom';
 import { ChartRows, charted, countOf } from './custom-panel';
 import { columnsOf, type Row, Rows, STATUS, TASK_FIELDS, useTaskTypes, type Who } from './events';
@@ -16,15 +18,22 @@ import { type BodyProps, keeps, type Source, unitsQuery } from './model';
 /** The scope's tasks over the period, newest first, the unit leading each row. */
 function ManyRows({ scope, config, period }: BodyProps) {
   const navigate = useGo();
-  // shortcut: the newest 100 of the period only; page through once a fleet holds more in a span.
-  const { data } = useLoad<EventPage>(
+  const { data: items, error: eventsError } = useAllEvents(
     `/events?${unitsQuery(scope)}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`,
     POLL_MS.slow,
+    'events',
   );
-  const { data: people } = useLoad<People>('/users');
-  if (!data) return <Skeletons n={4} className={ROW_SKELETON} />;
-  const named = new Map(data.events.map((c) => [c.event.id, c.vehicleName ?? '—']));
-  const rows: Row[] = data.events
+  const { data: people, error: peopleError } = useLoad<People>('/users', POLL_MS.slow);
+  const error = eventsError ?? peopleError;
+  if (!items && !eventsError) return <Skeletons n={4} className={ROW_SKELETON} />;
+  if (!items)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <Problem error={error} />
+      </div>
+    );
+  const named = new Map(items.map((c) => [c.event.id, c.vehicleName ?? '—']));
+  const rows: Row[] = items
     .map((c) => c.event)
     .filter((e) => keeps(config, 'status', e.reviewStatus) && keeps(config, 'type', e.type))
     .map((e) => ({ id: e.id, at: e.occurredAt, kind: 'task', task: e }));
@@ -36,14 +45,17 @@ function ManyRows({ scope, config, period }: BodyProps) {
     sort: (r) => named.get(r.id) ?? null,
   };
   return (
-    <DataTable
-      dense
-      height="h-full"
-      rows={rows}
-      columns={[unit, ...columnsOf(config, who, ['task'])]}
-      onRowClick={(r) => navigate(`/events/${r.id}`)}
-      empty={<EmptyState icon={<ClipStack />} title={m.unit_empty_no_tasks()} />}
-    />
+    <div className="flex h-full min-h-0 flex-col">
+      <Problem error={error} />
+      <DataTable
+        dense
+        height="min-h-0 flex-1"
+        rows={rows}
+        columns={[unit, ...columnsOf(config, who, ['task'])]}
+        onRowClick={(r) => navigate(`/events/${r.id}`)}
+        empty={<EmptyState icon={<ClipStack />} title={m.unit_empty_no_tasks()} />}
+      />
+    </div>
   );
 }
 

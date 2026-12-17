@@ -2,8 +2,15 @@ import { PeriodField } from '@/components/domain/PeriodField';
 import { Select } from '@/components/ui/field';
 import { COMPARE_LABEL, COMPARES, earlierOf, useCompare } from '@/domain/compare';
 import { TIME_LABEL, TIMES, type Time, useGrouping } from '@/domain/grouping';
-import { PRESETS, resolve, UNIT_PRESETS, useSpan, useSpanLimit } from '@/domain/period';
-import { DAY_MS } from '@/domain/time';
+import {
+  type Period,
+  PRESETS,
+  resolve,
+  UNIT_PRESETS,
+  useSpan,
+  useSpanLimit,
+} from '@/domain/period';
+import { day } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 const UNIT_NAMED = UNIT_PRESETS.map((key) => ({
@@ -62,11 +69,15 @@ function Compare() {
   );
 }
 
+/** Whether a span falls within one local calendar day, across a 23h or 25h clock-change day. */
+export const oneDayPeriod = (period: Period) =>
+  day(new Date(period.from)) === day(new Date(period.to));
+
 /** A single day has one point whatever it is grouped by, so the choice waits for a longer span. */
 function Grouping() {
   const { period } = useSpan();
   const { by, setBy } = useGrouping();
-  const oneDay = Date.parse(period.to) - Date.parse(period.from) < DAY_MS;
+  const oneDay = oneDayPeriod(period);
   return (
     <Select
       aria-label={m.common_term_group_by()}

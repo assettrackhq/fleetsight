@@ -16,7 +16,7 @@ import { m } from '@/paraglide/messages.js';
 import type { Opened } from '../open';
 import { spotAt, timesOf } from './clock';
 import { RATES, type Rate, usePlay } from './play';
-import { type Range, Scrubber } from './scrubber';
+import { clampTo, type Range, Scrubber } from './scrubber';
 
 type Event = EventRow['event'];
 const NO_POINTS: TrackPoint[] = [];
@@ -56,11 +56,11 @@ export function ChronologyMap({
   const zones = useLoad<Zones>('/zones').data?.zones;
 
   // A new scope or span starts its playback at its own beginning.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new beginning resets it
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new bounds resets it
   useEffect(() => {
     setT(bounds.from);
     setPlaying(false);
-  }, [bounds.from]);
+  }, [bounds.from, bounds.to, scope]);
 
   const spot = points ? spotAt(points, times, t) : null;
   const focus = useMemo(
@@ -144,10 +144,10 @@ export function ChronologyMap({
           }))}
           t={t}
           scope={scope}
-          onSeek={(next) => setT(Math.min(Math.max(next, bounds.from), bounds.to))}
+          onSeek={(next) => setT(clampTo(bounds, next))}
           onScope={onScope}
           onTick={(tick) => {
-            setT(tick.at);
+            setT(clampTo(bounds, tick.at));
             onOpen({ kind: 'task', id: tick.id });
           }}
         />

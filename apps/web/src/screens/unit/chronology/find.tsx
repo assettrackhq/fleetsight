@@ -5,29 +5,25 @@ import { useSearchParams } from 'react-router-dom';
 import type { EventRow, People } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
 import { eventName } from '@/domain/meta';
+import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { KINDS, type LegKind, type Narrow } from './list';
 
 export const NARROW_PARAMS = ['show', 'type', 'who', 'q'] as const;
 
 export function useNarrow() {
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const { set } = useUrlFilters();
   const narrow: Narrow = {
     kind: KINDS.find((k) => k.value === params.get('show'))?.value ?? null,
     type: params.get('type'),
     who: params.get('who'),
     q: params.get('q') ?? '',
   };
-  const set = (key: (typeof NARROW_PARAMS)[number], value: string | null) =>
-    setParams(
-      (p) => {
-        if (value) p.set(key, value);
-        else p.delete(key);
-        return p;
-      },
-      { replace: true },
-    );
-  return { narrow, set };
+  return {
+    narrow,
+    set: (key: (typeof NARROW_PARAMS)[number], value: string | null) => set(key, value),
+  };
 }
 
 export function ChronologyFind({

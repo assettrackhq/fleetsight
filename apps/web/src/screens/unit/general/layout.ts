@@ -2,8 +2,8 @@
 // rows as the cards need. A card keeps the spot it was put in and the size it was given, so a view
 // looks the same on every screen and scrolls when it is long; empty rows a person left stay empty.
 
-import { CARD_MOST_ROWS, GRID_COLUMNS } from '@fleetsight/contract';
-import { ROW_HEIGHT } from '@/domain/dashboards';
+import { CARD_MOST_ROWS, GRID_COLUMNS, type WidgetLayout } from '@fleetsight/contract';
+import { placed, ROW_HEIGHT } from '@/domain/dashboards';
 
 export const COLS = GRID_COLUMNS;
 export const ROW = ROW_HEIGHT;
@@ -12,7 +12,7 @@ const cells = (n: number, most: number) => Math.min(Math.max(Math.round(n) || 1,
 export const snapW = (w: number) => cells(w, COLS);
 export const snapH = (h: number) => cells(h, CARD_MOST_ROWS);
 
-export type Spot = { x: number; y: number; w: number; h: number };
+export type Spot = WidgetLayout;
 
 type Laid = { key: string; w: number; h: number; x?: number; y?: number };
 
@@ -75,15 +75,16 @@ export function pin<T extends Laid>(cards: T[], first?: string | null): T[] {
 
 /** Whether a spot is inside the grid and clear of every card. */
 export const fits = (cards: Laid[], spot: Spot) =>
-  spot.x >= 0 && spot.x + spot.w <= COLS && flow(cards).every((c) => !meets(c.layout, spot));
+  spot.x >= 0 &&
+  spot.y >= 0 &&
+  spot.w > 0 &&
+  spot.h > 0 &&
+  spot.x + spot.w <= COLS &&
+  flow(cards).every((c) => !meets(c.layout, spot));
 
 /** How many rows the placed cards use. */
 export function rowsOf(spots: Spot[]): number {
   return Math.max(0, ...spots.map((s) => s.y + s.h));
 }
 
-/** Where a spot sits in CSS. */
-export const placed = (s: Spot) => ({
-  gridColumn: `${s.x + 1} / span ${s.w}`,
-  gridRow: `${s.y + 1} / span ${s.h}`,
-});
+export { placed };

@@ -11,5 +11,11 @@ export const channelsOf = (unit: Unit | null): NumberedChannel[] =>
 export const usableChannels = (unit: Unit | null): NumberedChannel[] =>
   channelsOf(unit).filter((c) => c.on);
 
+/** The unit with every channel outside `allowed` switched off, keeping each channel's number. */
+export const restrictChannels = (unit: Unit, allowed: number[]): Unit => ({
+  ...unit,
+  channels: unit.channels.map((c, at) => ({ ...c, on: c.on && allowed.includes(at + 1) })),
+});
+
 export const channelName = (unit: Unit | null, n: number | null): string =>
   n === null ? '—' : (unit?.channels[n - 1]?.name ?? m.labels_term_channel_n({ n }));

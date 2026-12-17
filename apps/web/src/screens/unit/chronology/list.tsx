@@ -2,23 +2,31 @@
 // first inside too, with the tasks that happened during it on the rail between its ends.
 
 import type { EventRow, People, Trip } from '@/api';
-import { Beat, eventLine, PURPOSE } from '@/components/domain/modules/feed.js';
-import { DayHead } from '@/components/domain/modules/parts.js';
-import { Gauge, Road, Watch } from '@/components/icons';
-import { Badge } from '@/components/ui/badge';
-import { CARD_META, eventName } from '@/domain/meta';
-import { day, dist, span, speed } from '@/format';
+import { eventName } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 
-type Event = EventRow['event'];
+export type Event = EventRow['event'];
 
-export type Leg =
-  | { kind: 'trip'; at: string; trip: Trip; events: Event[] }
-  | { kind: 'stop'; at: string; until: string | null; place: string | null; events: Event[] };
+type TripLeg = { kind: 'trip'; at: string; trip: Trip; events: Event[] };
 
-// A row's figures, each a small icon and its value, as a trip and a parking both give them.
-const FIGURES =
-  'tabular-nums flex flex-wrap items-center gap-x-1.5 [&>span]:inline-flex [&>span]:items-center [&>span]:gap-0.5 [&_svg]:size-3';
+type StopLeg = {
+  kind: 'stop';
+  /** The start when known, else the earliest moment this span saw the unit parked. */
+  at: string;
+  /** False when only events show it was already parked before `at`. */
+  fromKnown: boolean;
+  until: string | null;
+  /** True only while the stop is still open now. */
+  ongoing: boolean;
+  /** Stable identity across polls and recalculation, for `open=stop:` and row keys. */
+  key: string;
+  place: string | null;
+  events: Event[];
+};
+
+export type Leg = TripLeg | StopLeg;
+
+export type Span = { from: string; to: string };
 
 export type LegKind = 'trip' | 'stop' | 'task';
 
@@ -67,193 +75,92 @@ export function narrowLegs(legs: Leg[], n: Narrow, people: People | null): Leg[]
 }
 
 /** Splits the day into trips and the stops around them, each holding the events inside it. */
-export function legsOf(trips: Trip[], given: Event[]): Leg[] {
+export function legsOf(trips: Trip[], given: Event[], bounds?: Span): Leg[] {
   const byTime = [...trips].sort((a, b) => a.begin.localeCompare(b.begin));
   // The API answers newest first; every leg reads oldest first, and a stop opens on its first event.
   const events = [...given].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt));
   const inside = (from: string | null, to: string | null) =>
     events.filter((e) => (!from || e.occurredAt >= from) && (!to || e.occurredAt < to));
+  // Overlapping trips (bad data) still cover every event; a moment in two is the later trip's.
+  const owner = (e: Event) => {
+    let found: Trip | null = null;
+    for (const trip of byTime) {
+      if (trip.begin > e.occurredAt) break;
+      if (e.occurredAt < trip.end) found = trip;
+    }
+    return found;
+  };
+  const own = new Map<Trip, Event[]>();
+  for (const e of events) {
+    const trip = owner(e);
+    if (!trip) continue;
+    const list = own.get(trip);
+    if (list) list.push(e);
+    else own.set(trip, [e]);
+  }
+
+  const stopLeg = (
+    at: string,
+    fromKnown: boolean,
+    until: string | null,
+    ongoing: boolean,
+    key: string,
+    place: string | null,
+    ownEvents: Event[],
+  ): StopLeg => ({ kind: 'stop', at, fromKnown, until, ongoing, key, place, events: ownEvents });
+
   const legs: Leg[] = [];
-  byTime.forEach((trip, i) => {
-    const before = byTime[i - 1];
-    const stop = inside(before?.end ?? null, trip.begin);
-    // The stops between two trips always show; the day's first only when something happened in it.
-    // Trips that overlap (bad data) have no stop between them, so no stop is parked for minus minutes.
-    if (before ? before.end <= trip.begin : stop.length)
-      legs.push({
-        kind: 'stop',
-        at: before?.end ?? stop[0]?.occurredAt ?? trip.begin,
-        until: before ? trip.begin : null,
-        place: trip.startAddress,
-        events: stop,
-      });
-    const next = byTime[i + 1];
-    const until = next && next.begin < trip.end ? next.begin : trip.end;
-    legs.push({ kind: 'trip', at: trip.begin, trip, events: inside(trip.begin, until) });
-  });
-  const last = byTime.at(-1);
-  const after = inside(last?.end ?? null, null);
-  if (after.length)
-    legs.push({
-      kind: 'stop',
-      at: last?.end ?? after[0]?.occurredAt ?? '',
-      until: null,
-      place: last?.endAddress ?? null,
-      events: after,
-    });
+  let maxEnd: string | null = null;
+  let maxTrip: Trip | null = null;
+  for (const trip of byTime) {
+    if (maxEnd === null) {
+      const stop = inside(null, trip.begin);
+      if (stop.length)
+        legs.push(
+          stopLeg(stop[0]!.occurredAt, false, trip.begin, false, 'first', trip.startAddress, stop),
+        );
+    } else if (maxEnd <= trip.begin) {
+      const stop = inside(maxEnd, trip.begin);
+      const before = maxTrip!;
+      legs.push(
+        stopLeg(
+          maxEnd,
+          true,
+          trip.begin,
+          false,
+          // Named by the trip before it, as it was while still open after that trip.
+          `after:${before.begin}`,
+          before.endAddress,
+          stop,
+        ),
+      );
+    }
+    legs.push({ kind: 'trip', at: trip.begin, trip, events: own.get(trip) ?? [] });
+    if (maxEnd === null || trip.end > maxEnd) {
+      maxEnd = trip.end;
+      maxTrip = trip;
+    }
+  }
+
+  const now = Date.now();
+  const live =
+    bounds !== undefined && Date.parse(bounds.from) <= now && now <= Date.parse(bounds.to);
+  const trailing = (
+    at: string,
+    fromKnown: boolean,
+    key: string,
+    place: string | null,
+    ownEvents: Event[],
+  ) => stopLeg(at, fromKnown, null, live, key, place, ownEvents);
+  if (maxEnd !== null && maxTrip !== null) {
+    const after = inside(maxEnd, null);
+    if (after.length)
+      legs.push(trailing(maxEnd, true, `after:${maxTrip.begin}`, maxTrip.endAddress, after));
+  } else {
+    const all = inside(null, null);
+    if (all.length) legs.push(trailing(all[0]!.occurredAt, false, 'first', null, all));
+  }
   return legs.reverse();
 }
 
-export function DayLegs({
-  legs,
-  people,
-  trip,
-  onTrip,
-  event,
-  onEvent,
-  stop,
-  onStop,
-}: {
-  legs: Leg[];
-  people: People | null;
-  trip: Trip | null;
-  onTrip: (trip: Trip | null) => void;
-  event: string | null;
-  onEvent: (id: string) => void;
-  /** The stop open beside the list, by when it began. */
-  stop?: string | null;
-  onStop?: (at: string) => void;
-}) {
-  const dayOf = (leg?: Leg) => (leg ? day(new Date(leg.at)) : '');
-  const multiDay = new Set(legs.map((leg) => dayOf(leg))).size > 1;
-  return (
-    <ol>
-      {legs.flatMap((leg, i) => [
-        // Over more than one day each day starts with its own sums, since a row shows only its clock.
-        multiDay && (i === 0 || dayOf(legs[i - 1]) !== dayOf(leg)) ? (
-          <li key={`day-${leg.at}`} className="sticky top-0 z-10">
-            <DayHead
-              ymd={dayOf(leg)}
-              trips={legs.flatMap((l) =>
-                l.kind === 'trip' && dayOf(l) === dayOf(leg) ? [l.trip] : [],
-              )}
-            />
-          </li>
-        ) : null,
-        <li key={leg.kind === 'trip' ? leg.trip.id : `stop-${leg.at}`} className="even:bg-stripe">
-          <ol>
-            <LegRows
-              leg={leg}
-              people={people}
-              trip={trip}
-              onTrip={onTrip}
-              event={event}
-              onEvent={onEvent}
-              stop={stop}
-              onStop={onStop}
-            />
-          </ol>
-        </li>,
-      ])}
-    </ol>
-  );
-}
-
-/**
- * One trip or stop as a block, newest on top like the list around it: a trip's stop, what happened
- * on the way and where it began; a stop's events and, at the bottom, when it parked.
- */
-function LegRows({
-  leg,
-  people,
-  trip,
-  onTrip,
-  event,
-  onEvent,
-  stop,
-  onStop,
-}: Omit<Parameters<typeof DayLegs>[0], 'legs'> & { leg: Leg }) {
-  const events = [...leg.events].reverse().map((e, i) => (
-    <Beat
-      key={e.id}
-      nested
-      // A stop has no row above its events, so its rail starts at the newest one.
-      rail={leg.kind === 'stop' && i === 0 ? 'head' : 'through'}
-      at={e.occurredAt}
-      dot="event"
-      active={e.id === event}
-      onClick={() => onEvent(e.id)}
-      title={eventName(e.type)}
-      line={eventLine(e, people)}
-      aside={<Badge tone={CARD_META[e.reviewStatus].tone}>{CARD_META[e.reviewStatus].label}</Badge>}
-    />
-  ));
-  if (leg.kind === 'stop')
-    return (
-      <>
-        {events}
-        <Beat
-          at={leg.at}
-          dot="stop"
-          rail={events.length ? 'close' : undefined}
-          active={stop === leg.at}
-          onClick={onStop ? () => onStop(leg.at) : undefined}
-          // As a trip reads: where, then for how long, the blue P saying what it is.
-          title={leg.place ?? m.common_badge_parked()}
-          line={leg.until ? null : m.common_badge_parked()}
-          aside={
-            leg.until ? (
-              <span className={FIGURES}>
-                <span title={m.common_badge_parked()}>
-                  <Watch />
-                  {span(Date.parse(leg.until) - Date.parse(leg.at))}
-                </span>
-              </span>
-            ) : null
-          }
-        />
-      </>
-    );
-  // The picked trip carries what was just saved on it before the list is asked again.
-  const shown = leg.trip.id === trip?.id ? trip : leg.trip;
-  const active = leg.trip.id === trip?.id;
-  const open = () => onTrip(active ? null : shown);
-  return (
-    <>
-      <Beat
-        at={shown.end}
-        dot="arrived"
-        rail="open"
-        active={active}
-        onClick={open}
-        title={shown.endAddress ?? m.unit_text_stop()}
-        line={shown.purpose ? PURPOSE[shown.purpose] : null}
-        aside={
-          <span className={FIGURES}>
-            <span title={m.common_term_distance()}>
-              <Road />
-              {dist(shown.distanceKm)}
-            </span>
-            <span title={m.monitoring_tip_driving()}>
-              <Watch />
-              {span(Date.parse(shown.end) - Date.parse(shown.begin))}
-            </span>
-            <span title={m.common_term_top_speed()}>
-              <Gauge />
-              {speed(shown.maxSpeedKmh)}
-            </span>
-          </span>
-        }
-      />
-      {events}
-      <Beat
-        at={shown.begin}
-        dot="departed"
-        rail="close"
-        active={active}
-        onClick={open}
-        title={shown.startAddress ?? m.common_term_start()}
-      />
-    </>
-  );
-}
+export { DayLegs } from './render';

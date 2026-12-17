@@ -85,7 +85,7 @@ export function CommandForm({
               value={keys}
               onChange={(e) => setKeys(e.target.value)}
               className="font-mono"
-              placeholder="2001, 2002"
+              placeholder={m.commands_field_keys_placeholder()}
               autoFocus
             />
           </Row>
