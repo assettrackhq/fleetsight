@@ -234,7 +234,11 @@ it('counts an alarm, a clip and a day of usage once however often the batch repe
   const owner = (await db.select().from(event)).find((row) => row.ident === 'b-cam');
   const clips = (await db.select().from(media)).filter((row) => row.ident === 'b-cam');
   expect(clips.map((row) => row.eventId)).toEqual([owner?.id, owner?.id]);
-  /// The last clip stored is the last one the camera sent.
+  /// The newest clip the camera sent, whichever came last; an older one delivered later moves nothing.
+  expect((await unit('b-cam')).cameraLastClipAt?.getTime()).toBe(START + MINUTE);
+  await send({
+    media: [clip('c-0', new Date(START - MINUTE).toISOString()), clip('c-00', at)],
+  } as unknown as Omit<IngestBatch, 'gateway' | 'sentAt'>);
   expect((await unit('b-cam')).cameraLastClipAt?.getTime()).toBe(START + MINUTE);
   expect((await db.select().from(dataUsage)).filter((r) => r.ident === 'b-cam')).toMatchObject([
     { bytes: 9 },
