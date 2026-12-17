@@ -21,7 +21,7 @@ async function savePush(userId: string, endpoint: string): Promise<void> {
       .values({ endpoint, userId, createdAt: new Date() })
       .onConflictDoUpdate({
         target: pushSubscription.endpoint,
-        set: { userId, orgId: currentOrg() },
+        set: { userId, orgId: currentOrg(), createdAt: new Date() },
       });
     const keep = (
       await tx
