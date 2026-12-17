@@ -159,3 +159,26 @@ it('moves a browser that subscribes again to the organisation of whoever it now 
     ),
   ).toEqual([{ org: 'beta', user: 'u-beta' }]);
 });
+
+it('keeps a browser it takes over as the newest, however long ago the first person subscribed it', async () => {
+  const { savePushEndpoint } = await import('../domain/events/index.js');
+  const { limits } = await import('../config/limits.js');
+  await withOrg('acme', () =>
+    db.insert(pushSubscription).values({
+      endpoint: 'https://push.example/taken',
+      userId: 'u-acme',
+      createdAt: new Date(0),
+    }),
+  );
+  for (let i = 0; i < limits.push.mostPerPerson; i += 1)
+    await withOrg('beta', () => savePushEndpoint('u-beta', `https://push.example/b-${i}`));
+  await withOrg('beta', () => savePushEndpoint('u-beta', 'https://push.example/taken'));
+  const held = await acrossOrgs(() =>
+    db
+      .select({ endpoint: pushSubscription.endpoint })
+      .from(pushSubscription)
+      .where(eq(pushSubscription.userId, 'u-beta')),
+  );
+  expect(held.map((row) => row.endpoint)).toContain('https://push.example/taken');
+  expect(held).toHaveLength(limits.push.mostPerPerson);
+});
