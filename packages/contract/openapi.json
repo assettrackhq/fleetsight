@@ -310,6 +310,54 @@
         }
       }
     },
+    "/v1/auth/profile": {
+      "put": {
+        "summary": "Keep your own first and last name.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileBody"
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/appearance": {
       "put": {
         "summary": "Keep how your own console looks, so the next browser you sign in from matches.",
@@ -1069,9 +1117,9 @@
         }
       }
     },
-    "/v1/keys": {
+    "/v1/auth/keys": {
       "get": {
-        "summary": "Every key, live and revoked. Anyone signed in may look.",
+        "summary": "The caller's own live keys.",
         "parameters": [],
         "responses": {
           "200": {
@@ -1097,7 +1145,7 @@
         }
       },
       "post": {
-        "summary": "Mint a key. The token is in this answer and nowhere else.",
+        "summary": "Mint a key that acts as the caller. The token is in this answer and nowhere else. Refused in a session opened for someone else.",
         "parameters": [],
         "responses": {
           "201": {
@@ -1150,13 +1198,108 @@
               }
             }
           }
+        }
+      }
+    },
+    "/v1/auth/keys/{id}": {
+      "delete": {
+        "summary": "Revoke one of the caller's own keys; anyone else's answers 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/keys": {
+      "get": {
+        "summary": "Every person's keys, live and revoked, each with its owner.",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only this person's keys, by their id.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Keys"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
         },
         "x-fleetsight-action": "keys.write"
       }
     },
     "/v1/keys/{id}": {
       "delete": {
-        "summary": "Revoke a key. The row stays, so the audit log keeps its actor.",
+        "summary": "Revoke anyone's key. The row stays, so the audit log keeps its actor.",
         "parameters": [
           {
             "name": "id",
@@ -1372,16 +1515,6 @@
               }
             }
           },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "404": {
             "description": "A refusal.",
             "content": {
@@ -1391,14 +1524,23 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/device/{code}/approve": {
       "post": {
-        "summary": "Approve a sign-in with the key it will be given. The key is minted on the next poll.",
+        "summary": "Approve a sign-in with a key of the approver's own, by its name. The key is minted on the next poll and acts with the approver’s role.",
         "parameters": [
           {
             "name": "code",
@@ -1469,6 +1611,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "requestBody": {
@@ -1480,8 +1632,7 @@
               }
             }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/device/{code}/deny": {
@@ -1518,16 +1669,6 @@
               }
             }
           },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "404": {
             "description": "A refusal.",
             "content": {
@@ -1547,9 +1688,18 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/settings": {
@@ -12973,11 +13123,19 @@
             "type": "string"
           },
           "role": {
+            "description": "The owner's role as it stands now; a key with no owner keeps its own.",
             "$ref": "#/components/schemas/Role"
           },
           "prefix": {
             "type": "string",
             "description": "The first characters of the token, which is how a key is read."
+          },
+          "ownerId": {
+            "description": "The person the key acts for. Null only on a key that no longer works.",
+            "type": ["string", "null"]
+          },
+          "ownerName": {
+            "type": ["string", "null"]
           },
           "createdBy": {
             "type": "string"
@@ -12992,7 +13150,7 @@
             "items": {
               "$ref": "#/components/schemas/Action"
             },
-            "description": "What this key is allowed, which is a subset of what its role allows."
+            "description": "What this key is allowed: its owner's role inside the key ceiling."
           },
           "expiresAt": {
             "anyOf": [
@@ -13036,6 +13194,8 @@
           "name",
           "role",
           "prefix",
+          "ownerId",
+          "ownerName",
           "createdBy",
           "createdAt",
           "actions",
@@ -15353,11 +15513,19 @@
             "type": "string"
           },
           "role": {
+            "description": "The owner's role as it stands now; a key with no owner keeps its own.",
             "$ref": "#/components/schemas/Role"
           },
           "prefix": {
             "type": "string",
             "description": "The first characters of the token, which is how a key is read."
+          },
+          "ownerId": {
+            "description": "The person the key acts for. Null only on a key that no longer works.",
+            "type": ["string", "null"]
+          },
+          "ownerName": {
+            "type": ["string", "null"]
           },
           "createdBy": {
             "type": "string"
@@ -15372,7 +15540,7 @@
             "items": {
               "$ref": "#/components/schemas/Action"
             },
-            "description": "What this key is allowed, which is a subset of what its role allows."
+            "description": "What this key is allowed: its owner's role inside the key ceiling."
           },
           "expiresAt": {
             "anyOf": [
@@ -15419,6 +15587,8 @@
           "name",
           "role",
           "prefix",
+          "ownerId",
+          "ownerName",
           "createdBy",
           "createdAt",
           "actions",
@@ -15739,6 +15909,12 @@
           "name": {
             "type": "string"
           },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
           "role": {
             "$ref": "#/components/schemas/Role"
           },
@@ -15777,6 +15953,8 @@
           "id",
           "email",
           "name",
+          "firstName",
+          "lastName",
           "role",
           "twoFactor",
           "appearance",
@@ -16404,24 +16582,8 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
-          },
-          "role": {
-            "description": "Viewer by default.",
-            "$ref": "#/components/schemas/Role"
-          },
-          "actions": {
-            "description": "The role's whole ceiling by default.",
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Action"
-            }
-          },
-          "expiresInDays": {
-            "description": "1 up to the install's ceiling; the install's default life when absent.",
-            "type": "number",
-            "minimum": 1
+            "minLength": 1,
+            "maxLength": 120
           }
         },
         "required": ["name"],
@@ -16841,6 +17003,22 @@
           }
         },
         "required": ["users", "invites"],
+        "additionalProperties": false
+      },
+      "ProfileBody": {
+        "type": "object",
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        "required": ["firstName", "lastName"],
         "additionalProperties": false
       },
       "ProtectedResource": {
@@ -19411,13 +19589,6 @@
           "letters": {
             "$ref": "#/components/schemas/Letters"
           },
-          "brand": {
-            "$ref": "#/components/schemas/Brand"
-          },
-          "brandSetUp": {
-            "type": "boolean",
-            "description": "Whether someone finished or skipped the brand setup, which is offered once."
-          },
           "camera": {
             "$ref": "#/components/schemas/CameraPorts"
           },
@@ -19443,8 +19614,6 @@
           "retentionDays",
           "sharing",
           "letters",
-          "brand",
-          "brandSetUp",
           "camera",
           "mail",
           "eventTypes",
@@ -19479,74 +19648,6 @@
           },
           "letters": {
             "$ref": "#/components/schemas/Letters"
-          },
-          "brand": {
-            "type": "object",
-            "properties": {
-              "shortName": {
-                "type": "string",
-                "description": "The browser tab and the home-screen icon; empty is the name."
-              },
-              "logo": {
-                "description": "The wide logo on a light surface. Replaces the mark and the name.",
-                "type": ["string", "null"]
-              },
-              "logoDark": {
-                "description": "The wide logo on a dark surface; null falls back to `logo`.",
-                "type": ["string", "null"]
-              },
-              "mark": {
-                "description": "The square mark: the collapsed menu, the favicon, the home-screen icon.",
-                "type": ["string", "null"]
-              },
-              "monogram": {
-                "type": "string",
-                "description": "One or two letters drawn when there is no mark; empty is none."
-              },
-              "color": {
-                "description": "#rrggbb, or null for the console’s own blue.",
-                "type": ["string", "null"]
-              },
-              "colorDark": {
-                "description": "The colour on a dark surface; null is `color`.",
-                "type": ["string", "null"]
-              },
-              "headline": {
-                "type": "string",
-                "description": "The sign-in page’s heading; empty is the console’s own."
-              },
-              "welcome": {
-                "type": "string",
-                "description": "One line under the heading; empty is none."
-              },
-              "supportEmail": {
-                "type": "string"
-              },
-              "supportPhone": {
-                "type": "string"
-              },
-              "supportUrl": {
-                "type": "string",
-                "description": "An http(s) address, or empty for none."
-              },
-              "privacyUrl": {
-                "type": "string",
-                "description": "An http(s) address, or empty for none."
-              },
-              "termsUrl": {
-                "type": "string",
-                "description": "An http(s) address, or empty for none."
-              },
-              "poweredBy": {
-                "type": "boolean",
-                "description": "Whether \"Powered by FleetSight\" shows on the sign-in page."
-              }
-            },
-            "additionalProperties": false
-          },
-          "brandSetUp": {
-            "type": "boolean",
-            "description": "Whether someone finished or skipped the brand setup, which is offered once."
           }
         },
         "additionalProperties": false
@@ -20166,13 +20267,6 @@
           },
           "letters": {
             "$ref": "#/components/schemas/Letters"
-          },
-          "brand": {
-            "$ref": "#/components/schemas/Brand"
-          },
-          "brandSetUp": {
-            "type": "boolean",
-            "description": "Whether someone finished or skipped the brand setup, which is offered once."
           }
         },
         "required": [
@@ -20182,9 +20276,7 @@
           "distance",
           "retentionDays",
           "sharing",
-          "letters",
-          "brand",
-          "brandSetUp"
+          "letters"
         ],
         "additionalProperties": false
       },

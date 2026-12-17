@@ -1,4 +1,4 @@
-import type { Action, MintedInvite, Role } from '@/api';
+import type { MintedInvite, Role } from '@/api';
 import { audit, back, DAY, invites, keys, me, users } from '../fixtures';
 import { page } from '../query';
 import type { Body } from './index.js';
@@ -55,30 +55,13 @@ export function handlePeople(
   }
 
   if (root === 'keys') {
-    if (method === 'POST') {
-      const made = {
-        id: `k${keys.length + 1}`,
-        name: String(body.name ?? 'Key'),
-        role: (body.role as Role) ?? 'viewer',
-        prefix: 'fsk_9d3f',
-        createdBy: me.name,
-        createdAt: new Date().toISOString(),
-        actions: (Array.isArray(body.actions) ? body.actions : ['report.run']) as Action[],
-        expiresAt: new Date(
-          Date.now() + Number(body.expiresInDays ?? 90) * 86_400_000,
-        ).toISOString(),
-        lastUsedAt: null,
-        revokedAt: null,
-      };
-      keys.push(made);
-      return { ...made, secret: 'fsk_9d3f8a2b7c41e60d59f3a8b2c7d14e05' };
-    }
     if (one) {
       const key = keys.find((k) => k.id === one);
-      if (key) key.revokedAt = new Date().toISOString();
+      if (key) key.revokedAt ??= new Date().toISOString();
       return key ?? {};
     }
-    return { keys };
+    const owner = query.get('owner');
+    return { keys: owner ? keys.filter((k) => k.ownerId === owner) : keys };
   }
 
   if (root === 'audit') {

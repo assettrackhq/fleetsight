@@ -518,11 +518,19 @@
     },
     "status": 200
   },
+  "/v1/auth/keys": {
+    "body": {
+      "keys": []
+    },
+    "status": 200
+  },
   "/v1/auth/me": {
     "body": {
       "appearance": null,
       "email": "owner@example.com",
+      "firstName": "",
       "id": "u-owner",
+      "lastName": "",
       "limits": {
         "cardWatchMinutes": 10,
         "liveTilesMost": 16,
@@ -5197,24 +5205,6 @@
   },
   "/v1/settings": {
     "body": {
-      "brand": {
-        "color": null,
-        "colorDark": null,
-        "headline": "",
-        "logo": null,
-        "logoDark": null,
-        "mark": null,
-        "monogram": "",
-        "poweredBy": true,
-        "privacyUrl": "",
-        "shortName": "",
-        "supportEmail": "",
-        "supportPhone": "",
-        "supportUrl": "",
-        "termsUrl": "",
-        "welcome": ""
-      },
-      "brandSetUp": true,
       "camera": {
         "attachments": 8809,
         "ftp": 8821,

@@ -4,9 +4,17 @@
 import { CHART_STYLES, CURVES, type Appearance as Look, PALETTES } from '@fleetsight/contract';
 import { isPlainAppearance, resetAppearance, setAppearance } from '@/app/appearance';
 import { useLook } from '@/charts/look';
-import { Blend, CircleDot, Grid3x3, Hash, Palette, Spline, Square } from '@/components/icons';
-import { Button } from '@/components/ui/button';
-import { PickRow, RowSection, SwitchRow } from '@/components/ui/setting-rows';
+import {
+  Blend,
+  CircleDot,
+  Grid3x3,
+  Hash,
+  Palette,
+  RotateCcw,
+  Spline,
+  Square,
+} from '@/components/icons';
+import { ActionRow, PickRow, RowGroup, SwitchRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { ChartSample } from './ChartSample.tsx';
 import { optionsOf } from './options';
@@ -45,22 +53,8 @@ const SWITCHES = [
 export function ChartLook() {
   const look = useLook();
   return (
-    <RowSection
-      title={m.settings_panel_charts()}
-      action={
-        isPlainAppearance(...CHART_FIELDS) ? undefined : (
-          <Button
-            variant="ghost"
-            size="sm"
-            aria-label={m.settings_button_reset_section({ section: m.settings_panel_charts() })}
-            onClick={() => resetAppearance(...CHART_FIELDS)}
-          >
-            {m.settings_button_reset()}
-          </Button>
-        )
-      }
-      lead={<ChartSample />}
-    >
+    <RowGroup title={m.settings_panel_charts()}>
+      <ChartSample />
       <PickRow
         icon={Square}
         label={m.settings_field_chart_style()}
@@ -91,6 +85,13 @@ export function ChartLook() {
           onChange={(on) => setAppearance(one.set(on))}
         />
       ))}
-    </RowSection>
+      {isPlainAppearance(...CHART_FIELDS) ? null : (
+        <ActionRow
+          icon={RotateCcw}
+          label={m.settings_button_reset_section({ section: m.settings_panel_charts() })}
+          onClick={() => resetAppearance(...CHART_FIELDS)}
+        />
+      )}
+    </RowGroup>
   );
 }

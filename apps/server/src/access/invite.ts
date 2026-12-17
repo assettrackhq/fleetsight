@@ -8,7 +8,7 @@ import { limits } from '../config/limits.js';
 import { changed, columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { type Invite, invite, user } from '../db/schema.js';
-import { personByEmail } from '../domain/people/index.js';
+import { personByEmail, splitName } from '../domain/people/index.js';
 import { newId } from '../infra/id.js';
 import { USED } from './link.js';
 import type { Role } from './rbac.js';
@@ -112,6 +112,7 @@ async function join(
   password: string,
 ): Promise<{ ok: true; userId: string; name: string } | { ok: false; why: string }> {
   const passwordHash = await hashPassword(password);
+  const shown = name.trim() || row.email;
   return db
     .transaction(async () => {
       const claimed = await db
@@ -127,7 +128,8 @@ async function join(
           .values({
             id: newId(),
             email: row.email,
-            name: name.trim() || row.email,
+            name: shown,
+            ...splitName(shown),
             role: row.role,
             passwordHash,
           })

@@ -1,17 +1,27 @@
-import { me, users } from '../fixtures';
+import { keyCeiling } from '@fleetsight/contract';
+import { keys, me, users } from '../fixtures';
 import type { Body } from './index.js';
 
 export function handleAuth(
   root: string | undefined,
-  _method: string,
+  method: string,
   one: string | undefined,
   two: string | undefined,
   _query: URLSearchParams,
-  _body: Body,
+  body: Body,
   _seg: string[],
 ): unknown {
   if (root === 'auth') {
     if (one === 'me') return me;
+    if (one === 'profile' && method === 'PUT') {
+      const firstName = String(body.firstName ?? '').trim();
+      const lastName = String(body.lastName ?? '').trim();
+      Object.assign(me, { firstName, lastName, name: `${firstName} ${lastName}` });
+      const row = users.find((u) => u.id === me.id);
+      if (row) row.name = me.name;
+      return me;
+    }
+    if (one === 'keys') return ownKeys(method, two, body);
     if (one === '2fa' && two === 'start') {
       const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
       const secret = Array.from(
@@ -45,4 +55,38 @@ export function handleAuth(
   }
 
   return undefined;
+}
+
+/// The signed-in person's own keys: the same rows Settings lists, filtered to theirs.
+function ownKeys(method: string, id: string | undefined, body: Body): unknown {
+  if (method === 'POST') {
+    const made = {
+      id: `k${keys.length + 1}`,
+      name: String(body.name ?? 'Key'),
+      role: me.role,
+      prefix: 'fsk_9d3f',
+      ownerId: me.id,
+      ownerName: me.name,
+      createdBy: me.name,
+      createdAt: new Date().toISOString(),
+      actions: keyCeiling(me.role),
+      expiresAt: null,
+      lastUsedAt: null,
+      revokedAt: null,
+    };
+    keys.push(made);
+    return { ...made, secret: 'fsk_9d3f8a2b7c41e60d59f3a8b2c7d14e05' };
+  }
+  if (id) {
+    const key = keys.find((k) => k.id === id && k.ownerId === me.id);
+    if (!key) {
+      return new Response(JSON.stringify({ error: 'no such key' }), {
+        status: 404,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    key.revokedAt ??= new Date().toISOString();
+    return key;
+  }
+  return { keys: keys.filter((k) => k.ownerId === me.id && !k.revokedAt) };
 }

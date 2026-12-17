@@ -10,6 +10,8 @@ const person = (role: User['role']): User => ({
   email: `${role}@example.com`,
   name: role,
   role,
+  firstName: '',
+  lastName: '',
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,

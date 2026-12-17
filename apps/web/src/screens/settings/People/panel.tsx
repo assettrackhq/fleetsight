@@ -1,15 +1,19 @@
-// A person beside the list: their role, kept the moment it is picked, and removing them under the
-// ⋯. An invitation is made in the same place.
+// A person beside the list: their role, kept the moment it is picked, their API keys, and removing
+// them under the ⋯. An invitation is made in the same place.
 
-import type { Role, User } from '@/api';
+import { useState } from 'react';
+import { type ApiKey, api, type Keys, type Role, type User, useLoad, useSend } from '@/api';
 import { History, Mail, Shield, ShieldCheck } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
+import { Confirm } from '@/components/ui/modal';
+import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { PickRow, RowGroup, TextRow, ValueRow } from '@/components/ui/setting-rows';
 import { ROLE_META, ROLES } from '@/domain/meta';
 import { ago } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { KeyRows } from '../../account/keys';
 
 const ROLE_OPTIONS = ROLES.map((r) => ({ value: r, label: ROLE_META[r].label }));
 
@@ -18,6 +22,7 @@ export function PersonPanel({
   self,
   mayRole,
   mayRemove,
+  mayKeys,
   busy,
   onRole,
   onRemove,
@@ -27,6 +32,8 @@ export function PersonPanel({
   self: boolean;
   mayRole: boolean;
   mayRemove: boolean;
+  /** keys.write: the keys are listed, and revocable, only for someone who may revoke anyone's. */
+  mayKeys: boolean;
   busy: boolean;
   onRole: (role: Role) => void;
   onRemove: () => void;
@@ -60,7 +67,55 @@ export function PersonPanel({
         />
         <ValueRow icon={History} label={m.common_term_last_seen()} value={ago(user.lastSeenAt)} />
       </RowGroup>
+      {mayKeys ? <UserKeys userId={user.id} /> : null}
     </Panel>
+  );
+}
+
+function UserKeys({ userId }: { userId: string }) {
+  const {
+    data,
+    error: loadError,
+    loading,
+    reload,
+  } = useLoad<Keys>(`/keys?owner=${encodeURIComponent(userId)}`);
+  const { send, error } = useSend();
+  const [revoking, setRevoking] = useState<ApiKey | null>(null);
+
+  async function revoke() {
+    const key = revoking;
+    if (!key) return;
+    // Closed first: a refusal shows in the panel, which the dialog would cover.
+    setRevoking(null);
+    await send(
+      () => api.del(`/keys/${key.id}`),
+      m.settings_receipt_key_revoked({ name: key.name }),
+    );
+    reload();
+  }
+
+  return (
+    <RowGroup title={m.shell_nav_keys()}>
+      <Problem error={error ?? loadError} />
+      <KeyRows
+        keys={data?.keys.filter((k) => !k.revokedAt) ?? []}
+        loading={loading}
+        onRevoke={setRevoking}
+      />
+      <Confirm
+        open={revoking !== null}
+        onClose={() => setRevoking(null)}
+        onConfirm={() => void revoke()}
+        title={
+          revoking
+            ? m.settings_dialog_revoke_name({ name: revoking.name })
+            : m.settings_dialog_revoke_key()
+        }
+        body={m.settings_dialog_revoke_key_text()}
+        verb={m.common_button_revoke()}
+        danger
+      />
+    </RowGroup>
   );
 }
 

@@ -14,13 +14,20 @@ import {
   useNotifying,
 } from '@/app/notifying';
 import { pushSupported, startPush, stopPush, usePushing } from '@/app/push';
-import { Check, Layers, ListChecks, ListFilter, Mail, Monitor } from '@/components/icons';
-import { Button } from '@/components/ui/button';
+import {
+  Check,
+  Layers,
+  ListChecks,
+  ListFilter,
+  Mail,
+  Monitor,
+  RotateCcw,
+} from '@/components/icons';
 import {
   ActionRow,
   PickManyRow,
   PickRow,
-  RowSection,
+  RowGroup,
   SwitchRow,
   ValueRow,
 } from '@/components/ui/setting-rows';
@@ -61,7 +68,7 @@ async function setDesktop(on: boolean) {
   if (notifyPermission() === 'granted' && pushSupported()) await startPush().catch(() => {});
 }
 
-export function NotificationSettings() {
+export function NotificationRows() {
   const want = useNotifying();
   const permission = notifyPermission();
   // The browser's answer changes nothing the screen subscribes to.
@@ -72,64 +79,56 @@ export function NotificationSettings() {
   const { groups } = useUnitGroups();
 
   return (
-    <div className="grid gap-4">
-      <RowSection
-        title={m.common_term_notifications()}
-        action={
-          isPlainNotifying() ? undefined : (
-            <Button variant="ghost" size="sm" onClick={() => resetNotifying()}>
-              {m.settings_button_reset()}
-            </Button>
-          )
-        }
-      >
-        {permission === 'denied' ? (
-          <>
-            <ValueRow
-              icon={Monitor}
-              label={m.settings_field_in_this_browser()}
-              value={m.settings_badge_blocked()}
-            />
-            <p className="px-4 pb-2 text-label text-muted-foreground">
-              {m.settings_text_notifications_blocked()}
-            </p>
-          </>
-        ) : (
-          <SwitchRow
+    <>
+      {permission === 'denied' ? (
+        <>
+          <ValueRow
             icon={Monitor}
             label={m.settings_field_in_this_browser()}
-            checked={want.desktop}
-            onChange={desktop}
+            value={m.settings_badge_blocked()}
           />
-        )}
-        {want.desktop &&
-        permission !== 'denied' &&
-        (permission === 'default' || (!pushing && pushSupported())) ? (
-          <ActionRow
-            icon={Check}
-            label={
-              permission === 'default'
-                ? m.settings_button_allow_in_browser()
-                : m.settings_button_push_closed_tab()
-            }
-            onClick={() => desktop(true)}
-          />
-        ) : null}
-        <PickRow
-          icon={Mail}
-          label={m.settings_field_by_email()}
-          options={POSTS}
-          value={want.mail}
-          onChange={(mail) => setNotifying({ mail: mail as Post })}
-        />
-        {settings && !settings.mail.configured && want.mail !== 'off' ? (
-          <p className="px-4 pb-2 text-label text-muted-foreground">
-            {m.settings_text_mail_not_set_up()}
+          <p className="px-2 pb-2 text-label text-muted-foreground">
+            {m.settings_text_notifications_blocked()}
           </p>
-        ) : null}
-      </RowSection>
+        </>
+      ) : (
+        <SwitchRow
+          icon={Monitor}
+          label={m.settings_field_in_this_browser()}
+          checked={want.desktop}
+          onChange={desktop}
+        />
+      )}
+      {want.desktop &&
+      permission !== 'denied' &&
+      (permission === 'default' || (!pushing && pushSupported())) ? (
+        <ActionRow
+          icon={Check}
+          label={
+            permission === 'default'
+              ? m.settings_button_allow_in_browser()
+              : m.settings_button_push_closed_tab()
+          }
+          onClick={() => desktop(true)}
+        />
+      ) : null}
+      <PickRow
+        icon={Mail}
+        label={m.settings_field_by_email()}
+        options={POSTS}
+        value={want.mail}
+        onChange={(mail) => setNotifying({ mail: mail as Post })}
+      />
+      {settings && !settings.mail.configured && want.mail !== 'off' ? (
+        <p className="px-2 pb-2 text-label text-muted-foreground">
+          {m.settings_text_mail_not_set_up()}
+        </p>
+      ) : null}
+      {isPlainNotifying() ? null : (
+        <ActionRow icon={RotateCcw} label={m.settings_button_reset()} onClick={resetNotifying} />
+      )}
 
-      <RowSection title={m.settings_panel_what_reaches_you()}>
+      <RowGroup title={m.settings_panel_what_reaches_you()}>
         <PickRow
           icon={ListFilter}
           label={m.settings_field_only_from()}
@@ -162,9 +161,9 @@ export function NotificationSettings() {
           onChange={(picked) => setNotifying({ groups: picked })}
         />
         <QuietRow quiet={want.quiet} onChange={(quiet) => setNotifying({ quiet })} />
-      </RowSection>
+      </RowGroup>
 
       <MutesSection mutes={want.mutes} />
-    </div>
+    </>
   );
 }

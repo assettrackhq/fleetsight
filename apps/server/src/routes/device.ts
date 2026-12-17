@@ -1,6 +1,7 @@
 // `fleetsight login`: a terminal asks for a code, a person approves it in the console, and the
-// terminal's next poll is handed a key. Starting and polling answer anyone; deciding needs a
-// person who may mint keys, because approving is minting one.
+// terminal's next poll is handed a key. Starting and polling answer anyone; deciding needs only a
+// signed-in person, because the key approved is that person's own and acts with their role.
+import type { Context } from 'hono';
 import { Hono } from 'hono';
 import {
   approveDevice,
@@ -16,8 +17,9 @@ import { SECOND_MS } from '../config/time.js';
 import { withOrg } from '../db/org.js';
 import type { DeviceLogin } from '../db/schema.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
-import { shown, termsOf } from './keys.js';
-import { audited, bodyOf, may, type Vars } from './kit.js';
+import { noteFailure } from '../infra/throttle.js';
+import { nameOf, shown } from './keys.js';
+import { audited, bodyOf, oneTry, signedIn, type Vars } from './kit.js';
 
 const interval = Math.ceil(limits.access.devicePoll / SECOND_MS);
 
@@ -80,8 +82,8 @@ device.post('/token', async (c) => {
       return c.json({ error: 'this code was already used: its key went to the first poll' }, 410);
   }
   const { key, token, org, login } = got;
-  /// Written as the person who approved it: they chose what the key may do, and the terminal that
-  /// collected it is named in the detail.
+  /// Written as the person who approved it, whose key it is; the terminal that collected it is
+  /// named in the detail.
   await withOrg(org, () =>
     writeAudit({
       actorId: login.approverId,
@@ -92,10 +94,9 @@ device.post('/token', async (c) => {
         via: 'device',
         client: login.client,
         name: key.name,
+        owner: key.ownerUserId,
         role: key.role,
         prefix: key.prefix,
-        actions: key.actions,
-        expiresAt: key.expiresAt?.toISOString() ?? null,
       },
       ip: callerIp(c),
     }),
@@ -103,10 +104,25 @@ device.post('/token', async (c) => {
   return c.json({ ...shown(key), secret: token }, 200);
 });
 
-device.get('/:code', may('keys.write'), async (c) => {
-  const row = await findDevice(c.req.param('code'));
-  return row ? c.json(request(row)) : c.json(NO_CODE, 404);
-});
+/// Any signed-in person may look a code up, so a run of codes that match nothing makes that person
+/// wait, the way wrong passwords do: 20^8 codes are not guessed in ten minutes at that pace.
+const byCode = (c: Context<Vars>, work: () => Promise<Response>) => {
+  const key = `device-code:${c.get('user')?.id ?? ''}`;
+  return oneTry(c, key, async () => {
+    const res = await work();
+    if (res.status === 404) await noteFailure(key);
+    return res;
+  });
+};
+
+const SUPPORT = { error: 'a support session cannot create API keys' };
+
+device.get('/:code', signedIn, (c) =>
+  byCode(c, async () => {
+    const row = await findDevice(c.req.param('code'));
+    return row ? c.json(request(row)) : c.json(NO_CODE, 404);
+  }),
+);
 
 const decided = (got: Decided) =>
   got === 'missing'
@@ -115,36 +131,40 @@ const decided = (got: Decided) =>
       ? ({ refusal: DECIDED, status: 409 } as const)
       : ({ row: got } as const);
 
-device.post('/:code/approve', may('keys.write'), async (c) => {
-  const terms = termsOf(await c.req.json().catch(() => null));
-  if ('error' in terms) return c.json(terms, 400);
-  const me = c.get('user');
-  const out = decided(
-    await approveDevice(c.req.param('code'), terms, { id: me?.id ?? '', name: me?.name ?? '' }),
-  );
-  if ('refusal' in out) return c.json(out.refusal, out.status);
-  await audited(c, 'keys.approve', out.row.id, {
-    userCode: out.row.userCode,
-    client: out.row.client,
-    ip: out.row.ip,
-    name: terms.name,
-    role: terms.role,
-    actions: terms.actions,
-    expiresAt: terms.expiresAt.toISOString(),
-  });
-  return c.json(request(out.row));
-});
+device.post('/:code/approve', signedIn, (c) =>
+  byCode(c, async () => {
+    /// The key would act as the person after the support session ends, as POST /v1/auth/keys says.
+    if (c.get('actingFor')) return c.json(SUPPORT, 403);
+    const terms = nameOf(await c.req.json().catch(() => null));
+    if ('error' in terms) return c.json(terms, 400);
+    const me = c.get('user');
+    const out = decided(
+      await approveDevice(c.req.param('code'), terms, { id: me?.id ?? '', name: me?.name ?? '' }),
+    );
+    if ('refusal' in out) return c.json(out.refusal, out.status);
+    await audited(c, 'keys.approve', out.row.id, {
+      userCode: out.row.userCode,
+      client: out.row.client,
+      ip: out.row.ip,
+      name: terms.name,
+      owner: me?.id,
+    });
+    return c.json(request(out.row));
+  }),
+);
 
-device.post('/:code/deny', may('keys.write'), async (c) => {
-  const me = c.get('user');
-  const out = decided(
-    await denyDevice(c.req.param('code'), { id: me?.id ?? '', name: me?.name ?? '' }),
-  );
-  if ('refusal' in out) return c.json(out.refusal, out.status);
-  await audited(c, 'keys.deny', out.row.id, {
-    userCode: out.row.userCode,
-    client: out.row.client,
-    ip: out.row.ip,
-  });
-  return c.json({ ok: true as const });
-});
+device.post('/:code/deny', signedIn, (c) =>
+  byCode(c, async () => {
+    const me = c.get('user');
+    const out = decided(
+      await denyDevice(c.req.param('code'), { id: me?.id ?? '', name: me?.name ?? '' }),
+    );
+    if ('refusal' in out) return c.json(out.refusal, out.status);
+    await audited(c, 'keys.deny', out.row.id, {
+      userCode: out.row.userCode,
+      client: out.row.client,
+      ip: out.row.ip,
+    });
+    return c.json({ ok: true as const });
+  }),
+);

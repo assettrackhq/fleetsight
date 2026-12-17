@@ -22,6 +22,7 @@ import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, TitleInput } from '@/components/ui/panel';
 import {
+  ColourRow,
   MenuRow,
   Options,
   PickManyRow,
@@ -42,7 +43,6 @@ import {
   type ZoneKind,
 } from '@/domain/geofence';
 import { m } from '@/paraglide/messages.js';
-import { ColourRow } from '../../settings/Brand/rows';
 import { kindName } from './look';
 import { ZoneVisitRows } from './visits';
 

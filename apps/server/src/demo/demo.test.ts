@@ -41,9 +41,12 @@ it('works the board the way a team keeping up with it would', async () => {
   expect((await db.select().from(eventComment)).some((c) => c.kind === 'comment')).toBe(true);
 });
 
-it('opens on the fleet, not on the brand setup', async () => {
+it('opens on the fleet, with its own name', async () => {
   const { readSettings } = await import('../domain/settings/index.js');
-  expect(await readSettings()).toMatchObject({ brandSetUp: true, timezone: 'Europe/Warsaw' });
+  expect(await readSettings()).toMatchObject({
+    timezone: 'Europe/Warsaw',
+    fleetName: 'Wisła Kurier',
+  });
 });
 
 it('keeps what a team would have made by now: depots, a dashboard, a shared clip', async () => {

@@ -16,6 +16,8 @@ const operator: User = {
   email: 'op@example.com',
   name: 'Alex Berg',
   role: 'operator',
+  firstName: '',
+  lastName: '',
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,

@@ -1,22 +1,21 @@
 // Where `fleetsight login` sends a person, outside the console like the sign-in page: the code
-// their terminal printed, what asked for it, and the key it will be handed. The terminal collects
-// the key itself, so its secret never shows here.
+// their terminal printed, what asked for it, and the name of the key it will be handed. The key is
+// the approver's own and acts with their role; the terminal collects it, so its secret never shows
+// here.
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { can, keyCeiling } from '@/access';
-import { ApiError, api, type DeviceRequest, type Me, useLoad, useSend } from '@/api';
+import { ApiError, api, type DeviceRequest, type Me, useSend } from '@/api';
 import { useBrand } from '@/app/brand';
-import { CircleX, Clock, Hourglass, Monitor, Network, ShieldCheck } from '@/components/icons';
+import { CircleX, Clock, Hourglass, Monitor, Network, ShieldCheck, Tag } from '@/components/icons';
 import { DoorBrand, DoorFoot } from '@/components/layout/Door';
 import { Button } from '@/components/ui/button';
 import { FailedState, Skeleton } from '@/components/ui/feedback';
 import { Input, Label } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
-import { RowGroup, ValueRow } from '@/components/ui/setting-rows';
+import { RowGroup, TextRow, ValueRow } from '@/components/ui/setting-rows';
 import { at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { SignIn } from './SignIn';
-import { type KeyDraft, KeyFields } from './settings/Keys/panel';
 
 /** `abcd efgh`, `ABCDEFGH` and `abcd-efgh` all become `ABCD-EFGH` as they are typed. */
 function codeOf(typed: string): string {
@@ -58,7 +57,7 @@ export function DevicePage() {
   return <Door me={me} onSignOut={() => void api.post('/auth/sign-out').then(refresh, refresh)} />;
 }
 
-function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
+export function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const brand = useBrand();
   const [params, setParams] = useSearchParams();
   const code = codeOf(params.get('code') ?? '');
@@ -69,15 +68,8 @@ function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           <DoorBrand brand={brand} />
         </div>
         <div className="rounded-2xl border border-border bg-card p-5 shadow-pop">
-          {!can(me, 'keys.write') ? (
-            <>
-              <h1 className="text-title font-semibold">{m.settings_title_device()}</h1>
-              <div className="mt-3">
-                <Problem error={m.settings_error_device_not_allowed()} />
-              </div>
-            </>
-          ) : code.length === 9 ? (
-            <Request code={code} />
+          {code.length === 9 ? (
+            <Request code={code} onAgain={() => setParams({})} />
           ) : (
             <AskCode initial={code} onCode={(typed) => setParams({ code: typed })} />
           )}
@@ -134,15 +126,27 @@ function AskCode({ initial, onCode }: { initial: string; onCode: (code: string) 
   );
 }
 
-function Request({ code }: { code: string }) {
-  const { data, error } = useLoad<DeviceRequest>(`/device/${encodeURIComponent(code)}`);
+/** A wait after several wrong codes reads as SignIn's does; any other refusal is the server's line. */
+export function tooMany(failed: unknown): never {
+  throw failed instanceof ApiError && failed.status === 429
+    ? new Error(m.common_error_too_many())
+    : failed;
+}
+
+function Request({ code, onAgain }: { code: string; onAgain: () => void }) {
+  const path = `/device/${encodeURIComponent(code)}`;
+  const [data, setData] = useState<DeviceRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setData(null);
+    setError(null);
+    api
+      .get<DeviceRequest>(path)
+      .catch(tooMany)
+      .then(setData, (failed: Error) => setError(failed.message));
+  }, [path]);
   const { send, busy, error: failed } = useSend();
-  const [draft, setDraft] = useState<KeyDraft>({
-    name: '',
-    role: 'viewer',
-    actions: keyCeiling('viewer'),
-    days: '30',
-  });
+  const [typed, setTyped] = useState('');
   const [done, setDone] = useState<'approved' | 'denied' | null>(null);
 
   if (error)
@@ -152,32 +156,58 @@ function Request({ code }: { code: string }) {
         <div className="mt-3">
           <Problem error={error} />
         </div>
+        {/* A wrong or spent code, or a wait after several, is a dead end without a way back to the field. */}
+        <Button variant="ghost" className="mt-4 w-full justify-center" onClick={onAgain}>
+          {m.common_button_try_again()}
+        </Button>
       </>
     );
   if (!data) return <Skeleton className="h-96 w-full" />;
-  const name = draft.name || data.client;
+  const name = typed || data.client;
 
   async function approve() {
-    const { role, actions, days } = draft;
-    const ok = await send(() =>
-      api.post(`/device/${encodeURIComponent(code)}/approve`, {
-        name,
-        role,
-        actions,
-        expiresInDays: Number(days),
-      }),
-    );
+    const ok = await send(() => api.post(`${path}/approve`, { name }).catch(tooMany));
     if (ok) setDone('approved');
   }
 
   async function deny() {
-    const ok = await send(() => api.post(`/device/${encodeURIComponent(code)}/deny`));
+    const ok = await send(() => api.post(`${path}/deny`).catch(tooMany));
     if (ok) setDone('denied');
   }
 
   const decided = done ?? (data.state === 'pending' ? null : data.state);
   if (decided) return <Decided approved={decided !== 'denied'} />;
 
+  return (
+    <Approval
+      data={data}
+      name={name}
+      onName={setTyped}
+      busy={busy}
+      failed={failed}
+      onApprove={() => void approve()}
+      onDeny={() => void deny()}
+    />
+  );
+}
+
+export function Approval({
+  data,
+  name,
+  onName,
+  busy,
+  failed,
+  onApprove,
+  onDeny,
+}: {
+  data: DeviceRequest;
+  name: string;
+  onName: (name: string) => void;
+  busy: boolean;
+  failed: string | null;
+  onApprove: () => void;
+  onDeny: () => void;
+}) {
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -193,7 +223,9 @@ function Request({ code }: { code: string }) {
         <ValueRow icon={Clock} label={m.settings_term_device_asked()} value={at(data.createdAt)} />
         <ValueRow icon={Hourglass} label={m.common_term_expires()} value={at(data.expiresAt)} />
       </RowGroup>
-      <KeyFields draft={{ ...draft, name }} onDraft={setDraft} />
+      <RowGroup title={m.settings_term_key()}>
+        <TextRow icon={Tag} label={m.common_term_name()} value={name} onChange={onName} />
+      </RowGroup>
       <p className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-body">
         {m.settings_tip_device_only_yours()}
       </p>
@@ -202,12 +234,12 @@ function Request({ code }: { code: string }) {
         <Button
           variant="primary"
           className="w-full justify-center"
-          disabled={busy || !name || draft.actions.length === 0}
-          onClick={approve}
+          disabled={busy || !name}
+          onClick={onApprove}
         >
           {m.settings_button_device_approve()}
         </Button>
-        <Button variant="ghost" className="w-full justify-center" disabled={busy} onClick={deny}>
+        <Button variant="ghost" className="w-full justify-center" disabled={busy} onClick={onDeny}>
           {m.settings_button_device_deny()}
         </Button>
       </div>

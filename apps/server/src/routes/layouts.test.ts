@@ -15,6 +15,8 @@ const mine: User = {
   email: 'me@example.com',
   name: 'Me',
   role: 'operator',
+  firstName: '',
+  lastName: '',
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,

@@ -30,20 +30,11 @@ await db.insert(user).values({
   passwordHash: await hashPassword(PASSWORD),
 });
 
-const signedIn = await app.request('/v1/auth/sign-in', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body: JSON.stringify({ email: 'owner@example.com', password: PASSWORD }),
+const { createApiKey } = await import('../access/apikey.js');
+const { token: key } = await createApiKey({
+  name: 'Every route',
+  owner: { id: 'u-owner', name: 'Owner', role: 'owner' },
 });
-const cookie = signedIn.headers.get('set-cookie')?.split(';')[0];
-if (!cookie) throw new Error('sign-in set no cookie');
-
-const minted = await app.request('/v1/keys', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json', cookie },
-  body: JSON.stringify({ name: 'Every route', role: 'owner' }),
-});
-const key = ((await minted.json()) as { secret: string }).secret;
 
 /// Nothing a path names exists: a route that refuses a key has to refuse before it looks anything up.
 const fill = (path: string) => path.replace(/\{\w+\}/g, 'nope');

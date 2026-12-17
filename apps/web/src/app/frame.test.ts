@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardCounts, Unit } from '@/api';
 import { CONSOLE_NAV, consoleCard } from './frame';
-import { NAV, SETTINGS } from './nav';
+import { ACCOUNT, NAV } from './nav';
 
 // Only the field the card reads.
 const online = { id: 'u1', cameraHealth: { status: 'working', reasons: [] } } as unknown as Unit;
@@ -30,8 +30,8 @@ describe('consoleCard', () => {
   });
 });
 
-it('hands the frame the console’s own links and settings', () => {
+it('hands the frame the console’s own links and account page', () => {
   expect(CONSOLE_NAV.items).toBe(NAV);
-  expect(CONSOLE_NAV.settings).toBe(SETTINGS);
-  expect(CONSOLE_NAV.screenName('/settings/email')).toBe('Email');
+  expect(CONSOLE_NAV.account).toBe(ACCOUNT);
+  expect(CONSOLE_NAV.screenName('/settings/email')).toBe('Email templates');
 });

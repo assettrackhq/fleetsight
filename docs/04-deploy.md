@@ -79,7 +79,7 @@ and prints the `host:port` to type into the camera and the owner password, once.
 To put the fleet in a conversation, issue a key on the box and paste it into a client:
 
 ```sh
-docker compose exec server pnpm fleetsight key issue "Claude" --role operator
+docker compose exec server pnpm fleetsight key issue "Claude" --owner owner@example.com
 ```
 
 The token is printed once, on stdout alone, so it can be piped.

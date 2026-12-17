@@ -2,15 +2,7 @@
 // A shared clip and a mailed link sit outside all of it: no session, no sidebar, no fleet.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { can } from './access';
-import {
-  ApiError,
-  api,
-  type Me,
-  onSessionLost,
-  type Settings as SettingsRow,
-  useLoad,
-} from './api';
+import { ApiError, api, type Me, onSessionLost, useLoad } from './api';
 import { Alarms } from './app/alarms.tsx';
 import { adoptAppearance, forgetAppearanceRow } from './app/appearance.ts';
 import { BrandHead, brandChanged } from './app/brand.ts';
@@ -39,9 +31,9 @@ const Report = lazy(() => chunk.report().then((m) => ({ default: m.Report })));
 const Share = lazy(() => chunk.share().then((m) => ({ default: m.Share })));
 const Shared = lazy(() => chunk.shared().then((m) => ({ default: m.Shared })));
 const ChoosePassword = lazy(() => chunk.password().then((m) => ({ default: m.ChoosePassword })));
-const BrandSetup = lazy(() => chunk.brandSetup().then((m) => ({ default: m.BrandSetup })));
 const SignIn = lazy(() => chunk.signIn().then((m) => ({ default: m.SignIn })));
 const Objects = lazy(() => chunk.objects().then((m) => ({ default: m.ObjectsRoutes })));
+const Account = lazy(() => chunk.account().then((m) => ({ default: m.AccountScreen })));
 const Settings = lazy(() => chunk.settings().then((m) => ({ default: m.SettingsRoutes })));
 const UnitScreen = lazy(() => chunk.unit().then((m) => ({ default: m.UnitScreen })));
 const History = lazy(() => chunk.history().then((m) => ({ default: m.History })));
@@ -121,27 +113,7 @@ function Console() {
       return <FailedState title={m.common_error_unreachable()} error={problem} onRetry={refresh} />;
     return <SignIn onSignedIn={refresh} />;
   }
-  if (can(me, 'settings.write'))
-    return <FirstRun me={me} onSignedOut={() => setMe(null)} refresh={refresh} />;
   return <Shell me={me} onSignedOut={() => setMe(null)} refresh={refresh} />;
-}
-
-/// Someone who may change settings meets the brand setup once, before the console: finishing it
-/// and skipping it both mark it done, for everyone. Nothing is drawn until settings answer, or
-/// the console would flash before the setup replaces it.
-function FirstRun({ me, onSignedOut, refresh }: ShellProps) {
-  const { data, error, reload } = useLoad<SettingsRow>('/settings');
-  if (!data)
-    return error ? (
-      <FailedState title={m.common_error_unreachable()} error={error} onRetry={reload} />
-    ) : null;
-  if (!data.brandSetUp)
-    return (
-      <Suspense fallback={null}>
-        <BrandSetup me={me} onDone={reload} />
-      </Suspense>
-    );
-  return <Shell me={me} onSignedOut={onSignedOut} refresh={refresh} />;
 }
 
 interface ShellProps {
@@ -201,6 +173,7 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
           {/* One chunk for the whole section, so moving between its tabs fetches nothing. */}
           <Route path="/objects/*" element={<Objects me={me} />} />
           <Route path="/settings/*" element={<Settings me={me} />} />
+          <Route path="/account" element={<Account me={me} refresh={refresh} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </ErrorBoundary>

@@ -4,7 +4,6 @@
   "common_badge_expired": "Expired",
   "common_badge_import_error": "Refused: {reason}",
   "common_badge_live": "Live",
-  "common_badge_newest": "Newest",
   "common_badge_no": "No",
   "common_badge_none": "None",
   "common_badge_off": "Off",
@@ -139,7 +138,6 @@
   "common_term_make": "Make",
   "common_term_map": "Map",
   "common_term_max_speed": "Max speed",
-  "common_term_messages": "Messages",
   "common_term_model": "Model",
   "common_term_month": "Month",
   "common_term_monitoring": "Monitoring",
@@ -249,5 +247,6 @@
   "common_tip_playback_position": "Playback position",
   "common_tip_remove": "Remove {label}",
   "common_tip_undo_shortcut": "Undo (⌘Z)",
-  "common_title_new_widget": "New widget"
+  "common_title_new_widget": "New widget",
+  "common_term_account": "Account"
 }

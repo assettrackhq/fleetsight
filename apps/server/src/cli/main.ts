@@ -14,7 +14,6 @@ import {
   issueKey,
   parse,
   retryIntake,
-  roleOf,
   seedOwner,
   setPassword,
 } from './commands.js';
@@ -37,8 +36,9 @@ const HELP = `fleetsight — one fleet, one box
                                       fill this install with a believable fleet and its
                                       history; the same seed builds the same stand twice
   fleetsight backup [target]          a checked copy of the database
-  fleetsight key issue <name> --role owner|operator|viewer
-                                      a key for an agent; the token is shown once
+  fleetsight key issue <name> --owner <email>
+                                      a key for an agent, acting as that person with
+                                      their role; the token is shown once
   fleetsight mcp [--key fsk_…]        speak MCP on stdin and stdout
   fleetsight intake retry             put the gateway batches set aside back in the
                                       queue, once what failed them is fixed
@@ -84,7 +84,7 @@ function misuse(line: string): never {
  */
 async function speakMcp(given: string | true | undefined): Promise<void> {
   const token = typeof given === 'string' ? given : (process.env.FLEETSIGHT_KEY ?? '');
-  if (!token) stop('No key. Issue one with `fleetsight key issue <name> --role operator`.');
+  if (!token) stop('No key. Issue one with `fleetsight key issue <name> --owner <email>`.');
   const found = await readApiKey(token);
   if (!found || !('key' in found)) stop('That key is not known here, or it was revoked.');
   /// The pipe speaks for one key, so the whole process runs as the key's organisation: a tool call
@@ -199,13 +199,14 @@ async function backup(words: string[]): Promise<void> {
 }
 
 async function key(words: string[], flags: Flags): Promise<void> {
-  if (words[0] !== 'issue') misuse('Only `fleetsight key issue <name> --role <role>` for now.');
+  if (words[0] !== 'issue') misuse('Only `fleetsight key issue <name> --owner <email>` for now.');
   const name = (words[1] ?? '').trim();
   if (!name) misuse('A key needs a name: the thing that will carry it.');
-  const role = roleOf(flags.role);
-  if (!role) misuse('--role must be owner, operator or viewer.');
-  const made = await issueKey(name, role);
-  say(`${name}  ${role}  ${made.prefix}…`);
+  if (typeof flags.owner !== 'string' || !flags.owner) {
+    misuse('--owner must be the email of the person the key acts for.');
+  }
+  const made = await issueKey(name, flags.owner).catch((error: Error) => stop(error.message));
+  say(`${name}  ${flags.owner}  ${made.prefix}…`);
   /// The token is the one thing a person came here to copy, so it goes to stdout on its own line
   /// and nothing else does: `fleetsight key issue … | pbcopy` has to work.
   process.stdout.write(`${made.token}\n`);

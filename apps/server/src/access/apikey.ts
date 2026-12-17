@@ -3,11 +3,11 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { KEY_ACTIONS, keyCeiling } from '@fleetsight/contract';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
-import { type ApiKey, apiKey } from '../db/schema.js';
+import { type ApiKey, apiKey, type User, user } from '../db/schema.js';
 import { newId } from '../infra/id.js';
 import { type Action, can, type Role } from './rbac.js';
 
@@ -48,13 +48,24 @@ export function readApiKeyHeader(req: { header(name: string): string | undefined
 /// at all (null) is for a request that sent no token.
 export type KeyRead = { key: ApiKey; org: string } | { unresolved: 'revoked' | 'unknown' };
 
+/// The key's owner, and only in the key's own organisation: a row pointing across organisations
+/// finds nobody, so it resolves as revoked rather than as a person somewhere else.
+const ownerOf = and(eq(user.id, apiKey.ownerUserId), eq(user.orgId, apiKey.orgId));
+
+/** A key as it acts: an owned one with its owner's current role and that role's ceiling, whatever
+ *  was stored at mint. A key with no owner keeps its stored record, and never resolves. */
+const asOwned = <K extends ApiKey>(key: K, ownerRole: Role | null): K =>
+  ownerRole ? { ...key, role: ownerRole, actions: keyCeiling(ownerRole) } : key;
+
 /**
  * The key a token stands for and its organisation, or the reason it stands for none, so the guard can
  * tell an agent whose key was revoked from one that sent nothing: the first goes looking for a new
  * key, the second for the header. The lookup is the hash itself, so nothing compares secrets: the
  * column is unique and a digest tells an attacker nothing.
  *
- * An expired key resolves: the guard refuses it by name for the same reason. A revoked one does not.
+ * An expired key resolves: the guard refuses it by name for the same reason. A revoked one does not,
+ * and neither does one with no owner: every key is a person's, and it acts with that person's role
+ * as it stands now, so a demotion bites on the next call and nothing reaches past `keyCeiling`.
  * `lastUsedAt` is stamped at most once per `limits.access.keyTouch`, so the one read stays a read.
  */
 export async function readApiKey(token: string | null): Promise<KeyRead | null> {
@@ -62,55 +73,69 @@ export async function readApiKey(token: string | null): Promise<KeyRead | null> 
   const row = (
     await acrossOrgs(() =>
       db
-        .select({ key: columns(apiKey), org: apiKey.orgId })
+        .select({ key: columns(apiKey), org: apiKey.orgId, ownerRole: user.role })
         .from(apiKey)
+        .leftJoin(user, ownerOf)
         .where(eq(apiKey.hash, hashApiKey(token))),
     )
   )[0];
   if (!row) return { unresolved: 'unknown' };
-  if (row.key.revokedAt) return { unresolved: 'revoked' };
+  /// A null owner is a legacy fleet key or one whose person was removed: either way it is nobody's,
+  /// and a key that is nobody's does not work, whatever its stored role says.
+  if (row.key.revokedAt || !row.ownerRole) return { unresolved: 'revoked' };
+  const owned = asOwned(row.key, row.ownerRole);
 
   const now = Date.now();
   if (row.key.lastUsedAt && now - row.key.lastUsedAt.getTime() < limits.access.keyTouch) {
-    return { key: row.key, org: row.org };
+    return { key: owned, org: row.org };
   }
   const lastUsedAt = new Date(now);
   await withOrg(row.org, () =>
     db.update(apiKey).set({ lastUsedAt }).where(eq(apiKey.id, row.key.id)),
   );
-  return { key: { ...row.key, lastUsedAt }, org: row.org };
+  return { key: { ...owned, lastUsedAt }, org: row.org };
 }
 
-export const listApiKeys = async (): Promise<ApiKey[]> =>
-  await db.select(columns(apiKey)).from(apiKey).orderBy(desc(apiKey.createdAt));
+/// Whom a key is minted for: it acts as this person, with their role as it stands at each call.
+export type KeyOwner = Pick<User, 'id' | 'name' | 'role'>;
 
-/** The stored row and the token that exists nowhere else. */
+export type ListedKey = ApiKey & { ownerName: string | null };
+
+/** Every key, or one person's, newest first, with the name of the person it belongs to. */
+export async function listApiKeys(
+  filter: { owner?: string; live?: boolean } = {},
+): Promise<ListedKey[]> {
+  const where = and(
+    filter.owner === undefined ? undefined : eq(apiKey.ownerUserId, filter.owner),
+    filter.live ? isNull(apiKey.revokedAt) : undefined,
+  );
+  const rows = await db
+    .select({ key: columns(apiKey), ownerName: user.name, ownerRole: user.role })
+    .from(apiKey)
+    .leftJoin(user, ownerOf)
+    .where(where)
+    .orderBy(desc(apiKey.createdAt));
+  return rows.map((row) => ({ ...asOwned(row.key, row.ownerRole), ownerName: row.ownerName }));
+}
+
+/** The stored row and the token that exists nowhere else. The role and set are stored as a record
+ *  of the mint only: resolution reads the owner's role at each call, and the key has no term. */
 export async function createApiKey(input: {
   name: string;
-  role: Role;
-  createdBy: string;
-  /// Narrowed to the role's ceiling before it is stored, so a stored set never promises more than
-  /// the guard would ever grant.
-  actions?: Action[];
-  expiresAt?: Date | null;
-}): Promise<{
-  row: ApiKey;
-  token: string;
-}> {
+  owner: KeyOwner;
+}): Promise<{ row: ApiKey; token: string }> {
   const minted = mintApiKey();
-  const ceiling = keyCeiling(input.role);
   const row = (
     await db
       .insert(apiKey)
       .values({
         id: newId(),
         name: input.name,
-        role: input.role,
-        createdBy: input.createdBy,
-        actions: input.actions
-          ? ceiling.filter((action) => input.actions?.includes(action))
-          : ceiling,
-        expiresAt: input.expiresAt ?? null,
+        role: input.owner.role,
+        ownerUserId: input.owner.id,
+        createdBy: input.owner.name,
+        actions: keyCeiling(input.owner.role),
+        expiresAt: null,
         prefix: minted.prefix,
         hash: minted.hash,
       })
@@ -119,10 +144,14 @@ export async function createApiKey(input: {
   return { row, token: minted.token };
 }
 
-/** Null when there is no such key; `revoked` is false when it was already dead and nothing changed. */
-export async function revokeApiKey(id: string): Promise<{ row: ApiKey; revoked: boolean } | null> {
+/** Null when there is no such key, or when `owner` is given and the key is not theirs; `revoked`
+ *  is false when it was already dead and nothing changed. */
+export async function revokeApiKey(
+  id: string,
+  owner?: string,
+): Promise<{ row: ApiKey; revoked: boolean } | null> {
   const row = (await db.select(columns(apiKey)).from(apiKey).where(eq(apiKey.id, id)))[0];
-  if (!row) return null;
+  if (!row || (owner !== undefined && row.ownerUserId !== owner)) return null;
   if (row.revokedAt) return { row, revoked: false };
   const dead = (
     await db
@@ -133,6 +162,16 @@ export async function revokeApiKey(id: string): Promise<{ row: ApiKey; revoked: 
   )[0]!;
   return { row: dead, revoked: true };
 }
+
+/** Revokes every live key a person owns and returns them. On the ambient `db`, so a caller's
+ *  transaction takes it in: the owner's removal sets `owner_user_id` to null, and a key left live
+ *  then would work for nobody. */
+export const revokeKeysOf = async (userId: string): Promise<ApiKey[]> =>
+  await db
+    .update(apiKey)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(apiKey.ownerUserId, userId), isNull(apiKey.revokedAt)))
+    .returning(columns(apiKey));
 
 /// The ceiling a key is minted inside, and why those actions and no others, is in the contract.
 export { KEY_ACTIONS, keyCeiling };

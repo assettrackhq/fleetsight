@@ -20,6 +20,8 @@ const viewer: User = {
   email: 'viewer@example.com',
   name: 'Viewer',
   role: 'viewer',
+  firstName: '',
+  lastName: '',
   passwordHash: '',
   totpSecret: null,
   totpBackupHashes: null,

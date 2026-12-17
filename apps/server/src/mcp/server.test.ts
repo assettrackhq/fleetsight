@@ -42,6 +42,7 @@ const keyFor = (role: Role, patch: Partial<ApiKey> = {}): ApiKey => ({
   role,
   prefix: 'fsk_abcdefgh',
   hash: `hash-${role}`,
+  ownerUserId: null,
   createdBy: 'Owner',
   createdAt: new Date(0),
   lastUsedAt: null,
@@ -245,6 +246,7 @@ it('refuses every tool without a key, and says where to get one', async () => {
     expect(answer.isError, `${tool.name} answered without a key`).toBe(true);
     expect(err(answer).code).toBe('no_key');
     expect(err(answer).hint).toContain('Bearer fsk_');
+    expect(err(answer).hint).toContain('Account → API keys');
   }
 });
 
@@ -257,8 +259,12 @@ it('holds a tool to what the key may do, not to what the role may do', () => {
     code: 'not_allowed',
     error: 'this key is revoked',
   });
-  expect(guard(null, { key: null, unresolved: 'unknown' })?.structuredContent?.code).toBe(
-    'unknown_key',
+  expect(guard(null, { key: null, unresolved: 'unknown' })?.structuredContent).toMatchObject({
+    code: 'unknown_key',
+    hint: expect.stringContaining('Account → API keys'),
+  });
+  expect(guard(null, { key: null, unresolved: 'revoked' })?.structuredContent?.hint).toContain(
+    'Account → API keys',
   );
   expect(guard(null, { key: viewer })).toBe(null);
 
@@ -505,6 +511,20 @@ it("leaves an audit row for an agent's read, naming the key and what it asked ab
   expect(zone?.target).toBe('z-nowhere');
 });
 
+it('names the person a key belongs to on the audit row of its call', async () => {
+  const { audit, user } = await import('../db/schema.js');
+  await db
+    .insert(user)
+    .values({ id: 'u-keyholder', email: 'kh@example.com', role: 'owner', passwordHash: 'x' });
+  const client = await connect(keyFor('owner', { id: 'k-owned', ownerUserId: 'u-keyholder' }));
+  await call(client, 'update_settings', { fleetName: 'Owned', dryRun: true });
+
+  const line = (await db.select().from(audit))
+    .filter((row) => row.action === 'agent.update_settings')
+    .at(-1);
+  expect(line?.detail).toMatchObject({ keyId: 'k-owned', owner: 'u-keyholder' });
+});
+
 it('audits an agent running a report or reading dashboards like any other read', async () => {
   const { audit } = await import('../db/schema.js');
   const client = await connect(keyFor('viewer'));
@@ -648,7 +668,13 @@ it('rehearses a write with dryRun: the answer the call would get, nothing writte
         (row.detail as { fleetName?: string } | null)?.fleetName === 'Only rehearsed',
     ),
   ).toBe(false);
-  expect(rows.find((row) => row.action === 'agent.update_settings')?.detail).toMatchObject({
+  expect(
+    rows.find(
+      (row) =>
+        row.action === 'agent.update_settings' &&
+        (row.detail as { keyId?: string }).keyId === 'k-owner',
+    )?.detail,
+  ).toMatchObject({
     dryRun: true,
     keyId: 'k-owner',
     client: 'test/0',

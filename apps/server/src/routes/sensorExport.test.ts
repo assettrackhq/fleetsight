@@ -17,6 +17,8 @@ const viewer: User = {
   email: 'viewer@example.com',
   name: 'viewer',
   role: 'viewer',
+  firstName: '',
+  lastName: '',
   passwordHash: await hashPassword(PASSWORD),
   totpSecret: null,
   totpBackupHashes: null,

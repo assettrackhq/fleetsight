@@ -4,7 +4,6 @@
 import { type ReactNode, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { BoardCounts, Me } from '@/api';
-import { isActive } from '@/app/nav';
 import { PanelLeft } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { Button } from '@/components/ui/button';
@@ -43,8 +42,8 @@ export function Sidebar({
   /** Per row, and only once its chevron has been used: the rest follow the page. */
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const setOpen = (to: string, open: boolean) => setOpened((prev) => ({ ...prev, [to]: open }));
-  const settings = nav.settings;
-  const inSettings = settings ? isActive(settings, pathname) : false;
+  // Settings lists a dozen pages under its row; the card would push the open one out of view.
+  const inSettings = pathname.startsWith('/settings');
 
   return (
     <aside
@@ -95,21 +94,8 @@ export function Sidebar({
             onOpenChange={(open) => setOpen(item.to, open)}
           />
         ))}
-        {settings && inSettings ? (
-          <Row
-            key={settings.to}
-            item={settings}
-            me={me}
-            pathname={pathname}
-            cards={null}
-            collapsed={collapsed}
-            openState={opened[settings.to]}
-            onOpenChange={(open) => setOpen(settings.to, open)}
-          />
-        ) : null}
       </nav>
 
-      {/* Settings lists a dozen pages under its row; the card would push the open one out of view. */}
       {collapsed || !card || inSettings ? null : (
         <div className="px-3 pb-3">
           <div className="rounded-lg border border-border bg-gradient-to-br from-accent/12 to-chart-2/12 p-3">
@@ -126,7 +112,7 @@ export function Sidebar({
 
       <div className="space-y-0.5 border-t border-border/70 p-2">
         <Appearance collapsed={collapsed} />
-        <UserMenu me={me} settings={settings} onSignOut={onSignOut} compact={collapsed} />
+        <UserMenu me={me} account={nav.account} onSignOut={onSignOut} compact={collapsed} />
       </div>
     </aside>
   );

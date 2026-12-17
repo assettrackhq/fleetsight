@@ -2,6 +2,7 @@
 // decides in the console, and the poll that follows gets one key or the reason it gets none.
 import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
+import type { Vars } from './kit.js';
 
 const ports = await import('../ports/index.js');
 const { db } = await import('../db/client.js');
@@ -47,11 +48,7 @@ async function start(): Promise<Started> {
 
 const poll = (deviceCode: string) => post('/v1/device/token', { deviceCode });
 const approve = (code: string, cookie = owner) =>
-  post(
-    `/v1/device/${code}/approve`,
-    { name: 'laptop', role: 'operator', expiresInDays: 7 },
-    cookie,
-  );
+  post(`/v1/device/${code}/approve`, { name: 'laptop' }, cookie);
 
 it('hands the approved key to the first poll and to no other', async () => {
   const started = await start();
@@ -69,8 +66,10 @@ it('hands the approved key to the first poll and to no other', async () => {
   const got = await poll(started.deviceCode);
   expect(got.status).toBe(200);
   const key = (await got.json()) as { id: string; secret: string; role: string };
-  expect(key.role).toBe('operator');
-  expect(await readApiKey(key.secret)).toMatchObject({ key: { id: key.id, role: 'operator' } });
+  /// The key acts as the person who approved it.
+  expect(key.role).toBe('owner');
+  /// So does every later read of it.
+  expect(await readApiKey(key.secret)).toMatchObject({ key: { id: key.id, role: 'owner' } });
 
   const again = await poll(started.deviceCode);
   expect(again.status).toBe(410);
@@ -116,27 +115,106 @@ it('refuses a code that ran out, to the person and to the terminal', async () =>
   expect((await poll(started.deviceCode)).status).toBe(410);
 });
 
-it('leaves the decision to someone who may make keys', async () => {
+it('lets any signed-in person approve, with a key of their own whatever the body asks', async () => {
   const started = await start();
-  expect((await approve(started.userCode, viewer)).status).toBe(403);
   expect((await post(`/v1/device/${started.userCode}/approve`, { name: 'x' })).status).toBe(401);
-  expect((await poll(started.deviceCode)).status).toBe(202);
-});
+  const shown = await app.request(`/v1/device/${started.userCode}`, {
+    headers: { cookie: viewer },
+  });
+  expect(shown.status).toBe(200);
 
-it('holds an approval to what the approver may hand out', async () => {
-  const started = await start();
+  /// A role in the body is read past: the key is the approver's, so it has the approver's role.
   const res = await post(
     `/v1/device/${started.userCode}/approve`,
-    { name: 'x', role: 'viewer', actions: ['keys.write'] },
-    owner,
+    { name: 'laptop', role: 'owner', actions: ['keys.write'] },
+    viewer,
   );
-  expect(res.status).toBe(400);
+  expect(res.status).toBe(200);
+  const got = await poll(started.deviceCode);
+  expect(got.status).toBe(200);
+  const key = (await got.json()) as { role: string; expiresAt: string | null; ownerId: string };
+  expect(key).toMatchObject({ role: 'viewer', expiresAt: null, ownerId: 'd-viewer' });
+
+  const [approved] = await db
+    .select()
+    .from(audit)
+    .where(and(eq(audit.action, 'keys.approve'), eq(audit.actorId, 'd-viewer')));
+  expect(approved?.detail).toMatchObject({ name: 'laptop', owner: 'd-viewer' });
+  expect(approved?.detail).not.toHaveProperty('role');
+});
+
+it('refuses an approval with no name, or a name past 120 characters', async () => {
+  const started = await start();
+  for (const name of [' ', 'x'.repeat(121)]) {
+    const res = await post(`/v1/device/${started.userCode}/approve`, { name }, viewer);
+    expect(res.status).toBe(400);
+  }
   expect((await poll(started.deviceCode)).status).toBe(202);
 });
 
 it('answers a poll with no code or a made-up one', async () => {
   expect((await post('/v1/device/token', {})).status).toBe(400);
   expect((await poll('not-a-code')).status).toBe(404);
+});
+
+it('mints the key for the person who approved it, and none once that person is gone', async () => {
+  const { apiKey } = await import('../db/schema.js');
+  const bob = await signIn('d-bob', 'd-bob@example.com', 'owner');
+  const kept = await start();
+  expect((await approve(kept.userCode, bob)).status).toBe(200);
+  const key = (await (await poll(kept.deviceCode)).json()) as { id: string };
+  const [row] = await db.select().from(apiKey).where(eq(apiKey.id, key.id));
+  expect(row).toMatchObject({ ownerUserId: 'd-bob', expiresAt: null });
+
+  const orphan = await start();
+  expect((await approve(orphan.userCode, bob)).status).toBe(200);
+  const before = (await db.select().from(apiKey)).length;
+  await db.delete(user).where(eq(user.id, 'd-bob'));
+  expect((await poll(orphan.deviceCode)).status).toBe(403);
+  expect((await poll(orphan.deviceCode)).status).toBe(403);
+  expect((await db.select().from(apiKey)).length).toBe(before);
+  const denials = await db.select().from(audit).where(eq(audit.action, 'keys.deny'));
+  const gone = denials.filter(
+    (row) => (row.detail as { userCode?: string }).userCode === orphan.userCode,
+  );
+  expect(gone.map((row) => row.detail)).toEqual([
+    expect.objectContaining({ reason: 'approver gone' }),
+  ]);
+});
+
+it('refuses an approval in a session opened for someone else', async () => {
+  const { Hono } = await import('hono');
+  const started = await start();
+  const [person] = await db.select().from(user).where(eq(user.id, 'd-viewer'));
+  if (!person) throw new Error('no user');
+  const edition = new Hono<Vars>()
+    .use('/v1/*', async (c, next) => {
+      c.set('session', { user: person, org: person.orgId });
+      c.set('actingFor', { name: 'Support', until: new Date().toISOString(), readOnly: false });
+      await next();
+    })
+    .route('/', app);
+  const res = await edition.request(`/v1/device/${started.userCode}/approve`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'laptop' }),
+  });
+  expect(res.status).toBe(403);
+  expect(await res.json()).toEqual({ error: 'a support session cannot create API keys' });
+  expect((await poll(started.deviceCode)).status).toBe(202);
+});
+
+it('makes a person wait after a run of codes that match nothing', async () => {
+  const guesser = await signIn('d-guesser', 'd-guesser@example.com', 'viewer');
+  const seen: number[] = [];
+  for (let n = 0; n < 8; n += 1) {
+    const res = await app.request(`/v1/device/BCDF-GHJ${'KLMNPQRS'[n]}`, {
+      headers: { cookie: guesser },
+    });
+    seen.push(res.status);
+  }
+  expect(seen.slice(0, 5)).toEqual([404, 404, 404, 404, 404]);
+  expect(seen.at(-1)).toBe(429);
 });
 
 it('answers 429 with a wait when one address keeps starting sign-ins', async () => {
