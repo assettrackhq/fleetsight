@@ -1,6 +1,7 @@
 // The front door, and the first screen anyone sees once the install script finishes.
 // Email, password, and a code after them if the account asks for one: no sign-up, no provider.
 // A forgotten password is asked for here and mended by the link in the letter, at /reset/<token>.
+import type { SignInAnswer } from '@fleetsight/contract';
 import { type FormEvent, useState } from 'react';
 import { ApiError, api } from '@/api';
 import { useBrand } from '@/app/brand';
@@ -38,12 +39,13 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const answer = await api.post<{ twoFactor?: boolean }>('/auth/sign-in', {
+      const answer = await api.post<SignInAnswer>('/auth/sign-in', {
         email,
         password,
         code: code || undefined,
       });
-      if (answer?.twoFactor) {
+      // The person carries `twoFactor` too, so only the id says a session was opened.
+      if (!('id' in answer)) {
         setSecond(true);
         return;
       }

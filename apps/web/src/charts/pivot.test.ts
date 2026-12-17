@@ -34,6 +34,47 @@ describe('pivoted', () => {
     expect(pivoted(once)).toBeNull();
   });
 
+  it('is null when the answer has no rows, so the form falls back to its empty state', () => {
+    const empty = result(
+      [
+        { key: 'unit', label: 'Unit' },
+        { key: 'kind', label: 'Kind' },
+        { key: 'total', label: 'Total', align: 'right' },
+      ],
+      [],
+    );
+    expect(pivoted(empty)).toBeNull();
+  });
+
+  it('folds raw bands that read the same into one bucket', () => {
+    const same = result(
+      [
+        { key: 'unit', label: 'Unit' },
+        { key: 'kind', label: 'Kind' },
+        { key: 'total', label: 'Total', align: 'right' },
+      ],
+      [
+        { unit: 'Van 1', kind: 'k_0', total: 2 },
+        { unit: 'Van 1', kind: 'K 0', total: 3 },
+      ],
+    );
+    expect(pivoted(same)?.bands).toEqual(['K 0']);
+    expect(pivoted(same)?.cells).toEqual([[5]]);
+  });
+
+  it('keeps a band whose grouping value is missing', () => {
+    const missing = result(
+      [
+        { key: 'unit', label: 'Unit' },
+        { key: 'kind', label: 'Kind' },
+        { key: 'total', label: 'Total', align: 'right' },
+      ],
+      [{ unit: 'Van 1', total: 4 }],
+    );
+    expect(pivoted(missing)?.bands).toEqual(['—']);
+    expect(pivoted(missing)?.cells).toEqual([[4]]);
+  });
+
   it('keeps the first grouping in the order it arrived and ranks the bands by total', () => {
     const pivot = pivoted(matrix(3));
     expect(pivot?.labels).toEqual(['Van 1', 'Van 2']);

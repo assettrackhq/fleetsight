@@ -1,6 +1,7 @@
 // The period a unit's page sets beside its own: off, a named one (`compare=previous|week|month`),
 // or two days of its own (`compareFrom`, `compareTo`). Every chart card reads the same one.
 
+import { DAY_MS } from '@fleetsight/contract';
 import { useSearchParams } from 'react-router-dom';
 import { day as ymdOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
@@ -27,6 +28,15 @@ function back(iso: string, days: number, months: number): string {
   return t.toISOString();
 }
 
+/** Whole local days a day-bounded period covers, or null when its ends are not whole days. */
+function wholeDays(period: Period): number | null {
+  const start = new Date(period.from);
+  const end = new Date(period.to);
+  if (period.from !== ofDay(ymdOf(start)).from || period.to !== ofDay(ymdOf(end)).to) return null;
+  const at = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  return Math.round((at(end) - at(start)) / DAY_MS) + 1;
+}
+
 /**
  * The period `period` is compared with: the one of the same length that ends where it starts, or
  * the same days a week or a calendar month back. None for an open period.
@@ -35,11 +45,15 @@ export function earlierOf(period: Period, compare: CompareKey | undefined): Peri
   const from = Date.parse(period.from);
   const to = Date.parse(period.to);
   if (!compare || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) return null;
-  if (compare === 'previous')
+  if (compare === 'previous') {
+    // A whole-day span shifts by its calendar days so a clock change stays at local midnight.
+    const days = wholeDays(period);
+    if (days !== null) return { from: back(period.from, days, 0), to: back(period.to, days, 0) };
     return {
       from: new Date(from - 1 - (to - from)).toISOString(),
       to: new Date(from - 1).toISOString(),
     };
+  }
   const [days, months] = compare === 'week' ? [7, 0] : [0, 1];
   return { from: back(period.from, days, months), to: back(period.to, days, months) };
 }
@@ -59,9 +73,12 @@ export function compareOf(
   const named = params.get('compare') === 'year' ? 'previous' : params.get('compare');
   const key = COMPARES.find((k) => k === named) ?? null;
   if (key) return { key, earlier: earlierOf(period, key) };
-  const from = params.get('compareFrom');
-  const to = params.get('compareTo');
-  if (!valid(from) || !valid(to) || from > to) return { key: null, earlier: null };
+  const rawFrom = params.get('compareFrom');
+  const rawTo = params.get('compareTo');
+  if (!valid(rawFrom) || !valid(rawTo)) return { key: null, earlier: null };
+  const from = new Date(rawFrom).toISOString();
+  const to = new Date(rawTo).toISOString();
+  if (from > to) return { key: null, earlier: null };
   if (most === null) return { key: null, earlier: { from, to } };
   const earliest = ofDay(addDays(ymdOf(new Date(to)), -(most - 1))).from;
   // biome-ignore lint/complexity/useMathMinMax: ISO strings, which Math.max would turn into NaN

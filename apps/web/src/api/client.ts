@@ -240,8 +240,12 @@ export function useLoad<T>(
   );
   useSyncExternalStore(subscribe, () => (path === null ? -1 : (entries.get(path)?.version ?? -1)));
 
+  // A read in flight may have left before whatever asked for the reload, so it is read again.
   const reload = useCallback(() => {
-    if (path !== null) fetchInto(path, entryOf(path));
+    if (path === null) return;
+    const entry = entryOf(path);
+    if (entry.pending) entry.stale = true;
+    fetchInto(path, entry);
   }, [path]);
 
   useShout(path === null ? null : (on ?? null), reload);

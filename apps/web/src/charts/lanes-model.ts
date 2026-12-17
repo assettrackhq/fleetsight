@@ -1,6 +1,5 @@
 // What the lane chart reads out of an answer: the spans per unit and the stretch of time to draw.
 import type { ReportResult } from '@/api';
-import { DAY_MS, HOUR_MS } from '@/domain/time';
 
 /// The engine writes a stamp as UTC, "2026-03-01 09:00"; the lanes draw it on the reader's clock.
 const stampAt = (cell: unknown) => Date.parse(`${String(cell ?? '').replace(' ', 'T')}:00Z`);
@@ -52,6 +51,34 @@ export function lanesOf(result: ReportResult): Lane[] | null {
     });
 }
 
+/// Local midnight at the start of the day `ms` falls in.
+const dayStart = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+
+/// Local midnight of the day after the one `ms` falls in.
+const nextDay = (ms: number) => {
+  const d = new Date(dayStart(ms));
+  d.setDate(d.getDate() + 1);
+  return d.getTime();
+};
+
+/// The even local hour at or before `ms`.
+const evenFloor = (ms: number) => {
+  const d = new Date(ms);
+  d.setHours(d.getHours() - (d.getHours() % 2), 0, 0, 0);
+  return d.getTime();
+};
+
+/// The even local hour at or after `ms`.
+const evenCeil = (ms: number) => {
+  const d = new Date(ms);
+  const even = d.getHours() - (d.getHours() % 2);
+  const start = new Date(d);
+  start.setHours(even, 0, 0, 0);
+  if (start.getTime() === ms) return ms;
+  start.setHours(even + 2, 0, 0, 0);
+  return start.getTime();
+};
+
 /**
  * The stretch the lanes cover. Within one day it is the hours the fleet was active, widened to
  * even hours and to now, so a quiet night does not take half the width; past a day it runs
@@ -61,26 +88,23 @@ export function windowOf(lanes: Lane[], now: number) {
   const spans = lanes.flatMap((one) => one.spans);
   const first = Math.min(...spans.map((one) => one.from));
   const last = Math.max(...spans.map((one) => one.to));
-  const midnight = new Date(first).setHours(0, 0, 0, 0);
-  if (last - midnight > DAY_MS) {
-    const end = new Date(last).setHours(24, 0, 0, 0);
-    const marks = Array.from(
-      { length: Math.round((end - midnight) / DAY_MS) },
-      (_, i) => midnight + i * DAY_MS,
-    );
+  const midnight = dayStart(first);
+  const tomorrow = nextDay(midnight);
+  if (last > tomorrow) {
+    const end = nextDay(last);
+    const marks: number[] = [];
+    for (let day = midnight; day < end; day = nextDay(day)) marks.push(day);
     return { start: midnight, end, marks, daily: true };
   }
-  const sameDay = now > midnight && now < midnight + DAY_MS;
-  const evenFloor = (ms: number) =>
-    midnight + Math.floor((ms - midnight) / (2 * HOUR_MS)) * 2 * HOUR_MS;
+  const sameDay = now >= midnight && now < tomorrow;
   const start = evenFloor(first);
-  // Today runs to midnight so the rest of the day shows as not yet happened.
-  const end = sameDay
-    ? midnight + DAY_MS
-    : Math.min(evenFloor(last - 1) + 2 * HOUR_MS, midnight + DAY_MS);
-  const marks = Array.from(
-    { length: Math.round((end - start) / (2 * HOUR_MS)) },
-    (_, i) => start + i * 2 * HOUR_MS,
-  );
+  let end = sameDay ? tomorrow : Math.min(evenCeil(last), tomorrow);
+  if (end <= start) end = Math.min(evenCeil(start + 1), tomorrow);
+  const day = new Date(start);
+  const marks: number[] = [];
+  for (let hour = 0; hour < 24; hour += 2) {
+    const at = new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, 0, 0, 0).getTime();
+    if (at >= start && at < end) marks.push(at);
+  }
   return { start, end, marks, daily: false };
 }

@@ -241,8 +241,12 @@ export function peakLabel(style: ChartStyle, peak: number, side = false) {
 }
 
 /** Where the largest value sits, so its bar can be lit; none when there is nothing to tell apart. */
-export const peakOf = (values: number[]) =>
-  values.length > 1 ? values.indexOf(Math.max(...values)) : -1;
+export const peakOf = (values: number[]) => {
+  if (values.length < 2) return -1;
+  const most = Math.max(...values);
+  const at = values.indexOf(most);
+  return at >= 0 && values.indexOf(most, at + 1) === -1 ? at : -1;
+};
 
 /** Diagonal strokes for an HTML mark, `period` pixels apart, over `ground`. */
 export const hatchCss = (ink: string, ground = 'transparent', period = 4) =>

@@ -113,7 +113,8 @@ export function TrendLanes({
   over?: ReactNode;
 }) {
   const i = nearest(times, at);
-  const x = (t: number) => ((t - span.from) / (span.to - span.from)) * PLOT_W;
+  const widthMs = span.to - span.from;
+  const x = (t: number) => (widthMs === 0 ? PLOT_W / 2 : ((t - span.from) / widthMs) * PLOT_W);
   const pct = (t: number) => `${(x(t) / PLOT_W) * 100}%`;
   const lanes = lines.map((l) => {
     const range = ownRange(l.values, PLOT_H, l.step);

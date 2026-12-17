@@ -50,8 +50,12 @@ export const tabName = (brand: PublicBrand) => brand.shortName || brand.name;
 
 /// A favicon drawn from the monogram and the colour, for an organisation that set those and no
 /// mark. Text in an SVG favicon is drawn in the browser's own sans-serif, which is close enough.
+function escapeXml(text: string): string {
+  return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+}
+
 function monogramIcon(letters: string, color: string): string {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${color}"/><text x="32" y="43" font-family="system-ui,sans-serif" font-size="${letters.length > 1 ? 26 : 32}" font-weight="600" text-anchor="middle" fill="${inkOn(color)}">${letters}</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${escapeXml(color)}"/><text x="32" y="43" font-family="system-ui,sans-serif" font-size="${letters.length > 1 ? 26 : 32}" font-weight="600" text-anchor="middle" fill="${inkOn(color)}">${escapeXml(letters)}</text></svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
@@ -82,8 +86,7 @@ export function BrandHead() {
       delete root.dataset.brand;
     }
     const icon =
-      brand.mark ??
-      (brand.monogram && brand.color ? monogramIcon(brand.monogram, brand.color) : null);
+      brand.mark ?? (brand.monogram && color ? monogramIcon(brand.monogram, color) : null);
     setLink('icon', icon ?? '/favicon.svg');
     setLink('apple-touch-icon', brand.mark ?? '/apple-touch-icon.png');
     if (document.title === SHIPPED_TITLE) document.title = tabName(brand);

@@ -1,6 +1,6 @@
 // What the charts that draw their own svg share: the point under the pointer, a value scale and a
 // path through the values. Recharts draws the report views; these are for the timelines beside them.
-import { DAY_MS, MINUTE_MS, SECOND_MS } from '@/domain/time';
+import { DAY_MS, SECOND_MS } from '@/domain/time';
 
 /** How much of the range is left free above and below a line read against its own values. */
 const HEADROOM = 0.08;
@@ -82,12 +82,39 @@ const STEPS_MS = [
  * Never on an edge, where a centred label would hang outside the plot.
  */
 export function timeTicks(from: number, to: number, count = 5): { at: number; step: number }[] {
-  const step = STEPS_MS.find((s) => (to - from) / s <= count) ?? DAY_MS;
-  // Local time, so an hour tick lands on 06:00 on the reader's clock rather than UTC's.
-  const offset = -new Date(from).getTimezoneOffset() * MINUTE_MS;
+  if (!(to > from) || !(count > 0)) return [];
+  const span = to - from;
+  const step = STEPS_MS.find((s) => span / s <= count) ?? Math.ceil(span / count / DAY_MS) * DAY_MS;
+  // Local fields read as a UTC timeline, so stepping it moves the local clock by `step` and a day
+  // stays a calendar day across a DST change rather than a fixed count of hours.
+  const wall = (d: Date) =>
+    Date.UTC(
+      d.getFullYear(),
+      d.getMonth(),
+      d.getDate(),
+      d.getHours(),
+      d.getMinutes(),
+      d.getSeconds(),
+      d.getMilliseconds(),
+    );
+  const local = (at: number) => {
+    const w = new Date(at);
+    return new Date(
+      w.getUTCFullYear(),
+      w.getUTCMonth(),
+      w.getUTCDate(),
+      w.getUTCHours(),
+      w.getUTCMinutes(),
+      w.getUTCSeconds(),
+      w.getUTCMilliseconds(),
+    ).getTime();
+  };
   const out: { at: number; step: number }[] = [];
-  for (let t = (Math.floor((from + offset) / step) + 1) * step - offset; t < to; t += step) {
-    out.push({ at: t, step });
+  const end = wall(new Date(to));
+  let next = (Math.floor(wall(new Date(from)) / step) + 1) * step;
+  for (; next <= end; next += step) {
+    const at = local(next);
+    if (at > from && at < to && at !== out.at(-1)?.at) out.push({ at, step });
   }
   return out;
 }

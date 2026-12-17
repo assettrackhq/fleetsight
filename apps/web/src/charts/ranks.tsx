@@ -114,7 +114,7 @@ export function Meter({ result, field }: Drawn) {
 export function Rank({ result, field }: Drawn) {
   const style = useStyle();
   const rows = sliced(result, field).slice(0, BARS_MOST);
-  const top = Math.max(...rows.map((one) => one.value), 1);
+  const top = Math.max(...rows.map((one) => one.value), 0) || 1;
   if (rows.length === 0) return <Nothing note={m.kit_empty_nothing_to_rank()} />;
 
   return (
@@ -124,7 +124,7 @@ export function Rank({ result, field }: Drawn) {
           <span
             className="absolute inset-y-0 left-0 rounded-sm"
             style={{
-              width: `${Math.max(2, (one.value / top) * 100)}%`,
+              width: one.value > 0 ? `${Math.max(2, (one.value / top) * 100)}%` : 0,
               ...rowPaint(style),
             }}
           />
@@ -155,15 +155,16 @@ export function Spread({ result, field }: Drawn) {
   if (values.length <= DOTS_MOST) return <DotStrip values={values} median={middle} />;
   const low = values[0] ?? 0;
   const high = values[values.length - 1] ?? 0;
-  const step = (high - low) / BINS || 1;
-  const round = (n: number) => (step >= 10 ? Math.round(n) : Math.round(n * 10) / 10);
-  const bins = Array.from({ length: BINS }, (_, at) => ({
+  const step = (high - low) / (high === low ? 1 : BINS) || 1;
+  const digits = step >= 10 ? 0 : Math.max(1, Math.ceil(-Math.log10(step)));
+  const round = (n: number) => Number(n.toFixed(digits));
+  const bins = Array.from({ length: high === low ? 1 : BINS }, (_, at) => ({
     label: `${round(low + at * step)}`,
     value: 0,
     shown: '',
   }));
   for (const one of values) {
-    const at = Math.min(BINS - 1, Math.floor((one - low) / step));
+    const at = Math.min(bins.length - 1, Math.floor((one - low) / step));
     const bin = bins[at];
     if (bin) {
       bin.value += 1;
@@ -171,7 +172,7 @@ export function Spread({ result, field }: Drawn) {
     }
   }
   const most = Math.max(...bins.map((bin) => bin.value));
-  const marked = bins[Math.min(BINS - 1, Math.floor((middle - low) / step))]?.label;
+  const marked = bins[Math.min(bins.length - 1, Math.floor((middle - low) / step))]?.label;
 
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -227,11 +228,11 @@ function DotStrip({ values, median }: { values: number[]; median: number }) {
     const free = lanes.findIndex((last) => x - last >= STRIP.r * 2);
     const lane = free === -1 ? lanes.length : free;
     lanes[lane] = x;
-    /// Lanes alternate above and below the line, so the cloud grows out of the middle.
-    const off = Math.ceil(lane / 2) * (STRIP.r * 2 + 1) * (lane % 2 === 0 ? -1 : 1);
-    /// Two readings may be the same number, and then they are two dots in different lanes.
-    return { key: `dot-${lane}-${x}`, x, y: STRIP.h / 2 + off, one };
+    /// Lanes alternate above and below; the gap narrows so a full column fits inside the box.
+    return { key: `dot-${lane}-${x}`, x, lane, one };
   });
+  const levels = Math.max(1, Math.ceil((lanes.length - 1) / 2));
+  const gap = Math.min(STRIP.r * 2 + 1, (STRIP.h / 2 - STRIP.r) / levels);
   const shown = (one: number) =>
     Math.abs(one) >= 10 ? Math.round(one) : Math.round(one * 10) / 10;
 
@@ -272,7 +273,7 @@ function DotStrip({ values, median }: { values: number[]; median: number }) {
           <circle
             key={dot.key}
             cx={dot.x}
-            cy={dot.y}
+            cy={STRIP.h / 2 + Math.ceil(dot.lane / 2) * gap * (dot.lane % 2 === 0 ? -1 : 1)}
             r={STRIP.r}
             fill="var(--ink, var(--chart-1))"
             stroke="var(--card)"
@@ -299,7 +300,7 @@ export function Delta({ result, field, before, plain }: Drawn & { plain: ReactNo
     .filter((one) => one.before !== undefined)
     .slice(0, BARS_MOST);
   if (rows.length === 0) return plain;
-  const top = Math.max(...rows.flatMap((one) => [one.value, one.before ?? 0]), 1);
+  const top = Math.max(...rows.flatMap((one) => [one.value, one.before ?? 0]), 0) || 1;
   const across = (n: number) => `${(n / top) * 100}%`;
 
   return (

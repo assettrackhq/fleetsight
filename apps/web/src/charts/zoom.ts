@@ -35,7 +35,7 @@ export function zoomed(
 ): Span {
   const most = Math.min(whole.to - whole.from, max);
   const width = Math.min(most, Math.max(min, (view.to - view.from) * factor));
-  const share = (at - view.from) / (view.to - view.from);
+  const share = view.to > view.from ? (at - view.from) / (view.to - view.from) : 0;
   return panned({ from: at - share * width, to: at - share * width + width }, 0, whole);
 }
 
@@ -130,10 +130,17 @@ export function useWheelNav(
 ) {
   const latest = useRef({ view, nav });
   latest.current = { view, nav };
+  const bound = useRef<{ el: HTMLElement; wheel: (e: WheelEvent) => void } | null>(null);
   // Attached by hand: React's wheel listener is passive, so it could not keep the page still.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the options are fixed per call site
+  // No dependency list: a plot that mounts after an empty first render, or is replaced, still gets
+  // the listener.
   useEffect(() => {
     const el = ref.current;
+    if (bound.current?.el === el) return;
+    if (bound.current) {
+      bound.current.el.removeEventListener('wheel', bound.current.wheel);
+      bound.current = null;
+    }
     if (!el) return;
     const wheel = (e: WheelEvent) => {
       const { view: v, nav: n } = latest.current;
@@ -141,7 +148,7 @@ export function useWheelNav(
       if (plainScrolls && !e.ctrlKey && !e.shiftKey && Math.abs(e.deltaX) <= Math.abs(e.deltaY))
         return;
       const r = (scale ? el.querySelector(scale) : el)?.getBoundingClientRect();
-      if (!r) return;
+      if (!r?.width) return;
       const next = wheeled(v, e, (e.clientX - r.left) / r.width, r.width, n);
       if (!next) return;
       // Even a pan stopped at an edge keeps the scroll, or it would swipe the browser back a page.
@@ -152,8 +159,17 @@ export function useWheelNav(
       latest.current = { view: next, nav: n };
     };
     el.addEventListener('wheel', wheel, { passive: false });
-    return () => el.removeEventListener('wheel', wheel);
-  }, [ref]);
+    bound.current = { el, wheel };
+  });
+  useEffect(
+    () => () => {
+      const attached = bound.current;
+      if (!attached) return;
+      attached.el.removeEventListener('wheel', attached.wheel);
+      bound.current = null;
+    },
+    [],
+  );
 }
 
 /**
@@ -196,6 +212,7 @@ export function usePlotNav(
     onDoubleClick: () => nav.onView(null),
     /** + − 0 at the moment `at`, and Shift with an arrow; true when the key was one of them. */
     onKey(e: KeyboardEvent<HTMLElement>, at: number) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return false;
       const factor = { '+': 1 / KEY_FACTOR, '=': 1 / KEY_FACTOR, '-': KEY_FACTOR }[e.key];
       const pan = e.shiftKey ? { ArrowLeft: -KEY_PAN, ArrowRight: KEY_PAN }[e.key] : undefined;
       const anchor = Math.min(view.to, Math.max(view.from, at));

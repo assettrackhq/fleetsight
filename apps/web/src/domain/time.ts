@@ -1,4 +1,3 @@
-import { DAY_MS } from '@fleetsight/contract';
 import { day } from '@/format';
 
 export {
@@ -19,5 +18,7 @@ export const todayYmd = () => day(new Date());
 
 /** The last `days` days, today included, as the from/to pair a date bar starts on. */
 export function lastDays(days: number): { from: string; to: string } {
-  return { from: day(new Date(Date.now() - (days - 1) * DAY_MS)), to: todayYmd() };
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1));
+  return { from: day(first), to: todayYmd() };
 }

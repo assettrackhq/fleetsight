@@ -54,5 +54,7 @@ const OF_PATH: Array<[RegExp, keyof typeof chunk]> = [
  */
 export function warm(pathname: string): Promise<unknown> {
   const hit = OF_PATH.find(([at]) => at.test(pathname));
-  return hit ? chunk[hit[1]]() : Promise.resolve();
+  if (!hit) return Promise.resolve();
+  // A preload is only an optimisation: when it fails, the route's own load reports the error.
+  return chunk[hit[1]]().catch(() => undefined);
 }

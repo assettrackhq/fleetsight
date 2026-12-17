@@ -36,6 +36,12 @@ export function Reports({ me }: { me: Me }) {
     navigate(`/reports/${one?.id ?? 'new'}`, { replace: true });
   }, [templates, maySave, navigate, type]);
   if (type) return <Navigate to={`/reports/${type}`} replace />;
+  if (!templates && error)
+    return (
+      <Page icon={Report} title={m.common_term_reports()}>
+        <Problem error={error} />
+      </Page>
+    );
   if (templates && !templates.length && !maySave)
     return (
       <Page icon={Report} title={m.common_term_reports()}>
@@ -67,7 +73,7 @@ export function ReportList({
   className?: string;
 }) {
   const navigate = useGo();
-  const { data: catalog } = useLoad<FieldCatalog>('/reports/fields');
+  const { data: catalog, error: catalogError } = useLoad<FieldCatalog>('/reports/fields');
   const [q, setQ] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
   const shown = templates?.filter(
@@ -84,6 +90,7 @@ export function ReportList({
   ];
   return (
     <div className={cn('flex min-h-0 flex-col gap-3', className)}>
+      <Problem error={catalogError} />
       <FindBar
         placeholder={m.reports_field_search()}
         chips={[

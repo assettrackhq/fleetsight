@@ -27,11 +27,12 @@ const ENTITIES: Record<string, string> = {
   nbsp: ' ',
 };
 const decode = (s: string) =>
-  s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (all, e: string) =>
-    e.startsWith('#')
-      ? String.fromCodePoint(Number(e[1] === 'x' || e[1] === 'X' ? `0${e.slice(1)}` : e.slice(1)))
-      : (ENTITIES[e] ?? all),
-  );
+  s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (all, e: string) => {
+    if (!e.startsWith('#')) return ENTITIES[e] ?? all;
+    const code = Number(e[1] === 'x' || e[1] === 'X' ? `0${e.slice(1)}` : e.slice(1));
+    if (!Number.isInteger(code) || code < 0 || code > 0x10ffff) throw new ImportProblem('not_xml');
+    return String.fromCodePoint(code);
+  });
 
 const TOKEN =
   /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!DOCTYPE[^>]*>|<\/([^\s>]+)\s*>|<([^\s/>!?]+)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>|([^<]+)/y;
@@ -61,7 +62,8 @@ function parseXml(text: string): El {
       if (!empty) open.push(el);
     }
   }
-  if (open.length !== 1 || root.kids.length === 0) throw new ImportProblem('not_xml');
+  if (open.length !== 1 || root.kids.length !== 1 || root.text.trim() !== '')
+    throw new ImportProblem('not_xml');
   return root;
 }
 
@@ -120,9 +122,10 @@ function untagged(text: string): string {
 
 /** A description is often HTML; a zone's is plain text. */
 function plain(text: string): string | null {
-  const flat = text.includes('<')
-    ? untagged(decode(untagged(text.replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, '\n'))))
-    : text;
+  const flat =
+    text.includes('<') || text.includes('&')
+      ? untagged(decode(untagged(text.replace(/<br\s*\/?>|<\/p>|<\/div>|<\/li>/gi, '\n'))))
+      : text;
   const lines = flat.split('\n').map((l) => l.replace(/\s+/g, ' ').trim());
   return lines.filter(Boolean).join('\n') || null;
 }

@@ -32,4 +32,24 @@ describe('readable', () => {
     const once = readable(ran('table'));
     expect(readable(once)).toEqual(once);
   });
+
+  it('reads the unit from the column shape rather than its key suffix', () => {
+    const shaped = {
+      ...ran('table'),
+      answer: {
+        columns: [
+          { key: 'driving', label: 'Driving', align: 'right', shape: 'min' },
+          { key: 'tripKm', label: 'Trips', align: 'right', shape: 'int' },
+          { key: 'data', label: 'Data', align: 'right', shape: 'bytes' },
+        ],
+        rows: [{ driving: 499, tripKm: 12, data: 1536 }],
+        totals: null,
+      },
+    } as unknown as RanWidget;
+    expect(readable(shaped).answer?.rows[0]).toEqual({
+      driving: '8h 19m',
+      tripKm: 12,
+      data: '2 kB',
+    });
+  });
 });

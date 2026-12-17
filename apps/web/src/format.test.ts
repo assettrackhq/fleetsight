@@ -3,6 +3,7 @@ import {
   ago,
   bucket,
   coords,
+  dayRange,
   dist,
   hours,
   measureLabel,
@@ -11,6 +12,7 @@ import {
   setDistanceUnit,
   setThousands,
   size,
+  span,
   speed,
 } from './format';
 
@@ -40,6 +42,27 @@ describe('ago', () => {
     expect(ago(at(-7200))).toBe('2h ago');
     expect(ago(at(30 * 86_400))).toBe('in 30d');
     expect(ago(at(10))).toBe('0s ago');
+    expect(ago(at(-3576))).toBe('1h ago');
+  });
+});
+
+describe('span', () => {
+  it('rolls a rounded span into the next unit and drops a zero trailing unit', () => {
+    expect(span(59_600)).toBe('1m');
+    expect(span(24 * 60 * 60 * 1000)).toBe('1d');
+  });
+});
+
+describe('dayRange', () => {
+  it('ends a local day at its own next midnight', () => {
+    const end = new Date(dayRange('2026-03-29').to);
+    expect([
+      end.getDate(),
+      end.getHours(),
+      end.getMinutes(),
+      end.getSeconds(),
+      end.getMilliseconds(),
+    ]).toEqual([29, 23, 59, 59, 999]);
   });
 });
 
@@ -87,5 +110,10 @@ describe('thousands', () => {
     setThousands('comma');
     expect(figures()).toEqual(['58,432.0 km', '2,357 h', '-1,234,567.89', '1,200 km/h', '0']);
     expect(size(1500 * 1024 ** 3)).toBe('1,500.00 GB');
+  });
+
+  it('carries a size that rounds up into the next unit', () => {
+    expect(size(1024 ** 2 - 1)).toBe('1.0 MB');
+    expect(size(1024 ** 3 - 1)).toBe('1.00 GB');
   });
 });

@@ -77,7 +77,9 @@ export function Events({ me }: { me: Me }) {
       chips={[
         ...chip('unit', unitName),
         ...chip('type', eventName),
-        ...chip('review', (v) => CARD_META[v as keyof typeof CARD_META]?.label ?? v),
+        ...(view === 'list'
+          ? chip('review', (v) => CARD_META[v as keyof typeof CARD_META]?.label ?? v)
+          : []),
         ...chip('assignee', personName),
       ]}
       picks={[

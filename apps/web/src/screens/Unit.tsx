@@ -37,7 +37,7 @@ const TABS = [
 ] as const;
 type Tab = (typeof TABS)[number]['key'];
 
-/** Where the tabs and modules the page used to have now live, so an old link still lands. */
+/** Aliases for tab names outside the current tabs, mapped to the tab that shows the same thing. */
 const MOVED: Record<string, [Tab, string?]> = {
   info: ['general'],
   overview: ['general'],
@@ -114,7 +114,9 @@ export function UnitScreen({ me }: { me: Me }) {
       {shown === 'general' ? <UnitGeneral unit={unit} me={me} when={when} /> : null}
       {shown === 'chronology' && unit ? <UnitChronology unit={unit} me={me} when={when} /> : null}
       {shown === 'telemetry' && unit ? <UnitTelemetry unit={unit} when={when} /> : null}
-      {shown === 'video' && unit ? <UnitVideo unit={unit} me={me} when={when} /> : null}
+      {shown === 'video' && unit ? (
+        <UnitVideo key={unit.id} unit={unit} me={me} when={when} />
+      ) : null}
       {shown === 'commands' && unit ? <UnitCommands unit={unit} me={me} /> : null}
       {shown === 'settings' && unit ? (
         <UnitSettings key={unit.id} unit={unit} me={me} onSaved={reload} />

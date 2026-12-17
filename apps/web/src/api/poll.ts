@@ -15,11 +15,18 @@ export function pollWhileVisible(
   tick: () => void,
   page: Page = document,
 ): () => void {
-  const timer = setInterval(() => {
-    if (page.visibilityState !== 'hidden') tick();
-  }, every);
+  const start = () =>
+    setInterval(() => {
+      if (page.visibilityState !== 'hidden') tick();
+    }, every);
+  let timer = start();
   const back = () => {
-    if (page.visibilityState === 'visible') tick();
+    if (page.visibilityState === 'visible') {
+      // The old timer would otherwise tick again as soon as its already-due turn came.
+      clearInterval(timer);
+      timer = start();
+      tick();
+    }
   };
   page.addEventListener('visibilitychange', back);
   return () => {
