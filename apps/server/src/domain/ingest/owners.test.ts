@@ -119,3 +119,15 @@ it('queues nothing for a batch none of whose rows has an owner', async () => {
   ).toEqual({ seq: 0 });
   expect(await queued()).toEqual(before);
 });
+
+it("drops a stranger's rows when the install drops unclaimed devices, even with an organisation of its own", async () => {
+  const kept = ports.deps();
+  ports.install({ ...kept, org: 'acme', dropUnclaimed: true });
+  try {
+    const parts = await splitByOrg(batch);
+    expect([...parts.keys()].sort()).toEqual(['acme', 'beta']);
+    expect(parts.get('acme')?.positions?.map((p) => p.ident)).toEqual(['cam-a']);
+  } finally {
+    ports.install(kept);
+  }
+});

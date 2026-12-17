@@ -25,7 +25,8 @@ const requestOf = (upload: unknown): string | undefined => {
 /**
  * The batch cut into the part each organisation owns: a unit's rows go where its vehicle is, a
  * verdict on a card pull where the pull was asked. A camera nobody has fitted to a vehicle yet goes
- * to the install's own organisation; an install serving several has none, and drops its rows.
+ * to the install's own organisation; an install serving several, or one that drops unclaimed
+ * devices, drops its rows.
  */
 // note: a dropped clip's file stays in the gateway's store with no row pointing at it, so nothing
 // removes it; holding such rows until the camera is fitted would need a table of their own.
@@ -51,7 +52,7 @@ export async function splitByOrg(batch: IngestBatch): Promise<Map<string, Ingest
     ))
       ownerOfRequest.set(row.id, row.org);
 
-  const fallback = deps().org;
+  const fallback = deps().dropUnclaimed ? undefined : deps().org;
   const parts = new Map<string, IngestBatch>();
   const add = (org: string, key: (typeof PARTS)[number] | 'uploads', item: unknown) => {
     let part = parts.get(org);

@@ -73,6 +73,11 @@ export interface Deps {
    * that serves one. An install serving several leaves it out.
    */
   org?: string;
+  /**
+   * Drop what the gateway sends for a device no organisation has created, instead of filing it
+   * under `org`: for an install whose `org` exists to run unnamed work, not to collect strangers.
+   */
+  dropUnclaimed?: boolean;
 }
 
 let installed: Deps | null = null;
