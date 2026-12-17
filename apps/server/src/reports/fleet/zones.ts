@@ -13,7 +13,8 @@ export type Spot = { lat: number; lon: number };
 
 const marks = (ids: string[]) => ids.map((_, at) => `$${at + 1}`).join(', ');
 
-/// One row per visit the engine closed that overlaps the window; one still open has no row yet.
+/// One row per visit the engine closed that overlaps the window; one still open has no row yet. A
+/// visit that sticks out of the window dwells for its time inside, as a stop does.
 export async function zoneVisitRows(query: Query, { ids, start, end, zone }: Scope) {
   const rows = await query(
     `select i.vehicle_id as "unitId", z.name as zone, ${ms('i."begin"')} as entered,
@@ -21,7 +22,7 @@ export async function zoneVisitRows(query: Query, { ids, start, end, zone }: Sco
       from "interval" i join zone z on z.id = i.partition_key
       where i.vehicle_id in (${marks(ids)}) and i.type = 'geofence-visit'
         and i."begin" < ${at(ids.length + 2)}
-        and i."end" >= ${at(ids.length + 1)}
+        and i."end" > ${at(ids.length + 1)}
       order by i."begin"`,
     [...ids, start, end],
   );
@@ -34,7 +35,7 @@ export async function zoneVisitRows(query: Query, { ids, start, end, zone }: Sco
       zone: row.zone,
       entered,
       left,
-      dwellMin: left - entered,
+      dwellMin: Math.max(0, Math.min(left, end) - Math.max(entered, start)),
       visits: 1,
     };
   });

@@ -56,3 +56,13 @@ describe('totals', () => {
     expect(answer.totals?.distanceKm).toBe(0.1);
   });
 });
+
+it('keeps the alignment a metric asks for', () => {
+  const parsed = reports.parseSpec({
+    source: 'trips',
+    window: WINDOW,
+    metrics: [{ field: 'distanceKm', agg: 'max', as: 'longest', align: 'right' }],
+  });
+  if ('error' in parsed) throw new Error(parsed.error);
+  expect(parsed.spec.metrics?.[0]).toMatchObject({ align: 'right' });
+});

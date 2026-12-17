@@ -61,7 +61,7 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
         metrics from "interval"
       where vehicle_id in (${marks(ids)}) and type in ('trip', 'idle')
         and "begin" < ${at(ids.length + 2)}
-        and "end" >= ${at(ids.length + 1)}
+        and "end" > ${at(ids.length + 1)}
       order by "interval"."begin"`,
     [...ids, start, end],
   );
