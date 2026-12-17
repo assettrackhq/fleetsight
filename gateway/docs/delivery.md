@@ -12,9 +12,8 @@ A batch the platform receives:
       "position.latitude": 59.3343, "position.longitude": 18.08592, "position.altitude": 120,
       "position.speed": 61.4, "position.direction": 290, "position.satellites": 11,
       "kind": "live",
-      "params": { "position.valid": true, "engine.ignition.status": true,
-        "vehicle.mileage": 100039.7, "gsm.signal.level": 23,
-        "alarm.bitmask": 0, "status.bitmask": 3, "door.lock.status": false } }
+      "params": { "position.valid": true, "jt808.alarm": 0, "jt808.status": 3,
+        "jt808.0x01": 1000397, "jt808.0x30": 23 } }
   ],
   "events": [
     { "key": "869951030000001:0000001-20260920003100-01", "ident": "869951030000001",

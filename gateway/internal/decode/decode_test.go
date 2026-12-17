@@ -75,17 +75,17 @@ func TestLocationCarriesTheTrack(t *testing.T) {
 	if !got.OccurredAt.Equal(fixed) {
 		t.Fatalf("clock: %s", got.OccurredAt)
 	}
-	if got.Params["vehicle.mileage"] != 123456.7 {
-		t.Fatalf("odometer: %v", got.Params["vehicle.mileage"])
+	if got.Params["jt808.0x01"] != uint64(1234567) {
+		t.Fatalf("odometer: %v", got.Params["jt808.0x01"])
 	}
-	if got.Params["gsm.signal.level"] != uint8(31) || got.Satellites == nil || *got.Satellites != 11 {
+	if got.Params["jt808.0x30"] != uint64(31) || got.Satellites == nil || *got.Satellites != 11 {
 		t.Fatalf("modem and gnss: %+v", got)
 	}
-	if _, twice := got.Params["position.satellites"]; twice {
+	if _, twice := got.Params["jt808.0x31"]; twice {
 		t.Fatal("the satellite count is a standard field, not a parameter beside it")
 	}
-	if got.Params["engine.ignition.status"] != true {
-		t.Fatal("the status word said the ignition was on")
+	if got.Params["jt808.status"] != uint64(0b11) {
+		t.Fatalf("status word: %v", got.Params["jt808.status"])
 	}
 }
 
@@ -343,7 +343,7 @@ func TestAnAdditionNobodyClaimsIsHandedOnWithItsBytes(t *testing.T) {
 		t.Fatalf("the bytes did not survive: %+v", notes[0])
 	}
 	// And the report itself is still read: one unknown field does not cost the position.
-	if res.Position.Params["vehicle.mileage"] != 123.4 {
+	if res.Position.Params["jt808.0x01"] != uint64(1234) {
 		t.Fatalf("the rest of the report was lost: %+v", res.Position)
 	}
 }
@@ -355,18 +355,16 @@ func TestEveryAdditionReachesTheParams(t *testing.T) {
 		jt808.Addition{ID: jt808.AddAnalog, Data: []byte{0x00, 0x02, 0x00, 0x01}},
 		jt808.Addition{ID: jt808.AddRSSI, Data: []byte{0x1f, 0x00}}, // wrong length: kept as hex
 		jt808.Addition{ID: 0xe1, Data: []byte{0xab, 0xcd}},
+		jt808.Addition{ID: jsatl.ExtDMS, Data: []byte{0x01, 0x02}},
 	)
 	p := newDecoder().Location("x", l, 0).Position
 	if p.Kind != "live" {
 		t.Fatalf("kind = %q", p.Kind)
 	}
 	want := map[string]any{
-		"alarm.bitmask": uint32(0), "status.bitmask": uint32(3),
-		"vehicle.mileage": 1234.5, "fuel.volume": 50.0,
-		"ain.0": uint16(1), "ain.1": uint16(2),
-		"jt808.0x30": "1f00", "jt808.0xe1": "abcd",
-		// The status word read as flags beside it.
-		"engine.ignition.status": true, "position.valid": true, "door.lock.status": false,
+		"jt808.alarm": uint64(0), "jt808.status": uint64(3), "position.valid": true,
+		"jt808.0x01": uint64(12345), "jt808.0x02": uint64(500), "jt808.0x2b": uint64(0x00020001),
+		"jt808.0x30": "1f00", "jt808.0xe1": "abcd", "jt808.0x65": "0102",
 	}
 	if len(p.Params) != len(want) {
 		t.Fatalf("params = %v", p.Params)

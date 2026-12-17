@@ -3,7 +3,6 @@ package mapping
 import (
 	"encoding/hex"
 	"encoding/json"
-	"math"
 	"os"
 	"reflect"
 	"slices"
@@ -51,13 +50,11 @@ func TestTraccarL0209(t *testing.T) {
 	}
 	eq(t, "Satellites", pos.Satellites != nil && *pos.Satellites == 3, true)
 	for k, want := range map[string]any{
-		"position.valid": false, "engine.ignition.status": true, "movement.status": false,
-		"gsm.signal.level": 3.0, "battery.level": 95.0,
+		"position.valid": false, "teltonika.239": uint64(1), "teltonika.240": uint64(0),
+		"teltonika.21": uint64(3), "teltonika.113": uint64(95), "teltonika.66": uint64(12840),
 	} {
 		eq(t, k, pos.Params[k], want)
 	}
-	v, ok := pos.Params["external.powersource.voltage"].(float64)
-	eq(t, "voltage", ok && math.Abs(v-12.84) < 1e-9, true)
 	eq(t, "events", len(evs), 0)
 }
 
@@ -118,27 +115,17 @@ func TestParams(t *testing.T) {
 	r := &teltonika.Record{
 		Timestamp: 1000, GPS: fixGPS,
 		IOs: []teltonika.IO{
-			{ID: 72, Width: 2, Value: 0xFF9C}, {ID: 78, Width: 8, Value: 0},
-			{ID: 253, Width: 1, Value: 3}, {ID: 254, Width: 1, Value: 5}, {ID: 9999, Width: 1, Value: 123},
+			{ID: 72, Width: 2, Value: 0xFF9C}, {ID: 78, Width: 8, Value: 0}, {ID: 11, Width: 8, Value: 0x0102030405060708},
+			{ID: 253, Width: 1, Value: 3}, {ID: 254, Width: 1, Value: 5}, {ID: 16, Width: 4, Value: 0xFFFFFFFF},
 		},
 		NXs: []teltonika.NX{{ID: 385, Value: []byte{0xAB, 0x01}}, {ID: 999, Value: []byte{0x0A, 0xFF}}},
 	}
 	pos, _ := Default().Map("id", r, "batch", received)
-	for k, want := range map[string]any{
-		"position.valid": true, "sensor.temperature.1": -10.0, "harsh.cornering.angle": 5.0,
-		"teltonika.9999": 123.0, "ble.beacons": "ab01", "teltonika.999": "0aff",
-	} {
-		eq(t, k, pos.Params[k], want)
-	}
-	eq(t, "zero iButton omitted", pos.Params["ibutton.code"], nil)
-	eq(t, "cornering kept acceleration name", pos.Params["absolute.acceleration"], nil)
-	r = &teltonika.Record{
-		Timestamp: 1000, GPS: fixGPS,
-		IOs: []teltonika.IO{{ID: 78, Width: 8, Value: 0x0102030405060708}, {ID: 254, Width: 1, Value: 7}},
-	}
-	pos, _ = Default().Map("id", r, "batch", received)
-	eq(t, "ibutton.code", pos.Params["ibutton.code"], "0807060504030201")
-	eq(t, "absolute.acceleration", pos.Params["absolute.acceleration"], 7.0)
+	eq(t, "params", pos.Params, map[string]any{
+		"position.valid": true, "teltonika.72": uint64(0xFF9C), "teltonika.78": "0000000000000000",
+		"teltonika.11": "0102030405060708", "teltonika.253": uint64(3), "teltonika.254": uint64(5),
+		"teltonika.16": uint64(0xFFFFFFFF), "teltonika.385": "ab01", "teltonika.999": "0aff",
+	})
 }
 
 func TestEventTypesListedInContract(t *testing.T) {

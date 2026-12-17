@@ -12,7 +12,7 @@ import {
   TYPE_ICON,
   templateSensors,
 } from '@fleetsight/contract';
-import { ownSensors, SENSOR_CONFIG, sensorConfigAnswer } from './sensors';
+import { ownSensors, parametersOf, sensorConfigAnswer } from './sensors';
 
 const entry = (
   id: string,
@@ -51,14 +51,14 @@ const templates: SensorTemplate[] = [
     name: 'JT/T 808 EH26',
     units: 0,
     entries: [
-      entry('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key', {
+      entry('ignition', 'Ignition', 'ignition', 'bit(jt808.status, 1)', '', 'key', {
         ...words('On', 'neutral', 'Off'),
       }),
-      entry('mileage', 'Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
-      entry('storage', 'Storage', 'storage', 'storage.fault.bitmask != 0', '', 'hardDrive', {
+      entry('mileage', 'Mileage', 'mileage', 'jt808.0x01 / 10', 'km', 'milestone'),
+      entry('storage', 'Storage', 'storage', 'jt808.0x17 != 0', '', 'hardDrive', {
         ...words('Fault', 'red', 'OK'),
       }),
-      entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
+      entry('signal', 'Signal', 'custom', 'jt808.0x30', '', 'signal'),
     ],
   },
   {
@@ -66,13 +66,13 @@ const templates: SensorTemplate[] = [
     name: 'Teltonika FMB920',
     units: 0,
     entries: [
-      entry('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key', {
+      entry('ignition', 'Ignition', 'ignition', 'teltonika.239 != 0', '', 'key', {
         ...words('On', 'neutral', 'Off'),
       }),
-      entry('mileage', 'Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
-      entry('power', 'Power', 'custom', 'external.powersource.voltage', 'V', 'plug'),
-      entry('battery', 'Battery', 'custom', 'battery.voltage', 'V', 'battery'),
-      entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
+      entry('mileage', 'Mileage', 'mileage', 'teltonika.16 * 0.001', 'km', 'milestone'),
+      entry('power', 'Power', 'custom', 'teltonika.66 * 0.001', 'V', 'plug'),
+      entry('battery', 'Battery', 'custom', 'teltonika.67 * 0.001', 'V', 'battery'),
+      entry('signal', 'Signal', 'custom', 'teltonika.21', '', 'signal'),
     ],
   },
   {
@@ -80,17 +80,24 @@ const templates: SensorTemplate[] = [
     name: 'Teltonika FMB130',
     units: 0,
     entries: [
-      entry('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key', {
+      entry('ignition', 'Ignition', 'ignition', 'teltonika.239 != 0', '', 'key', {
         ...words('On', 'neutral', 'Off'),
       }),
-      entry('mileage', 'Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
-      entry('power', 'Power', 'custom', 'external.powersource.voltage', 'V', 'plug'),
-      entry('battery', 'Battery', 'custom', 'battery.voltage', 'V', 'battery'),
-      entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
-      entry('input1', 'Input 1', 'customDigital', 'din.1', '', 'power', {
+      entry('mileage', 'Mileage', 'mileage', 'teltonika.16 * 0.001', 'km', 'milestone'),
+      entry('power', 'Power', 'custom', 'teltonika.66 * 0.001', 'V', 'plug'),
+      entry('battery', 'Battery', 'custom', 'teltonika.67 * 0.001', 'V', 'battery'),
+      entry('signal', 'Signal', 'custom', 'teltonika.21', '', 'signal'),
+      entry('input1', 'Input 1', 'customDigital', 'teltonika.1', '', 'power', {
         ...words('On', 'neutral', 'Off'),
       }),
-      entry('temperature', 'Temperature', 'custom', 'sensor.temperature.1', '°C', 'thermometer'),
+      entry(
+        'temperature',
+        'Temperature',
+        'custom',
+        'signed(teltonika.72, 32) * 0.1',
+        '°C',
+        'thermometer',
+      ),
     ],
   },
   {
@@ -98,17 +105,24 @@ const templates: SensorTemplate[] = [
     name: 'Teltonika FMC130',
     units: 0,
     entries: [
-      entry('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key', {
+      entry('ignition', 'Ignition', 'ignition', 'teltonika.239 != 0', '', 'key', {
         ...words('On', 'neutral', 'Off'),
       }),
-      entry('mileage', 'Mileage', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
-      entry('power', 'Power', 'custom', 'external.powersource.voltage', 'V', 'plug'),
-      entry('battery', 'Battery', 'custom', 'battery.voltage', 'V', 'battery'),
-      entry('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
-      entry('input1', 'Input 1', 'customDigital', 'din.1', '', 'power', {
+      entry('mileage', 'Mileage', 'mileage', 'teltonika.16 * 0.001', 'km', 'milestone'),
+      entry('power', 'Power', 'custom', 'teltonika.66 * 0.001', 'V', 'plug'),
+      entry('battery', 'Battery', 'custom', 'teltonika.67 * 0.001', 'V', 'battery'),
+      entry('signal', 'Signal', 'custom', 'teltonika.21', '', 'signal'),
+      entry('input1', 'Input 1', 'customDigital', 'teltonika.1', '', 'power', {
         ...words('On', 'neutral', 'Off'),
       }),
-      entry('temperature', 'Temperature', 'custom', 'sensor.temperature.1', '°C', 'thermometer'),
+      entry(
+        'temperature',
+        'Temperature',
+        'custom',
+        'signed(teltonika.72, 32) * 0.1',
+        '°C',
+        'thermometer',
+      ),
     ],
   },
 ];
@@ -224,7 +238,7 @@ const answerFor = (unitId: string) =>
   withTemplate(unitId, {
     sensors: ownSensors(unitId),
     template: null,
-    parameters: SENSOR_CONFIG.parameters,
+    parameters: parametersOf(unitId),
   });
 
 /** The sensors handed over as the unit's own, ahead of the rest, with new ids. */

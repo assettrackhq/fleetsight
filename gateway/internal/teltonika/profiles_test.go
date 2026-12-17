@@ -16,28 +16,23 @@ func mapIO(t *testing.T, p *Profiles, imei string, id uint16, value uint64) map[
 }
 
 func TestProfiles(t *testing.T) {
-	p, err := NewProfiles(map[string][]string{"fmc6xx": {"111"}}, nil, "")
+	p, err := NewProfiles(map[string][]string{"fmc6xx": {"111"}}, nil)
 	if err != nil {
 		t.Fatalf("NewProfiles: %v", err)
 	}
 	if got := p.Describe(); got != "fmc6xx" {
 		t.Errorf("Describe = %q, want fmc6xx", got)
 	}
-	fmc := mapIO(t, p, "111", 85, 1200)
-	if fmc["teltonika.85"] != 1200.0 {
-		t.Errorf("For(111) IO 85 = %v, want teltonika.85=1200", fmc["teltonika.85"])
+	if fmc := mapIO(t, p, "111", 71, 2); fmc["position.valid"] != false {
+		t.Errorf("For(111) IO 71=2: position.valid = %v, want false", fmc["position.valid"])
 	}
-	if _, ok := fmc["can.engine.rpm"]; ok {
-		t.Error("For(111) unexpectedly mapped IO 85 to can.engine.rpm")
-	}
-	def := mapIO(t, p, "222", 85, 1200)
-	if def["can.engine.rpm"] != 1200.0 {
-		t.Errorf("For(222) IO 85 = %v, want can.engine.rpm=1200", def["can.engine.rpm"])
+	if def := mapIO(t, p, "222", 71, 2); def["position.valid"] != true {
+		t.Errorf("For(222) IO 71=2: position.valid = %v, want true", def["position.valid"])
 	}
 }
 
 func TestProfilesUnknownName(t *testing.T) {
-	if _, err := NewProfiles(map[string][]string{"jimi": {"111"}}, nil, ""); err == nil {
+	if _, err := NewProfiles(map[string][]string{"jimi": {"111"}}, nil); err == nil {
 		t.Fatal("want error for unknown profile, got nil")
 	}
 }

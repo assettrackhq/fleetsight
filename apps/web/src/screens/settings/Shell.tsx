@@ -1,6 +1,7 @@
 // The settings pages' frame: the sidebar picks the section and the Outlet renders it, with `me` on
 // its context for the sections' role gates.
-import { Outlet, useLocation, useOutletContext } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom';
+import { can } from '@/access';
 import type { Me } from '@/api';
 import { SETTINGS } from '@/app/nav';
 import { Sliders } from '@/components/icons';
@@ -13,12 +14,12 @@ const ALERTS = '/settings/alerts';
 const FIRINGS = '/settings/alerts/firings';
 
 export function SettingsShell({ me }: { me: Me }) {
-  const { pathname } = useLocation();
+  // Lower-cased, since the router matches /settings/Keys as /settings/keys and so must the gate.
+  const pathname = useLocation().pathname.toLowerCase();
   const go = useGo();
   // The sidebar picks the section; the heading names it.
-  const title =
-    SETTINGS.pages?.find((p) => (p.end ? pathname === p.to : pathname.startsWith(p.to)))?.label ??
-    m.common_term_settings();
+  const page = SETTINGS.pages?.find((p) => (p.end ? pathname === p.to : pathname.startsWith(p.to)));
+  const title = page?.label ?? m.common_term_settings();
 
   // Alerts holds its firings as a second tab, its own address.
   const tabs = pathname.startsWith(ALERTS) ? (
@@ -31,6 +32,9 @@ export function SettingsShell({ me }: { me: Me }) {
       ]}
     />
   ) : undefined;
+
+  // The sidebar hides a page the role may not open; a typed address lands on General.
+  if (page?.may && !can(me, page.may)) return <Navigate to="/settings" replace />;
 
   return (
     <Page icon={Sliders} title={title} tabs={tabs}>

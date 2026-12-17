@@ -4,7 +4,7 @@ import type { SensorDefs, SensorTemplate, SensorTemplates, Units } from '@fleets
 import { expect, type Page, test } from '@playwright/test';
 import { read } from './read.ts';
 
-const PARAMETER = 'gsm.signal.level';
+const PARAMETER = 'jt808.0x30';
 // Names of their own, so the sensors spec and a rerun on the same stand never meet these rows.
 const STAMP = Date.now().toString(36);
 const TEMPLATE = `Probe kit ${STAMP}`;

@@ -52,9 +52,9 @@ function report(i: number, j: number): IngestPosition {
     'position.satellites': 10,
     params: {
       'position.valid': true,
-      'engine.ignition.status': true,
-      'vehicle.mileage': unit.odometerKm + km,
-      'gsm.signal.level': 24,
+      'jt808.status': 3,
+      'jt808.0x01': Math.round((unit.odometerKm + km) * 10),
+      'jt808.0x30': 24,
     },
   } as IngestPosition;
 }

@@ -44,4 +44,18 @@ describe('SettingsRoutes', () => {
     expect(landing('/settings/billing', { ...me, role: 'viewer' })).toBe('/settings');
     expect(landing('/settings/billing')).toBeUndefined();
   });
+
+  it('sends a viewer who types the address of a page the sidebar hides back to General', () => {
+    const viewer = { ...me, role: 'viewer' as const };
+    for (const path of ['keys', 'audit', 'email', 'unit-views']) {
+      expect(landing(`/settings/${path}`, viewer)).toBe('/settings');
+    }
+  });
+
+  it('holds the gate whatever the letter case of the address, as the router matches it', () => {
+    const viewer = { ...me, role: 'viewer' as const };
+    for (const path of ['Keys', 'AUDIT', 'Billing', 'Unit-Views']) {
+      expect(landing(`/settings/${path}`, viewer)).toBe('/settings');
+    }
+  });
 });

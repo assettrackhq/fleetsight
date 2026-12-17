@@ -23,8 +23,6 @@ export interface FormSection {
 
 /** Below this many sections the whole page is in view, so an outline would only repeat it. */
 const OUTLINE_FROM = 3;
-/** A section is current once its top has passed this far below the top of the box that scrolls. */
-const READ_LINE = 120;
 
 export function FormPage({ sections }: { sections: FormSection[] }): ReactElement {
   const outline = sections.length >= OUTLINE_FROM;
@@ -80,6 +78,27 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
 }
 
 /**
+ * The section being read, from where each one sits: the one across the line, else, of those on
+ * screen between the line and the end of the box, the one whose top is nearest the line.
+ */
+export function nearest(
+  sections: { id: string; top: number; bottom: number }[],
+  line: number,
+  end: number,
+): string | undefined {
+  const across = sections.find((s) => s.top <= line && s.bottom > line);
+  if (across) return across.id;
+  let near: string | undefined;
+  let gap = Number.POSITIVE_INFINITY;
+  for (const s of sections) {
+    if (s.bottom <= line || s.top >= end) continue;
+    const off = Math.abs(s.top - line);
+    if (off < gap) [near, gap] = [s.id, off];
+  }
+  return near;
+}
+
+/**
  * Brings a section to the top of the box that scrolls it. By hand, not scrollIntoView or the
  * browser's own anchor jump, which also scroll every box above it and pushed the whole console up.
  */
@@ -105,7 +124,8 @@ function reveal(id: string) {
 const OWN_MOVES = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
 
 /**
- * The section being read: the last one whose top has passed the read line, the first until then.
+ * The section being read: the one whose top is nearest the top of the box that scrolls, of those
+ * still in view; the last one at the bottom of the page.
  * A section asked for by the address or by a click in the outline is held as current, and kept in
  * view while the sections above it load and grow, until the person scrolls or clicks themselves.
  */
@@ -164,13 +184,15 @@ function useCurrent(
       if (held.current) return setCurrent(held.current);
       // At the bottom the last sections can never reach the line, so the last one is current.
       if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return setCurrent(list.at(-1));
-      const top =
-        (box === document.documentElement ? 0 : box.getBoundingClientRect().top) + READ_LINE;
-      const passed = list.filter((id) => {
-        const el = document.getElementById(id);
-        return el && el.getBoundingClientRect().top <= top;
+      // The line a section lands on when it is brought to the top: what is read first.
+      const line = box === document.documentElement ? 0 : box.getBoundingClientRect().top;
+      const end =
+        box === document.documentElement ? innerHeight : box.getBoundingClientRect().bottom;
+      const rects = list.flatMap((id) => {
+        const rect = document.getElementById(id)?.getBoundingClientRect();
+        return rect ? [{ id, top: rect.top, bottom: rect.bottom }] : [];
       });
-      setCurrent(passed.at(-1) ?? list[0]);
+      setCurrent(nearest(rects, line, end) ?? list[0]);
     }
     // The page scrolls inside its sheet, not the window; capture hears that scroll from here.
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });

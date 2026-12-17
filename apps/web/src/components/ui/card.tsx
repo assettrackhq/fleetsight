@@ -73,7 +73,7 @@ export function Fact({
   note?: string;
   /**
    * A parameter under the device's own name: monospace, tighter, and the label is what truncates,
-   * because a `video.signal.lost.bitmask` is long while the value it holds is short.
+   * because a `jt808.0xeb_0x00b2` is long while the value it holds is short.
    */
   raw?: boolean;
   /** A zero or empty value: shown, but quieter, so the values that say something stand out. */

@@ -15332,7 +15332,7 @@
             "type": "string"
           },
           "params": {
-            "description": "Everything else the report carried, under the names docs/devices.md lists (`position.valid`, `engine.ignition.status`, `vehicle.mileage`); an id nobody has mapped is hex under its protocol id (`jt808.0xe1`).",
+            "description": "The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. A value no fixed-width integer holds is hex (`jt808.0xe1`).",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -16377,7 +16377,7 @@
             "additionalProperties": {
               "type": ["number", "string", "boolean"]
             },
-            "description": "The device's own parameters by name. `position.valid`, `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level` are always among them."
+            "description": "The device's own parameters under `<protocol>.<native id>`, as sent, beside `position.valid` and, when the device gave one, `position.fix`. A message stored before parameters were raw also has `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`."
           },
           "sensors": {
             "type": "object",
@@ -19471,7 +19471,7 @@
             "additionalProperties": {
               "type": ["number", "string", "boolean"]
             },
-            "description": "The device's own parameters by name, as docs/devices.md lists them."
+            "description": "The device's own parameters under `<protocol>.<native id>`, as sent."
           },
           "alarms": {
             "type": "array",

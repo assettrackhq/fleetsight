@@ -448,7 +448,7 @@ describe("a unit's trip settings", () => {
     )[0]?.state as { from: string } | undefined;
 
   it('starts at the install defaults, its own Ignition sensor detecting', async () => {
-    await addVehicle('trip-new');
+    await addVehicle('trip-new', { protocol: 'jt808' });
     expect(await answered('trip-new')).toEqual({
       settings: {
         detection: 'ignition',

@@ -4,8 +4,8 @@ import type { SensorDef, SensorDefs, SensorPreview, Units } from '@fleetsight/co
 import { expect, test } from '@playwright/test';
 import { read } from './read.ts';
 
-// The demo fleet sends no analogue input; the signal level is the number it does send.
-const PARAMETER = 'gsm.signal.level';
+// The demo fleet sends no analogue input; its signal level (item 0x30) is a number it does send.
+const PARAMETER = 'jt808.0x30';
 const NAME = 'Cab temperature';
 
 test('a sensor is added from a preset, read on General, moved to the top and deleted', async ({
@@ -29,7 +29,7 @@ test('a sensor is added from a preset, read on General, moved to the top and del
   await draft.getByRole('textbox', { name: 'Name' }).fill(NAME);
   const panel = page.getByRole('region', { name: NAME });
   const formula = panel.getByRole('textbox', { name: 'Formula' });
-  await formula.pressSequentially('gsm.sig');
+  await formula.pressSequentially('jt808.0x3');
   await page.getByRole('option', { name: PARAMETER, exact: true }).click();
   await expect(formula).toHaveValue(PARAMETER);
   const previewed = page.waitForResponse(

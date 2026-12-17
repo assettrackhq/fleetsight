@@ -35,7 +35,7 @@ the log: batches then go unsigned.
 | `FS_FTP_PASSIVE_FROM` / `FS_FTP_PASSIVE_TO` | `0` / `0` | passive data port range; behind NAT, the forwarded ports |
 | `FS_FTP_IDLE_MINUTES` / `FS_FTP_MAX_MB` | `30` / `1024` | an FTP control socket silent this long is closed; the largest file one transfer may carry |
 | `FS_DIALECT_FILE` | — | dialect files, comma-separated; see [`dialects/`](../dialects/) |
-| `FS_TELTONIKA_IO_FILE` | — | extra Teltonika IO rows, JSON; a bad file stops the gateway at start; see [teltonika](teltonika.md) |
+| `FS_TELTONIKA_IO_FILE` | — | removed: the gateway refuses to start while it is set; name and scale IO elements with sensors, see [teltonika](teltonika.md) |
 | `FS_PROFILE_IDENTS` / `FS_PROFILE_FILE` | — | vendor profile per device: `jimi=358001,358002;streamax-bus=2080229926`; empty turns profiles off |
 | `FS_PROFILE_DEFAULT` | — | profile for every camera no list names |
 | `FS_UPLOAD_ADDR` / `FS_UPLOAD_MAX_MB` | — / `256` | HTTP upload listener (Jimi); empty keeps it closed |

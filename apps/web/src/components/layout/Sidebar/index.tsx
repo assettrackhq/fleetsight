@@ -1,7 +1,7 @@
 // The links with the open-card badge, and one card when something needs a person.
 // Brand and search on top, the account at the foot. Collapsed it becomes an icon rail.
 
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { BoardCounts, Me } from '@/api';
 import { PanelLeft } from '@/components/icons';
@@ -15,6 +15,9 @@ import type { FrameNav, SidebarCard } from '../Frame';
 import { UserMenu } from '../TopBar';
 import { Appearance } from './appearance.js';
 import { Row } from './row.js';
+
+/** Longer than a list takes to open (duration-200 in row.tsx), so its end is still heard. */
+const OPEN_MS = 400;
 
 export function Sidebar({
   me,
@@ -44,6 +47,37 @@ export function Sidebar({
   const setOpen = (to: string, open: boolean) => setOpened((prev) => ({ ...prev, [to]: open }));
   // Settings lists a dozen pages under its row; the card would push the open one out of view.
   const inSettings = pathname.startsWith('/settings');
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav || !pathname) return;
+    const page = () => nav.querySelector('[aria-current="page"]');
+    // By hand, not scrollIntoView, which also scrolls the boxes above the list.
+    const show = () => {
+      const row = page()?.getBoundingClientRect();
+      const box = nav.getBoundingClientRect();
+      if (!row) return;
+      if (row.top < box.top) nav.scrollTop += row.top - box.top;
+      else if (row.bottom > box.bottom) nav.scrollTop += row.bottom - box.bottom;
+    };
+    show();
+    // The page's row has no room to come into view while its list opens, so once more when that
+    // list has opened; only for this change of page, so opening another group later moves nothing.
+    const opened = (e: TransitionEvent) => {
+      const row = page();
+      if (e.propertyName !== 'grid-template-rows' || !row || !(e.target as Node).contains(row))
+        return;
+      stop();
+      show();
+    };
+    const stop = () => {
+      nav.removeEventListener('transitionend', opened);
+      clearTimeout(timer);
+    };
+    nav.addEventListener('transitionend', opened);
+    const timer = setTimeout(stop, OPEN_MS);
+    return stop;
+  }, [pathname]);
 
   return (
     <aside
@@ -81,7 +115,10 @@ export function Sidebar({
         <CommandPalette me={me} useHits={nav.useHits} opened={nav.opened} collapsed={collapsed} />
       </div>
       {scope && !collapsed ? <div className="shrink-0 px-2 pt-2">{scope}</div> : null}
-      <nav className="flex-1 space-y-px overflow-x-hidden overflow-y-auto px-2 pt-2 pb-2">
+      <nav
+        ref={navRef}
+        className="flex-1 space-y-px overflow-x-hidden overflow-y-auto px-2 pt-2 pb-2"
+      >
         {nav.items.map((item) => (
           <Row
             key={item.to}

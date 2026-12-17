@@ -3,7 +3,6 @@
 // serves the screens sits above this shell.
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { can } from '@/access';
 import type { Me } from '@/api';
 import { FLEET_PAGES } from '@/app/extensions';
 import { UnitViewsSettings } from '../unit/general/settings';
@@ -26,19 +25,14 @@ export function SettingsRoutes({ me }: { me: Me }) {
     <Routes>
       <Route element={<SettingsShell me={me} />}>
         <Route index element={<General />} />
-        {FLEET_SCREENS.map(({ path, may, Screen }) => (
+        {FLEET_SCREENS.map(({ path, Screen }) => (
           <Route
             key={path}
             path={path}
             element={
-              // The sidebar hides a page the role may not open; a typed address lands on General.
-              may && !can(me, may) ? (
-                <Navigate to="/settings" replace />
-              ) : (
-                <Suspense>
-                  <Screen />
-                </Suspense>
-              )
+              <Suspense>
+                <Screen />
+              </Suspense>
             }
           />
         ))}

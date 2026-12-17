@@ -55,14 +55,14 @@ func TestHowenStatusCapture(t *testing.T) {
 		t.Errorf("speed %v satellites %v, want 38.4 and 8", pos.SpeedKmh, pos.Satellites)
 	}
 	p := pos.Params
-	if p["position.valid"] != true || p["engine.ignition.status"] != true {
-		t.Errorf("fix and ignition are %v %v, want both true", p["position.valid"], p["engine.ignition.status"])
+	if p["position.valid"] != true || p["howen.basic.acc"] != true {
+		t.Errorf("fix and ignition are %v %v, want both true", p["position.valid"], p["howen.basic.acc"])
 	}
-	if p["howen.doors.bitmask"] == uint8(0) {
+	if p["howen.basic.doors"] == uint8(0) {
 		t.Error("the right front door is open in the capture, the bitmask says none")
 	}
 	// The capture's network block reads 0, which is no reading, and it has no statistics block.
-	for _, name := range []string{"howen.gsm.signal.level", "vehicle.mileage"} {
+	for _, name := range []string{"howen.network.signal", "howen.statistics.total"} {
 		if _, ok := p[name]; ok {
 			t.Errorf("%s is set from a frame that did not carry it", name)
 		}

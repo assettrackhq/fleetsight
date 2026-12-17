@@ -16,6 +16,7 @@ await db.insert(vehicle).values([
   {
     id: 'a',
     ident: 'cam-a',
+    protocol: 'jt808',
     name: 'Van A',
     plate: 'AA-01',
     lat: 10,

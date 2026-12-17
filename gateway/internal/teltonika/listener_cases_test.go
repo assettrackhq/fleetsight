@@ -69,8 +69,8 @@ func TestCodec16RecordsReachThePlatformWithTwoByteIOIds(t *testing.T) {
 		t.Fatalf("nothing reached the platform: %+v", r.plat.all())
 	}
 	p := r.plat.all().Positions[0]
-	if p.Params["engine.ignition.status"] != true {
-		t.Fatalf("engine.ignition.status = %v, want true", p.Params["engine.ignition.status"])
+	if p.Params["teltonika.239"] != 1.0 {
+		t.Fatalf("teltonika.239 = %v, want 1", p.Params["teltonika.239"])
 	}
 	if v, ok := p.Params["teltonika.1148"].(float64); !ok || v != 7 {
 		t.Fatalf("teltonika.1148 = %v (%T), want 7", p.Params["teltonika.1148"], p.Params["teltonika.1148"])

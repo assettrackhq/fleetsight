@@ -1,10 +1,11 @@
-// The two rows whose control sits in the row itself rather than in a menu: a switch for on or off,
-// and a segmented control for a choice of two to four short options.
+// The rows whose control sits in the row itself rather than in a menu: a switch for on or off, a
+// segmented control for a choice of two to four short options, and a field typed into in place.
 
+import { type InputHTMLAttributes, useId } from 'react';
 import { cn } from '@/lib/cn';
-import { SwitchTrack } from '../field';
+import { Input, SwitchTrack } from '../field';
 import { type Segment, Segmented } from '../tabs';
-import { Head, type Icon, useRowClass } from './base';
+import { Head, type Icon, ROW, useRowClass } from './base';
 
 /** On or off; the whole row is the switch. */
 export function SwitchRow({
@@ -67,5 +68,28 @@ export function SegmentRow<T extends string>({
       <Head icon={icon} label={label} />
       <Segmented className="ml-auto h-7" value={value} onChange={onChange} options={options} />
     </fieldset>
+  );
+}
+
+/** A field typed into in place, for a form that is saved as a whole by its own button. */
+export function InputRow({
+  icon,
+  label,
+  ...input
+}: { icon: Icon; label: string } & InputHTMLAttributes<HTMLInputElement>) {
+  const row = useRowClass();
+  const own = useId();
+  const id = input.id ?? own;
+  return (
+    <label
+      htmlFor={id}
+      className={cn(
+        row,
+        row === ROW ? 'hover:bg-transparent' : 'hover:odd:bg-transparent hover:even:bg-stripe',
+      )}
+    >
+      <Head icon={icon} label={label} />
+      <Input {...input} id={id} className="ml-auto w-64 min-w-0" />
+    </label>
   );
 }

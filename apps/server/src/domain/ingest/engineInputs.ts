@@ -16,8 +16,9 @@ import {
   type VehicleMessages,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { columns, db } from '../../db/client.js';
-import { type AlertRow, paramKeys, telemetry } from '../../db/schema.js';
+import { columns, db, rowsOf } from '../../db/client.js';
+import { type AlertRow, paramKeys, telemetry, vehicle } from '../../db/schema.js';
+import { NAMED } from '../core/index.js';
 import {
   type CompiledSet,
   compileSet,
@@ -28,6 +29,7 @@ import {
   type SensorValue,
   sensorsOf,
   usesPrev,
+  withDefaults,
 } from '../sensors/index.js';
 import type { MessageRow } from './along.js';
 import { inputsFor, readRows } from './lookBack.js';
@@ -132,6 +134,27 @@ const lastOf = (u: { entry: VehicleMessages }) => u.entry.messages.at(-1)?.times
 
 const idOf = (set: CompiledSet, type: string) => set.order.find((d) => d.type === type)?.id;
 
+/// Read for telemetry's `acc` alone, which the board reads, by a unit with no Ignition sensor.
+const ACC = 'ignition#protocol';
+
+/// The Ignition of each unit's protocol, for the units among `ids` with no Ignition sensor.
+async function protocolIgnition(ids: string[]): Promise<Map<string, SensorDef>> {
+  if (ids.length === 0) return new Map();
+  const rows = await rowsOf<{ id: string; formula: string }>(sql`
+    select v.id, d.formula from ${vehicle} v,
+      app.default_sensors(coalesce(v.protocol, v.expected_protocol)) d
+    where d.type = 'ignition' and v.id in (${sql.join(
+      ids.map((i) => sql`${i}`),
+      sql`, `,
+    )})`);
+  return new Map(
+    rows.map((r) => [
+      r.id,
+      withDefaults({ id: ACC, name: ACC, type: 'customDigital', formula: r.formula }),
+    ]),
+  );
+}
+
 /**
  * The entries with each fix's `ignition` and `mileage` taken from the unit's sensors: on when its
  * Ignition sensor reads 1, off when it reads 0 or nothing, and off without one, which then detects
@@ -153,10 +176,14 @@ export async function engineInputs(
     sensorsOf(ids),
     draft ? new Map<string, AlertRow[]>() : alertsFor(ids),
   ]);
+  const bare = await protocolIgnition(
+    ids.filter((id) => !(defs.get(id) ?? []).some((d) => d.type === 'ignition')),
+  );
   const units: Unit[] = [];
   for (const entry of entries) {
     const first = entry.messages[0];
     const all = defs.get(entry.vehicleId) ?? [];
+    const own = bare.get(entry.vehicleId);
     const asked = askedOf(all, sensorRefs(draft ?? alerts.get(entry.vehicleId) ?? []));
     const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
     const fed = [
@@ -166,6 +193,7 @@ export async function engineInputs(
         asked.map((a) => a.def.id),
       ),
       ...changes.values(),
+      ...(own ? [own] : []),
     ];
     const set = compileSet(fed);
     // A stored set that does not compile cannot come through the API; it reads nothing.
@@ -243,20 +271,23 @@ export async function engineInputs(
       spans.set(unit.key, { thread, set: unit.shape, after: last.at, values: end, state });
   }
 
-  return entries.map((entry) => {
+  const accOf = new Map<string, boolean>();
+  const out = entries.map((entry) => {
     const unit = units.find((u) => u.entry === entry);
     const now = at.get(entry.vehicleId);
     const ignition = unit && idOf(unit.set, 'ignition');
     const mileage = unit && idOf(unit.set, 'mileage');
+    const acc = ignition ?? (unit?.set.order.some((d) => d.id === ACC) ? ACC : undefined);
     return {
       ...entry,
       messages: entry.messages.map((m) => {
         const values = now?.(m.timestamp);
         const km = mileage ? values?.get(mileage) : null;
+        if (acc) accOf.set(`${m.ident}\u0000${m.timestamp.getTime()}`, values?.get(acc) === 1);
         return {
           ...m,
           ignition: ignition ? values?.get(ignition) === 1 : false,
-          /// A counter at zero is a unit that sent none, as the column stores it.
+          /// A counter at zero is a unit that sent none.
           mileage: typeof km === 'number' && km > 0 ? km : null,
           rawData: unit?.asked.length
             ? { ...m.rawData, ...alertReadings(unit.asked, values) }
@@ -265,4 +296,53 @@ export async function engineInputs(
       }),
     };
   });
+  if (!draft)
+    await keepColumns(
+      out.filter((e) => {
+        const set = units.find((u) => u.entry.vehicleId === e.vehicleId)?.set;
+        return set && (idOf(set, 'ignition') || idOf(set, 'mileage') || bare.has(e.vehicleId));
+      }),
+      accOf,
+    );
+  return out;
+}
+
+/**
+ * Writes what the Ignition (else the protocol's, `ACC`) and Mileage sensors read into telemetry's
+ * `acc` and `odometer_km`, which the board and `telemetry_driving` read, and the newest fix's
+ * ignition and odometer, when above 0, onto the unit's row, which the fleet report reads when the
+ * Mileage sensor has no reading. A column a message's key set names the old way (or that has no key set) holds what the device sent,
+ * the only copy the sensors read it from, and is left as it is.
+ */
+async function keepColumns(entries: VehicleMessages[], accOf: Map<string, boolean>): Promise<void> {
+  const rows = entries.flatMap((e) =>
+    e.messages.map((m) => ({
+      ident: m.ident,
+      at: m.timestamp.toISOString(),
+      acc: accOf.get(`${m.ident}\u0000${m.timestamp.getTime()}`) ?? false,
+      km: m.mileage ?? 0,
+    })),
+  );
+  if (rows.length === 0) return;
+  const sent = (key: string) => sql`(t.keys_id is null or ${key} = any(k.keys))`;
+  await db.execute(sql`
+    with n as (
+      select n.ident, n.at,
+        case when ${sent(NAMED.ignition)} then t.acc else n.acc end as acc,
+        case when ${sent(NAMED.mileage)} then t.odometer_km else n.km end as km
+      from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as n(ident text, at timestamptz, acc boolean, km float8)
+      join ${telemetry} t on t.ident = n.ident and t.at = n.at
+      left join ${paramKeys} k on k.id = t.keys_id)
+    update ${telemetry} t set acc = n.acc, odometer_km = n.km from n
+    where t.ident = n.ident and t.at = n.at and (t.acc, t.odometer_km) is distinct from (n.acc, n.km)`);
+  const idents = [...new Set(rows.map((r) => r.ident))];
+  await db.execute(sql`
+    update ${vehicle} v set acc = coalesce((select t.acc from ${telemetry} t
+      where t.ident = v.ident and t.valid order by t.at desc limit 1), v.acc),
+    odometer_km = coalesce((select case when t.odometer_km > 0 then t.odometer_km end from ${telemetry} t
+      where t.ident = v.ident and t.valid order by t.at desc limit 1), v.odometer_km)
+    where v.ident in (${sql.join(
+      idents.map((i) => sql`${i}`),
+      sql`, `,
+    )})`);
 }

@@ -52,7 +52,9 @@ async function send(positions: IngestPosition[]) {
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
 const unit = async (id: string) =>
-  await db.insert(vehicle).values({ id, ident: id, name: id, connected: true, lastSeenAt: at(0) });
+  await db
+    .insert(vehicle)
+    .values({ id, ident: id, name: id, connected: true, lastSeenAt: at(0), protocol: 'jt808' });
 /// What the camera's own notices said, which a unit with the sensors no longer reads.
 const noticed = async (id: string, cameraSd: 'failing' | 'missing', cameraObstructed = true) =>
   await db
@@ -128,10 +130,7 @@ it('reads the card from the EH26 Storage sensor, over what the camera said', asy
   await unit('eh26');
   await noticed('eh26', 'missing', false);
   expect(await sensors.followTemplate('eh26', { templateId: 'eh26' })).not.toHaveProperty('error');
-  await send([
-    pos('eh26', 1, { 'storage.fault.bitmask': 0 }),
-    pos('eh26', 2, { 'storage.fault.bitmask': 4 }),
-  ]);
+  await send([pos('eh26', 1, { 'jt808.0x17': 0 }), pos('eh26', 2, { 'jt808.0x17': 4 })]);
   expect(await camera('eh26')).toEqual({
     sd: 'failing',
     obstructed: false,
@@ -142,9 +141,9 @@ it('reads the card from the EH26 Storage sensor, over what the camera said', asy
   expect(row?.sensorSdSince).toEqual(at(2));
 
   /// An older message delivered late changes nothing; a newer clear one clears it.
-  await send([pos('eh26', 0, { 'storage.fault.bitmask': 0 })]);
+  await send([pos('eh26', 0, { 'jt808.0x17': 0 })]);
   expect((await camera('eh26')).sd).toBe('failing');
-  await send([pos('eh26', 3, { 'storage.fault.bitmask': 0 })]);
+  await send([pos('eh26', 3, { 'jt808.0x17': 0 })]);
   expect(await camera('eh26')).toMatchObject({ sd: 'ok', status: 'working', reasons: [] });
 
   /// Off the template the unit keeps the sensor as its own, and without it the notices stand again.
@@ -165,9 +164,9 @@ it('reads the EH26 Storage sensor as not available without its parameter', async
   await send([pos('eh26-absent', 1)]);
   expect(await camera('eh26-absent')).toMatchObject({ sd: 'unknown', status: 'working' });
   expect(await shown('eh26-absent')).toBe('N/A');
-  await send([pos('eh26-absent', 2, { 'storage.fault.bitmask': 0 })]);
+  await send([pos('eh26-absent', 2, { 'jt808.0x17': 0 })]);
   expect((await camera('eh26-absent')).sd).toBe('ok');
-  await send([pos('eh26-absent', 3, { 'storage.fault.bitmask': 4 })]);
+  await send([pos('eh26-absent', 3, { 'jt808.0x17': 4 })]);
   expect((await camera('eh26-absent')).sd).toBe('failing');
   /// A later message without it leaves the last value read standing.
   await send([pos('eh26-absent', 4)]);
@@ -229,7 +228,7 @@ it('names each channel its Lens covered sensors read covered', async () => {
 it('keeps the camera notices for a unit without those sensors', async () => {
   await unit('plain');
   await noticed('plain', 'failing');
-  await send([pos('plain', 1, { 'storage.fault.bitmask': 0, 'io.lens1': 0 })]);
+  await send([pos('plain', 1, { 'jt808.0x17': 0, 'io.lens1': 0 })]);
   expect(await camera('plain')).toEqual({
     sd: 'failing',
     obstructed: true,
@@ -254,12 +253,12 @@ it('reads messages without a fix, and judges a late one against every stored mes
   };
   await unit('no-fix');
   await sensors.followTemplate('no-fix', { templateId: 'eh26' });
-  await send([noFix(1, { 'storage.fault.bitmask': 4 })]);
+  await send([noFix(1, { 'jt808.0x17': 4 })]);
   expect((await camera('no-fix')).sd).toBe('failing');
-  await send([noFix(5, { 'storage.fault.bitmask': 0 })]);
+  await send([noFix(5, { 'jt808.0x17': 0 })]);
   expect((await camera('no-fix')).sd).toBe('ok');
   /// Older than the newest stored message, though newer than any fix: it changes nothing.
-  await send([noFix(3, { 'storage.fault.bitmask': 4 })]);
+  await send([noFix(3, { 'jt808.0x17': 4 })]);
   expect((await camera('no-fix')).sd).toBe('ok');
 });
 
@@ -267,15 +266,15 @@ it('dates a state from the oldest message of its newest run', async () => {
   await unit('onset');
   await sensors.followTemplate('onset', { templateId: 'eh26' });
   await send([
-    pos('onset', 1, { 'storage.fault.bitmask': 0 }),
-    pos('onset', 2, { 'storage.fault.bitmask': 4 }),
+    pos('onset', 1, { 'jt808.0x17': 0 }),
+    pos('onset', 2, { 'jt808.0x17': 4 }),
     pos('onset', 3),
-    pos('onset', 4, { 'storage.fault.bitmask': 4 }),
+    pos('onset', 4, { 'jt808.0x17': 4 }),
   ]);
   const since = async () =>
     (await db.select().from(vehicle).where(eq(vehicle.id, 'onset')))[0]?.sensorSdSince;
   expect(await since()).toEqual(at(2));
-  await send([pos('onset', 5, { 'storage.fault.bitmask': 2 })]);
+  await send([pos('onset', 5, { 'jt808.0x17': 2 })]);
   expect(await since()).toEqual(at(2));
 });
 

@@ -25,7 +25,7 @@ var standard = []string{
 // The folder names the profile the device runs; a folder that names none is read as plain
 // JT/T 808, 1078 and T/JSATL12. testdata/jt808 is built to the letter of the standards, one
 // of every addition they define; testdata/streamax-bus is a report a terminal sent.
-func TestCapturesBecomeTheStandardFixAndNamedParameters(t *testing.T) {
+func TestCapturesBecomeTheStandardFixAndRawParameters(t *testing.T) {
 	bodies, err := filepath.Glob(filepath.Join("..", "..", "testdata", "*", "*.hex"))
 	if err != nil || len(bodies) == 0 {
 		t.Fatalf("no captures: %v", err)

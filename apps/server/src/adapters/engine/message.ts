@@ -3,7 +3,7 @@
 
 import type { IngestPosition } from '@fleetsight/contract';
 import type { IntervalEngine, NormalizedMessage } from 'fleet-telematics-engine';
-import { namedOf, placeable } from '../../domain/core/index.js';
+import { placeable } from '../../domain/core/index.js';
 
 /**
  * The batch shape the engine's runner takes.
@@ -20,7 +20,6 @@ export type Transition = Awaited<ReturnType<IntervalEngine['process']>>['transit
  * One gateway position as the engine reads it. `vehicleId` is what the engine calls a device.
  */
 export function toMessage(position: IngestPosition, vehicleId: string): NormalizedMessage {
-  const named = namedOf(position);
   return {
     deviceId: vehicleId,
     ident: position.ident,
@@ -35,15 +34,15 @@ export function toMessage(position: IngestPosition, vehicleId: string): Normaliz
     hdop: null,
     // The engine skips what it is told has no fix; a position without one still counts here.
     positionValid: placeable(position),
-    // The columns' ignition and odometer; the engine reads the unit's Ignition and Mileage sensors
-    // instead, which `engineInputs` puts here on the live feed and in a recompute alike.
-    ignition: named.acc ?? false,
+    // The unit's Ignition and Mileage sensors say these, which `engineInputs` puts here on the live
+    // feed and in a recompute alike.
+    ignition: false,
     movement: null,
-    gsmSignal: named.rssi ?? null,
+    gsmSignal: null,
     batteryVoltage: null,
     externalVoltage: null,
     fuelLevel: null,
-    mileage: named.odometerKm || null,
+    mileage: null,
     rawData: { alarms: position.alarms ?? [] },
   };
 }
