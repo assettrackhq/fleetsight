@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import {
+  changeSettings,
   type SettingsChange,
   settingsForAgents,
-  updateSettings,
 } from '../../domain/settings/index.js';
 import { audited } from '../caller.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -44,16 +44,18 @@ export const SETTINGS_WRITES: Record<string, ToolShape> = {
           '`get_settings` answers what there is to change.',
         );
       }
-      const saved = await updateSettings(input as SettingsChange);
-      if ('error' in saved) {
+      const done = await changeSettings(input as SettingsChange);
+      if ('error' in done) {
         return fail(
           'bad_request',
-          saved.error,
+          done.error,
           '`get_settings` answers the shape this takes, field for field.',
         );
       }
-      await audited(caller, 'settings.write', 'settings', { fields });
-      return ok(`Changed ${fields.join(', ')}.`, settingsForAgents(saved));
+      const { saved, changed } = done;
+      if (changed.length === 0) return ok('Nothing changed.', settingsForAgents(saved));
+      await audited(caller, 'settings.write', 'settings', { fields: changed });
+      return ok(`Changed ${changed.join(', ')}.`, settingsForAgents(saved));
     },
   },
 };

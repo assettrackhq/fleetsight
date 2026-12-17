@@ -3,10 +3,10 @@ import { type StoredSettings, storedSettings } from '@fleetsight/contract';
 import { Hono } from 'hono';
 import { env } from '../config/env.js';
 import {
+  changeSettings,
   eventTypes,
   readSettings,
   type SettingsChange,
-  updateSettings,
 } from '../domain/settings/index.js';
 import { mailConfigured } from '../infra/mail.js';
 import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
@@ -28,18 +28,13 @@ settings.get('/', signedIn, async (c) =>
 
 settings.put('/', may('settings.write'), async (c) => {
   const body = await bodyOf<SettingsChange>(c);
-  const before = await readSettings();
-  const result = await updateSettings(body);
-  if ('error' in result) return c.json({ error: result.error }, 400);
+  const done = await changeSettings(body);
+  if ('error' in done) return c.json({ error: done.error }, 400);
   /// The keys and not the values: which setting an owner moved is the question a log is asked.
-  /// Read off what changed, not off the body: a field the body names with a value that is skipped
-  /// was not written.
+  if (done.changed.length > 0)
+    await audited(c, 'settings.write', 'settings', { fields: done.changed });
   const stored = Object.keys(storedSettings.shape) as (keyof StoredSettings)[];
-  const fields = stored.filter(
-    (key) => JSON.stringify(before[key]) !== JSON.stringify(result[key]),
-  );
-  await audited(c, 'settings.write', 'settings', { fields });
-  return c.json(Object.fromEntries(stored.map((key) => [key, result[key]])));
+  return c.json(Object.fromEntries(stored.map((key) => [key, done.saved[key]])));
 });
 
 /// Read with no session: the sign-in page and a public link are drawn in it. An install serving

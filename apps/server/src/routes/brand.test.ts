@@ -38,9 +38,8 @@ it('no longer writes a brand through settings', async () => {
   expect(res.status).toBe(200);
   expect(await brand()).toEqual({ name: 'FleetSight Core', ...PLAIN_BRAND });
   expect((await readSettings()).brand).toEqual(PLAIN_BRAND);
-  /// Nothing was written, so the log names no brand field.
-  const { rows } = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 });
-  expect(rows[0]?.detail).toEqual({ fields: [] });
+  /// Nothing was written, so nothing is logged.
+  expect((await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 })).total).toBe(0);
 });
 
 it('reads settings without a brand or a brand-setup flag', async () => {
@@ -66,4 +65,13 @@ it('answers a write with the stored settings and audits only what changed', asyn
   expect(saved.fleetName).toBe('North');
   const { rows } = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 });
   expect(rows[0]?.detail).toEqual({ fields: ['fleetName'] });
+
+  const again = await app.request('/settings', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ fleetName: 'North', sharing: null }),
+  });
+  expect(again.status).toBe(200);
+  const after = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 10 });
+  expect(after.total).toBe(1);
 });

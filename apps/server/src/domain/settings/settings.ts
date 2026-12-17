@@ -77,9 +77,11 @@ export async function mayShare(role: Role): Promise<boolean> {
 export const installZone = async (): Promise<string> => (await readSettings()).timezone;
 
 export async function readSettings(): Promise<Settings> {
-  const stored = new Map(
-    (await db.select(columns(setting)).from(setting)).map((row) => [row.key, row.value]),
-  );
+  return settingsFrom(await db.select(columns(setting)).from(setting));
+}
+
+function settingsFrom(rows: { key: string; value: unknown }[]): Settings {
+  const stored = new Map(rows.map((row) => [row.key, row.value]));
   return {
     installName: String(stored.get('installName') ?? DEFAULTS.installName),
     fleetName: String(stored.get('fleetName') ?? stored.get('installName') ?? DEFAULTS.installName),
@@ -116,11 +118,19 @@ function sharingIn(asked: Settings['sharing']): Settings['sharing'] | { error: s
   return { defaultExpiryDays: days, whoMayShare: [...new Set(who)] };
 }
 
+export async function updateSettings(body: SettingsChange): Promise<Settings | { error: string }> {
+  const done = await changeSettings(body);
+  return 'error' in done ? done : done.saved;
+}
+
 /**
  * An owner's change, checked whole before any of it is kept, so a refused field never leaves the
  * fields before it written. Every key is optional; one that is absent keeps what is stored.
+ * `changed` names the settings whose value moved, which is what the audit row records.
  */
-export async function updateSettings(body: SettingsChange): Promise<Settings | { error: string }> {
+export async function changeSettings(
+  body: SettingsChange,
+): Promise<{ saved: Settings; changed: (keyof Settings)[] } | { error: string }> {
   const letters =
     body.letters === undefined
       ? undefined
@@ -154,15 +164,22 @@ export async function updateSettings(body: SettingsChange): Promise<Settings | {
     writes.push(['retentionDays', Math.round(body.retentionDays)]);
   }
   if (letters) writes.push(['letters', lettersToStore(letters)]);
-  await db.transaction(async () => {
+  return await db.transaction(async () => {
+    /// Locked so two writes at once each compare against what the other left, and neither
+    /// records the other's field as its own.
+    const before = settingsFrom(await db.select(columns(setting)).from(setting).for('update'));
     for (const [key, value] of writes) await write(key, value);
     if (
       !(await db.select(columns(setting)).from(setting).where(eq(setting.key, 'installName')))[0]
     ) {
       await write('installName', DEFAULTS.installName);
     }
+    const saved = await readSettings();
+    const changed = (Object.keys(saved) as (keyof Settings)[]).filter(
+      (key) => JSON.stringify(before[key]) !== JSON.stringify(saved[key]),
+    );
+    return { saved, changed };
   });
-  return await readSettings();
 }
 
 /// The cameras' own types and every other one this install has stored, the known ones first.

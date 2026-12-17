@@ -582,6 +582,11 @@ it('changes the install, field by field, and refuses a change nobody asked for',
     fields: ['fleetName', 'distance'],
   });
 
+  const same = await run('update_settings', { fleetName: 'Night fleet' });
+  expect(same.answer.isError).toBeUndefined();
+  expect(same.answer.content).toEqual([{ type: 'text', text: 'Nothing changed.' }]);
+  expect((await lastAudit())?.detail).toMatchObject({ fields: ['fleetName', 'distance'] });
+
   const nothing = await run('update_settings', {});
   expect(nothing.err).toMatchObject({ code: 'bad_request' });
   const flagOnly = await run('update_settings', { dryRun: false });

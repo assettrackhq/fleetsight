@@ -38,10 +38,10 @@ export function General() {
     return loadError ? <Problem error={loadError} /> : <Skeleton className="h-64 w-full" />;
 
   async function keep(patch: SettingsPatch) {
-    await send(() => api.put('/settings', patch), m.common_receipt_saved());
+    const saved = await send(() => api.put('/settings', patch), m.common_receipt_saved());
     reload();
     /// The install's name is the brand's name too: the tab title reads it from /brand.
-    if (patch.installName !== undefined) brandChanged();
+    if (saved !== undefined && patch.installName !== undefined) brandChanged();
   }
 
   return (
