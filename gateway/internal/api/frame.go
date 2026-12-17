@@ -23,6 +23,10 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, refusal{Error: "at is required", Code: CodeInvalid})
 		return
 	}
+	if !clockYearFits(in.At) {
+		refuse(w, http.StatusBadRequest, refusal{Error: "at must be in the years 2000 to 2099", Code: CodeInvalid})
+		return
+	}
 	if o.Live == nil {
 		refuse(w, http.StatusServiceUnavailable, refusal{Error: "no media server in this process", Code: CodeUnavailable})
 		return
@@ -57,15 +61,18 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ctx, done := context.WithTimeout(r.Context(), o.FrameWait)
-	defer done()
-	select {
-	case f := <-got:
+	stop := func() {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), tryWait)
 			defer cancel()
 			_, _ = o.Server.Ask(ctx, ident, jt808.MsgPlaybackControl, playbackStop(in.Channel))
 		}()
+	}
+	ctx, done := context.WithTimeout(r.Context(), o.FrameWait)
+	defer done()
+	select {
+	case f := <-got:
+		stop()
 		picture, err := o.Live.JPEG(ctx, f)
 		if err != nil {
 			refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeFailed, Ident: ident})
@@ -74,6 +81,7 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/jpeg")
 		_, _ = w.Write(picture)
 	case <-ctx.Done():
+		stop()
 		// The card holds nothing then, or the camera never dialled: either way no picture.
 		refuse(w, http.StatusNotFound, refusal{Error: "no picture came for that moment", Code: CodeNotFound, Ident: ident})
 	}

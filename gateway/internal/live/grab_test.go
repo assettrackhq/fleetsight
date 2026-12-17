@@ -1,6 +1,9 @@
 package live
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -35,6 +38,25 @@ func TestCancelledGrabIsForgotten(t *testing.T) {
 	cancel()
 	if len(s.grabs) != 0 {
 		t.Fatalf("cancel left %v", s.grabs)
+	}
+}
+
+// A frame that makes ffmpeg complain endlessly still keeps only the end of its error output.
+func TestJPEGKeepsOnlyTheEndOfFFmpegErrors(t *testing.T) {
+	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
+	script := "#!/bin/sh\ncat >/dev/null\ni=0\nwhile [ $i -lt 2000 ]; do\n" +
+		"echo 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' >&2\n" +
+		"i=$((i+1))\ndone\nexit 1\n"
+	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s := New(Options{FFmpeg: ffmpeg})
+	_, err := s.JPEG(context.Background(), KeyFrame{Codec: 98, Data: []byte{1}})
+	if err == nil {
+		t.Fatal("want ffmpeg's failure")
+	}
+	if len(err.Error()) >= 2*tailBytes {
+		t.Fatalf("the error kept %d bytes of ffmpeg output", len(err.Error()))
 	}
 }
 

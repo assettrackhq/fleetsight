@@ -5,6 +5,7 @@ package media
 import (
 	"bytes"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -360,5 +361,76 @@ func TestDefaultClientHasAHeaderTimeoutAndNoOverallOne(t *testing.T) {
 func TestQueryIsSortedByName(t *testing.T) {
 	if got := canonicalQuery("a=1&a-b=2&uploads"); got != "a=1&a-b=2&uploads=" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+type truncatedReader struct {
+	data []byte
+	err  error
+}
+
+func (r *truncatedReader) Read(p []byte) (int, error) {
+	if len(r.data) == 0 {
+		return 0, r.err
+	}
+	n := copy(p, r.data)
+	r.data = r.data[n:]
+	return n, nil
+}
+
+func TestATruncatedUploadIsNotCompleted(t *testing.T) {
+	for _, extra := range []int{0, 100} {
+		t.Run(fmt.Sprintf("extra-%d", extra), func(t *testing.T) {
+			b := newBucket()
+			s := testStore(t, b, minPartSize)
+			data := make([]byte, minPartSize+extra)
+			for i := range data {
+				data[i] = byte(i % 251)
+			}
+			_, err := s.PutStream("00000001/2026-09-20/pull.mp4",
+				&truncatedReader{data: data, err: io.ErrUnexpectedEOF})
+			if !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Fatalf("err = %v, want the read error", err)
+			}
+			if _, ok := b.objects["/clips/00000001/2026-09-20/pull.mp4"]; ok {
+				t.Fatal("a truncated upload was completed")
+			}
+			if !strings.Contains(strings.Join(b.calls, ","), "abort") {
+				t.Errorf("nothing aborted the truncated upload: %q", b.calls)
+			}
+		})
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type brokenBody struct{}
+
+func (brokenBody) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+func (brokenBody) Close() error             { return nil }
+
+func TestAResponseBodyThatBreaksIsNotSuccess(t *testing.T) {
+	calls := 0
+	s, err := NewS3(S3{
+		Endpoint: "https://storage.example", Bucket: "b", Key: "k", Secret: "s",
+		Backoff: time.Millisecond,
+		HTTP: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			calls++
+			return &http.Response{
+				Status: "200 OK", StatusCode: http.StatusOK,
+				Header: http.Header{}, Body: brokenBody{}, Request: req,
+			}, nil
+		})},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Put("cam/a.mp4", []byte("bytes")); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("err = %v, want the body read error", err)
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
 	}
 }

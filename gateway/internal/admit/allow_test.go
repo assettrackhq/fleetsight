@@ -226,3 +226,11 @@ func TestTheListIsSafeToAskWhileTheFileChanges(t *testing.T) {
 		t.Fatal("the last version of the file was never picked up")
 	}
 }
+
+func TestPaddedWireNumberMatchesAnUnpaddedListEntry(t *testing.T) {
+	// Howen sends its device number as text and a recorder may pad it as its label reads.
+	a := &Allowlist{Fixed: []string{"2080229926"}}
+	if !a.Allows("002080229926") {
+		t.Fatal("a zero-padded number off the wire did not match the list entry")
+	}
+}

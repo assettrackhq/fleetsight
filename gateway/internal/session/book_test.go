@@ -245,3 +245,61 @@ func TestAReconnectRacingACloseEndsOnline(t *testing.T) {
 		}
 	}
 }
+
+// A throttled activity report is queued under the book's lock, so it cannot land after the
+// offline report of the same session and revive a departed device on the platform.
+func TestAnActivityReportCannotFollowTheOfflineReport(t *testing.T) {
+	r := newRig(t)
+	d := r.book.Door("jt808", func() bool { return false })
+	var mu sync.Mutex
+	var hookOn bool
+	var hookCh chan struct{}
+	r.book.now = func() time.Time {
+		mu.Lock()
+		ch := hookCh
+		if hookOn {
+			hookOn, hookCh = false, nil
+		}
+		mu.Unlock()
+		if ch != nil {
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
+		}
+		return r.at
+	}
+	for i := range 500 {
+		ident := "7" + strconv.Itoa(1000+i)
+		d.Opened("s", ident, "a", "", contract.Health{})
+		r.at = r.at.Add(2 * time.Minute)
+		started := make(chan struct{}, 1)
+		mu.Lock()
+		hookOn, hookCh = true, started
+		mu.Unlock()
+		done := make(chan struct{})
+		go func() {
+			<-started
+			d.Closed("s", ident, io.EOF)
+			close(done)
+		}()
+		d.Active("s", ident)
+		<-done
+	}
+
+	b := r.sent()
+	offlineAt := map[string]int{}
+	for i, h := range b.Health {
+		if h.Online != nil && !*h.Online {
+			offlineAt[h.Ident] = i
+		}
+	}
+	for i, h := range b.Health {
+		if h.Online != nil || h.LastActiveAt == nil {
+			continue
+		}
+		if off, ok := offlineAt[h.Ident]; ok && i > off {
+			t.Fatalf("activity report for %s queued after its offline report", h.Ident)
+		}
+	}
+}

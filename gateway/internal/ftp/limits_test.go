@@ -85,6 +85,45 @@ func TestTransferAtTheLimitIsWhole(t *testing.T) {
 	}
 }
 
+type scriptedConn struct {
+	net.Conn
+	data []byte
+	err  error
+}
+
+func (c *scriptedConn) Read(p []byte) (int, error) {
+	if len(c.data) > 0 {
+		n := copy(p, c.data)
+		c.data = c.data[n:]
+		return n, nil
+	}
+	return 0, c.err
+}
+
+func (c *scriptedConn) SetReadDeadline(time.Time) error { return nil }
+
+func TestABrokenConnectionAtTheLimitIsNotACleanEnd(t *testing.T) {
+	conn := &scriptedConn{data: []byte("01234"), err: io.ErrUnexpectedEOF}
+	got, err := io.ReadAll(&transfer{conn: conn, left: 5})
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("err = %v, got %q; want the read error", err, got)
+	}
+}
+
+func TestANulInAFileNameIsRefused(t *testing.T) {
+	_, rec, addr := serve(t, Options{})
+	c := dial(t, addr)
+	c.must(230, c.say("USER cam"))
+	data := c.passive()
+	defer data.Close()
+	c.must(553, c.say("STOR a\x00b.mp4"))
+	rec.mu.Lock()
+	defer rec.mu.Unlock()
+	if len(rec.stored) != 0 || len(rec.files) != 0 {
+		t.Fatalf("a file with NUL in its name was stored: %+v", rec.stored)
+	}
+}
+
 func TestPublicHostMayBeAName(t *testing.T) {
 	_, _, addr := serve(t, Options{PublicIP: "localhost"})
 	c := dial(t, addr)
@@ -125,4 +164,19 @@ func TestOneAddressPastItsCapIsRefused(t *testing.T) {
 	if line, err := io.ReadAll(conn); err != nil || len(line) != 0 {
 		t.Fatalf("a second connection from one address was greeted: %q %v", line, err)
 	}
+}
+
+func TestChangingDirectoryNeedsALogin(t *testing.T) {
+	_, _, addr := serve(t, Options{Pass: "secret"})
+	c := dial(t, addr)
+	c.must(530, c.say("CWD /a"))
+	c.must(530, c.say("CDUP"))
+}
+
+func TestRelativeDirectoryChangesStopGrowing(t *testing.T) {
+	_, _, addr := serve(t, Options{})
+	c := dial(t, addr)
+	c.must(230, c.say("USER cam"))
+	c.must(250, c.say("CWD "+strings.Repeat("a", lineMax/2)))
+	c.must(553, c.say("CWD "+strings.Repeat("b", lineMax/2)))
 }

@@ -177,8 +177,9 @@ func TestAZeroLimitIsRefusedNotTakenAsNone(t *testing.T) {
 	platform(t)
 	t.Setenv("FS_FTP_MAX_MB", "0")
 	t.Setenv("FS_COMMAND_WAIT_SECONDS", "0")
+	t.Setenv("FS_UPLOAD_MAX_MB", "0")
 	_, err := Load()
-	if err == nil || !strings.Contains(err.Error(), "FS_FTP_MAX_MB") || !strings.Contains(err.Error(), "FS_COMMAND_WAIT_SECONDS") {
+	if err == nil || !strings.Contains(err.Error(), "FS_UPLOAD_MAX_MB") || !strings.Contains(err.Error(), "FS_FTP_MAX_MB") || !strings.Contains(err.Error(), "FS_COMMAND_WAIT_SECONDS") {
 		t.Fatalf("want both named, got %v", err)
 	}
 }

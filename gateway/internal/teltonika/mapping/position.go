@@ -15,7 +15,7 @@ func (t Table) Map(ident string, r *teltonika.Record, kind string, received time
 	if t.rows == nil {
 		t = Default()
 	}
-	at := time.UnixMilli(int64(r.Timestamp)).UTC()
+	at := recordTime(r.Timestamp, received)
 	lat, lon := r.Degrees()
 	fix := r.Valid()
 	if v, _, ok := r.IO(t.gnss); ok && !t.fixed(v) {
@@ -36,6 +36,15 @@ func (t Table) Map(ident string, r *teltonika.Record, kind string, received time
 		Params:     params(t.rows, r, fix),
 	}
 	return pos, events(ident, r, at, received, fix)
+}
+
+// recordTime keeps a hostile timestamp from wrapping or leaving JSON's year range.
+func recordTime(ms uint64, fallback time.Time) time.Time {
+	const maxMillis = uint64(253402300799999) // 9999-12-31T23:59:59.999Z
+	if ms > maxMillis {
+		return fallback.UTC()
+	}
+	return time.UnixMilli(int64(ms)).UTC()
 }
 
 func params(rows map[uint16]ioRow, r *teltonika.Record, fix bool) map[string]any {

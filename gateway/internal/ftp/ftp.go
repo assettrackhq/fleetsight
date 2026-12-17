@@ -284,11 +284,9 @@ func (c *session) command(verb, arg string) bool {
 	case "PWD", "XPWD":
 		c.reply(257, strconv.Quote(c.dir))
 	case "CWD", "XCWD":
-		c.dir = resolve(c.dir, arg)
-		c.reply(250, "directory changed to "+c.dir)
+		c.chdir(arg)
 	case "CDUP", "XCUP":
-		c.dir = resolve(c.dir, "..")
-		c.reply(250, "directory changed to "+c.dir)
+		c.chdir("..")
 	case "MKD", "XMKD":
 		// Directories are not real here: a key is made from the path when a file lands.
 		// Answering 257 is what lets a camera that insists on creating one carry on.
@@ -312,6 +310,22 @@ func (c *session) command(verb, arg string) bool {
 		c.reply(502, verb+" is not supported")
 	}
 	return true
+}
+
+// chdir takes a login and bounds the path: it is kept between commands, so a stranger or a
+// run of relative CWDs would otherwise grow it without end.
+func (c *session) chdir(arg string) {
+	if !c.authed {
+		c.reply(530, "not logged in")
+		return
+	}
+	dir := resolve(c.dir, arg)
+	if len(dir) > lineMax || strings.ContainsRune(dir, '\x00') {
+		c.reply(553, "bad directory name")
+		return
+	}
+	c.dir = dir
+	c.reply(250, "directory changed to "+c.dir)
 }
 
 // passive opens the data listener and tells the camera where to dial.
@@ -383,7 +397,7 @@ func (c *session) store(name string) {
 	defer c.closeData()
 
 	clean := path.Base(strings.ReplaceAll(name, "\\", "/"))
-	if clean == "." || clean == ".." || clean == "/" || clean == "" {
+	if clean == "." || clean == ".." || clean == "/" || clean == "" || strings.ContainsRune(clean, '\x00') {
 		c.reply(553, "bad file name")
 		return
 	}
@@ -458,10 +472,14 @@ func (t *transfer) Read(p []byte) (int, error) {
 	if t.left <= 0 {
 		var one [1]byte
 		_ = t.conn.SetReadDeadline(time.Now().Add(dataIdle))
-		if n, _ := t.conn.Read(one[:]); n > 0 {
+		n, err := t.conn.Read(one[:])
+		if n > 0 {
 			return 0, errTooLarge
 		}
-		return 0, io.EOF
+		if err == nil {
+			return 0, io.EOF
+		}
+		return 0, err
 	}
 	if int64(len(p)) > t.left {
 		p = p[:t.left]

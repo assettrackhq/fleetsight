@@ -59,7 +59,7 @@ func (s *Server) finished(u *attach.Upload, err error) {
 
 func (s *Server) publish(u *attach.Upload, f *attach.File) {
 	c, ok := u.Data.(*session)
-	if !ok || len(f.Data) == 0 || c.done[f.Name] {
+	if !ok || len(f.Data) == 0 || nothingArrived(f) || c.done[f.Name] {
 		return
 	}
 
@@ -94,4 +94,10 @@ func (s *Server) publish(u *attach.Upload, f *attach.File) {
 	slog.Info("attachment stored",
 		slog.String("ident", u.Ident), slog.String("key", m.StorageKey),
 		slog.Int64("bytes", m.SizeBytes), slog.String("status", status))
+}
+
+// nothingArrived tells a file that was only declared: its buffer is the declared size, all zeros.
+func nothingArrived(f *attach.File) bool {
+	missing := f.Missing()
+	return len(missing) == 1 && missing[0].Offset == 0 && missing[0].Length == f.Size
 }

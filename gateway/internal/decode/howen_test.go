@@ -4,6 +4,8 @@ package decode
 
 import (
 	"encoding/binary"
+	"encoding/json"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -123,5 +125,44 @@ func TestHowenAlarmEvent(t *testing.T) {
 	again, _ := d.HowenAlarm(Frame{Ident: "28081102"}, a)
 	if again.Key != e.Key {
 		t.Errorf("the same alarm twice has keys %q and %q", e.Key, again.Key)
+	}
+}
+
+func TestHowenAlarmOutOfRangeClockFallsBackToNow(t *testing.T) {
+	d := newDecoder()
+	a, err := howen.ParseAlarm(howenAlarmPayload("s", `{"st":"9223372036854775807","ec":"5"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, ok := d.HowenAlarm(Frame{Ident: "28081102"}, a)
+	if !ok {
+		t.Fatal("alarm not read")
+	}
+	if !e.OccurredAt.Equal(fixed) {
+		t.Fatalf("occurred at %v, want %v", e.OccurredAt, fixed)
+	}
+	if _, err := json.Marshal(e); err != nil {
+		t.Fatalf("event does not encode: %v", err)
+	}
+}
+
+func TestHowenAlarmDropsNonFiniteDetail(t *testing.T) {
+	d := newDecoder()
+	value, threshold := howen.Float64(math.NaN()), howen.Float64(math.Inf(1))
+	a := &howen.Alarm{
+		Event:  howen.Event{Code: howen.EventEmergency},
+		Detail: howen.Detail{Value: &value, Threshold: &threshold},
+	}
+	e, ok := d.HowenAlarm(Frame{Ident: "28081102"}, a)
+	if !ok {
+		t.Fatal("alarm not read")
+	}
+	for _, key := range []string{"value", "threshold"} {
+		if v, present := e.Detail[key]; present {
+			t.Errorf("detail[%s] = %#v, want absent", key, v)
+		}
+	}
+	if _, err := json.Marshal(e); err != nil {
+		t.Fatalf("event does not encode: %v", err)
 	}
 }

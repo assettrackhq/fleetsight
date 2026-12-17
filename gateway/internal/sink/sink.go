@@ -106,7 +106,12 @@ type Sink struct {
 func New(o Options) *Sink {
 	if o.Client == nil {
 		// One client, so connections to the platform are kept alive between batches.
-		o.Client = &http.Client{Timeout: 15 * time.Second}
+		// A followed 301, 302 or 303 turns the POST into a bodiless GET whose 200 reads as
+		// delivered, and 307 or 308 carries the signature to whatever host is named.
+		o.Client = &http.Client{
+			Timeout:       15 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	if o.Now == nil {
 		o.Now = time.Now
@@ -174,6 +179,10 @@ func (s *Sink) spill(it item) {
 	}
 	s.overMu.Lock()
 	defer s.overMu.Unlock()
+	if s.closed {
+		s.drop(1)
+		return
+	}
 	s.overflow = append(s.overflow, it)
 	if len(s.overflow) >= s.opts.BatchMax {
 		full := s.overflow
@@ -409,6 +418,10 @@ func (s *Sink) Run(ctx context.Context) {
 			s.closeSpills()
 			return
 		case <-tick.C:
+			// select picks among ready cases at random: a dead ctx must reach the drain above.
+			if ctx.Err() != nil {
+				continue
+			}
 			// Spool order is event order: what the queue holds is older than any overflow, so
 			// it is posted, and stashed if the platform is down, before overflow is handed to
 			// the writer.
@@ -426,6 +439,9 @@ func (s *Sink) Run(ctx context.Context) {
 				}
 			}
 		case <-again.C:
+			if ctx.Err() != nil {
+				continue
+			}
 			catchUp = replayNow()
 		case it := <-s.in:
 			add(it)

@@ -108,16 +108,15 @@ func (s *Server) EndPull(ident string, channel int, requestID string) {
 		delete(s.pending, key)
 	}
 	w := s.writers[key]
+	if w != nil {
+		s.kept.Add(1)
+	}
 	s.mu.Unlock()
 	if w == nil {
 		return
 	}
-	w.mu.Lock()
-	pull := w.rec != nil && w.rec.arm.RequestID == requestID
-	w.mu.Unlock()
-	if pull {
-		_, _ = w.stopRecording()
-	}
+	defer s.kept.Done()
+	_, _ = w.stopRecordingOf(requestID)
 }
 
 // Record starts or stops keeping this channel. It is a button rather than a setting on
@@ -128,22 +127,31 @@ func (s *Server) EndPull(ident string, channel int, requestID string) {
 var ErrNothingToRecord = errors.New("nothing to record")
 
 func (s *Server) Record(ident string, channel int, on bool) (*Recording, error) {
+	key := chanKey(ident, channel)
 	s.mu.Lock()
-	w := s.writers[chanKey(ident, channel)]
-	_, armed := s.pending[chanKey(ident, channel)]
-	s.mu.Unlock()
+	w := s.writers[key]
+	arm, armed := s.pending[key]
 	if w == nil {
 		// Stopping what never opened is the pending intent going away, not a fault:
 		// the person changed their mind while the camera was still dialling.
 		if !on && armed {
-			s.DisarmRecord(ident, channel)
+			if arm.RequestID == "" {
+				delete(s.pending, key)
+			}
+			s.mu.Unlock()
 			return nil, nil
 		}
+		s.mu.Unlock()
 		return nil, fmt.Errorf("%w: no live stream for %s channel %d", ErrNothingToRecord, ident, channel)
 	}
+	if !on {
+		s.kept.Add(1)
+	}
+	s.mu.Unlock()
 	if on {
 		return nil, w.startRecording(s.opts.recordDir(), ident, channel, Arm{})
 	}
+	defer s.kept.Done()
 	return w.stopRecording()
 }
 
@@ -224,20 +232,31 @@ func (w *writer) startRecording(dir, ident string, channel int, arm Arm) error {
 }
 
 func (w *writer) stopRecording() (*Recording, error) {
+	return w.finishRecording(nil)
+}
+
+// stopRecordingOf finishes only the recording that answers requestID.
+func (w *writer) stopRecordingOf(requestID string) (*Recording, error) {
+	return w.finishRecording(func(rec *recorder) bool { return rec.arm.RequestID == requestID })
+}
+
+func (w *writer) finishRecording(match func(*recorder) bool) (*Recording, error) {
 	w.mu.Lock()
+	ok := func(rec *recorder) bool { return rec != nil && (match == nil || match(rec)) }
 	// Stopped inside the stream's first second: what was recorded is written out now, at the
 	// best rate the frames so far give.
-	if w.fps == 0 && w.rec != nil {
+	if w.fps == 0 && ok(w.rec) {
 		if err := w.launch(rateOf(w.held)); err != nil {
 			w.log.Warn("live writer", slog.String("camera", w.ident), slog.Any("err", err))
 		}
 	}
+	if !ok(w.rec) {
+		w.mu.Unlock()
+		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
+	}
 	rec := w.rec
 	w.rec = nil
 	w.mu.Unlock()
-	if rec == nil {
-		return nil, fmt.Errorf("%w: this channel is not being recorded", ErrNothingToRecord)
-	}
 	return rec.finish(w.log, w.onRecorded), nil
 }
 
