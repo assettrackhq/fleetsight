@@ -165,6 +165,7 @@ async function collect(hash: string, now: Date): Promise<Collected> {
       name: login.keyName ?? login.client,
       role: login.role ?? 'viewer',
       createdBy: login.approverName ?? '',
+      ownerUserId: login.approverId,
       actions: login.actions ?? [],
       expiresAt: login.keyExpiresAt,
     }),

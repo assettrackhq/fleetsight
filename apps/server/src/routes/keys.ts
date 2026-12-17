@@ -84,6 +84,7 @@ keys.post('/', may('keys.write'), async (c) => {
     name,
     role,
     createdBy: me?.name ?? '',
+    ownerUserId: me?.id ?? null,
     actions,
     expiresAt,
   });

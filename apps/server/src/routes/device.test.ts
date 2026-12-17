@@ -70,7 +70,8 @@ it('hands the approved key to the first poll and to no other', async () => {
   expect(got.status).toBe(200);
   const key = (await got.json()) as { id: string; secret: string; role: string };
   expect(key.role).toBe('operator');
-  expect(await readApiKey(key.secret)).toMatchObject({ key: { id: key.id, role: 'operator' } });
+  /// The key acts as the person who approved it, whatever role the stored row was minted with.
+  expect(await readApiKey(key.secret)).toMatchObject({ key: { id: key.id, role: 'owner' } });
 
   const again = await poll(started.deviceCode);
   expect(again.status).toBe(410);

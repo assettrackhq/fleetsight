@@ -7,7 +7,7 @@ import { and, desc, eq, isNull } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
-import { type ApiKey, apiKey } from '../db/schema.js';
+import { type ApiKey, apiKey, user } from '../db/schema.js';
 import { newId } from '../infra/id.js';
 import { type Action, can, type Role } from './rbac.js';
 
@@ -54,7 +54,9 @@ export type KeyRead = { key: ApiKey; org: string } | { unresolved: 'revoked' | '
  * key, the second for the header. The lookup is the hash itself, so nothing compares secrets: the
  * column is unique and a digest tells an attacker nothing.
  *
- * An expired key resolves: the guard refuses it by name for the same reason. A revoked one does not.
+ * An expired key resolves: the guard refuses it by name for the same reason. A revoked one does not,
+ * and neither does one with no owner: every key is a person's, and it acts with that person's role
+ * as it stands now, so a demotion bites on the next call and nothing reaches past `keyCeiling`.
  * `lastUsedAt` is stamped at most once per `limits.access.keyTouch`, so the one read stays a read.
  */
 export async function readApiKey(token: string | null): Promise<KeyRead | null> {
@@ -62,23 +64,27 @@ export async function readApiKey(token: string | null): Promise<KeyRead | null> 
   const row = (
     await acrossOrgs(() =>
       db
-        .select({ key: columns(apiKey), org: apiKey.orgId })
+        .select({ key: columns(apiKey), org: apiKey.orgId, ownerRole: user.role })
         .from(apiKey)
+        .leftJoin(user, eq(user.id, apiKey.ownerUserId))
         .where(eq(apiKey.hash, hashApiKey(token))),
     )
   )[0];
   if (!row) return { unresolved: 'unknown' };
-  if (row.key.revokedAt) return { unresolved: 'revoked' };
+  /// A null owner is a legacy fleet key or one whose person was removed: either way it is nobody's,
+  /// and a key that is nobody's does not work, whatever its stored role says.
+  if (row.key.revokedAt || !row.ownerRole) return { unresolved: 'revoked' };
+  const owned = { ...row.key, role: row.ownerRole, actions: keyCeiling(row.ownerRole) };
 
   const now = Date.now();
   if (row.key.lastUsedAt && now - row.key.lastUsedAt.getTime() < limits.access.keyTouch) {
-    return { key: row.key, org: row.org };
+    return { key: owned, org: row.org };
   }
   const lastUsedAt = new Date(now);
   await withOrg(row.org, () =>
     db.update(apiKey).set({ lastUsedAt }).where(eq(apiKey.id, row.key.id)),
   );
-  return { key: { ...row.key, lastUsedAt }, org: row.org };
+  return { key: { ...owned, lastUsedAt }, org: row.org };
 }
 
 export const listApiKeys = async (): Promise<ApiKey[]> =>
@@ -89,6 +95,8 @@ export async function createApiKey(input: {
   name: string;
   role: Role;
   createdBy: string;
+  /// The person the key acts for; a key without one never resolves.
+  ownerUserId?: string | null;
   /// Narrowed to the role's ceiling before it is stored, so a stored set never promises more than
   /// the guard would ever grant.
   actions?: Action[];
@@ -107,6 +115,7 @@ export async function createApiKey(input: {
         name: input.name,
         role: input.role,
         createdBy: input.createdBy,
+        ownerUserId: input.ownerUserId ?? null,
         actions: input.actions
           ? ceiling.filter((action) => input.actions?.includes(action))
           : ceiling,

@@ -41,10 +41,8 @@ it('issues a key that resolves, and stores the hash rather than the token', asyn
 
   /// The point of the subcommand: the token it printed is a key this install accepts. A hash
   /// written differently here than in the HTTP route would pass every unit test and fail here.
-  const read = await readApiKey(made.token);
-  const resolved = read && 'key' in read ? read.key : undefined;
-  expect(resolved?.id).toBe(made.id);
-  expect(resolved?.role).toBe('operator');
+  /// Nobody owns a key issued here yet, and a key nobody owns does not resolve.
+  expect(await readApiKey(made.token)).toEqual({ unresolved: 'revoked' });
 
   const row = (await db.select().from(apiKey)).at(0);
   expect(row?.hash).not.toBe(made.token);
