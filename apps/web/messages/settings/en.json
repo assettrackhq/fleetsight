@@ -505,7 +505,7 @@
   "settings_text_device_approved": "Go back to your terminal: it picks up its key within a few seconds. You can close this tab.",
   "settings_text_device_denied": "The terminal has been told no, and no key was made.",
   "settings_text_device_where": "Enter the code that fleetsight login shows in your terminal.",
-  "settings_tip_device_only_yours": "Approve only a code your own terminal printed a moment ago. Anyone holding this key acts with the permissions you give it.",
+  "settings_tip_device_only_yours": "Approve only a code your own terminal printed a moment ago. Anyone holding this key acts as you.",
   "settings_title_device": "Connect a terminal",
   "settings_title_device_confirm": "Connect this terminal?",
   "settings_text_device_match": "Check that this is the code your terminal shows.",

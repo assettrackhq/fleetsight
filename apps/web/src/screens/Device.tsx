@@ -1,22 +1,21 @@
 // Where `fleetsight login` sends a person, outside the console like the sign-in page: the code
-// their terminal printed, what asked for it, and the key it will be handed. The terminal collects
-// the key itself, so its secret never shows here.
+// their terminal printed, what asked for it, and the name of the key it will be handed. The key is
+// the approver's own and acts with their role; the terminal collects it, so its secret never shows
+// here.
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { can, keyCeiling } from '@/access';
 import { ApiError, api, type DeviceRequest, type Me, useLoad, useSend } from '@/api';
 import { useBrand } from '@/app/brand';
-import { CircleX, Clock, Hourglass, Monitor, Network, ShieldCheck } from '@/components/icons';
+import { CircleX, Clock, Hourglass, Monitor, Network, ShieldCheck, Tag } from '@/components/icons';
 import { DoorBrand, DoorFoot } from '@/components/layout/Door';
 import { Button } from '@/components/ui/button';
 import { FailedState, Skeleton } from '@/components/ui/feedback';
 import { Input, Label } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
-import { RowGroup, ValueRow } from '@/components/ui/setting-rows';
+import { RowGroup, TextRow, ValueRow } from '@/components/ui/setting-rows';
 import { at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { SignIn } from './SignIn';
-import { type KeyDraft, KeyFields } from './settings/Keys/panel';
 
 /** `abcd efgh`, `ABCDEFGH` and `abcd-efgh` all become `ABCD-EFGH` as they are typed. */
 function codeOf(typed: string): string {
@@ -58,7 +57,7 @@ export function DevicePage() {
   return <Door me={me} onSignOut={() => void api.post('/auth/sign-out').then(refresh, refresh)} />;
 }
 
-function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
+export function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const brand = useBrand();
   const [params, setParams] = useSearchParams();
   const code = codeOf(params.get('code') ?? '');
@@ -69,14 +68,7 @@ function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
           <DoorBrand brand={brand} />
         </div>
         <div className="rounded-2xl border border-border bg-card p-5 shadow-pop">
-          {!can(me, 'keys.write') ? (
-            <>
-              <h1 className="text-title font-semibold">{m.settings_title_device()}</h1>
-              <div className="mt-3">
-                <Problem error={m.settings_error_device_not_allowed()} />
-              </div>
-            </>
-          ) : code.length === 9 ? (
+          {code.length === 9 ? (
             <Request code={code} />
           ) : (
             <AskCode initial={code} onCode={(typed) => setParams({ code: typed })} />
@@ -137,12 +129,7 @@ function AskCode({ initial, onCode }: { initial: string; onCode: (code: string) 
 function Request({ code }: { code: string }) {
   const { data, error } = useLoad<DeviceRequest>(`/device/${encodeURIComponent(code)}`);
   const { send, busy, error: failed } = useSend();
-  const [draft, setDraft] = useState<KeyDraft>({
-    name: '',
-    role: 'viewer',
-    actions: keyCeiling('viewer'),
-    days: '30',
-  });
+  const [typed, setTyped] = useState('');
   const [done, setDone] = useState<'approved' | 'denied' | null>(null);
 
   if (error)
@@ -155,18 +142,10 @@ function Request({ code }: { code: string }) {
       </>
     );
   if (!data) return <Skeleton className="h-96 w-full" />;
-  const name = draft.name || data.client;
+  const name = typed || data.client;
 
   async function approve() {
-    const { role, actions, days } = draft;
-    const ok = await send(() =>
-      api.post(`/device/${encodeURIComponent(code)}/approve`, {
-        name,
-        role,
-        actions,
-        expiresInDays: Number(days),
-      }),
-    );
+    const ok = await send(() => api.post(`/device/${encodeURIComponent(code)}/approve`, { name }));
     if (ok) setDone('approved');
   }
 
@@ -178,6 +157,36 @@ function Request({ code }: { code: string }) {
   const decided = done ?? (data.state === 'pending' ? null : data.state);
   if (decided) return <Decided approved={decided !== 'denied'} />;
 
+  return (
+    <Approval
+      data={data}
+      name={name}
+      onName={setTyped}
+      busy={busy}
+      failed={failed}
+      onApprove={() => void approve()}
+      onDeny={() => void deny()}
+    />
+  );
+}
+
+export function Approval({
+  data,
+  name,
+  onName,
+  busy,
+  failed,
+  onApprove,
+  onDeny,
+}: {
+  data: DeviceRequest;
+  name: string;
+  onName: (name: string) => void;
+  busy: boolean;
+  failed: string | null;
+  onApprove: () => void;
+  onDeny: () => void;
+}) {
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -193,7 +202,9 @@ function Request({ code }: { code: string }) {
         <ValueRow icon={Clock} label={m.settings_term_device_asked()} value={at(data.createdAt)} />
         <ValueRow icon={Hourglass} label={m.common_term_expires()} value={at(data.expiresAt)} />
       </RowGroup>
-      <KeyFields draft={{ ...draft, name }} onDraft={setDraft} />
+      <RowGroup title={m.settings_term_key()}>
+        <TextRow icon={Tag} label={m.common_term_name()} value={name} onChange={onName} />
+      </RowGroup>
       <p className="rounded-lg border border-warning/40 bg-warning/15 px-3 py-2 text-body">
         {m.settings_tip_device_only_yours()}
       </p>
@@ -202,12 +213,12 @@ function Request({ code }: { code: string }) {
         <Button
           variant="primary"
           className="w-full justify-center"
-          disabled={busy || !name || draft.actions.length === 0}
-          onClick={approve}
+          disabled={busy || !name}
+          onClick={onApprove}
         >
           {m.settings_button_device_approve()}
         </Button>
-        <Button variant="ghost" className="w-full justify-center" disabled={busy} onClick={deny}>
+        <Button variant="ghost" className="w-full justify-center" disabled={busy} onClick={onDeny}>
           {m.settings_button_device_deny()}
         </Button>
       </div>

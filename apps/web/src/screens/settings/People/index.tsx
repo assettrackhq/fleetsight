@@ -160,6 +160,7 @@ export function PeopleSettings() {
               // The last owner keeps the keys: demoting them would lock everybody out of Settings.
               mayRole={mayWrite && !(person.role === 'owner' && owners === 1)}
               mayRemove={mayWrite && person.id !== me.id}
+              mayKeys={can((mine ?? me).role, 'keys.write')}
               busy={busy}
               onRole={(next) => void setRoleFor(person, next)}
               onRemove={() => setDropping(person)}
