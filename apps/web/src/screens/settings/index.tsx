@@ -3,6 +3,7 @@
 // serves the screens sits above this shell.
 import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { can } from '@/access';
 import type { Me } from '@/api';
 import { FLEET_PAGES } from '@/app/extensions';
 import { UnitViewsSettings } from '../unit/general/settings';
@@ -17,7 +18,7 @@ import { SensorTemplatesSettings } from './SensorTemplates';
 import { SettingsShell } from './Shell.tsx';
 import { UnitsSettings } from './Units';
 
-const FLEET_SCREENS = FLEET_PAGES.map((p) => ({ path: p.path, Screen: lazy(p.screen) }));
+const FLEET_SCREENS = FLEET_PAGES.map((p) => ({ ...p, Screen: lazy(p.screen) }));
 
 /** The sections share a header and a sub-nav, so they are children of one shell, not a page each. */
 export function SettingsRoutes({ me }: { me: Me }) {
@@ -25,14 +26,19 @@ export function SettingsRoutes({ me }: { me: Me }) {
     <Routes>
       <Route element={<SettingsShell me={me} />}>
         <Route index element={<General />} />
-        {FLEET_SCREENS.map(({ path, Screen }) => (
+        {FLEET_SCREENS.map(({ path, may, Screen }) => (
           <Route
             key={path}
             path={path}
             element={
-              <Suspense>
-                <Screen />
-              </Suspense>
+              // The sidebar hides a page the role may not open; a typed address lands on General.
+              may && !can(me, may) ? (
+                <Navigate to="/settings" replace />
+              ) : (
+                <Suspense>
+                  <Screen />
+                </Suspense>
+              )
             }
           />
         ))}

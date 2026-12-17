@@ -79,8 +79,9 @@ export function GeneralForm({
               label={m.common_term_name()}
               value={data.installName}
               disabled={!mayWrite}
-              onChange={(installName) => {
-                if (installName.trim()) keep({ installName: installName.trim() });
+              onChange={(value) => {
+                const installName = value.trim();
+                if (installName && installName !== data.installName) keep({ installName });
               }}
             />
           ),
