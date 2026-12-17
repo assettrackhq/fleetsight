@@ -32,6 +32,7 @@ const { event, vehicle } = await import('../db/schema.js');
 const { createFleetMcpServer } = await import('./server.js');
 const { guard } = await import('./caller.js');
 const { HANDLERS, SERVED } = await import('./handlers.js');
+const { WRITES } = await import('./writes/index.js');
 const { limits } = await import('../config/limits.js');
 const { keyCeiling } = await import('../access/apikey.js');
 
@@ -663,6 +664,8 @@ it('offers dryRun on every write and on no read', async () => {
   const { tools } = await client.listTools();
   for (const tool of tools) {
     const writes = SERVED.find((spec) => spec.name === tool.name)?.writes;
+    /// The contract's flag against where the handler lives, so a write listed as a read is caught.
+    expect(tool.name in WRITES, tool.name).toBe(writes);
     expect(Object.hasOwn(tool.inputSchema.properties ?? {}, 'dryRun'), tool.name).toBe(writes);
   }
 });
