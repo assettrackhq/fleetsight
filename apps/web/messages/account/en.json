@@ -23,5 +23,9 @@
   "account_dialog_revoke_title": "Revoke {name}?",
   "account_dialog_revoke_text": "Agents using this key stop working.",
   "account_receipt_key_revoked": "{name} revoked.",
-  "account_empty_no_keys": "No API keys"
+  "account_empty_no_keys": "No API keys",
+  "account_dialog_set_up_two_factor_title": "Set up two-factor authentication",
+  "account_dialog_turn_off_two_factor_title": "Turn off two-factor authentication?",
+  "account_receipt_two_factor_on": "Two-factor authentication is on.",
+  "account_receipt_two_factor_off": "Two-factor authentication is off."
 }
