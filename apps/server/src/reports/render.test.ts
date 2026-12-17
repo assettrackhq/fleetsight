@@ -94,6 +94,12 @@ it('markdown escapes a pipe and flattens a newline to a space', () => {
   expect(markdown.split('\n')[2]).toBe('| A\\|B C | 1 |');
 });
 
+it('markdown keeps a backslash written before a pipe from swallowing its escape', () => {
+  const markdown = render(answer({ rows: [{ unit: 'C:\\|D', distance: 1 }] }), 'md');
+
+  expect(markdown.split('\n')[2]).toBe('| C:\\\\\\|D | 1 |');
+});
+
 it('markdown wraps the totals row in bold, but not an empty first cell', () => {
   expect(
     render(answer({ totals: { unit: 'All trips', distance: 41.5 } }), 'md').split('\n'),

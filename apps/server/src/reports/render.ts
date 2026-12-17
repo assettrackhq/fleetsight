@@ -69,8 +69,12 @@ function toCsv(answer: Answer): string {
 }
 
 function mdCell(value: string): string {
-  /// A pipe table has no second line to put a newline on, so it becomes a space.
-  return value.replaceAll('|', '\\|').replaceAll(/\r\n|\r|\n/g, ' ');
+  /// A pipe table has no second line to put a newline on, so it becomes a space. A backslash is
+  /// escaped first, or one written before a pipe would swallow the escape the pipe needs.
+  return value
+    .replaceAll('\\', '\\\\')
+    .replaceAll('|', '\\|')
+    .replaceAll(/\r\n|\r|\n/g, ' ');
 }
 
 function mdRow(cells: string[]): string {

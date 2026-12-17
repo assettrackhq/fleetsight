@@ -60,4 +60,21 @@ describe('interval loaders', () => {
     expect(rows.map((one) => one.durationMin)).toEqual([HOUR, HOUR]);
     expect(rows.map((one) => one.day)).toEqual(['2026-03-02', '2026-03-02']);
   });
+  it('dwells a zone visit that sticks out of the window for its time inside', async () => {
+    const visits: Raw[] = [
+      { unitId: 'a', zone: 'Depot', entered: start - 3 * HOUR, left: start + HOUR },
+      { unitId: 'a', zone: 'Yard', entered: end - HOUR, left: end + 5 * HOUR },
+    ];
+    const asked: string[] = [];
+    const rows = await fleetLoaders(
+      async (sql) => {
+        asked.push(sql);
+        return sql.includes('from "interval"') ? visits : [];
+      },
+      async (spots) => spots.map(() => null),
+    ).zoneVisits!({ units: [], ids: ['a'], start, end, zone }, undefined);
+    expect(rows.map((one) => one.dwellMin)).toEqual([HOUR, HOUR]);
+    /// A visit that left the zone at the window's first instant belongs to the window before.
+    expect(asked[0]).toMatch(/"end" > to_timestamp/);
+  });
 });

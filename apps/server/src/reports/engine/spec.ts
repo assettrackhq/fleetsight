@@ -102,6 +102,7 @@ export function specFrom(shapes: Shapes): {
       agg,
       ...(typeof one.as === 'string' ? { as: one.as } : {}),
       ...(typeof one.label === 'string' ? { label: one.label } : {}),
+      ...(one.align === 'right' ? { align: 'right' as const } : {}),
       ...(where.length > 0 ? { where } : {}),
     };
   }

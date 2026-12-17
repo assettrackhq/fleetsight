@@ -32,7 +32,7 @@ export async function stopRows(
         order by t.at desc limit 1) f on true
       where i.vehicle_id in (${marks(ids)}) and i.type in ('stop', 'parking')
         and i."begin" < ${at(ids.length + 2)}
-        and i."end" >= ${at(ids.length + 1)}
+        and i."end" > ${at(ids.length + 1)}
       order by i."begin"`,
     [...ids, start, end],
   );
