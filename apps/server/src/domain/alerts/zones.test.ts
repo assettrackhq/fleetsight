@@ -247,10 +247,13 @@ it('takes a deleted zone and zone group out of the alerts naming them, in the sa
   const id = await made({
     trigger: { kind: 'zone', zoneIds: [depot, yard], groupIds: ['gone-g'], inside: true },
   });
+  const [made_] = await db.select().from(alert).where(eq(alert.id, id));
+  vi.setSystemTime(Date.now() + 60 * S);
   expect((await deleteZone(depot))?.forgotten).toEqual([{ id, enabled: true }]);
   expect((await deleteZoneGroup('gone-g'))?.forgotten).toEqual([{ id, enabled: true }]);
   const [row] = await db.select().from(alert).where(eq(alert.id, id));
   expect(row?.trigger).toEqual({ kind: 'zone', zoneIds: [yard], groupIds: [], inside: true });
+  expect(row?.triggerEditedAt.getTime()).toBeGreaterThan(made_?.triggerEditedAt.getTime() ?? 0);
 });
 
 it('switches off an alert whose zone filter a delete leaves empty, rather than widen it', async () => {

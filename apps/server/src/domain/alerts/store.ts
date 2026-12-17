@@ -257,14 +257,14 @@ export async function forgetZone(
       row.enabled &&
       (trigger.kind !== 'zone' || namesAny(trigger)) &&
       filters.length === stripped.length;
+    const now = new Date();
+    /// As an edit of the condition: it listens from now, and an episode open under the old one ends.
     await db
       .update(alert)
-      .set({ trigger, filters, enabled, updatedAt: new Date() })
+      .set({ trigger, filters, enabled, updatedAt: now, triggerEditedAt: now })
       .where(eq(alert.id, row.id));
-    if (row.enabled && !enabled) {
-      await dropEngine(row.id, false);
-      await cancelOwed(firingsOf_(row.id));
-    }
+    await dropEngine(row.id, false);
+    if (row.enabled && !enabled) await cancelOwed(firingsOf_(row.id));
     changed.push({ id: row.id, enabled });
   }
   return changed;
