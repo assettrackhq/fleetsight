@@ -6,6 +6,7 @@ import {
   notifyingOf,
   PASSWORD_MIN,
   PLAIN_APPEARANCE,
+  profileBody,
 } from '@fleetsight/contract';
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
@@ -29,6 +30,7 @@ import {
   setAppearance,
   setNotifying,
   setPasswordHash,
+  setProfile,
 } from '../domain/people/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { failed } from '../infra/log.js';
@@ -91,6 +93,8 @@ const asMe = (row: User) => ({
   id: row.id,
   email: row.email,
   name: row.name,
+  firstName: row.firstName,
+  lastName: row.lastName,
   role: row.role,
   twoFactor: row.totpSecret !== null,
   appearance: row.appearance ? lookOf(row.appearance) : null,
@@ -170,6 +174,17 @@ auth.post('/sign-out', async (c) => {
 auth.get('/me', signedIn, (c) => {
   const acting = c.get('actingFor');
   return c.json({ ...asMe(c.get('user')!), ...(acting ? { actingFor: acting } : {}) });
+});
+
+/// Their own name, in two parts; nobody else's, so it needs no right.
+auth.put('/profile', signedIn, async (c) => {
+  const me = c.get('user')!;
+  const body = profileBody.safeParse(await bodyOf(c));
+  if (!body.success)
+    return c.json({ error: 'a first and a last name, up to 100 characters each' }, 400);
+  const saved = await setProfile(me.id, body.data.firstName, body.data.lastName);
+  await audited(c, 'users.update', me.id, { fields: ['firstName', 'lastName'] });
+  return c.json(asMe(saved));
 });
 
 /// A look is kept for the person, not for the install: it needs no right, and the console applies

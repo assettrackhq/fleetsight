@@ -6,6 +6,8 @@ export const me: Me = {
   id: 'u1',
   email: 'alex@example.com',
   name: 'Alex Berg',
+  firstName: 'Alex',
+  lastName: 'Berg',
   role: 'owner',
   twoFactor: true,
   appearance: null,

@@ -522,7 +522,9 @@
     "body": {
       "appearance": null,
       "email": "owner@example.com",
+      "firstName": "",
       "id": "u-owner",
+      "lastName": "",
       "limits": {
         "cardWatchMinutes": 10,
         "liveTilesMost": 16,

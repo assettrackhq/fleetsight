@@ -15,7 +15,7 @@ import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
-const { user } = await import('../db/schema.js');
+const { audit, user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -179,4 +179,40 @@ it('says whose session this is only when an edition in front of core has said so
   const me = (await res.json()) as Me;
   expect(me.name).toBe(owner.name);
   expect(me.actingFor).toEqual(acting);
+});
+
+const putProfile = (cookie: string | null, body: unknown) =>
+  app.request('/v1/auth/profile', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+    body: JSON.stringify(body),
+  });
+
+it('keeps a person own first and last name, trimmed, and says it with the whole name', async () => {
+  const cookie = await signIn();
+  const res = await putProfile(cookie, { firstName: ' Ada ', lastName: 'Lovelace' });
+
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({
+    firstName: 'Ada',
+    lastName: 'Lovelace',
+    name: 'Ada Lovelace',
+  });
+  expect(await meOf(cookie)).toMatchObject({ firstName: 'Ada', name: 'Ada Lovelace' });
+
+  const rows = await db.select().from(audit).where(eq(audit.action, 'users.update'));
+  expect(rows.some((r) => r.target === owner.id)).toBe(true);
+});
+
+it('refuses an empty last name and a first name past 100 characters', async () => {
+  const cookie = await signIn();
+  expect((await putProfile(cookie, { firstName: 'Ada', lastName: ' ' })).status).toBe(400);
+  expect((await putProfile(cookie, { firstName: 'Ada', lastName: '' })).status).toBe(400);
+  expect((await putProfile(cookie, { firstName: 'a'.repeat(101), lastName: 'L' })).status).toBe(
+    400,
+  );
+});
+
+it('asks for a session before it renames anybody', async () => {
+  expect((await putProfile(null, { firstName: 'Ada', lastName: 'L' })).status).toBe(401);
 });

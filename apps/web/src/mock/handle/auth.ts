@@ -3,15 +3,23 @@ import type { Body } from './index.js';
 
 export function handleAuth(
   root: string | undefined,
-  _method: string,
+  method: string,
   one: string | undefined,
   two: string | undefined,
   _query: URLSearchParams,
-  _body: Body,
+  body: Body,
   _seg: string[],
 ): unknown {
   if (root === 'auth') {
     if (one === 'me') return me;
+    if (one === 'profile' && method === 'PUT') {
+      const firstName = String(body.firstName ?? '').trim();
+      const lastName = String(body.lastName ?? '').trim();
+      Object.assign(me, { firstName, lastName, name: `${firstName} ${lastName}` });
+      const row = users.find((u) => u.id === me.id);
+      if (row) row.name = me.name;
+      return me;
+    }
     if (one === '2fa' && two === 'start') {
       const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
       const secret = Array.from(
