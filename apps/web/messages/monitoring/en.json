@@ -6,6 +6,7 @@
   "monitoring_button_watch": "Watch",
   "monitoring_dialog_keep_watching": "Keep watching",
   "monitoring_dialog_still_watching": "Still watching?",
+  "monitoring_dialog_stop_watching": "Stop watching",
   "monitoring_empty_camera_quiet": "The camera is offline",
   "monitoring_empty_channels_off": "Every channel is off",
   "monitoring_empty_media_quiet": "No clips or photos in the last {days} days",

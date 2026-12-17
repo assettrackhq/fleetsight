@@ -1,8 +1,8 @@
 // What the lane chart reads out of an answer: the spans per unit and the stretch of time to draw.
 import type { ReportResult } from '@/api';
+import { stampMs } from '@/domain/time';
 
-/// The engine writes a stamp as UTC, "2026-03-01 09:00"; the lanes draw it on the reader's clock.
-const stampAt = (cell: unknown) => Date.parse(`${String(cell ?? '').replace(' ', 'T')}:00Z`);
+const stampAt = (cell: unknown) => stampMs(cell) ?? Number.NaN;
 
 export type Span = { from: number; to: number; kind: string };
 

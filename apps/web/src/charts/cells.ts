@@ -2,8 +2,8 @@
 // rest of the console writes it. Charts are not given these: they read the same cells as numbers.
 
 import type { RanWidget, ReportResult } from '@/api';
-import { MINUTE_MS, SECOND_MS } from '@/domain/time';
-import { dist, hours, size, span, speed } from '@/format';
+import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
+import { at, dist, hours, size, span, speed } from '@/format';
 
 type Column = ReportResult['columns'][number];
 type Writer = (n: number) => string;
@@ -38,7 +38,13 @@ const writerFor = (column: Column): Writer | undefined => {
   return found ? BY_SHAPE[found[1]] : undefined;
 };
 
-/** The widget with its numeric cells written as text; a cell that is already text stays as it is. */
+/// A figure's instant is written here; a table's is written where it is drawn, so it sorts as time.
+const moment = (cell: string) => {
+  const when = stampMs(cell);
+  return when === null ? cell : at(iso(when));
+};
+
+/** The widget with its numeric cells written as text, and a figure's instants on the reader's clock. */
 export function readable(ran: RanWidget): RanWidget {
   const answer = ran.answer;
   if (!answer || (ran.view.kind !== 'number' && ran.view.kind !== 'table')) return ran;
@@ -48,13 +54,18 @@ export function readable(ran: RanWidget): RanWidget {
       return write ? [[column.key, write] as const] : [];
     }),
   );
-  if (Object.keys(writers).length === 0) return ran;
+  const stamps = new Set(
+    ran.view.kind === 'number'
+      ? answer.columns.flatMap((column) => (column.shape === 'stamp' ? [column.key] : []))
+      : [],
+  );
+  if (Object.keys(writers).length === 0 && stamps.size === 0) return ran;
   const shown = (row: Record<string, string | number>) =>
     Object.fromEntries(
-      Object.entries(row).map(([key, cell]) => [
-        key,
-        typeof cell === 'number' && writers[key] ? writers[key](cell) : cell,
-      ]),
+      Object.entries(row).map(([key, cell]) => {
+        if (typeof cell === 'number') return [key, writers[key]?.(cell) ?? cell];
+        return [key, stamps.has(key) ? moment(cell) : cell];
+      }),
     );
   return {
     ...ran,

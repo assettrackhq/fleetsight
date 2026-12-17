@@ -7,7 +7,6 @@ import { can } from '@/access';
 import {
   api,
   type Me,
-  type MediaPage,
   type SensorSeries,
   type TrackPoint,
   type Trip,
@@ -44,7 +43,7 @@ import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { dist, num, span, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { useQuery } from '../unit/load.js';
+import { useAllMedia, useQuery } from '../unit/load.js';
 import { useMoment } from './moment';
 import { Playback } from './Playback';
 
@@ -88,7 +87,7 @@ export function TripPane({
     EVENT_REFRESH_MS,
   );
   // Camera chips only for what was recorded on the way.
-  const { data: library, error: libraryError } = useQuery<MediaPage>(
+  const { data: library, error: libraryError } = useAllMedia(
     `/media?units=${unit.id}&from=${begin}&to=${encodeURIComponent(trip.end)}&pageSize=${PAGE_SIZE.period}`,
   );
   const source: FootageSource = {

@@ -4,7 +4,7 @@
 
 import { SECOND_MS } from '@fleetsight/contract';
 import { useEffect, useState } from 'react';
-import { type Media, type MediaPage, type Unit, useLoad } from '@/api';
+import { allMedia, type Media, type MediaPage, type Unit, useLoad } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';
 import { Frames } from '@/components/domain/Frames';
 import { Clip, SyncedClips } from '@/components/domain/Player';
@@ -46,7 +46,12 @@ export function Gallery(props: GalleryProps) {
 }
 
 function GalleryBody({ unit, period, asked, shown, onShow }: GalleryProps) {
-  const { data, error, reload } = useLoad<MediaPage>(keptPath(unit.id, period));
+  const { data, error, reload } = useLoad<MediaPage>(
+    keptPath(unit.id, period),
+    undefined,
+    undefined,
+    allMedia,
+  );
   const items = (data?.media ?? [])
     .filter((item) => item.status !== 'gone')
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));

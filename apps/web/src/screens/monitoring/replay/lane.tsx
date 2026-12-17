@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import {
+  allMedia,
   type EventPage,
   type MediaPage,
   type SdClips,
@@ -90,7 +91,12 @@ export function UnitLane({
   );
   // A camera is asked for its card's list only while online: an offline one cannot answer.
   const { data: card } = useLoad<SdClips>(unit.connected ? `/vehicles/${unit.id}/sd?${q}` : null);
-  const { data: kept } = useLoad<MediaPage>(keptPath(unit.id, period));
+  const { data: kept } = useLoad<MediaPage>(
+    keptPath(unit.id, period),
+    undefined,
+    undefined,
+    allMedia,
+  );
 
   const loaded = useMemo<Loaded>(
     () => ({

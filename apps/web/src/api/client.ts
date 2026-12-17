@@ -84,6 +84,7 @@ type Entry = {
   readers: number;
   version: number;
   seen: Set<() => void>;
+  read?: (path: string) => Promise<unknown>;
 };
 const entries = new Map<string, Entry>();
 
@@ -174,7 +175,7 @@ function fetchInto(path: string, entry: Entry) {
     entry.error = null;
     changed(entry);
   }
-  const loading = api.get<unknown>(path);
+  const loading = entry.read ? entry.read(path) : api.get<unknown>(path);
   if (entry.data === undefined) first(loading);
   loading
     .then(
@@ -215,6 +216,8 @@ function writeLanded(path: string) {
  * server says down the stream that `on` happened. A null path loads nothing: a panel that is closed
  * should not ask the server anything.
  *
+ * `read` is for an answer that takes more than one request; it must be the same function each time.
+ *
  * `every` stays beside `on` on purpose: the stream is one process in one place, and a console that
  * only ever heard about a change over it would show yesterday's fleet behind a proxy that dropped
  * the connection.
@@ -223,11 +226,13 @@ export function useLoad<T>(
   path: string | null,
   every?: number,
   on?: 'events' | 'units',
+  read?: (path: string) => Promise<T>,
 ): { data: T | null; error: string | null; loading: boolean; reload: () => void } {
   const subscribe = useCallback(
     (notify: () => void) => {
       if (path === null) return () => {};
       const entry = entryOf(path);
+      entry.read = read;
       entry.readers += 1;
       entry.seen.add(notify);
       if (Date.now() - entry.at > FRESH_MS) fetchInto(path, entry);
@@ -236,7 +241,7 @@ export function useLoad<T>(
         entry.readers -= 1;
       };
     },
-    [path],
+    [path, read],
   );
   useSyncExternalStore(subscribe, () => (path === null ? -1 : (entries.get(path)?.version ?? -1)));
 

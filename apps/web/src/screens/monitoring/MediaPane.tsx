@@ -1,11 +1,8 @@
 // The story picked in a unit's video, opened as the library opens it. The pick is a snapshot of
-// the list, so the pane reads its day again and shows that copy: a lock or a name shows at once.
+// the list, so the pane reads the story itself again: a lock or a name shows at once.
 
-import { type Me, type Media, type MediaPage, type Unit, useLoad } from '@/api';
-import { PAGE_SIZE } from '@/api/rhythm';
+import { type Me, type Media, type Unit, useLoad } from '@/api';
 import { mediaChanged } from '@/components/domain/modules/media.js';
-import { ofDay } from '@/domain/period';
-import { day } from '@/format';
 import { StoryPanel } from '../video/Library/panel';
 
 export function MediaPane({
@@ -21,11 +18,9 @@ export function MediaPane({
   onClose: () => void;
   className?: string;
 }) {
-  const period = ofDay(day(new Date(media.startedAt)));
-  const { data, error, reload } = useLoad<MediaPage>(
-    `/media?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`,
-  );
-  const item = data?.media.find((item) => item.id === media.id) ?? media;
+  const { data, error, reload } = useLoad<Media>(`/media/${media.id}`);
+  // The last story's answer stays on screen while the next one's is on its way.
+  const item = data?.id === media.id ? data : media;
   return (
     <StoryPanel
       item={item}
