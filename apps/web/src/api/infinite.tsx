@@ -92,6 +92,11 @@ export function useInfinite<T>(
       (failed: Error) => {
         if (!live) return;
         busy.current = false;
+        // Rows of another path must not stand under this one's error.
+        if (was.path !== path) {
+          setPages([]);
+          setTotal(0);
+        }
         setError(failed.message);
       },
     );

@@ -19,7 +19,7 @@ import { m } from '@/paraglide/messages.js';
 import { valueWidth } from './axis';
 import { useLook } from './look';
 import { AXIS, gridOf, Hint, Nothing } from './parts';
-import { BARS_MOST, SLICES_MOST, type Slice, sliced } from './rows';
+import { BARS_MOST, median, SLICES_MOST, type Slice, sliced } from './rows';
 import { barPaint, barRadius, cssPaint, INK, Paint, rowPaint, useStyle } from './style';
 import { TONES } from './tones';
 
@@ -151,7 +151,7 @@ export function Spread({ result, field }: Drawn) {
     .map((one) => one.value)
     .sort((a, b) => a - b);
   if (values.length === 0) return <Nothing note={m.kit_empty_nothing_to_spread()} />;
-  const middle = values[Math.floor(values.length / 2)] ?? 0;
+  const middle = median(values);
   if (values.length <= DOTS_MOST) return <DotStrip values={values} median={middle} />;
   const low = values[0] ?? 0;
   const high = values[values.length - 1] ?? 0;

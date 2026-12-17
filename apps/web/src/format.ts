@@ -75,10 +75,8 @@ export function ago(iso: string | null): string {
   else {
     const minutes = Math.round(seconds / MINUTE_S);
     if (minutes < 60) span = `${minutes}m`;
-    else {
-      const hours = Math.round(seconds / HOUR_S);
-      span = hours < 24 ? `${hours}h` : `${Math.round(seconds / DAY_S)}d`;
-    }
+    else if (seconds < 172_800) span = `${Math.round(seconds / HOUR_S)}h`;
+    else span = `${Math.round(seconds / DAY_S)}d`;
   }
   if (ahead) return m.labels_text_in_span({ span });
   return m.labels_text_span_ago({ span: diff < 90 ? `${Math.max(0, diff)}s` : span });

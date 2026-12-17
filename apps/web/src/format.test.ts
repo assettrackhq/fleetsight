@@ -43,6 +43,7 @@ describe('ago', () => {
     expect(ago(at(30 * 86_400))).toBe('in 30d');
     expect(ago(at(10))).toBe('0s ago');
     expect(ago(at(-3576))).toBe('1h ago');
+    expect(ago(at(-25 * 3600))).toBe('25h ago');
   });
 });
 
