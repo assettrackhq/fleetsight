@@ -27,10 +27,10 @@ import {
 } from '@/components/icons';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
-import { RowSection, SwitchRow, TextRow } from '@/components/ui/setting-rows';
+import { ColourRow, RowSection, SwitchRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
-import { ColourRow, ImageRow } from './rows';
+import { ImageRow } from './rows';
 import type { Draft } from './Steps';
 import { oneAtATime } from './saver';
 

@@ -1,0 +1,74 @@
+// A colour picked or typed as #rrggbb; the value is handed over as it is.
+
+import { contrast, isHexColour } from '@fleetsight/contract';
+import { useState } from 'react';
+import { Head, type Icon, useRowClass } from '@/components/ui/setting-rows/base';
+import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
+
+/// Below this a label on the colour, or the colour on the page, fails WCAG AA for body text.
+const READABLE = 4.5;
+
+/** A colour picked or typed as #rrggbb, with a word when white or black text will not read on it. */
+export function ColourRow({
+  icon,
+  label,
+  value,
+  onChange,
+  fallback,
+  unset = '#2563eb',
+  disabled,
+}: {
+  icon: Icon;
+  label: string;
+  value: string | null;
+  onChange: (value: string | null) => void;
+  /** What an unset value means, said in place of the hex. */
+  fallback: string;
+  /** The colour the swatch shows while the value is unset. */
+  unset?: string;
+  disabled?: boolean;
+}) {
+  const [typed, setTyped] = useState<string | null>(null);
+  const shown = typed ?? value ?? '';
+  const ink = value ? Math.max(contrast(value, '#ffffff'), contrast(value, '#111111')) : null;
+  const keep = (next: string) => {
+    setTyped(null);
+    const hex = next.trim().toLowerCase();
+    if (hex === '') onChange(null);
+    else if (isHexColour(hex) && hex !== value) onChange(hex);
+  };
+  return (
+    <div className={cn(useRowClass(), 'hover:bg-transparent')}>
+      <Head icon={icon} label={label} />
+      <span className="ml-auto flex items-center gap-1.5">
+        {ink !== null && ink < READABLE ? (
+          <span className="text-caption text-warning">
+            {m.settings_tip_contrast({ ratio: ink.toFixed(1) })}
+          </span>
+        ) : null}
+        <input
+          type="color"
+          aria-label={label}
+          disabled={disabled}
+          value={value ?? unset}
+          onChange={(e) => onChange(e.currentTarget.value)}
+          className="size-6 cursor-pointer rounded-md border border-border bg-transparent p-0 disabled:cursor-not-allowed swatch-input"
+        />
+        <input
+          aria-label={label}
+          disabled={disabled}
+          value={shown}
+          placeholder={fallback}
+          spellCheck={false}
+          onChange={(e) => setTyped(e.currentTarget.value)}
+          onBlur={(e) => keep(e.currentTarget.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') keep(e.currentTarget.value);
+          }}
+          className="h-7 w-28 rounded-md border border-input bg-card px-2 font-mono text-label placeholder:font-sans outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
+        />
+      </span>
+    </div>
+  );
+}
