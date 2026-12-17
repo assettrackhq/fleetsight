@@ -296,11 +296,15 @@ export function ZonePanel({
       <Confirm
         open={dropping}
         onClose={() => setDropping(false)}
-        onConfirm={() => void onDelete()}
+        onConfirm={() => {
+          setDropping(false);
+          void onDelete();
+        }}
         title={m.common_dialog_delete_name({ name: edit.name })}
         body={m.objects_dialog_delete_zone_body()}
         verb={m.common_dialog_delete_confirm()}
         danger
+        busy={busy}
       />
     </Panel>
   );

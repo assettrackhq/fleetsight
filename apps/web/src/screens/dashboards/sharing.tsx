@@ -38,18 +38,20 @@ export function ShareScreenDialog({
   const [days, setDays] = useState(() => limits().shareDefaultDays);
   const [mode, setMode] = useState<ScreenShareMode>('live');
   const [made, setMade] = useState<ScreenShareMade | null>(null);
-  const { send, busy, error } = useSend();
+  const { send, busy, error, clear } = useSend();
 
   async function make() {
     if (!screen) return;
     const answer = await send(() =>
       api.post<ScreenShareMade>(`/dashboards/${screen.id}/share`, { days, mode, ...over }),
     );
-    if (answer) setMade(answer);
+    if (!answer) return;
+    setMade(answer);
     onMade?.();
   }
 
   function close() {
+    clear();
     setMade(null);
     setDays(limits().shareDefaultDays);
     setMode('live');

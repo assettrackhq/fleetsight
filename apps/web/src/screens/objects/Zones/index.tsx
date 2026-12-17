@@ -2,7 +2,7 @@
 // the list's place and its settings beside it; nothing is kept until Save, which sends the whole
 // zone, and Cancel leaves it as it was. Zones can also come in from a KML or KMZ file.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, useLoad, useSend, type Zone, type ZoneBody, type Zones } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
@@ -66,29 +66,28 @@ const namesOf = (ids: string[], all: { id: string; name: string }[] | null) =>
 export function ZonesPage() {
   const mayWrite = can(useMe(), 'zones.write');
   const { data, error: failed, reload } = useLoad<Zones>('/zones');
-  const { groups: unitGroups } = useUnitGroups();
-  const { groups: zoneGroups, reload: reloadGroups } = useZoneGroups();
+  const { groups: unitGroups, error: unitGroupsFailed } = useUnitGroups();
+  const { groups: zoneGroups, reload: reloadGroups, error: zoneGroupsFailed } = useZoneGroups();
   const { send, busy, error } = useSend();
   const [edit, setEdit] = useState<Edit | null>(null);
   const [opened, setOpened] = useState<Edit | null>(null);
   const { params, set } = useUrlFilters();
   const q = params.get('q')?.toLowerCase();
   const zones = data?.zones ?? null;
-  const open = (next: Edit | null) => {
+  const opening = useRef(0);
+  const open = useCallback((next: Edit | null) => {
+    opening.current += 1;
     setEdit(next);
     setOpened(next);
-  };
+  }, []);
   // A link from elsewhere, such as a unit's page, names the zone to open.
   const asked = params.get('zone');
   useEffect(() => {
     if (!asked || !zones) return;
     const found = zones.find((z) => z.id === asked);
-    if (found) {
-      setEdit(editOf(found));
-      setOpened(editOf(found));
-    }
+    if (found) open(editOf(found));
     set('zone', null);
-  }, [asked, zones, set]);
+  }, [asked, zones, set, open]);
   const editing = edit?.id;
   const others = useMemo(() => (zones ?? []).filter((z) => z.id !== editing), [zones, editing]);
   const shown = zones?.filter((z) => !q || z.name.toLowerCase().includes(q));
@@ -96,12 +95,16 @@ export function ZonesPage() {
   const save = async () => {
     const body = edit && bodyOf(edit);
     if (!body) return;
+    const at = opening.current;
     const kept = await send(() =>
       edit.id ? api.put<Zone>(`/zones/${edit.id}`, body) : api.post<Zone>('/zones', body),
     );
     reload();
     reloadGroups();
-    if (kept) open(editOf(kept));
+    if (!kept || at !== opening.current) return;
+    const saved = editOf(kept);
+    setEdit((now) => (now === edit || !now ? saved : { ...now, id: saved.id }));
+    setOpened(saved);
   };
 
   const columns: Column<Zone>[] = [
@@ -135,7 +138,7 @@ export function ZonesPage() {
 
   return (
     <>
-      <Problem error={error ?? failed} />
+      <Problem error={error ?? failed ?? unitGroupsFailed ?? zoneGroupsFailed} />
       <SplitView
         editor
         aside={
@@ -154,10 +157,11 @@ export function ZonesPage() {
               onClose={() => open(null)}
               onSave={() => void save()}
               onDelete={async () => {
+                const at = opening.current;
                 if (!(await send(() => api.del(`/zones/${edit.id}`)))) return;
                 reload();
                 reloadGroups();
-                open(null);
+                if (at === opening.current) open(null);
               }}
             />
           ) : null
@@ -198,7 +202,7 @@ export function ZonesPage() {
               <DataTable
                 dense
                 rows={shown}
-                loading={!zones}
+                loading={!zones && !failed}
                 columns={columns}
                 onRowClick={(z) => open(editOf(z))}
                 empty={

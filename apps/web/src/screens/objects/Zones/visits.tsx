@@ -8,6 +8,7 @@ import { VehicleFront } from '@/components/icons';
 import { useGo } from '@/components/nav';
 import { Skeletons } from '@/components/ui/feedback';
 import { SearchField } from '@/components/ui/field';
+import { Problem } from '@/components/ui/notice';
 import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { ActionRow, RowGroup } from '@/components/ui/setting-rows';
 import {
@@ -79,7 +80,9 @@ export function ZoneVisitRows({ zoneId }: { zoneId: string }) {
   if (period.from) query.set('from', period.from);
   if (period.to) query.set('to', period.to);
   if (q) query.set('q', q);
-  const { data } = useLoad<ZoneVisits>(`/zones/${encodeURIComponent(zoneId)}/visits?${query}`);
+  const { data, error: failed } = useLoad<ZoneVisits>(
+    `/zones/${encodeURIComponent(zoneId)}/visits?${query}`,
+  );
   return (
     <RowGroup
       title={
@@ -88,6 +91,7 @@ export function ZoneVisitRows({ zoneId }: { zoneId: string }) {
           : m.objects_panel_zone_visits()
       }
     >
+      <Problem error={failed} />
       <div className="flex flex-wrap items-center gap-2 px-2 pb-1.5">
         <PeriodField
           value={period}
@@ -111,7 +115,9 @@ export function ZoneVisitRows({ zoneId }: { zoneId: string }) {
         />
       </div>
       {!data ? (
-        <Skeletons n={3} className="mx-2 my-1 h-6" />
+        failed ? null : (
+          <Skeletons n={3} className="mx-2 my-1 h-6" />
+        )
       ) : data.visits.length === 0 ? (
         <p className="px-2 py-1.5 text-label text-muted-foreground">
           {q || period.from ? m.common_empty_nothing_matches() : m.objects_empty_no_visits()}

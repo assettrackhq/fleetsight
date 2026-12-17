@@ -42,7 +42,7 @@ export function BoardBar({
       </div>
       {editing ? (
         <>
-          <Button variant="ghost" onClick={onCancel}>
+          <Button variant="ghost" disabled={busy} onClick={onCancel}>
             {m.common_button_cancel()}
           </Button>
           <Button variant="accent" disabled={busy} onClick={onSave}>

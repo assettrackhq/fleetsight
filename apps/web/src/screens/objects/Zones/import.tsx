@@ -50,6 +50,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
     setFile(picked.name);
     setLines([]);
     setProblem(null);
+    setWidth('');
     try {
       const zones = await readZoneFile(picked);
       setLines(
@@ -69,7 +70,10 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const close = () => setFile(null);
+  const close = () => {
+    if (busy) return;
+    setFile(null);
+  };
 
   async function apply() {
     setBusy(true);
@@ -146,7 +150,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
         title={m.objects_dialog_import_zones_title({ file: file ?? '' })}
         footer={
           <>
-            <Button variant="ghost" onClick={close}>
+            <Button variant="ghost" disabled={busy} onClick={close}>
               {waiting.length === lines.length ? m.common_button_cancel() : m.common_button_close()}
             </Button>
             {waiting.length ? (
@@ -167,6 +171,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
             <Row label={m.objects_field_width()} className="max-w-48">
               <Input
                 inputMode="decimal"
+                disabled={busy}
                 value={width}
                 onChange={(e) => setWidth(e.currentTarget.value)}
               />

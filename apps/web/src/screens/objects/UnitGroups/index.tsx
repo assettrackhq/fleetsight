@@ -27,7 +27,7 @@ type Open = { id: string | null; unitIds: string[] };
 
 export function UnitGroupsPage() {
   const mayWrite = can(useMe(), 'settings.write');
-  const { data: units } = useLoad<Units>('/vehicles');
+  const { data: units, error: unitsError } = useLoad<Units>('/vehicles');
   const { groups, error: failed, create, update, remove } = useUnitGroups();
   const { send, busy, error } = useSend();
   // Ticks land here first: each write reloads the list, and a tick read off the list before that
@@ -90,13 +90,20 @@ export function UnitGroupsPage() {
 
   const members = (unitIds: string[]) => {
     if (!open) return;
+    const before = open.unitIds;
     setOpen({ ...open, unitIds });
-    if (open.id) void send(() => update(open.id as string, { unitIds }));
+    if (!open.id) return;
+    void send(() => update(open.id as string, { unitIds })).then((kept) => {
+      if (!kept)
+        setOpen((now) =>
+          now?.id === open.id && now.unitIds === unitIds ? { ...now, unitIds: before } : now,
+        );
+    });
   };
 
   return (
     <>
-      <Problem error={error ?? failed} />
+      <Problem error={error ?? failed ?? unitsError} />
       <SplitView
         editor
         aside={
@@ -113,8 +120,7 @@ export function UnitGroupsPage() {
               onClose={() => setOpen(null)}
               onRename={(name) => void send(() => update(open.id as string, { name }))}
               onDelete={async () => {
-                await send(() => remove(open.id as string));
-                setOpen(null);
+                if (await send(() => remove(open.id as string))) setOpen(null);
               }}
               {...(open.id
                 ? {}
@@ -138,6 +144,8 @@ export function UnitGroupsPage() {
             mayWrite={mayWrite}
             placeholder={m.objects_field_search_units()}
             emptyIcon={<VehicleFront />}
+            emptyTitle={m.common_empty_no_units()}
+            error={unitsError}
           />
         ) : (
           <div className="grid gap-3">
@@ -159,7 +167,7 @@ export function UnitGroupsPage() {
               <DataTable
                 dense
                 rows={shown}
-                loading={!groups}
+                loading={!groups && !failed}
                 columns={columns}
                 onRowClick={(one) => setOpen({ id: one.id, unitIds: one.unitIds })}
                 empty={

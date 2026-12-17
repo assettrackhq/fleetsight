@@ -134,7 +134,7 @@ export function DriverPanel({
             />
             {driver.erasedAt ? (
               <p className="px-2 py-1.5 text-label text-muted-foreground">
-                {m.objects_text_driver_erased({ day: date(driver.erasedAt.slice(0, 10)) })}
+                {m.objects_text_driver_erased({ day: date(new Date(driver.erasedAt)) })}
               </p>
             ) : null}
           </RowGroup>
@@ -144,7 +144,12 @@ export function DriverPanel({
             mayWrite={editable}
             onChanged={changed}
           />
-          <DriverAssignments driverId={id} mayWrite={editable} onChanged={changed} />
+          <DriverAssignments
+            key={driver.erasedAt ?? 'active'}
+            driverId={id}
+            mayWrite={editable}
+            onChanged={changed}
+          />
           {looked ? (
             <RowGroup title={m.objects_panel_driver_looked()}>
               <div className="px-2">

@@ -7,11 +7,11 @@ import { Row, Select } from '@/components/ui/field';
 import { DateField } from '@/components/ui/field/date';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
-import { day } from '@/format';
+import { date, day } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 export function TrackDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const { data: fleet } = useLoad<Units>('/vehicles');
+  const { data: fleet, error: failed } = useLoad<Units>('/vehicles');
   const { send, busy, error } = useSend();
   const [vehicle, setVehicle] = useState('');
   const [from, setFrom] = useState(day(new Date()));
@@ -22,7 +22,7 @@ export function TrackDialog({ onClose, onDone }: { onClose: () => void; onDone: 
         api.put<TachoUnit>(`/tacho/units/${encodeURIComponent(vehicle)}`, {
           trackedFrom: from,
         } satisfies TachoUnitBody),
-      m.tacho_receipt_tracked({ day: from }),
+      m.tacho_receipt_tracked({ day: date(from) }),
     );
     if (done) onDone();
   };
@@ -44,7 +44,7 @@ export function TrackDialog({ onClose, onDone }: { onClose: () => void; onDone: 
       }
     >
       <div className="grid gap-3">
-        <Problem error={error} />
+        <Problem error={failed ?? error} />
         <Row label={m.common_term_unit()}>
           <Select value={vehicle} onChange={(e) => setVehicle(e.currentTarget.value)}>
             <option value="">{m.tacho_select_pick_vehicle()}</option>

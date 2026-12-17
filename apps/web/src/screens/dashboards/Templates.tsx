@@ -58,7 +58,7 @@ export function TemplateList({ me }: { me: Me }) {
         <div className="grid gap-2 sm:grid-cols-2">
           <Skeletons n={4} className="h-28" />
         </div>
-      ) : groups.length === 0 ? (
+      ) : !data ? null : groups.length === 0 ? (
         <EmptyState icon={<Tiles />} title={m.dashboards_empty_no_templates()} />
       ) : (
         <div className="space-y-6">

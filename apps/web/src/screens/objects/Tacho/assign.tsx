@@ -31,8 +31,10 @@ export function AssignDialog({
   const [q, setQ] = useState('');
   const drivers = new URLSearchParams({ status: 'active', pageSize: '100' });
   if (q.trim()) drivers.set('q', q.trim());
-  const { data: people } = useLoad<DriverList>(card ? `/drivers?${drivers}` : null);
-  const { data: fleet } = useLoad<Units>(card ? null : '/vehicles');
+  const { data: people, error: peopleFailed } = useLoad<DriverList>(
+    card ? `/drivers?${drivers}` : null,
+  );
+  const { data: fleet, error: fleetFailed } = useLoad<Units>(card ? null : '/vehicles');
   const { send, busy, error } = useSend();
   const [owner, setOwner] = useState('');
 
@@ -65,14 +67,17 @@ export function AssignDialog({
       }
     >
       <div className="grid gap-3">
-        <Problem error={error} />
+        <Problem error={peopleFailed ?? fleetFailed ?? error} />
         {card ? (
           <>
             <Input
               autoFocus
               value={q}
               placeholder={m.objects_field_search_drivers()}
-              onChange={(e) => setQ(e.currentTarget.value)}
+              onChange={(e) => {
+                setQ(e.currentTarget.value);
+                setOwner('');
+              }}
             />
             <Row label={m.common_term_driver()}>
               <Select value={owner} onChange={(e) => setOwner(e.currentTarget.value)}>

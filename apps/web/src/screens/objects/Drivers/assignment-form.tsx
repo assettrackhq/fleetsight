@@ -31,7 +31,7 @@ export function AssignmentForm({
   onClose: () => void;
   onDone: () => void;
 }) {
-  const { data: fleet } = useLoad<Units>('/vehicles');
+  const { data: fleet, error: fleetFailed } = useLoad<Units>('/vehicles');
   const { send, busy, error } = useSend();
   const [vehicle, setVehicle] = useState(edit?.vehicleId ?? '');
   const [began, setBegan] = useState(edit ? toLocalInput(edit.beganAt) : '');
@@ -87,7 +87,7 @@ export function AssignmentForm({
           if (ready && !busy) void save();
         }}
       >
-        <Problem error={error} />
+        <Problem error={error ?? (edit ? null : fleetFailed)} />
         <Row label={m.common_term_unit()}>
           {edit ? (
             <Input disabled value={edit.vehicleName} />

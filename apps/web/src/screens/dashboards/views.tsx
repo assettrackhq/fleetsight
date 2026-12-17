@@ -154,18 +154,18 @@ export function WidgetBody(props: { ran: RanWidget; before?: ReportResult }) {
 
 function Body({ ran: asked, before }: { ran: RanWidget; before?: ReportResult }) {
   const ran = readable(asked);
-  if (ran.view.kind === 'text')
-    return (
-      <p className="h-full overflow-auto whitespace-pre-wrap text-body leading-relaxed text-muted-foreground">
-        {ran.view.text}
-      </p>
-    );
-
   if (ran.error)
     return (
       <div className="flex h-full items-center">
         <p className="text-label text-danger">{ran.error}</p>
       </div>
+    );
+
+  if (ran.view.kind === 'text')
+    return (
+      <p className="h-full overflow-auto whitespace-pre-wrap text-body leading-relaxed text-muted-foreground">
+        {ran.view.text}
+      </p>
     );
 
   if (!ran.answer) return <Nothing note={m.dashboards_empty_not_run()} />;

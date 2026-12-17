@@ -1,7 +1,7 @@
 // The vehicles a driver drove and when, newest first. Those said by hand can be corrected or
 // removed; the ones read from a tachograph file, a key or the app are the record and stay as read.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   api,
   type DriverAssignment,
@@ -39,6 +39,12 @@ export function DriverAssignments({
   const { send, busy, error } = useSend();
   const [form, setForm] = useState<{ edit?: DriverAssignment } | null>(null);
   const [removing, setRemoving] = useState<DriverAssignment | null>(null);
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+
+  // Removing the last assignment on a later page leaves that page past the end.
+  useEffect(() => {
+    if (data && page > pages) setPage(pages);
+  }, [data, page, pages]);
 
   const changed = () => {
     reload();
@@ -90,12 +96,7 @@ export function DriverAssignments({
         </div>
       ))}
       {data && data.total > PAGE_SIZE ? (
-        <Pager
-          page={data.page}
-          pages={Math.ceil(data.total / data.pageSize)}
-          onPage={setPage}
-          className="px-2 py-1"
-        />
+        <Pager page={data.page} pages={pages} onPage={setPage} className="px-2 py-1" />
       ) : null}
       {mayWrite ? (
         <ActionRow
