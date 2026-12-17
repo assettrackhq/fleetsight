@@ -72,30 +72,39 @@ export function LanesPanel({
     () => Number(readLocal(HEIGHT_KEY, '')) || null,
   );
   const bars = useRef<HTMLDivElement>(null);
+  const dragging = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragging.current?.(), []);
   // A plain scroll still scrolls the lanes; the clock's bar is what the view spans.
   useWheelNav(bars, view, nav, { scale: '[role=slider]', plainScrolls: true });
   useSpace(canPlay ? onToggle : null);
 
-  function resize(e: React.PointerEvent) {
+  function resize(e: React.PointerEvent<HTMLButtonElement>) {
     const area = box.current?.getBoundingClientRect();
-    if (!area) return;
+    if (!area || e.button !== 0) return;
     e.preventDefault();
-    let last = height ?? 0;
+    dragging.current?.();
+    let last = height;
     const move = (ev: PointerEvent) => {
-      last = Math.round(
-        Math.min(area.height - MAP_MIN_PX, Math.max(LANES_MIN_PX, area.bottom - ev.clientY)),
-      );
+      const ceiling = Math.max(LANES_MIN_PX, area.height - MAP_MIN_PX);
+      last = Math.round(Math.min(ceiling, Math.max(LANES_MIN_PX, area.bottom - ev.clientY)));
       setHeight(last);
     };
-    const up = () => {
+    const stop = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       document.body.style.cursor = '';
-      writeLocal(HEIGHT_KEY, String(last));
+      dragging.current = null;
     };
+    const up = () => {
+      stop();
+      writeLocal(HEIGHT_KEY, last === null ? '' : String(last));
+    };
+    dragging.current = stop;
     document.body.style.cursor = 'row-resize';
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   }
 
   return (
@@ -128,11 +137,7 @@ export function LanesPanel({
         )}
       >
         {/* The clock's row only: a double click on a lane would also seek it. */}
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the sensor chart's 0 key does the same */}
-        <div
-          className={cn(LANE_GRID, 'sticky top-0 z-20 bg-card pb-1.5')}
-          onDoubleClick={() => nav.onView(null)}
-        >
+        <div className={cn(LANE_GRID, 'sticky top-0 z-20 bg-card pb-1.5')}>
           <div className="flex items-center gap-1">
             <Button
               variant="ghost"
@@ -152,8 +157,10 @@ export function LanesPanel({
               {dayShort(iso(now))} {clockExact(iso(now))}
             </span>
           </div>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer shortcut; the sensor chart's 0 key does the same */}
           <div
             className="flex min-w-0"
+            onDoubleClick={() => nav.onView(null)}
             onPointerUp={(e) => {
               const box = e.currentTarget.getBoundingClientRect();
               const f = Math.min(Math.max((e.clientX - box.left) / box.width, 0), 1);

@@ -81,6 +81,14 @@ export function Board({
   };
   const has = (status: CardStatus, id: string) =>
     loads[status].data?.events.some((r) => r.event.id === id) ?? false;
+  const loadError = CARD_ORDER.map((status) => loads[status].error).find(Boolean) ?? null;
+  const queryKey = query.toString();
+  const lastQuery = useRef(queryKey);
+  useEffect(() => {
+    if (lastQuery.current === queryKey) return;
+    lastQuery.current = queryKey;
+    setMoved((all) => (Object.keys(all).length === 0 ? all : {}));
+  }, [queryKey]);
 
   // A move is forgotten once a reload has taken the card out of the lane it left and into its new one.
   const settled = Object.values(moved).filter(
@@ -198,7 +206,7 @@ export function Board({
 
   return (
     <>
-      <Problem error={error} />
+      <Problem error={error ?? loadError} />
       <span id={hint} className="sr-only">
         {m.events_text_card_hint()}
       </span>

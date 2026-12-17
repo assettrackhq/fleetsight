@@ -8,6 +8,7 @@ import type { EventClock } from '@/components/domain/event';
 import type { Mark } from '@/components/domain/maps';
 import { Pause, Play } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Problem } from '@/components/ui/notice';
 import { eventName, levelMeta } from '@/domain/meta';
 import { clockExact, spotOf, clock as timeOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
@@ -52,7 +53,7 @@ export function Playback({
     span.to,
   );
 
-  const { data } = useLoad<EventPage>(
+  const { data, error } = useLoad<EventPage>(
     `/events?unit=${unitId}&from=${encodeURIComponent(trip.begin)}&to=${encodeURIComponent(trip.end)}&pageSize=${PAGE_SIZE.period}`,
   );
   const events = useMemo(
@@ -115,57 +116,63 @@ export function Playback({
   // One line, as a video's controls: play, the bar, the moment, and the speed as a button that
   // steps through the rates, the way the player steps through its own.
   return (
-    <div className="flex items-center gap-2">
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={playing ? m.common_button_pause() : m.common_button_play()}
-        title={playing ? m.common_button_pause() : m.common_button_play()}
-        disabled={track.length < 2}
-        onClick={toggle}
-      >
-        {playing ? (
-          <Pause className="size-4 fill-current" />
-        ) : (
-          <Play className="size-4 translate-x-px fill-current" />
-        )}
-      </Button>
-      {/* A drag along the bar is scrubbing; a click only moves the moment, as on the map. */}
-      <div
-        className="flex min-w-0 flex-1"
-        onPointerMove={(e) => {
-          if (e.buttons === 1 && !scrubbing) setScrubbing(true);
-        }}
-        onPointerUp={() => setScrubbing(false)}
-        onPointerCancel={() => setScrubbing(false)}
-      >
-        <Scrubber
-          span={span}
-          trips={[span]}
-          profile={profile}
-          ticks={events.map((e) => ({
-            id: e.id,
-            at: Date.parse(e.occurredAt),
-            title: m.common_tip_event_at({ event: eventName(e.type), time: timeOf(e.occurredAt) }),
-          }))}
-          t={t}
-          scope={null}
-          onSeek={clock.seek}
-          onTick={(tick) => clock.seek(tick.at)}
-        />
+    <div className="space-y-1">
+      <div className="flex items-center gap-2">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={playing ? m.common_button_pause() : m.common_button_play()}
+          title={playing ? m.common_button_pause() : m.common_button_play()}
+          disabled={track.length < 2}
+          onClick={toggle}
+        >
+          {playing ? (
+            <Pause className="size-4 fill-current" />
+          ) : (
+            <Play className="size-4 translate-x-px fill-current" />
+          )}
+        </Button>
+        {/* A drag along the bar is scrubbing; a click only moves the moment, as on the map. */}
+        <div
+          className="flex min-w-0 flex-1"
+          onPointerMove={(e) => {
+            if (e.buttons === 1 && !scrubbing) setScrubbing(true);
+          }}
+          onPointerUp={() => setScrubbing(false)}
+          onPointerCancel={() => setScrubbing(false)}
+        >
+          <Scrubber
+            span={span}
+            trips={[span]}
+            profile={profile}
+            ticks={events.map((e) => ({
+              id: e.id,
+              at: Date.parse(e.occurredAt),
+              title: m.common_tip_event_at({
+                event: eventName(e.type),
+                time: timeOf(e.occurredAt),
+              }),
+            }))}
+            t={t}
+            scope={null}
+            onSeek={clock.seek}
+            onTick={(tick) => clock.seek(tick.at)}
+          />
+        </div>
+        <span className="tabular-nums shrink-0 text-label text-muted-foreground">
+          {clockExact(new Date(t).toISOString())}
+        </span>
+        <button
+          type="button"
+          onClick={() => setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? '1')}
+          title={m.common_term_speed()}
+          aria-label={m.common_term_speed()}
+          className="tabular-nums h-control shrink-0 rounded-md px-1.5 text-label font-semibold hover:bg-muted"
+        >
+          {m.common_select_rate({ rate })}
+        </button>
       </div>
-      <span className="tabular-nums shrink-0 text-label text-muted-foreground">
-        {clockExact(new Date(t).toISOString())}
-      </span>
-      <button
-        type="button"
-        onClick={() => setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? '1')}
-        title={m.common_term_speed()}
-        aria-label={m.common_term_speed()}
-        className="tabular-nums h-control shrink-0 rounded-md px-1.5 text-label font-semibold hover:bg-muted"
-      >
-        {m.common_select_rate({ rate })}
-      </button>
+      <Problem error={error} />
     </div>
   );
 }

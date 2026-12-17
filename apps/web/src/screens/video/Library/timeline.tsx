@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { Media, Unit } from '@/api';
 import { ActivityLine } from '@/components/domain/ActivityLine';
 import { cameraOf } from '@/components/domain/media/story';
-import { filesOf } from '@/components/domain/story-media';
+import { filesOf, heldOf } from '@/components/domain/story-media';
 import {
   Camera,
   Clock,
@@ -21,11 +21,12 @@ import { seconds } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 export function StoryTimeline({ item, unit }: { item: Media; unit: Unit | null }) {
-  const lines: { at: string; icon: Icon; text: ReactNode; danger?: boolean }[] = [];
+  const lines: { key: string; at: string; icon: Icon; text: ReactNode; danger?: boolean }[] = [];
   const now = new Date().toISOString();
   if (item.story.at) {
     const who = item.story.by ?? m.common_badge_someone();
     lines.push({
+      key: 'story',
       at: item.story.at,
       icon: item.story.kind === 'pull' ? Download : Radio,
       text:
@@ -37,6 +38,7 @@ export function StoryTimeline({ item, unit }: { item: Media; unit: Unit | null }
   for (const f of filesOf(item)) {
     const cam = cameraOf(unit, f);
     lines.push({
+      key: `file:${f.id}`,
       at: f.startedAt,
       icon: f.kind === 'photo' ? Camera : Video,
       text:
@@ -46,29 +48,35 @@ export function StoryTimeline({ item, unit }: { item: Media; unit: Unit | null }
     });
     if (f.status === 'gone')
       lines.push({
+        key: `gone:${f.id}`,
         at: f.expiresAt ?? now,
         icon: Trash2,
         text: m.video_text_file_removed({ camera: cam }),
         danger: true,
       });
-    else if (f.expiresAt && !f.heldUntil && !item.heldUntil && f.expiresAt > now)
+    else if (f.expiresAt && !f.heldUntil && f.expiresAt > now)
       lines.push({
+        key: `expires:${f.id}`,
         at: f.expiresAt,
         icon: Clock,
         text: m.video_text_will_be_removed({ camera: cam }),
       });
   }
-  const locker = item.heldByName ?? m.common_badge_someone();
-  if (item.heldUntil)
+  const held = heldOf(item);
+  if (held) {
+    const locker = held.heldByName ?? m.common_badge_someone();
     lines.push({
-      at: item.heldAt ?? item.startedAt,
+      key: 'hold',
+      at: held.heldAt ?? item.startedAt,
       icon: Lock,
-      text: item.heldReason
-        ? m.video_text_locked_reason({ who: locker, reason: item.heldReason })
+      text: held.heldReason
+        ? m.video_text_locked_reason({ who: locker, reason: held.heldReason })
         : m.video_text_locked({ who: locker }),
     });
+  }
   if (item.eventId)
     lines.push({
+      key: 'event',
       at: item.startedAt,
       icon: Flag,
       text: (
@@ -81,7 +89,7 @@ export function StoryTimeline({ item, unit }: { item: Media; unit: Unit | null }
   return (
     <ol>
       {lines.map((l) => (
-        <ActivityLine key={`${l.at}${String(l.text)}`} at={l.at} icon={l.icon} danger={l.danger}>
+        <ActivityLine key={l.key} at={l.at} icon={l.icon} danger={l.danger}>
           {l.text}
         </ActivityLine>
       ))}

@@ -25,26 +25,36 @@ import { StoryTimeline } from './timeline';
 
 type Tab = 'comments' | 'activity' | 'looked';
 
-export function StoryPanel({
-  item,
-  unit,
-  me,
-  onClose,
-  onChanged,
-  narrow = false,
-  className,
-}: {
+type StoryPanelProps = {
   item: Media;
   unit: Unit | null;
   me: Me;
   onClose: () => void;
   /** The story changed on the server: named, locked, shared, made an event of, or deleted. */
   onChanged: () => void;
+  /** A read of the story's own day failed; the copy on screen may be old. */
+  error?: string | null;
   /** Beside the map, where only the ⋯ and close fit beside the name. */
   narrow?: boolean;
   className?: string;
-}) {
+};
+
+export function StoryPanel(props: StoryPanelProps) {
+  return <StoryPanelBody key={props.item.id} {...props} />;
+}
+
+function StoryPanelBody({
+  item,
+  unit,
+  me,
+  onClose,
+  onChanged,
+  error,
+  narrow = false,
+  className,
+}: StoryPanelProps) {
   const [tab, setTab] = useState<Tab>('comments');
+  const [nameError, setNameError] = useState<string | null>(null);
   // Held with the story it came from, so the next story shows none until its own video loads.
   const [frame, setFrame] = useState<{ of: string; frame: Frame | null } | null>(null);
   const all = filesOf(item);
@@ -68,7 +78,14 @@ export function StoryPanel({
       title={
         <PaneTitle
           icon={Icon}
-          name={<StoryName item={item} may={can(me, 'card.write')} onChanged={onChanged} />}
+          name={
+            <StoryName
+              item={item}
+              may={can(me, 'card.write')}
+              onChanged={onChanged}
+              onError={setNameError}
+            />
+          }
           unit={{
             name: item.vehicleId ? (item.vehicleName ?? item.ident) : item.ident,
             to: item.vehicleId ? `/?unit=${item.vehicleId}` : null,
@@ -135,7 +152,7 @@ export function StoryPanel({
       }
     >
       <div className="space-y-4 p-3">
-        <Problem error={actions.error} />
+        <Problem error={error ?? actions.error ?? nameError} />
         <div className="flex flex-wrap items-center gap-1">
           <EventChip item={item} />
           <StoryWhen item={item} />

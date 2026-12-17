@@ -74,7 +74,12 @@ export function DetailWindow({
 }) {
   const self = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Area | null>(null);
-  const [saved, setSaved] = useState(() => recall(storageKey));
+  const [stored, setStored] = useState(() => ({
+    key: storageKey,
+    rect: recall(storageKey),
+  }));
+  const saved = stored.key === storageKey ? stored.rect : recall(storageKey);
+  if (stored.key !== storageKey) setStored({ key: storageKey, rect: saved });
 
   // The docked pane folds, steps and hides between 40 and 60rem, so its edge is watched too.
   useLayoutEffect(() => {
@@ -106,7 +111,7 @@ export function DetailWindow({
   // A map made too small for the remembered window puts it back in its place for good.
   useEffect(() => {
     if (!stale) return;
-    setSaved(null);
+    setStored({ key: storageKey, rect: null });
     keep(storageKey, null);
   }, [stale, storageKey]);
 
@@ -129,7 +134,7 @@ export function DetailWindow({
     target.setPointerCapture(pointerId);
     const move = (e: PointerEvent) => {
       last = shape(from, edge, e.clientX - clientX, e.clientY - clientY, area);
-      setSaved(last);
+      setStored({ key: storageKey, rect: last });
     };
     const end = () => {
       target.removeEventListener('pointermove', move);
