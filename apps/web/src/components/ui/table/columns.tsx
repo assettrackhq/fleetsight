@@ -67,7 +67,7 @@ export function ColumnPicker<T>({
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal container={layer}>
         <PopoverPrimitive.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           className="z-50 w-64 rounded-md border border-border bg-card p-2 shadow-pop"

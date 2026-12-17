@@ -33,7 +33,7 @@ export function MapViewMenu({
       <Popover.Portal container={layer}>
         <Popover.Content
           side="left"
-          align="end"
+          align="start"
           sideOffset={6}
           className="z-50 w-44 rounded-md border border-border bg-card p-1 shadow-pop"
         >

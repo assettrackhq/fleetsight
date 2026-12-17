@@ -234,7 +234,7 @@ function AddSensor({
       </Popover.Trigger>
       <Popover.Portal container={layer}>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           className="z-50 flex max-h-80 w-56 flex-col rounded-md border border-border bg-card shadow-pop"

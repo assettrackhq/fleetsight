@@ -49,7 +49,7 @@ export function SectionsMenu({
       </Popover.Trigger>
       <Popover.Portal container={layer}>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           className="z-50 w-56 rounded-md border border-border bg-card p-1 shadow-pop"

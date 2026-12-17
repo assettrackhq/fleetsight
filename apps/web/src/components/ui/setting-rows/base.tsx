@@ -113,7 +113,7 @@ export function MenuRow({
       </Popover.Trigger>
       <Popover.Portal container={layer}>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           className={cn(

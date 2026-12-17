@@ -158,7 +158,7 @@ export function CardMenu({
       </Popover.Trigger>
       <Popover.Portal container={layer}>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           // Escape closes the menu alone, not the unit under it, which monitoring closes on Escape.

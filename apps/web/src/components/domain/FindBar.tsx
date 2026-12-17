@@ -163,7 +163,7 @@ export function FindBar({
           </Popover.Trigger>
           <Popover.Portal container={layer}>
             <Popover.Content
-              align="end"
+              align="start"
               sideOffset={4}
               className="z-50 w-64 space-y-3 rounded-md border border-border bg-card p-3 shadow-pop"
             >
