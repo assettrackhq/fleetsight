@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react';
 import { moveTo } from '@/components/domain/arrange';
 import { ArrowDown, ArrowUp, Ellipsis } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck, type MenuItem } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { type Shown as ShownOf, shownCodec, usePersisted } from '@/lib/persist';
@@ -35,6 +36,7 @@ export function SectionsMenu({
   onChange: (next: Shown) => void;
   items?: MenuItem[];
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   // A ghost button looks the same disabled, so an arrow with nowhere to go is not drawn at all.
   const arrow = 'size-7 pointer-coarse:size-11 disabled:invisible';
@@ -45,9 +47,9 @@ export function SectionsMenu({
           <Ellipsis className="size-4" />
         </Button>
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           className="z-50 w-56 rounded-md border border-border bg-card p-1 shadow-pop"

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext } from 'react';
 
 export const base =
   'h-control pointer-coarse:h-11 w-full rounded-md border border-input bg-card px-2.5 text-body outline-none transition-[color,background-color,border-color,box-shadow] duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground';
@@ -8,14 +8,12 @@ export type Change = { currentTarget: { value: string } };
 
 /**
  * A popup opened from inside a native <dialog> has to render inside it: the dialog sits in the
- * browser's top layer, and anything portalled to <body> would land underneath it.
+ * browser's top layer and makes the page behind it inert, so anything portalled to <body> would land
+ * underneath it, out of reach. Every dialog provides itself here and every popup portals into it.
  */
-export function useLayer() {
-  const anchor = useRef<HTMLButtonElement>(null);
-  const [layer, setLayer] = useState<HTMLElement | null>(null);
-  useEffect(() => setLayer(anchor.current?.closest('dialog') ?? null), []);
-  return { anchor, layer };
-}
+export const Layer = createContext<HTMLElement | null>(null);
+
+export const useLayer = () => useContext(Layer);
 
 /** A value on a chip, its label before it: the date range, the units. */
 export const CHIP =
@@ -34,7 +32,7 @@ export const CALENDAR = {
   button_next:
     'grid size-8 cursor-pointer place-items-center rounded-md hover:bg-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent',
   chevron: 'size-4 fill-muted-foreground',
-  month_grid: 'mt-1 border-collapse',
+  month_grid: 'mt-1 w-full border-collapse',
   weekday: 'size-8 text-caption font-normal text-muted-foreground',
   day: 'size-8 p-0 text-center',
   day_button:

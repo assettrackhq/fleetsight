@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 import { Check, ChevronRight } from '@/components/icons';
+import { useLayer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Card, CardHead } from '../card';
@@ -97,6 +98,7 @@ export function MenuRow({
   disabled?: boolean;
   className?: string;
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   const row = useRowClass();
   return (
@@ -109,13 +111,13 @@ export function MenuRow({
         <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
         <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           className={cn(
-            'z-50 max-h-[min(24rem,var(--radix-popover-content-available-height))] min-w-56 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop',
+            'z-50 max-h-[min(24rem,var(--popup-height))] min-w-56 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop',
             className,
           )}
         >

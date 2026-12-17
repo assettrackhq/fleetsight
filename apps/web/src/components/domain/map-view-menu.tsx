@@ -4,6 +4,7 @@ import * as Popover from '@radix-ui/react-popover';
 import type { Map as GlMap } from 'maplibre-gl';
 import type { ReactNode } from 'react';
 import { Check } from '@/components/icons';
+import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -24,14 +25,15 @@ export function MapViewMenu({
   /** The map draws zones, so the menu offers to hide them. */
   zones?: boolean;
 }) {
+  const layer = useLayer();
   const look = useMapLook();
   return (
     <Popover.Root>
       <Popover.Trigger asChild>{trigger}</Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
           side="left"
-          align="end"
+          align="start"
           sideOffset={6}
           className="z-50 w-44 rounded-md border border-border bg-card p-1 shadow-pop"
         >

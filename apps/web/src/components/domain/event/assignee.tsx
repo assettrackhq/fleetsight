@@ -5,6 +5,7 @@ import { Check, UserRound } from '@/components/icons';
 import { buttonStyles } from '@/components/ui/button';
 import { ChipButton, InfoChip } from '@/components/ui/chip';
 import { SearchField } from '@/components/ui/field';
+import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW } from '@/components/ui/menu';
 import { Problem } from '@/components/ui/notice';
 import { initials } from '@/format';
@@ -28,6 +29,7 @@ export function Assignee({
   /** As a full-size button naming the action, for the page's main controls. */
   button?: boolean;
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const { send, busy, error, clear } = useSend();
@@ -67,7 +69,7 @@ export function Assignee({
       <Popover.Trigger asChild>
         <TriggerButton who={who} busy={busy} chip={chip} button={button} />
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
           align={chip || button ? 'start' : 'end'}
           sideOffset={4}

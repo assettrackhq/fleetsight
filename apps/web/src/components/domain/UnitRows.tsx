@@ -204,7 +204,7 @@ export function UnitRows({
             copy={unit.ident}
           />
         )}
-        {shown.map((channel, i) => (
+        {(unit.cameraChannels === null ? [] : shown).map((channel, i) => (
           <MenuRow
             // biome-ignore lint/suspicious/noArrayIndexKey: a channel is its position on the camera
             key={i}

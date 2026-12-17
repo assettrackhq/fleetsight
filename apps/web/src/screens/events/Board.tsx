@@ -25,7 +25,7 @@ import { CARD_META, CARD_ORDER, eventName } from '@/domain/meta';
 import { cn } from '@/lib/cn';
 import { useStepKeys } from '@/lib/keys';
 import { m } from '@/paraglide/messages.js';
-import { useCardDrag } from './drag';
+import { ghostStyle, useCardDrag } from './drag';
 import { LaneHeading } from './LaneHeading';
 import { ScrollFade } from './ScrollFade';
 
@@ -270,10 +270,7 @@ export function Board({
             <div
               aria-hidden
               className="pointer-events-none fixed top-0 left-0 z-50 rounded-xl shadow-pop"
-              style={{
-                width: drag.w,
-                transform: `translate(${drag.x - drag.ox}px, ${drag.y - drag.oy}px) rotate(3deg)`,
-              }}
+              style={{ ...ghostStyle(drag, ' rotate(3deg)'), height: undefined }}
             >
               {card(dragged, null)}
             </div>,

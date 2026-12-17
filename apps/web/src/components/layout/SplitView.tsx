@@ -79,7 +79,7 @@ export function SplitView({
                 writeLocal(storageKey, '0.5');
               }}
               className={cn(
-                'group sticky top-0 hidden h-[calc(100vh-5.5rem)] w-3 shrink-0 cursor-col-resize place-items-center lg:grid',
+                'group sticky top-0 hidden h-sheet w-3 shrink-0 cursor-col-resize place-items-center lg:grid',
                 fill && 'h-auto',
               )}
             >
@@ -89,7 +89,7 @@ export function SplitView({
           <div
             className={cn(
               // Sticky makes a stack of its own: a pane grown to full screen inside must lift it over the list.
-              'fixed inset-0 z-40 flex bg-background lg:sticky lg:top-0 lg:z-auto lg:has-[[data-full]]:z-30 lg:h-[calc(100vh-5.5rem)] lg:w-[var(--pane)] lg:shrink-0 lg:bg-transparent [&>*]:max-w-none [&>*]:min-w-0 [&>*]:flex-1',
+              'fixed inset-0 z-40 flex bg-background lg:sticky lg:top-0 lg:z-auto lg:has-[[data-full]]:z-30 lg:h-sheet lg:w-[var(--pane)] lg:shrink-0 lg:bg-transparent [&>*]:max-w-none [&>*]:min-w-0 [&>*]:flex-1',
               fill && 'lg:h-auto',
               width.editor && 'lg:ml-3',
             )}

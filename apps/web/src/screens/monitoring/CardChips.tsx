@@ -19,7 +19,7 @@ import { ofDay } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { useDrag } from '../events/drag';
+import { ghostStyle, useDrag } from '../events/drag';
 import { ChipPicker } from './ChipPicker';
 import { type Chip, chipsOf, dropChip, isSeparator, shiftChip, tidy } from './chips';
 
@@ -218,11 +218,7 @@ export function CardChips({
             <div
               aria-hidden
               className={cn(CELL, 'pointer-events-none fixed top-0 left-0 z-50 bg-card shadow-pop')}
-              style={{
-                width: drag.w,
-                height: drag.h,
-                transform: `translate(${drag.x - drag.ox}px, ${drag.y - drag.oy}px)`,
-              }}
+              style={ghostStyle(drag)}
             >
               <Face chip={dragged.chip} value={dragged.value ?? '—'} tone={dragged.tone} />
             </div>,

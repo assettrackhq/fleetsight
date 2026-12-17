@@ -1,10 +1,11 @@
 // The one dialog, built on native <dialog>: Escape, the focus trap and the backdrop come free.
 // Mounted only while open, so a form inside starts empty every time it is opened.
 
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Button, CloseButton } from './button';
+import { Layer } from './field/shared';
 
 export function Modal({
   open,
@@ -23,45 +24,51 @@ export function Modal({
   wide?: boolean;
   children: ReactNode;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
+  const [node, setNode] = useState<HTMLDialogElement | null>(null);
 
   useEffect(() => {
-    const node = ref.current;
     if (!node) return;
     if (open && !node.open) node.showModal();
     if (!open && node.open) node.close();
-  }, [open]);
+  }, [open, node]);
 
   if (!open) return null;
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it through onCancel below
     <dialog
-      ref={ref}
+      ref={setNode}
       // Escape fires cancel, not close: without this the dialog shuts while the prop still says open.
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
       onClick={(e) => {
-        if (e.target === ref.current) onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
       className={cn(
         'fixed inset-0 m-auto w-[calc(100vw-2rem)] rounded-xl border border-border bg-card p-0 text-foreground shadow-pop',
         wide ? 'max-w-3xl' : 'max-w-lg',
       )}
     >
-      <div className="flex items-start gap-3 border-b border-border px-4 py-3">
+      <div
+        className={cn(
+          'flex gap-3 border-b border-border px-4 py-3',
+          hint ? 'items-start' : 'items-center',
+        )}
+      >
         <div className="min-w-0 flex-1">
           <h2 className="text-field leading-5 font-semibold">{title}</h2>
           {hint ? <p className="mt-0.5 text-label text-muted-foreground">{hint}</p> : null}
         </div>
         <CloseButton onClose={onClose} />
       </div>
-      <div className="max-h-[70vh] overflow-y-auto px-4 py-4">{children}</div>
+      <div className="max-h-[70vh] overflow-y-auto px-4 py-4">
+        <Layer.Provider value={node}>{children}</Layer.Provider>
+      </div>
       {footer ? (
         <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">
-          {footer}
+          <Layer.Provider value={node}>{footer}</Layer.Provider>
         </div>
       ) : null}
     </dialog>

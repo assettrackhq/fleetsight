@@ -127,7 +127,7 @@ export function PeriodField<K extends string>({
   custom?: string;
   className?: string;
 }) {
-  const { anchor, layer } = useLayer();
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DateRange | undefined>(rangeOf(value));
   const [month, setMonth] = useState(firstMonth(draft));
@@ -167,7 +167,6 @@ export function PeriodField<K extends string>({
     <PopoverPrimitive.Root open={open} onOpenChange={toggle}>
       {off ? (
         <PopoverPrimitive.Trigger
-          ref={anchor}
           onPointerEnter={preloadCalendar}
           onFocus={preloadCalendar}
           className={cn(base, CHIP, 'text-muted-foreground hover:text-foreground')}
@@ -190,7 +189,6 @@ export function PeriodField<K extends string>({
             </button>
           ) : null}
           <PopoverPrimitive.Trigger
-            ref={anchor}
             onPointerEnter={preloadCalendar}
             onFocus={preloadCalendar}
             className="inline-flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5"
@@ -204,10 +202,10 @@ export function PeriodField<K extends string>({
       )}
       <PopoverPrimitive.Portal container={layer}>
         <PopoverPrimitive.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
-          className={cn(POPUP, 'flex gap-3 p-3 max-sm:flex-col')}
+          className={cn(POPUP, 'flex min-w-(--popup-anchor-width) gap-3 p-3 max-sm:flex-col')}
         >
           <div className="flex min-w-32 flex-col gap-0.5 max-sm:flex-row max-sm:flex-wrap">
             {presets.map((p) => (

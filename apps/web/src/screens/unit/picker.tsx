@@ -8,7 +8,7 @@ import { TONES } from '@/charts/tones';
 import { type Picked, toggled } from '@/components/domain/timeline';
 import { ChevronDown } from '@/components/icons';
 import { SearchField } from '@/components/ui/field';
-import { base, CHIP, POPUP } from '@/components/ui/field/shared';
+import { base, CHIP, POPUP, useLayer } from '@/components/ui/field/shared';
 import { MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -25,6 +25,7 @@ export function TelemetryPicker({
   picked: Picked[];
   onPicked: (next: Picked[]) => void;
 }) {
+  const layer = useLayer();
   const [find, setFind] = useState('');
   const needle = find.trim().toLowerCase();
   const found = items.filter((i) => i.label.toLowerCase().includes(needle));
@@ -43,15 +44,12 @@ export function TelemetryPicker({
         <span className="tabular-nums font-medium">{charted}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className={cn(
-            POPUP,
-            'flex max-h-[min(28rem,var(--radix-popover-content-available-height))] w-64 flex-col',
-          )}
+          className={cn(POPUP, 'flex max-h-[min(28rem,var(--popup-height))] w-64 flex-col')}
         >
           <div className="border-b border-border p-1.5">
             <SearchField

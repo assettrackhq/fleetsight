@@ -3,6 +3,7 @@
 // it. Touch is left to scroll the board; a drag that takes touch needs `touch-action: none`.
 
 import {
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
   useEffect,
@@ -24,6 +25,17 @@ export type Drag<T = CardStatus> = {
   w: number;
   h: number;
 };
+
+/**
+ * The overlay's place and size in its own pixels. The pointer and the rects are viewport pixels,
+ * which the root's zoom (the text size) would otherwise scale a second time, off the cursor.
+ */
+export function ghostStyle(drag: Drag<unknown>, after = ''): CSSProperties {
+  const z = Number.parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+  const x = (drag.x - drag.ox) / z;
+  const y = (drag.y - drag.oy) / z;
+  return { width: drag.w / z, height: drag.h / z, transform: `translate(${x}px, ${y}px)${after}` };
+}
 
 /** Less movement than this is a click: the card opens. */
 const SLOP = 5;

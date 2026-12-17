@@ -6,15 +6,13 @@ import { Badge } from '@/components/ui/badge';
 import { CloseButton } from '@/components/ui/button';
 import { Card, CardHead } from '@/components/ui/card';
 import { type Column, DataTable } from '@/components/ui/table';
-import { SD_META } from '@/domain/meta';
 import { ago, at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 export const isReady = (u: Unit) =>
   u.connected &&
   u.fix &&
-  (u.cameraChannels === null ||
-    (u.cameraSd === 'ok' && !u.cameraObstructed && !!u.cameraLastClipAt));
+  (u.cameraChannels === null || (!u.cameraObstructed && !!u.cameraLastClipAt));
 
 export function Commissioning({
   units,
@@ -62,16 +60,6 @@ export function Commissioning({
           </Badge>
         ) : (
           <Badge tone={u.lastSeenAt ? 'warning' : 'neutral'}>{m.settings_badge_no_fix()}</Badge>
-        ),
-    },
-    {
-      key: 'sd',
-      header: m.common_term_sd(),
-      cell: (u) =>
-        u.cameraChannels === null ? (
-          <span className="text-muted-foreground">—</span>
-        ) : (
-          <Badge tone={SD_META[u.cameraSd].tone}>{SD_META[u.cameraSd].label}</Badge>
         ),
     },
     {

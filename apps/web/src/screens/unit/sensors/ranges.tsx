@@ -10,6 +10,7 @@ import { say } from '@/api';
 import { TONE_DOT } from '@/components/domain/sensors/look';
 import { TONE_NAME, ToneSwatches } from '@/components/domain/sensors/pickers';
 import { ArrowDownToLine, ArrowUpToLine, Spline } from '@/components/icons';
+import { useLayer } from '@/components/ui/field/shared';
 import { PaneSection } from '@/components/ui/panel';
 import { TextRow } from '@/components/ui/setting-rows';
 import { Head } from '@/components/ui/setting-rows/base';
@@ -67,6 +68,7 @@ function ToneCell({
   onChange: (tone: SensorTone) => void;
   disabled?: boolean;
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -79,7 +81,7 @@ function ToneCell({
       >
         <span className={cn('size-2.5 rounded-full', TONE_DOT[tone])} />
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
           align="start"
           sideOffset={4}

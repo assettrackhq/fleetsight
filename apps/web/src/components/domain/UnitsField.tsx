@@ -4,7 +4,7 @@
 import * as Popover from '@radix-ui/react-popover';
 import { useState } from 'react';
 import { ChevronDown } from '@/components/icons';
-import { base, CHIP, POPUP } from '@/components/ui/field/shared';
+import { base, CHIP, POPUP, useLayer } from '@/components/ui/field/shared';
 import { Options } from '@/components/ui/setting-rows';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -54,6 +54,7 @@ export function UnitsField({
   /** Exactly one unit: no "All", no groups, and a pick closes the list. */
   one?: boolean;
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   // Kept in fleet and name order, so the same pick always reads the same.
   const flip = <T extends { id: string }>(list: T[], ids: string[], id: string) =>
@@ -82,14 +83,14 @@ export function UnitsField({
         <span className="max-w-48 truncate font-medium">{unitsLabel(units, groups, value)}</span>
         <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
           align="start"
           sideOffset={4}
           collisionPadding={8}
           className={cn(
             POPUP,
-            'max-h-[min(24rem,var(--radix-popover-content-available-height))] min-w-56 overflow-y-auto p-1',
+            'max-h-[min(24rem,var(--popup-height))] min-w-(--popup-anchor-width) overflow-y-auto p-1',
           )}
         >
           <Options

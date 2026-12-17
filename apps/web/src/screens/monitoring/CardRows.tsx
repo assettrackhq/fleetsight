@@ -8,10 +8,11 @@ import { createPortal } from 'react-dom';
 import { moveTo } from '@/components/domain/arrange';
 import { ChevronRight, Ellipsis, GripVertical, Pencil } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { useDrag } from '../events/drag';
+import { ghostStyle, useDrag } from '../events/drag';
 import { MODULES, type ModuleKey } from './modules';
 import { type CardRow, placeRow, type Rows, shiftRow, showRow } from './rows';
 
@@ -125,11 +126,7 @@ export function CardRows({
                 ROW,
                 'pointer-events-none fixed top-0 left-0 z-50 rounded-md bg-card shadow-pop',
               )}
-              style={{
-                width: drag.w,
-                height: drag.h,
-                transform: `translate(${drag.x - drag.ox}px, ${drag.y - drag.oy}px)`,
-              }}
+              style={ghostStyle(drag)}
             >
               <Face row={drag.id as CardRow} value={values[drag.id as CardRow]} end={grip} />
             </div>,
@@ -150,6 +147,7 @@ export function CardMenu({
   onRows: (next: Rows) => void;
   onEdit: () => void;
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -158,9 +156,9 @@ export function CardMenu({
           <Ellipsis className="size-4" />
         </Button>
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
           // Escape closes the menu alone, not the unit under it, which monitoring closes on Escape.

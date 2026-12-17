@@ -2,6 +2,7 @@
 import * as Popover from '@radix-ui/react-popover';
 import { type ComponentProps, Fragment, type ReactNode, useState } from 'react';
 import { Copy, Ellipsis, Sliders, Trash2 } from '@/components/icons';
+import { useLayer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Button } from './button';
@@ -59,6 +60,7 @@ export function MoreMenu({
   /** A button of its own in place of the ⋯, such as "New dashboard". */
   trigger?: ReactNode;
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   if (items.length === 0) return null;
   return (
@@ -70,12 +72,12 @@ export function MoreMenu({
           </Button>
         )}
       </Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
-          className="z-50 max-h-[var(--radix-popover-content-available-height)] w-48 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
+          className="z-50 max-h-[var(--popup-height)] w-48 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
         >
           <MenuRows items={items} onPicked={() => setOpen(false)} />
         </Popover.Content>

@@ -650,7 +650,6 @@
   "settings_field_port_of": "{protocol} port",
   "settings_panel_dials_into": "Where it dials",
   "settings_text_dial_hint": "Set the device to send to this host and port.",
-  "settings_text_units_locked": "Units are added by your provider.",
   "settings_text_protocol_mismatch": "This device speaks {heard}, not {added} as it was added",
   "settings_select_deleted_group": "Deleted group",
   "settings_field_formula_of": "Formula of {name}",

@@ -27,7 +27,7 @@ export function Select({
   children: ReactNode;
   'aria-label'?: string;
 }) {
-  const { anchor, layer } = useLayer();
+  const layer = useLayer();
   const options = optionsOf(children);
   return (
     <SelectPrimitive.Root
@@ -36,7 +36,6 @@ export function Select({
       disabled={disabled}
     >
       <SelectPrimitive.Trigger
-        ref={anchor}
         aria-label={ariaLabel}
         className={cn(
           base,
@@ -57,7 +56,7 @@ export function Select({
           sideOffset={4}
           className={cn(
             POPUP,
-            'max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-select-trigger-width)] overflow-hidden p-1',
+            'max-h-[var(--popup-height)] min-w-[var(--popup-anchor-width)] overflow-hidden p-1',
           )}
         >
           <SelectPrimitive.Viewport>
@@ -107,7 +106,7 @@ export function MultiSelect({
   clearLabel?: string;
   className?: string;
 }) {
-  const { anchor, layer } = useLayer();
+  const layer = useLayer();
   const on = new Set(value);
   const toggle = (key: string) => {
     if (on.has(key)) on.delete(key);
@@ -119,7 +118,6 @@ export function MultiSelect({
   return (
     <PopoverPrimitive.Root>
       <PopoverPrimitive.Trigger
-        ref={anchor}
         className={cn(
           base,
           'inline-flex w-auto cursor-pointer items-center gap-1.5 whitespace-nowrap',

@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react';
 import type { Sensor } from '@/api';
 import { Minus, PlusStill } from '@/components/icons';
 import { SearchField } from '@/components/ui/field';
+import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { m } from '@/paraglide/messages.js';
 import { addSeparator, type ChipGroup, catalogue, dropChip } from './chips';
@@ -34,6 +35,7 @@ export function ChipPicker({
   /** What opens it. */
   children: ReactNode;
 }) {
+  const layer = useLayer();
   const [find, setFind] = useState('');
   const needle = find.trim().toLowerCase();
   const all = catalogue(sensors).filter((c) => c.label.toLowerCase().includes(needle));
@@ -47,14 +49,14 @@ export function ChipPicker({
       }}
     >
       <Popover.Trigger asChild>{children}</Popover.Trigger>
-      <Popover.Portal>
+      <Popover.Portal container={layer}>
         <Popover.Content
           align="start"
           sideOffset={4}
           collisionPadding={8}
           // Escape closes the picker alone, not the unit under it, which monitoring closes on Escape.
           onEscapeKeyDown={(e) => e.stopPropagation()}
-          className="z-50 flex max-h-[min(28rem,var(--radix-popover-content-available-height))] w-64 flex-col rounded-md border border-border bg-card shadow-pop"
+          className="z-50 flex max-h-[min(28rem,var(--popup-height))] w-64 flex-col rounded-md border border-border bg-card shadow-pop"
         >
           <div className="border-b border-border p-1.5">
             <SearchField
