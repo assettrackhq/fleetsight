@@ -1,5 +1,6 @@
 // The frame every screen sits in: the page header over its grey sheet, a list with a pane beside
-// it, the sidebar with its search, and the whole shell around a page, on the demo fleet.
+// it or laid over it, the sidebar with its search, and the whole shell around a page, on the demo
+// fleet.
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { type ReactNode, useState } from 'react';
 import { CONSOLE_NAV, useConsoleHits } from '@/app/frame';
@@ -137,7 +138,15 @@ export const PageStory: StoryObj<PageArgs> = {
   ),
 };
 
-function SplitDemo({ open, editor }: { open: boolean; editor: boolean }) {
+function SplitDemo({
+  open,
+  editor,
+  overlay,
+}: {
+  open: boolean;
+  editor: boolean;
+  overlay: boolean;
+}) {
   const [picked, setPicked] = useState<string | null>(open ? (events[0]?.event.id ?? null) : null);
   const row = events.find((e) => e.event.id === picked);
   const pane = row ? (
@@ -179,7 +188,7 @@ function SplitDemo({ open, editor }: { open: boolean; editor: boolean }) {
             <Card className="grid gap-3 p-3">{cards}</Card>
           </SplitView>
         ) : (
-          <SplitView storageKey="fs.split.story" aside={pane}>
+          <SplitView overlay={overlay} storageKey="fs.split.story" aside={pane}>
             <div className="grid grid-cards gap-3">
               {events.slice(0, 8).map(({ event, vehicleName }) => (
                 <IssueCard
@@ -200,10 +209,11 @@ function SplitDemo({ open, editor }: { open: boolean; editor: boolean }) {
   );
 }
 
-export const Split: StoryObj<{ open: boolean; editor: boolean }> = {
+// Overlay is how Tasks and the video library open a card: over the sheet, docked right.
+export const Split: StoryObj<{ open: boolean; editor: boolean; overlay: boolean }> = {
   name: 'SplitView',
-  args: { open: true, editor: false },
-  render: (args) => <SplitDemo key={`${args.open}${args.editor}`} {...args} />,
+  args: { open: true, editor: false, overlay: true },
+  render: (args) => <SplitDemo key={`${args.open}${args.editor}${args.overlay}`} {...args} />,
 };
 
 export const Shell: StoryObj = {
