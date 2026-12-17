@@ -32,7 +32,7 @@ export const CALENDAR = {
   button_next:
     'grid size-8 cursor-pointer place-items-center rounded-md hover:bg-muted aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent',
   chevron: 'size-4 fill-muted-foreground',
-  month_grid: 'mt-1 border-collapse',
+  month_grid: 'mt-1 w-full border-collapse',
   weekday: 'size-8 text-caption font-normal text-muted-foreground',
   day: 'size-8 p-0 text-center',
   day_button:

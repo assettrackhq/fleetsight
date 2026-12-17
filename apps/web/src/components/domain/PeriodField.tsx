@@ -203,10 +203,10 @@ export function PeriodField<K extends string>({
       )}
       <PopoverPrimitive.Portal container={layer}>
         <PopoverPrimitive.Content
-          align="end"
+          align="start"
           sideOffset={4}
           collisionPadding={8}
-          className={cn(POPUP, 'flex gap-3 p-3 max-sm:flex-col')}
+          className={cn(POPUP, 'flex min-w-(--popup-anchor-width) gap-3 p-3 max-sm:flex-col')}
         >
           <div className="flex min-w-32 flex-col gap-0.5 max-sm:flex-row max-sm:flex-wrap">
             {presets.map((p) => (

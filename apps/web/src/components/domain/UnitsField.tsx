@@ -90,7 +90,7 @@ export function UnitsField({
           collisionPadding={8}
           className={cn(
             POPUP,
-            'max-h-[min(24rem,var(--popup-height))] min-w-56 overflow-y-auto p-1',
+            'max-h-[min(24rem,var(--popup-height))] min-w-(--popup-anchor-width) overflow-y-auto p-1',
           )}
         >
           <Options

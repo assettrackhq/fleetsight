@@ -85,7 +85,11 @@ export function DateField({
         {iconOnly ? null : <span className="truncate">{picked ? date(picked) : placeholder}</span>}
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal container={layer}>
-        <PopoverPrimitive.Content align="start" sideOffset={4} className={cn(POPUP, 'p-2')}>
+        <PopoverPrimitive.Content
+          align="start"
+          sideOffset={4}
+          className={cn(POPUP, 'min-w-(--popup-anchor-width) p-2')}
+        >
           <LazyDayCalendar
             picked={picked}
             from={from}
