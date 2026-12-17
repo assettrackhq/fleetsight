@@ -12,11 +12,22 @@ vi.mock('react-router-dom', async (actual) => ({
   ),
 }));
 
-const landing = (path: string) =>
+vi.mock('@/app/extensions', () => ({
+  FLEET_PAGES: [
+    {
+      path: 'billing',
+      label: 'Billing',
+      may: 'settings.write',
+      screen: () => Promise.resolve({ default: () => null }),
+    },
+  ],
+}));
+
+const landing = (path: string, who = me) =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/settings/*" element={<SettingsRoutes me={me} />} />
+        <Route path="/settings/*" element={<SettingsRoutes me={who} />} />
       </Routes>
     </MemoryRouter>,
   ).match(/<output>([^<]*)<\/output>/)?.[1];
@@ -27,5 +38,10 @@ describe('SettingsRoutes', () => {
     expect(landing('/settings/brand')).toBe('/settings');
     expect(landing('/settings/appearance')).toBe('/account#appearance');
     expect(landing('/settings/notifications')).toBe('/account#notifications');
+  });
+
+  it('sends someone who may not open an added page back to General', () => {
+    expect(landing('/settings/billing', { ...me, role: 'viewer' })).toBe('/settings');
+    expect(landing('/settings/billing')).toBeUndefined();
   });
 });
