@@ -37,13 +37,13 @@ export const arrowOf = (key: string): ArrowKey | null =>
     ? key
     : null;
 
-export const movedSpot = (spot: Spot, key: ArrowKey): Spot => {
+export const movedSpot = (spot: Spot, key: ArrowKey, floor = Infinity): Spot => {
   const dx = key === 'ArrowLeft' ? -1 : key === 'ArrowRight' ? 1 : 0;
   const dy = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0;
   return {
     ...spot,
     x: clamp(spot.x + dx, 0, COLS - spot.w),
-    y: Math.max(0, spot.y + dy),
+    y: clamp(spot.y + dy, 0, Math.max(spot.y, floor)),
   };
 };
 

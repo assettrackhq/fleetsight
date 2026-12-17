@@ -91,11 +91,17 @@ export function SensorPanel({
   // stays on screen with its reason. A PATCH refused all the same goes back to the saved formula.
   const confirmed = useRef(sensor.formula);
   const keep = useRef(() => {});
+  // Kept by formula: editing another field clears the answer but not the refusal.
+  const refused = useRef<string | null>(null);
+  if (last) {
+    if (last.error !== null) refused.current = last.formula;
+    else if (refused.current === last.formula) refused.current = null;
+  }
   // Set once deletion is confirmed: the panel then unmounts over a sensor the server no longer has.
   const deleting = useRef(false);
   keep.current = () => {
-    if (deleting.current || fresh || !editable || !keepsFormula(formula, sensor.formula, answered))
-      return;
+    if (deleting.current || fresh || !editable || refused.current === formula.trim()) return;
+    if (!keepsFormula(formula, sensor.formula, answered)) return;
     const attempted = formula.trim();
     const before = confirmed.current;
     void onPatch({ formula: attempted }).then((ok) => {

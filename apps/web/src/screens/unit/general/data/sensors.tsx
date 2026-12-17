@@ -85,9 +85,9 @@ function measured(agg: string, values: number[]): number {
 
 const timeLabel = (time: string) =>
   time === 'week'
-    ? m.unit_term_week()
+    ? m.common_term_week()
     : time === 'month'
-      ? m.unit_term_month()
+      ? m.common_term_month()
       : m.common_term_day();
 
 /**

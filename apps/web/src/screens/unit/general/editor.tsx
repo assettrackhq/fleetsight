@@ -297,6 +297,7 @@ export function ViewsEditor({
         open={dropping}
         onClose={() => setDropping(false)}
         title={m.common_dialog_delete_name({ name: view.name })}
+        body={sendError ?? undefined}
         verb={m.common_dialog_delete_confirm()}
         danger
         busy={busy}

@@ -68,13 +68,16 @@ function useOpen(scope: Scope) {
   };
 }
 
-function Library({ scope, me, config, period }: BodyProps) {
+/** Keyed by path, so another period or scope never shows the previous one's clips. */
+function Library(props: BodyProps) {
+  const path = `/media?${unitsQuery(props.scope)}&from=${props.period.from}&to=${props.period.to}&pageSize=${PAGE_SIZE.period}`;
+  return <Clips key={path} path={path} {...props} />;
+}
+
+function Clips({ path, scope, me, config }: BodyProps & { path: string }) {
   const open = useOpen(scope);
   const { units, error: unitsError } = useScopeUnits(scope);
-  const { items, total, error, more, reload } = useInfinite<Media>(
-    `/media?${unitsQuery(scope)}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`,
-    'media',
-  );
+  const { items, total, error, more, reload } = useInfinite<Media>(path, 'media');
   if (unitsError && !units) return <RetryProblem error={unitsError} />;
   if (error && !items) return <RetryProblem error={error} onRetry={reload} />;
   if (!items) return <Skeletons n={3} className={ROW_SKELETON} />;
@@ -115,11 +118,16 @@ function Library({ scope, me, config, period }: BodyProps) {
   );
 }
 
-function Requests({ scope, config }: BodyProps) {
+function Requests(props: BodyProps) {
+  const path = `/sd/requests?${unitsQuery(props.scope)}`;
+  return <Asked key={path} path={path} {...props} />;
+}
+
+function Asked({ path, scope, config }: BodyProps & { path: string }) {
   const open = useOpen(scope);
   const { units, error: unitsError } = useScopeUnits(scope);
   const { items, total, error, more, reload } = useInfinite<SdRequest>(
-    `/sd/requests?${unitsQuery(scope)}`,
+    path,
     'requests',
     POLL_MS.live,
   );

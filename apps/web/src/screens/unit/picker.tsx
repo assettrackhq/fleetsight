@@ -38,7 +38,14 @@ export function TelemetryPicker({
   const needle = find.trim().toLowerCase();
   const found = items.filter((i) => i.label.toLowerCase().includes(needle));
   const charted = known.length;
-  const flip = (item: Item) => onPicked(toggled(known, item.key));
+  // A pick the period has no data for stays stored until another takes its lane.
+  const flip = (item: Item) => {
+    const next = toggled(known, item.key);
+    const away = picked.filter(
+      (p) => !items.some((i) => i.key === p.key) && !next.some((n) => n.slot === p.slot),
+    );
+    onPicked([...next, ...away]);
+  };
   const groups: [string, Item[]][] = [
     [m.common_term_sensors(), found.filter((i) => !i.param)],
     [m.unit_term_parameters(), found.filter((i) => i.param)],

@@ -64,7 +64,8 @@ export function TemplateRow({
         label={m.common_term_template()}
         options={options}
         value={following?.id ?? ''}
-        disabled={!mayWrite || loading || Boolean(error)}
+        // Leaving the followed template needs no list.
+        disabled={!mayWrite || (!following && (loading || Boolean(error)))}
         onChange={(v) => {
           if (v !== (following?.id ?? '')) setAsked(v || null);
         }}

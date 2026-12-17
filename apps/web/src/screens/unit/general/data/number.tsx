@@ -2,7 +2,7 @@
 // compared with, and the figure day by day underneath when the card has the room. Line and bars
 // cards set the same figure above their chart.
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, type RanScreen, type RanWidget, type ReportResult, type Widget } from '@/api';
 import { readable } from '@/charts/cells';
 import { Curve } from '@/charts/parts';
@@ -140,7 +140,12 @@ function Trend({
   period: Period;
   additive: boolean;
 }) {
-  const rows = sliced(fillDays(result, field, period, additive), field);
+  const { from, to } = period;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a period is its two ends
+  const rows = useMemo(
+    () => sliced(fillDays(result, field, period, additive), field),
+    [result, field, from, to, additive],
+  );
   /// One bucket is not a trend, and the figure above it already says what it is.
   if (rows.length < 2) return null;
   return <Curve rows={rows} bare />;

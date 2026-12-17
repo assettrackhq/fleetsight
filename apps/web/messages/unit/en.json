@@ -207,8 +207,6 @@
   "unit_text_resize_top_left": "Resize card from the top left",
   "unit_text_resize_top_right": "Resize card from the top right",
   "unit_field_reorder": "Reorder {name}",
-  "unit_term_month": "Month",
-  "unit_term_week": "Week",
   "unit_text_before": "Before {time}",
   "unit_text_more_online": "{count} more online · Open the live wall",
   "unit_table_row": "Row {row}",

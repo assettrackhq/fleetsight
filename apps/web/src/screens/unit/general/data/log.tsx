@@ -34,7 +34,19 @@ const REASON: Record<NonNullable<DeviceLogEntry['reason']>, () => string> = {
 type Row = DeviceLogEntry & { id: string };
 
 /** The log has no id of its own; its unit, moment, event and command identify an entry. */
-const rowId = (e: DeviceLogEntry) => `${e.at}|${e.event}|${e.command ?? ''}`;
+const rowId = (e: DeviceLogEntry) =>
+  [e.at, e.event, e.command, e.reason, e.rttMs, e.detail].join('|');
+
+/** Entries alike in every field get a counter, so React keys stay unique. */
+function withIds(entries: DeviceLogEntry[]): Row[] {
+  const seen = new Map<string, number>();
+  return entries.map((e) => {
+    const key = rowId(e);
+    const n = seen.get(key) ?? 0;
+    seen.set(key, n + 1);
+    return { ...e, id: n ? `${key}|${n}` : key };
+  });
+}
 
 const COLUMNS: Column<Row>[] = [
   { key: 'at', header: m.common_term_time(), cell: (r) => at(r.at), className: 'tabular-nums' },
@@ -72,7 +84,7 @@ function LogTable({ id }: { id: string }) {
         <Problem error={error} />
       </div>
     );
-  const rows = items.map((e) => ({ ...e, id: rowId(e) }));
+  const rows = withIds(items);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <Problem error={error} />

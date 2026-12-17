@@ -1,7 +1,7 @@
 // Info: what is known about the unit now, as a list, as large figures or on a map; the map can add
 // the period's track and tasks. Across many units, a table of one row each or a map of them all.
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import {
   type Reach,
   type Sensor,
@@ -96,19 +96,26 @@ function MapBody({ scope, config, period, go }: BodyProps) {
   const zoneLoad = useLoad<Zones>('/zones');
   const zones = zoneLoad.error ? undefined : zoneLoad.data?.zones;
   const tasks = picks('tasks');
-  const toMap = useCallback(() => go('chronology', undefined, 'map'), [go]);
+  // A poll hands a new `unit` and every render a new `go`, and rebuilding the marks collapses
+  // fanned clusters, so the memo follows only what a mark shows.
+  const goes = useRef(go);
+  goes.current = go;
+  const toMap = useCallback(() => goes.current('chronology', undefined, 'map'), []);
+  const lat = unit.position?.latitude;
+  const lon = unit.position?.longitude;
   const here = config.fields.length === 0 || picks('position');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the unit counts by id and position
   const marks = useMemo<Mark[]>(() => {
     const all = marksFor({
       unit,
       here,
       tasks,
       events: taskLoad.data,
-      onTask: (id) => go('chronology', id),
+      onTask: (id) => goes.current('chronology', id),
       onPosition: toMap,
     });
     return all.length ? all : NO_MARKS;
-  }, [unit, here, tasks, taskLoad.data, go, toMap]);
+  }, [unit.id, lat, lon, here, tasks, taskLoad.data, toMap]);
   const error = trackLoad.error ?? taskLoad.error ?? zoneLoad.error;
   const reloadAll = () => {
     trackLoad.reload();

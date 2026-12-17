@@ -193,7 +193,7 @@ export function ViewGrid({
                   const key = arrowOf(e.key);
                   if (!key) return;
                   e.preventDefault();
-                  const next = movedSpot(item.layout, key);
+                  const next = movedSpot(item.layout, key, rows);
                   if (!sameSpot(next, item.layout)) withSpot(next);
                 };
                 const onResizeKey = (e: KeyboardEvent<HTMLDivElement>, axis: Axis) => {

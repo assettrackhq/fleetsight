@@ -25,7 +25,7 @@ export function UnitAlerts({ unitId, me }: { unitId: string; me: Me }) {
   const places = usePlaces().names;
   if (!readable) return null;
   const failure = error ?? groupsError;
-  if (failure) {
+  if (failure && (!data || !groups)) {
     return (
       <Card>
         <RowGroup title={m.shell_nav_alerts()}>
