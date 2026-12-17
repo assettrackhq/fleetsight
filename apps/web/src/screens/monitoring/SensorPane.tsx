@@ -9,7 +9,8 @@ import { DayStrip } from '@/components/domain/DayStrip';
 import type { EventClock } from '@/components/domain/event';
 import { fixOfPoint } from '@/components/domain/event/series';
 import { lanesOf, usePicked } from '@/components/domain/timeline';
-import { EmptyState, Skeletons } from '@/components/ui/feedback';
+import { EmptyState, FailedState, Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import type { When } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
@@ -39,13 +40,13 @@ export function SensorPane({
   const hover = clock.hover ?? clock.now;
   const [picked] = usePicked();
   const span = { from: Date.parse(when.period.from), to: Date.parse(when.period.to) };
-  const { data } = useLoad<SensorSeries>(
+  const { data, error, reload } = useLoad<SensorSeries>(
     `/vehicles/${unit.id}/sensors/series?from=${when.period.from}&to=${when.period.to}`,
   );
   const [zoom, setZoom] = useState<Span | null>(null);
   const view = zoom ?? span;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another day starts unzoomed
-  useEffect(() => setZoom(null), [when.period.from, when.period.to]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another unit or day starts unzoomed
+  useEffect(() => setZoom(null), [unit.id, when.period.from, when.period.to]);
   useFollow(clock.now, view, span, setZoom);
   const nav: Nav = { whole: span, onView: setZoom };
   const all = useMemo(() => (data?.points ?? []).map((p) => Date.parse(p.at)), [data]);
@@ -85,11 +86,20 @@ export function SensorPane({
       <div className="border-b border-border px-4 py-3">
         <DayStrip unitId={unit.id} ymd={when.ymd} onYmd={when.setYmd} metric="messages" size={4} />
       </div>
+      {error && data ? (
+        <div className="px-4 pt-3">
+          <Problem error={error} />
+        </div>
+      ) : null}
 
       {!data ? (
-        <div className="space-y-2 p-3">
-          <Skeletons n={3} className="h-20 w-full" />
-        </div>
+        error ? (
+          <FailedState title={m.common_error_unreachable()} error={error} onRetry={reload} />
+        ) : (
+          <div className="space-y-2 p-3">
+            <Skeletons n={3} className="h-20 w-full" />
+          </div>
+        )
       ) : data.points.length === 0 ? (
         <EmptyState title={m.monitoring_empty_no_messages_day()} />
       ) : (

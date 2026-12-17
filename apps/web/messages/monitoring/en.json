@@ -54,6 +54,7 @@
       }
     }
   ],
+  "monitoring_text_co2_kg": "{value} kg",
   "monitoring_text_last_clip": "Last clip {when}",
   "monitoring_text_last_message": "Last message {when}",
   "monitoring_text_max_speed": "Max {speed}",

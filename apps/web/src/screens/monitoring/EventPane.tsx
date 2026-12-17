@@ -12,7 +12,7 @@ import {
 } from '@/components/domain/event';
 import { ArrowDownToLine } from '@/components/icons';
 import { buttonStyles } from '@/components/ui/button';
-import { Skeletons } from '@/components/ui/feedback';
+import { FailedState, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { m } from '@/paraglide/messages.js';
@@ -82,23 +82,27 @@ export function EventPane({
       foldable={false}
       className={className}
     >
-      <Problem error={error} />
-      <div className="p-3">
-        {data ? (
-          <EventBody
-            data={data}
-            me={me}
-            reload={reload}
-            onTrip={onTrip}
-            mapBeside={narrow && !full}
-            sections={sections}
-          />
-        ) : (
-          <div className="space-y-2">
-            <Skeletons n={5} className="h-9 w-full" />
+      {data ? (
+        <>
+          <Problem error={error} />
+          <div className="p-3">
+            <EventBody
+              data={data}
+              me={me}
+              reload={reload}
+              onTrip={onTrip}
+              mapBeside={narrow && !full}
+              sections={sections}
+            />
           </div>
-        )}
-      </div>
+        </>
+      ) : error ? (
+        <FailedState title={m.common_error_unreachable()} error={error} onRetry={reload} />
+      ) : (
+        <div className="space-y-2 p-3">
+          <Skeletons n={5} className="h-9 w-full" />
+        </div>
+      )}
     </Panel>
   );
 }

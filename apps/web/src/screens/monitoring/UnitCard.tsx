@@ -2,11 +2,12 @@
 // One line for the unit and when it last spoke, where it is, then the chips a person picked for
 // this unit, then the module rows they chose, each showing the value behind it.
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { type BoardCounts, type DayCounts, type Unit, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { CARD_META } from '@/domain/meta';
 import { ofDay } from '@/domain/period';
@@ -40,29 +41,28 @@ export function UnitCard({
   className?: string;
 }) {
   const [rows, setRows] = useCardRows();
-  const [editing, setEditing] = useState(false);
-  // Leaving editing hands focus back to the ⋯ that started it.
+  const [editingUnit, setEditingUnit] = useState<string | null>(null);
+  if (editingUnit !== null && editingUnit !== unit.id) setEditingUnit(null);
+  const editing = editingUnit === unit.id;
+  const setEditing = useCallback((on: boolean) => setEditingUnit(on ? unit.id : null), [unit.id]);
+  // Leaving editing hands focus back to the ⋯ that started it, unless another unit was picked.
   const head = useRef<HTMLSpanElement>(null);
-  const was = useRef(editing);
+  const was = useRef({ unit: unit.id, editing: false });
   useEffect(() => {
-    if (was.current && !editing) head.current?.querySelector('button')?.focus();
-    was.current = editing;
-  }, [editing]);
-  // The card is reused for the next unit picked, which opens out of edit mode; the ⋯ keeps no
-  // focus for it, since the pick came from elsewhere.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the unit's id is the trigger
-  useEffect(() => {
-    was.current = false;
-    setEditing(false);
-  }, [unit.id]);
+    const prev = was.current;
+    was.current = { unit: unit.id, editing };
+    if (prev.unit === unit.id && prev.editing && !editing)
+      head.current?.querySelector('button')?.focus();
+  }, [unit.id, editing]);
 
   // Today's trips and events: the rows say what the day holds so far.
-  const today = ofDay(todayYmd());
-  const { data: counts } = useLoad<DayCounts>(
-    `/vehicles/${unit.id}/days?from=${todayYmd()}&to=${todayYmd()}`,
+  const ymd = todayYmd();
+  const today = ofDay(ymd);
+  const { data: counts, error: countsError } = useLoad<DayCounts>(
+    `/vehicles/${unit.id}/days?from=${ymd}&to=${ymd}`,
     POLL_MS.slow,
   );
-  const { data: states } = useLoad<BoardCounts>(
+  const { data: states, error: statesError } = useLoad<BoardCounts>(
     `/events/counts?unit=${unit.id}&from=${today.from}&to=${today.to}`,
     POLL_MS.slow,
   );
@@ -74,22 +74,23 @@ export function UnitCard({
   /** Each row says what is behind it, so the card is read first and opened second. */
   const values = {
     info: unit.model || unit.plate,
-    timeline: !states ? (
-      ''
-    ) : (
-      <span className="inline-flex items-center gap-1">
-        {trips ? <span>{m.monitoring_text_trips_count({ count: trips })}</span> : null}
-        {byState.map(({ status, n }) => (
-          <Badge key={status} tone={CARD_META[status].tone}>
-            {m.monitoring_badge_state_count({
-              count: n,
-              state: CARD_META[status].label.toLowerCase(),
-            })}
-          </Badge>
-        ))}
-        {!trips && !byState.length ? m.monitoring_text_nothing_today() : null}
-      </span>
-    ),
+    timeline:
+      !counts && !states ? (
+        ''
+      ) : (
+        <span className="inline-flex items-center gap-1">
+          {counts && trips ? <span>{m.monitoring_text_trips_count({ count: trips })}</span> : null}
+          {byState.map(({ status, n }) => (
+            <Badge key={status} tone={CARD_META[status].tone}>
+              {m.monitoring_badge_state_count({
+                count: n,
+                state: CARD_META[status].label.toLowerCase(),
+              })}
+            </Badge>
+          ))}
+          {counts && states && !trips && !byState.length ? m.monitoring_text_nothing_today() : null}
+        </span>
+      ),
     video:
       unit.status === 'offline'
         ? m.monitoring_text_camera_unknown()
@@ -123,6 +124,11 @@ export function UnitCard({
           <LastMessage unit={unit} />
         </UnitSummary>
       </div>
+      {countsError || statesError ? (
+        <div className="px-4">
+          <Problem error={countsError ?? statesError} />
+        </div>
+      ) : null}
       <Location unit={unit} />
       <CardChips
         unit={unit}

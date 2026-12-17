@@ -1,6 +1,5 @@
 import {
   type DayCounts,
-  type EventPage,
   type EventRow,
   type People,
   type Trip,
@@ -22,6 +21,7 @@ import { DayBar, DayHead } from '@/components/domain/modules/parts.js';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { MenuCheck } from '@/components/ui/menu';
+import { Problem } from '@/components/ui/notice';
 import { type Column, ColumnPicker, DataTable, useShownColumns } from '@/components/ui/table';
 import { CARD_META, eventName } from '@/domain/meta';
 import { addDays, ofDay, type When } from '@/domain/period';
@@ -31,6 +31,7 @@ import { cn } from '@/lib/cn';
 import { type Codec, commaList, usePersisted } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { DayLegs, legsOf } from '../../unit/chronology/list.js';
+import { useAllEvents, useQuery } from '../../unit/load.js';
 
 export function TripsModule({
   unit,
@@ -59,14 +60,16 @@ export function TripsModule({
   // Two reads, because the day strip's route answers at most 31 days at once.
   const today = todayYmd();
   const half = TIMELINE_DAYS / 2;
-  const recent = useLoad<DayCounts>(
+  const recent = useQuery<DayCounts>(
     `/vehicles/${unit.id}/days?from=${addDays(today, 1 - half)}&to=${today}`,
     POLL_MS.slow,
   );
-  const older = useLoad<DayCounts>(
+  const older = useQuery<DayCounts>(
     `/vehicles/${unit.id}/days?from=${addDays(today, 1 - TIMELINE_DAYS)}&to=${addDays(today, -half)}`,
+    POLL_MS.slow,
   );
-  const failed = recent.error !== null || older.error !== null;
+  const countsError = recent.error ?? older.error;
+  const failed = countsError !== null;
   const counts =
     recent.data && older.data
       ? new Map(
@@ -78,62 +81,69 @@ export function TripsModule({
       : null;
   const quiet = !failed && counts !== null && ![...counts.values()].some(Boolean);
   return (
-    <DayFeed
-      unit={unit}
-      when={when}
-      empty={
-        quiet ? (
-          <EmptyState
-            title={m.monitoring_empty_timeline_quiet({ days: TIMELINE_DAYS })}
-            text={
-              unit.lastSeenAt
-                ? m.monitoring_text_last_message({ when: ago(unit.lastSeenAt) })
-                : m.monitoring_text_no_message_yet()
-            }
-          />
-        ) : undefined
-      }
-      calendarFooter={
-        <div className="mt-2 border-t border-border pt-2">
-          <p className="px-2 pb-1 text-caption font-medium tracking-wide text-muted-foreground uppercase">
-            {m.common_button_show()}
-          </p>
-          {KINDS.map((k) => {
-            const on = kinds.includes(k.key);
-            return (
-              <MenuCheck
-                key={k.key}
-                checked={on}
-                onChange={() => toggle(k.key)}
-                label={
-                  <>
-                    <span className={cn('size-2.5 rounded-full', k.dot)} />
-                    {k.label}
-                  </>
-                }
-              />
-            );
-          })}
+    <>
+      {countsError ? (
+        <div className="px-4 py-2">
+          <Problem error={countsError} />
         </div>
-      }
-      day={(d, register) => (
-        <TimelineDay
-          key={d}
-          unit={unit}
-          ymd={d}
-          kinds={kinds}
-          held={failed ? true : counts ? (counts.get(d) ?? true) : undefined}
-          trip={trip}
-          onTrip={onTrip}
-          event={event}
-          onEvent={(e) => {
-            onCursor(spotOf(e.position));
-            onEvent(e.id);
-          }}
-          register={register}
-        />
-      )}
-    />
+      ) : null}
+      <DayFeed
+        unit={unit}
+        when={when}
+        empty={
+          quiet ? (
+            <EmptyState
+              title={m.monitoring_empty_timeline_quiet({ days: TIMELINE_DAYS })}
+              text={
+                unit.lastSeenAt
+                  ? m.monitoring_text_last_message({ when: ago(unit.lastSeenAt) })
+                  : m.monitoring_text_no_message_yet()
+              }
+            />
+          ) : undefined
+        }
+        calendarFooter={
+          <div className="mt-2 border-t border-border pt-2">
+            <p className="px-2 pb-1 text-caption font-medium tracking-wide text-muted-foreground uppercase">
+              {m.common_button_show()}
+            </p>
+            {KINDS.map((k) => {
+              const on = kinds.includes(k.key);
+              return (
+                <MenuCheck
+                  key={k.key}
+                  checked={on}
+                  onChange={() => toggle(k.key)}
+                  label={
+                    <>
+                      <span className={cn('size-2.5 rounded-full', k.dot)} />
+                      {k.label}
+                    </>
+                  }
+                />
+              );
+            })}
+          </div>
+        }
+        day={(d, register) => (
+          <TimelineDay
+            key={d}
+            unit={unit}
+            ymd={d}
+            kinds={kinds}
+            held={failed ? true : counts ? (counts.get(d) ?? true) : undefined}
+            trip={trip}
+            onTrip={onTrip}
+            event={event}
+            onEvent={(e) => {
+              onCursor(spotOf(e.position));
+              onEvent(e.id);
+            }}
+            register={register}
+          />
+        )}
+      />
+    </>
   );
 }
 
@@ -162,23 +172,31 @@ function TimelineDay({
   const period = ofDay(ymd);
   // While the counts load only today reads, so nothing further down flashes in.
   const reads = held ?? ymd === todayYmd();
-  const { data } = useLoad<Trips>(
+  const { data, error: tripsError } = useLoad<Trips>(
     reads && kinds.includes('trip')
       ? `/vehicles/${unit.id}/trips?from=${period.from}&to=${period.to}`
       : null,
     // A purpose set on an event card of a trip reaches its line here without a reload.
     MINUTE_MS,
   );
-  const { data: events } = useLoad<EventPage>(
+  const { data: events, error: eventsError } = useAllEvents(
     reads && kinds.includes('event')
       ? `/events?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`
       : null,
     POLL_MS.slow,
   );
-  const { data: people } = useLoad<People>(reads && kinds.includes('event') ? '/users' : null);
-  const loading = (kinds.includes('trip') && !data) || (kinds.includes('event') && !events);
+  const { data: people, error: peopleError } = useLoad<People>(
+    reads && kinds.includes('event') ? '/users' : null,
+    POLL_MS.slow,
+  );
+  const error =
+    (kinds.includes('trip') ? tripsError : null) ??
+    (kinds.includes('event') ? (eventsError ?? peopleError) : null);
+  const loading =
+    (kinds.includes('trip') && !data && !tripsError) ||
+    (kinds.includes('event') && !events && !eventsError);
   const dayTrips = kinds.includes('trip') ? (data?.trips ?? []) : [];
-  const dayEvents = kinds.includes('event') ? (events?.events ?? []) : [];
+  const dayEvents = kinds.includes('event') ? (events ?? []) : [];
   const tasks = dayEvents.map((r) => r.event);
   // Without trips there are no legs to hang events on, so they stand as a plain list.
   const legs = kinds.includes('trip') ? legsOf(dayTrips, tasks) : [];
@@ -198,13 +216,18 @@ function TimelineDay({
           }
         />
       ));
-  const empty = legs.length === 0 && flat.length === 0;
 
   // A day with nothing to show takes no room; it stays in the list so the strip can scroll to it.
-  if (!reads || (!loading && empty)) return <section ref={register} data-day={ymd} />;
+  if (!reads || (!loading && !error && legs.length === 0 && flat.length === 0))
+    return <section ref={register} data-day={ymd} />;
   return (
     <section ref={register} data-day={ymd}>
       <DayHead ymd={ymd} trips={dayTrips} />
+      {error ? (
+        <div className="px-4 py-2">
+          <Problem error={error} />
+        </div>
+      ) : null}
       {loading ? (
         <Skeletons n={2} className={ROW_SKELETON} />
       ) : legs.length ? (
@@ -219,9 +242,9 @@ function TimelineDay({
             if (picked) onEvent(picked);
           }}
         />
-      ) : (
+      ) : flat.length ? (
         <ol>{flat}</ol>
-      )}
+      ) : null}
     </section>
   );
 }
@@ -237,7 +260,7 @@ export function TripsTable({
   trip: Trip | null;
   onTrip: (trip: Trip | null) => void;
 }) {
-  const { data } = useLoad<Trips>(
+  const { data, error } = useQuery<Trips>(
     `/vehicles/${unit.id}/trips?from=${when.period.from}&to=${when.period.to}`,
   );
   const trips = data?.trips ?? [];
@@ -250,15 +273,20 @@ export function TripsTable({
   return (
     <>
       <DayBar when={when} unit={unit} metric="trips" onChange={() => onTrip(null)} />
+      {error ? (
+        <div className="px-4 py-2">
+          <Problem error={error} />
+        </div>
+      ) : null}
       <DataTable
         dense
         rows={trips}
         chooser={<ColumnPicker columns={TRIP_COLUMNS} chosen={chosen} onChoose={choose} />}
-        loading={!data}
+        loading={!data && !error}
         columns={shown}
         active={trip?.id ?? null}
         onRowClick={(t) => onTrip(t.id === trip?.id ? null : t)}
-        empty={<EmptyState title={m.monitoring_empty_no_trips_period()} />}
+        empty={error ? undefined : <EmptyState title={m.monitoring_empty_no_trips_period()} />}
       />
     </>
   );

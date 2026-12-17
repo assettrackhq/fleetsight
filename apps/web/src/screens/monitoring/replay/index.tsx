@@ -67,16 +67,30 @@ export function PlaybackView({
   const ids = chosen.map((u) => u.id).join();
   const focused = chosen.find((u) => u.id === focus) ?? chosen[0] ?? null;
 
-  const [lanes, setLanes] = useState<Record<string, Loaded>>({});
+  const spanKey = `${period.from}|${period.to}`;
+  const [lanes, setLanes] = useState<{ span: string; byId: Record<string, Loaded> }>(() => ({
+    span: spanKey,
+    byId: {},
+  }));
   const onLoaded = useCallback(
-    (id: string, loaded: Loaded) => setLanes((all) => ({ ...all, [id]: loaded })),
-    [],
+    (id: string, loaded: Loaded) =>
+      setLanes((all) => ({
+        span: spanKey,
+        byId: { ...(all.span === spanKey ? all.byId : {}), [id]: loaded },
+      })),
+    [spanKey],
   );
-  const shown = useMemo(
-    () =>
-      ids.split(',').flatMap((id, i) => (lanes[id] ? [{ id, i, ...(lanes[id] as Loaded) }] : [])),
-    [ids, lanes],
+  // What the lanes of another span loaded is not this one's.
+  const loadedById: Record<string, Loaded | undefined> = useMemo(
+    () => (lanes.span === spanKey ? lanes.byId : {}),
+    [lanes, spanKey],
   );
+  const shown = useMemo(() => {
+    return ids.split(',').flatMap((id, i) => {
+      const loaded = loadedById[id];
+      return loaded ? [{ id, i, ...loaded }] : [];
+    });
+  }, [ids, loadedById]);
   const times = useMemo(() => mergedTimes(shown.map((l) => l.times)), [shown]);
   // The shared bar: when any of the units was driving.
   const allTrips = useMemo(() => union(shown.flatMap((l) => l.trips)), [shown]);
@@ -100,12 +114,15 @@ export function PlaybackView({
   const view = zoom ?? span;
   useFollow(now, view, span, setZoom);
   const nav: Nav = { whole: span, onView: setZoom };
+  // How far the card being watched has loaded, from the moment it started.
+  const [ahead, setAhead] = useState<{ unitId: string; from: number; to: number } | null>(null);
   // Another span starts at its beginning, unless the moment is inside it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new span resets it
   useEffect(() => {
     setT((at) => (at >= span.from && at <= span.to ? at : span.from));
     setPlaying(false);
     setZoom(null);
+    setAhead(null);
   }, [span]);
   const rested = useRested(now, playing);
   // The moment goes into the address once the clock rests, never on every frame.
@@ -127,7 +144,7 @@ export function PlaybackView({
     [url.set],
   );
   // The kept still or clip the gallery shows large; none is its newest.
-  const [kept, setKept] = useState<string | null>(null);
+  const [kept, setKept] = useState<{ unitId: string; id: string } | null>(null);
   const cards = useRef<HTMLDivElement>(null);
   const { lines, marks, dots, pointed, setHovered } = useMapLayers({
     shown,
@@ -144,7 +161,7 @@ export function PlaybackView({
     setPlaying(!playing);
   }
 
-  const online = Boolean(focused?.connected) && !(focused && lanes[focused.id]?.offline);
+  const online = Boolean(focused?.connected) && !(focused && loadedById[focused.id]?.offline);
 
   const box = useRef<HTMLDivElement>(null);
   const {
@@ -160,8 +177,6 @@ export function PlaybackView({
     watchAt,
     channelOf,
   } = useLaneActs({ focusedId: focused?.id, span, view, setZoom, setPlaying, focusOn });
-  // How far the card being watched has loaded, from the moment it started.
-  const [ahead, setAhead] = useState<{ unitId: string; from: number; to: number } | null>(null);
   const onWatch = (next: Watch | null) => {
     setWatch(next);
     setPlaying(false);
@@ -171,13 +186,15 @@ export function PlaybackView({
   // Inside what has loaded the picture jumps there; elsewhere the card plays again from that second,
   // or the picture, which the clock follows while it plays, would pull the clock straight back.
   const seekCard = (unit: Unit, at: number) => {
-    if (ahead && at >= ahead.from && at <= ahead.to) return seekCards(cards.current, at);
+    if (ahead?.unitId === unit.id && at >= ahead.from && at <= ahead.to)
+      return seekCards(cards.current, at);
     const next = watchAt(unit, secondOf(at));
     if (next) onWatch(next);
   };
   const pickedUnit = picking && chosen.find((u) => u.id === picking.unitId);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: another unit's gallery starts at its newest
-  useEffect(() => setKept(null), [focused?.id]);
+  useEffect(() => {
+    setKept((now) => (now && now.unitId === focused?.id ? now : null));
+  }, [focused?.id]);
 
   return (
     <div ref={box} className="absolute inset-0 flex flex-col">
@@ -204,7 +221,7 @@ export function PlaybackView({
                   me={me}
                   unit={focused}
                   period={period}
-                  events={lanes[focused.id]?.events ?? []}
+                  events={loadedById[focused.id]?.events ?? []}
                   view={view}
                   nav={nav}
                   t={now}
@@ -214,8 +231,8 @@ export function PlaybackView({
                   made={made?.unitId === focused.id ? made.eventId : null}
                   watch={watch?.unitId === focused.id ? watch : null}
                   cards={cards}
-                  kept={kept}
-                  onKept={setKept}
+                  kept={kept?.unitId === focused.id ? kept.id : null}
+                  onKept={(id) => setKept(id === null ? null : { unitId: focused.id, id })}
                   onWatch={onWatch}
                   onClose={() => {
                     setShut(true);
@@ -255,7 +272,7 @@ export function PlaybackView({
               unit={pickedUnit}
               at={picking.at}
               selection={picking.selection}
-              online={pickedUnit.connected && !lanes[pickedUnit.id]?.offline}
+              online={pickedUnit.connected && !loadedById[pickedUnit.id]?.offline}
               onCancel={() => setPicking(null)}
               onMade={(eventId) => {
                 setMade(eventId ? { unitId: pickedUnit.id, eventId } : null);
@@ -300,7 +317,7 @@ export function PlaybackView({
       >
         {chosen.map((unit, i) => (
           <UnitLane
-            key={unit.id}
+            key={`${unit.id}|${spanKey}`}
             unit={unit}
             period={period}
             color={colorOf(i)}
@@ -310,7 +327,7 @@ export function PlaybackView({
             onCardSeek={watch?.unitId === unit.id ? (at) => seekCard(unit, at) : undefined}
             onKept={(id, at) => {
               focusOn(unit.id);
-              setKept(id);
+              setKept({ unitId: unit.id, id });
               seek(at);
             }}
             t={now}

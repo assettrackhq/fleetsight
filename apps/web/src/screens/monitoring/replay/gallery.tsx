@@ -29,13 +29,7 @@ export const keptPath = (unitId: string, period: Period) =>
 type Asked = { at: number; channel: number };
 type State = { kind: 'loading' | 'none' | 'error'; error?: string } | null;
 
-export function Gallery({
-  unit,
-  period,
-  asked,
-  shown,
-  onShow,
-}: {
+type GalleryProps = {
   unit: Unit;
   period: Period;
   /** The whole second and the channel a still was last asked for; null before anything was. */
@@ -44,8 +38,15 @@ export function Gallery({
   shown: string | null;
   /** A story picked, and its moment for the clock. */
   onShow: (id: string, at: number) => void;
-}) {
-  const { data, reload } = useLoad<MediaPage>(keptPath(unit.id, period));
+};
+
+export function Gallery(props: GalleryProps) {
+  // Another unit or period is another list, not the previous one's kept until this one lands.
+  return <GalleryBody key={keptPath(props.unit.id, props.period)} {...props} />;
+}
+
+function GalleryBody({ unit, period, asked, shown, onShow }: GalleryProps) {
+  const { data, error, reload } = useLoad<MediaPage>(keptPath(unit.id, period));
   const items = (data?.media ?? [])
     .filter((item) => item.status !== 'gone')
     .sort((a, b) => b.startedAt.localeCompare(a.startedAt));
@@ -59,7 +60,7 @@ export function Gallery({
   }, [made?.id]);
 
   const mine = items.find((item) => item.id === shown) ?? items[0] ?? null;
-  if (!data) return <Loading />;
+  if (!data) return error ? <Problem error={error} /> : <Loading />;
   if (!mine && !state)
     return <p className="text-label text-muted-foreground">{m.monitoring_empty_nothing_kept()}</p>;
   const big =
@@ -74,6 +75,7 @@ export function Gallery({
     ) : null;
   return (
     <>
+      <Problem error={error} />
       {big}
       {items.length > 1 ? (
         <ScrollFade className="flex gap-1.5 pb-1">

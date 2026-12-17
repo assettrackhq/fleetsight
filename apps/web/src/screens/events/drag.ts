@@ -72,6 +72,10 @@ export function useDrag<T>(
 ) {
   const [drag, setDrag] = useState<Drag<T> | null>(null);
   const stop = useRef<(() => void) | null>(null);
+  const atNow = useRef(at);
+  atNow.current = at;
+  const dropNow = useRef(drop);
+  dropNow.current = drop;
   useEffect(() => () => stop.current?.(), []);
 
   function start(e: ReactPointerEvent<HTMLElement>, id: string, from: T) {
@@ -113,7 +117,7 @@ export function useDrag<T>(
         ...live,
         x: ev.clientX,
         y: ev.clientY,
-        over: at(ev.clientX, ev.clientY) ?? live.over,
+        over: atNow.current(ev.clientX, ev.clientY) ?? live.over,
       };
       setDrag(live);
     }
@@ -122,7 +126,7 @@ export function useDrag<T>(
       if (live || cancelled) swallowClick();
       if (!live) return;
       setDrag(null);
-      if (live.over !== from) drop(id, live.over);
+      if (live.over !== from) dropNow.current(id, live.over);
     }
     function cancel() {
       end();

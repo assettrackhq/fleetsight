@@ -9,6 +9,7 @@ import type { Nav, Span } from '@/charts/zoom';
 import { SensorAdd, SensorPanel, usePicked } from '@/components/domain/timeline';
 import { Link } from '@/components/nav';
 import { Skeleton } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { eventName, levelMeta } from '@/domain/meta';
 import type { Period } from '@/domain/period';
@@ -104,6 +105,7 @@ export function FocusPane({
             </Fold>
             <Fold name="gallery" title={m.monitoring_term_gallery()} reveal={kept}>
               <Gallery
+                key={unit.id}
                 unit={unit}
                 period={period}
                 asked={photo}
@@ -117,6 +119,7 @@ export function FocusPane({
           </>
         )}
         <Sensors
+          key={`${unit.id}|${period.from}|${period.to}`}
           unit={unit}
           period={period}
           events={events}
@@ -149,7 +152,7 @@ function Sensors({
   onSeek: (t: number) => void;
 }) {
   const [picked, pick] = usePicked();
-  const { data } = useLoad<SensorSeries>(
+  const { data, error } = useLoad<SensorSeries>(
     `/vehicles/${unit.id}/sensors/series?from=${encodeURIComponent(period.from)}&to=${encodeURIComponent(period.to)}`,
   );
   return (
@@ -158,6 +161,7 @@ function Sensors({
       title={m.common_term_sensors()}
       actions={data ? <SensorAdd series={data} picked={picked} onPicked={pick} /> : null}
     >
+      <Problem error={error} />
       {data ? (
         <SensorPanel
           series={data}
@@ -175,7 +179,7 @@ function Sensors({
           nav={nav}
           untitled
         />
-      ) : (
+      ) : error ? null : (
         <Skeleton className="h-24 w-full" />
       )}
     </Fold>

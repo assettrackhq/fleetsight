@@ -70,10 +70,12 @@ export function CardLive({
     if (!on) fromCard(unit.id, n, 'asked');
     onWatch(on ? null : { unitId: unit.id, at: watch?.at ?? at, channels: [n] });
     if (!mayRecord) return;
+    // The new channel joins before the old leaves, so a recording moves over instead of stopping.
+    if (!on) {
+      if (rec) addChannel(unit, n);
+      else record(unit, [n]);
+    }
     for (const was of channels) dropChannel(unit.id, was);
-    if (on) return;
-    if (rec) addChannel(unit, n);
-    else record(unit, [n]);
   }
 
   return (

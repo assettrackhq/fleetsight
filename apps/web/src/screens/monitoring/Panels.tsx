@@ -151,6 +151,7 @@ export function UnitPanels({
               />
             ) : showsMedia ? (
               <MediaPane
+                key={media.id}
                 unit={unit}
                 me={me}
                 media={media}

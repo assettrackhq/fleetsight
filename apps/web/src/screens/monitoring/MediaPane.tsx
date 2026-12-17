@@ -22,16 +22,16 @@ export function MediaPane({
   className?: string;
 }) {
   const period = ofDay(day(new Date(media.startedAt)));
-  const { data, reload } = useLoad<MediaPage>(
+  const { data, error, reload } = useLoad<MediaPage>(
     `/media?unit=${unit.id}&from=${period.from}&to=${period.to}&pageSize=${PAGE_SIZE.period}`,
   );
-  const item = data ? data.media.find((m) => m.id === media.id) : media;
-  if (!item) return null;
+  const item = data?.media.find((item) => item.id === media.id) ?? media;
   return (
     <StoryPanel
       item={item}
       unit={unit}
       me={me}
+      error={error}
       onClose={onClose}
       onChanged={() => {
         reload();

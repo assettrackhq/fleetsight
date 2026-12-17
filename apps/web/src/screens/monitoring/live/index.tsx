@@ -63,10 +63,10 @@ export function LiveView({
   // A unit's pane hands it over by address: it comes up on the wall.
   const [params] = useSearchParams();
   const asked = params.get('unit');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the address arriving puts it up
   useEffect(() => {
     if (asked && !boxes[asked]) put(asked);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: only the address arriving puts it up
-  }, [asked, put, boxes]);
+  }, [asked]);
 
   // A recording started elsewhere, on the unit's own pane say, comes onto the wall too.
   const recIds = mayRecord ? recs.filter((r) => r.endedAt === null).map((r) => r.unitId) : [];
@@ -131,10 +131,10 @@ export function LiveView({
 
   // Watching has a deadline: a wall left open overnight spends the whole data plan.
   useEffect(() => {
-    if (paused || total === 0) return;
+    if (paused || asking || total === 0) return;
     const timer = window.setTimeout(() => setAsking(true), ASK_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [paused, total]);
+  }, [paused, total, asking]);
 
   const stopAll = useCallback(() => {
     setAsking(false);

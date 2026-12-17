@@ -86,7 +86,7 @@ export function useEscapeStack(
       else if (trip) url.set({ trip: null });
       else if (url.sensorKeys.length) url.set({ sensor: null });
       else if (closeMedia) closeMedia();
-      else if (url.module) url.set({ module: null, event: null, trip: null });
+      else if (url.module) url.set(CLOSE_MODULE);
       else if (url.unitId) url.set({ unit: null });
     }
     document.addEventListener('keydown', onKey);

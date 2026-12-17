@@ -8,9 +8,15 @@ import { PANE_GAP } from '@/components/ui/full';
  */
 export function useCovered(row: RefObject<HTMLElement | null>): number {
   const [covered, setCovered] = useState(0);
+  const [el, setEl] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    const el = row.current;
-    if (!el) return;
+    if (row.current !== el) setEl(row.current);
+  });
+  useLayoutEffect(() => {
+    if (!el) {
+      setCovered(0);
+      return;
+    }
     const read = () => {
       const origin = el.getBoundingClientRect().left;
       const boxes = [...el.children]
@@ -43,6 +49,6 @@ export function useCovered(row: RefObject<HTMLElement | null>): number {
       sizes.disconnect();
       kids.disconnect();
     };
-  }, [row]);
+  }, [el]);
   return covered;
 }

@@ -15,6 +15,7 @@ import { PlusStill, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { CopyField, CopyHint } from '@/components/ui/copy';
 import { Marquee } from '@/components/ui/marquee';
+import { Problem } from '@/components/ui/notice';
 import { ofDay } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
 import { cn } from '@/lib/cn';
@@ -61,12 +62,15 @@ export function CardChips({
 }) {
   const [picking, setPicking] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const { data: sensors } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`, POLL_MS.steady);
+  const { data: sensors, error: sensorsError } = useLoad<Sensors>(
+    `/vehicles/${unit.id}/sensors`,
+    POLL_MS.steady,
+  );
   const known = sensors?.sensors ?? [];
   const picked = chipsOf(chips, known);
   // One read of today's trips for every trip chip, and none while no trip chip is picked.
   const today = ofDay(todayYmd());
-  const { data: day } = useLoad<Trips>(
+  const { data: day, error: dayError } = useLoad<Trips>(
     picked.some((c) => c.group === 'trips')
       ? `/vehicles/${unit.id}/trips?from=${today.from}&to=${today.to}`
       : null,
@@ -112,6 +116,11 @@ export function CardChips({
   useEffect(() => {
     const first = wrap.current?.querySelector<HTMLElement>('[data-chip]');
     if (editing) (first ?? wrap.current?.querySelector<HTMLElement>('[data-add]'))?.focus();
+  }, [editing]);
+
+  // The picker unmounts with editing, so its open state must not outlive it.
+  useEffect(() => {
+    if (!editing) setPicking(false);
   }, [editing]);
 
   function shift(e: KeyboardEvent, key: string) {
@@ -225,6 +234,7 @@ export function CardChips({
             document.body,
           )
         : null}
+      {sensorsError || dayError ? <Problem error={sensorsError ?? dayError} /> : null}
     </div>
   );
 }
