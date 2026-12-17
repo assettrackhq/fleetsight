@@ -167,7 +167,11 @@ it('matches a VU file by VIN and a card file once its card is an ident', async (
     call('GET', `/v1/drivers/${driverId}`, asOperator),
   );
   expect(idents.idents).toContainEqual(
-    expect.objectContaining({ kind: 'tacho_card', value: 'DRIVER0000000100' }),
+    expect.objectContaining({
+      kind: 'tacho_card',
+      value: 'DRIVER0000000100',
+      expiresOn: '2024-12-31',
+    }),
   );
 
   // A file of the card uploaded before it was an ident stays in the queue for a person.
