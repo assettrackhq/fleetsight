@@ -10,6 +10,7 @@ import {
   useState,
 } from 'react';
 import { useLocation } from 'react-router-dom';
+import { useGo } from '@/components/nav';
 import { RowSection } from '@/components/ui/setting-rows';
 import { cn } from '@/lib/cn';
 
@@ -56,7 +57,10 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
               <a
                 key={s.id}
                 href={`#${s.id}`}
-                onClick={() => hold(s.id)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  hold(s.id);
+                }}
                 aria-current={s.id === current ? 'true' : undefined}
                 className={cn(
                   'flex h-row items-center truncate rounded-md px-2 text-body transition-colors',
@@ -73,6 +77,19 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
       ) : null}
     </div>
   );
+}
+
+/**
+ * Brings a section to the top of the box that scrolls it. By hand, not scrollIntoView or the
+ * browser's own anchor jump, which also scroll every box above it and pushed the whole console up.
+ */
+function reveal(id: string) {
+  const el = document.getElementById(id);
+  let box = el?.parentElement;
+  while (box && !/auto|scroll/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  if (!el || !box) return;
+  const margin = Number.parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+  box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - margin;
 }
 
 /** What a person does to move the page themselves: any of these ends a hold. */
@@ -94,10 +111,13 @@ function useCurrent(
   const [current, setCurrent] = useState(() =>
     ids.split(' ').includes(asked) ? asked : sections[0]?.id,
   );
+  const go = useGo();
   const held = useRef<string | null>(null);
   const hold = (id: string) => {
     held.current = id;
     setCurrent(id);
+    reveal(id);
+    void go({ hash: id });
   };
 
   useEffect(() => {
@@ -117,7 +137,7 @@ function useCurrent(
     held.current = asked;
     setCurrent(asked);
     const land = () => {
-      if (held.current === asked) document.getElementById(asked)?.scrollIntoView();
+      if (held.current === asked) reveal(asked);
     };
     land();
     const grows = new ResizeObserver(land);
