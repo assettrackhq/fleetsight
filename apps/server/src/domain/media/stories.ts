@@ -4,7 +4,7 @@ import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { columns, db } from '../../db/client.js';
 import { event, type Media, media, recording, sdRequest, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
-import { addressAt } from '../core/index.js';
+import { addressAt, atomically, lockKey } from '../core/index.js';
 import { channelsOf } from '../fleet/index.js';
 import { fixAt } from './fixAt.js';
 import { PULL_RECORDING, saveAsEvent } from './recordings.js';
@@ -74,7 +74,16 @@ export async function makeStoryEvent(
   mediaId: string,
   by: string,
 ): Promise<{ eventId: string; made: boolean } | null> {
-  const files = await storyFiles(mediaId);
+  const first = (await storyFiles(mediaId))[0];
+  if (!first) return null;
+  /// Locked on the story's first file and read again: two asks at once make one event.
+  return await atomically(async () => {
+    await lockKey(`story-event:${first.id}`);
+    return await storyEvent(await storyFiles(mediaId), by);
+  });
+}
+
+async function storyEvent(files: Media[], by: string) {
   const first = files[0];
   if (!first) return null;
   const already = files.find((f) => f.eventId)?.eventId;

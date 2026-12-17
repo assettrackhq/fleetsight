@@ -1,13 +1,13 @@
 // The second step at sign-in: a secret held aside until it is proven, then backup codes.
 // Codes are stored as hashes and spent on use, the same rule the invitation token follows.
 import { createHash, randomBytes } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { SECOND_MS } from '../config/time.js';
 import { db } from '../db/client.js';
 import type { Row } from '../db/schema/shared.js';
 import { user } from '../db/schema.js';
-import { newTotpSecret, otpauthUrl, totpStep, verifyTotp } from '../infra/totp.js';
+import { newTotpSecret, otpauthUrl, totpStep } from '../infra/totp.js';
 import { state } from '../ports/index.js';
 
 /** How many codes to write down, which is also how many sign-ins a lost phone is worth. */
@@ -59,7 +59,10 @@ export async function confirmTwoFactor(
   code: string,
 ): Promise<{ backupCodes: string[] } | null> {
   const secret = await state().get<string>(pending(id));
-  if (!secret || !verifyTotp(secret, code)) return null;
+  /// Spent like any other: two confirms with one code would both write backup codes, and the code
+  /// that turned the step on would sign in for the rest of its window.
+  const step = secret ? totpStep(secret, code, Date.now()) : null;
+  if (step === null || !(await spend(id, step))) return null;
 
   const backupCodes = Array.from({ length: BACKUP_CODES }, newBackupCode);
   await db
@@ -98,13 +101,13 @@ export async function checkSecondStep(row: Row<typeof user>, code: string): Prom
   const step = totpStep(row.totpSecret, code, now);
   if (step !== null) return spend(row.id, step);
 
-  const left = row.totpBackupHashes ?? [];
+  if (!row.totpBackupHashes) return false;
   const used = hash(code);
-  if (!left.includes(used)) return false;
-
-  await db
+  /// Taken out in the update that checks it is there, so two sign-ins with one code get one row.
+  const spent = await db
     .update(user)
-    .set({ totpBackupHashes: left.filter((one) => one !== used) })
-    .where(eq(user.id, row.id));
-  return true;
+    .set({ totpBackupHashes: sql`${user.totpBackupHashes} - ${used}::text` })
+    .where(and(eq(user.id, row.id), sql`${user.totpBackupHashes} ? ${used}`))
+    .returning({ id: user.id });
+  return spent.length > 0;
 }

@@ -142,7 +142,25 @@ it('spends a backup code on its one use, and keeps the rest', async () => {
 
   // Written down with a dash and retyped without one: the same code either way.
   expect(await checkSecondStep(await row(), (codes[1] ?? '').replace('-', ''))).toBe(true);
-  expect(await checkSecondStep(await row(), codeNow(secret))).toBe(true);
+  // The code that turned the step on was spent doing it.
+  expect(await checkSecondStep(await row(), codeNow(secret))).toBe(false);
+});
+
+it('takes one code once when two confirms or two sign-ins race with it', async () => {
+  const me = await owner();
+  const { secret } = await startTwoFactor(me);
+  const confirms = await Promise.all([
+    confirmTwoFactor(me.id, codeNow(secret)),
+    confirmTwoFactor(me.id, codeNow(secret)),
+  ]);
+  expect(confirms.filter(Boolean)).toHaveLength(1);
+  const codes = confirms.find(Boolean)?.backupCodes ?? [];
+  const [row] = await db.select().from(user).where(eq(user.id, me.id));
+  const signIns = await Promise.all([
+    checkSecondStep(row!, codes[0]!),
+    checkSecondStep(row!, codes[0]!),
+  ]);
+  expect(signIns.filter(Boolean)).toHaveLength(1);
 });
 
 it('leaves nothing behind when two-step is turned off', async () => {

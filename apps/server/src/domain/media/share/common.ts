@@ -61,16 +61,21 @@ async function grantKey(): Promise<Buffer> {
     await db.select(columns(setting)).from(setting).where(eq(setting.key, 'share.key'))
   )[0];
   if (typeof row?.value === 'string' && row.value) return Buffer.from(row.value, 'base64url');
-  const made = randomBytes(32);
-  const value = made.toString('base64url');
+  /// Two first uses at once both make a key; the one stored first is the one both sign with, or a
+  /// grant signed with the loser would be refused on its next request.
   await db
     .insert(setting)
-    .values({ key: 'share.key', value, updatedAt: new Date() })
-    .onConflictDoUpdate({
-      target: [setting.orgId, setting.key],
-      set: { value, updatedAt: new Date() },
-    });
-  return made;
+    .values({
+      key: 'share.key',
+      value: randomBytes(32).toString('base64url'),
+      updatedAt: new Date(),
+    })
+    .onConflictDoNothing({ target: [setting.orgId, setting.key] });
+  const [stored] = await db
+    .select({ value: setting.value })
+    .from(setting)
+    .where(eq(setting.key, 'share.key'));
+  return Buffer.from(stored?.value as string, 'base64url');
 }
 
 const sign = async (token: string, exp: string): Promise<string> =>

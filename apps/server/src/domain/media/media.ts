@@ -1,5 +1,5 @@
 // The library's page of media and the one row behind a file download.
-import { and, count, desc, eq, gt, gte, inArray, isNotNull, lte, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, gte, inArray, isNotNull, lte, ne, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { changed, columns, db } from '../../db/client.js';
@@ -203,7 +203,8 @@ export async function holdClips(input: HoldInput, actor: Actor) {
   const servable = rows.filter((row) => row.status !== 'gone');
   if (servable.length === 0) return { error: 'those files are already gone' } as const;
 
-  await db
+  /// Status is asked again here: a sweep deleting one of these meanwhile has it gone by now.
+  const held = await db
     .update(media)
     .set({
       heldUntil,
@@ -212,13 +213,18 @@ export async function holdClips(input: HoldInput, actor: Actor) {
       heldAt: now,
     })
     .where(
-      inArray(
-        media.id,
-        servable.map((row) => row.id),
+      and(
+        inArray(
+          media.id,
+          servable.map((row) => row.id),
+        ),
+        ne(media.status, 'gone'),
       ),
-    );
+    )
+    .returning({ id: media.id });
+  if (held.length === 0) return { error: 'those files are already gone' } as const;
 
-  return { held: servable.length, heldUntil, skipped: rows.length - servable.length } as const;
+  return { held: held.length, heldUntil, skipped: rows.length - held.length } as const;
 }
 
 /** Let a hold go: the clip returns to the install's days, and may be swept on the next pass. */

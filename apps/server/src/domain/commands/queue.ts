@@ -5,6 +5,7 @@ import { db } from '../../db/client.js';
 import { type UnitCommandRow, unitCommand, vehicle } from '../../db/schema.js';
 import { gatewayConfigured } from '../../infra/gateway.js';
 import { newId } from '../../infra/id.js';
+import { atomically, lockKey } from '../core/index.js';
 import { deliver } from './deliver.js';
 
 export function commandAnswer(row: UnitCommandRow): UnitCommand {
@@ -39,23 +40,29 @@ export async function enqueueCommand(
       .where(eq(vehicle.id, vehicleId))
   )[0];
   if (!found) return null;
-  if (body.name === 'output.set') await supersede(vehicleId, body.properties.index);
   const properties = 'properties' in body ? body.properties : {};
-  const [row] = await db
-    .insert(unitCommand)
-    .values({
-      id: newId(),
-      vehicleId,
-      name: body.name,
-      properties,
-      state: 'queued',
-      attempts: 0,
-      askedBy: by?.id ?? null,
-      askedByName: by?.name ?? null,
-      createdAt: now,
-      expiresAt: new Date(now.getTime() + limits.commands.ttl),
-    })
-    .returning();
+  /// Locked per output, so of two switches at once the later one cancels the earlier.
+  const [row] = await atomically(async () => {
+    if (body.name === 'output.set') {
+      await lockKey(`output:${vehicleId}:${body.properties.index}`);
+      await supersede(vehicleId, body.properties.index);
+    }
+    return await db
+      .insert(unitCommand)
+      .values({
+        id: newId(),
+        vehicleId,
+        name: body.name,
+        properties,
+        state: 'queued',
+        attempts: 0,
+        askedBy: by?.id ?? null,
+        askedByName: by?.name ?? null,
+        createdAt: now,
+        expiresAt: new Date(now.getTime() + limits.commands.ttl),
+      })
+      .returning();
+  });
   const made = row!;
 
   if (gatewayConfigured() && found.connected) {

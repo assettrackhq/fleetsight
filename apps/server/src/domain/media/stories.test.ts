@@ -162,6 +162,25 @@ it('makes one footage event for a pull, and gives the same one back when asked a
   expect(await makeStoryEvent('missing', 'Owner')).toBeNull();
 });
 
+it('makes one event when the same story is asked for twice at once', async () => {
+  await file('a', 5);
+  await file('b', 0, { channel: 2 });
+  await pull('p1', ['a', 'b']);
+  await db
+    .insert(recording)
+    .values({ id: 'r3', vehicleId: 'veh1', ident: 'cam-1', startedAt: new Date(START) });
+  await file('r-b', 0, { source: 'live', recordingId: 'r3' });
+
+  const [one, two] = await Promise.all([
+    makeStoryEvent('a', 'Owner'),
+    makeStoryEvent('b', 'Owner'),
+  ]);
+  const live = await Promise.all([makeStoryEvent('r-b', 'Owner'), makeStoryEvent('r-b', 'Owner')]);
+  expect(one?.eventId).toBe(two?.eventId);
+  expect(live[0]?.eventId).toBe(live[1]?.eventId);
+  expect(await db.select().from(event)).toHaveLength(2);
+});
+
 /// An alarm's clip is tied to its event, and the event is kept off the board until an alert or a
 /// person says otherwise: asking for the clip's card is a person saying so.
 it('puts an alarm kept off the board on it when its clip is made a card, once', async () => {
