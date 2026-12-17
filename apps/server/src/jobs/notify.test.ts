@@ -240,6 +240,35 @@ it('writes about a card whose batch committed behind the cursor, once', async ()
   expect(to(before, 'owner@example.test')).toHaveLength(0);
 });
 
+it('reads from the furthest-behind cursor while someone who was never written to waits too', async () => {
+  const landed = new Date(Date.now() - 8 * HOUR);
+  await db.insert(user).values([
+    {
+      id: 'behind',
+      email: 'behind@example.test',
+      role: 'operator',
+      passwordHash: 'x',
+      alertedUpTo: new Date(landed.getTime() - HOUR),
+    },
+    { id: 'newcomer', email: 'newcomer@example.test', role: 'operator', passwordHash: 'x' },
+  ]);
+  await db.insert(event).values({
+    id: 'e-behind',
+    key: 'gw-behind',
+    ident: 'dev-1',
+    vehicleId: 'v1',
+    type: 'smoking',
+    severity: 4,
+    occurredAt: landed,
+    receivedAt: landed,
+    ingestedAt: landed,
+  });
+  const before = letters.length;
+  await notifyOnce();
+  expect(to(before, 'behind@example.test').join('')).toContain('Smoking');
+  expect(to(before, 'newcomer@example.test').join('')).not.toContain('Smoking');
+});
+
 it('keeps the cursor where it was when the relay will not take the letter', async () => {
   const left = await card({ severity: 4, type: 'rollover' });
   relay.close();

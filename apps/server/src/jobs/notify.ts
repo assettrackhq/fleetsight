@@ -111,7 +111,11 @@ async function send(reader: Reader, alerts: Alert[], settings: Settings): Promis
  * sent through the quiet is left out of that letter.
  */
 async function deliverTo(reader: Reader, all: Alert[], settings: Settings, now: Date) {
-  const seen = unseen(reader, 'upTo', all);
+  /// The read may reach back for someone further behind; a person never written to starts fresh.
+  const fresh = now.getTime() - limits.alerts.fresh;
+  const seen = reader.upTo
+    ? unseen(reader, 'upTo', all)
+    : all.filter((one) => one.ingestedAt.getTime() > fresh);
   const wanted = seen.filter((one) => hears(reader.wants, one, now));
   if (isQuiet(reader.wants.quiet, now)) {
     const unsent = new Set(unseen(reader, 'criticalUpTo', all).map((one) => one.id));
@@ -137,9 +141,11 @@ export async function notifyOnce(now = new Date(), posts: Post[] = ['digest', 'u
   if (!mailConfigured()) return 0;
   const readers = await alertRecipients(posts);
   if (readers.length === 0) return 0;
-  /// Read once from the furthest-behind cursor; a person who was never written to reads as zero.
-  const oldest = Math.min(...readers.map((one) => one.upTo?.getTime() ?? 0));
-  const all = await alertsSince(oldest ? new Date(oldest) : null, now, limits.alerts.overlap);
+  /// Read once from the furthest-behind cursor; a person who was never written to reads from the
+  /// fresh window, so they never pull the read later than someone with a cursor.
+  const fresh = now.getTime() - limits.alerts.fresh;
+  const oldest = Math.min(...readers.map((one) => one.upTo?.getTime() ?? fresh));
+  const all = await alertsSince(new Date(oldest), now, limits.alerts.overlap);
   if (all.length === 0) return 0;
   const settings = await readSettings();
   let sent = 0;
