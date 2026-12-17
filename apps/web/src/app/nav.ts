@@ -12,6 +12,7 @@ import {
   Shapes,
   Sliders,
   Tiles,
+  UserRound,
 } from '@/components/icons';
 import { m } from '@/paraglide/messages.js';
 
@@ -27,8 +28,16 @@ export interface NavItem {
   also?: string[];
   badge?: 'cards';
   /** Pages of one section, each its own route. */
-  /** `end`: only the exact path, for a page that is also the section's root. `may`: role-gated. */
-  pages?: { to: string; label: string; note?: string; end?: boolean; may?: Action }[];
+  /** `end`: only the exact path, for a page that is also the section's root. `may`: role-gated.
+   * `group`: the caption the sidebar draws over the first page of each run of one group. */
+  pages?: {
+    to: string;
+    label: string;
+    note?: string;
+    end?: boolean;
+    may?: Action;
+    group?: string;
+  }[];
   /** The pages are the screen's own tabs: the palette lands on each, the sidebar lists none. */
   tabbed?: boolean;
 }
@@ -61,6 +70,83 @@ export const OBJECTS: NavItem = {
       may: 'tacho.read',
     },
   ],
+};
+
+/** The install's own setup, last in the sidebar for everyone; each role sees the pages it may open. */
+export const SETTINGS: NavItem = {
+  to: '/settings',
+  label: m.common_term_settings(),
+  note: m.shell_nav_settings_note(),
+  icon: Sliders,
+  pages: [
+    {
+      to: '/settings',
+      label: m.shell_nav_install(),
+      note: m.shell_nav_install_note(),
+      end: true,
+    },
+    {
+      to: '/settings/units',
+      label: m.common_term_units(),
+      note: m.shell_nav_units_note(),
+      group: m.shell_nav_group_units(),
+    },
+    {
+      to: '/settings/sensor-templates',
+      label: m.shell_nav_sensor_templates(),
+      note: m.shell_nav_sensor_templates_note(),
+      group: m.shell_nav_group_units(),
+    },
+    {
+      to: '/settings/unit-views',
+      label: m.shell_nav_unit_views(),
+      note: m.shell_nav_unit_views_note(),
+      may: 'settings.write',
+      group: m.shell_nav_group_units(),
+    },
+    {
+      to: '/settings/alerts',
+      label: m.shell_nav_alerts(),
+      note: m.shell_nav_alerts_note(),
+      may: 'alerts.read',
+      group: m.shell_nav_group_alerts(),
+    },
+    {
+      to: '/settings/email',
+      label: m.shell_nav_email(),
+      note: m.shell_nav_email_note(),
+      may: 'settings.write',
+      group: m.shell_nav_group_alerts(),
+    },
+    {
+      to: '/settings/users',
+      label: m.shell_nav_people(),
+      note: m.shell_nav_people_note(),
+      group: m.shell_nav_group_users(),
+    },
+    {
+      to: '/settings/keys',
+      label: m.shell_nav_keys(),
+      note: m.shell_nav_keys_note(),
+      may: 'keys.write',
+      group: m.shell_nav_group_users(),
+    },
+    {
+      to: '/settings/audit',
+      label: m.common_term_audit(),
+      note: m.shell_nav_audit_note(),
+      may: 'audit.read',
+      group: m.shell_nav_group_users(),
+    },
+  ],
+};
+
+/** Your own profile, password, keys and alarms: reached from the account menu, not the sidebar. */
+export const ACCOUNT: NavItem = {
+  to: '/account',
+  label: m.common_term_account(),
+  note: m.shell_nav_account_note(),
+  icon: UserRound,
 };
 
 export const NAV: NavItem[] = [
@@ -113,71 +199,8 @@ export const NAV: NavItem[] = [
     icon: Report,
   },
   OBJECTS,
+  SETTINGS,
 ];
-
-/** Reached from the account menu; the sidebar shows it only while one of its pages is open. */
-export const SETTINGS: NavItem = {
-  to: '/settings',
-  label: m.common_term_settings(),
-  note: m.shell_nav_settings_note(),
-  icon: Sliders,
-  pages: [
-    {
-      to: '/settings',
-      label: m.shell_nav_install(),
-      note: m.shell_nav_install_note(),
-      end: true,
-    },
-    {
-      to: '/settings/brand',
-      label: m.shell_nav_brand(),
-      note: m.shell_nav_brand_note(),
-      may: 'settings.write',
-    },
-    {
-      to: '/settings/appearance',
-      label: m.common_term_appearance(),
-      note: m.shell_nav_appearance_note(),
-    },
-    {
-      to: '/settings/notifications',
-      label: m.common_term_notifications(),
-      note: m.shell_nav_notifications_note(),
-    },
-    {
-      to: '/settings/alerts',
-      label: m.shell_nav_alerts(),
-      note: m.shell_nav_alerts_note(),
-      may: 'alerts.read',
-    },
-    {
-      to: '/settings/email',
-      label: m.shell_nav_email(),
-      note: m.shell_nav_email_note(),
-      may: 'settings.write',
-    },
-    { to: '/settings/units', label: m.common_term_units(), note: m.shell_nav_units_note() },
-    {
-      to: '/settings/sensor-templates',
-      label: m.shell_nav_sensor_templates(),
-      note: m.shell_nav_sensor_templates_note(),
-    },
-    {
-      to: '/settings/unit-views',
-      label: m.shell_nav_unit_views(),
-      note: m.shell_nav_unit_views_note(),
-      may: 'settings.write',
-    },
-    { to: '/settings/people', label: m.shell_nav_people(), note: m.shell_nav_people_note() },
-    { to: '/settings/keys', label: m.shell_nav_keys(), note: m.shell_nav_keys_note() },
-    {
-      to: '/settings/audit',
-      label: m.common_term_audit(),
-      note: m.shell_nav_audit_note(),
-      may: 'audit.read',
-    },
-  ],
-};
 
 export function isActive(item: NavItem, pathname: string): boolean {
   if (item.exact ? pathname === item.to : pathname.startsWith(item.to)) return true;
@@ -193,6 +216,7 @@ export function subLinks(item: NavItem, pathname: string, me: Me) {
       label: page.label,
       to: page.to,
       on: page.end ? pathname === page.to : pathname.startsWith(page.to),
+      group: page.group,
     }));
 }
 
@@ -200,7 +224,7 @@ export function subLinks(item: NavItem, pathname: string, me: Me) {
  * Every screen the palette can land on: a section's pages stand for it, not the section — except
  * a tabbed one, which is a screen under its own name as well as the tabs it opens on.
  */
-export const SCREENS: (NavItem & { may?: Action; end?: boolean })[] = [...NAV, SETTINGS].flatMap(
+export const SCREENS: (NavItem & { may?: Action; end?: boolean })[] = [...NAV, ACCOUNT].flatMap(
   (item) =>
     item.pages
       ? [

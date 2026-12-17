@@ -1,0 +1,31 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { me } from '@/mock/fixtures/people';
+import { SettingsRoutes } from '.';
+
+// A server render runs no effects, so the redirect is read off what Navigate was handed.
+vi.mock('react-router-dom', async (actual) => ({
+  ...(await actual<typeof import('react-router-dom')>()),
+  Navigate: ({ to }: { to: string | { pathname: string; search: string } }) => (
+    <output>{typeof to === 'string' ? to : `${to.pathname}${to.search}`}</output>
+  ),
+}));
+
+const landing = (path: string) =>
+  renderToStaticMarkup(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/settings/*" element={<SettingsRoutes me={me} />} />
+      </Routes>
+    </MemoryRouter>,
+  ).match(/<output>([^<]*)<\/output>/)?.[1];
+
+describe('SettingsRoutes', () => {
+  it('sends the pages that moved to where they are now', () => {
+    expect(landing('/settings/people?q=x')).toBe('/settings/users?q=x');
+    expect(landing('/settings/brand')).toBe('/settings');
+    expect(landing('/settings/appearance')).toBe('/account#appearance');
+    expect(landing('/settings/notifications')).toBe('/account#notifications');
+  });
+});

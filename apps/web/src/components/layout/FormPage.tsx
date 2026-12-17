@@ -33,7 +33,7 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
     // the outline, and on a tight screen the column gives way to the left instead of covering it.
     <div
       ref={root}
-      className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,720px)_minmax(10rem,1fr)] lg:gap-6"
+      className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,720px)_minmax(12rem,1fr)] lg:gap-6"
     >
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3 lg:col-start-2">
         {sections.map((s) => (
@@ -46,7 +46,7 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
       </div>
       {outline ? (
         <nav className="sticky top-0 hidden self-start lg:block">
-          <div className="grid w-40 gap-px">
+          <div className="grid w-48 gap-px">
             {sections.map((s) => (
               <a
                 key={s.id}

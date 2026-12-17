@@ -248,7 +248,7 @@ const PAGES: Record<string, string> = {
   drivers: '/objects/drivers',
   keys: '/settings/keys',
   'unit-groups': '/objects/unit-groups',
-  users: '/settings/people',
+  users: '/settings/users',
   'zone-groups': '/objects/zones/groups',
   zones: '/objects/zones',
 };

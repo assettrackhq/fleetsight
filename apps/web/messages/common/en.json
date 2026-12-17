@@ -246,5 +246,6 @@
   "common_tip_playback_position": "Playback position",
   "common_tip_remove": "Remove {label}",
   "common_tip_undo_shortcut": "Undo (⌘Z)",
-  "common_title_new_widget": "New widget"
+  "common_title_new_widget": "New widget",
+  "common_term_account": "Account"
 }

@@ -254,10 +254,10 @@ export const Top: StoryObj = {
           <Brand name={m.shell_text_default_install_name()} />
         </span>
         <span className="w-56">
-          <UserMenu me={me} settings={CONSOLE_NAV.settings} onSignOut={() => {}} />
+          <UserMenu me={me} account={CONSOLE_NAV.account} onSignOut={() => {}} />
         </span>
         <span className="w-12">
-          <UserMenu me={me} settings={CONSOLE_NAV.settings} onSignOut={() => {}} compact />
+          <UserMenu me={me} account={CONSOLE_NAV.account} onSignOut={() => {}} compact />
         </span>
       </div>
     </div>

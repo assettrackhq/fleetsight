@@ -15,13 +15,13 @@ import { Brand } from './Brand';
 
 export function UserMenu({
   me,
-  settings,
+  account,
   onSignOut,
   compact = false,
 }: {
   me: Me;
-  /** The menu's link to the settings, where the app has them. */
-  settings?: NavItem;
+  /** The menu's link to the person's own page, where the app has one. */
+  account?: NavItem;
   onSignOut: () => void;
   /** The collapsed rail: the avatar alone. */
   compact?: boolean;
@@ -67,9 +67,9 @@ export function UserMenu({
             ) : null}
           </div>
           <div className="my-1 h-px bg-border" />
-          {settings ? (
-            <Link to={settings.to} onClick={() => setOpen(false)} className={item}>
-              <settings.icon className="size-4 text-muted-foreground" /> {settings.label}
+          {account ? (
+            <Link to={account.to} onClick={() => setOpen(false)} className={item}>
+              <account.icon className="size-4 text-muted-foreground" /> {account.label}
             </Link>
           ) : null}
           {help ? (
