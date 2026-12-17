@@ -335,15 +335,16 @@ export async function feed(
     else if (swept)
       await requestReplay(entry.vehicleId, new Date(before.at.getTime() - still), notFed);
     else {
-      const runs = runsOf(dropJumps(entry.messages, before, gap), before, gap);
-      if (pending) judged.push([entry.vehicleId, pending, newest, first.timestamp]);
+      const kept = dropJumps(entry.messages, before, gap);
+      const runs = runsOf(kept, before, gap);
+      if (pending) judged.push([entry.vehicleId, pending, kept.at(-1)?.timestamp, first.timestamp]);
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) together.push({ ...entry, messages: run });
       else if (runs.length > 1) made.push(...(await feedVehicle(entry, before, settings)));
     }
   }
   if (together.length > 0) made.push(...(await throughEngine(together)));
-  /// After the engine took them: a feed that failed judged nothing, and the recompute acts on it.
+  /// After the engine took them; what a failed feed or a dropped jump left, the recompute judges.
   await savePending(judged);
   return made;
 }
