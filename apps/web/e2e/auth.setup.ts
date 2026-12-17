@@ -11,7 +11,6 @@ setup('the owner signs in', async ({ page }) => {
   expect((await signedIn).ok()).toBe(true);
 
   // The first-run brand wizard stands in front of every screen until it is done once.
-  expect((await page.request.put('/v1/settings', { data: { brandSetUp: true } })).ok()).toBe(true);
   await page.goto('/');
   await expect(page.getByRole('navigation')).toBeVisible();
   await page.context().storageState({ path: SIGNED_IN });
