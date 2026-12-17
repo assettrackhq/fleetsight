@@ -10,6 +10,7 @@ const { db } = await import('../db/client.js');
 const { audit, user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
+const { keyCeiling } = await import('../access/apikey.js');
 
 const app = buildApp(ports.deps());
 const PASSWORD = 'correct horse battery staple';
@@ -69,8 +70,23 @@ it('mints a key for the caller, shows it to them alone, and lets only them revok
   expect(JSON.stringify(rows)).not.toContain(made.secret);
 });
 
-it('refuses a key with no name', async () => {
-  for (const body of [{ name: '   ' }, {}, null]) {
+it('answers every list with the owner’s role as it stands now', async () => {
+  const carol = await signIn('carol', 'owner');
+  const dana = await signIn('dana', 'owner');
+  const made = (await (await call(dana, 'POST', undefined, { name: 'demoted' })).json()) as Key;
+  const { eq } = await import('drizzle-orm');
+  await db.update(user).set({ role: 'viewer' }).where(eq(user.id, 'dana'));
+
+  type Shown = Key & { role: string; actions: string[] };
+  const own = ((await (await call(dana, 'GET')).json()) as { keys: Shown[] }).keys;
+  const all = ((await (await call(carol, 'GET', '/v1/keys')).json()) as { keys: Shown[] }).keys;
+  for (const shown of [own.find((k) => k.id === made.id), all.find((k) => k.id === made.id)]) {
+    expect(shown).toMatchObject({ role: 'viewer', actions: keyCeiling('viewer') });
+  }
+});
+
+it('refuses a key with no name, or a name past 120 characters', async () => {
+  for (const body of [{ name: '   ' }, {}, null, { name: 'x'.repeat(121) }]) {
     expect((await call(alice, 'POST', undefined, body)).status).toBe(400);
   }
 });

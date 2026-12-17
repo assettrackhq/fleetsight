@@ -37,7 +37,7 @@ export type KeyMade = z.infer<typeof keyMade>;
 
 /// What a key is minted from: a name. It acts as the person who mints it, so there is nothing else
 /// to choose.
-export const newKey = z.object({ name: z.string().trim().min(1) }).meta({ id: 'NewKey' });
+export const newKey = z.object({ name: z.string().trim().min(1).max(120) }).meta({ id: 'NewKey' });
 export type NewKey = z.infer<typeof newKey>;
 
 export const keysQuery = z.object({

@@ -48,6 +48,15 @@ export function readApiKeyHeader(req: { header(name: string): string | undefined
 /// at all (null) is for a request that sent no token.
 export type KeyRead = { key: ApiKey; org: string } | { unresolved: 'revoked' | 'unknown' };
 
+/// The key's owner, and only in the key's own organisation: a row pointing across organisations
+/// finds nobody, so it resolves as revoked rather than as a person somewhere else.
+const ownerOf = and(eq(user.id, apiKey.ownerUserId), eq(user.orgId, apiKey.orgId));
+
+/** A key as it acts: an owned one with its owner's current role and that role's ceiling, whatever
+ *  was stored at mint. A key with no owner keeps its stored record, and never resolves. */
+const asOwned = <K extends ApiKey>(key: K, ownerRole: Role | null): K =>
+  ownerRole ? { ...key, role: ownerRole, actions: keyCeiling(ownerRole) } : key;
+
 /**
  * The key a token stands for and its organisation, or the reason it stands for none, so the guard can
  * tell an agent whose key was revoked from one that sent nothing: the first goes looking for a new
@@ -66,7 +75,7 @@ export async function readApiKey(token: string | null): Promise<KeyRead | null> 
       db
         .select({ key: columns(apiKey), org: apiKey.orgId, ownerRole: user.role })
         .from(apiKey)
-        .leftJoin(user, eq(user.id, apiKey.ownerUserId))
+        .leftJoin(user, ownerOf)
         .where(eq(apiKey.hash, hashApiKey(token))),
     )
   )[0];
@@ -74,7 +83,7 @@ export async function readApiKey(token: string | null): Promise<KeyRead | null> 
   /// A null owner is a legacy fleet key or one whose person was removed: either way it is nobody's,
   /// and a key that is nobody's does not work, whatever its stored role says.
   if (row.key.revokedAt || !row.ownerRole) return { unresolved: 'revoked' };
-  const owned = { ...row.key, role: row.ownerRole, actions: keyCeiling(row.ownerRole) };
+  const owned = asOwned(row.key, row.ownerRole);
 
   const now = Date.now();
   if (row.key.lastUsedAt && now - row.key.lastUsedAt.getTime() < limits.access.keyTouch) {
@@ -100,12 +109,13 @@ export async function listApiKeys(
     filter.owner === undefined ? undefined : eq(apiKey.ownerUserId, filter.owner),
     filter.live ? isNull(apiKey.revokedAt) : undefined,
   );
-  return await db
-    .select({ ...columns(apiKey), ownerName: user.name })
+  const rows = await db
+    .select({ key: columns(apiKey), ownerName: user.name, ownerRole: user.role })
     .from(apiKey)
-    .leftJoin(user, eq(user.id, apiKey.ownerUserId))
+    .leftJoin(user, ownerOf)
     .where(where)
     .orderBy(desc(apiKey.createdAt));
+  return rows.map((row) => ({ ...asOwned(row.key, row.ownerRole), ownerName: row.ownerName }));
 }
 
 /** The stored row and the token that exists nowhere else. The role and set are stored as a record

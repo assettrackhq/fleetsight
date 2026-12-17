@@ -29,6 +29,9 @@ export const shown = (row: ApiKey & { ownerName?: string | null }) => ({
 
 export const keys = new Hono<Vars>();
 
+/// A name is read in a list and on every audit row the key writes, so it is a label, not a note.
+const KEY_NAME_MOST = 120;
+
 /// Everybody's keys are for whoever may manage them; a person's own are under /v1/auth/keys.
 keys.get('/', may('keys.write'), async (c) => {
   const owner = c.req.query('owner') || undefined;
@@ -40,7 +43,10 @@ export function nameOf(parsed: unknown): { name: string } | { error: string } {
   /// `null` and `3` are valid JSON, so a parse that succeeded is not yet an object to read.
   const body = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as { name?: unknown };
   const name = typeof body.name === 'string' ? body.name.trim() : '';
-  return name ? { name } : { error: 'a key needs a name' };
+  if (!name) return { error: 'a key needs a name' };
+  if (name.length > KEY_NAME_MOST)
+    return { error: `a key name is at most ${KEY_NAME_MOST} characters` };
+  return { name };
 }
 
 keys.delete('/:id', may('keys.write'), async (c) => {
