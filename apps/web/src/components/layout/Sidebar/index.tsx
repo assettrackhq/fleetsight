@@ -16,6 +16,9 @@ import { UserMenu } from '../TopBar';
 import { Appearance } from './appearance.js';
 import { Row } from './row.js';
 
+/** Longer than a list takes to open (duration-200 in row.tsx), so its end is still heard. */
+const OPEN_MS = 400;
+
 export function Sidebar({
   me,
   nav,
@@ -48,19 +51,32 @@ export function Sidebar({
   useEffect(() => {
     const nav = navRef.current;
     if (!nav || !pathname) return;
-    // By hand, not scrollIntoView, which also scrolls the boxes above the list. Again once a list
-    // has opened, since the page's row has no room to be brought into view while it opens.
-    const show = (e?: TransitionEvent) => {
-      if (e && e.propertyName !== 'grid-template-rows') return;
-      const row = nav.querySelector('[aria-current="page"]')?.getBoundingClientRect();
+    const page = () => nav.querySelector('[aria-current="page"]');
+    // By hand, not scrollIntoView, which also scrolls the boxes above the list.
+    const show = () => {
+      const row = page()?.getBoundingClientRect();
       const box = nav.getBoundingClientRect();
       if (!row) return;
       if (row.top < box.top) nav.scrollTop += row.top - box.top;
       else if (row.bottom > box.bottom) nav.scrollTop += row.bottom - box.bottom;
     };
     show();
-    nav.addEventListener('transitionend', show);
-    return () => nav.removeEventListener('transitionend', show);
+    // The page's row has no room to come into view while its list opens, so once more when that
+    // list has opened; only for this change of page, so opening another group later moves nothing.
+    const opened = (e: TransitionEvent) => {
+      const row = page();
+      if (e.propertyName !== 'grid-template-rows' || !row || !(e.target as Node).contains(row))
+        return;
+      stop();
+      show();
+    };
+    const stop = () => {
+      nav.removeEventListener('transitionend', opened);
+      clearTimeout(timer);
+    };
+    nav.addEventListener('transitionend', opened);
+    const timer = setTimeout(stop, OPEN_MS);
+    return stop;
   }, [pathname]);
 
   return (

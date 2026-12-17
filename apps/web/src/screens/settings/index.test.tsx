@@ -51,4 +51,11 @@ describe('SettingsRoutes', () => {
       expect(landing(`/settings/${path}`, viewer)).toBe('/settings');
     }
   });
+
+  it('holds the gate whatever the letter case of the address, as the router matches it', () => {
+    const viewer = { ...me, role: 'viewer' as const };
+    for (const path of ['Keys', 'AUDIT', 'Billing', 'Unit-Views']) {
+      expect(landing(`/settings/${path}`, viewer)).toBe('/settings');
+    }
+  });
 });

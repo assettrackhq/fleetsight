@@ -78,6 +78,27 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
 }
 
 /**
+ * The section being read, from where each one sits: the one across the line, else, of those on
+ * screen between the line and the end of the box, the one whose top is nearest the line.
+ */
+export function nearest(
+  sections: { id: string; top: number; bottom: number }[],
+  line: number,
+  end: number,
+): string | undefined {
+  const across = sections.find((s) => s.top <= line && s.bottom > line);
+  if (across) return across.id;
+  let near: string | undefined;
+  let gap = Number.POSITIVE_INFINITY;
+  for (const s of sections) {
+    if (s.bottom <= line || s.top >= end) continue;
+    const off = Math.abs(s.top - line);
+    if (off < gap) [near, gap] = [s.id, off];
+  }
+  return near;
+}
+
+/**
  * Brings a section to the top of the box that scrolls it. By hand, not scrollIntoView or the
  * browser's own anchor jump, which also scroll every box above it and pushed the whole console up.
  */
@@ -156,16 +177,13 @@ function useCurrent(
       if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return setCurrent(list.at(-1));
       // The line a section lands on when it is brought to the top: what is read first.
       const line = box === document.documentElement ? 0 : box.getBoundingClientRect().top;
-      let near = list[0];
-      let gap = Number.POSITIVE_INFINITY;
-      for (const id of list) {
+      const end =
+        box === document.documentElement ? innerHeight : box.getBoundingClientRect().bottom;
+      const rects = list.flatMap((id) => {
         const rect = document.getElementById(id)?.getBoundingClientRect();
-        // A section whose last row has gone above the line is no longer being read.
-        if (!rect || rect.bottom <= line) continue;
-        const off = Math.abs(rect.top - line);
-        if (off < gap) [near, gap] = [id, off];
-      }
-      setCurrent(near);
+        return rect ? [{ id, top: rect.top, bottom: rect.bottom }] : [];
+      });
+      setCurrent(nearest(rects, line, end) ?? list[0]);
     }
     // The page scrolls inside its sheet, not the window; capture hears that scroll from here.
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });

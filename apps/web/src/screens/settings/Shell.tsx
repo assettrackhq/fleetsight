@@ -14,7 +14,8 @@ const ALERTS = '/settings/alerts';
 const FIRINGS = '/settings/alerts/firings';
 
 export function SettingsShell({ me }: { me: Me }) {
-  const { pathname } = useLocation();
+  // Lower-cased, since the router matches /settings/Keys as /settings/keys and so must the gate.
+  const pathname = useLocation().pathname.toLowerCase();
   const go = useGo();
   // The sidebar picks the section; the heading names it.
   const page = SETTINGS.pages?.find((p) => (p.end ? pathname === p.to : pathname.startsWith(p.to)));
