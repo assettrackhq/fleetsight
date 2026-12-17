@@ -12,13 +12,13 @@ import { m } from '@/paraglide/messages.js';
 
 /** Enough buckets for a line to have a shape, and a dip to show what the join does to it. */
 const LINE = [12, 19, 14, 27, 22, 31, 24, 38].map((value, at) => ({
-  label: `D${at + 1}`,
+  label: m.settings_text_sample_day({ n: at + 1 }),
   value,
   shown: String(value),
 }));
 
 const COLUMNS = [9, 16, 24, 31, 22, 14, 27].map((value, at) => ({
-  label: `D${at + 1}`,
+  label: m.settings_text_sample_day({ n: at + 1 }),
   value,
   shown: String(value),
 }));

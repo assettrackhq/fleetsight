@@ -30,12 +30,14 @@ export function SensorTemplatesSettings() {
   const me = useMe();
   const mayWrite = can(me, 'sensors.write');
   const { data, error: failed, reload } = useLoad<SensorTemplates>(PATH);
-  const { data: units } = useLoad<Units>('/vehicles');
+  const { data: units, error: unitsError } = useLoad<Units>('/vehicles');
   const fleet = units?.vehicles ?? [];
   // Every unit has the same system sensors: any one unit's list names them, and its parameters are
   // what a formula is offered.
   const first = fleet[0]?.id;
-  const { data: config } = useLoad<SensorDefs>(first ? `/vehicles/${first}/sensors/config` : null);
+  const { data: config, error: configError } = useLoad<SensorDefs>(
+    first ? `/vehicles/${first}/sensors/config` : null,
+  );
   const system = (config?.sensors ?? []).filter((s) => s.type === 'system');
   const channels = fleet.reduce<Channel[]>(
     (most, u) => (u.channels.length > most.length ? u.channels : most),
@@ -47,7 +49,8 @@ export function SensorTemplatesSettings() {
   const open = params.get('open');
   const setOpen = (id: string | null) => set('open', id);
   const [making, setMaking] = useState(false);
-  const q = params.get('q')?.toLowerCase();
+  const typed = params.get('q');
+  const q = typed?.toLowerCase();
   const templates = data?.templates;
   const shown = templates?.filter((t) => !q || t.name.toLowerCase().includes(q));
   const template = templates?.find((t) => t.id === open) ?? null;
@@ -74,7 +77,7 @@ export function SensorTemplatesSettings() {
 
   return (
     <>
-      <Problem error={error ?? failed} />
+      <Problem error={error ?? failed ?? unitsError ?? configError} />
       <SplitView
         editor
         aside={
@@ -114,7 +117,7 @@ export function SensorTemplatesSettings() {
         <div className="grid gap-3">
           <FindBar
             placeholder={m.settings_field_search_templates()}
-            chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
+            chips={typed ? [{ key: 'q', label: typed, onRemove: () => set('q', null) }] : []}
             picks={[]}
             onText={(text) => set('q', text)}
             {...(mayWrite
@@ -133,7 +136,7 @@ export function SensorTemplatesSettings() {
             <DataTable
               dense
               rows={shown}
-              loading={!templates}
+              loading={!templates && !failed}
               columns={columns}
               active={open}
               onRowClick={(t) => {

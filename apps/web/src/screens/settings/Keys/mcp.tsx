@@ -1,13 +1,14 @@
 // The MCP endpoint an assistant talks to: where it is and the config a client takes, each copied on
 // a click, and its tools, folded until asked for.
 
-import { useState } from 'react';
 import { type McpInfo, useLoad } from '@/api';
 import { MetaBadge } from '@/components/domain/MetaBadge';
 import { Check, ChevronRight, Copy, FileText, Network } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useCopy } from '@/components/ui/copy';
 import { Skeleton } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { RowSection, ValueRow } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
 import { ROLE_META } from '@/domain/meta';
@@ -33,8 +34,8 @@ const TOOL_COLUMNS: Column<McpInfo['tools'][number] & { id: string }>[] = [
 ];
 
 export function McpCard() {
-  const { data } = useLoad<McpInfo>('/mcp');
-  if (!data) return <Skeleton className="h-56 w-full" />;
+  const { data, error } = useLoad<McpInfo>('/mcp');
+  if (!data) return error ? <Problem error={error} /> : <Skeleton className="h-56 w-full" />;
   return (
     <>
       <RowSection title={m.settings_panel_mcp()}>
@@ -73,12 +74,7 @@ export function McpCard() {
 }
 
 export function Copyable({ value, multiline = false }: { value: string; multiline?: boolean }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    await navigator.clipboard.writeText(value);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
-  }
+  const [copied, copy] = useCopy();
   return (
     <div className="flex items-start gap-2">
       <pre
@@ -92,7 +88,7 @@ export function Copyable({ value, multiline = false }: { value: string; multilin
         variant="outline"
         size="icon"
         aria-label={m.common_button_copy()}
-        onClick={() => void copy()}
+        onClick={() => copy(value)}
       >
         {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
       </Button>

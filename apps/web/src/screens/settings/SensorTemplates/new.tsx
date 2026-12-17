@@ -1,5 +1,6 @@
 // A template not made yet: its name, and the unit whose own sensors it starts from, or none.
 
+import type { SensorTemplateBody } from '@fleetsight/contract';
 import { useState } from 'react';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { VehicleFront } from '@/components/icons';
@@ -17,10 +18,13 @@ export function NewTemplatePanel({
   units: { id: string; name: string }[];
   busy: boolean;
   onClose: () => void;
-  onCreate: (body: { name: string; fromUnit?: string }) => void;
+  onCreate: (body: SensorTemplateBody) => void;
 }) {
   const [name, setName] = useState('');
   const [from, setFrom] = useState('');
+  const add = () => {
+    if (!busy && name.trim()) onCreate({ name: name.trim(), ...(from ? { fromUnit: from } : {}) });
+  };
   return (
     <Panel
       title={
@@ -30,7 +34,7 @@ export function NewTemplatePanel({
           autoFocus
           onChange={(e) => setName(e.currentTarget.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') e.currentTarget.blur();
+            if (e.key === 'Enter') add();
           }}
         />
       }
@@ -41,11 +45,7 @@ export function NewTemplatePanel({
           <Button variant="ghost" onClick={onClose}>
             {m.common_button_cancel()}
           </Button>
-          <Button
-            variant="accent"
-            disabled={busy || !name.trim()}
-            onClick={() => onCreate({ name: name.trim(), ...(from ? { fromUnit: from } : {}) })}
-          >
+          <Button variant="accent" disabled={busy || !name.trim()} onClick={add}>
             {m.common_button_add()}
           </Button>
         </div>

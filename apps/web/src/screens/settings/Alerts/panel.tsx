@@ -320,7 +320,11 @@ export function AlertPanel({
       <Confirm
         open={dropping}
         onClose={() => setDropping(false)}
-        onConfirm={onDelete}
+        onConfirm={() => {
+          // Closed first: a refusal shows on the page, which the dialog would cover.
+          setDropping(false);
+          onDelete();
+        }}
         title={m.common_dialog_delete_name({ name: edit.name })}
         verb={m.common_dialog_delete_confirm()}
         danger

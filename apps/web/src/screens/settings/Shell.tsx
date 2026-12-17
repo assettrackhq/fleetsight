@@ -1,5 +1,5 @@
-// Settings is seven pages, not one long scroll: the sidebar picks which, the Outlet renders it.
-// Every section reads `me` off the outlet context, because every one of them is role-gated.
+// The settings pages' frame: the sidebar picks the section and the Outlet renders it, with `me` on
+// its context for the sections' role gates.
 import { Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import type { Me } from '@/api';
 import { SETTINGS } from '@/app/nav';

@@ -7,13 +7,9 @@ import { useLook } from '@/charts/look';
 import { Blend, CircleDot, Grid3x3, Hash, Palette, Spline, Square } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { PickRow, RowSection, SwitchRow } from '@/components/ui/setting-rows';
-import { label } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { ChartSample } from './ChartSample.tsx';
-
-/** The contract's names in sentence case, as every row's value reads. */
-export const optionsOf = (values: readonly string[]) =>
-  values.map((one) => ({ value: one, label: label(one).replace(/^./, (c) => c.toUpperCase()) }));
+import { optionsOf } from './options';
 
 /// What this section's Reset reaches: the rest of the look has its own.
 const CHART_FIELDS = ['palette', 'curve', 'area', 'markers', 'grid', 'labels', 'style'] as const;
@@ -53,7 +49,12 @@ export function ChartLook() {
       title={m.settings_panel_charts()}
       action={
         isPlainAppearance(...CHART_FIELDS) ? undefined : (
-          <Button variant="ghost" size="sm" onClick={() => resetAppearance(...CHART_FIELDS)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={m.settings_button_reset_section({ section: m.settings_panel_charts() })}
+            onClick={() => resetAppearance(...CHART_FIELDS)}
+          >
             {m.settings_button_reset()}
           </Button>
         )

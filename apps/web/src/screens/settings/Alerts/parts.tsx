@@ -2,9 +2,10 @@
 
 import {
   ALERT_SUBJECT_MAX,
+  ALERT_TEMPLATE_MAX,
   type AlertAction,
   type AlertFilter,
-  type Channel,
+  type Unit,
 } from '@fleetsight/contract';
 import type { ReactNode } from 'react';
 import type { People } from '@/api';
@@ -47,6 +48,7 @@ export const ALERT_FIELDS = [
   'value',
   'duration',
   'event',
+  'zone',
   'link',
 ] as const;
 
@@ -54,7 +56,7 @@ const Rows = ({ children }: { children: ReactNode }) => (
   <div className="grid px-2 py-2">{children}</div>
 );
 
-export type CameraUnit = { id: string; name: string; channels: Channel[] };
+export type CameraUnit = Pick<Unit, 'id' | 'name' | 'channels'>;
 
 export function ActionRows({
   action,
@@ -93,8 +95,8 @@ export function ActionRows({
           fields={ALERT_FIELDS}
           rows={4}
           blank
-          onDraft={(note) => onChange({ ...action, note })}
-          onKeep={(note) => onChange({ ...action, note })}
+          onDraft={(note) => onChange({ ...action, note: note.slice(0, ALERT_TEMPLATE_MAX) })}
+          onKeep={(note) => onChange({ ...action, note: note.slice(0, ALERT_TEMPLATE_MAX) })}
           disabled={disabled}
         />
       </>
@@ -146,7 +148,7 @@ export function ActionRows({
         value={action.subject}
         fields={ALERT_FIELDS}
         onDraft={(subject) => onChange({ ...action, subject: subject.slice(0, ALERT_SUBJECT_MAX) })}
-        onKeep={(subject) => onChange({ ...action, subject })}
+        onKeep={(subject) => onChange({ ...action, subject: subject.slice(0, ALERT_SUBJECT_MAX) })}
         disabled={disabled}
       />
       <TemplateField
@@ -155,8 +157,8 @@ export function ActionRows({
         fields={ALERT_FIELDS}
         rows={6}
         blank
-        onDraft={(body) => onChange({ ...action, body })}
-        onKeep={(body) => onChange({ ...action, body })}
+        onDraft={(body) => onChange({ ...action, body: body.slice(0, ALERT_TEMPLATE_MAX) })}
+        onKeep={(body) => onChange({ ...action, body: body.slice(0, ALERT_TEMPLATE_MAX) })}
         disabled={disabled}
       />
     </>
@@ -259,13 +261,12 @@ export function PartPanel({
   onClose: () => void;
 }) {
   const off = !mayWrite;
-  const setOpen = onOpen;
   const part = edit[open.list][open.index];
   const list = edit[open.list] as (AlertAction | AlertFilter)[];
   const put = (next: (AlertAction | AlertFilter)[]) => onChange({ [open.list]: next });
   const step = (by: -1 | 1) => {
     put(moved(list, open.index, by));
-    setOpen({ ...open, index: open.index + by });
+    onOpen({ ...open, index: open.index + by });
   };
   const isAction = open.list === 'actions';
   return (
@@ -275,8 +276,8 @@ export function PartPanel({
           ? ACTION_NAME[(part as AlertAction).kind]()
           : FILTER_NAME[(part as AlertFilter).kind]()
       }
-      onBack={() => setOpen(null)}
-      path={[{ label: name, onSelect: () => setOpen(null) }]}
+      onBack={() => onOpen(null)}
+      path={[{ label: name, onSelect: () => onOpen(null) }]}
       foldable={false}
       expandable={false}
       onClose={onClose}
@@ -303,7 +304,7 @@ export function PartPanel({
                 : []),
               deleteItem(() => {
                 put(list.filter((_, i) => i !== open.index));
-                setOpen(null);
+                onOpen(null);
               }, m.common_button_remove()),
             ]}
           />

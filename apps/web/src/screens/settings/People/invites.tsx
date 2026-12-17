@@ -74,6 +74,7 @@ export function InvitationPanel({
   link,
   mailed,
   mayWrite,
+  busy,
   onNewLink,
   onWithdraw,
   onClose,
@@ -83,6 +84,7 @@ export function InvitationPanel({
   link: string | null;
   mailed: boolean;
   mayWrite: boolean;
+  busy: boolean;
   onNewLink: () => void;
   onWithdraw: () => void;
   onClose: () => void;
@@ -96,11 +98,17 @@ export function InvitationPanel({
         mayWrite ? (
           <MoreMenu
             items={[
-              { label: m.settings_menu_new_link(), icon: <Link2 />, onSelect: onNewLink },
+              {
+                label: m.settings_menu_new_link(),
+                icon: <Link2 />,
+                onSelect: onNewLink,
+                disabled: busy,
+              },
               {
                 label: m.settings_menu_withdraw(),
                 icon: <Trash2 />,
                 onSelect: onWithdraw,
+                disabled: busy,
                 danger: true,
               },
             ]}

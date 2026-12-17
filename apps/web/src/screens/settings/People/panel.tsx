@@ -18,6 +18,7 @@ export function PersonPanel({
   self,
   mayRole,
   mayRemove,
+  busy,
   onRole,
   onRemove,
   onClose,
@@ -26,6 +27,7 @@ export function PersonPanel({
   self: boolean;
   mayRole: boolean;
   mayRemove: boolean;
+  busy: boolean;
   onRole: (role: Role) => void;
   onRemove: () => void;
   onClose: () => void;
@@ -46,7 +48,7 @@ export function PersonPanel({
           label={m.settings_term_role()}
           options={ROLE_OPTIONS}
           value={user.role}
-          disabled={!mayRole}
+          disabled={!mayRole || busy}
           onChange={(role) => {
             if (role !== user.role) onRole(role as Role);
           }}

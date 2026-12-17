@@ -2,7 +2,7 @@
 // the ⋯, every other setting a row kept the moment it changes.
 
 import { isDeviceProtocol } from '@fleetsight/contract';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Settings, Unit, UnitPatch } from '@/api';
 import { UnitRows } from '@/components/domain/UnitRows';
 import { SquareArrowOutUpRight as ExternalLink } from '@/components/icons';
@@ -34,15 +34,18 @@ export function UnitPanel({
   /** Where devices dial, shown until this one is heard; null while settings load. */
   camera: Settings['camera'] | null;
   onClose: () => void;
-  onUpdate: (patch: UnitPatch) => void;
+  /** False when the server refused the change. */
+  onUpdate: (patch: UnitPatch) => Promise<boolean>;
   onRemove: () => void;
 }) {
   const navigate = useGo();
   const [name, setName] = useState(unit.name);
-  const rename = () => {
+  useEffect(() => setName(unit.name), [unit.name]);
+  const rename = async () => {
     const next = name.trim();
-    if (next && next !== unit.name) onUpdate({ name: next });
-    else setName(unit.name);
+    if (!next || next === unit.name) return setName(unit.name);
+    setName(next);
+    if (!(await onUpdate({ name: next }))) setName(unit.name);
   };
   return (
     <Panel
@@ -51,7 +54,7 @@ export function UnitPanel({
           <TitleInput
             value={name}
             onChange={(e) => setName(e.currentTarget.value)}
-            onBlur={rename}
+            onBlur={() => void rename()}
             onKeyDown={(e) => {
               if (e.key === 'Enter') e.currentTarget.blur();
               if (e.key === 'Escape') setName(unit.name);
@@ -93,7 +96,7 @@ export function UnitPanel({
         groups={groups}
         mayWrite={mayWrite}
         locked={locked}
-        onUpdate={onUpdate}
+        onUpdate={(patch) => void onUpdate(patch)}
       />
     </Panel>
   );

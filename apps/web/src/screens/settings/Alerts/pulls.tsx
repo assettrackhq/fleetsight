@@ -44,7 +44,7 @@ export function PullRows({
     <PickManyRow
       icon={Camera}
       label={m.common_term_channels()}
-      options={channelOptions(units, pick)}
+      options={channelOptions(units, pick, action.channels)}
       value={action.channels.map(String)}
       // None is not a choice: the row would read as every channel, and the save refuses it.
       onChange={(next) => next.length && onChange({ ...action, channels: next.map(Number) })}

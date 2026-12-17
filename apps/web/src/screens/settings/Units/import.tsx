@@ -29,13 +29,21 @@ export function ImportUnits({
   const [rows, setRows] = useState<UnitImportRow[] | null>(null);
   const [preview, setPreview] = useState<UnitImported | null>(null);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const { send, busy, error } = useSend();
+  const { send, busy, error, clear } = useSend();
   const file = useRef<HTMLInputElement>(null);
 
   const edit = (next: string) => {
     setText(next);
     setPreview(null);
     setRefusal(null);
+    clear();
+  };
+
+  // The text stays; a reopened dialog checks it again.
+  const close = () => {
+    if (busy) return;
+    edit(text);
+    onClose();
   };
 
   async function check() {
@@ -99,13 +107,13 @@ export function ImportUnits({
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={close}
       wide
       title={m.settings_dialog_import_title()}
       hint={m.settings_dialog_import_hint()}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={close}>
             {m.common_button_cancel()}
           </Button>
           {preview ? (
@@ -142,11 +150,13 @@ export function ImportUnits({
             <Textarea
               className="min-h-40 font-mono text-label"
               placeholder={m.settings_field_import_paste()}
+              aria-label={m.settings_field_import_paste()}
+              disabled={busy}
               value={text}
               onChange={(e) => edit(e.currentTarget.value)}
             />
             <div>
-              <Button variant="outline" onClick={() => file.current?.click()}>
+              <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>
                 {m.settings_button_import_file()}
               </Button>
               <input

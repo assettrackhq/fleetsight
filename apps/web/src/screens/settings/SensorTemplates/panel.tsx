@@ -67,9 +67,9 @@ export function TemplatePanel({
 
   const rename = () => {
     const next = name.trim();
-    if (next && next !== template.name)
-      void onRename(next).then((done) => done || setName(template.name));
-    else setName(template.name);
+    if (!next || next === template.name) return setName(template.name);
+    setName(next);
+    void onRename(next).then((done) => done || setName(template.name));
   };
   const create = async (draft: SensorTemplateEntryBody) => {
     setBusy(true);
@@ -177,7 +177,11 @@ export function TemplatePanel({
       <Confirm
         open={dropping}
         onClose={() => setDropping(false)}
-        onConfirm={() => void onDelete()}
+        onConfirm={() => {
+          // Closed first: a second press would delete again, and the dialog hides a refusal.
+          setDropping(false);
+          void onDelete();
+        }}
         title={m.common_dialog_delete_name({ name: template.name })}
         verb={m.common_dialog_delete_confirm()}
         danger

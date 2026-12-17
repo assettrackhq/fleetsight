@@ -3,6 +3,7 @@ import { type Unit, type UnitGroup, type UnitGroupPatch, useSend } from '@/api';
 import { ChevronDown, Download } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { MoreMenu } from '@/components/ui/menu';
+import { Problem } from '@/components/ui/notice';
 import { SelectionBar } from '@/components/ui/table/selection';
 import { day } from '@/format';
 import { save, toCsv } from '@/lib/csv';
@@ -21,7 +22,7 @@ export function UnitsBulk({
   update: (id: string, patch: UnitGroupPatch) => Promise<unknown>;
   onClear: () => void;
 }) {
-  const { send } = useSend();
+  const { send, error } = useSend();
   const ids = picked.map((u) => u.id);
 
   const join = (group: UnitGroup) => {
@@ -54,26 +55,34 @@ export function UnitsBulk({
   };
 
   return (
-    <SelectionBar count={picked.length} onClear={onClear}>
-      {mayWrite && groups?.length ? (
-        <MoreMenu
-          label={m.settings_button_add_to_group()}
-          trigger={
-            <Button variant="ghost" size="sm">
-              {m.settings_button_add_to_group()}
-              <ChevronDown className="size-3.5" />
-            </Button>
-          }
-          items={groups.map((g) => ({
-            label: g.name,
-            disabled: ids.every((id) => g.unitIds.includes(id)),
-            onSelect: () => join(g),
-          }))}
-        />
-      ) : null}
-      <Button variant="ghost" size="sm" icon={<Download className="size-4" />} onClick={exportCsv}>
-        {m.common_menu_export_csv()}
-      </Button>
-    </SelectionBar>
+    <>
+      <Problem error={error} />
+      <SelectionBar count={picked.length} onClear={onClear}>
+        {mayWrite && groups?.length ? (
+          <MoreMenu
+            label={m.settings_button_add_to_group()}
+            trigger={
+              <Button variant="ghost" size="sm">
+                {m.settings_button_add_to_group()}
+                <ChevronDown className="size-3.5" />
+              </Button>
+            }
+            items={groups.map((g) => ({
+              label: g.name,
+              disabled: ids.every((id) => g.unitIds.includes(id)),
+              onSelect: () => join(g),
+            }))}
+          />
+        ) : null}
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={<Download className="size-4" />}
+          onClick={exportCsv}
+        >
+          {m.common_menu_export_csv()}
+        </Button>
+      </SelectionBar>
+    </>
   );
 }

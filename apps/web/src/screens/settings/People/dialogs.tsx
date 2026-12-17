@@ -3,6 +3,7 @@ import type { TwoFactorStart, User } from '@/api';
 import { Button } from '@/components/ui/button';
 import { Input, Row } from '@/components/ui/field';
 import { Confirm, Modal } from '@/components/ui/modal';
+import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 import {
   CurrentPasswordRow,
@@ -18,6 +19,7 @@ export function PasswordDialog({
   changing,
   closePassword,
   busy,
+  error,
   changePassword,
   current,
   setCurrent,
@@ -29,6 +31,7 @@ export function PasswordDialog({
   changing: boolean;
   closePassword: () => void;
   busy: boolean;
+  error: string | null;
   changePassword: () => Promise<void>;
   current: string;
   setCurrent: (value: string) => void;
@@ -88,6 +91,7 @@ export function PasswordDialog({
             onChange={(e) => setAgain(e.currentTarget.value)}
           />
         </Row>
+        <Problem error={error} />
       </div>
     </Modal>
   );
@@ -98,6 +102,7 @@ export function TwoStepDialog({
   closeTwoStep,
   setStage,
   busy,
+  error,
   confirmTwoStep,
   code,
   setCode,
@@ -114,6 +119,7 @@ export function TwoStepDialog({
   closeTwoStep: () => void;
   setStage: (stage: TwoStepStage) => void;
   busy: boolean;
+  error: string | null;
   confirmTwoStep: () => Promise<void>;
   code: string;
   setCode: (value: string) => void;
@@ -157,6 +163,7 @@ export function TwoStepDialog({
         backupCodes={backupCodes}
         copyCodes={copyCodes}
       />
+      <Problem error={error} />
     </Modal>
   );
 }
@@ -196,6 +203,7 @@ export function TurnOffDialog({
   password,
   setPassword,
   busy,
+  error,
 }: {
   turningOff: boolean;
   closeTurnOff: () => void;
@@ -203,6 +211,7 @@ export function TurnOffDialog({
   password: string;
   setPassword: (value: string) => void;
   busy: boolean;
+  error: string | null;
 }) {
   return (
     <Modal
@@ -225,7 +234,10 @@ export function TurnOffDialog({
         </>
       }
     >
-      <CurrentPasswordRow value={password} onChange={setPassword} />
+      <div className="grid gap-3">
+        <CurrentPasswordRow value={password} onChange={setPassword} />
+        <Problem error={error} />
+      </div>
     </Modal>
   );
 }

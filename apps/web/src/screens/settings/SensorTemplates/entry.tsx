@@ -66,7 +66,9 @@ export function EntryPanel({
     sending.current = key;
     void onPatch(patch).then((ok) => {
       sending.current = null;
-      if (!ok) setFormulas(entry.formulas);
+      // Typed since: that is newer than the refusal and is kept on the next leave.
+      if (!ok)
+        setFormulas((now) => (JSON.stringify(keptFormulas(now)) === key ? entry.formulas : now));
     });
   };
   const onLeave = useRef(() => {});
@@ -104,6 +106,7 @@ export function EntryPanel({
         fresh
           ? undefined
           : () => {
+              if (deleting.current) return;
               deleting.current = true;
               void onDelete().then((ok) => {
                 deleting.current = ok;

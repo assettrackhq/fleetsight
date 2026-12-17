@@ -30,14 +30,23 @@ const RETENTION = [
 
 export function Install() {
   const me = useMe();
-  const { data, reload } = useLoad<Settings>('/settings');
+  const { data, error: loadError, reload } = useLoad<Settings>('/settings');
   const { send, error } = useSend();
   const mayWrite = can(me, 'settings.write');
   const zones = useMemo(() => zoneOptions(data?.timezone ?? 'UTC'), [data?.timezone]);
 
   useDistanceUnit(data?.distance);
 
-  if (!data) return <Skeleton className="h-64 w-full" />;
+  if (!data)
+    return loadError ? <Problem error={loadError} /> : <Skeleton className="h-64 w-full" />;
+
+  // The server takes any number of days, so one outside the presets is offered as it stands.
+  const kept = String(data.retentionDays);
+  const retention = RETENTION.some((o) => o.value === kept)
+    ? RETENTION
+    : [
+        { value: kept, label: m.settings_select_retention_days({ count: data.retentionDays }) },
+      ].concat(RETENTION);
 
   async function keep(patch: SettingsPatch) {
     await send(() => api.put('/settings', patch), m.common_receipt_saved());
@@ -70,8 +79,8 @@ export function Install() {
         <PickRow
           icon={Archive}
           label={m.settings_field_keep_footage_for()}
-          options={RETENTION}
-          value={String(data.retentionDays)}
+          options={retention}
+          value={kept}
           disabled={!mayWrite}
           onChange={(v) => void keep({ retentionDays: Number(v) })}
         />

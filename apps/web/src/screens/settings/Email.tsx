@@ -11,7 +11,7 @@ import {
   typeName,
   writeLetter,
 } from '@fleetsight/contract';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, useLoad, useSend } from '@/api';
 import { Link2, Mail, Tag } from '@/components/icons';
@@ -23,6 +23,7 @@ import { eventName } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 import { type Flash, type Kind, LetterPreview, type Scheme } from './letters/Preview';
 import { PREVIEW_MOST, samples } from './letters/samples';
+import { serial } from './letters/serial';
 import { TemplateField } from './letters/template';
 import { useMe } from './Shell';
 
@@ -58,8 +59,8 @@ function ownKept(set: Letters, name: keyof Draft, value: string): Letters {
 const addressOf = (from: string) => /<([^>]+)>/.exec(from)?.[1] ?? from;
 
 export function EmailSettings() {
-  const { data, reload } = useLoad<Settings>('/settings');
-  if (!data) return <Skeleton className="h-64 w-full" />;
+  const { data, error, reload } = useLoad<Settings>('/settings');
+  if (!data) return error ? <Problem error={error} /> : <Skeleton className="h-64 w-full" />;
   return <Editor data={data} reload={reload} />;
 }
 
@@ -72,7 +73,13 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
   const [draft, setDraft] = useState<Draft>({});
   const [flash, setFlash] = useState<Flash | null>(null);
 
-  const stored = data.letters;
+  // The newest block asked for; every edit builds on it, not on the last one the server answered.
+  const [sent, setSent] = useState<Letters | null>(null);
+  const latest = useRef<Letters>(data.letters);
+  const stored = sent ?? data.letters;
+  useEffect(() => {
+    if (!sent) latest.current = data.letters;
+  }, [data.letters, sent]);
   // What is typed and not yet kept is already in the letter, so the frame follows every keystroke.
   const set = useMemo<Letters>(
     () => ({
@@ -102,11 +109,24 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
     );
   }, [set, data.installName, fleet, link, kind, scheme]);
 
-  /// The letters block is written whole.
-  async function keep(next: Letters, part: string) {
+  // The letters block is written whole, so two writes must not cross.
+  const [queue] = useState(serial);
+
+  async function keep(change: (was: Letters) => Letters, part: string) {
+    const next = change(latest.current);
+    latest.current = next;
+    setSent(next);
+    const kept = await queue(() =>
+      send(() => api.put('/settings', { letters: next }), m.common_receipt_saved()),
+    );
+    if (kept === undefined) {
+      // A later edit carries this one with it; the last refusal goes back to what is stored.
+      if (latest.current === next) setSent(null);
+      return false;
+    }
     setFlash((was) => ({ part, n: (was?.n ?? 0) + 1 }));
-    await send(() => api.put('/settings', { letters: next }), m.common_receipt_saved());
     reload();
+    return true;
   }
 
   function text(name: keyof Draft, value: string) {
@@ -118,12 +138,12 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
       name in LETTER_FIELDS ? LETTER_FIELDS[name as Text & keyof typeof LETTER_FIELDS] : [];
     const value =
       name === 'senderName'
-        ? stored.sender.name
+        ? data.letters.sender.name
         : name === 'replyTo'
-          ? stored.sender.replyTo
+          ? data.letters.sender.replyTo
           : name === 'signature'
-            ? stored.sender.signature
-            : stored[name as Text];
+            ? data.letters.sender.signature
+            : data.letters[name as Text];
     return (
       <TemplateField
         key={name}
@@ -135,34 +155,40 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
         disabled={!mayWrite}
         onDraft={(next) => text(name, next)}
         onKeep={(next) => {
-          const kept = ownKept(stored, name, next);
-          void keep(kept, PART[name] ?? 'body').then(() =>
-            setDraft(({ [name]: _, ...rest }) => rest),
-          );
+          void keep((was) => ownKept(was, name, next), PART[name] ?? 'body').then((kept) => {
+            if (!kept) return;
+            // What was typed since stays.
+            setDraft((was) => {
+              if (was[name] !== next) return was;
+              const { [name]: _, ...rest } = was;
+              return rest;
+            });
+          });
         }}
       />
     );
   }
 
   function flip(which: Kind, patch: Partial<Letters['single']>) {
-    void keep({ ...stored, [which]: { ...stored[which], ...patch } }, 'button');
+    void keep((was) => ({ ...was, [which]: { ...was[which], ...patch } }), 'button');
   }
 
   function rename(type: string, name: string) {
-    const { [type]: _, ...rest } = stored.names;
-    const kept = name.trim();
-    /// Typing the default name back is the same as clearing it, so nothing is stored for it.
-    void keep(
-      { ...stored, names: kept && kept !== typeName(type) ? { ...rest, [type]: kept } : rest },
-      'rows',
-    );
+    const given = name.trim();
+    void keep((was) => {
+      const { [type]: _, ...rest } = was.names;
+      // Typing the default name back is the same as clearing it, so nothing is stored for it.
+      const own = given && given !== typeName(type);
+      return { ...was, names: own ? { ...rest, [type]: given } : rest };
+    }, 'rows');
   }
 
-  const from = set.sender.name.trim()
-    ? `${set.sender.name.trim()} <${addressOf(data.mail.from)}>`
-    : data.mail.configured
-      ? data.mail.from
-      : m.settings_text_not_set_up();
+  const from =
+    data.mail.configured && set.sender.name.trim()
+      ? `${set.sender.name.trim()} <${addressOf(data.mail.from)}>`
+      : data.mail.configured
+        ? data.mail.from
+        : m.settings_text_not_set_up();
 
   const group = (which: Kind, title: string, rows: ReactNode) => (
     // Focus anywhere in a group brings its letter into the frame.
@@ -290,7 +316,10 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
               variant="ghost"
               size="sm"
               className="justify-self-end"
-              onClick={() => void keep(DEFAULT_LETTERS, 'body')}
+              onClick={() => {
+                setDraft({});
+                void keep(() => DEFAULT_LETTERS, 'body');
+              }}
             >
               {m.settings_button_reset()}
             </Button>

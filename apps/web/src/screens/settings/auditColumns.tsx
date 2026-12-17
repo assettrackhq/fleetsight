@@ -80,6 +80,7 @@ export function auditColumns({
           <button
             type="button"
             title={m.settings_tip_audit_actor({ name: row.actor })}
+            onKeyDown={own}
             className="truncate hover:underline"
             onClick={(e) => {
               own(e);
@@ -109,7 +110,12 @@ export function auditColumns({
         const label = targetLabel(row, names);
         const href = targetHref(row, unitIds);
         return href ? (
-          <Link to={href} onClick={own} className="hover:text-foreground hover:underline">
+          <Link
+            to={href}
+            onClick={own}
+            onKeyDown={own}
+            className="hover:text-foreground hover:underline"
+          >
             {label}
           </Link>
         ) : (

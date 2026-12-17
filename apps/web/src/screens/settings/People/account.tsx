@@ -46,7 +46,7 @@ export function AccountCard({
         <ActionRow
           icon={ShieldCheck}
           label={m.settings_field_two_step()}
-          value={m.common_badge_off()}
+          value={mine ? m.common_badge_off() : ''}
           disabled={busy || !mine}
           onClick={startTwoStep}
         />

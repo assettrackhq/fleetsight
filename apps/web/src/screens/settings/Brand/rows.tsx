@@ -1,7 +1,7 @@
 // The two rows the Brand screen needs that no other page does: an image to upload and a colour to
 // pick. Both hand the screen a value it saves as it is; the server says whether it is too big.
 
-import { contrast, isHexColour } from '@fleetsight/contract';
+import { BRAND_IMAGE_TYPES, contrast, isHexColour } from '@fleetsight/contract';
 import { useId, useState } from 'react';
 import { Upload, X } from '@/components/icons';
 import { buttonStyles } from '@/components/ui/button';
@@ -9,7 +9,7 @@ import { Head, type Icon, useRowClass } from '@/components/ui/setting-rows/base'
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
-export const IMAGE_TYPES = 'image/png,image/jpeg,image/webp,image/svg+xml';
+export const IMAGE_TYPES = BRAND_IMAGE_TYPES.join(',');
 
 /// Below this a label on the colour, or the colour on the page, fails WCAG AA for body text.
 const READABLE = 4.5;
