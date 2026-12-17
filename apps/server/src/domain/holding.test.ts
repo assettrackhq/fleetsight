@@ -112,6 +112,7 @@ it('answers an incident with its clips hashed and a digest over the manifest', a
     createHash('sha256').update(Buffer.alloc(2048, 7)).digest('hex'),
   );
   expect(pack.manifest.track.positions).toHaveLength(1);
+  expect(pack.manifest.event).not.toHaveProperty('orgId');
   // A reader holding only report.json gets the same digest back from it.
   const fromFile = JSON.parse(JSON.stringify(pack.manifest));
   expect(createHash('sha256').update(canonical(fromFile)).digest('hex')).toBe(pack.digest);

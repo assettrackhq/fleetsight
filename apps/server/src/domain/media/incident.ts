@@ -40,7 +40,7 @@ export function canonical(value: unknown): string {
 export async function incidentPackage(eventId: string, by: Packager) {
   const row = (
     await db
-      .select({ event, vehicle })
+      .select({ event: columns(event), vehicle })
       .from(event)
       .leftJoin(vehicle, eq(vehicle.id, event.vehicleId))
       .where(eq(event.id, eventId))
