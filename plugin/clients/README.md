@@ -1,8 +1,8 @@
 # Connecting a client
 
 Every client below speaks MCP to one address, `POST /v1/mcp`, and authenticates with an API key.
-Issue a key in the console under Settings → API keys, or with `fleetsight key issue <name>
---role <role>`, export it as `FLEETSIGHT_KEY` (`export FLEETSIGHT_KEY=fsk_…`), then paste the
+Make a key in the console under Account → API keys, or with `fleetsight key issue <name>
+--owner <email>`, export it as `FLEETSIGHT_KEY` (`export FLEETSIGHT_KEY=fsk_…`), then paste the
 snippet for your client. Each snippet points at `http://localhost:5181/v1/mcp` — the default
 port, `FS_PORT` — so change the URL if your install is not on your machine. Claude Code, and the
 plugin, read the address from `FLEETSIGHT_URL` (`export FLEETSIGHT_URL=https://fleet.example.com`)

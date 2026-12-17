@@ -23,7 +23,7 @@
       "headers": [
         {
           "name": "Authorization",
-          "description": "Bearer key issued in Settings -> API keys, or with `fleetsight key issue <name> --role <role>`",
+          "description": "Bearer key made under Account -> API keys, or with `fleetsight key issue <name> --owner <email>`",
           "isRequired": true,
           "isSecret": true
         }

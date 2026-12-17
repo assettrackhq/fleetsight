@@ -60,8 +60,10 @@ it('revokes a removed person’s API keys in the same transaction, and keeps the
   const { createApiKey, readApiKey } = await import('../access/apikey.js');
   const { apiKey } = await import('../db/schema.js');
   await db.insert(user).values({ ...owner, id: 'u-bob', email: 'bob@example.com', role: 'viewer' });
-  const { row, token } = await createApiKey({ name: 'bob', role: 'viewer', createdBy: 'Bob' });
-  await db.update(apiKey).set({ ownerUserId: 'u-bob' }).where(eq(apiKey.id, row.id));
+  const { row, token } = await createApiKey({
+    name: 'bob',
+    owner: { id: 'u-bob', name: 'Bob', role: 'viewer' },
+  });
 
   expect((await app.request('/users/u-bob', { method: 'DELETE' })).status).toBe(200);
   const [after] = await db.select().from(apiKey).where(eq(apiKey.id, row.id));
@@ -76,8 +78,10 @@ it('leaves the keys of the last owner live when removing them is refused', async
   const { apiKey } = await import('../db/schema.js');
   await db.update(user).set({ role: 'viewer' }).where(eq(user.id, owner.id));
   await db.insert(user).values({ ...owner, id: 'u-sole', email: 'sole@example.com' });
-  const { row } = await createApiKey({ name: 'sole', role: 'owner', createdBy: 'Sole' });
-  await db.update(apiKey).set({ ownerUserId: 'u-sole' }).where(eq(apiKey.id, row.id));
+  const { row } = await createApiKey({
+    name: 'sole',
+    owner: { id: 'u-sole', name: 'Sole', role: 'owner' },
+  });
 
   expect(await removePerson('u-sole')).toBe('last_owner');
   const [after] = await db.select().from(apiKey).where(eq(apiKey.id, row.id));

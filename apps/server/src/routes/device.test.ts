@@ -47,11 +47,7 @@ async function start(): Promise<Started> {
 
 const poll = (deviceCode: string) => post('/v1/device/token', { deviceCode });
 const approve = (code: string, cookie = owner) =>
-  post(
-    `/v1/device/${code}/approve`,
-    { name: 'laptop', role: 'operator', expiresInDays: 7 },
-    cookie,
-  );
+  post(`/v1/device/${code}/approve`, { name: 'laptop' }, cookie);
 
 it('hands the approved key to the first poll and to no other', async () => {
   const started = await start();
@@ -69,8 +65,10 @@ it('hands the approved key to the first poll and to no other', async () => {
   const got = await poll(started.deviceCode);
   expect(got.status).toBe(200);
   const key = (await got.json()) as { id: string; secret: string; role: string };
-  expect(key.role).toBe('operator');
-  expect(await readApiKey(key.secret)).toMatchObject({ key: { id: key.id, role: 'operator' } });
+  /// The key acts as the person who approved it.
+  expect(key.role).toBe('owner');
+  /// So does every later read of it.
+  expect(await readApiKey(key.secret)).toMatchObject({ key: { id: key.id, role: 'owner' } });
 
   const again = await poll(started.deviceCode);
   expect(again.status).toBe(410);
@@ -116,20 +114,37 @@ it('refuses a code that ran out, to the person and to the terminal', async () =>
   expect((await poll(started.deviceCode)).status).toBe(410);
 });
 
-it('leaves the decision to someone who may make keys', async () => {
+it('lets any signed-in person approve, with a key of their own whatever the body asks', async () => {
   const started = await start();
-  expect((await approve(started.userCode, viewer)).status).toBe(403);
   expect((await post(`/v1/device/${started.userCode}/approve`, { name: 'x' })).status).toBe(401);
-  expect((await poll(started.deviceCode)).status).toBe(202);
-});
+  const shown = await app.request(`/v1/device/${started.userCode}`, {
+    headers: { cookie: viewer },
+  });
+  expect(shown.status).toBe(200);
 
-it('holds an approval to what the approver may hand out', async () => {
-  const started = await start();
+  /// A role in the body is read past: the key is the approver's, so it has the approver's role.
   const res = await post(
     `/v1/device/${started.userCode}/approve`,
-    { name: 'x', role: 'viewer', actions: ['keys.write'] },
-    owner,
+    { name: 'laptop', role: 'owner', actions: ['keys.write'] },
+    viewer,
   );
+  expect(res.status).toBe(200);
+  const got = await poll(started.deviceCode);
+  expect(got.status).toBe(200);
+  const key = (await got.json()) as { role: string; expiresAt: string | null; ownerId: string };
+  expect(key).toMatchObject({ role: 'viewer', expiresAt: null, ownerId: 'd-viewer' });
+
+  const [approved] = await db
+    .select()
+    .from(audit)
+    .where(and(eq(audit.action, 'keys.approve'), eq(audit.actorId, 'd-viewer')));
+  expect(approved?.detail).toMatchObject({ name: 'laptop', owner: 'd-viewer' });
+  expect(approved?.detail).not.toHaveProperty('role');
+});
+
+it('refuses an approval with no name', async () => {
+  const started = await start();
+  const res = await post(`/v1/device/${started.userCode}/approve`, { name: ' ' }, viewer);
   expect(res.status).toBe(400);
   expect((await poll(started.deviceCode)).status).toBe(202);
 });
@@ -137,6 +152,24 @@ it('holds an approval to what the approver may hand out', async () => {
 it('answers a poll with no code or a made-up one', async () => {
   expect((await post('/v1/device/token', {})).status).toBe(400);
   expect((await poll('not-a-code')).status).toBe(404);
+});
+
+it('mints the key for the person who approved it, and none once that person is gone', async () => {
+  const { apiKey } = await import('../db/schema.js');
+  const bob = await signIn('d-bob', 'd-bob@example.com', 'owner');
+  const kept = await start();
+  expect((await approve(kept.userCode, bob)).status).toBe(200);
+  const key = (await (await poll(kept.deviceCode)).json()) as { id: string };
+  const [row] = await db.select().from(apiKey).where(eq(apiKey.id, key.id));
+  expect(row).toMatchObject({ ownerUserId: 'd-bob', expiresAt: null });
+
+  const orphan = await start();
+  expect((await approve(orphan.userCode, bob)).status).toBe(200);
+  const before = (await db.select().from(apiKey)).length;
+  await db.delete(user).where(eq(user.id, 'd-bob'));
+  expect((await poll(orphan.deviceCode)).status).toBe(403);
+  expect((await poll(orphan.deviceCode)).status).toBe(403);
+  expect((await db.select().from(apiKey)).length).toBe(before);
 });
 
 it('answers 429 with a wait when one address keeps starting sign-ins', async () => {

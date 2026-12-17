@@ -1117,9 +1117,9 @@
         }
       }
     },
-    "/v1/keys": {
+    "/v1/auth/keys": {
       "get": {
-        "summary": "Every key, live and revoked. Anyone signed in may look.",
+        "summary": "The caller's own live keys.",
         "parameters": [],
         "responses": {
           "200": {
@@ -1145,7 +1145,7 @@
         }
       },
       "post": {
-        "summary": "Mint a key. The token is in this answer and nowhere else.",
+        "summary": "Mint a key that acts as the caller. The token is in this answer and nowhere else. Refused in a session opened for someone else.",
         "parameters": [],
         "responses": {
           "201": {
@@ -1198,13 +1198,108 @@
               }
             }
           }
+        }
+      }
+    },
+    "/v1/auth/keys/{id}": {
+      "delete": {
+        "summary": "Revoke one of the caller's own keys; anyone else's answers 404.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiKey"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/keys": {
+      "get": {
+        "summary": "Every person's keys, live and revoked, each with its owner.",
+        "parameters": [
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only this person's keys, by their id.",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Keys"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
         },
         "x-fleetsight-action": "keys.write"
       }
     },
     "/v1/keys/{id}": {
       "delete": {
-        "summary": "Revoke a key. The row stays, so the audit log keeps its actor.",
+        "summary": "Revoke anyone's key. The row stays, so the audit log keeps its actor.",
         "parameters": [
           {
             "name": "id",
@@ -1420,16 +1515,6 @@
               }
             }
           },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "404": {
             "description": "A refusal.",
             "content": {
@@ -1440,13 +1525,12 @@
               }
             }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/device/{code}/approve": {
       "post": {
-        "summary": "Approve a sign-in with the key it will be given. The key is minted on the next poll.",
+        "summary": "Approve a sign-in with a key of the approver's own, by its name. The key is minted on the next poll and acts with the approver’s role.",
         "parameters": [
           {
             "name": "code",
@@ -1488,16 +1572,6 @@
               }
             }
           },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "404": {
             "description": "A refusal.",
             "content": {
@@ -1528,8 +1602,7 @@
               }
             }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/device/{code}/deny": {
@@ -1566,16 +1639,6 @@
               }
             }
           },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "404": {
             "description": "A refusal.",
             "content": {
@@ -1596,8 +1659,7 @@
               }
             }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/settings": {
@@ -13021,11 +13083,19 @@
             "type": "string"
           },
           "role": {
+            "description": "The owner's role as it stands now; a key with no owner keeps its own.",
             "$ref": "#/components/schemas/Role"
           },
           "prefix": {
             "type": "string",
             "description": "The first characters of the token, which is how a key is read."
+          },
+          "ownerId": {
+            "description": "The person the key acts for. Null only on a key that no longer works.",
+            "type": ["string", "null"]
+          },
+          "ownerName": {
+            "type": ["string", "null"]
           },
           "createdBy": {
             "type": "string"
@@ -13040,7 +13110,7 @@
             "items": {
               "$ref": "#/components/schemas/Action"
             },
-            "description": "What this key is allowed, which is a subset of what its role allows."
+            "description": "What this key is allowed: its owner's role inside the key ceiling."
           },
           "expiresAt": {
             "anyOf": [
@@ -13084,6 +13154,8 @@
           "name",
           "role",
           "prefix",
+          "ownerId",
+          "ownerName",
           "createdBy",
           "createdAt",
           "actions",
@@ -15401,11 +15473,19 @@
             "type": "string"
           },
           "role": {
+            "description": "The owner's role as it stands now; a key with no owner keeps its own.",
             "$ref": "#/components/schemas/Role"
           },
           "prefix": {
             "type": "string",
             "description": "The first characters of the token, which is how a key is read."
+          },
+          "ownerId": {
+            "description": "The person the key acts for. Null only on a key that no longer works.",
+            "type": ["string", "null"]
+          },
+          "ownerName": {
+            "type": ["string", "null"]
           },
           "createdBy": {
             "type": "string"
@@ -15420,7 +15500,7 @@
             "items": {
               "$ref": "#/components/schemas/Action"
             },
-            "description": "What this key is allowed, which is a subset of what its role allows."
+            "description": "What this key is allowed: its owner's role inside the key ceiling."
           },
           "expiresAt": {
             "anyOf": [
@@ -15467,6 +15547,8 @@
           "name",
           "role",
           "prefix",
+          "ownerId",
+          "ownerName",
           "createdBy",
           "createdAt",
           "actions",
@@ -16461,23 +16543,6 @@
           "name": {
             "type": "string",
             "minLength": 1
-          },
-          "role": {
-            "description": "Viewer by default.",
-            "$ref": "#/components/schemas/Role"
-          },
-          "actions": {
-            "description": "The role's whole ceiling by default.",
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/Action"
-            }
-          },
-          "expiresInDays": {
-            "description": "1 up to the install's ceiling; the install's default life when absent.",
-            "type": "number",
-            "minimum": 1
           }
         },
         "required": ["name"],

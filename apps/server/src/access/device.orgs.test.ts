@@ -8,7 +8,7 @@ ports.install({ ...ports.deps(), org: undefined });
 
 const { db } = await import('../db/client.js');
 const { acrossOrgs, withOrg } = await import('../db/org.js');
-const { apiKey, deviceLogin, organization } = await import('../db/schema.js');
+const { apiKey, deviceLogin, organization, user } = await import('../db/schema.js');
 const { collectDevice, startDevice } = await import('./device.js');
 
 await acrossOrgs(() =>
@@ -17,13 +17,18 @@ await acrossOrgs(() =>
     { id: 'beta', name: 'Beta' },
   ]),
 );
+await withOrg('beta', () =>
+  db
+    .insert(user)
+    .values({ id: 'u-beta', email: 'b@beta.example', role: 'viewer', passwordHash: 'x' }),
+);
 
 it('mints the key in the organisation that approved the code', async () => {
   const made = await startDevice({ client: 'cli', ip: '192.0.2.9' });
   await acrossOrgs(() =>
     db
       .update(deviceLogin)
-      .set({ state: 'approved', orgId: 'beta', role: 'viewer', keyName: 'laptop', actions: [] })
+      .set({ state: 'approved', orgId: 'beta', approverId: 'u-beta', keyName: 'laptop' })
       .where(eq(deviceLogin.userCode, made.userCode)),
   );
 

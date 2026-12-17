@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 
 const folder = mkdtempSync(join(tmpdir(), 'fleetsight-'));
 
-const { askRecompute, backupTo, issueKey, parse, roleOf, seedOwner, setPassword } = await import(
+const { askRecompute, backupTo, issueKey, parse, seedOwner, setPassword } = await import(
   './commands.js'
 );
 const { pendingReplays } = await import('../adapters/engine/index.js');
@@ -18,24 +18,27 @@ const { personByEmail } = await import('../domain/people/index.js');
 const { apiKey, audit, event, session, user, vehicle } = await import('../db/schema.js');
 
 it('reads a command line into a command, its words and its flags', () => {
-  expect(parse(['key', 'issue', 'Nightly digest', '--role', 'operator'])).toEqual({
+  expect(parse(['key', 'issue', 'Nightly digest', '--owner', 'ops@example.com'])).toEqual({
     command: 'key',
     words: ['issue', 'Nightly digest'],
-    flags: { role: 'operator' },
+    flags: { owner: 'ops@example.com' },
   });
   /// A flag with nothing after it is `true` rather than swallowing the next flag's name, so
-  /// `--role --json` cannot issue a key with the role "--json".
-  expect(parse(['key', '--role', '--json']).flags).toEqual({ role: true, json: true });
+  /// `--owner --json` cannot issue a key for the address "--json".
+  expect(parse(['key', '--owner', '--json']).flags).toEqual({ owner: true, json: true });
   expect(parse([])).toEqual({ command: '', words: [], flags: {} });
-
-  expect(roleOf('operator')).toBe('operator');
-  expect(roleOf('Operator')).toBeNull();
-  expect(roleOf(true)).toBeNull();
-  expect(roleOf(undefined)).toBeNull();
 });
 
 it('issues a key that resolves, and stores the hash rather than the token', async () => {
-  const made = await issueKey('Nightly digest', 'operator');
+  await db.insert(user).values({
+    id: 'u-cli',
+    email: 'ops@example.com',
+    name: 'Ops',
+    role: 'operator',
+    passwordHash: 'x',
+  });
+  await expect(issueKey('Nightly digest', 'nobody@x')).rejects.toThrow('nobody@x');
+  const made = await issueKey('Nightly digest', 'Ops@Example.com');
   expect(made.token.startsWith('fsk_')).toBe(true);
   expect(made.prefix.startsWith('fsk_')).toBe(true);
 
@@ -47,13 +50,14 @@ it('issues a key that resolves, and stores the hash rather than the token', asyn
   expect(resolved?.role).toBe('operator');
 
   const row = (await db.select().from(apiKey)).at(0);
+  expect(row).toMatchObject({ ownerUserId: 'u-cli', expiresAt: null, createdBy: 'Ops' });
   expect(row?.hash).not.toBe(made.token);
   expect(JSON.stringify(row)).not.toContain(made.token);
 
   const line = (await db.select().from(audit)).at(-1);
   expect(line?.action).toBe('keys.mint');
   expect(line?.actorName).toBe('cli');
-  expect(line?.detail).toMatchObject({ name: 'Nightly digest', role: 'operator', by: 'cli' });
+  expect(line?.detail).toMatchObject({ name: 'Nightly digest', owner: 'u-cli', by: 'cli' });
   /// An audit line is read on a screen, so the token must not be on it either.
   expect(JSON.stringify(line)).not.toContain(made.token);
 });

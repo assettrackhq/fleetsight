@@ -59,6 +59,7 @@ export async function audited(
     detail: {
       ...detail,
       ...(caller.key ? { keyId: caller.key.id } : {}),
+      ...(caller.key?.ownerUserId ? { owner: caller.key.ownerUserId } : {}),
       ...(caller.client ? { client: caller.client } : {}),
     },
   });
@@ -75,14 +76,14 @@ export function guard(action: Action | null, caller: Caller): Answer | null {
     return fail(
       'unknown_key',
       'this key is not known here',
-      'Check the token was copied whole, and that it was minted on this install. The console mints one under Settings → Keys & MCP.',
+      'Check the token was copied whole, and that it was minted on this install. Make one in the console under Account → API keys.',
     );
   }
   if (!key) {
     return fail(
       'no_key',
       'this endpoint needs an API key',
-      'Send it as `Authorization: Bearer fsk_…`. The console mints one under Settings → Keys & MCP.',
+      'Send it as `Authorization: Bearer fsk_…`. Make one in the console under Account → API keys.',
     );
   }
   const state = keyState(key);
@@ -91,7 +92,7 @@ export function guard(action: Action | null, caller: Caller): Answer | null {
     return fail(
       'expired',
       `this key expired on ${key.expiresAt?.toISOString().slice(0, 10)}`,
-      'Mint a new one under Settings → Keys & MCP. Retrying with this one will not work.',
+      'Make a new one under Account → API keys. Retrying with this one will not work.',
     );
   }
   if (action && !keyMay(key, action)) {
@@ -101,7 +102,7 @@ export function guard(action: Action | null, caller: Caller): Answer | null {
 }
 
 const revoked = () =>
-  fail('not_allowed', 'this key is revoked', 'Mint a new one under Settings → Keys & MCP.');
+  fail('not_allowed', 'this key is revoked', 'Make a new one under Account → API keys.');
 
 /// Which of the three questions said no, because an agent that is told only "not allowed" retries.
 function whyNot(key: ApiKey, action: Action): string {
@@ -109,7 +110,7 @@ function whyNot(key: ApiKey, action: Action): string {
     return `No key may ${action}, whatever its role: it is reserved for a person signed in to the console.`;
   }
   if (!can(key.role, action)) {
-    return `Its role is ${key.role}; ${action} wants ${needsRole(action)}. Mint a new key with that role rather than retrying.`;
+    return `Its owner's role is ${key.role}; ${action} wants ${needsRole(action)}. A key acts with its owner's role, so a person with that role has to make the key; retrying will not help.`;
   }
   return `Its role allows ${action} but the key was not given it. It carries ${actionsOf(key).join(', ') || 'nothing'}. Mint a key that includes ${action}.`;
 }

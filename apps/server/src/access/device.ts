@@ -6,11 +6,10 @@ import { limits } from '../config/limits.js';
 import { SECOND_MS } from '../config/time.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, currentOrg, withOrg } from '../db/org.js';
-import { type ApiKey, type DeviceLogin, deviceLogin } from '../db/schema.js';
+import { type ApiKey, type DeviceLogin, deviceLogin, user } from '../db/schema.js';
 import { newId } from '../infra/id.js';
 import { state } from '../ports/index.js';
 import { createApiKey, hashApiKey } from './apikey.js';
-import type { Action, Role } from './rbac.js';
 
 /// Consonants only, without the ones read as digits or each other: no word can be spelt by
 /// accident, and 20^8 codes is far more than ten minutes of guessing reaches.
@@ -68,7 +67,8 @@ export async function findDevice(typed: string): Promise<DeviceLogin | null> {
   return rows[0] ?? null;
 }
 
-export type Terms = { name: string; role: Role; actions: Action[]; expiresAt: Date };
+/// What an approval says: the key's name. The key is the approver's, so nothing else is chosen.
+export type Terms = { name: string };
 type Approver = { id: string; name: string };
 export type Decided = DeviceLogin | 'missing' | 'decided';
 
@@ -96,9 +96,6 @@ export const approveDevice = (typed: string, terms: Terms, by: Approver) =>
     approverId: by.id,
     approverName: by.name,
     keyName: terms.name,
-    role: terms.role,
-    actions: terms.actions,
-    keyExpiresAt: terms.expiresAt,
   });
 
 export const denyDevice = (typed: string, by: Approver) =>
@@ -160,14 +157,26 @@ async function collect(hash: string, now: Date): Promise<Collected> {
   }
 
   const org = login.orgId as string;
+  /// The key is the approver's, so it is minted only while the approver is still there: one removed
+  /// between approving and this poll leaves the code refused, and no key that belongs to nobody.
+  const approver = login.approverId
+    ? (
+        await withOrg(org, () =>
+          db
+            .select({ id: user.id, name: user.name, role: user.role })
+            .from(user)
+            .where(eq(user.id, login.approverId as string)),
+        )
+      )[0]
+    : undefined;
+  if (!approver) {
+    await acrossOrgs(() =>
+      db.update(deviceLogin).set({ state: 'denied' }).where(eq(deviceLogin.id, login.id)),
+    );
+    return { state: 'denied' };
+  }
   const made = await withOrg(org, () =>
-    createApiKey({
-      name: login.keyName ?? login.client,
-      role: login.role ?? 'viewer',
-      createdBy: login.approverName ?? '',
-      actions: login.actions ?? [],
-      expiresAt: login.keyExpiresAt,
-    }),
+    createApiKey({ name: login.keyName ?? login.client, owner: approver }),
   );
   await withOrg(org, () =>
     db.update(deviceLogin).set({ keyId: made.row.id }).where(eq(deviceLogin.id, login.id)),

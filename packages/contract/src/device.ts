@@ -77,20 +77,21 @@ export const DEVICE_ROUTES: Route[] = [
     method: 'get',
     path: '/v1/device/{code}',
     summary: 'A sign-in waiting for approval, by the code the terminal printed.',
-    action: 'keys.write',
-    answers: { 200: deviceRequest, 401: apiError, 403: apiError, 404: apiError },
+    action: null,
+    answers: { 200: deviceRequest, 401: apiError, 404: apiError },
   },
   {
     method: 'post',
     path: '/v1/device/{code}/approve',
-    summary: 'Approve a sign-in with the key it will be given. The key is minted on the next poll.',
-    action: 'keys.write',
+    summary:
+      "Approve a sign-in with a key of the approver's own, by its name. The key is minted on the " +
+      'next poll and acts with the approver’s role.',
+    action: null,
     body: newKey,
     answers: {
       200: deviceRequest,
       400: apiError,
       401: apiError,
-      403: apiError,
       404: apiError,
       409: apiError,
     },
@@ -99,7 +100,7 @@ export const DEVICE_ROUTES: Route[] = [
     method: 'post',
     path: '/v1/device/{code}/deny',
     summary: 'Refuse a sign-in. The terminal is told on its next poll.',
-    action: 'keys.write',
-    answers: { 200: okAnswer, 401: apiError, 403: apiError, 404: apiError, 409: apiError },
+    action: null,
+    answers: { 200: okAnswer, 401: apiError, 404: apiError, 409: apiError },
   },
 ];

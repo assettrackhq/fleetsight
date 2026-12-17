@@ -1,22 +1,27 @@
+import { keyCeiling } from '@fleetsight/contract';
 import type { ApiKey, AuditEntry } from '@/api';
 
 import { drivers } from './drivers.js';
 import { events } from './events.js';
 import { media } from './media.js';
 import { users } from './people.js';
-import { ahead, back, DAY, HOUR, MIN, pick } from './time.js';
+import { back, DAY, HOUR, MIN, pick } from './time.js';
 import { unitGroups, units } from './units.js';
 
+/// Each key is a person's own and answers its owner's role and ceiling; k3 is a fleet key from
+/// before keys had owners, revoked when they gained them.
 export const keys: ApiKey[] = [
   {
     id: 'k1',
     name: 'Nightly export',
-    role: 'viewer',
+    role: 'owner',
     prefix: 'fsk_7f21',
+    ownerId: 'u1',
+    ownerName: 'Alex Berg',
     createdBy: 'Alex Berg',
     createdAt: back(60 * DAY),
-    actions: ['report.run'],
-    expiresAt: ahead(30 * DAY),
+    actions: keyCeiling('owner'),
+    expiresAt: null,
     lastUsedAt: back(9 * HOUR),
     revokedAt: null,
   },
@@ -25,10 +30,12 @@ export const keys: ApiKey[] = [
     name: 'Claims assistant',
     role: 'operator',
     prefix: 'fsk_b0c4',
-    createdBy: 'Alex Berg',
+    ownerId: 'u2',
+    ownerName: 'Sam Lind',
+    createdBy: 'Sam Lind',
     createdAt: back(14 * DAY),
-    actions: ['card.write', 'sd.request', 'media.share', 'report.run'],
-    expiresAt: ahead(76 * DAY),
+    actions: keyCeiling('operator'),
+    expiresAt: null,
     lastUsedAt: back(40 * MIN),
     revokedAt: null,
   },
@@ -37,6 +44,8 @@ export const keys: ApiKey[] = [
     name: 'Old dashboard',
     role: 'viewer',
     prefix: 'fsk_11ae',
+    ownerId: null,
+    ownerName: null,
     createdBy: 'Alex Berg',
     createdAt: back(200 * DAY),
     actions: ['report.run'],

@@ -11,10 +11,6 @@ export const accessLimits = {
     /// A reset letter is read within the hour or asked for again; a link that lives longer is one
     /// more thing a mailbox someone else reads later can be used for.
     reset: num('FS_RESET_MINUTES', 60) * MINUTE_MS,
-    /// How long a minted key lives when the console asks for no term of its own, and the longest
-    /// term it may ask for. A key is a password an agent keeps in a config file; it should go stale.
-    keyLife: num('FS_KEY_DAYS', 90) * DAY_MS,
-    keyLifeMost: num('FS_KEY_DAYS_MOST', 365) * DAY_MS,
     /// How long a fresh two-factor secret waits for its first code before it has to be made again.
     twoFactorPending: num('FS_TWOFACTOR_PENDING_MINUTES', 10) * MINUTE_MS,
     /// Wrong answers at the door before the next try has to wait, how long a run of them is

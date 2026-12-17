@@ -110,22 +110,23 @@ sequenceDiagram
     T->>S: POST /v1/device/token {deviceCode}
     S-->>T: 202 pending
   end
-  P->>S: open /device, check the code, choose name, role, actions, expiry
+  P->>S: open /device, check the code, name the key
   P->>S: Approve (or Refuse)
   T->>S: POST /v1/device/token {deviceCode}
   S-->>T: 200 the key, once (403 refused, 410 expired or already collected)
   T->>T: store it in credentials.json, mode 0600
 ```
 
-- The terminal prints a short user code and a link. The person who opens it must be signed in
-  and hold `keys.write`; they see the code, the client that asked, its address and the time, and
-  choose the key's name, role, actions and expiry exactly as for a key minted by hand.
-- Approval stores those terms, not a key. The key is minted by the first poll after it, handed to
+- The terminal prints a short user code and a link. The person who opens it must be signed in,
+  in any role; they see the code, the client that asked, its address and the time, and name the
+  key. The key is theirs: it acts with their role at each call, inside `KEY_ACTIONS`, and has no
+  expiry.
+- Approval stores the name and the approver, not a key. The key is minted by the first poll after it, handed to
   that poll once and never written down anywhere but its hash. A second poll with the same device
   code gets 410.
 - A code lives `FS_DEVICE_MINUTES` (10) minutes and the terminal asks every
   `FS_DEVICE_POLL_SECONDS` (5) seconds. A code that runs out cannot be approved.
-- The answer is the key's name, prefix, role, actions and expiry, and where it was stored; the
+- The answer is the key's name, prefix, role and actions, and where it was stored; the
   secret is never printed. With `--json` the code and link go to stderr as one JSON line, so an
   agent driving the CLI can show them to its person.
 - Refused, expired or already used ends with exit 1. Network errors while waiting are retried.
@@ -149,8 +150,8 @@ Which key a command sends, first match wins:
 3. None: the install answers `no_key`, and the hint says to run `fleetsight login`.
 
 `fleetsight logout` forgets the stored key for that install on this machine only. The key itself
-stays valid until it expires or is revoked in Settings → Keys & MCP, which is where a lost laptop
-is dealt with.
+stays valid until it is revoked under Account → API keys, which is where a lost laptop is dealt
+with, or until its owner is removed.
 
 ## Why the key never comes from a flag
 
