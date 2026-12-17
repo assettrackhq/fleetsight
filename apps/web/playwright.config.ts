@@ -16,8 +16,6 @@ export default defineConfig({
   // One retry on CI, so a test that fails only under load does not stop a merge; the run still
   // lists it as flaky, and a test that fails twice fails the run.
   retries: ci ? 1 : 0,
-  // One per core of the CI runner; the default is half the cores.
-  workers: ci ? 4 : undefined,
   reporter: ci ? [['github'], ['list']] : 'list',
   use: {
     ...devices['Desktop Chrome'],
