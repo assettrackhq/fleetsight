@@ -3,7 +3,7 @@
 
 import { createHash, randomBytes } from 'node:crypto';
 import { KEY_ACTIONS, keyCeiling } from '@fleetsight/contract';
-import { desc, eq } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
@@ -133,6 +133,16 @@ export async function revokeApiKey(id: string): Promise<{ row: ApiKey; revoked: 
   )[0]!;
   return { row: dead, revoked: true };
 }
+
+/** Revokes every live key a person owns and returns them. On the ambient `db`, so a caller's
+ *  transaction takes it in: the owner's removal sets `owner_user_id` to null, and a key left live
+ *  then would work for nobody. */
+export const revokeKeysOf = async (userId: string): Promise<ApiKey[]> =>
+  await db
+    .update(apiKey)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(apiKey.ownerUserId, userId), isNull(apiKey.revokedAt)))
+    .returning(columns(apiKey));
 
 /// The ceiling a key is minted inside, and why those actions and no others, is in the contract.
 export { KEY_ACTIONS, keyCeiling };

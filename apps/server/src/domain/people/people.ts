@@ -8,6 +8,7 @@ import {
   notifying,
 } from '@fleetsight/contract';
 import { asc, eq } from 'drizzle-orm';
+import { revokeKeysOf } from '../../access/apikey.js';
 import { isRole } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
@@ -139,6 +140,7 @@ export const removePerson = (id: string): Promise<'removed' | 'missing' | 'last_
     const found = await personById(id);
     if (!found) return 'missing' as const;
     if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
+    await revokeKeysOf(id);
     await db.delete(user).where(eq(user.id, id));
     return 'removed' as const;
   });
