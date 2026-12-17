@@ -20,6 +20,11 @@ it('says there are no keys', () => {
   expect(renderToStaticMarkup(<KeyRows keys={[]} onRevoke={() => {}} />)).toContain('No API keys');
 });
 
+it('does not say there are no keys while they load', () => {
+  const html = renderToStaticMarkup(<KeyRows keys={[]} loading onRevoke={() => {}} />);
+  expect(html).not.toContain('No API keys');
+});
+
 it('lists a key by name, created and last used, with Revoke and nothing else', () => {
   const html = renderToStaticMarkup(<KeyRows keys={[key as ApiKey]} onRevoke={() => {}} />);
   for (const text of ['Ops script', 'Created', 'Last used', 'Never', 'Revoke'])

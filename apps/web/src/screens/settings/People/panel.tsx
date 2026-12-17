@@ -76,6 +76,7 @@ function UserKeys({ userId }: { userId: string }) {
   const {
     data,
     error: loadError,
+    loading,
     reload,
   } = useLoad<Keys>(`/keys?owner=${encodeURIComponent(userId)}`);
   const { send, error } = useSend();
@@ -96,7 +97,11 @@ function UserKeys({ userId }: { userId: string }) {
   return (
     <RowGroup title={m.shell_nav_keys()}>
       <Problem error={error ?? loadError} />
-      <KeyRows keys={data?.keys.filter((k) => !k.revokedAt) ?? []} onRevoke={setRevoking} />
+      <KeyRows
+        keys={data?.keys.filter((k) => !k.revokedAt) ?? []}
+        loading={loading}
+        onRevoke={setRevoking}
+      />
       <Confirm
         open={revoking !== null}
         onClose={() => setRevoking(null)}

@@ -23,7 +23,15 @@ import { ago, at } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import type { AccountProps } from '.';
 
-export function KeyRows({ keys, onRevoke }: { keys: ApiKey[]; onRevoke: (k: ApiKey) => void }) {
+export function KeyRows({
+  keys,
+  loading,
+  onRevoke,
+}: {
+  keys: ApiKey[];
+  loading?: boolean;
+  onRevoke: (k: ApiKey) => void;
+}) {
   const columns: Column<ApiKey>[] = [
     {
       key: 'name',
@@ -63,6 +71,8 @@ export function KeyRows({ keys, onRevoke }: { keys: ApiKey[]; onRevoke: (k: ApiK
     <DataTable
       dense
       rows={keys}
+      loading={loading}
+      rowsPerSkeleton={2}
       columns={columns}
       empty={
         <EmptyState icon={<KeyRound className="size-5" />} title={m.account_empty_no_keys()} />
@@ -72,9 +82,10 @@ export function KeyRows({ keys, onRevoke }: { keys: ApiKey[]; onRevoke: (k: ApiK
 }
 
 export function KeysSection(_: AccountProps) {
-  const { data, error: loadError, reload } = useLoad<KeyList>('/auth/keys');
+  const { data, error: loadError, loading, reload } = useLoad<KeyList>('/auth/keys');
   const mcp = useLoad<McpInfo>('/mcp').data;
   const { send, busy, error, clear } = useSend();
+  const { send: sendRevoke, error: revokeError } = useSend();
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [made, setMade] = useState<KeyMade | null>(null);
@@ -97,18 +108,19 @@ export function KeysSection(_: AccountProps) {
   async function revoke() {
     const key = revoking;
     if (!key) return;
-    const done = await send(
+    // Closed first: a refusal shows above the list, which the dialog would cover.
+    setRevoking(null);
+    await sendRevoke(
       () => api.del(`/auth/keys/${key.id}`),
       m.account_receipt_key_revoked({ name: key.name }),
     );
-    if (done !== undefined) setRevoking(null);
     reload();
   }
 
   return (
     <>
-      <Problem error={loadError} />
-      <KeyRows keys={data?.keys ?? []} onRevoke={(k) => setRevoking(k)} />
+      <Problem error={revokeError ?? loadError} />
+      <KeyRows keys={data?.keys ?? []} loading={loading} onRevoke={(k) => setRevoking(k)} />
       <ActionRow
         icon={Plus}
         label={m.account_button_create_key()}
@@ -165,16 +177,12 @@ export function KeysSection(_: AccountProps) {
 
       <Confirm
         open={revoking !== null}
-        onClose={() => {
-          clear();
-          setRevoking(null);
-        }}
+        onClose={() => setRevoking(null)}
         onConfirm={() => void revoke()}
         title={m.account_dialog_revoke_title({ name: revoking?.name ?? '' })}
         body={m.account_dialog_revoke_text()}
         verb={m.common_button_revoke()}
         danger
-        busy={busy}
       />
     </>
   );
