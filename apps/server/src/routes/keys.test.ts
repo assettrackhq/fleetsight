@@ -37,7 +37,12 @@ const PASSWORD = 'correct horse battery staple';
  * session middleware, the two guards and the mounts all sit between the request and the handler,
  * and a fake middleware that sets `user` itself would leave every one of them unexercised.
  */
-async function signIn(id: string, email: string, name: string, role: 'owner' | 'viewer') {
+async function signIn(
+  id: string,
+  email: string,
+  name: string,
+  role: 'owner' | 'operator' | 'viewer',
+) {
   await db
     .insert(user)
     .values({ id, email, name, role, passwordHash: await hashPassword(PASSWORD) });
@@ -54,6 +59,7 @@ async function signIn(id: string, email: string, name: string, role: 'owner' | '
 
 const owner = await signIn('u1', 'owner@example.com', 'Owner', 'owner');
 const viewer = await signIn('u2', 'viewer@example.com', 'Viewer', 'viewer');
+const alice = await signIn('alice', 'alice@example.com', 'Alice', 'operator');
 
 const as = (who: { cookie: string }, path: string, init: RequestInit = {}) =>
   app.request(path, {
@@ -193,7 +199,7 @@ it('keeps every key off every action the console keeps to itself, whatever role 
   expect(keyMay(narrow, 'report.save')).toBe(false);
 });
 
-it('mints nothing here, and lets anybody signed in read the list', async () => {
+it('mints nothing here, and lists every key with its owner to whoever may manage keys', async () => {
   /// A key is always somebody's own: there is no fleet key to mint for nobody.
   const gone = await as(owner, '/v1/keys', {
     method: 'POST',
@@ -202,16 +208,42 @@ it('mints nothing here, and lets anybody signed in read the list', async () => {
   });
   expect(gone.status).toBe(404);
 
+  for (const who of [viewer, alice]) {
+    const refused = await as(who, '/v1/keys');
+    expect(refused.status).toBe(403);
+    expect((await answer(refused)).error).toBe('not allowed: keys.write');
+  }
+
   const made = await mint('Listed');
-  const listed = await as(viewer, '/v1/keys');
+  const theirs = await createApiKey({
+    name: 'Alice laptop',
+    owner: { id: 'alice', name: 'Alice', role: 'operator' },
+  });
+  const legacy = await createApiKey({
+    name: 'Fleet export',
+    owner: { id: 'alice', name: 'Alice', role: 'operator' },
+  });
+  const { eq } = await import('drizzle-orm');
+  await db.update(apiKey).set({ ownerUserId: null }).where(eq(apiKey.id, legacy.row.id));
+
+  type Listed = { id: string; prefix: string; ownerId: string | null; ownerName: string | null };
+  const listed = await as(owner, '/v1/keys');
   expect(listed.status).toBe(200);
-  const body = (await listed.json()) as { keys: { id: string; prefix: string; hash?: string }[] };
-  /// A key this test minted itself, so the assertion does not lean on whatever earlier tests left
+  const body = (await listed.json()) as { keys: (Listed & { hash?: string })[] };
+  /// Keys this test minted itself, so the assertion does not lean on whatever earlier tests left
   /// in the database.
   const mine = body.keys.find((k) => k.id === made.id);
   expect(mine?.prefix).toBe(made.prefix);
+  expect(mine).toMatchObject({ ownerId: 'u1', ownerName: 'Owner' });
+  expect(body.keys.find((k) => k.id === legacy.row.id)).toMatchObject({
+    ownerId: null,
+    ownerName: null,
+  });
   /// The digest is not the token, and it is still not the console's business.
   expect(body.keys.every((k) => k.hash === undefined)).toBe(true);
+
+  const hers = (await (await as(owner, '/v1/keys?owner=alice')).json()) as { keys: Listed[] };
+  expect(hers.keys.map((k) => [k.id, k.ownerName])).toEqual([[theirs.row.id, 'Alice']]);
 });
 
 it('asks a caller with no session, or a bearer that is no key, to sign in', async () => {

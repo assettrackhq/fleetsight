@@ -518,6 +518,12 @@
     },
     "status": 200
   },
+  "/v1/auth/keys": {
+    "body": {
+      "keys": []
+    },
+    "status": 200
+  },
   "/v1/auth/me": {
     "body": {
       "appearance": null,

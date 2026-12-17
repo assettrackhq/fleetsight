@@ -32,6 +32,7 @@ import { live } from './routes/live.js';
 import { mcp } from './routes/mcp.js';
 import { clips } from './routes/media.js';
 import { sameOrigin } from './routes/origin.js';
+import { ownKeys } from './routes/ownKeys.js';
 import { push } from './routes/push.js';
 import { reports } from './routes/reports.js';
 import { sdCard, sdQueue } from './routes/sd.js';
@@ -151,6 +152,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.get('/v1/openapi.json', (c) => c.json(openapi));
 
   app.route('/v1/ingest', ingest);
+  app.route('/v1/auth/keys', ownKeys);
   app.route('/v1/auth', auth);
   app.route('/v1/vehicles', vehicles);
   app.route('/v1/vehicles', trips);

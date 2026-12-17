@@ -9,14 +9,18 @@ import { type Action, isRole } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
 import { DAY_MS } from '../config/time.js';
 import type { ApiKey } from '../db/schema.js';
-import { audited, may, signedIn, type Vars } from './kit.js';
+import { audited, may, type Vars } from './kit.js';
 
-/** The console never sees the digest: a key is named by its prefix and nothing else. */
-export const shown = (row: ApiKey) => ({
+/** The console never sees the digest: a key is named by its prefix and nothing else. The owner's
+ *  name is there when the caller read it with the key; a key just minted or revoked by its owner
+ *  is answered without it. */
+export const shown = (row: ApiKey & { ownerName?: string | null }) => ({
   id: row.id,
   name: row.name,
   role: row.role,
   prefix: row.prefix,
+  ownerId: row.ownerUserId,
+  ownerName: row.ownerName ?? null,
   createdBy: row.createdBy,
   createdAt: row.createdAt,
   /// What it is allowed, answered rather than stored: a key minted before keys carried a set has
@@ -29,9 +33,19 @@ export const shown = (row: ApiKey) => ({
 
 export const keys = new Hono<Vars>();
 
-/// Anyone signed in may look: the screen is in Settings and the buttons on it are what needs the
-/// right, not the list of prefixes.
-keys.get('/', signedIn, async (c) => c.json({ keys: (await listApiKeys()).map(shown) }));
+/// Everybody's keys are for whoever may manage them; a person's own are under /v1/auth/keys.
+keys.get('/', may('keys.write'), async (c) => {
+  const owner = c.req.query('owner') || undefined;
+  return c.json({ keys: (await listApiKeys({ owner })).map(shown) });
+});
+
+/** The name a key is asked for, or the sentence a 400 answers with. */
+export function nameOf(parsed: unknown): { name: string } | { error: string } {
+  /// `null` and `3` are valid JSON, so a parse that succeeded is not yet an object to read.
+  const body = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as { name?: unknown };
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  return name ? { name } : { error: 'a key needs a name' };
+}
 
 /**
  * The name, role, actions and term a key is asked for, or the sentence a 400 answers with. The
@@ -78,6 +92,7 @@ keys.delete('/:id', may('keys.write'), async (c) => {
 
   await audited(c, 'keys.revoke', id, {
     name: row.name,
+    owner: row.ownerUserId,
     prefix: row.prefix,
     lastUsedAt: row.lastUsedAt,
   });
