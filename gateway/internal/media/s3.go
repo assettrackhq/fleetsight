@@ -114,6 +114,21 @@ func (s *S3) PutStream(key string, r io.Reader) (int64, error) {
 	return s.multipart(key, first.Bytes(), r)
 }
 
+func readChunk(r io.Reader, buf []byte) (int, bool, error) {
+	n := 0
+	for n < len(buf) {
+		m, err := r.Read(buf[n:])
+		n += m
+		if err != nil {
+			if err == io.EOF {
+				return n, true, nil
+			}
+			return n, false, err
+		}
+	}
+	return n, false, nil
+}
+
 func (s *S3) multipart(key string, first []byte, r io.Reader) (int64, error) {
 	uploadID, err := s.createUpload(key)
 	if err != nil {
@@ -124,6 +139,7 @@ func (s *S3) multipart(key string, first []byte, r io.Reader) (int64, error) {
 	etags := make([]string, 0, 8)
 	// A part is sent before the next is read, so one buffer holds every part after the first.
 	buf := make([]byte, s.PartSize)
+	last := false
 	for part := first; ; {
 		tag, err := s.uploadPart(key, uploadID, len(etags)+1, part)
 		if err != nil {
@@ -134,20 +150,20 @@ func (s *S3) multipart(key string, first []byte, r io.Reader) (int64, error) {
 		}
 		etags = append(etags, tag)
 		total += int64(len(part))
+		if last {
+			break
+		}
 
-		n, err := io.ReadFull(r, buf)
-		if n == 0 {
-			if err == io.EOF || err == io.ErrUnexpectedEOF {
-				break
-			}
+		n, eof, err := readChunk(r, buf)
+		if err != nil {
 			s.abortUpload(key, uploadID)
 			return total, err
 		}
-		if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-			s.abortUpload(key, uploadID)
-			return total, err
+		if eof && n == 0 {
+			break
 		}
 		part = buf[:n]
+		last = eof
 	}
 
 	if err := s.completeUpload(key, uploadID, etags); err != nil {
@@ -238,8 +254,16 @@ func (s *S3) send(method, key, query string, body []byte, contentType string) (*
 			lastErr = err
 			continue
 		}
-		answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		answer, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
 		resp.Body.Close()
+		if readErr != nil {
+			err := fmt.Errorf("s3: %s %s: %s: reading response: %w", method, key, resp.Status, readErr)
+			if resp.StatusCode < 300 || resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+				lastErr = err
+				continue
+			}
+			return nil, nil, err
+		}
 		if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
 			lastErr = fmt.Errorf("s3: %s %s: %s %s", method, key, resp.Status, message(answer))
 			continue

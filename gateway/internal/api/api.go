@@ -164,6 +164,10 @@ func (win window) check(w http.ResponseWriter) bool {
 		refuse(w, http.StatusBadRequest, refusal{Error: "to must not be before from", Code: CodeInvalid})
 		return false
 	}
+	if !clockYearFits(win.From) || !clockYearFits(win.To) {
+		refuse(w, http.StatusBadRequest, refusal{Error: "from and to must be in the years 2000 to 2099", Code: CodeInvalid})
+		return false
+	}
 	return true
 }
 
@@ -183,10 +187,19 @@ func clock(t time.Time, loc *time.Location) jt808.Time {
 	}
 }
 
+// clockYearFits says whether t is a year a JT/T 808 two-digit clock can carry.
+func clockYearFits(t time.Time) bool {
+	year := t.Year()
+	return year >= 2000 && year <= 2099
+}
+
 // send puts the command on the wire and turns the camera's answer into a response.
 // It reports whether the camera answered, so a caller that armed something on the
 // way in can take it back when nothing is going to happen.
 func send(w http.ResponseWriter, o Options, r *http.Request, id jt808.MsgID, body []byte, want ...jt808.MsgID) bool {
+	if !fitsBody(w, body) {
+		return false
+	}
 	ident := r.PathValue("ident")
 	msg, err := askAgain(r.Context(), o, ident, id, body, want...)
 	if err != nil {
@@ -239,6 +252,18 @@ func fits(w http.ResponseWriter, name string, v, max int) bool {
 		return true
 	}
 	refuse(w, http.StatusBadRequest, refusal{Error: fmt.Sprintf("%s must be between 0 and %d", name, max), Code: CodeInvalid})
+	return false
+}
+
+// fitsBody refuses a message past the length one JT/T 808 frame can declare.
+func fitsBody(w http.ResponseWriter, body []byte) bool {
+	if len(body) <= jt808.MaxBody-1 {
+		return true
+	}
+	refuse(w, http.StatusBadRequest, refusal{
+		Error: fmt.Sprintf("message body must be at most %d bytes", jt808.MaxBody-1),
+		Code:  CodeInvalid,
+	})
 	return false
 }
 

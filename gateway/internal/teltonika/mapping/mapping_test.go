@@ -153,3 +153,23 @@ func TestEventTypesListedInContract(t *testing.T) {
 		eq(t, typ+" listed", slices.Contains(listed, typ), true)
 	}
 }
+
+func TestAnOutOfRangeTimestampFallsBackToReceived(t *testing.T) {
+	received := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+	for _, ts := range []uint64{253402300800000, ^uint64(0)} {
+		r := &teltonika.Record{Timestamp: ts, Priority: 2, GPS: fixGPS}
+		pos, evs := Default().Map("id", r, "live", received)
+		if !pos.OccurredAt.Equal(received) {
+			t.Errorf("timestamp %d: occurred %v, want %v", ts, pos.OccurredAt, received)
+		}
+		if _, err := json.Marshal(pos); err != nil {
+			t.Errorf("timestamp %d: position does not encode: %v", ts, err)
+		}
+		if len(evs) != 1 || !evs[0].OccurredAt.Equal(received) {
+			t.Fatalf("timestamp %d: events = %+v", ts, evs)
+		}
+		if _, err := json.Marshal(evs[0]); err != nil {
+			t.Errorf("timestamp %d: event does not encode: %v", ts, err)
+		}
+	}
+}

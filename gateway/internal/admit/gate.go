@@ -5,6 +5,7 @@ package admit
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net"
 	"sync"
@@ -18,6 +19,13 @@ const refusalLogEvery = 100
 
 // ShutWait bounds how long a listener's Close waits for the handlers still running.
 const ShutWait = 5 * time.Second
+
+// A temporary accept error is retried with this backoff so a full descriptor table
+// or an aborted handshake does not stop the listener and does not spin it.
+const (
+	acceptRetryMin = 5 * time.Millisecond
+	acceptRetryMax = time.Second
+)
 
 // keepalive has the kernel probe a quiet connection and close it when nobody answers: a dead
 // modem is found in about ninety seconds while a device that is only quiet stays connected.
@@ -132,8 +140,8 @@ func (g *Gate) Closing() bool {
 	return g.closing
 }
 
-// take counts a new connection, or says no.
-func (g *Gate) take(ip string) bool {
+// take counts a new connection and registers it in the same step, or says no.
+func (g *Gate) take(nc net.Conn, remote, ip string, born time.Time) *gconn {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if g.closing ||
@@ -145,11 +153,18 @@ func (g *Gate) take(ip string) bool {
 				slog.String("ip", ip), slog.Int("refused", g.refused),
 				slog.Int("open", len(g.byAddr)), slog.Int("fromThisIP", g.perIP[ip]))
 		}
-		return false
+		return nil
 	}
+	c := &gconn{Conn: nc, g: g, remote: remote, ip: ip, born: born}
 	g.perIP[ip]++
 	g.live++
-	return true
+	g.byAddr[remote] = c
+	return c
+}
+
+func temporaryAcceptError(err error) bool {
+	var ne net.Error
+	return errors.As(err, &ne) && (ne.Timeout() || ne.Temporary())
 }
 
 type gateListener struct {
@@ -160,22 +175,25 @@ type gateListener struct {
 // Accept never returns for a refused connection: the library stops serving on any accept
 // error that is not a timeout, so a refusal has to be handled where it is made.
 func (l *gateListener) Accept() (net.Conn, error) {
+	retry := acceptRetryMin
 	for {
 		nc, err := l.Listener.Accept()
 		if err != nil {
-			return nil, err
-		}
-		remote := nc.RemoteAddr().String()
-		ip := hostOf(remote)
-		if !l.g.take(ip) {
-			_ = nc.Close()
+			if l.g.Closing() || !temporaryAcceptError(err) {
+				return nil, err
+			}
+			time.Sleep(retry)
+			retry = min(retry*2, acceptRetryMax)
 			continue
 		}
-		c := &gconn{Conn: nc, g: l.g, remote: remote, ip: ip, born: l.g.now()}
-		l.g.mu.Lock()
-		l.g.byAddr[remote] = c
-		l.g.mu.Unlock()
-		return c, nil
+		retry = acceptRetryMin
+		remote := nc.RemoteAddr().String()
+		ip := hostOf(remote)
+		born := l.g.now()
+		if c := l.g.take(nc, remote, ip, born); c != nil {
+			return c, nil
+		}
+		_ = nc.Close()
 	}
 }
 

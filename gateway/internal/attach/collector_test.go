@@ -33,8 +33,9 @@ var capture = []string{
 }
 
 type putLog struct {
-	mu   sync.Mutex
-	keys []string
+	mu    sync.Mutex
+	keys  []string
+	sizes []int64
 	// failFirst makes the first write fail, the way a full disk does for one write.
 	failFirst bool
 }
@@ -49,6 +50,7 @@ func (p *putLog) PutStream(key string, r io.Reader) (int64, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.keys = append(p.keys, key)
+	p.sizes = append(p.sizes, n)
 	if p.failFirst && len(p.keys) == 1 {
 		return 0, errors.New("disk full")
 	}
@@ -64,6 +66,11 @@ func (p *putLog) count() int {
 // upload sends the capture to a running Server and hangs up, so OnDone has run when the
 // connection's last byte is gone.
 func upload(t *testing.T, o Options) *putLog {
+	t.Helper()
+	return uploadFrames(t, o, capture)
+}
+
+func uploadFrames(t *testing.T, o Options, frames []string) *putLog {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -89,7 +96,7 @@ func upload(t *testing.T, o Options) *putLog {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, frame := range capture {
+	for _, frame := range frames {
 		raw, _ := hex.DecodeString(frame)
 		if _, err := conn.Write(raw); err != nil {
 			t.Fatal(err)
@@ -119,5 +126,31 @@ func TestAFileThatCouldNotBeStoredIsTriedAgainWhenTheUploadEnds(t *testing.T) {
 	store := upload(t, Options{Files: media.Keeper{Store: &putLog{failFirst: true}}})
 	if n := store.count(); n != 2 {
 		t.Fatalf("a failed Put must not mark the file done: %d attempts, %v", n, store.keys)
+	}
+}
+
+func declaredOnlyFrame(t *testing.T, size uint32) string {
+	t.Helper()
+	raw, err := hex.DecodeString(capture[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw[len(raw)-6] = byte(size >> 24)
+	raw[len(raw)-5] = byte(size >> 16)
+	raw[len(raw)-4] = byte(size >> 8)
+	raw[len(raw)-3] = byte(size)
+	var sum byte
+	for _, b := range raw[1 : len(raw)-2] {
+		sum ^= b
+	}
+	raw[len(raw)-2] = sum
+	return hex.EncodeToString(raw)
+}
+
+func TestADeclaredFileWithNoBytesIsNotStored(t *testing.T) {
+	store := uploadFrames(t, Options{Files: media.Keeper{Store: &putLog{}}},
+		[]string{capture[0], declaredOnlyFrame(t, 1<<20)})
+	if n := store.count(); n != 0 {
+		t.Fatalf("a file with no bytes was stored: %v", store.keys)
 	}
 }

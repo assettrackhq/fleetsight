@@ -104,9 +104,10 @@ func (a *Allowlist) Allows(ident string) bool {
 	if a.Open() {
 		return true
 	}
+	key := canonical(ident)
 	a.mu.RLock()
 	fresh := a.idents != nil && time.Since(a.checked) < recheckEvery
-	ok := a.idents[ident]
+	ok := a.idents[key]
 	a.mu.RUnlock()
 	if fresh {
 		return ok
@@ -114,7 +115,7 @@ func (a *Allowlist) Allows(ident string) bool {
 	a.refresh()
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.idents[ident]
+	return a.idents[key]
 }
 
 const recheckEvery = time.Second

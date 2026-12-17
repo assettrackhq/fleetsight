@@ -162,6 +162,9 @@ func (s *Sink) send(ctx context.Context, body []byte) error {
 		// count is what tells this apart from an outage on /healthz.
 		s.denied.Add(1)
 		return fmt.Errorf("platform answered %s: is FS_INGEST_SECRET the server's?", resp.Status)
+	case code < 400:
+		return fmt.Errorf("platform answered %s to %q and redirects are not followed: set the ingest URL to the final address",
+			resp.Status, resp.Header.Get("Location"))
 	default:
 		return fmt.Errorf("platform answered %s", resp.Status)
 	}

@@ -131,6 +131,7 @@ func (s *Server) uploadDone(ident string, m *jt808.Message) {
 	var done jt808.FTPUploadDone
 	if err := done.Decode(m.Body); err != nil {
 		slog.Warn("unreadable upload result", slog.String("ident", ident), slog.Any("err", err))
+		s.opts.Raw.Note("unreadable", ident, uint32(m.Header.ID), m.Body)
 		return
 	}
 	if s.opts.Pulls == nil {
@@ -171,6 +172,7 @@ func (s *Server) storeFile(sess *server.Session, st *state, m *jt808.Message) {
 	ident := sess.Ident()
 	if err := st.file.Decode(m.Body); err != nil {
 		slog.Warn("unreadable media upload", slog.String("ident", ident), slog.Any("err", err))
+		s.opts.Raw.Note("unreadable", ident, uint32(m.Header.ID), m.Body)
 		return
 	}
 	f := &st.file

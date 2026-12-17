@@ -15,6 +15,8 @@ func TestCloseReasons(t *testing.T) {
 	}{
 		{nil, "by_device"},
 		{fmt.Errorf("read: %w", syscall.ECONNRESET), "by_device"},
+		{fmt.Errorf("read: %w", syscall.ECONNABORTED), "by_device"},
+		{fmt.Errorf("write: %w", syscall.EPIPE), "by_device"},
 		{fmt.Errorf("read: %w", os.ErrDeadlineExceeded), "idle_timeout"},
 		{errors.New("jt808: panic: boom"), "error"},
 	} {

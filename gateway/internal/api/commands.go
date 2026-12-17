@@ -268,6 +268,11 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if !fits(w, "host", len(host), maxByte) || !fits(w, "user", len(user), maxByte) ||
+		!fits(w, "pass", len(pass), maxByte) || !fits(w, "path", len(path), maxByte) {
+		return
+	}
+
 	p := jt808.FTPUpload{
 		Host:     host,
 		Port:     uint16(port),
@@ -360,7 +365,9 @@ func (o Options) attachments(w http.ResponseWriter, r *http.Request) {
 		Serial     int    `json:"serial"`
 		Count      int    `json:"count"`
 	}
-	if !read(w, r, &in) || !fits(w, "serial", in.Serial, maxByte) || !fits(w, "count", in.Count, maxByte) {
+	if !read(w, r, &in) ||
+		!fits(w, "alarmNo", len(in.AlarmNo), alarmNoLen) || !fits(w, "terminalId", len(in.TerminalID), alarmTerminalLen) ||
+		!fits(w, "serial", in.Serial, maxByte) || !fits(w, "count", in.Count, maxByte) {
 		return
 	}
 	at, err := time.Parse(time.DateTime, in.Time)
@@ -369,6 +376,10 @@ func (o Options) attachments(w http.ResponseWriter, r *http.Request) {
 			Error: "time must be YYYY-MM-DD hh:mm:ss in the device's zone",
 			Code:  CodeInvalid,
 		})
+		return
+	}
+	if !clockYearFits(at) {
+		refuse(w, http.StatusBadRequest, refusal{Error: "time must be in the years 2000 to 2099", Code: CodeInvalid})
 		return
 	}
 	p := jsatl.Request{
@@ -385,9 +396,15 @@ func (o Options) attachments(w http.ResponseWriter, r *http.Request) {
 	send(w, o, r, jt808.MsgAlarmUpload, p.AppendBody(nil))
 }
 
+// alarmNoLen and alarmTerminalLen are the widths 0x9208 gives the alarm number and its terminal.
+const (
+	alarmNoLen       = 32
+	alarmTerminalLen = 7
+)
+
 // terminal pads the seven-byte terminal id of a 苏标 alarm number.
-func terminal(s string) [7]byte {
-	var out [7]byte
+func terminal(s string) [alarmTerminalLen]byte {
+	var out [alarmTerminalLen]byte
 	copy(out[:], s)
 	return out
 }
@@ -424,6 +441,9 @@ func (o Options) talk(w http.ResponseWriter, r *http.Request) {
 	if in.Stop {
 		p := jt808.LiveControl{Channel: uint8(in.Channel), Command: jt808.CloseTalk}
 		send(w, o, r, jt808.MsgLiveControl, p.AppendBody(nil))
+		return
+	}
+	if o.pullHasChannel(w, r.PathValue("ident"), in.Channel) {
 		return
 	}
 	p := jt808.LiveVideo{
@@ -490,6 +510,9 @@ func (o Options) setParams(w http.ResponseWriter, r *http.Request) {
 		case item.DWord != nil:
 			p.Params = append(p.Params, jt808.DWordParam(item.ID, *item.DWord))
 		case item.Text != nil:
+			if !fits(w, "text", len(*item.Text), maxByte) {
+				return
+			}
 			p.Params = append(p.Params, jt808.StringParam(item.ID, *item.Text))
 		}
 	}

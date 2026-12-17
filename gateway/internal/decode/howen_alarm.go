@@ -3,6 +3,7 @@
 package decode
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/assettrackhq/howen"
@@ -71,7 +72,7 @@ func (d *Decoder) HowenAlarm(f Frame, a *howen.Alarm) (contract.Event, bool) {
 	f.ReceivedAt = d.Now()
 	f.OccurredAt = f.ReceivedAt
 	for _, c := range []howen.Clock{a.Start, a.Time} {
-		if t, err := c.In(d.LocOf(f.Ident)); err == nil && !t.IsZero() {
+		if t, err := c.In(d.LocOf(f.Ident)); err == nil && !t.IsZero() && t.Year() >= 0 && t.Year() <= 9999 {
 			f.OccurredAt = t.UTC()
 			break
 		}
@@ -89,11 +90,13 @@ func (d *Decoder) HowenAlarm(f Frame, a *howen.Alarm) (contract.Event, bool) {
 		e.Channel = ptr(channel)
 	}
 	e.Detail = map[string]any{"name": a.Event.Describe()}
-	if v := a.Detail.Value; v != nil {
+	if v := a.Detail.Value; v != nil && finite(float64(*v)) {
 		e.Detail["value"] = float64(*v)
 	}
-	if t := a.Detail.Threshold; t != nil {
+	if t := a.Detail.Threshold; t != nil && finite(float64(*t)) {
 		e.Detail["threshold"] = float64(*t)
 	}
 	return e, true
 }
+
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }

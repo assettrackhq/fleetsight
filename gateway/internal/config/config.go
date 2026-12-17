@@ -293,7 +293,7 @@ func Load() (Config, error) {
 			ev.add(fmt.Errorf("%s must be above zero", key))
 		}
 	}
-	for key, n := range map[string]int{"FS_FTP_MAX_MB": c.FTPMaxMB, "FS_S3_PART_MB": c.S3PartMB} {
+	for key, n := range map[string]int{"FS_FTP_MAX_MB": c.FTPMaxMB, "FS_S3_PART_MB": c.S3PartMB, "FS_UPLOAD_MAX_MB": c.UploadMaxMB} {
 		if n <= 0 {
 			ev.add(fmt.Errorf("%s must be above zero", key))
 		}

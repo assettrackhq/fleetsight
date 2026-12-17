@@ -169,11 +169,11 @@ func (d *Door) Active(owner any, ident string) {
 	due := now.Sub(e.reported) >= d.book.every
 	if due {
 		e.reported = now
-	}
-	d.book.mu.Unlock()
-	if due {
+		// Queued under the lock like Opened and Closed, so an offline report cannot slip in
+		// front of this activity report.
 		d.book.sink.Health(contract.Health{Ident: ident, At: now, LastActiveAt: &now})
 	}
+	d.book.mu.Unlock()
 }
 
 // Count adds what owner's device sent. A message still in flight from a session that closed or

@@ -54,7 +54,8 @@ func (s *Server) JPEG(ctx context.Context, f KeyFrame) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, s.opts.FFmpeg, "-v", "error", "-f", demuxer, "-i", "pipe:0",
 		"-frames:v", "1", "-q:v", "3", "-f", "image2", "-c:v", "mjpeg", "pipe:1")
 	cmd.Stdin = bytes.NewReader(f.Data)
-	var out, problems bytes.Buffer
+	var out bytes.Buffer
+	var problems tail
 	cmd.Stdout, cmd.Stderr = &out, &problems
 	if err := cmd.Run(); err != nil {
 		return nil, fmt.Errorf("ffmpeg: %w: %s", err, problems.String())
