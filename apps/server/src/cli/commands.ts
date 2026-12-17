@@ -15,6 +15,7 @@ import { db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { vehicle } from '../db/schema.js';
 import { addUnit } from '../domain/fleet/index.js';
+import { retrySetAside } from '../domain/ingest/index.js';
 import { addPerson, personByEmail, personOrg, setPasswordHash } from '../domain/people/index.js';
 import { writeAudit } from '../infra/audit.js';
 import { deps } from '../ports/index.js';
@@ -161,6 +162,10 @@ export async function askRecompute(
   await withOrg(unit.org, () => serially(() => requestReplay(unit.id, new Date(0))));
   return { ok: true, name: unit.name };
 }
+
+/// The batches every organisation's gateway had set aside, back in the queue. The CLI runs for
+/// nobody, and an install serving several organisations has none of its own to read them in.
+export const retryIntake = (): Promise<number> => acrossOrgs(retrySetAside);
 
 /// The CLI runs for nobody, so a change to a person is made in the organisation they belong to.
 async function asTheirs(id: string, work: () => Promise<void>): Promise<void> {
