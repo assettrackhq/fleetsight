@@ -260,3 +260,11 @@ it('leaves an audit row for saving and deleting a wall', async () => {
   expect(rows.map((row) => row.action).sort()).toEqual(['layout.delete', 'layout.save']);
   expect(rows.every((row) => row.actorId === 'u1')).toBe(true);
 });
+
+it('keeps one wall when the same name is saved twice at once', async () => {
+  const body = { name: 'Gate', tiles: [{ vehicleId: 'veh-a', channel: 1 }] };
+  const answers = await Promise.all([post(asMine, body), post(asMine, body)]);
+  expect(answers.map((answer) => answer.status)).toEqual([201, 201]);
+  const { layouts: all } = (await (await asMine.request('/')).json()) as { layouts: Layout[] };
+  expect(all.filter((one) => one.name === 'Gate')).toHaveLength(1);
+});
