@@ -102,17 +102,19 @@ async function lockSpan(driverId: string, vehicleId: string): Promise<void> {
 }
 
 /** The new manual assignment, a refusal, or undefined when there is no such driver. */
+const ERASED = 'this driver was erased; their assignments stay as they were';
+
+const ownerOf = async (driverId: string) =>
+  (await db.select({ erasedAt: driver.erasedAt }).from(driver).where(eq(driver.id, driverId)))[0];
+
 export async function assign(
   driverId: string,
   input: { vehicleId?: unknown; beganAt?: unknown; endedAt?: unknown },
   by: string | null,
 ): Promise<DriverAssignment | Refusal | undefined> {
-  const [owner] = await db
-    .select({ erasedAt: driver.erasedAt })
-    .from(driver)
-    .where(eq(driver.id, driverId));
+  const owner = await ownerOf(driverId);
   if (!owner) return undefined;
-  if (owner.erasedAt) return { error: 'this driver was erased; no assignment can be added' };
+  if (owner.erasedAt) return { error: ERASED };
   if (typeof input.vehicleId !== 'string') return { error: 'an assignment needs a vehicleId' };
   const vehicleId = input.vehicleId;
   const [unit] = await db
@@ -171,6 +173,7 @@ export async function updateAssignment(
   if (!row) return undefined;
   if (row.source !== 'manual')
     return { error: `an assignment from ${row.source} is not changed by hand` };
+  if ((await ownerOf(driverId))?.erasedAt) return { error: ERASED };
   if (input.beganAt === undefined && input.endedAt === undefined)
     return { error: 'send beganAt or endedAt' };
   const beganAt =

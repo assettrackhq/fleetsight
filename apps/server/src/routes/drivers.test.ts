@@ -32,6 +32,7 @@ await db
 await db.insert(vehicle).values([
   { id: 'u-van', ident: 'u-van', name: 'Van' },
   { id: 'u-car', ident: 'u-car', name: 'Car' },
+  { id: 'u-truck', ident: 'u-truck', name: 'Truck' },
 ]);
 
 const app = buildApp(deps());
@@ -290,4 +291,29 @@ it('erases a driver: blank details, no idents, the history kept', async () => {
       })
     ).status,
   ).toBe(201);
+});
+
+it('ends what an erased driver was driving, drops what was planned, and freezes the rest', async () => {
+  const gone = await newDriver('Leaves mid-shift');
+  const began = new Date(Date.now() - 3_600_000).toISOString();
+  const open = await json<{ id: string }>(
+    call('POST', `/v1/drivers/${gone.id}/assignments`, asOperator, {
+      vehicleId: 'u-truck',
+      beganAt: began,
+    }),
+  );
+  await call('POST', `/v1/drivers/${gone.id}/assignments`, asOperator, {
+    vehicleId: 'u-truck',
+    beganAt: new Date(Date.now() + 86_400_000).toISOString(),
+  });
+  await call('POST', `/v1/drivers/${gone.id}/erase`, asOperator);
+
+  type Page = { assignments: { id: string; endedAt: string | null }[] };
+  const left = await json<Page>(call('GET', `/v1/drivers/${gone.id}/assignments`, asOperator));
+  expect(left.assignments.map((one) => one.id)).toEqual([open.id]);
+  expect(left.assignments[0]?.endedAt).not.toBeNull();
+  const patched = await call('PATCH', `/v1/drivers/${gone.id}/assignments/${open.id}`, asOperator, {
+    endedAt: null,
+  });
+  expect(patched.status).toBe(400);
 });
