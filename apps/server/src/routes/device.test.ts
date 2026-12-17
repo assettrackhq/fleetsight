@@ -2,6 +2,7 @@
 // decides in the console, and the poll that follows gets one key or the reason it gets none.
 import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
+import type { Vars } from './kit.js';
 
 const ports = await import('../ports/index.js');
 const { db } = await import('../db/client.js');
@@ -142,10 +143,12 @@ it('lets any signed-in person approve, with a key of their own whatever the body
   expect(approved?.detail).not.toHaveProperty('role');
 });
 
-it('refuses an approval with no name', async () => {
+it('refuses an approval with no name, or a name past 120 characters', async () => {
   const started = await start();
-  const res = await post(`/v1/device/${started.userCode}/approve`, { name: ' ' }, viewer);
-  expect(res.status).toBe(400);
+  for (const name of [' ', 'x'.repeat(121)]) {
+    const res = await post(`/v1/device/${started.userCode}/approve`, { name }, viewer);
+    expect(res.status).toBe(400);
+  }
   expect((await poll(started.deviceCode)).status).toBe(202);
 });
 
@@ -170,6 +173,48 @@ it('mints the key for the person who approved it, and none once that person is g
   expect((await poll(orphan.deviceCode)).status).toBe(403);
   expect((await poll(orphan.deviceCode)).status).toBe(403);
   expect((await db.select().from(apiKey)).length).toBe(before);
+  const denials = await db.select().from(audit).where(eq(audit.action, 'keys.deny'));
+  const gone = denials.filter(
+    (row) => (row.detail as { userCode?: string }).userCode === orphan.userCode,
+  );
+  expect(gone.map((row) => row.detail)).toEqual([
+    expect.objectContaining({ reason: 'approver gone' }),
+  ]);
+});
+
+it('refuses an approval in a session opened for someone else', async () => {
+  const { Hono } = await import('hono');
+  const started = await start();
+  const [person] = await db.select().from(user).where(eq(user.id, 'd-viewer'));
+  if (!person) throw new Error('no user');
+  const edition = new Hono<Vars>()
+    .use('/v1/*', async (c, next) => {
+      c.set('session', { user: person, org: person.orgId });
+      c.set('actingFor', { name: 'Support', until: new Date().toISOString(), readOnly: false });
+      await next();
+    })
+    .route('/', app);
+  const res = await edition.request(`/v1/device/${started.userCode}/approve`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: 'laptop' }),
+  });
+  expect(res.status).toBe(403);
+  expect(await res.json()).toEqual({ error: 'a support session cannot create API keys' });
+  expect((await poll(started.deviceCode)).status).toBe(202);
+});
+
+it('makes a person wait after a run of codes that match nothing', async () => {
+  const guesser = await signIn('d-guesser', 'd-guesser@example.com', 'viewer');
+  const seen: number[] = [];
+  for (let n = 0; n < 8; n += 1) {
+    const res = await app.request(`/v1/device/BCDF-GHJ${'KLMNPQRS'[n]}`, {
+      headers: { cookie: guesser },
+    });
+    seen.push(res.status);
+  }
+  expect(seen.slice(0, 5)).toEqual([404, 404, 404, 404, 404]);
+  expect(seen.at(-1)).toBe(429);
 });
 
 it('answers 429 with a wait when one address keeps starting sign-ins', async () => {

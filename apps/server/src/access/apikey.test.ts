@@ -55,3 +55,15 @@ it('keeps an owner’s key inside the ceiling', async () => {
 it('resolves a key with no owner as revoked, whatever its stored role', async () => {
   expect(await readApiKey(await keyOf(null))).toEqual({ unresolved: 'revoked' });
 });
+
+it('resolves as revoked when the key and its owner sit in different organisations', async () => {
+  const { acrossOrgs } = await import('../db/org.js');
+  const { organization } = await import('../db/schema.js');
+  await person('u-cross', 'owner');
+  const token = await keyOf('u-cross');
+  await acrossOrgs(() => db.insert(organization).values({ id: 'elsewhere', name: 'Elsewhere' }));
+  await acrossOrgs(() =>
+    db.update(apiKey).set({ orgId: 'elsewhere' }).where(eq(apiKey.ownerUserId, 'u-cross')),
+  );
+  expect(await readApiKey(token)).toEqual({ unresolved: 'revoked' });
+});
