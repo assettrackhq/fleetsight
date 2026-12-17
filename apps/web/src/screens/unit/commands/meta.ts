@@ -39,6 +39,13 @@ export function refusal(me: Me, unit: Unit, name: CommandName): string | null {
   return can('operator', action) ? m.commands_tip_not_allowed() : m.commands_tip_owner_only();
 }
 
+/** What a history row says back: the answer if there is one, the failure otherwise. */
+export function replyOf(c: UnitCommand): { text: string; failed: boolean } | null {
+  const text = c.reply || c.error;
+  if (!text) return null;
+  return { text, failed: !c.reply };
+}
+
 /** The one line a history row says about what the command carried. */
 export function carried(c: UnitCommand): string {
   const p = c.properties;

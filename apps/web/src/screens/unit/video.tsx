@@ -12,7 +12,7 @@ import { Download, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/tabs';
-import type { When } from '@/domain/period';
+import { ofDay, type When } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
 import { LibraryBody } from '../video/Library/body';
 
@@ -89,7 +89,7 @@ export function UnitVideo({ unit, me, when }: { unit: Unit; me: Me; when: When }
                 />
               </div>
               <div className="p-3">
-                <UnitFootage unit={unit} me={me} period={when.period} />
+                <UnitFootage unit={unit} me={me} period={ofDay(when.ymd)} onDay={when.setYmd} />
               </div>
             </Card>
           ) : null}

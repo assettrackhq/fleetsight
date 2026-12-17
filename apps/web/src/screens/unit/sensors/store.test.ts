@@ -110,6 +110,64 @@ describe('sensorStore', () => {
     expect(shown()).toEqual(newest);
   });
 
+  it('reloads once idle after a patch answered while another write waited', async () => {
+    const { store, next, shown } = await loaded([A, B]);
+    const renamedA = store.patch('a', { name: 'A2' });
+    const renamedB = store.patch('b', { name: 'B2' });
+    (await next()).answer({ ...A, name: 'A2', unit: 'V' });
+    (await next()).answer({ ...B, name: 'B2' });
+    await renamedA;
+    await renamedB;
+    const reload = await next();
+    expect(reload.method).toBe('GET');
+    reload.answer({
+      sensors: [
+        { ...A, name: 'A2', unit: 'V' },
+        { ...B, name: 'B2' },
+      ],
+      parameters: [],
+    });
+    await vi.waitFor(() => expect(shown()[0]?.unit).toBe('V'));
+  });
+
+  it('does not reorder when the drop changes nothing', async () => {
+    const { store, shown } = await loaded([A, B, C]);
+    const before = shown();
+    await store.reorder('a', 'b');
+    expect(shown()).toBe(before);
+  });
+
+  it('drops a load that began while a write was in flight, even as the write finishes', async () => {
+    const { store, next, shown } = await loaded([A]);
+    const renamed = store.patch('a', { name: 'A2' });
+    const patch = await next();
+    const reading = store.load();
+    const get = await next();
+    patch.answer({ ...A, name: 'A2' });
+    await renamed;
+    get.answer({ sensors: [A], parameters: [] });
+    await reading;
+    expect(shown()[0]?.name).toBe('A2');
+    const again = await next();
+    expect(again.method).toBe('GET');
+    again.answer({ sensors: [{ ...A, name: 'A2', unit: 'V' }], parameters: [] });
+    await vi.waitFor(() => expect(shown()[0]?.unit).toBe('V'));
+  });
+
+  it('keeps the newest load when two overlap', async () => {
+    const { store, next, shown } = await loaded([A]);
+    const older = store.load();
+    const first = await next();
+    const newer = store.load();
+    const second = await next();
+    second.answer({ sensors: [B], parameters: [] });
+    await newer;
+    expect(ids(shown())).toEqual(['b']);
+    first.answer({ sensors: [C], parameters: [] });
+    await older;
+    expect(ids(shown())).toEqual(['b']);
+  });
+
   it('reloads once idle after a write refused while another waited', async () => {
     const { store, next, shown, said } = await loaded([A, B]);
     const refused = store.patch('a', { name: 'Taken' });
@@ -127,22 +185,6 @@ describe('sensorStore', () => {
     expect(said).toEqual(['name taken']);
   });
 
-  it('drops a load that a write overtook, and reloads once idle', async () => {
-    const { store, next, shown } = await loaded([A]);
-    const reading = store.load();
-    const get = await next();
-    const renamed = store.patch('a', { name: 'A2' });
-    get.answer({ sensors: [A], parameters: [] });
-    await reading;
-    expect(shown()[0]?.name).toBe('A2');
-    (await next()).answer({ ...A, name: 'A2' });
-    await renamed;
-    const again = await next();
-    expect(again.method).toBe('GET');
-    again.answer({ sensors: [{ ...A, name: 'A2' }], parameters: [] });
-    await vi.waitFor(() => expect(shown()[0]?.name).toBe('A2'));
-  });
-
   it('drops a load that a write began and finished under, and reads again', async () => {
     const { store, next, shown } = await loaded([A]);
     const reading = store.load();
@@ -155,8 +197,8 @@ describe('sensorStore', () => {
     expect(shown()[0]?.name).toBe('A2');
     const again = await next();
     expect(again.method).toBe('GET');
-    again.answer({ sensors: [{ ...A, name: 'A2' }], parameters: [] });
-    await vi.waitFor(() => expect(shown()[0]?.name).toBe('A2'));
+    again.answer({ sensors: [{ ...A, name: 'A2', unit: 'V' }], parameters: [] });
+    await vi.waitFor(() => expect(shown()[0]?.unit).toBe('V'));
   });
 
   it('shows the whole list a template write answers with, once no write waits behind it', async () => {

@@ -1,11 +1,11 @@
 // Any set of labelled values, drawn as a list, a label beside each value as on the map's unit card,
 // or as figures.
 
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { Fact } from '@/components/ui/card';
 import { ScrollArea } from '@/components/ui/scroll';
 import type { Item } from './model';
-import { STACK_MIN, useHeight } from './number';
+import { STACK_MIN } from './number';
 
 export function Items({ items }: { items: Item[] }) {
   return (
@@ -25,7 +25,16 @@ export function Items({ items }: { items: Item[] }) {
  */
 export function Figures({ items }: { items: Item[] }) {
   const [box, setBox] = useState<HTMLElement | null>(null);
-  const short = useHeight(box, STACK_MIN) < STACK_MIN;
+  const [height, setHeight] = useState<number | null>(null);
+  // Measure before paint: a post-paint observer would draw a short card tall first and remount it.
+  useLayoutEffect(() => {
+    if (!box) return;
+    setHeight(box.clientHeight);
+    const seen = new ResizeObserver(() => setHeight(box.clientHeight));
+    seen.observe(box);
+    return () => seen.disconnect();
+  }, [box]);
+  const short = height === null || height < STACK_MIN;
   return short ? (
     <dl ref={setBox} className="flex h-full flex-wrap content-start gap-x-4 overflow-hidden">
       {items.map((item) => (

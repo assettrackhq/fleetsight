@@ -2,7 +2,7 @@
 // camera has sent and the unit's other sensors as `$[Name]`, and a pick takes the word's place.
 
 import * as Popover from '@radix-ui/react-popover';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Sigma } from '@/components/icons';
 import { Textarea } from '@/components/ui/field';
 import { MENU_ROW } from '@/components/ui/menu';
@@ -41,6 +41,10 @@ export function suggest(query: string, parameters: string[], names: string[]): s
   ];
   return found.includes(query) ? [] : found;
 }
+
+/** The highlighted index, kept inside the list when it shrinks under the highlight. */
+export const litIndex = (length: number, lit: number) =>
+  length === 0 ? 0 : Math.min(Math.max(lit, 0), length - 1);
 
 export function insertAt(text: string, word: Word, choice: string) {
   return {
@@ -93,8 +97,13 @@ export function FormulaInput({
   const field = useRef<HTMLTextAreaElement>(null);
   const [word, setWord] = useState<Word | null>(null);
   const [lit, setLit] = useState(0);
+  const boxId = useId();
+  const listboxId = `${boxId}-listbox`;
+  const errorId = `${boxId}-error`;
+  const optionId = (i: number) => `${boxId}-option-${i}`;
   const shown = word ? suggest(word.query, parameters, names) : [];
   const open = shown.length > 0;
+  const at = litIndex(shown.length, lit);
 
   const look = (el: HTMLTextAreaElement) => {
     setWord(el.selectionStart === el.selectionEnd ? wordAt(el.value, el.selectionStart) : null);
@@ -120,7 +129,9 @@ export function FormulaInput({
             aria-label={label}
             aria-invalid={error ? true : undefined}
             aria-autocomplete="list"
-            aria-expanded={open}
+            aria-controls={open ? listboxId : undefined}
+            aria-activedescendant={open ? optionId(at) : undefined}
+            aria-describedby={error ? errorId : undefined}
             rows={rows}
             spellCheck={false}
             disabled={disabled}
@@ -135,16 +146,18 @@ export function FormulaInput({
               look(e.currentTarget);
             }}
             onClick={(e) => look(e.currentTarget)}
+            onSelect={(e) => look(e.currentTarget)}
             onBlur={() => setWord(null)}
             onKeyDown={(e) => {
               if (!open) return;
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault();
                 const step = e.key === 'ArrowDown' ? 1 : -1;
-                setLit((lit + step + shown.length) % shown.length);
+                setLit((at + step + shown.length) % shown.length);
               } else if (e.key === 'Enter' || e.key === 'Tab') {
                 e.preventDefault();
-                choose(shown[lit] ?? '');
+                const choice = shown[at];
+                if (choice !== undefined) choose(choice);
               } else if (e.key === 'Escape') {
                 e.preventDefault();
                 setWord(null);
@@ -154,6 +167,8 @@ export function FormulaInput({
         </Popover.Anchor>
         <Popover.Portal>
           <Popover.Content
+            id={listboxId}
+            role="listbox"
             align="start"
             sideOffset={4}
             collisionPadding={8}
@@ -163,11 +178,14 @@ export function FormulaInput({
             {shown.map((s, i) => (
               <button
                 key={s}
+                id={optionId(i)}
                 type="button"
+                role="option"
+                aria-selected={i === at}
                 // Kept from taking focus, so the field keeps its caret and does not blur shut.
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(s)}
-                className={cn(MENU_ROW, 'font-mono text-label', i === lit && 'bg-muted')}
+                className={cn(MENU_ROW, 'font-mono text-label', i === at && 'bg-muted')}
               >
                 <span className="truncate">{s}</span>
               </button>
@@ -175,7 +193,11 @@ export function FormulaInput({
           </Popover.Content>
         </Popover.Portal>
       </Popover.Root>
-      {error ? <p className="px-2 text-caption text-danger">{error}</p> : null}
+      {error ? (
+        <p id={errorId} role="alert" className="px-2 text-caption text-danger">
+          {error}
+        </p>
+      ) : null}
     </div>
   );
 }

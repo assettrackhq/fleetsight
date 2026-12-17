@@ -1,9 +1,12 @@
 // Sensors: the unit's latest readings, any of them, as a list; or one sensor's readings over the
 // card's span as a number, a line or bars. Across many units, the latest readings a row a unit.
 
+import { useEffect, useState } from 'react';
 import {
+  api,
   LoadMore,
   type ReportResult,
+  type Sensor,
   type SensorSeries,
   type Sensors,
   type UnitSensors,
@@ -16,10 +19,13 @@ import { POLL_MS } from '@/api/rhythm';
 import { SensorValue } from '@/components/domain/sensors/look';
 import { Dial, Sigma } from '@/components/icons';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { PickRow } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
+import type { Period } from '@/domain/period';
 import { day, isoWeek } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { seriesPath } from '../../series-days';
 import { ChartBody } from './custom';
 import { AGG_NAME, charted } from './custom-panel';
 import { Items } from './items';
@@ -34,24 +40,27 @@ import {
 } from './model';
 import type { Run } from './number';
 
-/** One unit's latest readings, or each of many units'; the other is not asked. */
-function useSensors(scope: Scope) {
+const NO_FIELDS: Field[] = [];
+
+/** The union of the sensors the loaded units report, each key under its first name. */
+function fieldsOf(units: { sensors: Sensor[] }[]): Field[] {
+  const seen = new Map<string, Field>();
+  for (const unit of units) {
+    for (const sensor of unit.sensors) {
+      if (!seen.has(sensor.key)) seen.set(sensor.key, { key: sensor.key, label: sensor.label });
+    }
+  }
+  return seen.size ? [...seen.values()] : NO_FIELDS;
+}
+
+function useFields(scope: Scope): Field[] {
   const { unit } = scope;
   const one = useLoad<Sensors>(unit ? `/vehicles/${unit.id}/sensors` : null, POLL_MS.steady).data;
   const many = useLoad<UnitSensors>(
     unit ? null : `/sensors?${unitsQuery(scope)}`,
     POLL_MS.steady,
   ).data;
-  return { one, many };
-}
-
-const NO_FIELDS: Field[] = [];
-
-function useFields(scope: Scope): Field[] {
-  const { one, many } = useSensors(scope);
-  // Every unit reports the same sensors, so the first that has any names them.
-  const sensors = one?.sensors ?? many?.units.find((u) => u.sensors.length)?.sensors;
-  return sensors?.map((s) => ({ key: s.key, label: s.label })) ?? NO_FIELDS;
+  return one ? fieldsOf([one]) : many ? fieldsOf(many.units) : NO_FIELDS;
 }
 
 const bucketOf = (at: string, time: string) => {
@@ -74,6 +83,13 @@ function measured(agg: string, values: number[]): number {
   return Math.round(value * 10) / 10;
 }
 
+const timeLabel = (time: string) =>
+  time === 'week'
+    ? m.unit_term_week()
+    : time === 'month'
+      ? m.unit_term_month()
+      : m.common_term_day();
+
 /**
  * A sensor widget's answer, worked out here: the report engine has no sensor readings. Its
  * measure's field names the sensor (the first one when none is named), its group the bucket.
@@ -81,7 +97,10 @@ function measured(agg: string, values: number[]): number {
 export function sensorAnswer(series: SensorSeries, widget: Widget): ReportResult {
   const metric = widget.query?.metrics?.[0];
   const agg = metric?.agg ?? 'avg';
-  const sensor = series.sensors.find((s) => s.key === metric?.field) ?? series.sensors[0];
+  const named = metric?.field;
+  // A named sensor that is gone from this unit is missing, not another sensor in its place.
+  const sensor = named ? series.sensors.find((s) => s.key === named) : series.sensors[0];
+  const valueKey = metric?.as ?? widget.view.field ?? 'value';
   const by = widget.query?.groupBy?.[0];
   const time = by ? (by.granularity ?? 'day') : null;
   const all: number[] = [];
@@ -97,28 +116,67 @@ export function sensorAnswer(series: SensorSeries, widget: Widget): ReportResult
   const unit = agg === 'count' ? m.unit_term_readings() : (sensor?.unit ?? '');
   const rows = [...buckets]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, values]) => ({ day: key, value: measured(agg, values) }));
+    .map(([key, values]) => ({ day: key, [valueKey]: measured(agg, values) }));
   return {
     columns: [
-      ...(time ? [{ key: 'day', label: m.common_term_day() }] : []),
-      { key: 'value', label: unit, align: 'right' as const },
+      ...(time ? [{ key: 'day', label: timeLabel(time) }] : []),
+      { key: valueKey, label: unit, align: 'right' as const },
     ],
-    rows: time ? rows : all.length ? [{ value: measured(agg, all) }] : [],
-    totals: all.length ? { value: measured(agg, all) } : null,
+    rows: time ? rows : all.length ? [{ [valueKey]: measured(agg, all) }] : [],
+    totals: all.length ? { [valueKey]: measured(agg, all) } : null,
     ranAt: '',
   };
 }
 
+/** The one unit a chart may plot: exactly one unit id and no group (every unit is none named). */
+export function chartUnit(scope: Scope): string | null {
+  if (scope.groupIds?.length || scope.unitIds.length !== 1) return null;
+  return scope.unitIds[0] ?? null;
+}
+
+/** The period's instants as they are: the server reads a bare day as UTC midnight. */
+export const periodSeries = (unit: string, period: Period) =>
+  seriesPath(unit, { from: Date.parse(period.from), to: Date.parse(period.to) });
+
 /** A sensor widget answered over a period, the way `useRun` answers a report's. */
 const useSensorRun: Run = (widget, scope, period) => {
-  const { data, error } = useLoad<SensorSeries>(
-    widget && period && scope.unitIds[0]
-      ? `/vehicles/${scope.unitIds[0]}/sensors/series?from=${period.from}&to=${period.to}`
-      : null,
-  );
+  const unit = chartUnit(scope);
+  const [done, setDone] = useState<{ key: string; series: SensorSeries } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; failed: string } | null>(null);
+  const asked =
+    widget && period && unit ? JSON.stringify([unit, widget.query, widget.view, period]) : null;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asked stands for the widget and period
+  useEffect(() => {
+    if (!asked || !widget || !period || !unit) return;
+    let live = true;
+    api.get<SensorSeries>(periodSeries(unit, period)).then(
+      (series) => {
+        if (!live) return;
+        setDone({ key: asked, series });
+        setFailure(null);
+      },
+      (e: unknown) => {
+        if (!live) return;
+        setDone(null);
+        setFailure({
+          key: asked,
+          failed: e instanceof Error ? e.message : m.unit_error_not_answered(),
+        });
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [asked]);
+
+  const series = asked && done?.key === asked ? done.series : null;
+  const failed = asked && failure?.key === asked ? failure.failed : null;
   const ran =
-    widget && data ? { id: 'one', view: widget.view, answer: sensorAnswer(data, widget) } : null;
-  return { ran, failed: error };
+    widget && series
+      ? { id: 'one', view: widget.view, answer: sensorAnswer(series, widget) }
+      : null;
+  return { ran, failed };
 };
 
 /** Which sensor, and what of its readings. */
@@ -181,11 +239,13 @@ function ManyBody({ scope, config }: BodyProps) {
   const {
     items: many,
     total,
+    error,
     more,
   } = useInfinite<Latest>(`/sensors?${unitsQuery(scope)}`, 'units', POLL_MS.steady);
-  const fields = useFields(scope);
+  const fields = fieldsOf(many ?? []);
   const { data: fleet } = useLoad<Units>('/vehicles', POLL_MS.steady);
-  if (!many) return <Skeletons n={3} className={ROW_SKELETON} />;
+  if (!many)
+    return error ? <Problem error={error} /> : <Skeletons n={3} className={ROW_SKELETON} />;
   const name = (id: string) => fleet?.vehicles.find((u) => u.id === id)?.name ?? id;
   const value = (row: Latest, key: string) => row.sensors.find((s) => s.key === key)?.value;
   const columns: Column<Latest & { id: string }>[] = [
@@ -203,30 +263,45 @@ function ManyBody({ scope, config }: BodyProps) {
     })),
   ];
   return (
-    <DataTable
-      dense
-      height="h-full"
-      rows={many.map((u) => ({ ...u, id: u.unitId }))}
-      columns={columns}
-      after={<LoadMore key={many.length} onMore={more} done={many.length >= total} />}
-    />
+    <>
+      <Problem error={error} />
+      <DataTable
+        dense
+        height="h-full"
+        rows={many.map((u) => ({ ...u, id: u.unitId }))}
+        columns={columns}
+        empty={<EmptyState icon={<Dial />} title={m.common_empty_no_sensor_readings()} />}
+        after={<LoadMore key={many.length} onMore={more} done={many.length >= total} />}
+      />
+    </>
   );
 }
 
-function Body(props: BodyProps) {
-  const sensors = useSensors(props.scope).one;
-  if (charted(props.config.show)) return <ChartBody {...props} use={useSensorRun} />;
-  if (!props.scope.unit || props.config.show === 'table')
-    return <ManyBody {...props} scope={{ ...props.scope, unit: undefined }} />;
-  if (!sensors) return <Skeletons n={3} className={ROW_SKELETON} />;
+/** One unit's latest readings as a list. */
+function OneBody({ scope, config }: BodyProps) {
+  const unit = scope.unit;
+  const { data: sensors, error } = useLoad<Sensors>(
+    unit ? `/vehicles/${unit.id}/sensors` : null,
+    POLL_MS.steady,
+  );
+  if (error) return <Problem error={error} />;
+  if (!sensors) return unit ? <Skeletons n={3} className={ROW_SKELETON} /> : null;
   if (sensors.sensors.length === 0)
     return <EmptyState title={m.common_empty_no_sensor_readings()} />;
-  const items = picked(sensors.sensors, props.config.fields).map((s) => ({
+  const items = picked(sensors.sensors, config.fields).map((s) => ({
     key: s.key,
     label: s.label,
     value: <SensorValue reading={s} />,
   }));
   return <Items items={items} />;
+}
+
+function Body(props: BodyProps) {
+  if (charted(props.config.show) && chartUnit(props.scope))
+    return <ChartBody {...props} use={useSensorRun} />;
+  if (!props.scope.unit || props.config.show === 'table' || charted(props.config.show))
+    return <ManyBody {...props} scope={{ ...props.scope, unit: undefined }} />;
+  return <OneBody {...props} />;
 }
 
 export const SENSORS: Source = {

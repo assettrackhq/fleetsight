@@ -13,7 +13,14 @@ import { PaneSection } from '@/components/ui/panel';
 import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { FormulaField } from './formula';
-import { keepsFormula, PreviewList, previewOf, usePreview } from './preview';
+import {
+  keepsFormula,
+  PreviewList,
+  previewBody,
+  previewOf,
+  revertedFormula,
+  usePreview,
+} from './preview';
 import { SensorShell, useSensorEdit } from './shell';
 
 export function SensorPanel({
@@ -75,22 +82,26 @@ export function SensorPanel({
   const [formula, setFormula] = useState(sensor.formula);
 
   const body = {
-    ...shown,
+    ...previewBody(shown),
     name: (fresh ? name.trim() : sensor.name) || m.unit_title_new_sensor(),
     formula: formula.trim(),
   };
-  const preview = usePreview(unitId, previewOf(editable, body) as SensorBody | null);
-  const answered = preview?.formula === body.formula ? preview : null;
+  const { answered, last } = usePreview(unitId, previewOf(editable, body) as SensorBody | null);
   // A formula is sent once the preview has answered for it, unless the server refused it, which
   // stays on screen with its reason. A PATCH refused all the same goes back to the saved formula.
+  const confirmed = useRef(sensor.formula);
   const keep = useRef(() => {});
   // Set once deletion is confirmed: the panel then unmounts over a sensor the server no longer has.
   const deleting = useRef(false);
   keep.current = () => {
-    if (deleting.current || fresh || !editable || !keepsFormula(formula, sensor.formula, preview))
+    if (deleting.current || fresh || !editable || !keepsFormula(formula, sensor.formula, answered))
       return;
-    const saved = sensor.formula;
-    void onPatch({ formula: formula.trim() }).then((ok) => ok || setFormula(saved));
+    const attempted = formula.trim();
+    const before = confirmed.current;
+    void onPatch({ formula: attempted }).then((ok) => {
+      if (ok) confirmed.current = attempted;
+      else setFormula((cur) => revertedFormula(cur, attempted, before));
+    });
   };
   useEffect(() => {
     if (answered) keep.current();
@@ -110,7 +121,8 @@ export function SensorPanel({
       add={
         onCreate
           ? {
-              ready: !busy && Boolean(body.formula),
+              // Judged by the formula alone, so that typing the name does not put Add out.
+              ready: !busy && last?.formula === body.formula && last.error === null,
               onAdd: () => onCreate({ ...draft, name: name.trim(), formula: body.formula }),
             }
           : undefined
@@ -137,9 +149,9 @@ export function SensorPanel({
         />
       }
     >
-      {preview?.points ? (
+      {last?.points ? (
         <PaneSection title={m.unit_panel_preview()}>
-          <PreviewList sensor={body} points={preview.points} />
+          <PreviewList sensor={body} points={last.points} />
         </PaneSection>
       ) : null}
     </SensorShell>

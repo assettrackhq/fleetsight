@@ -97,7 +97,7 @@ export function EditTable({
             ].join(' '),
           }}
         >
-          <div aria-hidden className="col-span-full grid grid-cols-subgrid">
+          <div className="col-span-full grid grid-cols-subgrid">
             {columns.map((c) => (
               <span
                 key={`${c.label}-${c.width}`}
@@ -109,9 +109,17 @@ export function EditTable({
           </div>
           <div ref={body} className="col-span-full grid grid-cols-subgrid gap-y-1">
             {rows.map((cells, i) => (
-              // Rows are text being typed, with nothing steadier than their place to key them by.
-              // biome-ignore lint/suspicious/noArrayIndexKey: see above
-              <div key={i} data-row className="col-span-full grid grid-cols-subgrid items-center">
+              // Chromium ignores subgrid on a fieldset, which would collapse the columns.
+              // biome-ignore lint/a11y/useSemanticElements: see above
+              <div
+                // Rows are text being typed, with nothing steadier than their place to key them by.
+                // biome-ignore lint/suspicious/noArrayIndexKey: see above
+                key={i}
+                data-row
+                role="group"
+                aria-label={m.unit_table_row({ row: i + 1 })}
+                className="col-span-full grid grid-cols-subgrid items-center"
+              >
                 {cells.map((cell, c) => (
                   <div
                     key={`${columns[c]?.label}-${columns[c]?.width}`}
@@ -124,7 +132,7 @@ export function EditTable({
                   <Button
                     variant="ghost"
                     size="icon"
-                    aria-label={m.common_button_remove()}
+                    aria-label={m.unit_tip_remove_row({ row: i + 1 })}
                     title={m.common_button_remove()}
                     disabled={rows.length <= min}
                     onClick={() => onRemove(i)}

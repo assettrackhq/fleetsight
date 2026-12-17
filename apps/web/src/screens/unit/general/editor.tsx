@@ -5,12 +5,13 @@
 
 import { type ReactNode, useState } from 'react';
 import { can } from '@/access';
-import type { Me, Unit } from '@/api';
+import { type Me, type Unit, useSend } from '@/api';
 import { ArrowLeft, ArrowRight, Pencil, Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Skeletons } from '@/components/ui/feedback';
+import { FailedState, Skeletons } from '@/components/ui/feedback';
 import { deleteItem, duplicateItem, GearMenu, type MenuItem } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
+import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { TabStrip } from '@/components/ui/tabs';
 import type { When } from '@/domain/period';
@@ -37,6 +38,7 @@ const moved = (views: View[], id: string, by: -1 | 1) => {
 type MenuArgs = {
   views: View[];
   at: number;
+  busy: boolean;
   onNew: (view: View) => void;
   onEdit: () => void;
   onDuplicate: () => void;
@@ -45,30 +47,31 @@ type MenuArgs = {
 };
 
 /** The ⚙ menu: a view is moved, copied or deleted at once, and Edit opens the grid's editing. */
-function viewMenu({ views, at, onNew, onEdit, onDuplicate, onMove, onDelete }: MenuArgs) {
+function viewMenu({ views, at, busy, onNew, onEdit, onDuplicate, onMove, onDelete }: MenuArgs) {
   const items: MenuItem[] = [
     {
       label: m.unit_menu_new_view(),
       icon: <Plus />,
+      disabled: busy,
       onSelect: () => onNew({ id: newViewId(), name: m.unit_menu_new_view(), cards: builtIn() }),
     },
-    { label: m.unit_menu_edit_view(), icon: <Pencil />, onSelect: onEdit },
-    duplicateItem(onDuplicate),
+    { label: m.unit_menu_edit_view(), icon: <Pencil />, disabled: busy, onSelect: onEdit },
+    { ...duplicateItem(onDuplicate), disabled: busy },
     {
       label: m.unit_menu_move_left(),
       icon: <ArrowLeft />,
-      disabled: at === 0,
+      disabled: busy || at === 0,
       onSelect: () => onMove(-1),
     },
     {
       label: m.unit_menu_move_right(),
       icon: <ArrowRight />,
-      disabled: at === views.length - 1,
+      disabled: busy || at === views.length - 1,
       onSelect: () => onMove(1),
     },
   ];
   if (views.length > 1) {
-    items.push(deleteItem(onDelete));
+    items.push({ ...deleteItem(onDelete), disabled: busy });
   }
   return items;
 }
@@ -144,7 +147,8 @@ export function ViewsEditor({
   /** What picks the unit the cards read, where the page does not already name one. */
   picker?: ReactNode;
 }) {
-  const { views: saved, save } = useFleetViews();
+  const { views: saved, error: loadError, reload, save } = useFleetViews();
+  const { send, busy, error: sendError } = useSend();
   const [current, setCurrent] = useState<string | null>(null);
   /** Every view as edited, until Save or Cancel. */
   const [draft, setDraft] = useState<View[] | null>(null);
@@ -156,7 +160,13 @@ export function ViewsEditor({
     setSpot(null);
   };
 
-  if (!saved) return <Skeletons n={3} className="h-40" />;
+  if (!saved) {
+    if (loadError !== null)
+      return (
+        <FailedState title={m.common_error_unreachable()} error={loadError} onRetry={reload} />
+      );
+    return <Skeletons n={3} className="h-40" />;
+  }
   const mayEdit = can(me, 'settings.write');
   const views = draft ?? saved;
   const view = views.find((v) => v.id === current) ?? (views[0] as View);
@@ -178,6 +188,7 @@ export function ViewsEditor({
     ? viewMenu({
         views,
         at,
+        busy,
         onNew: (one) => {
           setDraft([...views, one]);
           setCurrent(one.id);
@@ -185,10 +196,14 @@ export function ViewsEditor({
         onEdit: () => setDraft(saved),
         onDuplicate: () => {
           const copy = copyOf();
-          void save(withCopy(copy));
-          setCurrent(copy.id);
+          void (async () => {
+            const next = await send(() => save(withCopy(copy)));
+            if (next) setCurrent(copy.id);
+          })();
         },
-        onMove: (by) => void save(moved(views, view.id, by)),
+        onMove: (by) => {
+          void send(() => save(moved(views, view.id, by)));
+        },
         onDelete: () => setDropping(true),
       })
     : [];
@@ -215,10 +230,13 @@ export function ViewsEditor({
             </Button>
             <Button
               variant="accent"
-              disabled={draft.some((v) => !v.name.trim())}
+              disabled={busy || draft.some((v) => !v.name.trim())}
               onClick={() => {
-                void save(draft.map((v) => ({ ...v, name: v.name.trim() })));
-                stop();
+                void (async () => {
+                  const next = draft.map((v) => ({ ...v, name: v.name.trim() }));
+                  const done = await send(() => save(next));
+                  if (done) stop();
+                })();
               }}
             >
               {m.common_button_save()}
@@ -228,8 +246,10 @@ export function ViewsEditor({
           <GearMenu items={items} />
         )}
       </div>
+      <Problem error={sendError ?? loadError} />
       {unit ? (
         <ViewGrid
+          key={unit.id}
           scope={scopeOf(unit)}
           me={me}
           when={when}
@@ -279,10 +299,15 @@ export function ViewsEditor({
         title={m.common_dialog_delete_name({ name: view.name })}
         verb={m.common_dialog_delete_confirm()}
         danger
+        busy={busy}
         onConfirm={() => {
-          setDropping(false);
-          setCurrent(null);
-          void save(views.filter((v) => v.id !== view.id));
+          void (async () => {
+            const next = views.filter((v) => v.id !== view.id);
+            const done = await send(() => save(next));
+            if (!done) return;
+            setDropping(false);
+            setCurrent(null);
+          })();
         }}
       />
     </>

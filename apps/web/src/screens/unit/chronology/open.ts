@@ -1,5 +1,5 @@
-// What `open=` in a unit's address names: a task by its id, or a trip or a stop of the span.
-// A bare id is a task, so links made before trips and stops could open keep working.
+// What `open=` in a unit's address names: a task by its id alone, a trip by its begin, which a
+// recalculation keeps, or a stop by its key.
 
 export type Opened =
   | { kind: 'task'; id: string }

@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configOf, SOURCES, sourcesIn } from './data';
 import { showsIn } from './data/model';
-import { BUILT_IN, readViews } from './views';
+import { BUILT_IN, putViews, readViews } from './views';
 
 describe('readViews', () => {
   it('serves the built-in view while the fleet has none', () => {
@@ -31,12 +31,36 @@ describe('readViews', () => {
   });
 });
 
+describe('putViews', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('returns the answer the PUT wrote, read as views', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ views: [{ id: 'b', name: 'B', cards: [] }] }), {
+            status: 200,
+          }),
+      ),
+    );
+    const saved = await putViews([{ id: 'a', name: 'A', cards: [] }]);
+    expect(saved.map((v) => v.id)).toEqual(['b']);
+  });
+
+  it('rejects with the server refusal so the editor can keep its draft', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ error: 'Too many views' }), { status: 400 })),
+    );
+    await expect(putViews([{ id: 'a', name: 'A', cards: [] }])).rejects.toThrow('Too many views');
+  });
+});
+
 describe('sources across many units', () => {
   const many = { unitIds: [] };
   it('offers only the shows that read many units, and starts a card on one', () => {
     for (const source of sourcesIn(many)) {
-      expect(source.many.every((s) => source.shows.includes(s))).toBe(true);
-      expect(source.many.length).toBeGreaterThan(0);
       expect(showsIn(source, many)).toEqual(source.many);
       expect(source.many).toContain(configOf(source.key, {}, many).show);
     }

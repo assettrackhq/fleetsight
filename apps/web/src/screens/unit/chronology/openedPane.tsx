@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Me, People, TrackPoint, Trip, Unit } from '@/api';
+import type { Me, People, Trip, Unit } from '@/api';
 import { EventPane } from '../../monitoring/EventPane';
 import type { Leg } from './list';
 import type { Opened } from './open';
@@ -12,7 +12,6 @@ type Context = {
   unit: Unit;
   trips: Trip[];
   legs: Leg[];
-  points: TrackPoint[];
   people: People | null;
   me: Me;
   show: Show;
@@ -30,6 +29,13 @@ export function openedPane(opened: Opened | null, c: Context): ReactNode {
   return stopPane(opened.at, c);
 }
 
+/** Whether the span still holds what is open. A task is read by its id, so it always stands. */
+export function openedInSpan(opened: Opened, trips: Trip[], legs: Leg[]): boolean {
+  if (opened.kind === 'task') return true;
+  if (opened.kind === 'trip') return trips.some((trip) => trip.begin === opened.id);
+  return legs.some((leg) => leg.kind === 'stop' && leg.key === opened.at);
+}
+
 function taskPane(id: string, { raw, legs, me, show }: Context) {
   return (
     <EventPane
@@ -41,14 +47,14 @@ function taskPane(id: string, { raw, legs, me, show }: Context) {
         const leg = legs.find(
           (l): l is Of<'trip'> => l.kind === 'trip' && l.trip.begin === ref.begin,
         );
-        if (leg) show({ kind: 'trip', id: leg.trip.id });
+        if (leg) show({ kind: 'trip', id: leg.trip.begin });
       }}
     />
   );
 }
 
-function tripPane(id: string, { raw, unit, trips, points, me, show, onSaved }: Context) {
-  const trip = trips.find((t) => t.id === id);
+function tripPane(key: string, { raw, unit, trips, me, show, onSaved }: Context) {
+  const trip = trips.find((t) => t.begin === key);
   if (!trip) return null;
   return (
     <TripCard
@@ -56,7 +62,6 @@ function tripPane(id: string, { raw, unit, trips, points, me, show, onSaved }: C
       unit={unit}
       me={me}
       trip={trip}
-      points={points}
       onSaved={onSaved}
       onOpen={show}
       onClose={() => show(null)}
@@ -64,14 +69,14 @@ function tripPane(id: string, { raw, unit, trips, points, me, show, onSaved }: C
   );
 }
 
-function stopPane(at: string, { raw, legs, points, people, show }: Context) {
-  const leg = legs.find((l): l is Of<'stop'> => l.kind === 'stop' && l.at === at);
+function stopPane(key: string, { raw, unit, legs, people, show }: Context) {
+  const leg = legs.find((l): l is Of<'stop'> => l.kind === 'stop' && l.key === key);
   if (!leg) return null;
   return (
     <StopPane
       key={raw}
+      unitId={unit.id}
       leg={leg}
-      points={points}
       people={people}
       onOpen={show}
       onClose={() => show(null)}

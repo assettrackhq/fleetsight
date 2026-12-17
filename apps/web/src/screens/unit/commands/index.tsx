@@ -13,9 +13,15 @@ import { ActionsCard } from './actions';
 import { CommandHistory } from './history';
 import { isOpen, offered } from './meta';
 import { OutputsCard } from './outputs';
+import { pageView } from './paging';
 import { commandsPath, useCommands } from './send';
 
 export function UnitCommands({ unit, me }: { unit: Unit; me: Me }) {
+  // A different unit starts from the first page with every dialog, form and error closed.
+  return <CommandsForUnit key={unit.id} unit={unit} me={me} />;
+}
+
+function CommandsForUnit({ unit, me }: { unit: Unit; me: Me }) {
   // Asked often only while something is on its way, so a quiet history costs no traffic.
   const [waiting, setWaiting] = useState(false);
   const [page, setPage] = useState(1);
@@ -23,6 +29,10 @@ export function UnitCommands({ unit, me }: { unit: Unit; me: Me }) {
     `${commandsPath(unit)}?page=${page}&pageSize=${PAGE_SIZE}`,
     waiting ? POLL_MS.live : POLL_MS.near,
   );
+  const { pages, shownPage, rows, loading, clampTo } = pageView(data, page, error);
+  useEffect(() => {
+    if (clampTo !== null) setPage(clampTo);
+  }, [clampTo]);
   const open = data?.commands.filter(isOpen).length ?? 0;
   useEffect(() => setWaiting(open > 0), [open]);
   const commands = useCommands(unit, () => (page === 1 ? reload() : setPage(1)));
@@ -50,16 +60,18 @@ export function UnitCommands({ unit, me }: { unit: Unit; me: Me }) {
         ) : null}
       </div>
       <Problem error={error} />
+      <Problem error={commands.error} />
       <CommandHistory
-        commands={data?.commands ?? null}
+        commands={rows}
+        loading={loading}
         mayWithdraw={(c) => can(me, COMMAND_ACTION[c.name])}
         onWithdraw={commands.withdraw}
         busy={commands.busy}
         pager={
           <Pager
             className="border-t border-border px-4 py-2.5"
-            page={page}
-            pages={data ? Math.ceil(data.total / data.pageSize) : 1}
+            page={shownPage}
+            pages={pages}
             onPage={setPage}
           />
         }

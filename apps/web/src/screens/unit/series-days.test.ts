@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { merged } from './series-days';
+import { ofDay } from '@/domain/period';
+import { fitSpan, merged, neighbourSpans } from './series-days';
 
 const point = (at: string, speed: number) => ({
   at,
@@ -7,6 +8,11 @@ const point = (at: string, speed: number) => ({
   values: { speed },
   params: {},
   alarms: [],
+});
+
+const spanOf = (ymd: string) => ({
+  from: Date.parse(ofDay(ymd).from),
+  to: Date.parse(ofDay(ymd).to),
 });
 
 describe('merged', () => {
@@ -52,5 +58,39 @@ describe('merged', () => {
       '2026-12-09T01:00:00.000Z',
     ]);
     expect(out.sensors.map((s) => s.key)).toEqual(['speed', 'fuel']);
+  });
+});
+
+describe('fitSpan', () => {
+  it('falls back to home when readings lie outside it or make no wider range', () => {
+    const home = spanOf('2026-12-08');
+    expect(
+      fitSpan(home, [
+        { at: new Date(home.from - 2000).toISOString() },
+        { at: new Date(home.to + 2000).toISOString() },
+      ]),
+    ).toEqual(home);
+    expect(fitSpan(home, [{ at: new Date(home.from + 3600_000).toISOString() }])).toEqual(home);
+  });
+
+  it('clips readings at both ends to the home span', () => {
+    const home = spanOf('2026-12-08');
+    expect(
+      fitSpan(home, [
+        { at: new Date(home.from - 1000).toISOString() },
+        { at: new Date(home.from + 1000).toISOString() },
+        { at: new Date(home.to - 1000).toISOString() },
+        { at: new Date(home.to + 1000).toISOString() },
+      ]),
+    ).toEqual({ from: home.from + 1000, to: home.to - 1000 });
+  });
+});
+
+describe('neighbourSpans', () => {
+  it('steps to the whole local days before and after the extent', () => {
+    const extent = spanOf('2026-12-09');
+    const { before, after } = neighbourSpans(extent);
+    expect(before).toEqual(spanOf('2026-12-08'));
+    expect(after).toEqual(spanOf('2026-12-10'));
   });
 });

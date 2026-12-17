@@ -9,7 +9,9 @@ import { nearest } from '@/charts/svg';
 import type { Span } from '@/components/domain/timeline';
 import { Card } from '@/components/ui/card';
 import { type Column, ColumnPicker, DataTable, useShownColumns } from '@/components/ui/table';
+import { atExact } from '@/format';
 import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
 import { CONSTANT, fieldsOf, inView, type Point } from './fields';
 import type { Item } from './params';
 
@@ -70,7 +72,9 @@ export function History({
   onHover: (at: number | null) => void;
   onPin: (at: number) => void;
 }) {
-  const [count, setCount] = useState(PAGE);
+  // The depth belongs to the view: a fresh answer for the same view keeps what was loaded.
+  const [depth, setDepth] = useState({ from: view.from, to: view.to, count: PAGE });
+  const count = depth.from === view.from && depth.to === view.to ? depth.count : PAGE;
   const box = useRef<HTMLDivElement>(null);
   const rows = useMemo(
     () =>
@@ -89,7 +93,7 @@ export function History({
   const hit = rows[lit] ?? null;
   const shown = Math.max(count, lit + 1);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: only a move of the lit row scrolls
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a move of the lit row or of the view scrolls, never more rows
   useEffect(() => {
     const row = box.current?.querySelector('tbody [aria-current]');
     // The table's own scroll box, which holds it directly.
@@ -102,13 +106,36 @@ export function History({
     // Centred once it is out of sight, so the messages either side of it show too.
     if (inner.top < outer.top + head || inner.bottom > outer.bottom)
       scroller.scrollTop += inner.top - outer.top - (outer.height + head - inner.height) / 2;
-  }, [hit?.id]);
+  }, [hit?.id, view.from, view.to]);
 
   // The sections cost no height: a line before the first column of each one stands for its name.
   const drawn: Column<Row>[] = [
-    ...picked.map((c, i) =>
-      i > 0 && c.group !== picked[i - 1]?.group ? { ...c, className: cn(c.className, SECTION) } : c,
-    ),
+    ...picked.map((c, i) => {
+      const next =
+        c.key === 'at'
+          ? {
+              ...c,
+              cell: (r: Row) => (
+                <button
+                  type="button"
+                  aria-label={m.unit_button_pin_message({ time: atExact(r.point.at) })}
+                  className="rounded-sm text-left hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onPin(r.at);
+                  }}
+                  onFocus={() => onHover(r.at)}
+                  onBlur={() => onHover(null)}
+                >
+                  {c.cell(r)}
+                </button>
+              ),
+            }
+          : c;
+      return i > 0 && next.group !== picked[i - 1]?.group
+        ? { ...next, className: cn(next.className, SECTION) }
+        : next;
+    }),
     { key: 'filler', header: '', fixed: true, cell: () => null },
   ];
   if (rows.length === 0) return null;
@@ -133,7 +160,11 @@ export function History({
           onRowClick={(r) => onPin(r.at)}
           after={
             shown < rows.length ? (
-              <LoadMore key={shown} onMore={() => setCount(shown + PAGE)} done={false} />
+              <LoadMore
+                key={shown}
+                onMore={() => setDepth({ from: view.from, to: view.to, count: shown + PAGE })}
+                done={false}
+              />
             ) : null
           }
         />

@@ -2,11 +2,12 @@
 // first. It reads one unit's log, so a scope of many units does not offer it.
 
 import { type DeviceLogEntry, LoadMore, useInfinite } from '@/api';
-import { PAGE_SIZE } from '@/api/rhythm';
+import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { Radio } from '@/components/icons';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
-import { dayAt, num } from '@/format';
+import { at, num } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import type { BodyProps, Source } from './model';
 
@@ -32,8 +33,11 @@ const REASON: Record<NonNullable<DeviceLogEntry['reason']>, () => string> = {
 
 type Row = DeviceLogEntry & { id: string };
 
+/** The log has no id of its own; its unit, moment, event and command identify an entry. */
+const rowId = (e: DeviceLogEntry) => `${e.at}|${e.event}|${e.command ?? ''}`;
+
 const COLUMNS: Column<Row>[] = [
-  { key: 'at', header: m.common_term_time(), cell: (r) => dayAt(r.at), className: 'tabular-nums' },
+  { key: 'at', header: m.common_term_time(), cell: (r) => at(r.at), className: 'tabular-nums' },
   { key: 'event', header: m.common_term_event(), cell: (r) => EVENT[r.event]() },
   {
     key: 'reason',
@@ -55,24 +59,46 @@ const COLUMNS: Column<Row>[] = [
   },
 ];
 
+function LogTable({ id }: { id: string }) {
+  const { items, total, error, more } = useInfinite<DeviceLogEntry>(
+    `/vehicles/${id}/log?pageSize=${PAGE_SIZE.list}`,
+    'entries',
+    POLL_MS.steady,
+  );
+  if (!items && !error) return <Skeletons n={4} className={ROW_SKELETON} />;
+  if (!items)
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <Problem error={error} />
+      </div>
+    );
+  const rows = items.map((e) => ({ ...e, id: rowId(e) }));
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <Problem error={error} />
+      <DataTable
+        dense
+        height="min-h-0 flex-1"
+        rows={rows}
+        columns={COLUMNS}
+        empty={<EmptyState icon={<Radio />} title={m.unit_empty_no_log()} />}
+        after={
+          <LoadMore
+            key={items.length}
+            onMore={more}
+            done={Boolean(error) || items.length >= total}
+          />
+        }
+      />
+    </div>
+  );
+}
+
+/** Keyed by unit so another unit starts in its loading state instead of showing these rows. */
 function Body({ scope }: BodyProps) {
   const id = scope.unit?.id;
-  const { items, total, more } = useInfinite<DeviceLogEntry>(
-    id ? `/vehicles/${id}/log?pageSize=${PAGE_SIZE.list}` : null,
-    'entries',
-  );
-  if (!items) return <Skeletons n={4} className={ROW_SKELETON} />;
-  const rows = items.map((e, i) => ({ ...e, id: String(i) }));
-  return (
-    <DataTable
-      dense
-      height="h-full"
-      rows={rows}
-      columns={COLUMNS}
-      empty={<EmptyState icon={<Radio />} title={m.unit_empty_no_log()} />}
-      after={<LoadMore key={items.length} onMore={more} done={items.length >= total} />}
-    />
-  );
+  if (!id) return <EmptyState icon={<Radio />} title={m.unit_empty_log_needs_unit()} />;
+  return <LogTable key={id} id={id} />;
 }
 
 export const LOG: Source = {

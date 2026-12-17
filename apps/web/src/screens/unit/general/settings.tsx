@@ -4,18 +4,22 @@
 import { useState } from 'react';
 import { type Me, type Units, useLoad } from '@/api';
 import { UnitsField } from '@/components/domain/UnitsField';
-import { Skeletons } from '@/components/ui/feedback';
+import { EmptyState, Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { useSpan } from '@/domain/period';
+import { m } from '@/paraglide/messages.js';
 import { ViewsEditor } from './editor';
 
 export function UnitViewsSettings({ me }: { me: Me }) {
   const when = useSpan();
-  const { data: units } = useLoad<Units>('/vehicles');
+  const { data: units, error } = useLoad<Units>('/vehicles');
   const [unitId, setUnitId] = useState<string | null>(null);
-  if (!units) return <Skeletons n={3} className="h-40" />;
+  if (!units) return error ? <Problem error={error} /> : <Skeletons n={3} className="h-40" />;
   const unit = units.vehicles.find((u) => u.id === unitId) ?? units.vehicles[0];
+  if (!unit) return <EmptyState title={m.common_empty_no_units()} />;
   return (
     <div className="grid gap-3">
+      <Problem error={error} />
       <ViewsEditor
         unit={unit}
         me={me}
@@ -24,7 +28,7 @@ export function UnitViewsSettings({ me }: { me: Me }) {
           <UnitsField
             one
             units={units.vehicles}
-            value={{ unitIds: unit ? [unit.id] : [], groupIds: [] }}
+            value={{ unitIds: [unit.id], groupIds: [] }}
             onChange={(next) => setUnitId(next.unitIds[0] ?? null)}
           />
         }

@@ -6,11 +6,11 @@ import { useEffect, useState } from 'react';
 import { api, type RanScreen, type RanWidget, type ReportResult, type Widget } from '@/api';
 import { readable } from '@/charts/cells';
 import { Curve } from '@/charts/parts';
-import { plainNumber, sliced } from '@/charts/rows';
+import { labelKey, measureKey, plainNumber, sliced } from '@/charts/rows';
 import { periodText } from '@/components/domain/PeriodField';
 import { Delta } from '@/components/ui/badge';
 import { EmptyState, Skeleton } from '@/components/ui/feedback';
-import type { Period } from '@/domain/period';
+import { addDays, type Period } from '@/domain/period';
 import { runDays } from '@/domain/reports';
 import { measureLabel } from '@/format';
 import { cn } from '@/lib/cn';
@@ -34,23 +34,28 @@ export function useHeight(el: HTMLElement | null | undefined, start = 0) {
   return height;
 }
 
+/** What an answer is for: the question and its units, leaving the period to change in place. */
+export const runSubject = (widget: Widget, scope: Scope) =>
+  JSON.stringify([widget.query, widget.view, scope.unitIds, scope.groupIds]);
+
+export const shownFor = <T,>(answer: { subject: string; ran: T } | null, subject: string | null) =>
+  answer && subject !== null && answer.subject === subject ? answer.ran : null;
+
 /**
  * One widget asked about a scope's units over a period, every unit when it names none; nothing is
  * asked while `widget` is null. The server reads the scope's groups as their members.
  */
 export function useRun(widget: Widget | null, scope: Scope, period: Period | null) {
   const { unitIds, groupIds } = scope;
-  const [ran, setRan] = useState<RanWidget | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  // The widget as text: a new object for the same question must not ask again.
-  const asked =
-    widget && period && JSON.stringify([widget.query, widget.view, period, unitIds, groupIds]);
+  const [done, setDone] = useState<{ subject: string; ran: RanWidget | null } | null>(null);
+  const [failure, setFailure] = useState<{ key: string; failed: string } | null>(null);
+  // As text: a new object for the same question must not ask again.
+  const subject = widget ? runSubject(widget, scope) : null;
+  const asked = subject && period ? JSON.stringify([subject, period]) : null;
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked stands for the widget and period
   useEffect(() => {
-    setFailed(null);
-    // The last answer stays while the next one is asked, so a new period does not blink.
-    if (!widget || !period) return setRan(null);
+    if (!subject || !asked || !widget || !period) return;
     let live = true;
     const one = {
       ...widget,
@@ -64,17 +69,28 @@ export function useRun(widget: Widget | null, scope: Scope, period: Period | nul
         unitIds,
         ...(groupIds?.length ? { groupIds } : {}),
       })
-      .then((answer) => live && setRan(answer.widgets[0] ?? null))
-      .catch(
-        (e: unknown) =>
-          live && setFailed(e instanceof Error ? e.message : m.unit_error_not_answered()),
-      );
+      .then((answer) => {
+        if (!live) return;
+        setDone({ subject, ran: answer.widgets[0] ?? null });
+        setFailure(null);
+      })
+      .catch((e: unknown) => {
+        if (!live) return;
+        setDone(null);
+        setFailure({
+          key: asked,
+          failed: e instanceof Error ? e.message : m.unit_error_not_answered(),
+        });
+      });
     return () => {
       live = false;
     };
   }, [asked]);
 
-  return { ran, failed };
+  return {
+    ran: period ? shownFor(done, subject) : null,
+    failed: asked && failure?.key === asked ? failure.failed : null,
+  };
 }
 
 export type Run = typeof useRun;
@@ -88,11 +104,43 @@ export function changeOf(now: string | number | undefined, before: string | numb
   const a = plainNumber(now);
   const b = plainNumber(before);
   if (!Number.isFinite(a) || !Number.isFinite(b) || b === 0) return null;
-  return Math.round(((a - b) / Math.abs(b)) * 100);
+  const change = Math.round(((a - b) / Math.abs(b)) * 100);
+  return change === 0 ? 0 : change;
 }
 
-function Trend({ result, field }: { result: ReportResult; field: string | undefined }) {
-  const rows = sliced(result, field);
+/** Adds a zero row for every day of the period without one, for measures that add up. */
+export function fillDays(
+  result: ReportResult,
+  field: string | undefined,
+  period: Period,
+  additive: boolean,
+): ReportResult {
+  if (!additive) return result;
+  const measure = measureKey(result, field);
+  const label = labelKey(result, measure);
+  if (!measure || label !== 'day') return result;
+  const { from, to } = runDays(period);
+  if (from > to) return result;
+  const rows = new Map(result.rows.map((row) => [String(row[label]), row]));
+  const filled: ReportResult['rows'] = [];
+  for (let ymd = from; ymd <= to; ymd = addDays(ymd, 1)) {
+    filled.push(rows.get(ymd) ?? { [label]: ymd, [measure]: 0 });
+  }
+  return { ...result, rows: filled };
+}
+
+function Trend({
+  result,
+  field,
+  period,
+  additive,
+}: {
+  result: ReportResult;
+  field: string | undefined;
+  period: Period;
+  additive: boolean;
+}) {
+  const rows = sliced(fillDays(result, field, period, additive), field);
   /// One bucket is not a trend, and the figure above it already says what it is.
   if (rows.length < 2) return null;
   return <Curve rows={rows} bare />;
@@ -145,12 +193,13 @@ export function Headline({
     field,
     now.ran.answer?.columns.find((c) => c.key === field)?.label ?? '',
   );
-  const shownBefore = before.ran && cellOf(readable(before.ran).answer, field);
-  const change = changeOf(raw, before.ran ? cellOf(before.ran.answer, field) : undefined);
+  const earlierRan = earlier && !before.failed ? before.ran : null;
+  const shownBefore = earlierRan && cellOf(readable(earlierRan).answer, field);
+  const change = changeOf(raw, earlierRan ? cellOf(earlierRan.answer, field) : undefined);
   const shown = cellOf(readable(now.ran).answer, field);
   const was =
     earlier && shownBefore !== undefined && shownBefore !== null
-      ? `${[shownBefore, label].filter(Boolean).join(' ')} · ${periodText(earlier)}`
+      ? `${shownBefore}${label ? ` ${label}` : ''} · ${periodText(earlier)}`
       : null;
 
   if (line)
@@ -161,7 +210,7 @@ export function Headline({
       >
         <p className="truncate text-figure leading-5 font-semibold tabular-nums">{shown}</p>
         <p className="min-w-0 flex-1 truncate text-label text-muted-foreground">{label}</p>
-        {change ? <Delta value={change} suffix="%" /> : null}
+        {earlier && change !== null ? <Delta value={change} suffix="%" /> : null}
       </div>
     );
 
@@ -184,7 +233,7 @@ export function Headline({
       {was === null ? null : (
         <p className="flex items-baseline gap-2 truncate text-label text-muted-foreground">
           <span className="truncate">{was}</span>
-          {change ? <Delta value={change} suffix="%" /> : null}
+          {change !== null ? <Delta value={change} suffix="%" /> : null}
         </p>
       )}
     </div>
@@ -196,7 +245,13 @@ export function NumberBody(props: Asked) {
   const [box, setBox] = useState<HTMLElement | null>(null);
   const all = useHeight(box?.parentElement, STACK_MIN);
   const roomy = useHeight(box) >= TREND_MIN;
-  // shortcut: days without a row are skipped, not drawn as zero; fill them if a gap ever misleads.
+  // A grouped answer's first row is one bucket, not the period's figure, so the headline asks
+  // ungrouped while the trend below stays by day.
+  const whole = {
+    ...widget,
+    view: { ...widget.view, kind: 'number' as const },
+    ...(widget.query ? { query: { ...widget.query, groupBy: undefined, sort: undefined } } : {}),
+  };
   const byDay = widget.query && {
     ...widget,
     view: { ...widget.view, kind: 'line' as const },
@@ -207,13 +262,20 @@ export function NumberBody(props: Asked) {
     },
   };
   const trend = use(roomy ? (byDay ?? null) : null, scope, period);
+  const agg = widget.query?.metrics?.[0]?.agg;
+  const additive = agg === 'sum' || agg === 'count';
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-1">
-      <Headline {...props} line={all < STACK_MIN} />
+      <Headline {...props} widget={whole} line={all < STACK_MIN} />
       <div ref={setBox} className="min-h-0 flex-1">
-        {roomy && trend.ran?.answer ? (
-          <Trend result={trend.ran.answer} field={widget.view.field} />
+        {roomy && !trend.failed && trend.ran?.answer ? (
+          <Trend
+            result={trend.ran.answer}
+            field={widget.view.field}
+            period={period}
+            additive={additive}
+          />
         ) : null}
       </div>
     </div>

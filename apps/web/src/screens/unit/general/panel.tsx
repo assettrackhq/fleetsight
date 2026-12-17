@@ -71,7 +71,13 @@ function Rows({
             key={only.key}
             icon={ListChecks}
             label={only.label}
-            options={only.options}
+            // A picked value the period lacks still filters, so it stays in the list.
+            options={[
+              ...only.options,
+              ...(config.only[only.key] ?? [])
+                .filter((v) => !only.options.some((o) => o.value === v))
+                .map((v) => ({ value: v, label: only.named?.(v) ?? v })),
+            ]}
             value={config.only[only.key] ?? []}
             onChange={(next) => set({ only: { ...config.only, [only.key]: next } })}
           />
@@ -210,7 +216,7 @@ export function CardPanel({
       }
     >
       <Rows
-        key={card.config.data}
+        key={`${card.key}:${card.config.data}`}
         scope={scope}
         config={card.config}
         mayAsk={mayAsk}

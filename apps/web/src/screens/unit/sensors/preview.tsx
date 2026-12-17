@@ -3,6 +3,7 @@
 
 import type {
   SensorBody,
+  SensorDef,
   SensorPreview,
   SensorPreviewBody,
   SensorTone,
@@ -44,22 +45,58 @@ export function previewOf<T extends { type: string; formula: string }>(
   return !mayWrite || body.type === 'system' || !body.formula.trim() ? null : body;
 }
 
+/** A definition as a preview request: an existing sensor keeps `id` but not its `template`. */
+export function previewBody(
+  sensor: SensorBody | (Omit<SensorDef, 'type'> & { type: SensorBody['type'] }),
+): SensorPreviewBody {
+  if (!('template' in sensor)) return sensor;
+  const { template: _template, ...own } = sensor;
+  return own;
+}
+
+/** The formula on screen stays what it was if a refusal answers after newer text was typed. */
+export function revertedFormula(current: string, attempted: string, confirmed: string) {
+  return current.trim() === attempted ? confirmed : current;
+}
+
 export type PreviewState = {
-  /** The formula the answer is for; the field may have moved on since. */
+  /** The request body and unit the answer is for; the field may have moved on since. */
+  key: string;
+  unitId: string;
   formula: string;
   points: SensorPreview['points'] | null;
   /** The server's reason for refusing that formula; a failure to ask is no refusal. */
   error: string | null;
 };
 
+/** An answer only while it is still for the body and unit on screen. */
+export function previewFor(state: PreviewState | null, unitId: string, key: string) {
+  return state && state.unitId === unitId && state.key === key ? state : null;
+}
+
+/**
+ * `answered` is the answer for exactly this body, and the only one whose refusal is shown. `last`
+ * is the unit's newest answer, shown while the next one is on its way.
+ */
+export function previewView(state: PreviewState | null, unitId: string, key: string) {
+  return {
+    answered: key ? previewFor(state, unitId, key) : null,
+    last: key && state?.unitId === unitId ? state : null,
+  };
+}
+
 /** Whether the formula on screen is to be sent: changed, and not refused as it stands. */
-export function keepsFormula(formula: string, saved: string, preview: PreviewState | null) {
+export function keepsFormula(
+  formula: string,
+  saved: string,
+  preview: Pick<PreviewState, 'formula' | 'error'> | null,
+) {
   const next = formula.trim();
   if (!next || next === saved) return false;
   return !(preview?.formula === next && preview.error !== null);
 }
 
-export function usePreview(unitId: string, body: SensorPreviewBody | null): PreviewState | null {
+export function usePreview(unitId: string, body: SensorPreviewBody | null) {
   const ask = useMemo(() => latestWins(sensorApi({ kind: 'unit', id: unitId }).preview), [unitId]);
   const [state, setState] = useState<PreviewState | null>(null);
   const key = body ? JSON.stringify(body) : '';
@@ -71,8 +108,16 @@ export function usePreview(unitId: string, body: SensorPreviewBody | null): Prev
       void ask(body).then((got) => {
         if (!got || gone) return;
         const { formula } = body;
-        if ('value' in got) setState({ formula, points: got.value.points, error: null });
-        else setState({ formula, points: null, error: 'refused' in got ? got.refused : null });
+        if ('value' in got)
+          setState({ key, unitId, formula, points: got.value.points, error: null });
+        else
+          setState({
+            key,
+            unitId,
+            formula,
+            points: null,
+            error: 'refused' in got ? got.refused : null,
+          });
       });
     }, SETTLE_MS);
     return () => {
@@ -80,7 +125,7 @@ export function usePreview(unitId: string, body: SensorPreviewBody | null): Prev
       clearTimeout(later);
     };
   }, [key, ask]);
-  return body ? state : null;
+  return previewView(state, unitId, key);
 }
 
 /** The tone of the word a value read as: a digital word, or an interval's. */

@@ -2,6 +2,7 @@
 // playhead over all of it. A click moves the playhead; a drag picks a scope, or scrubs without one.
 
 import { useId, useMemo, useRef, useState } from 'react';
+import { atExact } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -32,6 +33,35 @@ export function profilePath(samples: Sample[], span: Range): string {
 
 /** Under this many pixels a press is a click, not a drag. */
 const DRAG_PX = 6;
+
+/** Keeps a moment inside a range. */
+export const clampTo = (range: Range, t: number): number =>
+  Math.min(Math.max(t, range.from), range.to);
+
+/** The moment a slider key asks for inside `range`, or null for a key the slider leaves alone. */
+export function keySeek(key: string, t: number, range: Range): number | null {
+  const length = Math.max(range.to - range.from, 1);
+  const step = length / 100;
+  const page = length / 10;
+  switch (key) {
+    case 'ArrowRight':
+    case 'ArrowUp':
+      return clampTo(range, t + step);
+    case 'ArrowLeft':
+    case 'ArrowDown':
+      return clampTo(range, t - step);
+    case 'PageUp':
+      return clampTo(range, t + page);
+    case 'PageDown':
+      return clampTo(range, t - page);
+    case 'Home':
+      return range.from;
+    case 'End':
+      return range.to;
+    default:
+      return null;
+  }
+}
 
 export function Scrubber({
   span,
@@ -74,6 +104,8 @@ export function Scrubber({
   const played = useId();
   const [drag, setDrag] = useState<{ x0: number; x: number } | null>(null);
   const length = Math.max(span.to - span.from, 1);
+  const range = scope ?? span;
+  const shown = clampTo(range, t);
   const pct = (at: number) => `${(Math.min(Math.max(at - span.from, 0), length) / length) * 100}%`;
   const width = (r: Range) =>
     `${(Math.max(Math.min(r.to, span.to) - Math.max(r.from, span.from), 0) / length) * 100}%`;
@@ -95,17 +127,6 @@ export function Scrubber({
   return (
     <div
       ref={bar}
-      role="slider"
-      tabIndex={0}
-      aria-label={m.common_tip_playback_position()}
-      aria-valuemin={span.from}
-      aria-valuemax={span.to}
-      aria-valuenow={Math.round(t)}
-      onKeyDown={(e) => {
-        const step = length / 100;
-        if (e.key === 'ArrowRight') onSeek(Math.min(t + step, span.to));
-        if (e.key === 'ArrowLeft') onSeek(Math.max(t - step, span.from));
-      }}
       onPointerDown={(e) => {
         if (e.button !== 0 || (e.target as HTMLElement).dataset.tick) return;
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -126,7 +147,7 @@ export function Scrubber({
         }
         setDrag(null);
       }}
-      className="relative h-control flex-1 cursor-pointer touch-none rounded-md bg-muted outline-none select-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      className="relative h-control flex-1 cursor-pointer touch-none rounded-md bg-muted select-none"
     >
       {profile?.length ? (
         <svg
@@ -179,6 +200,23 @@ export function Scrubber({
           style={{ left: pct(shaded.from), width: width(shaded) }}
         />
       ) : null}
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label={m.common_tip_playback_position()}
+        aria-orientation="horizontal"
+        aria-valuemin={range.from}
+        aria-valuemax={range.to}
+        aria-valuenow={Math.round(shown)}
+        aria-valuetext={atExact(new Date(shown).toISOString())}
+        onKeyDown={(e) => {
+          const next = keySeek(e.key, shown, range);
+          if (next === null) return;
+          e.preventDefault();
+          onSeek(next);
+        }}
+        className="absolute inset-0 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+      />
       {ticks.map((tick) => (
         <button
           type="button"

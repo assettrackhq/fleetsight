@@ -2,21 +2,26 @@
 // trip card; a stop, which Monitoring has no card for, gives where it stood, how long, and its tasks.
 
 import { useMemo } from 'react';
-import type { Me, People, TrackPoint, Trip, Unit } from '@/api';
+import type { Me, People, Track, TrackPoint, Trip, Unit } from '@/api';
 import { useEventClock } from '@/components/domain/event';
 import { TrackMap } from '@/components/domain/maps';
 import { Beat, eventLine } from '@/components/domain/modules/feed.js';
 import { Badge } from '@/components/ui/badge';
 import { Fact } from '@/components/ui/card';
+import { Problem } from '@/components/ui/notice';
 import { Panel, PaneSection } from '@/components/ui/panel';
 import { CARD_META, eventName } from '@/domain/meta';
+import { MINUTE_MS } from '@/domain/time';
 import { span, stamp } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { TripPane } from '../../monitoring/TripPane';
+import { useQuery } from '../load';
 import type { Leg } from './list';
 import type { Opened } from './open';
 
 const NO_POINTS: TrackPoint[] = [];
+/// How much track around a stop's start is enough to place where it stood.
+const STOP_PAD_MS = 5 * MINUTE_MS;
 
 type StopLeg = Extract<Leg, { kind: 'stop' }>;
 
@@ -33,7 +38,7 @@ function Tasks({
   return (
     <PaneSection title={m.common_term_tasks()} count={leg.events.length}>
       <ol>
-        {leg.events.map((e) => (
+        {[...leg.events].reverse().map((e) => (
           <Beat
             key={e.id}
             at={e.occurredAt}
@@ -59,7 +64,6 @@ export function TripCard({
   unit,
   me,
   trip,
-  points,
   onSaved,
   onOpen,
   onClose,
@@ -67,23 +71,20 @@ export function TripCard({
   unit: Unit;
   me: Me;
   trip: Trip;
-  points: TrackPoint[];
   onSaved: () => void;
   onOpen: (item: Opened) => void;
   onClose: () => void;
 }) {
   const clock = useEventClock();
-  const track = useMemo(() => {
-    const a = Date.parse(trip.begin);
-    const b = Date.parse(trip.end);
-    return points.filter((p) => Date.parse(p.at) >= a && Date.parse(p.at) <= b);
-  }, [points, trip]);
+  const { data } = useQuery<Track>(
+    `/vehicles/${unit.id}/track?from=${encodeURIComponent(trip.begin)}&to=${encodeURIComponent(trip.end)}`,
+  );
   return (
     <TripPane
       unit={unit}
       me={me}
       trip={trip}
-      track={track}
+      track={data?.points ?? NO_POINTS}
       clock={clock}
       onSaved={onSaved}
       onEvent={(id) => onOpen({ kind: 'task', id })}
@@ -93,26 +94,39 @@ export function TripCard({
 }
 
 export function StopPane({
+  unitId,
   leg,
-  points,
   people,
   onOpen,
   onClose,
 }: {
+  unitId: string;
   leg: StopLeg;
-  points: TrackPoint[];
   people: People | null;
   onOpen: (item: Opened) => void;
   onClose: () => void;
 }) {
-  // Where it stood: the last position at or before the stop began, else the first after it.
-  const place = useMemo(
-    () =>
-      [...points].reverse().find((p) => Date.parse(p.at) <= Date.parse(leg.at)) ??
-      points[0] ??
-      null,
-    [points, leg.at],
+  const start = Date.parse(leg.at);
+  const until = leg.until ? Date.parse(leg.until) : null;
+  const fromMs = start - STOP_PAD_MS;
+  const toMs = Math.max(start + 1, Math.min(until ?? start + STOP_PAD_MS, start + STOP_PAD_MS));
+  const { data, error } = useQuery<Track>(
+    `/vehicles/${unitId}/track?from=${encodeURIComponent(new Date(fromMs).toISOString())}&to=${encodeURIComponent(new Date(toMs).toISOString())}`,
   );
+  const points = data?.points ?? NO_POINTS;
+  // Where it stood: the last position at or before the stop began, else one inside the stop while
+  // its window is open; never a point from after the stop it has no evidence for.
+  const place = useMemo(() => {
+    const end = until ?? (leg.ongoing ? Infinity : start);
+    return (
+      [...points].reverse().find((p) => Date.parse(p.at) <= start) ??
+      points.find((p) => {
+        const at = Date.parse(p.at);
+        return at >= start && at <= end;
+      }) ??
+      null
+    );
+  }, [points, start, until, leg.ongoing]);
   const marks = useMemo(
     () =>
       place
@@ -120,7 +134,7 @@ export function StopPane({
         : [],
     [place],
   );
-  const lasted = leg.until ? Date.parse(leg.until) - Date.parse(leg.at) : null;
+  const lasted = leg.fromKnown && until !== null ? until - start : null;
   return (
     <Panel
       title={
@@ -131,16 +145,20 @@ export function StopPane({
       onClose={onClose}
       foldable={false}
     >
+      <Problem error={error} />
       {place ? (
         <div className="h-52 border-b border-border">
           <TrackMap points={NO_POINTS} marks={marks} />
         </div>
       ) : null}
       <dl className="text-body">
-        <Fact label={m.common_term_from()} value={stamp(leg.at)} />
+        <Fact
+          label={m.common_term_from()}
+          value={leg.fromKnown ? stamp(leg.at) : m.unit_text_before({ time: stamp(leg.at) })}
+        />
         <Fact
           label={m.unit_term_until()}
-          value={leg.until ? stamp(leg.until) : m.unit_text_still_there()}
+          value={leg.until ? stamp(leg.until) : leg.ongoing ? m.unit_text_still_there() : '—'}
         />
         {lasted !== null ? <Fact label={m.common_term_duration()} value={span(lasted)} /> : null}
         <Fact label={m.unit_term_place()} value={leg.place ?? '—'} />

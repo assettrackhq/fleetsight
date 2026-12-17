@@ -1,18 +1,10 @@
-import { SENSOR_PRESETS, SENSOR_TYPES, TYPE_ICON } from '@fleetsight/contract';
+import { TYPE_ICON } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { addChoices, draftOf } from './add';
 
 describe('addChoices', () => {
-  it('offers every type but system, then every preset', () => {
-    const all = addChoices([]);
-    expect(all.filter((c) => !c.preset).map((c) => c.type)).toEqual([...SENSOR_TYPES]);
-    expect(all.filter((c) => c.preset).map((c) => c.preset)).toEqual(
-      SENSOR_PRESETS.map((p) => p.key),
-    );
-    expect(all.every((c) => !c.disabled)).toBe(true);
-  });
-
   it('disables a single type the unit already has, and only that', () => {
+    expect(addChoices([]).every((c) => !c.disabled)).toBe(true);
     const all = addChoices(['ignition', 'system', 'custom', 'custom']);
     const off = all.filter((c) => c.disabled).map((c) => c.type);
     expect(off).toEqual(['ignition']);

@@ -7,17 +7,19 @@ import { EmptyState } from '@/components/ui/feedback';
 import { type Column, DataTable } from '@/components/ui/table';
 import { dayAt } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { COMMAND_LABEL, carried, STATE_META } from './meta';
+import { COMMAND_LABEL, carried, replyOf, STATE_META } from './meta';
 
 /** Every command this unit was sent, newest first, with what the device said back. */
 export function CommandHistory({
   commands,
+  loading,
   mayWithdraw,
   onWithdraw,
   busy,
   pager,
 }: {
   commands: UnitCommand[] | null;
+  loading: boolean;
   mayWithdraw: (c: UnitCommand) => boolean;
   onWithdraw: (id: string) => void;
   busy: boolean;
@@ -77,18 +79,20 @@ export function CommandHistory({
     {
       key: 'reply',
       header: m.commands_table_reply(),
-      cell: (c) =>
-        c.reply || c.error ? (
+      cell: (c) => {
+        const said = replyOf(c);
+        return said ? (
           <pre
             className={
-              c.error
+              said.failed
                 ? 'whitespace-pre-wrap break-all font-mono text-label text-danger'
                 : 'whitespace-pre-wrap break-all font-mono text-label'
             }
           >
-            {c.reply ?? c.error}
+            {said.text}
           </pre>
-        ) : null,
+        ) : null;
+      },
       hide: 'sm',
     },
     {
@@ -98,7 +102,16 @@ export function CommandHistory({
       className: 'w-24',
       cell: (c) =>
         c.state === 'queued' && mayWithdraw(c) ? (
-          <Button size="sm" variant="ghost" disabled={busy} onClick={() => onWithdraw(c.id)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            aria-label={m.commands_button_withdraw_label({
+              command: COMMAND_LABEL[c.name](),
+              at: dayAt(c.createdAt),
+            })}
+            onClick={() => onWithdraw(c.id)}
+          >
             {m.commands_button_withdraw()}
           </Button>
         ) : null,
@@ -109,10 +122,15 @@ export function CommandHistory({
     <Card>
       <CardHead title={m.commands_panel_history()} />
       <DataTable
-        rows={commands ?? undefined}
+        rows={commands ?? (loading ? undefined : [])}
         columns={columns}
-        loading={commands === null}
-        empty={<EmptyState title={m.commands_empty_none()} text={m.commands_empty_none_text()} />}
+        loading={loading}
+        // A failed load has no rows to call none: the card above says why.
+        empty={
+          commands ? (
+            <EmptyState title={m.commands_empty_none()} text={m.commands_empty_none_text()} />
+          ) : null
+        }
       />
       {pager}
     </Card>

@@ -14,7 +14,8 @@ import { WidgetBody } from '../../../dashboards/views.tsx';
 import { ChartBody } from './custom';
 import { ChartRows, START, shown } from './custom-panel';
 import type { BodyProps, Config, ExtraProps, Scope, Source } from './model';
-import { useRun } from './number';
+import { shownFor, useRun } from './number';
+import { RetryProblem } from './retry-problem';
 
 function TableBody({ scope, config, period, by }: BodyProps) {
   const widget = shown(config.widget ?? START, 'table', by);
@@ -24,20 +25,27 @@ function TableBody({ scope, config, period, by }: BodyProps) {
   return <WidgetBody ran={ran} />;
 }
 
+/** What a kept template's answer is for: the template and the units, leaving the period to change in place. */
+export const templateSubject = (reportId: string | undefined, scope: Scope) =>
+  reportId ? JSON.stringify([reportId, scope.unitIds, scope.groupIds]) : null;
+
+type TemplateAnswer = { subject: string; ran: RanWidget | null };
+
 /**
  * A kept template over a scope and a period, run the way a saved screen runs it — the server reads
  * the template by id on every run — so the card, a shared link and a print draw the same table.
  */
 export function useTemplateRun(reportId: string | undefined, scope: Scope, period: Period | null) {
   const { unitIds, groupIds } = scope;
-  const [ran, setRan] = useState<RanWidget | null>(null);
+  const [answer, setAnswer] = useState<TemplateAnswer | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const subject = templateSubject(reportId, scope);
   const asked = reportId && period && JSON.stringify([reportId, period, unitIds, groupIds]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked stands for the run's inputs
   useEffect(() => {
     setFailed(null);
-    if (!reportId || !period) return setRan(null);
+    if (!reportId || !period || !subject) return setAnswer(null);
     let live = true;
     const config: Config = { data: 'report', show: 'table', fields: [], only: {}, reportId };
     api
@@ -50,7 +58,7 @@ export function useTemplateRun(reportId: string | undefined, scope: Scope, perio
       .then((answer) => {
         if (!live) return;
         const one = answer.widgets[0] ?? null;
-        setRan(one);
+        setAnswer({ subject, ran: one });
         if (one?.error) setFailed(one.error);
       })
       .catch(
@@ -62,7 +70,7 @@ export function useTemplateRun(reportId: string | undefined, scope: Scope, perio
     };
   }, [asked]);
 
-  return { ran, failed };
+  return { ran: period ? shownFor(answer, subject) : null, failed };
 }
 
 function TemplateBody({ scope, config, period }: BodyProps) {
@@ -81,20 +89,29 @@ const Body = (props: BodyProps) =>
     <ChartBody {...props} />
   );
 
-/** A card's template; a card from before templates keeps the chart rows it was built with. */
+/** A card's template; a card that draws its own widget gets the chart rows that build it. */
 function ReportRows(props: ExtraProps) {
-  const { templates } = useReportTemplates(!props.config.widget);
-  if (props.config.widget) return <ChartRows {...props} />;
+  const own = Boolean(props.config.widget) && !props.config.reportId;
+  const { templates, error, reload } = useReportTemplates(!own);
+  if (own) return <ChartRows {...props} />;
+  if (templates === null) {
+    if (error)
+      return <RetryProblem error={error} onRetry={reload} className="space-y-2 px-2 py-1" />;
+    return <Skeleton className="mx-2 h-7" />;
+  }
   return (
-    <PickRow
-      icon={FileSpreadsheet}
-      label={m.common_term_template()}
-      value={props.config.reportId ?? ''}
-      options={(templates ?? []).map((one) => ({ value: one.id, label: one.name }))}
-      onChange={(reportId) =>
-        props.onChange({ ...props.config, data: 'report', show: 'table', reportId })
-      }
-    />
+    <>
+      <RetryProblem error={error} onRetry={reload} className="space-y-2 px-2 py-1" />
+      <PickRow
+        icon={FileSpreadsheet}
+        label={m.common_term_template()}
+        value={props.config.reportId ?? ''}
+        options={templates.map((one) => ({ value: one.id, label: one.name }))}
+        onChange={(reportId) =>
+          props.onChange({ ...props.config, data: 'report', show: 'table', reportId })
+        }
+      />
+    </>
   );
 }
 

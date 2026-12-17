@@ -4,14 +4,14 @@
 // and opened read-only.
 
 import type { SensorBody, SensorDef, SensorKind, SensorTemplateRef } from '@fleetsight/contract';
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { say, type Unit } from '@/api';
 import { sensorGlyph } from '@/components/domain/sensors/look';
 import { GripVertical, Plus } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { FailedState } from '@/components/ui/feedback';
+import { FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { MoreMenu } from '@/components/ui/menu';
 import { RowSection } from '@/components/ui/setting-rows';
 import { useRowClass } from '@/components/ui/setting-rows/base';
@@ -19,12 +19,12 @@ import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { type AddChoice, addChoices, choiceName, draftOf } from './add';
 import { sensorApi } from './api';
+import { movable, movedBy, placed } from './order';
 import { SensorPanel } from './panel';
+import { afterCreate, afterDetach, type Open, onceEach } from './panel-state';
 import { sensorStore } from './store';
 import { TemplateRow } from './template';
 import { TYPE_WORD } from './words';
-
-type Open = { id: string } | { draft: SensorBody; n: number } | null;
 
 export function SensorsSection({
   unit,
@@ -43,6 +43,7 @@ export function SensorsSection({
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
+  const refocus = useRef<string | null>(null);
   const api = useMemo(() => sensorApi({ kind: 'unit', id: unit.id }), [unit.id]);
   const store = useMemo(
     () =>
@@ -58,27 +59,56 @@ export function SensorsSection({
     store.load().catch((e: Error) => setFailed(e.message));
   }, [store]);
   useEffect(load, [load]);
+  useEffect(() => {
+    const id = refocus.current;
+    if (!id) return;
+    refocus.current = null;
+    document.getElementById(`sensor-row-${id}`)?.focus();
+  });
 
-  const create = async (draft: SensorBody) => {
+  const create = async (draft: SensorBody, n: number) => {
     setBusy(true);
     const made = await store.create(draft, m.unit_receipt_sensor_added());
     setBusy(false);
-    if (made) setOpen({ id: made.id });
+    if (made) setOpen((cur) => afterCreate(cur, n, made.id));
   };
   const follow = async (templateId: string | null) => {
     const done = templateId ? m.unit_receipt_template_applied() : m.unit_receipt_template_left();
     await store.replace(() => api.follow(templateId), done);
   };
   // The entry becomes the unit's own under new ids: the panel moves to the copy of the one open.
-  const detach = async (s: SensorDef) => {
-    const got = await store.replace(() => api.detach(s.id), m.unit_receipt_sensor_detached());
-    const copy = got?.sensors.find((c) => !c.template && c.name === s.name);
-    if (copy) setOpen({ id: copy.id });
+  const detach = useMemo(
+    () =>
+      onceEach(async (id: string, name: string) => {
+        const got = await store.replace(() => api.detach(id), m.unit_receipt_sensor_detached());
+        const copy = got?.sensors.find((c) => !c.template && c.name === name);
+        if (copy) setOpen((cur) => afterDetach(cur, id, copy.id));
+      }),
+    [store, api],
+  );
+  const remove = useMemo(
+    () =>
+      onceEach((id: string) =>
+        store.remove(id, m.unit_receipt_sensor_deleted()).then((gone) => {
+          if (gone) {
+            setOpen((cur) => (cur && 'id' in cur && cur.id === id ? null : cur));
+          }
+          return gone;
+        }),
+      ),
+    [store],
+  );
+
+  const move = (id: string, step: -1 | 1) => {
+    if (!defs) return;
+    const next = movedBy(defs, id, step);
+    if (!next) return;
+    refocus.current = id;
+    void store.arrange(next);
   };
-  const remove = async (id: string) => {
-    const gone = await store.remove(id, m.unit_receipt_sensor_deleted());
-    if (gone) setOpen(null);
-    return gone;
+  const drop = (moved: string, target: string, after: boolean) => {
+    const next = defs && placed(defs, moved, target, after);
+    if (next) void store.arrange(next);
   };
 
   const shown = open && 'id' in open ? defs?.find((s) => s.id === open.id) : undefined;
@@ -97,7 +127,7 @@ export function SensorsSection({
       onClose={() => setOpen(null)}
       onPatch={(change) => store.patch(shown.id, change)}
       onDelete={() => remove(shown.id)}
-      onDetach={() => void detach(shown)}
+      onDetach={() => void detach(shown.id, shown.name)}
     />
   ) : open && 'draft' in open ? (
     <SensorPanel
@@ -108,7 +138,7 @@ export function SensorsSection({
       onClose={() => setOpen(null)}
       onPatch={async () => true}
       onDelete={async () => false}
-      onCreate={(draft) => void create(draft)}
+      onCreate={(draft) => void create(draft, open.n)}
     />
   ) : null;
 
@@ -130,6 +160,7 @@ export function SensorsSection({
             {failed ? (
               <FailedState title={m.common_error_unreachable()} error={failed} onRetry={load} />
             ) : null}
+            {!defs && !failed ? <Skeletons n={3} className={ROW_SKELETON} /> : null}
             <ul className="contents">
               {defs ? (
                 <TemplateRow
@@ -144,13 +175,13 @@ export function SensorsSection({
                   key={s.id}
                   sensor={s}
                   active={shown?.id === s.id}
-                  movable={mayWrite && s.type !== 'system' && !s.template}
+                  movable={mayWrite && movable(s)}
                   onOpen={() => setOpen({ id: s.id })}
+                  onMove={(step) => move(s.id, step)}
                   onDragStart={() => setDragging(s.id)}
                   onDragEnd={() => setDragging(null)}
-                  onDrop={() => {
-                    if (dragging && s.type !== 'system' && !s.template)
-                      void store.reorder(dragging, s.id);
+                  onDrop={(after) => {
+                    if (dragging) drop(dragging, s.id, after);
                   }}
                 />
               ))}
@@ -197,19 +228,21 @@ export function SensorRow({
   active,
   movable,
   onOpen,
+  onMove,
   onDragStart,
   onDragEnd,
   onDrop,
 }: {
-  sensor: Pick<SensorDef, 'name' | 'type' | 'icon' | 'shown' | 'formula'> & {
+  sensor: Pick<SensorDef, 'id' | 'name' | 'type' | 'icon' | 'shown' | 'formula'> & {
     template?: SensorTemplateRef | null;
   };
   active: boolean;
   movable: boolean;
   onOpen: () => void;
+  onMove?: (step: -1 | 1) => void;
   onDragStart: () => void;
   onDragEnd: () => void;
-  onDrop: () => void;
+  onDrop: (after: boolean) => void;
 }) {
   const Glyph = sensorGlyph(sensor.icon);
   return (
@@ -220,7 +253,11 @@ export function SensorRow({
       onDragOver={(e) => {
         if (movable) e.preventDefault();
       }}
-      onDrop={onDrop}
+      onDrop={(e) => {
+        e.preventDefault();
+        const rect = e.currentTarget.getBoundingClientRect();
+        onDrop(e.clientY > rect.top + rect.height / 2);
+      }}
       aria-current={active || undefined}
       className={cn(useRowClass(), 'gap-2 pl-2', active && 'bg-muted even:bg-muted')}
     >
@@ -233,7 +270,14 @@ export function SensorRow({
       />
       <button
         type="button"
+        id={`sensor-row-${sensor.id}`}
         onClick={onOpen}
+        onKeyDown={(e) => {
+          if (!movable || !onMove || e.altKey || e.ctrlKey || e.metaKey) return;
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+          e.preventDefault();
+          onMove(e.key === 'ArrowUp' ? -1 : 1);
+        }}
         className="flex h-full min-w-0 flex-1 items-center gap-2.5 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <Glyph className="size-4 shrink-0 text-muted-foreground" />

@@ -17,15 +17,18 @@ import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import {
   boundOf,
+  entriesAfter,
   type IntervalRow,
   intervalRow,
-  intervalsOf,
+  intervalsWire,
   type PointRow,
   pastedPoints,
   pointRow,
-  pointsOf,
-  rowsAfter,
-  sendOf,
+  pointsWire,
+  type RowEntry,
+  same,
+  settledEntries,
+  stableKey,
 } from './calibration';
 import { isDigital, type SectionProps, type Shown } from './sections';
 import { CellInput, EditTable } from './table';
@@ -34,29 +37,43 @@ import { CellInput, EditTable } from './table';
 const numeric = (type: Shown['type']) => !isDigital(type) && type !== 'driver';
 
 /** Rows as typed over what the sensor holds; they start again from it when it changes to differ. */
-function useRows<T, R>(
+function useRows<T, R extends Record<string, string>>(
   saved: T[],
   toRow: (t: T) => R,
-  wire: (rows: R[]) => T[],
+  wire: (entries: RowEntry<T, R>[]) => T[],
   send: (next: T[]) => void,
 ) {
-  const key = JSON.stringify(saved);
-  const [rows, setRows] = useState(() => saved.map(toRow));
+  const key = stableKey(saved);
+  const [entries, setEntries] = useState<RowEntry<T, R>[]>(() =>
+    saved.map((t) => ({ row: toRow(t), saved: t })),
+  );
   const [seen, setSeen] = useState(key);
   if (key !== seen) {
     setSeen(key);
-    setRows(rowsAfter(rows, saved, toRow, wire));
+    setEntries(entriesAfter(entries, saved, toRow, wire));
   }
-  const settle = (next = rows) => {
-    setRows(next);
-    const out = sendOf(next, saved, wire);
-    if (out) send(out);
+  const rows = entries.map((e) => e.row);
+  const commit = (next: RowEntry<T, R>[]) => {
+    setEntries(next);
+    const out = wire(next);
+    if (!same(out, saved)) send(out);
   };
+  const settle = () => commit(settledEntries(entries, toRow, wire));
   const edit = (i: number, patch: Partial<R>) =>
-    setRows(rows.map((r, at) => (at === i ? { ...r, ...patch } : r)));
-  const drop = (i: number) => settle(rows.filter((_, at) => at !== i));
-  return { rows, setRows, settle, edit, drop };
+    setEntries(entries.map((e, at) => (at === i ? { ...e, row: { ...e.row, ...patch } } : e)));
+  const update = (i: number, patch: Partial<R>) =>
+    commit(entries.map((e, at) => (at === i ? { ...e, row: { ...e.row, ...patch } } : e)));
+  const add = (row: R) => setEntries([...entries, { row, saved: null }]);
+  const drop = (i: number) => commit(entries.filter((_, at) => at !== i));
+  const replaceAll = (next: R[]) => commit(next.map((row) => ({ row, saved: null })));
+  return { rows, edit, update, add, drop, settle, replaceAll };
 }
+
+/** Settles the table once focus leaves it, not on a move between its own cells. */
+const settleOnLeave = (settle: () => void) => (e: React.FocusEvent<HTMLFieldSetElement>) => {
+  const next = e.relatedTarget;
+  if (!(next instanceof Node) || !e.currentTarget.contains(next)) settle();
+};
 
 function ToneCell({
   tone,
@@ -103,13 +120,13 @@ const NEW_INTERVAL: IntervalRow = { from: '', to: '', word: '', tone: 'neutral' 
 
 /** A number sensor's "Reads as": the intervals, first match wins. */
 export function IntervalsSection({ sensor, change, disabled }: SectionProps) {
-  const t = useRows(sensor.intervals ?? [], intervalRow, intervalsOf, (intervals) =>
+  const t = useRows(sensor.intervals ?? [], intervalRow, intervalsWire, (intervals) =>
     change({ intervals }),
   );
   if (!numeric(sensor.type)) return null;
   return (
     <PaneSection title={m.unit_panel_reads_as()}>
-      <div className="py-2">
+      <fieldset className="m-0 min-w-0 border-0 p-0 py-2" onBlur={settleOnLeave(t.settle)}>
         <EditTable
           label={m.unit_panel_reads_as()}
           columns={[
@@ -139,7 +156,7 @@ export function IntervalsSection({ sensor, change, disabled }: SectionProps) {
               key="tone"
               tone={r.tone}
               disabled={disabled}
-              onChange={(tone) => t.settle(t.rows.map((x, at) => (at === i ? { ...x, tone } : x)))}
+              onChange={(tone) => t.update(i, { tone })}
             />,
             <CellInput
               key="word"
@@ -150,19 +167,18 @@ export function IntervalsSection({ sensor, change, disabled }: SectionProps) {
               onChange={(e) => t.edit(i, { word: e.currentTarget.value })}
             />,
           ])}
-          onAdd={() => t.setRows([...t.rows, NEW_INTERVAL])}
+          onAdd={() => t.add(NEW_INTERVAL)}
           onRemove={t.drop}
-          onSettle={() => t.settle()}
           disabled={disabled}
         />
-      </div>
+      </fieldset>
     </PaneSection>
   );
 }
 
 /** Bounds and calibration. */
 export function LimitsSection({ sensor, change, disabled }: SectionProps) {
-  const t = useRows(sensor.calibration ?? [], pointRow, pointsOf, (calibration) =>
+  const t = useRows(sensor.calibration ?? [], pointRow, pointsWire, (calibration) =>
     change({ calibration }),
   );
   if (!numeric(sensor.type)) return null;
@@ -171,7 +187,7 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
     if (!got) return;
     e.preventDefault();
     if ('line' in got) say(m.unit_error_paste_line({ line: got.line }));
-    else t.settle(got.points.map(pointRow));
+    else t.replaceAll(got.points.map(pointRow));
   };
   return (
     <PaneSection title={m.unit_panel_limits()}>
@@ -206,7 +222,7 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
           <Head icon={Spline} label={m.unit_field_calibration()} />
         </div>
       </div>
-      <div className="pb-2">
+      <fieldset className="m-0 min-w-0 border-0 p-0 pb-2" onBlur={settleOnLeave(t.settle)}>
         <EditTable
           label={m.unit_field_calibration()}
           columns={[
@@ -231,13 +247,12 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
               onChange={(e) => t.edit(i, { y: e.currentTarget.value })}
             />,
           ])}
-          onAdd={() => t.setRows([...t.rows, { x: '', y: '' } satisfies PointRow])}
+          onAdd={() => t.add({ x: '', y: '' } satisfies PointRow)}
           onRemove={t.drop}
-          onSettle={() => t.settle()}
           onPaste={paste}
           disabled={disabled}
         />
-      </div>
+      </fieldset>
     </PaneSection>
   );
 }

@@ -1,29 +1,22 @@
 // A unit's chronology: trips, parking and the tasks in them, read as a list, a table or a map with
 // a track player. Whatever is picked opens in the one pane beside the view, named in `open=`.
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  type EventPage,
-  type Me,
-  type People,
-  type Track,
-  type TrackPoint,
-  type Trips,
-  type Unit,
-  useLoad,
-} from '@/api';
+import type { Me, People, Track, TrackPoint, Trips, Unit } from '@/api';
 import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { SplitView } from '@/components/layout/SplitView';
+import { Button } from '@/components/ui/button';
+import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
 import type { When } from '@/domain/period';
-import { day } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { UnitPeriod } from '../period';
+import { useAllEvents, useQuery } from '../load';
+import { oneDayPeriod, UnitPeriod } from '../period';
 import { ChronologyFind, useNarrow } from './find';
 import { legsOf, narrowLegs } from './list';
 import { readOpen } from './open';
-import { openedPane } from './openedPane';
+import { openedInSpan, openedPane } from './openedPane';
 import { ChronologyMap } from './player';
 import type { Range } from './player/scrubber';
 import { useEscapeClose, useShow } from './show';
@@ -46,7 +39,7 @@ export function UnitChronology({ unit, me, when }: { unit: Unit; me: Me; when: W
   const [params, setParams] = useSearchParams();
   const view = viewOf(params.get('view'));
   const raw = params.get('open');
-  const opened = readOpen(raw);
+  const opened = useMemo(() => readOpen(raw), [raw]);
   const show = useShow(setParams);
   const [scope, setScope] = useState<Range | null>(null);
   const find = useNarrow();
@@ -54,23 +47,39 @@ export function UnitChronology({ unit, me, when }: { unit: Unit; me: Me; when: W
   useEscapeClose(raw, show);
 
   const { from, to } = when.period;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new span drops the old scope
-  useEffect(() => setScope(null), [from, to]);
-  const oneDay = day(new Date(from)) === day(new Date(to));
-  const { data: trips, reload: reloadTrips } = useLoad<Trips>(
-    `/vehicles/${unit.id}/trips?from=${from}&to=${to}`,
-  );
-  const { data: events } = useLoad<EventPage>(
-    `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=${PAGE_SIZE.period}`,
+  const spanKey = `${unit.id}|${from}|${to}`;
+  const held = useRef(spanKey);
+  // A new unit or period drops the old scrubber scope and whatever old span was open.
+  useEffect(() => {
+    if (held.current === spanKey) return;
+    held.current = spanKey;
+    setScope(null);
+    show(null, undefined, true);
+  }, [spanKey, show]);
+
+  const tripsQuery = useQuery<Trips>(
+    `/vehicles/${unit.id}/trips?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
     POLL_MS.slow,
+    'events',
   );
-  const { data: people } = useLoad<People>('/users');
-  const { data: track } = useLoad<Track>(
+  const activity = useAllEvents(
+    `/events?unit=${unit.id}&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&pageSize=${PAGE_SIZE.period}`,
+    POLL_MS.slow,
+    'events',
+  );
+  const peopleQuery = useQuery<People>('/users');
+  const trackQuery = useQuery<Track>(
     `/vehicles/${unit.id}/track?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
   );
+  const trips = tripsQuery.data;
+  const people = peopleQuery.data;
+  const track = trackQuery.data;
 
-  const tasks = useMemo(() => (events?.events ?? []).map((r) => r.event), [events]);
-  const allLegs = useMemo(() => legsOf(trips?.trips ?? [], tasks), [trips, tasks]);
+  const tasks = useMemo(() => activity.data?.map((row) => row.event) ?? [], [activity.data]);
+  const allLegs = useMemo(
+    () => legsOf(trips?.trips ?? [], tasks, { from, to }),
+    [trips, tasks, from, to],
+  );
   const { kind, type, who, q } = find.narrow;
   const legs = useMemo(
     () => narrowLegs(allLegs, { kind, type, who, q }, people),
@@ -78,19 +87,32 @@ export function UnitChronology({ unit, me, when }: { unit: Unit; me: Me; when: W
   );
   const kept = useMemo(() => legs.flatMap((l) => l.events), [legs]);
   const points = track?.points ?? NO_POINTS;
-  const loading = !trips || !events;
+  const loading = tripsQuery.loading || activity.loading;
+  const loaded = trips !== null && activity.data !== null;
+  const present = !opened || !loaded || openedInSpan(opened, trips?.trips ?? [], allLegs);
 
-  const pane = openedPane(opened, {
+  useEffect(() => {
+    if (loaded && opened && !present) show(null, undefined, true);
+  }, [loaded, opened, present, show]);
+
+  const pane = openedPane(present ? opened : null, {
     raw,
     unit,
     trips: trips?.trips ?? [],
     legs: allLegs,
-    points,
     people,
     me,
     show,
-    onSaved: reloadTrips,
+    onSaved: tripsQuery.reload,
   });
+
+  const failed = [
+    { error: tripsQuery.error, reload: tripsQuery.reload },
+    { error: activity.error, reload: activity.reload },
+    { error: peopleQuery.error, reload: peopleQuery.reload },
+    { error: trackQuery.error, reload: trackQuery.reload },
+  ].filter((item): item is { error: string; reload: () => void } => item.error !== null);
+  const problems = [...new Set(failed.map((item) => item.error))];
 
   return (
     <>
@@ -112,6 +134,22 @@ export function UnitChronology({ unit, me, when }: { unit: Unit; me: Me; when: W
         />
         <UnitPeriod />
       </div>
+      {failed.length ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {problems.map((error) => (
+            <Problem key={error} error={error} />
+          ))}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              for (const item of failed) item.reload();
+            }}
+          >
+            {m.common_button_try_again()}
+          </Button>
+        </div>
+      ) : null}
       <div className="min-h-0 flex-1">
         <SplitView fill storageKey="fs.split.unit.chronology" aside={pane}>
           {view === 'table' ? (
@@ -133,9 +171,9 @@ export function UnitChronology({ unit, me, when }: { unit: Unit; me: Me; when: W
               legs={legs}
               loading={loading}
               people={people}
-              opened={opened}
+              opened={present ? opened : null}
               when={when}
-              oneDay={oneDay}
+              oneDay={oneDayPeriod(when.period)}
               show={show}
             />
           )}

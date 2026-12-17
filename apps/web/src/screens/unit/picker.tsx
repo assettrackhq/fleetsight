@@ -3,7 +3,7 @@
 // while five are on it.
 
 import * as Popover from '@radix-ui/react-popover';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { TONES } from '@/charts/tones';
 import { type Picked, toggled } from '@/components/domain/timeline';
 import { ChevronDown } from '@/components/icons';
@@ -16,6 +16,14 @@ import type { Item } from './params';
 
 const CAPTION = 'px-2.5 pt-1.5 pb-1 text-label text-muted-foreground';
 
+/** Drops picks no current item can draw, so stale keys never fill the five lanes. */
+export function prunePicks(items: Item[], picked: Picked[]): Picked[] {
+  const known = new Set(items.map((i) => i.key));
+  return picked.filter(
+    (p) => known.has(p.key) && Number.isInteger(p.slot) && p.slot >= 0 && p.slot < TONES.length,
+  );
+}
+
 export function TelemetryPicker({
   items,
   picked,
@@ -26,11 +34,11 @@ export function TelemetryPicker({
   onPicked: (next: Picked[]) => void;
 }) {
   const [find, setFind] = useState('');
+  const known = useMemo(() => prunePicks(items, picked), [items, picked]);
   const needle = find.trim().toLowerCase();
   const found = items.filter((i) => i.label.toLowerCase().includes(needle));
-  // Lanes only: a stored pick of a text parameter (slot -1) draws none.
-  const charted = picked.filter((p) => p.slot >= 0).length;
-  const flip = (item: Item) => onPicked(toggled(picked, item.key));
+  const charted = known.length;
+  const flip = (item: Item) => onPicked(toggled(known, item.key));
   const groups: [string, Item[]][] = [
     [m.common_term_sensors(), found.filter((i) => !i.param)],
     [m.unit_term_parameters(), found.filter((i) => i.param)],
@@ -68,7 +76,7 @@ export function TelemetryPicker({
                 <div key={title}>
                   <p className={CAPTION}>{title}</p>
                   {rows.map((item) => {
-                    const on = picked.some((p) => p.key === item.key);
+                    const on = known.some((p) => p.key === item.key);
                     const full = !on && charted >= TONES.length;
                     return (
                       <div key={item.key} title={full ? m.events_tip_five_at_a_time() : undefined}>
