@@ -60,7 +60,7 @@ export async function addPerson(input: {
   return (
     await db
       .insert(user)
-      .values({ id: newId(), ...input, ...splitName(input.name) })
+      .values({ id: newId(), ...input, ...splitName(input.name.trim()) })
       .returning(columns(user))
   )[0]!;
 }

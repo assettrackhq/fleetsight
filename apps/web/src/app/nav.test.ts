@@ -7,6 +7,8 @@ const owner: Me = {
   id: 'p1',
   email: 'owner@example.com',
   name: 'Owner',
+  firstName: 'Owner',
+  lastName: '',
   role: 'owner',
   twoFactor: false,
   appearance: null,

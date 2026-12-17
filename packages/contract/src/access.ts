@@ -43,6 +43,8 @@ export const me = answer({
   id: z.string(),
   email: z.string(),
   name: z.string(),
+  firstName: z.string(),
+  lastName: z.string(),
   role,
   twoFactor: z.boolean().describe('Whether this account asks for a code at the door.'),
   /// Null until this person has saved a look: the console then keeps the one its browser holds
@@ -55,6 +57,14 @@ export const me = answer({
   actingFor: actingFor.optional(),
 }).meta({ id: 'Me' });
 export type Me = z.infer<typeof me>;
+
+export const profileBody = z
+  .object({
+    firstName: z.string().trim().min(1).max(100),
+    lastName: z.string().trim().min(1).max(100),
+  })
+  .meta({ id: 'ProfileBody' });
+export type ProfileBody = z.infer<typeof profileBody>;
 
 export const signInBody = z
   .object({
@@ -150,6 +160,14 @@ export const AUTH_ROUTES: Route[] = [
     action: null,
     body: passwordChange,
     answers: { 200: okAnswer, 400: apiError, 401: apiError, 429: apiError },
+  },
+  {
+    method: 'put',
+    path: '/v1/auth/profile',
+    summary: 'Keep your own first and last name.',
+    action: null,
+    body: profileBody,
+    answers: { 200: me, 400: apiError, 401: apiError },
   },
   {
     method: 'put',
