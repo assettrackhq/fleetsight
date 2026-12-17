@@ -10,6 +10,7 @@ import { limits } from '../../config/limits.js';
 
 const KINDS = ['single', 'digest'] as const;
 const SENDER_FIELDS = ['name', 'replyTo', 'signature'] as const;
+const KEYS = new Set<string>([...TEMPLATE_KEYS, ...KINDS, 'sender', 'names']);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
@@ -64,6 +65,9 @@ const ADDRESS = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 /// rather than kept: a letter with no subject is one a relay may drop.
 export function checkLetters(asked: unknown, current: Letters): Letters | string {
   if (!isObject(asked)) return 'letters is an object of templates';
+  /// A misspelt key would otherwise answer 200 and change nothing.
+  const foreign = Object.keys(asked).find((key) => !KEYS.has(key));
+  if (foreign) return `letters has no ${foreign}`;
   for (const key of TEMPLATE_KEYS) {
     const value = asked[key];
     if (value === undefined) continue;
@@ -85,6 +89,10 @@ export function checkLetters(asked: unknown, current: Letters): Letters | string
   if (asked.sender !== undefined) {
     const sender = asked.sender;
     if (!isObject(sender)) return 'letters.sender is a name, a replyTo and a signature';
+    const stray = Object.keys(sender).find(
+      (key) => !(SENDER_FIELDS as readonly string[]).includes(key),
+    );
+    if (stray) return `letters.sender has no ${stray}`;
     for (const key of SENDER_FIELDS) {
       const value = sender[key];
       if (value !== undefined && typeof value !== 'string') return `the sender ${key} is not text`;

@@ -62,6 +62,8 @@ it('refuses a blank template, a long button, a bad reply-to and a foreign key', 
   expect(bad({ singleSubject: '  ' })).toBeTypeOf('string');
   expect(bad({ singleButton: 'x'.repeat(500) })).toBeTypeOf('string');
   expect(bad({ sender: { replyTo: 'not an address' } })).toBeTypeOf('string');
+  expect(bad({ singleSubjet: 'Alarm' })).toBe('letters has no singleSubjet');
+  expect(bad({ sender: { reply: 'ops@acme.test' } })).toBe('letters.sender has no reply');
 });
 
 it('accepts a sender, a kind switch and a template', () => {

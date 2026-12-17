@@ -268,6 +268,21 @@ it('fires offline once when the sweep closes a quiet connection, and its end whe
   ]);
 });
 
+it('fires offline on the next sweep when firing it failed', async () => {
+  await unit('lost');
+  await db
+    .update(vehicle)
+    .set({ lastActiveAt: at(0) })
+    .where(eq(vehicle.id, 'lost'));
+  const id = await made({ trigger: { kind: 'camera', reasons: ['offline'] }, units: only('lost') });
+  vi.setSystemTime(at((limits.connection.sessionIdle + limits.connection.reportGrace) / S + 60));
+  failing.next = true;
+  await expect(connectionJob.run(new AbortController().signal)).rejects.toThrow('firing failed');
+  expect(await seen(id)).toEqual([]);
+  await connectionJob.run(new AbortController().signal);
+  expect(await seen(id)).toEqual([['start', 0, 'fired']]);
+});
+
 it('fires offline from an offline notice once', async () => {
   await unit('off');
   const id = await made({ trigger: { kind: 'camera', reasons: ['offline'] }, units: only('off') });
