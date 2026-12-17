@@ -5,6 +5,14 @@ import { type Span, zoomed } from '@/components/domain/video/DayTimeline';
 import { MINUTE_MS } from '@/domain/time';
 import { longestPull } from './shared.js';
 
+/** The view recentred on `next`, kept inside `whole`. */
+export function recentred(view: Span, next: Span, whole: Span): Span {
+  const middle = (next.from + next.to) / 2;
+  const half = (view.to - view.from) / 2;
+  const from = Math.min(whole.to - 2 * half, Math.max(whole.from, middle - half));
+  return { from, to: from + 2 * half };
+}
+
 /**
  * The window picked over the day: the last minute the card holds until somebody drags, then
  * whatever they drag, type or scroll, kept in sight as the lanes move.
@@ -36,10 +44,7 @@ export function useSelection(
   const reselect = (next: Span) => {
     setPicked(next);
     const middle = (next.from + next.to) / 2;
-    if (middle < view.from || middle > view.to) {
-      const half = (view.to - view.from) / 2;
-      setShown({ from: middle - half, to: middle + half });
-    }
+    if (middle < view.from || middle > view.to) setShown(recentred(view, next, whole));
   };
   const moveFrom = (t: number) => reselect({ from: t, to: t + (selection.to - selection.from) });
   const moveTo = (t: number) => {
@@ -51,11 +56,5 @@ export function useSelection(
     );
   };
 
-  const centre = (t: number) => {
-    const half = (selection.to - selection.from) / 2;
-    const from = Math.min(whole.to - 2 * half, Math.max(whole.from, t - half));
-    setPicked({ from, to: from + 2 * half });
-  };
-
-  return { shown, setShown, setPicked, selection, view, zoom, moveFrom, moveTo, centre };
+  return { shown, setShown, setPicked, selection, view, zoom, moveFrom, moveTo };
 }

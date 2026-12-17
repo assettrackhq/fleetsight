@@ -143,6 +143,8 @@
   "objects_text_valid_from": "Since {from}",
   "objects_text_valid_from_to": "{from} to {to}",
   "objects_tip_assignment_ended": "Leave empty while the driver is still in the vehicle.",
+  "objects_tip_circle_centre": "Circle centre",
+  "objects_tip_circle_radius": "Circle radius",
   "objects_tip_issuing_state": "The sign of the member state that issued the card, such as PL or D.",
   "objects_tip_tracking_since": "Trips before this day are not credited to the driver.",
   "objects_tip_zone_visit": "Entered {entered}, left {left}",

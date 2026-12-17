@@ -8,6 +8,16 @@ import { GripVertical } from '@/components/icons';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/cn';
 
+/** Enter and Space pick the card once, without scrolling the page. */
+export function keyPicks(
+  e: { key: string; repeat: boolean; preventDefault: () => void },
+  pick?: () => void,
+) {
+  if (e.repeat || (e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault();
+  pick?.();
+}
+
 export function WidgetFrame({
   title,
   editing = false,
@@ -45,8 +55,8 @@ export function WidgetFrame({
             tabIndex: 0,
             'aria-pressed': selected,
             onClick: onSelect,
-            onKeyDown: (e: { key: string }) => {
-              if (e.key === 'Enter' || e.key === ' ') onSelect?.();
+            onKeyDown: (e) => {
+              if (e.target === e.currentTarget) keyPicks(e, onSelect);
             },
           }
         : {})}
@@ -79,6 +89,7 @@ export function WidgetFrame({
         </div>
         {/* Editing, the body is a picture of itself: a click picks the card, not what is in it. */}
         <div
+          inert={editing}
           className={cn('min-h-0 flex-1', !flush && 'px-3 pb-3', editing && 'pointer-events-none')}
         >
           {children}

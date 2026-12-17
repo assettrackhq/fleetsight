@@ -13,7 +13,7 @@ import { PAINT } from './vehicle-paint';
 /** The heading that shows the nose and the near side. */
 const NEAR_SIDE = 225;
 
-export interface VehicleIconProps {
+interface VehicleIconProps {
   kind: VehicleKind;
   color?: UnitColor;
   /** Compass degrees; the default shows the nose and the near side. */
@@ -21,6 +21,27 @@ export interface VehicleIconProps {
   /** The square it fits in, in CSS px. */
   size?: number;
   className?: string;
+}
+
+/** Draws the still if its model is in, else clears the old kind's pixels while it loads. */
+export function paintStill(
+  el: HTMLCanvasElement,
+  kind: VehicleKind,
+  color: UnitColor,
+  heading: number,
+  size: number,
+) {
+  const image = vehicleStill(kind, PAINT[color], heading);
+  if (!image) {
+    el.getContext('2d')?.clearRect(0, 0, el.width, el.height);
+    return;
+  }
+  // The most whole device pixels per art pixel that still fit the square; a square smaller than
+  // the vehicle shrinks it smoothly rather than letting it spill out.
+  const most = size / Math.max(image.width, image.height);
+  const whole = Math.floor(most * devicePixelRatio) / devicePixelRatio;
+  showPixels(el, image.width, image.height, whole > 0 ? whole : most);
+  el.getContext('2d')?.putImageData(image, 0, 0);
 }
 
 export function VehicleIcon({
@@ -36,14 +57,7 @@ export function VehicleIcon({
 
   useEffect(() => {
     const el = ref.current;
-    const image = el && loaded ? vehicleStill(kind, PAINT[color], heading) : null;
-    if (!el || !image) return;
-    // The most whole device pixels per art pixel that still fit the square; a square smaller than
-    // the vehicle shrinks it smoothly rather than letting it spill out.
-    const most = size / Math.max(image.width, image.height);
-    const whole = Math.floor(most * devicePixelRatio) / devicePixelRatio;
-    showPixels(el, image.width, image.height, whole > 0 ? whole : most);
-    el.getContext('2d')?.putImageData(image, 0, 0);
+    if (el && loaded) paintStill(el, kind, color, heading, size);
   }, [kind, color, heading, size, loaded]);
 
   return (

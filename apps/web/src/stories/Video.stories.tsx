@@ -4,16 +4,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Frames } from '@/components/domain/Frames';
 import { FilePlayer, Stream, SyncedClips } from '@/components/domain/Player';
-import {
-  RecordingChoice,
-  RecordingEnded,
-  RecordingTimer,
-} from '@/components/domain/RecordingControls';
+import { RecordingChoice, RecordingTimer } from '@/components/domain/RecordingControls';
 import type { Rec } from '@/components/domain/recording';
 import { LiveTile } from '@/components/domain/tiles';
-import { Card } from '@/components/ui/card';
 import { back, MIN, media, units } from '@/mock/fixtures';
-import { m } from '@/paraglide/messages.js';
 import clip from './assets/sample.mp4';
 
 const meta: Meta = { title: 'Parts/Video' };
@@ -126,16 +120,13 @@ function rec(over: Partial<Rec>): Rec {
     startedAt: now - 20_000,
     liveAt: now - 18_000,
     channels: [1, 2],
-    names: { 1: 'Road', 2: 'Cabin' },
     until: now + 42_000,
     timed: true,
     pausedAt: null,
     pausedMs: 0,
     left: null,
     endedAt: null,
-    outcome: null,
     busy: false,
-    problem: null,
     ...over,
   };
 }
@@ -152,27 +143,5 @@ export const Timer: StoryObj<RecArgs> = {
       />
       <RecordingChoice rec={rec({})} />
     </div>
-  ),
-};
-
-export const Ended: StoryObj<{ outcome: 'none' | 'event' | 'library'; problem: boolean }> = {
-  name: 'RecordingEnded',
-  args: { outcome: 'none', problem: false },
-  argTypes: { outcome: { control: 'select', options: ['none', 'event', 'library'] } },
-  render: ({ outcome, problem }) => (
-    <Card className="flex max-w-md flex-wrap p-3">
-      <RecordingEnded
-        rec={rec({
-          endedAt: Date.now(),
-          outcome:
-            outcome === 'event'
-              ? { at: 'event', eventId: 'e1' }
-              : outcome === 'library'
-                ? { at: 'library' }
-                : null,
-          problem: problem ? m.common_error_unreachable() : null,
-        })}
-      />
-    </Card>
   ),
 };

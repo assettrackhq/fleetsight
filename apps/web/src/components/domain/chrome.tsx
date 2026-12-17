@@ -57,7 +57,9 @@ export function snap(video: HTMLVideoElement | null | undefined, name: string) {
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   canvas.getContext('2d')?.drawImage(video, 0, 0);
-  const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}-${pad(now.getMinutes())}-${pad(now.getSeconds())}`;
   const link = document.createElement('a');
   link.download = `${name.replace(/[^\w-]+/g, '-')}-${stamp}.png`;
   link.href = canvas.toDataURL('image/png');
@@ -94,46 +96,48 @@ export function Scrubber({
     return r?.width ? Math.min(1, Math.max(0, (x - r.left) / r.width)) * max : 0;
   };
   return (
-    <div
-      ref={bar}
-      role="slider"
-      tabIndex={0}
-      aria-label={m.common_term_position()}
-      aria-valuemin={0}
-      aria-valuemax={Math.round(max)}
-      aria-valuenow={Math.round(value)}
-      aria-valuetext={m.parts_text_time_of({
-        at: mmss(value * SECOND_MS),
-        total: mmss(max * SECOND_MS),
-      })}
-      onClick={(e) => e.stopPropagation()}
-      onPointerDown={(e) => {
-        e.stopPropagation();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        onSeek(at(e.clientX));
-      }}
-      onPointerMove={(e) => {
-        if (e.currentTarget.hasPointerCapture(e.pointerId)) onSeek(at(e.clientX));
-      }}
-      onKeyDown={(e) => {
-        const step = e.shiftKey ? 10 : 2;
-        if (e.key === 'ArrowRight') onSeek(Math.min(max, value + step));
-        else if (e.key === 'ArrowLeft') onSeek(Math.max(0, value - step));
-        else return;
-        e.preventDefault();
-      }}
-      className={cn(
-        'group/bar relative flex h-4 cursor-pointer touch-none items-center outline-none',
-        className,
-      )}
-    >
-      <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/30 transition-[height] group-hover/bar:h-1.5">
-        <div className="absolute inset-y-0 left-0 bg-accent" style={{ width: `${share * 100}%` }} />
+    <div className={cn('group/bar relative', className)}>
+      <div
+        ref={bar}
+        role="slider"
+        tabIndex={0}
+        aria-label={m.common_term_position()}
+        aria-valuemin={0}
+        aria-valuemax={Math.round(max)}
+        aria-valuenow={Math.round(value)}
+        aria-valuetext={m.parts_text_time_of({
+          at: mmss(value * SECOND_MS),
+          total: mmss(max * SECOND_MS),
+        })}
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          onSeek(at(e.clientX));
+        }}
+        onPointerMove={(e) => {
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) onSeek(at(e.clientX));
+        }}
+        onKeyDown={(e) => {
+          const step = e.shiftKey ? 10 : 2;
+          if (e.key === 'ArrowRight') onSeek(Math.min(max, value + step));
+          else if (e.key === 'ArrowLeft') onSeek(Math.max(0, value - step));
+          else return;
+          e.preventDefault();
+        }}
+        className="group/slider relative flex h-4 cursor-pointer touch-none items-center outline-none"
+      >
+        <div className="relative h-1 w-full overflow-hidden rounded-full bg-white/30 transition-[height] group-hover/bar:h-1.5">
+          <div
+            className="absolute inset-y-0 left-0 bg-accent"
+            style={{ width: `${share * 100}%` }}
+          />
+        </div>
+        <span
+          className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-white shadow transition-transform group-hover/bar:scale-100 group-focus-visible/slider:scale-100"
+          style={{ left: `${share * 100}%` }}
+        />
       </div>
-      <span
-        className="pointer-events-none absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 scale-0 rounded-full bg-white shadow transition-transform group-hover/bar:scale-100 group-focus-visible/bar:scale-100"
-        style={{ left: `${share * 100}%` }}
-      />
       {marks
         .filter((mark) => mark.at >= 0 && mark.at <= max)
         .map((mark) => (
@@ -148,7 +152,7 @@ export function Scrubber({
               onSeek(mark.at);
             }}
             className="absolute -top-0.5 size-2 -translate-x-1/2 rotate-45 bg-danger"
-            style={{ left: `${(mark.at / max) * 100}%` }}
+            style={{ left: `${max > 0 ? (mark.at / max) * 100 : 0}%` }}
           />
         ))}
     </div>

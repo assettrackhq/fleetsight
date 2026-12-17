@@ -23,7 +23,7 @@ import {
 const CHARTS_KEY = 'fs.footage.sensors';
 
 /** The footage's parts, for a caller that lays them out itself. */
-export type FootageParts = { video: ReactNode; sensors: ReactNode };
+type FootageParts = { video: ReactNode; sensors: ReactNode };
 
 export function EventFootage({
   data,
@@ -54,11 +54,19 @@ type Props = {
   onSeries?: (series: SensorSeries | null) => void;
 };
 
+// Not the whole window: a live event's grows as clips arrive, and a remount would lose the position.
+const sourceKey = (source: FootageSource) =>
+  source.current ?? `${source.vehicleId}:${source.window.from}`;
+
 /**
  * A chip per camera, the map and the sensors: what is on is shown, all on one clock. The play
  * position runs through the video, the map dot and every chart; a click on any of them moves it.
  */
-export function Footage({
+export function Footage(props: Props) {
+  return <FootageBody key={sourceKey(props.source)} {...props} />;
+}
+
+function FootageBody({
   source,
   unit,
   me,

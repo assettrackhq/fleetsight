@@ -20,6 +20,10 @@ import { DayBar } from './parts.js';
 const VIDEO_TABS = ['live', 'history', 'library'] as const;
 type VideoTab = (typeof VIDEO_TABS)[number];
 
+/** A watched camera toggled on or off, kept in numeric order. */
+export const toggleWatched = (on: number[], n: number): number[] =>
+  on.includes(n) ? on.filter((x) => x !== n) : [...on, n].sort((a, b) => a - b);
+
 /** A unit's video in one pane: the cameras now, the card's footage to pull, and what was kept. */
 export function VideoModule({
   unit,
@@ -99,19 +103,24 @@ export function LiveModule({
   // Nothing streams until a camera is picked. For someone who may record, the cameras on are the
   // recording's; turning one on starts it, the last one off ends it.
   const [watched, setWatched] = useState<number[]>([]);
+  const [watchedUnit, setWatchedUnit] = useState(unit.id);
+  // A camera picked on another unit is not picked on this one.
+  if (watchedUnit !== unit.id) {
+    setWatchedUnit(unit.id);
+    setWatched([]);
+  }
   const on = kept(mayRecord ? (running?.channels ?? []) : watched);
   if (!unit.connected)
     return <EmptyState icon={<LensLive />} title={m.monitoring_empty_camera_quiet()} />;
   if (usable.length === 0)
     return <EmptyState icon={<LensLive />} title={m.monitoring_empty_channels_off()} />;
   const toggle = (n: number) => {
-    if (!mayRecord)
-      return setWatched(on.includes(n) ? on.filter((x) => x !== n) : [...on, n].sort());
+    if (!mayRecord) return setWatched(toggleWatched(on, n));
     if (on.includes(n)) dropChannel(unit.id, n);
     else if (running) addChannel(unit, n);
     else record(unit, [n]);
   };
-  const pending = recs.find((r) => r.endedAt !== null && !r.outcome) ?? null;
+  const pending = recs.find((r) => r.endedAt !== null) ?? null;
   return (
     <UnitLive
       unit={shown}

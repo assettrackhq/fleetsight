@@ -46,22 +46,17 @@ it('changes the picture key of far fewer markers than a full repaint would redra
   const changed = memory<object>();
   let before = 0;
   let after = 0;
-  let repaints = 0;
   // A 30° turn fired as the map does, every half degree, then a zoom that keeps the van's size.
   const events = [
     ...Array.from({ length: 61 }, (_, i) => ({ bearing: i * 0.5, zoom: 14 })),
     ...Array.from({ length: 20 }, (_, i) => ({ bearing: 30, zoom: 14 + i * 0.05 })),
   ];
   for (const { bearing, zoom } of events) {
-    repaints += 1;
     before += N;
     looks(bearing, zoom).forEach((look, i) => {
       const unit = units[i];
       if (unit && changed(unit.el, pictureKey(look))) after += 1;
     });
   }
-  console.log(
-    `${repaints} repaints of ${N} units: ${before} marker redraws before, ${after} after (first paint ${N})`,
-  );
   expect(after).toBeLessThan(before / 10);
 });

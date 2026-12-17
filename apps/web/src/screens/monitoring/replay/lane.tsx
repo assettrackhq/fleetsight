@@ -228,6 +228,8 @@ export function UnitLane({
             onPointerDown={range.down('new')}
             onPointerMove={range.move}
             onPointerUp={range.up}
+            onPointerCancel={range.cancel}
+            onLostPointerCapture={range.cancel}
           >
             {/* The frame reaches past the bar; inset, it stays clear of the sticky clock above. */}
             <div className="absolute inset-x-0 inset-y-1">

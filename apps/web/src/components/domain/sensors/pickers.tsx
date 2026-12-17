@@ -14,7 +14,7 @@ import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { SENSOR_GLYPH, TONE_DOT, TONE_TEXT } from './look';
 
-export const ICON_NAME: Record<SensorIcon, () => string> = {
+const ICON_NAME: Record<SensorIcon, () => string> = {
   thermometer: m.parts_select_icon_thermometer,
   fuel: m.common_term_fuel,
   gauge: m.parts_select_icon_gauge,

@@ -36,6 +36,36 @@ import { TripRows } from './TripRows';
 import { COLOR_NAME, ICON_NAME } from './unit-names';
 import { VehicleIcon } from './vehicle-icon';
 
+/** One channel's menu: its name, and its switch named by the channel rather than its state. */
+export function ChannelMenu({
+  index,
+  channel,
+  onChange,
+  close,
+}: {
+  index: number;
+  channel: Channel;
+  onChange: (next: Partial<Channel>) => void;
+  close: () => void;
+}) {
+  return (
+    <>
+      <TextEdit
+        label={m.settings_field_channel_name({ n: index + 1 })}
+        value={channel.name}
+        onChange={(name) => onChange({ name: name.slice(0, 40) })}
+        close={close}
+      />
+      <Switch
+        aria-label={m.labels_term_channel_n({ n: index + 1 })}
+        label={channel.on ? m.common_badge_on() : m.common_badge_off()}
+        checked={channel.on}
+        onChange={(on) => onChange({ on })}
+      />
+    </>
+  );
+}
+
 /** The unit's settings as rows, kept the moment each changes: here, and on the unit's own page. */
 export function UnitRows({
   unit,
@@ -190,19 +220,12 @@ export function UnitRows({
             className="grid w-72 gap-1 p-2"
           >
             {(close) => (
-              <>
-                <TextEdit
-                  label={m.settings_field_channel_name({ n: i + 1 })}
-                  value={channel.name}
-                  onChange={(name) => setChannel(i, { name: name.slice(0, 40) })}
-                  close={close}
-                />
-                <Switch
-                  label={channel.on ? m.common_badge_on() : m.common_badge_off()}
-                  checked={channel.on}
-                  onChange={(on) => setChannel(i, { on })}
-                />
-              </>
+              <ChannelMenu
+                index={i}
+                channel={channel}
+                close={close}
+                onChange={(next) => setChannel(i, next)}
+              />
             )}
           </MenuRow>
         ))}

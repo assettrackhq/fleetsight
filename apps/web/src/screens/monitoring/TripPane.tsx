@@ -198,6 +198,7 @@ export function TripPane({
             <h3 className="text-body font-semibold">{m.common_term_notes()}</h3>
             <Problem error={unsent} />
             <Thread
+              key={trip.id}
               comments={notes}
               you={me.name}
               mayWrite={mayWrite}

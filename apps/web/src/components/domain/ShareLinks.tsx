@@ -1,16 +1,17 @@
 // The parts a share dialog and the list of links already given out have in common, whether the
 // thing shared is a clip or a screen. The dialogs keep their own state and their own endpoint.
 
-import { type ReactNode, useState } from 'react';
+import type { ReactNode } from 'react';
 import { api, LoadMore, useInfinite, useLoad, useSend } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';
 import { limits } from '@/app/limits';
 import { byColumn, stateColumn } from '@/components/domain/columns';
-import { Check, Copy, Trash2 } from '@/components/icons';
+import { Trash2 } from '@/components/icons';
 import { Section } from '@/components/layout/Page';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHead } from '@/components/ui/card';
+import { CopyMark, useCopy } from '@/components/ui/copy';
 import { Input, Row, Select } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
@@ -21,6 +22,13 @@ import { m } from '@/paraglide/messages.js';
 export const SHARE_READY = {
   title: m.parts_title_link_ready(),
 };
+
+/** The presets offered for a link's life, with the current days as its own option when not a preset. */
+export function expiryOptions(days: number, longest: number): number[] {
+  const presets = [...new Set([1, ...(longest > 7 ? [7] : []), longest])];
+  if (presets.includes(days)) return presets;
+  return [...presets, days].sort((a, b) => a - b);
+}
 
 /**
  * How long a link lasts: a day, a week, as long as a link may, or a moment picked on a
@@ -41,6 +49,7 @@ export function ExpiryRow({
   // What a datetime-local field reads and writes: the browser's own day and minute.
   const local = (ms: number) => `${day(new Date(ms))}T${new Date(ms).toTimeString().slice(0, 5)}`;
   const longest = limits().shareMostDays;
+  const choices = expiryOptions(days, longest);
   const end = until ? Date.parse(until) : Date.now() + days * DAY_MS;
   return (
     <Row
@@ -52,6 +61,7 @@ export function ExpiryRow({
     >
       <div className="flex flex-wrap gap-2">
         <Select
+          aria-label={m.common_term_expires()}
           value={until ? 'at' : String(days)}
           onChange={(e) => {
             const v = e.currentTarget.value;
@@ -63,9 +73,25 @@ export function ExpiryRow({
           }}
           className="w-auto"
         >
-          <option value="1">{m.parts_select_in_a_day()}</option>
-          {longest > 7 ? <option value="7">{m.parts_select_in_a_week()}</option> : null}
-          <option value={String(longest)}>{m.parts_select_longest({ days: longest })}</option>
+          {choices.map((d) =>
+            d === 1 ? (
+              <option key={d} value="1">
+                {m.parts_select_in_a_day()}
+              </option>
+            ) : d === 7 && longest > 7 ? (
+              <option key={d} value="7">
+                {m.parts_select_in_a_week()}
+              </option>
+            ) : d === longest ? (
+              <option key={d} value={String(longest)}>
+                {m.parts_select_longest({ days: longest })}
+              </option>
+            ) : (
+              <option key={d} value={String(d)}>
+                {m.parts_select_in_days({ days: d })}
+              </option>
+            ),
+          )}
           {onUntil ? <option value="at">{m.parts_select_on_date()}</option> : null}
         </Select>
         {until && onUntil ? (
@@ -122,32 +148,49 @@ export function ShareReady({
 }: {
   made: { url: string; password: string; expiresAt: string };
 }) {
-  const [copied, setCopied] = useState<'url' | 'password' | null>(null);
+  const [urlCopied, copyUrl] = useCopy();
+  const [passwordCopied, copyPassword] = useCopy();
 
-  async function copy(what: 'url' | 'password', text: string) {
-    await navigator.clipboard.writeText(text);
-    setCopied(what);
-  }
-
-  const field = (what: 'url' | 'password', value: string, label: string): ReactNode => (
+  const field = (
+    value: string,
+    inputLabel: string,
+    buttonLabel: string,
+    copied: boolean,
+    copy: (text: string) => void,
+  ): ReactNode => (
     <div className="flex gap-2">
-      <Input readOnly value={value} onFocus={(e) => e.currentTarget.select()} />
+      <Input
+        readOnly
+        aria-label={inputLabel}
+        value={value}
+        onFocus={(e) => e.currentTarget.select()}
+      />
       <Button
         variant="outline"
         size="icon"
-        onClick={() => void copy(what, value)}
-        aria-label={label}
+        className="group/copy"
+        data-copied={copied || undefined}
+        onClick={() => copy(value)}
+        aria-label={buttonLabel}
       >
-        {copied === what ? <Check className="size-4" /> : <Copy className="size-4" />}
+        <CopyMark copied={copied} className="size-4" />
       </Button>
     </div>
   );
 
   return (
     <div className="grid gap-3">
-      <Row label={m.common_term_link()}>{field('url', made.url, m.parts_tip_copy_link())}</Row>
+      <Row label={m.common_term_link()}>
+        {field(made.url, m.common_term_link(), m.parts_tip_copy_link(), urlCopied, copyUrl)}
+      </Row>
       <Row label={m.common_term_password()}>
-        {field('password', made.password, m.parts_tip_copy_password())}
+        {field(
+          made.password,
+          m.common_term_password(),
+          m.parts_tip_copy_password(),
+          passwordCopied,
+          copyPassword,
+        )}
       </Row>
       <p className="text-label text-muted-foreground">
         {m.parts_text_expires_on({ day: dayTitle(made.expiresAt) })}
@@ -179,7 +222,7 @@ export function SharedLinksSection<T extends Given>({
   /** What kind of link it is, when the link has more to say than who made it. */
   lead?: (link: T) => string;
 }) {
-  const { items, total, more, reload } = useInfinite<T>(path, 'links');
+  const { items, total, error: fetchError, more, reload } = useInfinite<T>(path, 'links');
   const { send, busy, error } = useSend();
   const links = items ?? [];
   // The count spans every page, so it comes from the server, not from the pages loaded so far.
@@ -250,7 +293,7 @@ export function SharedLinksSection<T extends Given>({
 
   const table = (
     <>
-      <Problem error={error} />
+      <Problem error={fetchError ?? error} />
       <Card className="overflow-hidden p-0">
         <CardHead
           title={m.parts_title_links()}

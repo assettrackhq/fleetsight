@@ -94,10 +94,13 @@ export function IssueCard({
       )}
     >
       {frames ? <Frames files={frames}>{overlay}</Frames> : null}
-      {/* A container: a card too narrow for its corner drops the day, so the time stays whole. */}
-      <div className="@container flex flex-1 flex-col px-3 py-2.5">
+      <div className="flex flex-1 flex-col px-3 py-2.5">
+        {/* A container: a card too narrow for its corner drops the day, so the time stays whole. */}
         <div
-          className={cn('flex min-h-6 items-center gap-2 text-label text-muted-foreground', LIFT)}
+          className={cn(
+            '@container flex min-h-6 items-center gap-2 text-label text-muted-foreground',
+            LIFT,
+          )}
         >
           <UnitVehicle id={unit.id} size={16} className="-mr-1" />
           {unit.id ? (

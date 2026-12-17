@@ -17,7 +17,7 @@ import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { StageControls, TileName } from './stage';
 
-export type Part = {
+type Part = {
   id: string;
   src: string;
   startedAt: string;
@@ -31,6 +31,10 @@ export type Tick = { at: number; label: string };
 const RATES = [1, 2, 0.5];
 /** A video further than this from where the bar says is moved; closer, it is left to play. */
 const DRIFT_S = 0.4;
+
+export const onScreen = (id: string, lane: string, shown: string[], only: string | null) =>
+  shown.includes(id) && (!only || lane === only);
+export const rebased = (t: number, from: number, to: number) => t + (from - to) / SECOND_MS;
 
 export type PlayerControl = { seek: (at: number) => void };
 
@@ -62,15 +66,14 @@ export function EventPlayer({
   onPlay?: () => void;
 }) {
   const zero = Math.min(...parts.map((p) => Date.parse(p.startedAt)));
+  const fromOf = (at: string) => (Date.parse(at) - zero) / SECOND_MS;
   /** Whether the clip covers the moment `at`, in seconds on the bar. */
-  const atOf = (p: Part, at: number) => {
-    const from = (Date.parse(p.startedAt) - zero) / SECOND_MS;
-    return at >= from && at <= from + p.durationMs / SECOND_MS;
-  };
+  const atOf = (p: Part, at: number) =>
+    at >= fromOf(p.startedAt) && at <= fromOf(p.startedAt) + p.durationMs / SECOND_MS;
   const span = Math.max(1, ...parts.map((p) => Date.parse(p.startedAt) + p.durationMs)) - zero;
   const vids = useRef<(HTMLVideoElement | null)[]>([]);
   const box = useRef<HTMLDivElement>(null);
-  const clock = useRef({ t: 0, playing: false, rate: 1, last: 0 });
+  const clock = useRef({ t: 0, playing: false, rate: 1, last: 0, zero });
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1);
@@ -78,24 +81,28 @@ export function EventPlayer({
   const lanes = [...new Set(parts.map((p) => p.lane))].map((key) =>
     parts.map((p, i) => ({ p, i })).filter(({ p }) => p.lane === key),
   );
+  // One tile watched alone, by its lane or 'map'; the others keep time so they come back in step.
+  const [solo, setSolo] = useState<string | null>(null);
+  const visible = lanes.filter((lane) => lane.some(({ p }) => shown.includes(p.id)));
+  const keys = [...visible.map((lane) => lane[0]?.p.lane ?? ''), ...(beside ? ['map'] : [])];
+  const only = solo && keys.includes(solo) ? solo : null;
   const report = useRef(onTime);
   report.current = onTime;
   const told = useRef(-1);
-  useImperativeHandle(control, () => ({
-    seek: (at: number) => {
-      clock.current.t = Math.max(0, Math.min(span / SECOND_MS, (at - zero) / SECOND_MS));
-      told.current = clock.current.t;
-      setT(clock.current.t);
-      sync();
-    },
-  }));
+  function move(seconds: number) {
+    clock.current.t = Math.max(0, Math.min(span / SECOND_MS, seconds));
+    told.current = clock.current.t;
+    setT(clock.current.t);
+    sync();
+  }
+  useImperativeHandle(control, () => ({ seek: (at: number) => move((at - zero) / SECOND_MS) }));
 
   function sync() {
     const c = clock.current;
     for (const [i, p] of parts.entries()) {
       const v = vids.current[i];
       if (!v) continue;
-      const want = c.t - (Date.parse(p.startedAt) - zero) / SECOND_MS;
+      const want = c.t - fromOf(p.startedAt);
       const end = v.duration || p.durationMs / SECOND_MS;
       if (want < 0 || want > end) {
         if (!v.paused) v.pause();
@@ -111,15 +118,22 @@ export function EventPlayer({
   // One clock for every camera: it waits while a camera that should be showing is still loading.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the loop reads refs; restarting it per render would stutter
   useEffect(() => {
+    const c = clock.current;
+    if (c.zero !== zero) {
+      c.t = rebased(c.t, c.zero, zero);
+      told.current = told.current < 0 ? -1 : rebased(told.current, c.zero, zero);
+      c.zero = zero;
+      setT(c.t);
+    }
     let frame = 0;
-    let shown = 0;
+    let painted = 0;
     const tick = (now: number) => {
-      const c = clock.current;
       if (c.playing) {
         const dt = (now - c.last) / SECOND_MS;
         const waiting = parts.some((p, i) => {
+          if (!onScreen(p.id, p.lane, shown, only)) return false;
           const v = vids.current[i];
-          const want = c.t - (Date.parse(p.startedAt) - zero) / SECOND_MS;
+          const want = c.t - fromOf(p.startedAt);
           return (
             v && want >= 0 && want <= (v.duration || p.durationMs / SECOND_MS) && v.readyState < 3
           );
@@ -132,8 +146,8 @@ export function EventPlayer({
         sync();
       }
       c.last = now;
-      if (now - shown > 120) {
-        shown = now;
+      if (now - painted > 120) {
+        painted = now;
         setT(c.t);
         // Only a moment the video moved to is news; a still clock would undo an outside seek.
         if (c.t !== told.current) {
@@ -145,7 +159,7 @@ export function EventPlayer({
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [zero, span, parts.length]);
+  }, [zero, span, parts.length, only, shown.join(',')]);
 
   function toggle() {
     const c = clock.current;
@@ -156,10 +170,7 @@ export function EventPlayer({
     if (c.playing) onPlay?.();
   }
   function seek(seconds: number) {
-    clock.current.t = Math.max(0, Math.min(span / SECOND_MS, seconds));
-    setT(clock.current.t);
-    sync();
-    told.current = clock.current.t;
+    move(seconds);
     report.current?.(zero + clock.current.t * SECOND_MS);
   }
   function nextRate() {
@@ -176,11 +187,6 @@ export function EventPlayer({
     return () => document.removeEventListener('fullscreenchange', on);
   }, []);
   const [muted, setMuted] = useState(false);
-  // One tile watched alone, by its lane or 'map'; the others keep time so they come back in step.
-  const [solo, setSolo] = useState<string | null>(null);
-  const visible = lanes.filter((lane) => lane.some(({ p }) => shown.includes(p.id)));
-  const keys = [...visible.map((lane) => lane[0]?.p.lane ?? ''), ...(beside ? ['map'] : [])];
-  const only = solo && keys.includes(solo) ? solo : null;
   const count = only ? 1 : keys.length;
   // One tile fills the stage, up to four sit two by two, more go three across.
   const cols = count <= 1 ? 1 : count <= 4 ? 2 : 3;
@@ -239,7 +245,7 @@ export function EventPlayer({
                   }}
                   src={p.src}
                   playsInline
-                  muted={muted || i > 0}
+                  muted={muted || p.lane !== front?.[0]?.p.lane}
                   preload="auto"
                   onLoadedMetadata={(e) => {
                     const { videoWidth: width, videoHeight: height } = e.currentTarget;
@@ -281,7 +287,7 @@ export function EventPlayer({
                   </button>
                   {mayDownload ? (
                     <a
-                      href={`${active.p.src}?download=1`}
+                      href={`${active.p.src}${active.p.src.includes('?') ? '&' : '?'}download=1`}
                       title={m.common_button_download()}
                       aria-label={m.events_tip_download_camera({ camera: first.label })}
                       className={cn(TOOL, 'size-7')}

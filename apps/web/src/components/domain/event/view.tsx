@@ -23,6 +23,7 @@ import {
   ArrowDownToLine,
   Camera,
   Check,
+  ClipboardList,
   ClipStack,
   Gauge,
   MapPin,
@@ -44,7 +45,7 @@ import { Assignee } from './assignee';
 import { EventFootage } from './footage';
 import { SectionLayout, type Shown } from './sections';
 import { CardTabs, mark, rich } from './tabs';
-import { useEventClock } from './window';
+import { endedAtOf, useEventClock } from './window';
 
 export function EventTitle({ data }: { data: EventDetails }) {
   const { event } = data;
@@ -101,9 +102,7 @@ export function EventBody({
   const { data: units } = useLoad<Units>('/vehicles');
   const clock = useEventClock();
   const unit = units?.vehicles.find((u) => u.id === data.event.vehicleId) ?? null;
-  const filmed = data.media.some(
-    (media) => (media.kind === 'clip' || media.kind === 'photo') && media.status === 'ready',
-  );
+  const filmed = hasFootage(data.media);
   const [map, setMap] = useState(
     () => !data.media.some((media) => media.kind === 'clip' && media.status === 'ready'),
   );
@@ -171,24 +170,42 @@ export function EventBody({
   );
 }
 
-/** Who or what made the event: the person who recorded it, or the camera. */
+/** A ready clip or photo, or a clip still arriving, is footage; a pending photo is not shown. */
+export function hasFootage(media: Pick<EventDetails['media'][number], 'kind' | 'status'>[]) {
+  return media.some(
+    ({ kind, status }) =>
+      (kind === 'clip' || kind === 'photo') &&
+      (status === 'ready' || (kind === 'clip' && status === 'pending')),
+  );
+}
+
+/** Who or what made the event: the person for a live recording or footage request, or the camera. */
+export function originOf(
+  event: { type: string; detail?: unknown },
+  vehicleName: string | null,
+): { kind: 'live' | 'requested' | 'reported'; name: string } {
+  const by = ((event.detail ?? {}) as { by?: string | null }).by;
+  const name = by || m.common_badge_someone();
+  if (event.type === 'live_recording') return { kind: 'live', name };
+  if (event.type === 'footage_request') return { kind: 'requested', name };
+  return { kind: 'reported', name: vehicleName ?? m.events_text_the_camera() };
+}
+
 function Origin({ data }: { data: EventDetails }) {
-  const detail = (data.event.detail ?? {}) as { by?: string | null };
-  const live = data.event.type === 'live_recording';
+  const { kind, name } = originOf(data.event, data.vehicleName);
+  const icon = kind === 'live' ? Video : kind === 'requested' ? ClipboardList : Camera;
+  const text = {
+    live: m.events_text_activity_recorded,
+    requested: m.events_text_activity_requested,
+    reported: m.events_text_activity_reported,
+  }[kind]({ name: mark(0) });
   return (
-    <ActivityLine at={data.event.occurredAt} icon={live ? Video : Camera}>
-      {rich(
-        (live ? m.events_text_activity_recorded : m.events_text_activity_reported)({
-          name: mark(0),
-        }),
-        [
-          <b key="who" className="font-medium text-foreground">
-            {live
-              ? detail.by || m.common_badge_someone()
-              : (data.vehicleName ?? m.events_text_the_camera())}
-          </b>,
-        ],
-      )}
+    <ActivityLine at={data.event.occurredAt} icon={icon}>
+      {rich(text, [
+        <b key="who" className="font-medium text-foreground">
+          {name}
+        </b>,
+      ])}
     </ActivityLine>
   );
 }
@@ -224,7 +241,7 @@ function Chips({
   const { send, busy, error } = useSend();
   const mayWrite = can(me, 'card.write');
   const state = CARD_META[event.reviewStatus];
-  const ended = ((event.detail ?? {}) as { endedAt?: string }).endedAt;
+  const ended = endedAtOf(event.detail);
   const spot = spotOf(event.position);
   const place = event.address ?? (spot ? coords(spot.lat, spot.lon) : null);
   const done = event.reviewStatus === 'done';

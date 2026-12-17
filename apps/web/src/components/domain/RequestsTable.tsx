@@ -62,6 +62,17 @@ const pull = (r: SdRequest) => ({
 /** The footage a row opens: its own file, or the first one a finished pull brought. */
 const fileOf = (l: Line) => l.item?.id ?? l.request?.mediaIds[0];
 
+/** Pulls offered the cancel action. */
+export const cancellable = (status: SdRequest['status']) =>
+  status === 'running' || status === 'queued' || status === 'waiting';
+
+/** Whether both halves of the list have answered, with rows or with an error. */
+export const tableReady = (
+  queue: SdRequest[] | null,
+  library: { media: Media[] } | null,
+  libraryError: string | null,
+) => queue !== null && (library !== null || libraryError !== null);
+
 /** Every request, or one unit's, newest first; a row opens the footage or the story it made. */
 export function RequestsTable({
   me,
@@ -87,7 +98,7 @@ export function RequestsTable({
     POLL_MS.live,
   );
   // Pulls are in the queue with their progress; the library adds what came any other way.
-  const { data: library } = useLoad<{ media: Media[] }>(
+  const { data: library, error: libraryError } = useLoad<{ media: Media[] }>(
     `/media?pageSize=${OTHER_REQUESTS}${unit ? `&unit=${unit}` : ''}`,
     POLL_MS.near,
   );
@@ -182,7 +193,7 @@ export function RequestsTable({
       cell: (l) => {
         const r = l.request;
         if (!r || !mayAsk) return null;
-        const running = r.status === 'running' || r.status === 'queued';
+        const running = cancellable(r.status);
         return (
           // biome-ignore lint/a11y/noStaticElementInteractions: keeps a button's click from opening the row
           // biome-ignore lint/a11y/useKeyWithClickEvents: the buttons inside answer the keyboard themselves
@@ -217,15 +228,16 @@ export function RequestsTable({
     },
   ];
 
+  const ready = tableReady(queue, library, libraryError);
   return (
     <>
-      <Problem error={error ?? failed} />
+      <Problem error={error ?? libraryError ?? failed} />
       <Card className={cn('overflow-hidden p-0', fill && 'flex min-h-0 flex-1 flex-col')}>
         <DataTable
           dense
           height={fill ? 'min-h-0 flex-1' : undefined}
-          rows={queue && library ? lines : undefined}
-          loading={!queue || !library}
+          rows={ready ? lines : undefined}
+          loading={!ready}
           columns={columns}
           groupOf={(l) => month(l.at)}
           onRowClick={(l) =>

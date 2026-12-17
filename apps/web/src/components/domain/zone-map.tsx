@@ -46,16 +46,15 @@ export interface ZoneMapProps {
   className?: string;
 }
 
-function handle(colour: string, filled: boolean, title?: string) {
-  const el = document.createElement(title ? 'button' : 'div');
-  el.className = 'size-3.5 cursor-grab rounded-full';
+function handle(colour: string, filled: boolean, label: string, tooltip = false) {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'size-3.5 cursor-grab appearance-none rounded-full p-0';
   el.style.boxShadow = EDGE;
   el.style.background = filled ? colour : 'var(--knob)';
   el.style.border = `3px solid ${colour}`;
-  if (title) {
-    el.title = title;
-    el.setAttribute('aria-label', title);
-  }
+  el.setAttribute('aria-label', label);
+  if (tooltip) el.title = label;
   return el;
 }
 
@@ -166,8 +165,11 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
     const [centre] = ringAt(draft);
     if (draft.kind === 'circle' && centre) {
       const edgeAt = (c: Point, r: number) => offset(c, r, EAST);
-      const middle = put(handle(colour, true), centre);
-      const rim = put(handle(colour, false), edgeAt(centre, draft.radiusM));
+      const middle = put(handle(colour, true, m.objects_tip_circle_centre()), centre);
+      const rim = put(
+        handle(colour, false, m.objects_tip_circle_radius()),
+        edgeAt(centre, draft.radiusM),
+      );
       const moved = () => ({ ...draft, parts: [{ points: [at(middle)], holes: [] }] });
       const sized = () => ({ ...draft, radiusM: roundRadius(metresBetween(centre, at(rim))) });
       middle.on('drag', () => {
@@ -184,7 +186,7 @@ export function ZoneMap({ draft, colour, zones, onChange, className }: ZoneMapPr
     if (draft.kind !== 'circle') {
       const ring = draft.at;
       ringAt(draft, ring).forEach((p, i) => {
-        const el = handle(colour, false, m.parts_button_remove_point());
+        const el = handle(colour, false, m.parts_button_remove_point(), true);
         const mk = put(el, p);
         let dragged = false;
         mk.on('dragstart', () => {

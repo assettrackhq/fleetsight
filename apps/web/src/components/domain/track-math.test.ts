@@ -42,6 +42,22 @@ describe('stopsOf', () => {
     ]);
   });
 
+  it('finds a standstill while the fixes keep coming', () => {
+    const points = [
+      fix('10:00', 0, 0),
+      fix('10:01', 1, 1, 0),
+      fix('10:02', 1, 1, 0),
+      fix('10:03', 1, 1, 0),
+      fix('10:04', 1, 1, 0),
+      fix('10:05', 1, 1, 0),
+      fix('10:06', 1, 1, 0),
+      fix('10:07', 2, 2),
+    ];
+    expect(stopsOf(points, timesOf(points))).toEqual([
+      { lat: 1, lon: 1, from: Date.parse(at('10:01')), to: Date.parse(at('10:06')) },
+    ]);
+  });
+
   it('leaves out short stands and stands at either end', () => {
     const points = [
       fix('10:00', 0, 0, 0),

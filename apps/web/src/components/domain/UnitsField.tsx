@@ -74,10 +74,7 @@ export function UnitsField({
   const none = value.unitIds.length === 0 && value.groupIds.length === 0;
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger
-        aria-label={one ? m.common_term_unit() : m.common_term_units()}
-        className={cn(base, CHIP)}
-      >
+      <Popover.Trigger className={cn(base, CHIP)}>
         <span className="text-muted-foreground">
           {one ? m.common_term_unit() : m.common_term_units()}
         </span>

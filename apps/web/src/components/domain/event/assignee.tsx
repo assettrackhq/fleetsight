@@ -6,6 +6,7 @@ import { buttonStyles } from '@/components/ui/button';
 import { ChipButton, InfoChip } from '@/components/ui/chip';
 import { SearchField } from '@/components/ui/field';
 import { MENU_ROW } from '@/components/ui/menu';
+import { Problem } from '@/components/ui/notice';
 import { initials } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
@@ -29,18 +30,26 @@ export function Assignee({
 }) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
-  const { send, busy } = useSend();
+  const { send, busy, error, clear } = useSend();
   const who = people?.users.find((u) => u.id === event.assigneeId);
   if (!mayWrite) return <ReadOnly who={who} chip={chip} button={button} />;
   const needle = text.trim().toLowerCase();
   const shown = (people?.users ?? []).filter((u) =>
     `${u.name} ${u.email}`.toLowerCase().includes(needle),
   );
-  async function assign(id: string | null, undoable = true) {
+  function close() {
     setOpen(false);
+    setText('');
+    clear();
+  }
+  function change(next: boolean) {
+    if (next) setOpen(true);
+    else close();
+  }
+  async function assign(id: string | null, undoable = true) {
     const back = event.assigneeId;
     const name = people?.users.find((u) => u.id === id)?.name;
-    await send(
+    const saved = await send(
       () => api.post(`/events/${event.id}/review`, { assigneeId: id }),
       undoable
         ? name
@@ -49,10 +58,12 @@ export function Assignee({
         : undefined,
       () => void assign(back, false),
     );
+    if (!saved) return;
+    close();
     onChanged();
   }
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
+    <Popover.Root open={open} onOpenChange={change}>
       <Popover.Trigger asChild>
         <TriggerButton who={who} busy={busy} chip={chip} button={button} />
       </Popover.Trigger>
@@ -79,6 +90,11 @@ export function Assignee({
               <span className="ml-auto truncate text-label text-muted-foreground">{u.email}</span>
             </button>
           ))}
+          {error ? (
+            <div className="px-2 py-1">
+              <Problem error={error} />
+            </div>
+          ) : null}
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

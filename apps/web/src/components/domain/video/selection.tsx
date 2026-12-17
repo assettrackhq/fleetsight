@@ -36,7 +36,13 @@ export function useRangeDrag(
   onSelection: (next: Span) => void,
   longest = Number.POSITIVE_INFINITY,
 ) {
-  const drag = useRef<{ part: Part; x: number; t: number; start: Span } | null>(null);
+  const drag = useRef<{
+    part: Part;
+    pointerId: number;
+    x: number;
+    t: number;
+    start: Span;
+  } | null>(null);
   const width = view.to - view.from;
   const timeAt = (x: number) => {
     const r = box.current?.getBoundingClientRect();
@@ -46,15 +52,23 @@ export function useRangeDrag(
 
   function down(part: Part) {
     return (e: PointerEvent<HTMLElement>) => {
+      if (e.button !== 0 || !e.isPrimary) return;
+      if (drag.current && drag.current.pointerId !== e.pointerId) return;
       e.stopPropagation();
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { part, x: e.clientX, t: clamp(timeAt(e.clientX)), start: selection };
+      drag.current = {
+        part,
+        pointerId: e.pointerId,
+        x: e.clientX,
+        t: clamp(timeAt(e.clientX)),
+        start: selection,
+      };
     };
   }
   function move(e: PointerEvent<HTMLElement>) {
     const d = drag.current;
     const r = box.current?.getBoundingClientRect();
-    if (!d || !r) return;
+    if (!d || d.pointerId !== e.pointerId || !r) return;
     const ms = ((e.clientX - d.x) / r.width) * width;
     const { from, to } = d.start;
     if (d.part === 'new') {
@@ -82,12 +96,16 @@ export function useRangeDrag(
   }
   function up(e: PointerEvent<HTMLElement>) {
     const d = drag.current;
+    if (!d || d.pointerId !== e.pointerId) return;
     drag.current = null;
-    if (d?.part === 'new' && Math.abs(e.clientX - d.x) < 3) {
+    if (d.part === 'new' && Math.abs(e.clientX - d.x) < 3) {
       onSelection(minuteAround(d.t, view));
     }
   }
-  return { down, move, up };
+  function cancel(e: PointerEvent<HTMLElement>) {
+    if (drag.current?.pointerId === e.pointerId) drag.current = null;
+  }
+  return { down, move, up, cancel };
 }
 
 const GRIP = 'h-2/5 w-0.5 rounded-full bg-white/80';
@@ -108,31 +126,33 @@ export function RangeFrame({
   down: ReturnType<typeof useRangeDrag>['down'];
 }) {
   const { left, wide } = percentOf(view);
+  const from = Math.max(selection.from, view.from);
+  const to = Math.min(selection.to, view.to);
+  const atStart = selection.from <= view.from;
+  const atEnd = selection.to >= view.to;
+  const covers = atStart && atEnd;
   return (
     <div className="pointer-events-none absolute inset-x-0 -inset-y-1 z-10 overflow-x-clip">
+      <div className="absolute inset-y-0 left-0 bg-foreground/15" style={{ width: left(from) }} />
+      <div className="absolute inset-y-0 right-0 bg-foreground/15" style={{ left: left(to) }} />
       <div
-        className="absolute inset-y-0 left-0 bg-foreground/15"
-        style={{ width: left(selection.from) }}
-      />
-      <div
-        className="absolute inset-y-0 right-0 bg-foreground/15"
-        style={{ left: left(selection.to) }}
-      />
-      <div
-        className="pointer-events-auto absolute inset-y-0 cursor-grab border-y-2 border-accent active:cursor-grabbing"
-        style={{ left: left(selection.from), width: wide(selection.from, selection.to) }}
+        className={cn(
+          'absolute inset-y-0 cursor-grab border-y-2 border-accent active:cursor-grabbing',
+          covers ? 'pointer-events-none' : 'pointer-events-auto',
+        )}
+        style={{ left: left(from), width: wide(from, to) }}
         onPointerDown={down('move')}
       />
       <span
-        className={cn(HANDLE, '-translate-x-full rounded-l-lg')}
-        style={{ left: left(selection.from) }}
+        className={cn(HANDLE, 'rounded-l-lg', !atStart && '-translate-x-full')}
+        style={{ left: left(from) }}
         onPointerDown={down('from')}
       >
         <span className={GRIP} />
       </span>
       <span
-        className={cn(HANDLE, 'rounded-r-lg')}
-        style={{ left: left(selection.to) }}
+        className={cn(HANDLE, 'rounded-r-lg', atEnd && '-translate-x-full')}
+        style={{ left: left(to) }}
         onPointerDown={down('to')}
       >
         <span className={GRIP} />

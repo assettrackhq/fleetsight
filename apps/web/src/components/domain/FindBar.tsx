@@ -4,7 +4,7 @@
 // calendar, which cost a click each to say nothing.
 
 import * as Popover from '@radix-ui/react-popover';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Plus, Search, Sliders, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -22,6 +22,21 @@ export type Pick = {
 
 /** How many offers show at once: past this, typing more is quicker than scrolling. */
 const OFFERS = 8;
+
+/** A delayed off that a new schedule restarts; cancel stops it when the owner unmounts. */
+export function delayedOff(ms: number, off: () => void) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return {
+    schedule() {
+      globalThis.clearTimeout(timer);
+      timer = globalThis.setTimeout(off, ms);
+    },
+    cancel() {
+      globalThis.clearTimeout(timer);
+      timer = undefined;
+    },
+  };
+}
 
 export function FindBar({
   chips,
@@ -47,6 +62,8 @@ export function FindBar({
 }) {
   const [text, setText] = useState('');
   const [focus, setFocus] = useState(false);
+  const [closeLater] = useState(() => delayedOff(150, () => setFocus(false)));
+  useEffect(() => closeLater.cancel, [closeLater]);
   const needle = text.trim().toLowerCase();
   const offers = needle
     ? picks
@@ -91,10 +108,14 @@ export function FindBar({
           ))}
           <input
             value={text}
+            aria-label={placeholder}
             placeholder={chips.length ? '' : placeholder}
             onChange={(e) => setText(e.currentTarget.value)}
-            onFocus={() => setFocus(true)}
-            onBlur={() => window.setTimeout(() => setFocus(false), 150)}
+            onFocus={() => {
+              closeLater.cancel();
+              setFocus(true);
+            }}
+            onBlur={() => closeLater.schedule()}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && offers[0]) take(offers[0]);
               else if (e.key === 'Escape') setText('');

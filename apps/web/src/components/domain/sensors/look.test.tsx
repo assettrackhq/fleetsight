@@ -49,4 +49,18 @@ describe('sensor look', () => {
     expect(plain).toMatch(/title="[^"\n]+"/);
     expect(plain).not.toMatch(/title="42 °C/);
   });
+
+  it('exposes the hover text to assistive tech and keyboard focus', () => {
+    const at = '2026-12-14T10:00:00Z';
+    const state = renderToStaticMarkup(
+      <SensorValue reading={{ ...base, value: '42 °C', at, tone: 'red', state: 'Hot', raw: 42 }} />,
+    );
+    expect(state).toMatch(/tabindex="0"/);
+    expect(state).toMatch(/<span class="sr-only">42 °C[\s\S]*?<\/span>/);
+    const none = renderToStaticMarkup(
+      <SensorValue reading={{ ...base, value: 'N/A', at: null, state: null, raw: null }} />,
+    );
+    expect(none).not.toMatch(/tabindex="0"/);
+    expect(none).not.toContain('sr-only');
+  });
 });

@@ -110,7 +110,7 @@ export function DayTimeline({
   // Scroll or pinch zooms around the pointer, a sideways scroll or Shift pans.
   useWheelNav(box, view, { whole: day, onView: (next) => onView(next ?? day) });
   const { left, wide } = percentOf(view);
-  const { down, move, up } = useRangeDrag(box, view, selection, onSelection, longest);
+  const { down, move, up, cancel } = useRangeDrag(box, view, selection, onSelection, longest);
 
   const shown = (speed ?? []).filter((p) => p.at >= view.from && p.at <= view.to);
   /// A lane of a parked hour would otherwise scale its noise up to full height.
@@ -132,6 +132,8 @@ export function DayTimeline({
         onPointerDown={down('new')}
         onPointerMove={move}
         onPointerUp={up}
+        onPointerCancel={cancel}
+        onLostPointerCapture={cancel}
       >
         {lanes.map((lane) => (
           <div key={lane.n} className="relative h-7 overflow-hidden rounded-md bg-muted/70">

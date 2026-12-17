@@ -81,8 +81,8 @@ function burst(el: HTMLElement, kind: keyof typeof PUFFS, look: VehicleLook) {
 }
 
 /** The dashes slow from wherever they are to a stop. */
-function halt(road: HTMLElement) {
-  const strip = road.querySelector<HTMLElement>('i > i');
+export function halt(road: HTMLElement) {
+  const strip = road.firstElementChild?.firstElementChild as HTMLElement | null;
   const at = strip ? Number.parseFloat(getComputedStyle(strip).translate.split(' ')[1] ?? '0') : 0;
   road.style.setProperty('--from', `${Number.isFinite(at) ? at : 0}px`);
   road.classList.remove('cue-run', 'cue-start');

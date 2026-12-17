@@ -26,7 +26,7 @@ import {
 import { UnitVehicle } from './vehicle-icon';
 
 /** All a picture needs to be fetched: the saved wall layout carries more, the tile reads neither. */
-export type TileRef = { vehicleId: string; channel: number };
+type TileRef = { vehicleId: string; channel: number };
 
 /// Why a tile has no picture: the fault code the live route names, or the refusal as it came.
 type Failure = { text: string; fault?: string };
@@ -106,6 +106,15 @@ export function LiveTile({
   const [sd, setSd] = useState(() => isSd(tile.vehicleId, tile.channel));
   // A card is ordered again from where its picture has got to, as far as the player knows.
   const [at, setAt] = useState(from);
+  // A switch that outlives the picture must not order a stream nothing is left to stop.
+  const active = useRef(!paused && !failed);
+  active.current = !paused && !failed;
+  useEffect(() => {
+    active.current = !paused && !failed;
+    return () => {
+      active.current = false;
+    };
+  }, [paused, failed]);
   const box = useRef<HTMLDivElement>(null);
   const card = (): { was: string; from: string } | undefined => {
     if (!at) return undefined;
@@ -117,15 +126,25 @@ export function LiveTile({
   // stream's last segments and the switch looks like it did nothing.
   const switchTo = (next: boolean) => {
     const moved = card();
-    void setQuality(tile.vehicleId, tile.channel, next, moved)
+    void setQuality(tile.vehicleId, tile.channel, next, moved, () => active.current)
       .then(() => {
-        setFailed(null);
+        // The chosen quality is stored by now, so the address follows it even on a stopped tile.
         setSd(next);
         if (moved) setAt(moved.from);
+        if (active.current) setFailed(null);
       })
-      .catch((why: Error) => setFailed(failureOf(why)));
+      .catch((why: Error) => {
+        if (active.current) setFailed(failureOf(why));
+      });
   };
   useDialOut(tile, paused, setFailed, from, at);
+  // The player is gone with the picture: state it held belongs to no stream now.
+  useEffect(() => {
+    if (!paused && !failed) return;
+    setHeld(false);
+    setPlaying(false);
+    setGot(0);
+  }, [paused, failed]);
 
   return (
     <Card
@@ -250,7 +269,7 @@ function useDialOut(
       // A recorded camera's playback order arms its file: the gateway starts it as the camera dials.
       const record = recorded(tile.vehicleId, tile.channel);
       fromCard(tile.vehicleId, tile.channel, 'playing');
-      openStream(tile.vehicleId, tile.channel, { from, record })
+      openStream(tile.vehicleId, tile.channel, { from: now.current, record })
         .then(() => live && setFailed(null))
         .catch((why: Error) => live && setFailed(failureOf(why)));
       return () => {

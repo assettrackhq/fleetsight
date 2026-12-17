@@ -21,7 +21,7 @@ export function glide(marker: maplibregl.Marker, to: [number, number]): void {
   const last = lastFix.get(marker);
   if (last && last.to[0] === to[0] && last.to[1] === to[1]) return;
   const now = performance.now();
-  const ms = Math.min(now - (last?.at ?? 0), MAX_MS);
+  const ms = last ? Math.min(now - last.at, MAX_MS) : 0;
   lastFix.set(marker, { at: now, to });
   const from = marker.getLngLat();
   const [dLon, dLat] = [to[0] - from.lng, to[1] - from.lat];

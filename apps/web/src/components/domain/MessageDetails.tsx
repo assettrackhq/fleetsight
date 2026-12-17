@@ -4,6 +4,7 @@
 import { type Message, type Messages, type Unit, useLoad } from '@/api';
 import { Fact } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { PaneSection } from '@/components/ui/panel';
 import { HOUR_S, MINUTE_S, SECOND_MS } from '@/domain/time';
 import { atExact, coords, dist, speed } from '@/format';
@@ -14,16 +15,19 @@ export function delay(msg: Message): string | null {
   if (!msg.receivedAt) return null;
   const s = Math.round((Date.parse(msg.receivedAt) - Date.parse(msg.timestamp)) / SECOND_MS);
   if (s < MINUTE_S) return null;
-  return s < HOUR_S
-    ? `+${Math.round(s / MINUTE_S)} min`
-    : `+${Math.round((s / HOUR_S) * 10) / 10} h`;
+  const min = Math.round(s / MINUTE_S);
+  return min < HOUR_S / MINUTE_S ? `+${min} min` : `+${Math.round((s / HOUR_S) * 10) / 10} h`;
 }
 
 export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   const q = `from=${encodeURIComponent(at)}&to=${encodeURIComponent(at)}`;
-  const { data } = useLoad<Messages>(`/vehicles/${unit.id}/messages?${q}`);
+  const { data, error } = useLoad<Messages>(`/vehicles/${unit.id}/messages?${q}`);
   if (!data)
-    return (
+    return error ? (
+      <div className="p-3">
+        <Problem error={error} />
+      </div>
+    ) : (
       <div className="space-y-2 p-3">
         <Skeletons n={6} className="h-7 w-full" />
       </div>
@@ -67,7 +71,7 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
               msg.params['engine.ignition.status'] ? m.common_badge_on() : m.common_badge_off()
             }
           />
-          <Fact label={m.common_term_satellites()} value={String(msg.position.satellites)} />
+          <Fact label={m.common_term_satellites()} value={String(msg.position.satellites ?? '—')} />
           <Fact
             label={m.common_term_signal()}
             value={String(msg.params['gsm.signal.level'] ?? '—')}
