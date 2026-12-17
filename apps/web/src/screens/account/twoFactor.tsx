@@ -2,7 +2,7 @@
 // inside the dialog that asked.
 
 import { useRef, useState } from 'react';
-import { api, type TwoFactorConfirmed, type TwoFactorStart, useSend } from '@/api';
+import { api, say, type TwoFactorConfirmed, type TwoFactorStart, useSend } from '@/api';
 import { Ban, ShieldCheck } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
@@ -58,6 +58,7 @@ export function TwoFactorSection({ me, refresh }: AccountProps) {
     const confirmed = await send(() => api.post<TwoFactorConfirmed>('/auth/2fa/confirm', { code }));
     if (!confirmed) return;
     refresh();
+    say(m.account_receipt_two_factor_on());
     // These codes are shown once, so a dialog closed meanwhile opens again.
     if (asked !== attempt.current) setCode('');
     setBackupCodes(confirmed.backupCodes);
@@ -67,7 +68,7 @@ export function TwoFactorSection({ me, refresh }: AccountProps) {
   async function turnOff() {
     const off = await send(
       () => api.post('/auth/2fa/off', { password: proof }),
-      m.settings_receipt_two_step_off(),
+      m.account_receipt_two_factor_off(),
     );
     if (!off) return;
     reset(null);
@@ -138,14 +139,14 @@ export function TwoFactorSection({ me, refresh }: AccountProps) {
       <Modal
         open={turningOff}
         onClose={() => reset(null)}
-        title={m.settings_dialog_turn_off_title()}
+        title={m.account_dialog_turn_off_two_factor_title()}
         footer={
           <>
             <Button variant="ghost" onClick={() => reset(null)}>
               {m.common_button_cancel()}
             </Button>
             <Button variant="danger" disabled={busy || !proof} onClick={() => void turnOff()}>
-              {busy ? m.common_badge_working() : m.settings_dialog_turn_off_confirm()}
+              {busy ? m.common_badge_working() : m.account_button_turn_off()}
             </Button>
           </>
         }

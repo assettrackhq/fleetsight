@@ -12,7 +12,7 @@ const TITLES: Record<TwoStepStage | 'secret', () => string> = {
   codes: m.settings_dialog_backup_codes_title,
   code: m.settings_dialog_enter_code_title,
   prove: m.settings_dialog_type_password_title,
-  secret: m.settings_dialog_set_up_two_step_title,
+  secret: m.account_dialog_set_up_two_factor_title,
 };
 
 export function CurrentPasswordRow({
@@ -116,7 +116,7 @@ export function TwoStepFooter({
       <CancelAndNext
         onCancel={onClose}
         onNext={onConfirm}
-        label={m.settings_dialog_two_step_confirm()}
+        label={m.account_button_turn_on()}
         disabled={busy || !/^\d{6}$/.test(code)}
       />
     );
