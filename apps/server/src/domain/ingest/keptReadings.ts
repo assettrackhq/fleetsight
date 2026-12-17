@@ -25,7 +25,7 @@ const KEPT = ['mileage', ...CAMERA_TYPES];
  * The newest value of a series and when its run began: the oldest message, back to the last one
  * that read otherwise, that read it. A message that reads nothing neither ends nor starts a run.
  */
-export function newestRun<T>(series: (T | null)[], ats: Date[]): { value: T; since: Date } | null {
+function newestRun<T>(series: (T | null)[], ats: Date[]): { value: T; since: Date } | null {
   let found: { value: T; since: Date } | null = null;
   for (let j = series.length - 1; j >= 0; j -= 1) {
     const value = series[j] ?? null;

@@ -46,7 +46,7 @@ export const namedColumns = (row: MessageRow): Params => ({
   [NAMED.signal]: row.rssi,
 });
 
-export const columnParams = (row: MessageRow): Params => ({
+const columnParams = (row: MessageRow): Params => ({
   ...namedColumns(row),
   'position.speed': row.speedKmh,
   'position.direction': row.headingDeg,

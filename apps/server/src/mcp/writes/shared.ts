@@ -28,7 +28,7 @@ export function once(
   return atomically(async () => await onceIn(tool, caller, input, run, keep));
 }
 
-export async function onceIn(
+async function onceIn(
   tool: string,
   caller: Caller,
   input: Record<string, unknown>,

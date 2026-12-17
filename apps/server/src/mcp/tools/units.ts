@@ -21,7 +21,7 @@ import { schemas } from './schemas.js';
 /// The days a window covers: `to` defaults to today in the install's zone, and `from` to the first
 /// day the install keeps, so a window nobody gave leaves no stored day out. A retention that reads
 /// as nothing keeps everything, and the window then reaches as far as a report may.
-export async function spanOf(from?: string, to?: string): Promise<{ from: string; to: string }> {
+async function spanOf(from?: string, to?: string): Promise<{ from: string; to: string }> {
   const settings = await readSettings();
   const end = to ?? dayIn(Date.now(), settings.timezone);
   const kept = settings.retentionDays >= 1 ? settings.retentionDays : limits.reports.mostDays;

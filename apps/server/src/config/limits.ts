@@ -3,7 +3,7 @@
 
 import { TRIP_RANGES } from '@fleetsight/contract';
 import { accessLimits } from './accessLimits.js';
-import { env, num, within } from './env.js';
+import { num, within } from './env.js';
 import { gatewayLimits } from './gatewayLimits.js';
 import { notifyLimits } from './notifyLimits.js';
 import { sensorLimits } from './sensorLimits.js';
@@ -140,7 +140,6 @@ export const limits = {
 
   /// Throwing away what is older than the install keeps.
   retention: {
-    days: env.retentionDays,
     mostDays: num('FS_RETENTION_MOST_DAYS', 3650),
     sweepEvery: num('FS_RETENTION_SWEEP_MINUTES', 60) * MINUTE_MS,
     /// Deleting in bites so a sweep never holds the one writable connection for long.
