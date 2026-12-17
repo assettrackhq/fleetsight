@@ -11,7 +11,7 @@ const CURSOR = /^\d{1,15}$/;
 
 /// A walk, for a tool that answers a `nextCursor`. A tool that hands one back without taking it
 /// again sends a model round the first page for ever, so the two always travel together.
-const paging = {
+export const paging = {
   cursor: z
     .string()
     .regex(CURSOR, 'the nextCursor of the previous page, exactly as it was answered')
@@ -27,7 +27,7 @@ const listing = {
 
 /// The shape alone lets `2026-13-45` through and rolls `2026-02-30` into March, so the day has to
 /// exist on the calendar too.
-const DAY = z
+export const DAY = z
   .string()
   .refine((value) => dayOf(value) !== null, {
     message: "a real day in the install's time zone, as YYYY-MM-DD, for example 2026-03-01",

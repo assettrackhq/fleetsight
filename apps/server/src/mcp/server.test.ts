@@ -680,4 +680,8 @@ it('refuses a day that is not on the calendar and a cursor no page ever handed o
     expect(answer.content[0]?.text, cursor).toMatch(/nextCursor/);
   }
   expect((await call(client, 'list_units', { cursor: '0' })).isError).toBeFalsy();
+  const dashboards = await call(client, 'list_dashboards', { cursor: 'abc' });
+  expect(dashboards.content[0]?.text).toMatch(/nextCursor/);
+  const screen = await call(client, 'run_dashboard', { dashboardId: 'dash-1', from: '2026-02-30' });
+  expect(screen.content[0]?.text).toMatch(/real day/);
 });

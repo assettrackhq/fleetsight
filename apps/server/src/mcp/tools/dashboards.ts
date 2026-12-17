@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { listDashboards, type Parameters, runDashboard } from '../../domain/dashboards/index.js';
 import { noSuchDashboard } from '../common.js';
 import type { ToolShape } from '../shapes.js';
-import { fail, LIMIT_HINT, ok, page, window } from '../wire.js';
+import { fail, ok, page, window } from '../wire.js';
+import { DAY, paging } from './schemas.js';
 
 export const DASHBOARD_READS: Record<string, ToolShape> = {
   list_dashboards: {
@@ -13,13 +14,7 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
       idempotentHint: true,
       openWorldHint: false,
     },
-    input: {
-      cursor: z
-        .string()
-        .optional()
-        .describe('The nextCursor from the previous page, passed back unread.'),
-      limit: z.number().int().optional().describe(LIMIT_HINT),
-    },
+    input: paging,
     run: async (input) => {
       const { offset, limit } = window(input.cursor as string | undefined, input.limit as number);
       const all = await listDashboards(null);
@@ -52,8 +47,8 @@ export const DASHBOARD_READS: Record<string, ToolShape> = {
         .string()
         .optional()
         .describe("One card of it, by the card's key, instead of the whole screen."),
-      from: z.string().optional().describe('Override the window the screen was saved with.'),
-      to: z.string().optional().describe('Override the end of that window.'),
+      from: DAY.describe('Override the first day of the window the screen was saved with.'),
+      to: DAY.describe('Override the last day of that window, inclusive.'),
       unitIds: z
         .array(z.string())
         .optional()

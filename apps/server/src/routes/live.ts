@@ -119,7 +119,6 @@ live.post('/:vehicleId/record', may('video.record'), async (c) => {
   });
 });
 
-/** A finished recording kept as an event: one card, every channel's clip attached to it. */
 /** A live recording begins with the first camera watched; the clips find it as they arrive. */
 live.post('/:vehicleId/recordings', may('video.record'), async (c) => {
   const made = await startRecording(c.req.param('vehicleId'), c.get('user')?.name ?? null);
@@ -137,11 +136,16 @@ live.post('/:vehicleId/recordings/:id/:what', may('video.record'), async (c) => 
   if (what !== 'stop' && what !== 'event' && what !== 'discard') {
     return c.json({ error: 'stop, event or discard' }, 404);
   }
-  /// Recorded, kept as an event, or thrown away with its clips: the last one is why this is logged.
+  /// Recorded, kept as an event, or thrown away with its clips: the last one is why this is logged,
+  /// and only once it happened, so an action that threw leaves no row saying it did.
+  const done =
+    what === 'stop'
+      ? await endRecording(row)
+      : what === 'event'
+        ? await saveAsEvent(row)
+        : { removed: await discardRecording(row) };
   await audited(c, 'live.record', row.vehicleId ?? '', { recording: row.id, what });
-  if (what === 'stop') return c.json(await endRecording(row));
-  if (what === 'event') return c.json(await saveAsEvent(row), 201);
-  return c.json({ removed: await discardRecording(row) });
+  return c.json(done, what === 'event' ? 201 : 200);
 });
 
 /**
