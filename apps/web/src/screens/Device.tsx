@@ -4,7 +4,7 @@
 // here.
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ApiError, api, type DeviceRequest, type Me, useLoad, useSend } from '@/api';
+import { ApiError, api, type DeviceRequest, type Me, useSend } from '@/api';
 import { useBrand } from '@/app/brand';
 import { CircleX, Clock, Hourglass, Monitor, Network, ShieldCheck, Tag } from '@/components/icons';
 import { DoorBrand, DoorFoot } from '@/components/layout/Door';
@@ -126,8 +126,25 @@ function AskCode({ initial, onCode }: { initial: string; onCode: (code: string) 
   );
 }
 
+/** A wait after several wrong codes reads as SignIn's does; any other refusal is the server's line. */
+export function tooMany(failed: unknown): never {
+  throw failed instanceof ApiError && failed.status === 429
+    ? new Error(m.common_error_too_many())
+    : failed;
+}
+
 function Request({ code, onAgain }: { code: string; onAgain: () => void }) {
-  const { data, error } = useLoad<DeviceRequest>(`/device/${encodeURIComponent(code)}`);
+  const path = `/device/${encodeURIComponent(code)}`;
+  const [data, setData] = useState<DeviceRequest | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    setData(null);
+    setError(null);
+    api
+      .get<DeviceRequest>(path)
+      .catch(tooMany)
+      .then(setData, (failed: Error) => setError(failed.message));
+  }, [path]);
   const { send, busy, error: failed } = useSend();
   const [typed, setTyped] = useState('');
   const [done, setDone] = useState<'approved' | 'denied' | null>(null);
@@ -149,12 +166,12 @@ function Request({ code, onAgain }: { code: string; onAgain: () => void }) {
   const name = typed || data.client;
 
   async function approve() {
-    const ok = await send(() => api.post(`/device/${encodeURIComponent(code)}/approve`, { name }));
+    const ok = await send(() => api.post(`${path}/approve`, { name }).catch(tooMany));
     if (ok) setDone('approved');
   }
 
   async function deny() {
-    const ok = await send(() => api.post(`/device/${encodeURIComponent(code)}/deny`));
+    const ok = await send(() => api.post(`${path}/deny`).catch(tooMany));
     if (ok) setDone('denied');
   }
 

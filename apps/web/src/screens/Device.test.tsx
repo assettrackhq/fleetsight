@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
-import type { DeviceRequest } from '@/api';
-import { Approval } from './Device';
+import { ApiError, type DeviceRequest } from '@/api';
+import { Approval, tooMany } from './Device';
 
 const request: DeviceRequest = {
   userCode: 'ABCD-EFGH',
@@ -32,5 +32,12 @@ describe('Device page', () => {
     expect(html).toContain('Name');
     expect(html).toContain(request.client);
     for (const gone of ['Role', 'Permissions', 'Expires in']) expect(html).not.toContain(gone);
+  });
+
+  it('says a 429 as SignIn does and passes any other refusal through', () => {
+    expect(() => tooMany(new ApiError(429, 'too many tries'))).toThrow(
+      'Too many tries. Wait a moment and try again.',
+    );
+    expect(() => tooMany(new ApiError(404, 'no such code'))).toThrow('no such code');
   });
 });
