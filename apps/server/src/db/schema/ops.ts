@@ -1,6 +1,15 @@
 import { AUDIT_ACTOR_KINDS } from '@fleetsight/contract';
 import { sql } from 'drizzle-orm';
-import { bigint, index, integer, jsonb, pgTable, primaryKey, text } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import { user } from './access.js';
 import { byOrg, orgId, type Row, stamp } from './shared.js';
 
@@ -53,7 +62,7 @@ export const layout = pgTable(
     tiles: jsonb('tiles').notNull().$type<{ vehicleId: string; channel: number; span: 1 | 2 }[]>(),
     updatedAt: stamp('updated_at').notNull().defaultNow(),
   },
-  (t) => [index('layout_user').on(t.userId, t.name), byOrg('layout', t)],
+  (t) => [uniqueIndex('layout_user').on(t.userId, t.name), byOrg('layout', t)],
 );
 
 /**

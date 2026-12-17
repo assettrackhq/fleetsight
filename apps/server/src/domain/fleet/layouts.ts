@@ -61,28 +61,12 @@ export async function saveLayout(
   name: string,
   tiles: StoredTile[],
 ): Promise<SavedLayout> {
-  const existing = (
-    await db
-      .select({ id: layout.id })
-      .from(layout)
-      .where(and(eq(layout.userId, userId), eq(layout.name, name)))
-  )[0];
-
-  if (existing) {
-    const row = (
-      await db
-        .update(layout)
-        .set({ tiles, updatedAt: new Date() })
-        .where(eq(layout.id, existing.id))
-        .returning(columns(layout))
-    )[0]!;
-    return read(row);
-  }
-
+  const updatedAt = new Date();
   const row = (
     await db
       .insert(layout)
-      .values({ id: newId(), userId, name, tiles, updatedAt: new Date() })
+      .values({ id: newId(), userId, name, tiles, updatedAt })
+      .onConflictDoUpdate({ target: [layout.userId, layout.name], set: { tiles, updatedAt } })
       .returning(columns(layout))
   )[0]!;
   return read(row);
