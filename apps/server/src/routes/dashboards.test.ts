@@ -183,6 +183,16 @@ it('keeps a private screen out of everyone else’s sight', async () => {
   expect((await send(asOwner, 'GET', `/dashboards/${id}`)).status).toBe(200);
 });
 
+it('lets only the maker of a screen make it private', async () => {
+  const made = await send(asOwner, 'POST', '/dashboards', { name: 'Shared', definition: screen });
+  const { id } = (await made.json()) as { id: string };
+  const hidden = await send(asMate, 'PATCH', `/dashboards/${id}`, { visibility: 'private' });
+  expect(hidden.status).toBe(400);
+  expect((await send(asOwner, 'GET', `/dashboards/${id}`)).status).toBe(200);
+  const own = await send(asOwner, 'PATCH', `/dashboards/${id}`, { visibility: 'private' });
+  expect(own.status).toBe(200);
+});
+
 /// The catalogue is data, so nothing but a run proves it: every widget of every template goes
 /// through the compiler and then the database, and a typo in a field name fails here and not on
 /// the morning somebody opens the screen.

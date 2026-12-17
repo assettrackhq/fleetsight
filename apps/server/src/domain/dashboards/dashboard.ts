@@ -134,7 +134,8 @@ export async function updateDashboard(
   viewer: string | null,
   patch: { name?: unknown; definition?: unknown; visibility?: unknown },
 ): Promise<Dashboard | { error: string }> {
-  if (!(await readableDashboard(id, viewer))) return { error: 'no such dashboard' };
+  const found = await readableDashboard(id, viewer);
+  if (!found) return { error: 'no such dashboard' };
 
   const values: Partial<Row> = { updatedAt: new Date() };
   if (patch.name !== undefined) {
@@ -145,6 +146,10 @@ export async function updateDashboard(
   if (patch.visibility !== undefined) {
     const visibility = VISIBILITIES.find((one) => one === patch.visibility);
     if (!visibility) return { error: VISIBILITY_ERROR };
+    /// Only the person who made a screen may hide it: anyone else would hide it from its maker
+    /// too, and a key's screen, made by nobody, would be hidden from everyone.
+    if (visibility === 'private' && (viewer === null || found.createdBy !== viewer))
+      return { error: 'only the person who made this dashboard may make it private' };
     values.visibility = visibility;
   }
   if (patch.definition !== undefined) {

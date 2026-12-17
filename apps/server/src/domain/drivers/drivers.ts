@@ -6,7 +6,22 @@ import type {
   DriverRow as DriverListRow,
 } from '@fleetsight/contract';
 import { DRIVER_STATUS } from '@fleetsight/contract';
-import { and, asc, count, desc, eq, ilike, inArray, isNull, lte, or, type SQL } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  or,
+  type SQL,
+} from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { type DriverRow, driver, driverAssignment, driverIdent, vehicle } from '../../db/schema.js';
@@ -201,10 +216,11 @@ export async function updateDriver(
  * the first `erasedAt`.
  */
 export async function eraseDriver(id: string): Promise<Driver | undefined> {
+  const now = new Date();
   return await db.transaction(async (tx) => {
     const [row] = await tx
       .update(driver)
-      .set({ name: ERASED_NAME, employeeNumber: null, status: 'left', erasedAt: new Date() })
+      .set({ name: ERASED_NAME, employeeNumber: null, status: 'left', erasedAt: now })
       .where(and(eq(driver.id, id), isNull(driver.erasedAt)))
       .returning();
     if (!row) {
@@ -212,6 +228,21 @@ export async function eraseDriver(id: string): Promise<Driver | undefined> {
       return found && driverOut(found);
     }
     await tx.delete(driverIdent).where(eq(driverIdent.driverId, id));
+    /// An erased driver drives nothing from now on: what was under way ends here, and a span
+    /// planned for later goes, since no one is left to drive it.
+    await tx
+      .update(driverAssignment)
+      .set({ endedAt: now })
+      .where(
+        and(
+          eq(driverAssignment.driverId, id),
+          lt(driverAssignment.beganAt, now),
+          or(isNull(driverAssignment.endedAt), gt(driverAssignment.endedAt, now)),
+        ),
+      );
+    await tx
+      .delete(driverAssignment)
+      .where(and(eq(driverAssignment.driverId, id), gte(driverAssignment.beganAt, now)));
     return driverOut(row);
   });
 }
