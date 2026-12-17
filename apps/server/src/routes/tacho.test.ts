@@ -8,7 +8,7 @@ import { expect, it, vi } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { audit, driverAssignment, user, vehicle } = await import('../db/schema.js');
+const { audit, driverAssignment, tachoLock, user, vehicle } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
@@ -365,4 +365,19 @@ it("reads a driver's infringements from every card file of theirs, merged by day
 
   const rows = await db.select().from(audit);
   expect(rows.filter((r) => r.action === 'tacho.compliance').length).toBeGreaterThan(0);
+});
+
+it('moves what a VU file recorded when a person gives it to another vehicle', async () => {
+  const file = await json<File>(upload(VU, asOperator, 'moved.ddd'));
+  expect(file.vehicle?.id).toBe('u-truck');
+  const locksOf = async (vehicleId: string) =>
+    (await db.select().from(tachoLock)).filter((lock) => lock.vehicleId === vehicleId).length;
+  const recorded = await locksOf('u-truck');
+  expect(recorded).toBeGreaterThan(0);
+  const moved = await call('PATCH', `/v1/tacho/files/${file.id}`, asOperator, {
+    vehicleId: 'u-van',
+  });
+  expect(moved.status).toBe(200);
+  expect(await locksOf('u-truck')).toBe(0);
+  expect(await locksOf('u-van')).toBe(recorded);
 });

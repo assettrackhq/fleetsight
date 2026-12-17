@@ -1,11 +1,12 @@
 // The vehicle units under tracking. A matched VU file tracks its vehicle from the first day it
 // holds; a person may set the day by hand, for a unit fitted before its first download.
 import type { TachoUnit } from '@fleetsight/contract';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { db } from '../../db/client.js';
-import { tachoLock, tachoUnit, vehicle } from '../../db/schema.js';
+import { driverAssignment, tachoLock, tachoUnit, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { dayOf } from '../../reports/day.js';
+import { todayOf } from './due.js';
 import { recordSessions } from './match.js';
 import type { Reading } from './read.js';
 
@@ -29,8 +30,32 @@ export async function recordUnit(
   }
   await db
     .insert(tachoUnit)
-    .values({ vehicleId, trackedFrom: firstDay ?? receivedAt.toISOString().slice(0, 10) })
+    .values({ vehicleId, trackedFrom: firstDay ?? (await todayOf(receivedAt)) })
     .onConflictDoNothing();
+}
+
+/**
+ * Takes back what a VU file recorded for a vehicle it turned out not to be: its sessions and its
+ * company locks. The unit stays tracked, since tracking may have been a person's choice.
+ */
+export async function forgetUnit(vehicleId: string, reading: Reading | null): Promise<void> {
+  if (!reading) return;
+  const began = reading.sessions.map((s) => s.began);
+  if (began.length > 0)
+    await db
+      .delete(driverAssignment)
+      .where(
+        and(
+          eq(driverAssignment.vehicleId, vehicleId),
+          eq(driverAssignment.source, 'tacho'),
+          inArray(driverAssignment.beganAt, began),
+        ),
+      );
+  const lockIns = reading.locks.flatMap((lock) => (lock.lockIn ? [lock.lockIn] : []));
+  if (lockIns.length > 0)
+    await db
+      .delete(tachoLock)
+      .where(and(eq(tachoLock.vehicleId, vehicleId), inArray(tachoLock.lockIn, lockIns)));
 }
 
 /** Undefined when there is no such vehicle. */
