@@ -430,7 +430,7 @@ func TestAResponseBodyThatBreaksIsNotSuccess(t *testing.T) {
 	if err := s.Put("cam/a.mp4", []byte("bytes")); !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("err = %v, want the body read error", err)
 	}
-	if calls != 1 {
-		t.Fatalf("calls = %d, want 1", calls)
+	if calls != maxAttempts {
+		t.Fatalf("calls = %d, want %d", calls, maxAttempts)
 	}
 }

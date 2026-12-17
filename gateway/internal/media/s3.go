@@ -258,7 +258,7 @@ func (s *S3) send(method, key, query string, body []byte, contentType string) (*
 		resp.Body.Close()
 		if readErr != nil {
 			err := fmt.Errorf("s3: %s %s: %s: reading response: %w", method, key, resp.Status, readErr)
-			if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+			if resp.StatusCode < 300 || resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
 				lastErr = err
 				continue
 			}
