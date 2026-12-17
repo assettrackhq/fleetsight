@@ -5,7 +5,6 @@ import { useState } from 'react';
 import { can } from '@/access';
 import {
   api,
-  type Knocking,
   type Knocks,
   type Settings,
   type Unit,
@@ -21,22 +20,22 @@ import { MetaBadge } from '@/components/domain/MetaBadge';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { VehicleFront } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
-import { Dot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardHead } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
 import { SD_META } from '@/domain/meta';
 import { groupsOf, useUnitGroups } from '@/domain/unitGroups';
-import { ago, at, dist, size } from '@/format';
+import { dist, size } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
 import { UnitsBulk } from './bulk';
 import { Commissioning } from './commissioning';
 import { ImportUnits } from './import';
+import { KnockingCard, Seen } from './knocking';
 import { mayAddUnits } from './locked';
 import { type Draft, NewUnitPanel } from './new';
 import { UnitPanel } from './panel';
@@ -46,20 +45,24 @@ const BLANK: Draft = { name: '', plate: '', ident: '', cameraChannels: 2 };
 export function UnitsSettings() {
   const me = useMe();
   const { params, set } = useUrlFilters();
-  const { data: units, reload } = useLoad<Units>('/vehicles', POLL_MS.steady, 'units');
-  const { data: knocks, reload: reloadKnocks } = useLoad<Knocks>(
-    '/cameras/knocking',
-    POLL_MS.steady,
-    'units',
-  );
+  const {
+    data: units,
+    error: unitsError,
+    reload,
+  } = useLoad<Units>('/vehicles', POLL_MS.steady, 'units');
+  const {
+    data: knocks,
+    error: knocksError,
+    reload: reloadKnocks,
+  } = useLoad<Knocks>('/cameras/knocking', POLL_MS.steady, 'units');
   const { send, busy, error } = useSend();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [dropping, setDropping] = useState<Unit | null>(null);
   const mayWrite = can(me, 'settings.write');
-  const { data: settings } = useLoad<Settings>('/settings');
+  const { data: settings, error: settingsError } = useLoad<Settings>('/settings');
   const mayAdd = mayAddUnits(mayWrite, settings);
   const locked = settings?.unitsLocked !== false;
-  const { groups, update: updateGroup } = useUnitGroups();
+  const { groups, error: groupsError, update: updateGroup } = useUnitGroups();
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
   const [open, setOpen] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
@@ -81,65 +84,41 @@ export function UnitsSettings() {
       () => api.post<Unit>('/vehicles', draft),
       m.settings_receipt_unit_registered({ name: draft.name }),
     );
+    // A refused unit keeps what was typed.
+    if (!made) return;
     setDraft(null);
-    if (made) setOpen(made.id);
+    setOpen(made.id);
     reload();
     reloadKnocks();
   }
 
   async function drop() {
     if (!dropping) return;
-    await send(
-      () => api.del(`/vehicles/${dropping.id}`),
+    // The dialog closes first: it would hide the refusal.
+    setDropping(null);
+    const gone = await send(
+      async () => {
+        await api.del(`/vehicles/${dropping.id}`);
+        return true;
+      },
       m.settings_receipt_unit_gone({ name: dropping.name }),
     );
-    setDropping(null);
+    if (!gone) return;
     setOpen(null);
     reload();
   }
 
   async function update(patch: UnitPatch) {
-    if (!unit) return;
-    await send(() => api.patch(`/vehicles/${unit.id}`, patch));
+    if (!unit) return false;
+    const kept = await send(() => api.patch(`/vehicles/${unit.id}`, patch));
     reload();
+    return kept !== undefined;
   }
 
   const start = (ident = '') => {
     setOpen(null);
     setDraft({ ...BLANK, ident });
   };
-
-  const knockColumns: Column<Knocking & { id: string }>[] = [
-    {
-      key: 'ident',
-      header: m.common_term_device_id(),
-      cell: (camera) => (
-        <span className="flex items-center gap-2">
-          <Dot tone="warning" />
-          <span className="font-mono">{camera.ident}</span>
-        </span>
-      ),
-    },
-    { key: 'ip', header: m.settings_table_ip_address(), cell: (camera) => camera.ip },
-    {
-      key: 'first',
-      header: m.settings_table_first_seen(),
-      hide: 'sm',
-      cell: (camera) => when(camera.firstSeenAt),
-    },
-    { key: 'last', header: m.common_term_last_seen(), cell: (camera) => when(camera.lastSeenAt) },
-    {
-      key: 'act',
-      header: '',
-      align: 'right',
-      cell: (camera) =>
-        mayAdd ? (
-          <Button variant="outline" size="sm" onClick={() => start(camera.ident)}>
-            {m.settings_button_claim()}
-          </Button>
-        ) : null,
-    },
-  ];
 
   const unitColumns: Column<Unit>[] = [
     {
@@ -197,12 +176,16 @@ export function UnitsSettings() {
       align: 'right',
       cell: (unit) => size(unit.dataTotalBytes),
     },
-    { key: 'seen', header: m.common_term_last_seen(), cell: (unit) => when(unit.lastSeenAt) },
+    {
+      key: 'seen',
+      header: m.common_term_last_seen(),
+      cell: (unit) => <Seen iso={unit.lastSeenAt} />,
+    },
   ];
 
   return (
     <>
-      <Problem error={error} />
+      <Problem error={error ?? unitsError ?? settingsError ?? groupsError ?? knocksError} />
       {mayWrite && settings?.unitsLocked ? (
         <p className="text-body text-muted-foreground">{m.settings_text_units_locked()}</p>
       ) : null}
@@ -226,7 +209,7 @@ export function UnitsSettings() {
               locked={locked}
               camera={settings?.camera ?? null}
               onClose={() => setOpen(null)}
-              onUpdate={(patch) => void update(patch)}
+              onUpdate={update}
               onRemove={() => setDropping(unit)}
             />
           ) : null
@@ -271,21 +254,12 @@ export function UnitsSettings() {
               onClose={() => set('batch', null)}
             />
           ) : null}
-          {waiting.length > 0 ? (
-            <Card className="overflow-hidden p-0">
-              <CardHead title={m.settings_panel_cameras_dialling({ count: waiting.length })} />
-              <DataTable
-                dense
-                rows={waiting.map((camera) => ({ ...camera, id: camera.ident }))}
-                columns={knockColumns}
-              />
-            </Card>
-          ) : null}
+          <KnockingCard cameras={waiting} onClaim={mayAdd ? start : undefined} />
           <Card className="overflow-hidden p-0">
             <DataTable
               dense
               rows={shown}
-              loading={!fleet}
+              loading={!fleet && !unitsError}
               columns={unitColumns}
               active={open}
               selected={picked}
@@ -340,9 +314,3 @@ export function UnitsSettings() {
 }
 
 const channelCount = (count: number) => m.common_text_channels({ count });
-
-const when = (iso: string | null) => (
-  <span className="text-muted-foreground" title={iso ? at(iso) : undefined}>
-    {ago(iso)}
-  </span>
-);

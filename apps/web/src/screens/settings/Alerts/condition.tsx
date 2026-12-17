@@ -30,6 +30,7 @@ import { eventName } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 import {
   dayName,
+  EVERY_DAY,
   isMoment,
   keptEnd,
   REASON_NAME,
@@ -40,6 +41,7 @@ import {
   triggerOf,
   withDays,
   withWindow,
+  wraps,
 } from './model';
 import { ManyRow, NumberRow } from './rows';
 import { ZoneRows } from './zone';
@@ -178,6 +180,7 @@ export function MeasuredRows({
       {t === 'above' || t === 'between' ? (
         <NumberRow
           icon={ArrowUpToLine}
+          signed={value.kind === 'sensor'}
           label={t === 'between' ? m.common_term_from() : m.settings_select_test_above()}
           value={value.above ?? null}
           read={read}
@@ -188,6 +191,7 @@ export function MeasuredRows({
       {t === 'below' || t === 'between' ? (
         <NumberRow
           icon={ArrowDownToLine}
+          signed={value.kind === 'sensor'}
           label={t === 'between' ? m.common_term_to() : m.settings_select_test_below()}
           value={value.below ?? null}
           read={read}
@@ -209,7 +213,6 @@ export function MeasuredRows({
 }
 
 type Schedule = Extract<AlertFilter, { kind: 'schedule' }>;
-const DAYS = [1, 2, 3, 4, 5, 6, 7];
 
 /** The weekdays and the window of the day, and whether the alert holds inside it or outside. */
 export function ScheduleRows({
@@ -227,11 +230,12 @@ export function ScheduleRows({
         icon={CalendarDays}
         label={m.settings_field_days()}
         value={value.days.map(dayName).join(', ')}
-        disabled={disabled}
+        // A window past midnight keeps every day, so there is nothing to pick.
+        disabled={disabled || wraps(value)}
       >
         {() => (
           <Options
-            options={DAYS.map((d) => ({ value: String(d), label: dayName(d) }))}
+            options={EVERY_DAY.map((d) => ({ value: String(d), label: dayName(d) }))}
             on={(v) => value.days.includes(Number(v))}
             onPick={(v) => {
               const d = Number(v);

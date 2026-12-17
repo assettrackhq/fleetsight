@@ -82,7 +82,7 @@ export function Commissioning({
           <span className="text-muted-foreground">—</span>
         ) : u.cameraObstructed ? (
           <Badge tone="danger">{m.settings_badge_lens_covered()}</Badge>
-        ) : u.lastSeenAt ? (
+        ) : u.cameraHealthAt ? (
           <Badge tone="success">{m.settings_badge_lens_clear()}</Badge>
         ) : (
           <span className="text-muted-foreground">—</span>

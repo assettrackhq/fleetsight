@@ -40,7 +40,7 @@ const BLANK: KeyDraft = { name: '', role: 'viewer', actions: keyCeiling('viewer'
 
 export function KeysSettings() {
   const me = useMe();
-  const { data, reload } = useLoad<KeyList>('/keys');
+  const { data, error: loadError, reload } = useLoad<KeyList>('/keys');
   const { send, busy, error } = useSend();
   const { params, set } = useUrlFilters();
   const [draft, setDraft] = useState<KeyDraft | null>(null);
@@ -63,21 +63,23 @@ export function KeysSettings() {
     const key = await send(() =>
       api.post<KeyMade>('/keys', { name, role, actions, expiresInDays: Number(days) }),
     );
-    if (key) {
-      setMade(key);
-      setOpen(key.id);
-    }
+    // A refusal keeps the form, with what was typed in it.
+    if (!key) return;
+    setMade(key);
+    setOpen(key.id);
     setDraft(null);
     reload();
   }
 
   async function revoke() {
-    if (!revoking) return;
-    await send(
-      () => api.del(`/keys/${revoking.id}`),
-      m.settings_receipt_key_revoked({ name: revoking.name }),
-    );
+    const key = revoking;
+    if (!key) return;
+    // Closed first: a refusal shows on the page, which the dialog would cover.
     setRevoking(null);
+    await send(
+      () => api.del(`/keys/${key.id}`),
+      m.settings_receipt_key_revoked({ name: key.name }),
+    );
     reload();
   }
 
@@ -150,7 +152,7 @@ export function KeysSettings() {
 
   return (
     <>
-      <Problem error={error} />
+      <Problem error={error ?? loadError} />
       <SplitView
         editor
         aside={
@@ -188,7 +190,7 @@ export function KeysSettings() {
             <DataTable
               dense
               rows={shown}
-              loading={!data}
+              loading={!data && !loadError}
               columns={columns}
               active={open}
               onRowClick={(key) => {
@@ -238,7 +240,6 @@ export function KeysSettings() {
         }
         verb={m.settings_dialog_revoke_confirm()}
         danger
-        busy={busy}
       />
     </>
   );

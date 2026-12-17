@@ -2,7 +2,8 @@
 // it is picked and there is no Save button. The install's alerts apply first — nothing no alert
 // carded reaches anybody, whatever is asked for here.
 
-import { LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@fleetsight/contract';
+import { EVENT_TYPES, LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@fleetsight/contract';
+import { useState } from 'react';
 import { useLoad } from '@/api';
 import {
   askToNotify,
@@ -63,6 +64,9 @@ async function setDesktop(on: boolean) {
 export function NotificationSettings() {
   const want = useNotifying();
   const permission = notifyPermission();
+  // The browser's answer changes nothing the screen subscribes to.
+  const [, redraw] = useState(0);
+  const desktop = (on: boolean) => void setDesktop(on).then(() => redraw((n) => n + 1));
   const pushing = usePushing();
   const { data: settings } = useLoad<Settings>('/settings');
   const { groups } = useUnitGroups();
@@ -95,7 +99,7 @@ export function NotificationSettings() {
             icon={Monitor}
             label={m.settings_field_in_this_browser()}
             checked={want.desktop}
-            onChange={(on) => void setDesktop(on)}
+            onChange={desktop}
           />
         )}
         {want.desktop &&
@@ -108,7 +112,7 @@ export function NotificationSettings() {
                 ? m.settings_button_allow_in_browser()
                 : m.settings_button_push_closed_tab()
             }
-            onClick={() => void setDesktop(true)}
+            onClick={() => desktop(true)}
           />
         ) : null}
         <PickRow
@@ -136,7 +140,7 @@ export function NotificationSettings() {
         <PickManyRow
           icon={ListChecks}
           label={m.settings_field_event_types()}
-          options={(settings?.eventTypes ?? want.types).map((type) => ({
+          options={(settings?.eventTypes ?? EVENT_TYPES).map((type) => ({
             value: type,
             label: eventName(type),
           }))}
@@ -146,7 +150,14 @@ export function NotificationSettings() {
         <PickManyRow
           icon={Layers}
           label={m.settings_field_unit_groups()}
-          options={(groups ?? []).map((group) => ({ value: group.id, label: group.name }))}
+          options={[
+            ...(groups ?? []).map((group) => ({ value: group.id, label: group.name })),
+            // A deleted group still narrows what is heard until it is unticked.
+            ...(groups
+              ? want.groups.filter((id) => !groups.some((group) => group.id === id))
+              : []
+            ).map((id) => ({ value: id, label: m.settings_select_deleted_group() })),
+          ]}
           value={want.groups}
           onChange={(picked) => setNotifying({ groups: picked })}
         />

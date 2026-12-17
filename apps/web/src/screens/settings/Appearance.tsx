@@ -32,8 +32,9 @@ import {
 import { Button } from '@/components/ui/button';
 import { PickRow, RowSection, SegmentRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
-import { ChartLook, optionsOf } from './Charts.tsx';
+import { ChartLook } from './Charts.tsx';
 import { AccentDot, withGlyphs } from './look.tsx';
+import { optionsOf } from './options';
 
 type Field = keyof Look;
 
@@ -66,7 +67,12 @@ function Card({
       title={title}
       action={
         isPlainAppearance(...fields) ? undefined : (
-          <Button variant="ghost" size="sm" onClick={() => resetAppearance(...fields)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={m.settings_button_reset_section({ section: title })}
+            onClick={() => resetAppearance(...fields)}
+          >
             {m.settings_button_reset()}
           </Button>
         )

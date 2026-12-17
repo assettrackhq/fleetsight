@@ -26,7 +26,7 @@ async function everyEntry(
     total = answer.total;
     entries.push(...answer.entries);
     step(entries.length / Math.min(total, MOST));
-    if (answer.entries.length < PAGE || entries.length >= total) break;
+    if (answer.entries.length < answer.pageSize || entries.length >= total) break;
   }
   return { entries: entries.slice(0, MOST), total };
 }

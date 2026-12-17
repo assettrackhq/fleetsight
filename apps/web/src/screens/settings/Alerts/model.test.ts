@@ -9,6 +9,7 @@ import {
   conditionText,
   type Draft,
   filterKindsOf,
+  filterOf,
   filterText,
   holds,
   keptEnd,
@@ -265,6 +266,22 @@ describe('the channels an action offers', () => {
     ]);
   });
 
+  it('leaves a switched-off channel out unless the action already names it', () => {
+    const off = [
+      {
+        id: 'c',
+        channels: [
+          { name: 'Road', on: true },
+          { name: 'Cabin', on: false },
+        ],
+      },
+    ];
+    const pick = { unitIds: ['c'], groupIds: [] };
+    expect(channelOptions(off, pick).map((o) => o.label)).toEqual(['Road']);
+    expect(channelOptions(off, pick, [2]).map((o) => o.label)).toEqual(['Road', 'Cabin']);
+    expect(channelOptions(off, pick, [3]).map((o) => o.label)).toEqual(['Road', '3']);
+  });
+
   it('numbers up to the most channels otherwise', () => {
     expect(channelOptions(units, { unitIds: [], groupIds: [] }).map((o) => o.label)).toEqual([
       '1',
@@ -297,5 +314,11 @@ describe('a zone trigger', () => {
     expect(
       filterText({ kind: 'zone', zoneIds: ['a', 'b'], groupIds: [], inside: false }, places),
     ).toBe('Outside Depot, Yard');
+  });
+});
+
+describe('filterOf', () => {
+  it('starts a weekly window the server takes: outside a window goes with every day', () => {
+    expect(filterOf('schedule')).toMatchObject({ inside: false, days: [1, 2, 3, 4, 5, 6, 7] });
   });
 });

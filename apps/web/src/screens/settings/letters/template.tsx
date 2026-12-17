@@ -52,8 +52,8 @@ export function TemplateField({
     const at = box.current?.selectionStart ?? draft.length;
     const end = box.current?.selectionEnd ?? at;
     const next = `${draft.slice(0, at)}{${field}}${draft.slice(end)}`;
+    // Kept on blur like typed text: the box keeps the focus.
     edit(next);
-    keep(next);
     requestAnimationFrame(() => {
       box.current?.focus();
       box.current?.setSelectionRange(at + field.length + 2, at + field.length + 2);

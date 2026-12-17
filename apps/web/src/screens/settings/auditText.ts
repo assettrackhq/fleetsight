@@ -72,10 +72,33 @@ const ACTIONS: Record<string, string> = {
   'tacho.track': m.settings_text_audit_tacho_track(),
   'tacho.untrack': m.settings_text_audit_tacho_untrack(),
   'tacho.upload': m.settings_text_audit_tacho_upload(),
+  'alerts.create': m.settings_text_audit_alerts_create(),
+  'alerts.delete': m.settings_text_audit_alerts_delete(),
+  'alerts.replace': m.settings_text_audit_alerts_replace(),
+  'layout.delete': m.settings_text_audit_layout_delete(),
+  'layout.save': m.settings_text_audit_layout_save(),
+  'push.subscribe': m.settings_text_audit_push_subscribe(),
+  'push.unsubscribe': m.settings_text_audit_push_unsubscribe(),
+  'unit.command': m.settings_text_audit_unit_command(),
+  'unit.command.cancel': m.settings_text_audit_unit_command_cancel(),
+  'users.invite.withdraw': m.settings_text_audit_users_invite_withdraw(),
+  'users.remove': m.settings_text_audit_users_remove(),
+  'users.update': m.settings_text_audit_users_update(),
+  'webhooks.reveal': m.settings_text_audit_webhooks_reveal(),
+  'webhooks.roll': m.settings_text_audit_webhooks_roll(),
+  'zones.create': m.settings_text_audit_zones_create(),
+  'zones.delete': m.settings_text_audit_zones_delete(),
+  'zones.replace': m.settings_text_audit_zones_replace(),
 };
 
 /** What an action's target is, by the family the action belongs to. */
 const KINDS: Record<string, string> = {
+  alerts: m.settings_term_alert_rule(),
+  layout: m.common_term_layout(),
+  push: m.common_term_person(),
+  unit: m.common_term_unit(),
+  webhooks: m.settings_term_webhook(),
+  zones: m.settings_term_zone(),
   card: m.common_term_event(),
   dashboard: m.settings_term_screen(),
   drivers: m.common_term_driver(),
@@ -120,6 +143,7 @@ export const KNOWN_ACTIONS = [
 
 /** Something was lost or a stranger was turned away. */
 const DANGER = new Set([
+  'alerts.delete',
   'dashboard.refused',
   'drivers.assignment.delete',
   'drivers.erase',
@@ -127,8 +151,10 @@ const DANGER = new Set([
   'sd.remove',
   'share.refused',
   'unit-groups.delete',
+  'users.remove',
   'users.twofactor.off',
   'zone-groups.delete',
+  'zones.delete',
 ]);
 
 /** Footage left the building, or who may do what changed. */
@@ -146,6 +172,9 @@ const WARNING = new Set([
   'settings.write',
   'users.invite',
   'users.password.reset',
+  'users.update',
+  'webhooks.reveal',
+  'webhooks.roll',
 ]);
 
 export const IMPORTANT_ACTIONS = [...DANGER, ...WARNING];
@@ -168,10 +197,11 @@ export function targetLabel(entry: AuditEntry, names: Names): string {
   const { target, action } = entry;
   if (!target) return '—';
   if (target === 'settings') return m.settings_text_install_settings();
-  const named = parseDetail(entry.detail).find(([key]) => key === 'Name');
-  if (named) return named[1];
   const found = names.units.get(target) ?? names.groups.get(target) ?? names.people.get(target);
   if (found) return found;
+  // A command's detail names the command, not the unit it was sent to.
+  const named = parseDetail(entry.detail).find(([key]) => key === 'Name');
+  if (named && !action.startsWith('unit.')) return named[1];
   const kind = action.startsWith(AGENT)
     ? agentKind(action)
     : (KINDS[action.split('.')[0] ?? ''] ?? m.settings_term_item());
@@ -208,29 +238,41 @@ export function parseDetail(detail: string | null): [string, string][] {
   }
 }
 
+const unitHref = (target: string, unitIds: Map<string, string>) => {
+  const unit = unitIds.get(target);
+  return unit ? `/units/${encodeURIComponent(unit)}` : null;
+};
+
+const PAGES: Record<string, string> = {
+  alerts: '/settings/alerts',
+  drivers: '/objects/drivers',
+  keys: '/settings/keys',
+  'unit-groups': '/objects/unit-groups',
+  users: '/settings/people',
+  'zone-groups': '/objects/zones/groups',
+  zones: '/objects/zones',
+};
+
 /** Where a row's target lives in the console, or null when it has no page of its own. */
 export function targetHref(entry: AuditEntry, unitIds: Map<string, string>): string | null {
   const { target, action } = entry;
   if (!target || target === 'settings') return null;
   const id = encodeURIComponent(target);
-  if (action.startsWith(AGENT)) {
-    if (/event/.test(action)) return `/events/${id}`;
-    const unit = unitIds.get(target);
-    return unit ? `/units/${encodeURIComponent(unit)}` : null;
-  }
-  const family = action.split('.')[0];
-  if (family === 'media' && action !== 'media.delete') return `/video/library?open=${id}`;
-  if (family === 'card') return `/events/${id}`;
+  if (action.startsWith(AGENT))
+    return unitHref(target, unitIds) ?? (/event/.test(action) ? `/events/${id}` : null);
+  const family = action.split('.')[0] ?? '';
+  // `media.event` names the event an upload was filed under, not a clip.
+  if (action === 'media.event' || family === 'card') return `/events/${id}`;
+  if (family === 'media') return action === 'media.delete' ? null : `/video/library?open=${id}`;
   if (family === 'dashboard') return `/dashboards/${id}`;
-  if (family === 'report') return `/reports/${id}`;
-  if (family === 'drivers') return '/objects/drivers';
-  if (family === 'users') return '/settings/people';
-  if (family === 'keys') return '/settings/keys';
-  if (family === 'unit-groups') return '/objects/unit-groups';
-  if (family === 'zone-groups') return '/objects/zones/groups';
-  if (family === 'live' || family === 'sd') {
-    const unit = unitIds.get(target);
-    return unit ? `/units/${encodeURIComponent(unit)}` : null;
-  }
-  return null;
+  if (action === 'report.save') return reportHref(entry, id);
+  if (family === 'live' || family === 'sd' || family === 'unit') return unitHref(target, unitIds);
+  return PAGES[family] ?? null;
+}
+
+/** `report.save` is written for reports and dashboards alike; the detail says which and what. */
+function reportHref(entry: AuditEntry, id: string): string | null {
+  const detail = new Map(parseDetail(entry.detail));
+  if (detail.get('Report') === 'deleted' || detail.get('Dashboard') === 'deleted') return null;
+  return detail.has('Dashboard') ? `/dashboards/${id}` : `/reports/${id}`;
 }

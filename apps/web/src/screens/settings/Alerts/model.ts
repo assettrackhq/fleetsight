@@ -83,7 +83,7 @@ export function filterKindsOf(kind: TriggerKind): AlertFilter['kind'][] {
 }
 
 type Schedule = Extract<AlertFilter, { kind: 'schedule' }>;
-const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
+export const EVERY_DAY = [1, 2, 3, 4, 5, 6, 7];
 /** From later than to runs past midnight; a window ending at 24:00 does not. */
 export const wraps = (s: Pick<Schedule, 'from' | 'to'>) => s.from > s.to;
 /** Outside a window, or past midnight, is read over the whole week, so it holds every day. */
@@ -123,7 +123,7 @@ export function triggerOf(kind: TriggerKind): AlertCondition {
 
 export function filterOf(kind: AlertFilter['kind']): AlertFilter {
   if (kind === 'schedule')
-    return { kind, days: [1, 2, 3, 4, 5], from: '08:00', to: '17:00', inside: false };
+    return { kind, days: EVERY_DAY, from: '08:00', to: '17:00', inside: false };
   return triggerOf(kind) as AlertFilter;
 }
 
@@ -138,16 +138,27 @@ export function actionOf(kind: AlertAction['kind']): AlertAction {
   return { kind, to };
 }
 
-/** One chosen unit's channels by name; otherwise 1..n, n the most channels a unit in the list has. */
+/** One chosen unit's channels by name, a switched-off one only while the action already names it, so
+ *  it can be unticked; otherwise 1..n, n the most channels a unit in the list has. */
 export function channelOptions(
   units: { id: string; channels: Channel[] }[],
   pick: Draft['units'],
+  picked: number[] = [],
 ): { value: string; label: string }[] {
   const one =
     pick.unitIds.length === 1 && pick.groupIds.length === 0
       ? units.find((u) => u.id === pick.unitIds[0])
       : undefined;
-  if (one) return one.channels.map((c, i) => ({ value: String(i + 1), label: c.name }));
+  if (one) {
+    // A channel the unit does not have is still listed while picked, or it could not be unticked.
+    const gone = picked.filter((n) => n > one.channels.length);
+    return [
+      ...one.channels.flatMap((c, i) =>
+        c.on || picked.includes(i + 1) ? [{ value: String(i + 1), label: c.name }] : [],
+      ),
+      ...gone.map((n) => ({ value: String(n), label: String(n) })),
+    ];
+  }
   const n = Math.max(1, ...units.map((u) => u.channels.length));
   return Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 }

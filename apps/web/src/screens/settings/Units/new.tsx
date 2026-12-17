@@ -47,15 +47,22 @@ export function NewUnitPanel({
     <Panel
       title={m.settings_button_new_unit()}
       foldable={false}
-      onClose={onClose}
+      onClose={() => {
+        // A unit on its way is made whatever the panel does.
+        if (!busy) onClose();
+      }}
       footer={
         <div className="flex justify-end gap-2">
           {kind ? (
-            <Button variant="ghost" onClick={() => onDraft({ ...draft, protocol: undefined })}>
+            <Button
+              variant="ghost"
+              disabled={busy}
+              onClick={() => onDraft({ ...draft, protocol: undefined })}
+            >
               {m.common_button_back()}
             </Button>
           ) : null}
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             {m.common_button_cancel()}
           </Button>
           {kind ? (

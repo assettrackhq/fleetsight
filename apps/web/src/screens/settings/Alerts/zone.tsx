@@ -14,14 +14,22 @@ import { ManyRow } from './rows';
 type Option = { value: string; label: string };
 
 /** The install's zones and zone groups as options, and every id of both by name. */
-export function usePlaces(): { zones: Option[]; groups: Option[]; names: Places } {
-  const list = useLoad<Zones>('/zones').data?.zones;
-  const { groups: kept } = useZoneGroups();
-  return useMemo(() => {
+export function usePlaces(): {
+  zones: Option[];
+  groups: Option[];
+  names: Places;
+  error: string | null;
+} {
+  const { data, error: noZones } = useLoad<Zones>('/zones');
+  const list = data?.zones;
+  const { groups: kept, error: noGroups } = useZoneGroups();
+  const error = noZones ?? noGroups;
+  const places = useMemo(() => {
     const zones = (list ?? []).map((z) => ({ value: z.id, label: z.name }));
     const groups = (kept ?? []).map((g) => ({ value: g.id, label: g.name }));
     return { zones, groups, names: new Map([...zones, ...groups].map((o) => [o.value, o.label])) };
   }, [list, kept]);
+  return { ...places, error };
 }
 
 export function ZoneRows<T extends AlertZone | Extract<AlertFilter, { kind: 'zone' }>>({

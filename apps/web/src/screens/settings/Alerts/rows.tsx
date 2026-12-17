@@ -22,6 +22,7 @@ export function NumberRow({
   value,
   read,
   none = m.common_badge_none(),
+  signed,
   onChange,
   disabled,
 }: {
@@ -30,6 +31,8 @@ export function NumberRow({
   value: number | null;
   read?: (p: { value: string }) => string;
   none?: string;
+  /** A sensor's bound may be below zero: a temperature, a tilt. */
+  signed?: boolean;
   onChange: (next: number | null) => void;
   disabled?: boolean;
 }) {
@@ -44,7 +47,7 @@ export function NumberRow({
           close={close}
           onChange={(text) => {
             const next = boundOf(text, value);
-            onChange(next === null || next < 0 ? null : next);
+            onChange(next === null || (next < 0 && !signed) ? null : next);
           }}
         />
       )}
@@ -80,13 +83,12 @@ export function ManyRow<T extends string | number>({
         <Options
           options={options.map((o) => ({ value: String(o.value), label: o.label }))}
           on={(v) => value.some((x) => String(x) === v)}
-          onPick={(v) =>
-            onChange(
-              options
-                .filter((o) => (String(o.value) === v) !== value.includes(o.value))
-                .map((o) => o.value),
-            )
-          }
+          onPick={(v) => {
+            const next = options
+              .filter((o) => (String(o.value) === v) !== value.includes(o.value))
+              .map((o) => o.value);
+            if (next.length) onChange(next);
+          }}
         />
       )}
     </MenuRow>

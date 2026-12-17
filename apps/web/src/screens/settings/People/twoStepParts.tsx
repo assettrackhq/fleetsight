@@ -159,12 +159,11 @@ export function TwoStepBody({
         <Row label={m.settings_field_code()}>
           <Input
             inputMode="numeric"
-            maxLength={6}
             autoFocus
             value={code}
-            aria-label={m.settings_field_six_digit_code()}
             placeholder="000000"
-            onChange={(e) => setCode(e.currentTarget.value)}
+            // A code is often pasted as "123 456".
+            onChange={(e) => setCode(e.currentTarget.value.replace(/\D/g, '').slice(0, 6))}
           />
         </Row>
       </div>

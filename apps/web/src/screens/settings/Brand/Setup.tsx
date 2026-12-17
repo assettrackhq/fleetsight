@@ -96,7 +96,7 @@ export function BrandSetup({ me, onDone }: { me: Me; onDone: () => void }) {
     setBusy(true);
     const answer = await send(() =>
       api.put('/settings', {
-        installName: draft.installName,
+        installName: draft.installName.trim() || m.shell_text_default_install_name(),
         brand: draft.brand,
         brandSetUp: true,
       }),
@@ -166,7 +166,13 @@ export function BrandSetup({ me, onDone }: { me: Me; onDone: () => void }) {
             <Problem error={error} />
             <footer className="flex items-center justify-between gap-3 pt-6">
               {at > 0 && !saved ? (
-                <Button type="button" variant="ghost" size="sm" onClick={() => setAt(at - 1)}>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => setAt(at - 1)}
+                >
                   <ArrowLeft className="size-3.5" />
                   {m.common_button_back()}
                 </Button>
@@ -185,7 +191,8 @@ export function BrandSetup({ me, onDone }: { me: Me; onDone: () => void }) {
           </form>
         </div>
       </section>
-      <aside className="hidden lg:block">
+      {/* A picture of the console: its links and landmarks are not for tabbing or reading out. */}
+      <aside className="hidden lg:block" aria-hidden="true" inert>
         <Stage
           brand={brand}
           name={name}

@@ -114,7 +114,7 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   await expect(page.getByRole('button', { name: /^Unit/ })).toContainText(unit.name);
   await expect(page.getByRole('button', { name: /^Days/ })).toContainText('1');
   await page.getByRole('button', { name: 'Run', exact: true }).click();
-  await expect(page.getByRole('row').filter({ hasText: 'Fired' })).toHaveCount(1);
+  await expect(page.getByRole('cell', { name: 'Fired', exact: true })).toHaveCount(1);
 
   await page.goto('/settings/alerts');
   const on = page.getByRole('checkbox', { name: NAME });

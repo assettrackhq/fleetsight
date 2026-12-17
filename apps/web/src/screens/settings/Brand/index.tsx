@@ -31,12 +31,12 @@ import { RowSection, SwitchRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
 import { ColourRow, ImageRow } from './rows';
-
-type Draft = { installName: string; brand: Brand };
+import type { Draft } from './Steps';
+import { oneAtATime } from './saver';
 
 export function BrandSettings() {
   const me = useMe();
-  const { data, reload } = useLoad<Settings>('/settings');
+  const { data, error: loadError, reload } = useLoad<Settings>('/settings');
   const { send, error } = useSend();
   const mayWrite = can(me, 'settings.write');
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -47,34 +47,48 @@ export function BrandSettings() {
     if (data && !draft) setDraft({ installName: data.installName, brand: data.brand });
   }, [data, draft]);
 
-  const flush = useRef(async () => {});
-  flush.current = async () => {
-    clearTimeout(later.current);
-    later.current = undefined;
-    const patch = waiting.current;
-    waiting.current = {};
-    if (Object.keys(patch).length === 0) return;
+  const write = useRef(async (_: SettingsPatch) => {});
+  write.current = async (patch) => {
     const saved = await send(() => api.put('/settings', patch), m.common_receipt_saved());
-    // A refusal leaves the draft showing what was not kept, so it starts again from the row.
-    if (saved === undefined) setDraft(null);
+    // A refusal leaves the draft showing what was not kept, so it starts again from the row,
+    // unless newer edits still wait to be sent from it.
+    if (saved === undefined && Object.keys(waiting.current).length === 0) setDraft(null);
     brandChanged();
     reload();
   };
-  useEffect(() => () => void flush.current(), []);
+  const [save] = useState(() =>
+    oneAtATime(
+      () => {
+        const patch = waiting.current;
+        waiting.current = {};
+        return Object.keys(patch).length === 0 ? null : patch;
+      },
+      (patch: SettingsPatch) => write.current(patch),
+    ),
+  );
+  const flush = () => {
+    clearTimeout(later.current);
+    void save();
+  };
+  const leave = useRef(flush);
+  leave.current = flush;
+  useEffect(() => () => leave.current(), []);
 
-  if (!data || !draft) return <Skeleton className="h-64 w-full" />;
+  if (!data || !draft)
+    return loadError ? <Problem error={loadError} /> : <Skeleton className="h-64 w-full" />;
 
   const settle = () => {
     clearTimeout(later.current);
-    later.current = setTimeout(() => void flush.current(), SETTLE_MS);
+    later.current = setTimeout(flush, SETTLE_MS);
   };
   const setName = (installName: string) => {
-    setDraft({ ...draft, installName });
+    setDraft((now) => now && { ...now, installName });
     waiting.current = { ...waiting.current, installName };
     settle();
   };
   const set = <K extends keyof Brand>(key: K, value: Brand[K]) => {
-    setDraft({ ...draft, brand: { ...draft.brand, [key]: value } });
+    // An upload answers after other edits, so the change is applied to the draft of that moment.
+    setDraft((now) => now && { ...now, brand: { ...now.brand, [key]: value } });
     waiting.current = { ...waiting.current, brand: { ...waiting.current.brand, [key]: value } };
     settle();
   };

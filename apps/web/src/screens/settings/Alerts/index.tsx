@@ -3,7 +3,7 @@
 // turns it on or off at once. An install starts with none.
 
 import type { Alert, AlertBody, Alerts } from '@fleetsight/contract';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, type People, type Settings, type Units, useLoad, useSend } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
@@ -32,11 +32,11 @@ export function AlertsSettings() {
   const mayWrite = can(me, 'alerts.write');
   const go = useGo();
   const { data, error: failed, reload } = useLoad<Alerts>('/alerts');
-  const { data: fleet } = useLoad<Units>('/vehicles');
-  const { data: people } = useLoad<People>('/users');
-  const { data: settings } = useLoad<Settings>('/settings');
-  const { groups } = useUnitGroups();
-  const places = usePlaces().names;
+  const { data: fleet, error: noUnits } = useLoad<Units>('/vehicles');
+  const { data: people, error: noPeople } = useLoad<People>('/users');
+  const { data: settings, error: noSettings } = useLoad<Settings>('/settings');
+  const { groups, error: noUnitGroups } = useUnitGroups();
+  const { names: places, error: noPlaces } = usePlaces();
   const { send, busy, error } = useSend();
   const [edit, setEdit] = useState<Draft | null>(null);
   const [opened, setOpened] = useState<Draft | null>(null);
@@ -44,21 +44,21 @@ export function AlertsSettings() {
   const q = params.get('q')?.toLowerCase();
   const alerts = data?.alerts ?? null;
   const units = fleet?.vehicles ?? [];
-  const open = (next: Draft | null) => {
+  // Counts what the panel was opened with, so a late answer leaves a newer panel alone.
+  const opening = useRef(0);
+  const open = useCallback((next: Draft | null) => {
+    opening.current += 1;
     setEdit(next);
     setOpened(next);
-  };
+  }, []);
   // A unit's page links here with the alert to open.
   const asked = params.get('open');
   useEffect(() => {
     if (!asked || !alerts) return;
     const found = alerts.find((a) => a.id === asked);
-    if (found) {
-      setEdit(draftOf(found));
-      setOpened(draftOf(found));
-    }
+    if (found) open(draftOf(found));
     set('open', null);
-  }, [asked, alerts, set]);
+  }, [asked, alerts, set, open]);
   const shown = alerts?.filter((a) => !q || a.name.toLowerCase().includes(q));
 
   const keep = (id: string | null, body: AlertBody) =>
@@ -67,15 +67,38 @@ export function AlertsSettings() {
   const save = async () => {
     const body = edit && bodyOf(edit);
     if (!body) return;
+    const at = opening.current;
     const kept = await keep(edit.id, body);
     reload();
-    if (kept) open(draftOf(kept));
+    if (!kept || at !== opening.current) return;
+    const saved = draftOf(kept);
+    // What was changed while the save was out stays in the editor, under the id it now has.
+    setEdit((now) => (now === edit || !now ? saved : { ...now, id: saved.id }));
+    setOpened(saved);
   };
 
   const toggle = async (alert: Alert) => {
     const body = bodyOf({ ...draftOf(alert), enabled: !alert.enabled });
-    if (body) await keep(alert.id, body);
+    // An alert that cannot be saved as it stands, such as one whose last zone is gone, opens
+    // instead: a switch that does nothing explains nothing.
+    if (!body) return open(draftOf(alert));
+    const kept = await keep(alert.id, body);
     reload();
+    if (!kept) return;
+    // The open editor takes the switch too, or its Save would set the old one back.
+    const flip = (d: Draft | null) => (d?.id === kept.id ? { ...d, enabled: kept.enabled } : d);
+    setEdit(flip);
+    setOpened(flip);
+  };
+
+  const remove = async (id: string | null) => {
+    const at = opening.current;
+    const gone = await send(async () => {
+      await api.del(`/alerts/${id}`);
+      return true;
+    });
+    reload();
+    if (gone && at === opening.current) open(null);
   };
 
   const columns: Column<Alert>[] = [
@@ -139,7 +162,9 @@ export function AlertsSettings() {
 
   return (
     <>
-      <Problem error={error ?? failed} />
+      <Problem
+        error={error ?? failed ?? noUnits ?? noPeople ?? noSettings ?? noUnitGroups ?? noPlaces}
+      />
       <SplitView
         editor
         aside={
@@ -158,11 +183,7 @@ export function AlertsSettings() {
               onChange={(patch) => setEdit({ ...edit, ...patch })}
               onClose={() => open(null)}
               onSave={() => void save()}
-              onDelete={async () => {
-                await send(() => api.del(`/alerts/${edit.id}`));
-                reload();
-                open(null);
-              }}
+              onDelete={() => remove(edit.id)}
               items={
                 edit.id
                   ? [
@@ -192,7 +213,7 @@ export function AlertsSettings() {
             <DataTable
               dense
               rows={shown}
-              loading={!alerts}
+              loading={!alerts && !failed}
               columns={columns}
               active={edit?.id ?? null}
               onRowClick={(a) => open(draftOf(a))}

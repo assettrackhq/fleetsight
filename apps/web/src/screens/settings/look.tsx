@@ -92,7 +92,8 @@ const GLYPHS: { [K in keyof Look]?: Record<string, ReactNode> } = {
         aria-hidden
         data-base={one}
         className="size-3 shrink-0 rounded-[3px] border border-border"
-        style={{ background: 'oklch(0.7 var(--bc, 0) var(--bh, 0))' }}
+        // Neutral defines no tint of its own and would inherit the one picked.
+        style={{ background: `oklch(0.7 ${one === 'neutral' ? '0 0' : 'var(--bc) var(--bh)'})` }}
       />,
     ]),
   ),
@@ -114,7 +115,11 @@ const GLYPHS: { [K in keyof Look]?: Record<string, ReactNode> } = {
         aria-hidden
         className="size-3 shrink-0 rounded-full"
         style={{
-          background: one === 'brand' ? 'var(--accent)' : `var(--accent-swatch-${one})`,
+          // The organisation's own colour, the console's blue where it set none, whatever is picked.
+          background:
+            one === 'brand'
+              ? 'var(--brand, var(--accent-swatch-blue))'
+              : `var(--accent-swatch-${one})`,
         }}
       />,
     ]),

@@ -92,6 +92,10 @@ function Result({ firing }: { firing: AlertFiring }) {
           <Badge key={a.index} tone={ACTION_TONE[a.status]}>
             <span title={[ACTION_STATUS_NAME[a.status](), a.error].filter(Boolean).join(': ')}>
               {ACTION_NAME[a.kind]()}
+              {/* The hover alone reaches neither a screen reader nor a keyboard. */}
+              <span className="sr-only">
+                : {[ACTION_STATUS_NAME[a.status](), a.error].filter(Boolean).join(': ')}
+              </span>
             </span>
           </Badge>
         );
@@ -187,7 +191,7 @@ export function AlertFiringsPage() {
         <DataTable
           dense
           rows={data?.firings}
-          loading={!data}
+          loading={!data && !error}
           columns={columns}
           empty={<EmptyState icon={<History />} title={m.settings_empty_no_firings()} />}
         />

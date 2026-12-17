@@ -14,6 +14,7 @@ export function HookSecretRows({ url, disabled }: { url: string; disabled: boole
   const [shown, setShown] = useState<WebhookSecret | null>(null);
   const [unsaved, setUnsaved] = useState(false);
   const reveal = async () => {
+    setUnsaved(false);
     try {
       setShown(await api.post<WebhookSecret>('/webhooks/secret', { url }));
     } catch (failed) {
@@ -36,7 +37,7 @@ export function HookSecretRows({ url, disabled }: { url: string; disabled: boole
         label={m.settings_field_signing_secret()}
         value={error ?? (unsaved ? m.settings_text_secret_save_first() : m.common_button_show())}
         onClick={() => void send(reveal)}
-        disabled={disabled || busy || unsaved}
+        disabled={disabled || busy}
       />
     );
   return (

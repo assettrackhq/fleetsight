@@ -64,26 +64,29 @@ export function FormulasField({
           { label: m.common_term_name(), width: 'minmax(0,1fr)' },
           { label: m.unit_field_formula(), width: 'minmax(0,2.5fr)' },
         ]}
-        rows={value.map((formula, i) => [
-          <span
-            key="name"
-            className="truncate px-2 text-body text-muted-foreground"
-            title={value.length === 1 ? name : `${name} ${i + 1}`}
-          >
-            {value.length === 1 ? name : `${name} ${i + 1}`}
-          </span>,
-          <FormulaInput
-            key="formula"
-            label={m.unit_field_formula()}
-            value={formula}
-            onChange={(next) => set(i, next)}
-            parameters={parameters}
-            names={names}
-            rows={1}
-            disabled={disabled}
-            className="w-full"
-          />,
-        ])}
+        rows={value.map((formula, i) => {
+          const sensor = value.length === 1 ? name : `${name} ${i + 1}`;
+          return [
+            <span
+              key="name"
+              className="truncate px-2 text-body text-muted-foreground"
+              title={sensor}
+            >
+              {sensor}
+            </span>,
+            <FormulaInput
+              key="formula"
+              label={m.settings_field_formula_of({ name: sensor })}
+              value={formula}
+              onChange={(next) => set(i, next)}
+              parameters={parameters}
+              names={names}
+              rows={1}
+              disabled={disabled}
+              className="w-full"
+            />,
+          ];
+        })}
         onAdd={() => onChange([...value, ''])}
         onRemove={(i) => {
           const next = value.filter((_, j) => j !== i);
