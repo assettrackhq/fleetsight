@@ -129,6 +129,8 @@ export function LineTabs<T extends string>({
           tabIndex={i === active ? 0 : -1}
           onClick={() => onChange(t.key)}
           onKeyDown={(e) => {
+            // Modified arrows belong to the browser: Alt+Left is Back.
+            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
             if (e.key === 'ArrowRight') move((i + 1) % tabs.length);
             else if (e.key === 'ArrowLeft') move((i - 1 + tabs.length) % tabs.length);
             else if (e.key === 'Home') move(0);
