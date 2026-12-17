@@ -8,6 +8,8 @@ const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
 const { ingestBatch, apply } = await import('./index.js');
 const { toUtc } = await import('../core/index.js');
+const { acrossOrgs, withOrg } = await import('../../db/org.js');
+const { organization } = await import('../../db/schema.js');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const MIN = 60_000;
@@ -210,4 +212,35 @@ it('keeps a catch-up taken before a clock change on the offset it was taken unde
   const out = await toUtc(batch({ positions: [stored, live] }));
   expect(Date.parse(out.positions?.[0]?.timestamp ?? '')).toBe(Date.parse(stored.timestamp) - HOUR);
   expect(Date.parse(out.positions?.[1]?.timestamp ?? '')).toBe(received);
+});
+
+it('keeps no clip the camera did not finish sending, so its resend still lands', async () => {
+  const clip = (status: string) => ({
+    key: 'cam-c1:half.mp4',
+    ident: 'cam-c1',
+    kind: 'event',
+    startedAt: new Date().toISOString(),
+    durationMs: 1000,
+    sizeBytes: status === 'failed' ? 4 : 10,
+    status,
+    storageKey: 'half',
+    contentType: 'video/mp4',
+    fileName: 'half.mp4',
+  });
+  await apply(batch({ media: [clip('failed')] }));
+  expect(await db.select().from(media).where(eq(media.key, 'cam-c1:half.mp4'))).toHaveLength(0);
+  await apply(batch({ media: [clip('ready')] }));
+  const [kept] = await db.select().from(media).where(eq(media.key, 'cam-c1:half.mp4'));
+  expect(kept?.sizeBytes).toBe(10);
+});
+
+it('keeps a message another organisation holds under the same ident and moment', async () => {
+  await acrossOrgs(() =>
+    db.insert(organization).values({ id: 'other', name: 'Other' }).onConflictDoNothing(),
+  );
+  const moment = new Date(at(40));
+  await withOrg('other', () => db.insert(telemetry).values({ ident: 'cam-c7', at: moment }));
+  await apply(batch({ positions: [fix('cam-c7', 40)] }));
+  const mine = await db.select().from(telemetry).where(eq(telemetry.ident, 'cam-c7'));
+  expect(mine.filter((m) => m.at.getTime() === moment.getTime())).toHaveLength(1);
 });

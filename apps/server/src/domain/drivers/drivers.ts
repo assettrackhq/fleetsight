@@ -150,6 +150,8 @@ export async function getDriver(id: string): Promise<DriverDetail | undefined> {
   };
 }
 
+const ERASED_DETAILS = 'this driver was erased; their details stay blank';
+
 type Input = {
   name?: unknown;
   employeeNumber?: unknown;
@@ -181,7 +183,7 @@ export async function updateDriver(
   if (!row) return undefined;
   const set: Partial<DriverRow> = {};
   if (input.name !== undefined || input.employeeNumber !== undefined) {
-    if (row.erasedAt) return { error: 'this driver was erased; their details stay blank' };
+    if (row.erasedAt) return { error: ERASED_DETAILS };
   }
   if (input.name !== undefined) {
     const name = textOf(input.name, 'name', true);
@@ -205,7 +207,15 @@ export async function updateDriver(
   }
   if (Object.keys(set).length === 0)
     return { error: 'send a name, employeeNumber, status or trackingSince' };
-  const [changed] = await db.update(driver).set(set).where(eq(driver.id, id)).returning();
+  // Details are written only while the driver is not erased, checked by the write itself: an
+  // erasure between the read above and this update would otherwise have its blanks typed over.
+  const details = set.name !== undefined || set.employeeNumber !== undefined;
+  const [changed] = await db
+    .update(driver)
+    .set(set)
+    .where(details ? and(eq(driver.id, id), isNull(driver.erasedAt)) : eq(driver.id, id))
+    .returning();
+  if (!changed) return details ? { error: ERASED_DETAILS } : undefined;
   return driverOut(changed as DriverRow);
 }
 

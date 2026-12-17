@@ -9,6 +9,7 @@ import { limits } from '../config/limits.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { passwordReset, user } from '../db/schema.js';
+import { atomically } from '../domain/core/index.js';
 import { setPasswordHash } from '../domain/people/index.js';
 import { USED } from './link.js';
 
@@ -54,18 +55,23 @@ async function spend(
   row: { userId: string; tokenHash: string },
   password: string,
 ): Promise<{ ok: true; userId: string; name: string } | { ok: false; why: string }> {
+  const passwordHash = await hashPassword(password);
   /// The delete is the spend: only the call whose delete returns the row may go on, so two
-  /// requests with one token cannot both set a password.
-  const taken = await db
-    .delete(passwordReset)
-    .where(and(eq(passwordReset.userId, row.userId), eq(passwordReset.tokenHash, row.tokenHash)))
-    .returning({ expiresAt: passwordReset.expiresAt });
-  if (taken.length === 0) return USED;
-  if (taken[0]!.expiresAt.getTime() < Date.now())
-    return { ok: false, why: 'this link has expired' };
-
-  await setPasswordHash(row.userId, await hashPassword(password));
-  await endOtherSessions(row.userId, undefined);
+  /// requests with one token cannot both set a password. The token, the password and the
+  /// sessions change together, so a failure halfway leaves the link working and nothing changed.
+  const spent = await atomically(async () => {
+    const taken = await db
+      .delete(passwordReset)
+      .where(and(eq(passwordReset.userId, row.userId), eq(passwordReset.tokenHash, row.tokenHash)))
+      .returning({ expiresAt: passwordReset.expiresAt });
+    if (taken.length === 0) return USED;
+    if (taken[0]!.expiresAt.getTime() < Date.now())
+      return { ok: false as const, why: 'this link has expired' };
+    await setPasswordHash(row.userId, passwordHash);
+    await endOtherSessions(row.userId, undefined);
+    return null;
+  });
+  if (spent) return spent;
   const name = (await db.select({ name: user.name }).from(user).where(eq(user.id, row.userId)))[0]
     ?.name;
   return { ok: true, userId: row.userId, name: name ?? '' };

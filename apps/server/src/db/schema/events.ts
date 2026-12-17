@@ -7,6 +7,7 @@ import {
   jsonb,
   pgTable,
   text,
+  uniqueIndex,
 } from 'drizzle-orm/pg-core';
 import { user } from './access.js';
 import { vehicle } from './fleet.js';
@@ -18,7 +19,7 @@ export const event = pgTable(
     orgId: orgId(),
     id: text('id').primaryKey(),
     /// The gateway's idempotency key. The same alarm redelivered carries the same key.
-    key: text('key').notNull().unique(),
+    key: text('key').notNull(),
 
     ident: text('ident').notNull(),
     vehicleId: text('vehicle_id').references(() => vehicle.id, { onDelete: 'set null' }),
@@ -58,6 +59,8 @@ export const event = pgTable(
     outcome: text('outcome'),
   },
   (t) => [
+    /// Within an organisation: a removed unit's ident taken up by another leaves its keys behind.
+    uniqueIndex('event_key').on(t.orgId, t.key),
     index('event_occurred').on(t.occurredAt),
     index('event_vehicle_occurred').on(t.vehicleId, t.occurredAt),
     index('event_review').on(t.reviewStatus, t.occurredAt),

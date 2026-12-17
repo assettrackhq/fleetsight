@@ -146,8 +146,9 @@ export const telemetry = pgTable(
     keysId: integer('keys_id'),
   },
   (t) => [
-    /// (ident, at) is the row: a redelivered batch inserts nothing.
-    primaryKey({ columns: [t.ident, t.at] }),
+    /// (ident, at) within an organisation is the row: a redelivered batch inserts nothing, and an
+    /// ident a removed unit left history under in one organisation does not shut out another's.
+    primaryKey({ columns: [t.ident, t.at, t.orgId] }),
     /// Retention deletes by time across every vehicle, and the primary key leads on ident. BRIN, not
     /// btree: a btree on `at` alone is a plan for "a unit's latest message" that walks the whole
     /// table back for a unit with no recent row, and BRIN serves a range but never an ordered walk.
@@ -199,7 +200,7 @@ export const sensorChange = pgTable(
     /// end before the messages already stored after it, which never carried the key.
     value: jsonb('value').$type<number | string | boolean>(),
   },
-  (t) => [primaryKey({ columns: [t.ident, t.key, t.at] }), byOrg('sensor_change', t)],
+  (t) => [primaryKey({ columns: [t.ident, t.key, t.at, t.orgId] }), byOrg('sensor_change', t)],
 );
 
 /**

@@ -106,7 +106,7 @@ async function keep(
       eventId,
     })
     .onConflictDoUpdate({
-      target: media.key,
+      target: [media.orgId, media.key],
       set: {
         status: 'ready',
         sizeBytes,

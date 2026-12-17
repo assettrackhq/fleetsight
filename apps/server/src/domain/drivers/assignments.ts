@@ -107,6 +107,19 @@ const ERASED = 'this driver was erased; their assignments stay as they were';
 const ownerOf = async (driverId: string) =>
   (await db.select({ erasedAt: driver.erasedAt }).from(driver).where(eq(driver.id, driverId)))[0];
 
+/// Asked again inside the write's transaction with the driver's row locked: an erasure that
+/// committed after the first look would otherwise be followed by a span it was meant to end.
+const erasedMeanwhile = async (driverId: string) =>
+  Boolean(
+    (
+      await db
+        .select({ erasedAt: driver.erasedAt })
+        .from(driver)
+        .where(eq(driver.id, driverId))
+        .for('update')
+    )[0]?.erasedAt,
+  );
+
 export async function assign(
   driverId: string,
   input: { vehicleId?: unknown; beganAt?: unknown; endedAt?: unknown },
@@ -131,6 +144,7 @@ export async function assign(
   if (refused(endedAt)) return endedAt;
   if (endedAt && endedAt <= beganAt) return { error: 'endedAt must be after beganAt' };
   return atomically(async () => {
+    if (await erasedMeanwhile(driverId)) return { error: ERASED };
     await lockSpan(driverId, vehicleId);
     const clash = await overlapping({ driverId, vehicleId, beganAt, endedAt });
     if (clash) return { error: clash };
@@ -188,6 +202,7 @@ export async function updateAssignment(
   if (refused(endedAt)) return endedAt;
   if (endedAt && endedAt <= beganAt) return { error: 'endedAt must be after beganAt' };
   return atomically(async () => {
+    if (await erasedMeanwhile(driverId)) return { error: ERASED };
     await lockSpan(driverId, row.vehicleId);
     const clash = await overlapping({
       driverId,
