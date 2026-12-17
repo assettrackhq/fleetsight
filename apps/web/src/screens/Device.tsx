@@ -69,7 +69,7 @@ export function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
         </div>
         <div className="rounded-2xl border border-border bg-card p-5 shadow-pop">
           {code.length === 9 ? (
-            <Request code={code} />
+            <Request code={code} onAgain={() => setParams({})} />
           ) : (
             <AskCode initial={code} onCode={(typed) => setParams({ code: typed })} />
           )}
@@ -126,7 +126,7 @@ function AskCode({ initial, onCode }: { initial: string; onCode: (code: string) 
   );
 }
 
-function Request({ code }: { code: string }) {
+function Request({ code, onAgain }: { code: string; onAgain: () => void }) {
   const { data, error } = useLoad<DeviceRequest>(`/device/${encodeURIComponent(code)}`);
   const { send, busy, error: failed } = useSend();
   const [typed, setTyped] = useState('');
@@ -139,6 +139,10 @@ function Request({ code }: { code: string }) {
         <div className="mt-3">
           <Problem error={error} />
         </div>
+        {/* A wrong or spent code, or a wait after several, is a dead end without a way back to the field. */}
+        <Button variant="ghost" className="mt-4 w-full justify-center" onClick={onAgain}>
+          {m.common_button_try_again()}
+        </Button>
       </>
     );
   if (!data) return <Skeleton className="h-96 w-full" />;
