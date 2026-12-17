@@ -1,8 +1,12 @@
 // Jimi IoT's 0xE8: three telemetry sub-types, or an alarm code standing where a sub-type would be.
-// The battery and the supply become parameters of the position; a code with no product meaning goes to the journal with its bytes.
+// The whole addition travels as jt808.0xe8 hex, and a telemetry sub-type's fields beside it as sent;
+// a code with no product meaning goes to the journal with its bytes.
 package decode
 
 import (
+	"encoding/hex"
+	"fmt"
+
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/jimi"
 )
@@ -29,27 +33,13 @@ func (jimiProfile) Read(d *Decoder, l *jt808.Location, res *Result, f Frame) {
 		return
 	}
 	switch sub {
-	case jimi.SubPower:
-		s, ok := jimi.Power(l)
-		if !ok {
+	case jimi.SubPower, jimi.SubStatus:
+		// Only a sub-type that does not parse is journalled; one that does has its fields read out.
+		if !jimiParses(sub, l) {
 			d.note(jimi.AddExtended, raw, f)
 			return
 		}
-		res.Position.Params["gsm.signal.level"] = s.RSSI
-		res.Position.Params["battery.voltage"] = s.Battery
-		res.Position.Params["external.powersource.voltage"] = s.External
-	case jimi.SubStatus:
-		dev, ok := jimi.Status(l)
-		if !ok {
-			d.note(jimi.AddExtended, raw, f)
-			return
-		}
-		if dev.Got&jimi.GotBattery != 0 {
-			res.Position.Params["battery.voltage"] = dev.Battery
-		}
-		if dev.Got&jimi.GotExternal != 0 {
-			res.Position.Params["external.powersource.voltage"] = dev.External
-		}
+		jimiFields(sub, raw[3:3+int(raw[2])], res.Position.Params)
 	case jimi.SubUpload:
 		// How the report reached the platform, and whether the terminal had been holding
 		// it. Neither is a field the contract has, and neither is unread bytes, so there
@@ -65,6 +55,41 @@ func (jimiProfile) Read(d *Decoder, l *jt808.Location, res *Result, f Frame) {
 		}
 		res.Events = append(res.Events,
 			f.event(edgeKey(f, kind), kind, sourceJimi, baseSeverity[kind]))
+	}
+}
+
+func jimiParses(sub uint16, l *jt808.Location) bool {
+	if sub == jimi.SubPower {
+		_, ok := jimi.Power(l)
+		return ok
+	}
+	_, ok := jimi.Status(l)
+	return ok
+}
+
+// jimiFields puts a sub-type's fields beside the hex, unscaled: 0x2003's by position
+// (jt808.0xe8_0x2003_<n>, from 1), 0x2005's by item id (jt808.0xe8_0x2005_0x<item>), an item
+// longer than four bytes as hex.
+func jimiFields(sub uint16, p []byte, out map[string]any) {
+	prefix := fmt.Sprintf("jt808.0xe8_0x%04x", sub)
+	if sub == jimi.SubPower {
+		for n, field := range [][]byte{p[0:1], p[1:2], p[2:4], p[4:5], p[5:7]} {
+			out[fmt.Sprintf("%s_%d", prefix, n+1)] = beUint(field)
+		}
+		return
+	}
+	for len(p) >= 3 {
+		id, n := be16(p), int(p[2])
+		if len(p) < 3+n {
+			return
+		}
+		key := fmt.Sprintf("%s_0x%04x", prefix, id)
+		if v := p[3 : 3+n]; n <= 4 {
+			out[key] = beUint(v)
+		} else {
+			out[key] = hex.EncodeToString(v)
+		}
+		p = p[3+n:]
 	}
 }
 

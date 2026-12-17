@@ -5,6 +5,7 @@
 import { eq } from 'drizzle-orm';
 import { columns, db } from '../db/client.js';
 import { unitGroup, unitGroupMember, vehicle } from '../db/schema.js';
+import { learnSensors } from '../domain/fleet/index.js';
 import { newId } from '../infra/id.js';
 import { DEPOTS, type Depot } from './depots.js';
 import { roadOf } from './road.js';
@@ -88,6 +89,15 @@ export async function makeFleet(count: number, random: () => number): Promise<Un
       await db.select(columns(vehicle)).from(vehicle).where(eq(vehicle.ident, ident))
     )[0];
     const id = existing?.id ?? newId();
+    // A stand filled before units were added as JT/T 808 sends no session.opened to learn it from.
+    if (existing && existing.protocol === null && existing.expectedProtocol === null)
+      await db.transaction(async (tx) => {
+        await learnSensors(tx, id, 'jt808', true);
+        await tx
+          .update(vehicle)
+          .set({ protocol: 'jt808', expectedProtocol: 'jt808' })
+          .where(eq(vehicle.id, id));
+      });
     if (!existing) {
       await db.insert(vehicle).values({
         id,
@@ -97,6 +107,8 @@ export async function makeFleet(count: number, random: () => number): Promise<Un
         vin: `DEMO${String(n + 1).padStart(13, '0')}`,
         model: MODELS[n % MODELS.length]!,
         cameraChannels: channels,
+        protocol: 'jt808',
+        expectedProtocol: 'jt808',
         lat: roadOf(depot.city).at(0).lat,
         lon: roadOf(depot.city).at(0).lon,
       });

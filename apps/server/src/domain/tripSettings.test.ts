@@ -25,7 +25,7 @@ const pos = (ident: string, minute: number, speed: number, ignition = true): Ing
   'position.speed': speed,
   'position.direction': 0,
   'position.altitude': 20,
-  params: { 'position.valid': true, 'engine.ignition.status': ignition },
+  params: { 'position.valid': true, 'jt808.status': ignition ? 1 : 0 },
 });
 const span = (ident: string, a: number, b: number, speed: number, ignition = true) =>
   Array.from({ length: b - a + 1 }, (_, i) => pos(ident, a + i, speed, ignition));
@@ -36,7 +36,7 @@ async function send(positions: IngestPosition[]) {
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
 const unit = async (id: string, trip: Record<string, unknown> = {}) =>
-  await db.insert(vehicle).values({ id, ident: id, name: id, trip });
+  await db.insert(vehicle).values({ id, ident: id, name: id, trip, protocol: 'jt808' });
 const trips = async (id: string) =>
   (await db.select().from(interval).where(eq(interval.vehicleId, id)))
     .filter((row) => row.type === 'trip')

@@ -1,6 +1,6 @@
 // What each protocol a unit can be added with asks for: the name an installer knows it by, what its
-// device ID is called and looks like, and whether it carries a camera. Read by the console's form
-// and by the server's parser, so both refuse the same IDs.
+// device ID is called and looks like, whether it carries a camera and whether it sends an alarm
+// word. Read by the console's form and by the server's parser, so both refuse the same IDs.
 import type { DeviceProtocol } from './ingest.js';
 
 /// Every protocol the gateway speaks, by the name an installer knows it by.
@@ -17,7 +17,14 @@ export type UnitProtocol = (typeof UNIT_PROTOCOLS)[number];
 
 export const DEVICE_KINDS: Record<
   UnitProtocol,
-  { name: string; label: string; idLabel: string; idRule: string; camera: boolean }
+  {
+    name: string;
+    label: string;
+    idLabel: string;
+    idRule: string;
+    camera: boolean;
+    alarms: boolean;
+  }
 > = {
   jt808: {
     name: 'JT/T 808',
@@ -25,6 +32,7 @@ export const DEVICE_KINDS: Record<
     idLabel: 'Terminal ID',
     idRule: '6 to 20 digits',
     camera: true,
+    alarms: true,
   },
   teltonika: {
     name: 'Teltonika',
@@ -32,6 +40,7 @@ export const DEVICE_KINDS: Record<
     idLabel: 'IMEI',
     idRule: '15 digits',
     camera: false,
+    alarms: false,
   },
 };
 
@@ -61,6 +70,10 @@ export function deviceIdOf(
   if (!ident) return { error: `${kind.idLabel} cannot be all zeros` };
   return { ident };
 }
+
+/// Whether a unit's messages can carry alarms: a protocol not yet known might, Howen sends none.
+export const hasAlarms = (protocol: DeviceProtocol | null): boolean =>
+  protocol === null || (isDeviceProtocol(protocol) && DEVICE_KINDS[protocol].alarms);
 
 /// Whether a unit can be added as this protocol.
 export const isDeviceProtocol = (value: unknown): value is UnitProtocol =>

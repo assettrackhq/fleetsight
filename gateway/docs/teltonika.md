@@ -5,17 +5,14 @@ every AVL packet after that is acknowledged with its record count. A packet with
 `live` position, a packet with several is a `batch` of records the tracker stored while offline.
 
 Each record becomes one position. Record timestamps are UTC by the protocol, so no camera zone
-applies. Known IO elements get FleetSight parameter names (`internal/teltonika/mapping/table.go`):
-ignition, movement, external and battery voltage, mileage, GSM signal and cell, SIM ICCID, iButton,
-trip and idle state, and the CAN fuel, RPM and mileage values.
-An IO element the table does not name is kept as `teltonika.<id>`, so nothing a tracker sends is
-lost. A fix is invalid when the record has no satellites or no coordinates, or IO 69 (GNSS status)
-is 2. A tracker named under the `fmc6xx` profile (FMC640, FMC650) reads GNSS status from IO 71
-instead, where only 3 is a fix, and leaves ids 81–89 as `teltonika.<id>`.
+applies. Every IO element goes out as `teltonika.<id>` (the AVL id, decimal) with its value as sent:
+1, 2 and 4-byte values as unsigned integers, 8-byte values and Codec 8E variable-length values as
+hex. Nothing is renamed or scaled; sensors give the values meaning. A fix is invalid when the record
+has no satellites or no coordinates, or IO 69 (GNSS status) is 2. A tracker named under the `fmc6xx`
+profile (FMC640, FMC650) reads GNSS status from IO 71 instead, where only 3 is a fix.
 
-`FS_TELTONIKA_IO_FILE` names more IO elements without a release, as a JSON list of
-`{"id", "name", "as"}` rows; a row overrides a built-in id, and a bad file stops the gateway at
-start. The format is in [Devices](../../docs/devices.md#teltonika-codec-8-8e-16-12).
+The gateway refuses to start while `FS_TELTONIKA_IO_FILE` is set: IO names now live in sensors.
+See [Devices](../../docs/devices.md#teltonika-codec-8-8e-16-12).
 
 The record's event IO becomes a product event:
 

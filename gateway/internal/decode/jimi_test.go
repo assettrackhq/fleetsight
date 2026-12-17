@@ -35,14 +35,15 @@ func TestJimiPowerLandsOnThePosition(t *testing.T) {
 		0x01, 0x04, 0x01, 0x9c, 23, 0x09, 0x60)), 0)
 
 	p := res.Position.Params
-	if p["battery.voltage"] != 4.12 {
-		t.Fatalf("battery: %v", p["battery.voltage"])
+	want := map[string]any{
+		"jt808.0xe8": "2003070104019c170960", "jt808.0xe8_0x2003_1": uint64(1),
+		"jt808.0xe8_0x2003_2": uint64(4), "jt808.0xe8_0x2003_3": uint64(412),
+		"jt808.0xe8_0x2003_4": uint64(23), "jt808.0xe8_0x2003_5": uint64(2400),
 	}
-	if p["external.powersource.voltage"] != 24.0 {
-		t.Fatalf("supply: %v", p["external.powersource.voltage"])
-	}
-	if p["gsm.signal.level"] != uint8(23) {
-		t.Fatalf("rssi: %v", p["gsm.signal.level"])
+	for k, v := range want {
+		if p[k] != v {
+			t.Fatalf("%s: %v, params %v", k, p[k], p)
+		}
 	}
 	if len(res.Events) != 0 {
 		t.Fatalf("telemetry is not an event: %+v", res.Events)
@@ -54,12 +55,16 @@ func TestJimiStatusSetsOnlyWhatTheReportCarried(t *testing.T) {
 	// One item: the cell at 3.90 V. The supply is absent, and absent is not zero.
 	payload := binary.BigEndian.AppendUint16(nil, jimi.ItemBattery)
 	payload = append(payload, 2, 0x01, 0x86)
+	// And the SIM's identifier, ten bytes, which stays hex.
+	payload = append(binary.BigEndian.AppendUint16(payload, jimi.ItemICCID), 10)
+	payload = append(payload, 0x89, 0x01, 0x41, 0x03, 0x21, 0x11, 0x18, 0x51, 0x07, 0x20)
 	res := d.Location("358001", report(t, 0, 0, 0, extended(jimi.SubStatus, payload...)), 0)
 
-	if res.Position.Params["battery.voltage"] != 3.9 {
-		t.Fatalf("battery: %v", res.Position.Params["battery.voltage"])
+	p := res.Position.Params
+	if p["jt808.0xe8_0x2005_0x0001"] != uint64(390) || p["jt808.0xe8_0x2005_0x0005"] != "89014103211118510720" {
+		t.Fatalf("params: %v", p)
 	}
-	if v, sent := res.Position.Params["external.powersource.voltage"]; sent {
+	if v, sent := p["jt808.0xe8_0x2005_0x2001"]; sent {
 		t.Fatalf("a supply nobody reported: %v", v)
 	}
 }
@@ -146,7 +151,7 @@ func TestJimiATruncatedSubTypeJournalsInsteadOfGuessing(t *testing.T) {
 	d.Unknown = func(uint8, []byte, Frame) { journal++ }
 
 	res := d.Location("358001", report(t, 0, 0, 0, extended(jimi.SubPower, 0x01, 0x04)), 0)
-	if _, sent := res.Position.Params["battery.voltage"]; sent || len(res.Events) != 0 || journal != 1 {
+	if _, sent := res.Position.Params["jt808.0xe8_0x2003_3"]; sent || len(res.Events) != 0 || journal != 1 {
 		t.Fatalf("params %v, events %+v, journal %d", res.Position.Params, res.Events, journal)
 	}
 }

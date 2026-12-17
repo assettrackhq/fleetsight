@@ -41,7 +41,7 @@ const pos = (
   'position.speed': speed,
   'position.direction': 0,
   'position.altitude': 20,
-  params: { 'position.valid': true, 'engine.ignition.status': false, ...params },
+  params: { 'position.valid': true, 'jt808.status': 0, ...params },
 });
 const span = (
   ident: string,
@@ -56,7 +56,8 @@ async function send(positions: IngestPosition[]) {
   vi.setSystemTime(newest + 5_000);
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
-const unit = async (id: string) => await db.insert(vehicle).values({ id, ident: id, name: id });
+const unit = async (id: string) =>
+  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
 const sensorOf = async (id: string, type: 'ignition' | 'mileage' | 'custom') =>
   (
     await db
@@ -92,7 +93,7 @@ it('opens trips on an Ignition sensor that reads a custom parameter, live and re
   await unit('stock');
   await setFormula('custom', 'ignition', 'io.ign');
   await forget();
-  /// The stock unit keeps `engine.ignition.status`, which these messages hold off.
+  /// The stock unit keeps its default, status bit 0, which these messages hold off.
   for (const id of ['custom', 'stock']) await send(drive(id, () => ({ 'io.ign': 1 })));
   const live = await trips('custom');
   expect(live).toHaveLength(1);
@@ -151,7 +152,7 @@ it('measures a trip by the Mileage counter, and by GPS without one', async () =>
     await setFormula(id, 'ignition', 'io.ign');
     await forget();
     await send(
-      drive(id, (m) => ({ 'io.ign': 1, 'vehicle.mileage': 1000 + 0.12 * Math.min(m, 20) })),
+      drive(id, (m) => ({ 'io.ign': 1, 'jt808.0x01': (1000 + 0.12 * Math.min(m, 20)) * 10 })),
     );
   }
   const distance = async (id: string) =>
@@ -168,25 +169,26 @@ it('shows the Mileage sensor’s latest reading as the odometer, else the stored
   await setFormula('odo-sensor', 'mileage', 'can.mileage');
   await db.delete(sensor).where(and(eq(sensor.vehicleId, 'odo-none'), eq(sensor.type, 'mileage')));
   for (const id of ['odo-sensor', 'odo-none'])
-    await send([pos(id, 0, 0, { 'vehicle.mileage': 100, 'can.mileage': 5000 })]);
+    await send([pos(id, 0, 0, { 'jt808.0x01': 1000, 'can.mileage': 5000 })]);
   const shown = async (id: string) => {
     const [one] = await listUnits([id]);
     return one && unitAnswer(one).odometerKm;
   };
   expect(await shown('odo-sensor')).toBe(5000);
-  expect(await shown('odo-none')).toBe(100);
+  /// A parameter means nothing to the unit without a sensor that reads it.
+  expect(await shown('odo-none')).toBe(0);
   /// A message that does not carry the counter keeps the last reading.
   await send([pos('odo-sensor', 1, 0)]);
   expect(await shown('odo-sensor')).toBe(5000);
-  /// Without its Mileage sensor the unit shows the odometer it stored.
+  /// Without its Mileage sensor the unit shows the odometer it stored, as the fleet report does.
   await sensors.deleteSensor('odo-sensor', await sensorOf('odo-sensor', 'mileage'));
-  expect(await shown('odo-sensor')).toBe(100);
+  expect(await shown('odo-sensor')).toBe(5000);
 });
 
 it('recomputes a unit whose Ignition sensor changes, and not for a Signal edit', async () => {
   await unit('edits');
   await forget();
-  await setFormula('edits', 'custom', 'gsm.signal.level * 2');
+  await setFormula('edits', 'custom', 'jt808.0x30 * 2');
   await sensors.changeSensor('edits', await sensorOf('edits', 'ignition'), { name: 'Key' });
   expect(await asked(['edits'])).toEqual([]);
 
@@ -243,15 +245,15 @@ it('recomputes every unit on a template whose Ignition entry changes', async () 
 
 it('keeps a Mileage reading that came without a fix', async () => {
   await unit('odo-nofix');
-  await send([pos('odo-nofix', 0, 0, { 'vehicle.mileage': 100 })]);
-  await send([pos('odo-nofix', 1, 0, { 'vehicle.mileage': 300, 'position.valid': false })]);
+  await send([pos('odo-nofix', 0, 0, { 'jt808.0x01': 1000 })]);
+  await send([pos('odo-nofix', 1, 0, { 'jt808.0x01': 3000, 'position.valid': false })]);
   const [one] = await listUnits(['odo-nofix']);
   expect(one && unitAnswer(one).odometerKm).toBe(300);
 });
 
 it('never shows a counter that read 0 as the odometer', async () => {
   await unit('odo-zero');
-  await send([pos('odo-zero', 0, 0, { 'vehicle.mileage': 0 })]);
+  await send([pos('odo-zero', 0, 0, { 'jt808.0x01': 0 })]);
   const [one] = await listUnits(['odo-zero']);
   expect(one?.mileageKm).toBeNull();
   expect(one && unitAnswer(one).odometerKm).toBe(0);
@@ -259,9 +261,9 @@ it('never shows a counter that read 0 as the odometer', async () => {
 
 it('asks no recompute for a Mileage sensor change and drops the reading shown', async () => {
   await unit('odo-edit');
-  await send([pos('odo-edit', 0, 0, { 'vehicle.mileage': 100 })]);
+  await send([pos('odo-edit', 0, 0, { 'jt808.0x01': 1000 })]);
   await forget();
-  await setFormula('odo-edit', 'mileage', 'vehicle.mileage * 2');
+  await setFormula('odo-edit', 'mileage', 'jt808.0x01 / 5');
   expect(await asked(['odo-edit'])).toEqual([]);
   expect((await listUnits(['odo-edit']))[0]?.mileageKm).toBeNull();
 });
@@ -271,7 +273,7 @@ it('counts today’s km of the open trip by the counter, as the closed trip will
   await setFormula('open-km', 'ignition', 'io.ign');
   await forget();
   await send(
-    span('open-km', 0, 20, 50, (m) => ({ 'io.ign': 1, 'vehicle.mileage': 1000 + 0.12 * m })),
+    span('open-km', 0, 20, 50, (m) => ({ 'io.ign': 1, 'jt808.0x01': (1000 + 0.12 * m) * 10 })),
   );
   const [one] = await listUnits(['open-km']);
   expect(one?.distanceTodayKm).toBeCloseTo(2.4, 6);
@@ -345,4 +347,46 @@ it('leaves the memory as it was when a run from it throws', async () => {
   }
   expect(broke).toBeGreaterThan(0);
   expect(spans.get(key)).toEqual(before);
+});
+
+it('keeps what a device sent under an old name in its column, and the sensors’ reading elsewhere', async () => {
+  await unit('oldnames');
+  await setFormula('oldnames', 'mileage', '((jt808.0x01 / 10) ?? vehicle.mileage) * 1.1');
+  await setFormula('oldnames', 'ignition', '!engine.ignition.status');
+  await send([
+    ...[0, 1, 2].map((m) =>
+      pos('oldnames', m, 50, { 'vehicle.mileage': 1000 + m, 'engine.ignition.status': true }),
+    ),
+    pos('oldnames', 3, 50, { 'jt808.0x01': 10_030 }),
+  ]);
+  const columns = async () =>
+    (await db.select().from(telemetry).where(eq(telemetry.ident, 'oldnames')))
+      .sort((a, b) => a.at.getTime() - b.at.getTime())
+      .map((r) => [r.odometerKm, r.acc]);
+  const sent = [
+    [1000, true],
+    [1001, true],
+    [1002, true],
+  ];
+  expect((await columns()).slice(0, 3)).toEqual(sent);
+  for (let run = 0; run < 2; run += 1) {
+    await requestReplay('oldnames', new Date(0));
+    await replayAll('oldnames');
+    const now = await columns();
+    expect(now.slice(0, 3)).toEqual(sent);
+    expect(now[3]?.[0]).toBeCloseTo(1103.3);
+  }
+});
+
+it('gives a unit its protocol’s default sensors when the protocol is set, and again when corrected', async () => {
+  await db.insert(vehicle).values({ id: 'typed', ident: '123456789012345', name: 'typed' });
+  const formulas = async () =>
+    (await db.select().from(sensor).where(eq(sensor.vehicleId, 'typed')))
+      .map((s) => s.formula)
+      .sort();
+  await changeUnit('typed', { expectedProtocol: 'teltonika' });
+  expect(await formulas()).toContain('teltonika.239 != 0');
+  await changeUnit('typed', { expectedProtocol: 'jt808' });
+  expect(await formulas()).toContain('bit(jt808.status, 1)');
+  expect(await formulas()).not.toContain('teltonika.66 * 0.001');
 });

@@ -2,20 +2,9 @@ package mapping
 
 import "sort"
 
-// On FMC640/650 ids 81-89 mean other things and GNSS status is IO 71 (0 off, 1 no antenna,
-// 2 no fix, 3 fix, 4 sleep, 5 overcurrent), so those ids go out as teltonika.<id> until an IO file names them.
+// On FMC640/650 GNSS status is IO 71 (0 off, 1 no antenna, 2 no fix, 3 fix, 4 sleep, 5 overcurrent).
 func fmc6xx() Table {
-	rows := make(map[uint16]ioRow, len(ioTable))
-	for id, row := range ioTable {
-		rows[id] = row
-	}
-	for id := 81; id <= 89; id++ {
-		delete(rows, uint16(id))
-	}
-	delete(rows, 69)
-	rows[71] = ioRow{"gnss.state.enum", asSent}
 	return Table{
-		rows:  rows,
 		gnss:  71,
 		fixed: func(v uint64) bool { return v == 3 },
 	}

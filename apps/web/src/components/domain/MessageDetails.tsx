@@ -1,7 +1,8 @@
 // One message as the device sent it: time and place, the sensors, then the raw parameters.
 // A pane, the unit page and an event's thread all show the same message, so it lives here.
 
-import { type Message, type Messages, type Unit, useLoad } from '@/api';
+import { hasAlarms } from '@fleetsight/contract';
+import { type Message, type Messages, type Sensors, type Unit, useLoad } from '@/api';
 import { Fact } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
@@ -22,6 +23,7 @@ export function delay(msg: Message): string | null {
 export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   const q = `from=${encodeURIComponent(at)}&to=${encodeURIComponent(at)}`;
   const { data, error } = useLoad<Messages>(`/vehicles/${unit.id}/messages?${q}`);
+  const { data: defs } = useLoad<Sensors>(`/vehicles/${unit.id}/sensors`);
   if (!data)
     return error ? (
       <div className="p-3">
@@ -34,9 +36,22 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
     );
   const msg = data.messages[0];
   if (!msg) return <EmptyState title={m.parts_empty_message_gone()} />;
-  const raw = Object.entries(msg.params).sort(([x], [y]) => x.localeCompare(y));
+  // `position.valid` is the server's word on the fix, shown with the coordinates, not a parameter.
+  const raw = Object.entries(msg.params)
+    .filter(([name]) => name !== 'position.valid')
+    .sort(([x], [y]) => x.localeCompare(y));
+  const alarms = hasAlarms(unit.protocol ?? unit.expectedProtocol) && msg.alarms.length > 0;
   const late = delay(msg);
   const valid = msg.params['position.valid'] === true;
+  // Ignition and Mileage go by type, as a template's ids need not be the seeded ones; Signal is a
+  // custom sensor, which every seeded set and template names `signal`.
+  const typed = (type: string) => {
+    const key = defs?.sensors.find((s) => s.type === type)?.key;
+    return key === undefined ? undefined : msg.sensors[key];
+  };
+  const ignition = typed('ignition');
+  const odometer = typed('mileage');
+  const signal = msg.sensors.signal;
 
   return (
     <>
@@ -68,31 +83,23 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
           <Fact
             label={m.common_term_ignition()}
             value={
-              msg.params['engine.ignition.status'] ? m.common_badge_on() : m.common_badge_off()
+              ignition === undefined ? '—' : ignition ? m.common_badge_on() : m.common_badge_off()
             }
           />
           <Fact label={m.common_term_satellites()} value={String(msg.position.satellites ?? '—')} />
-          <Fact
-            label={m.common_term_signal()}
-            value={String(msg.params['gsm.signal.level'] ?? '—')}
-          />
+          <Fact label={m.common_term_signal()} value={String(signal ?? '—')} />
           <Fact
             label={m.common_term_odometer()}
-            value={dist(Number(msg.params['vehicle.mileage'] ?? 0))}
+            value={odometer === undefined ? '—' : dist(Number(odometer))}
           />
         </dl>
       </PaneSection>
-      <PaneSection
-        title={m.parts_panel_raw_data({ count: raw.length + (msg.alarms.length ? 1 : 0) })}
-      >
-        {raw.length === 0 && msg.alarms.length === 0 ? (
+      <PaneSection title={m.parts_panel_raw_data({ count: raw.length + (alarms ? 1 : 0) })}>
+        {raw.length === 0 && !alarms ? (
           <p className="px-4 py-3 text-label text-muted-foreground">{m.common_badge_none()}</p>
         ) : (
           <Params
-            list={[
-              ...raw,
-              ...(msg.alarms.length ? [['alarms', msg.alarms.join(', ')] as const] : []),
-            ]}
+            list={[...raw, ...(alarms ? [['alarms', msg.alarms.join(', ')] as const] : [])]}
           />
         )}
       </PaneSection>
@@ -116,10 +123,13 @@ function Params({ list }: { list: (readonly [string, number | string | boolean])
   );
 }
 
-/** A word is a set of flags, so it reads as hex; an empty value is said, not left blank. */
+/** A word of flags, read against the spec's bit table. */
+const WORDS = new Set(['jt808.status', 'jt808.alarm']);
+
+/** A word of flags reads as hex; an empty value is said, not left blank. */
 function show(name: string, value: number | string | boolean): string {
   if (value === '') return m.parts_text_empty();
-  if (typeof value === 'number' && name.endsWith('.bitmask'))
+  if (typeof value === 'number' && WORDS.has(name))
     return `0x${value.toString(16).padStart(8, '0')}`;
   return String(value);
 }

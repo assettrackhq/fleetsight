@@ -9,6 +9,7 @@ import {
   TYPE_ICON,
 } from '@fleetsight/contract';
 import type { Sensor, SensorSeries, Unit } from '@/api';
+import { units } from './fixtures';
 
 export function sensorsFor(u: Unit): Sensor[] {
   const at = u.lastSeenAt;
@@ -95,38 +96,113 @@ const ON_OFF: SensorDef['digital'] = {
   off: { word: 'Off', tone: 'neutral' },
 };
 
-/** The seeded seven as drizzle/0014_sensors.sql writes them, and the parameters the demo sends. */
-export const SENSOR_CONFIG: SensorDefs = {
-  sensors: [
-    def('speed', 'Speed', 'system', 'position.speed', 'km/h', 'gauge'),
-    {
-      ...def('ignition', 'Ignition', 'ignition', 'engine.ignition.status', '', 'key'),
-      digital: ON_OFF,
-    },
-    def('satellites', 'Satellites', 'system', 'position.satellites', '', 'signal'),
-    def('signal', 'Signal', 'custom', 'gsm.signal.level', '', 'signal'),
-    def('altitude', 'Altitude', 'system', 'position.altitude', 'm', 'dot'),
-    def('heading', 'Heading', 'system', 'position.direction', '°', 'dot'),
-    def('odometer', 'Odometer', 'mileage', 'vehicle.mileage', 'km', 'milestone'),
-  ],
-  template: null,
-  parameters: [
-    'door.lock.status',
-    'engine.ignition.status',
-    'external.powersource.voltage',
-    'fuel.volume',
-    'gnss.constellation.enum',
-    'gsm.signal.level',
-    'position.valid',
-    'vehicle.mileage',
-  ],
+/** The server's default sensors per protocol (app.default_sensors), over the raw parameter keys. */
+const DEFAULTS: Record<
+  'jt808' | 'teltonika',
+  Record<'ignition' | 'signal' | 'odometer', string>
+> = {
+  jt808: {
+    ignition: 'bit(jt808.status, 1)',
+    signal: 'jt808.0xe8_0x2003_4 ?? jt808.0x30',
+    odometer: 'jt808.0x01 / 10',
+  },
+  teltonika: {
+    ignition: 'teltonika.239 != 0',
+    signal: 'teltonika.21',
+    odometer: 'teltonika.16 * 0.001',
+  },
 };
 
+/** The raw keys the demo sends, by protocol, as the server lists a unit's parameters. */
+const PARAMETERS: Record<'jt808' | 'teltonika', string[]> = {
+  jt808: [
+    'jt808.0x01',
+    'jt808.0x02',
+    'jt808.0x30',
+    'jt808.0xe1',
+    'jt808.0xeb_0x00b2',
+    'jt808.alarm',
+    'jt808.status',
+  ],
+  teltonika: ['teltonika.16', 'teltonika.21', 'teltonika.239', 'teltonika.66'],
+};
+
+/** A protocol's seeded defaults and its parameters; a unit of unknown protocol has the system ones. */
+export function defaultsOf(protocol: Unit['protocol']): SensorDefs {
+  const known = protocol === 'jt808' || protocol === 'teltonika';
+  const f = DEFAULTS[known ? protocol : 'jt808'];
+  const sensors = [
+    def('speed', 'Speed', 'system', 'position.speed', 'km/h', 'gauge'),
+    { ...def('ignition', 'Ignition', 'ignition', f.ignition, '', 'key'), digital: ON_OFF },
+    def('satellites', 'Satellites', 'system', 'position.satellites', '', 'signal'),
+    def('signal', 'Signal', 'custom', f.signal, '', 'signal'),
+    def('altitude', 'Altitude', 'system', 'position.altitude', 'm', 'dot'),
+    def('heading', 'Heading', 'system', 'position.direction', '°', 'dot'),
+    def('odometer', 'Odometer', 'mileage', f.odometer, 'km', 'milestone'),
+    ...(protocol === 'teltonika'
+      ? [
+          def('power', 'Power', 'custom', 'teltonika.66 * 0.001', 'V', 'plug'),
+          {
+            ...def('trip', 'Trip', 'customDigital', 'teltonika.250 != 0', '', 'timer'),
+            digital: ON_OFF,
+          },
+        ]
+      : []),
+  ];
+  return known
+    ? { sensors, template: null, parameters: PARAMETERS[protocol] }
+    : { sensors: sensors.filter((s) => s.type === 'system'), template: null, parameters: [] };
+}
+
+/** A moment as a device reports it, under its protocol's raw ids and in its own units. */
+export function rawParams(
+  protocol: Unit['protocol'],
+  m: {
+    ignition: boolean;
+    fix: boolean;
+    alarmed: boolean;
+    /** Now and then the items a camera sends as hex. */
+    extra: boolean;
+    door: boolean;
+    km: number;
+    signal?: number;
+    fuel: number;
+    volts: number;
+  },
+): Record<string, number | string> {
+  if (protocol === 'teltonika')
+    return {
+      'teltonika.239': Number(m.ignition),
+      'teltonika.16': Math.round(m.km * 1000),
+      'teltonika.66': Math.round(m.volts * 1000),
+      ...(m.signal === undefined ? {} : { 'teltonika.21': Math.min(5, Math.round(m.signal / 6)) }),
+    };
+  return {
+    // ACC is bit 0, the fix bit 1, door 1 open bit 13.
+    'jt808.status': Number(m.ignition) | (m.fix ? 2 : 0) | (m.door ? 0x2000 : 0),
+    'jt808.0x01': Math.round(m.km * 10),
+    'jt808.0x02': Math.round(m.fuel * 10),
+    ...(m.signal === undefined ? {} : { 'jt808.0x30': m.signal }),
+    'jt808.alarm': m.alarmed ? 0x4000 : 0,
+    ...(m.extra ? { 'jt808.0xe1': '0000', 'jt808.0xeb_0x00b2': '896d' } : {}),
+  };
+}
+
+/** A JT/T 808 unit's defaults, as every demo unit is one. */
+export const SENSOR_CONFIG: SensorDefs = defaultsOf('jt808');
+
 const configs = new Map<string, SensorDef[]>();
+const protocolOf = (unitId: string) => {
+  const u = units.find((one) => one.id === unitId);
+  return u ? (u.protocol ?? u.expectedProtocol) : 'jt808';
+};
+
+/** A unit's parameters, as its protocol sends them. */
+export const parametersOf = (unitId: string) => defaultsOf(protocolOf(unitId)).parameters;
 
 /** A unit's own and system sensors, kept in place: a write changes this array. */
 export function ownSensors(unitId: string): SensorDef[] {
-  const mine = configs.get(unitId) ?? SENSOR_CONFIG.sensors.map((s) => ({ ...s }));
+  const mine = configs.get(unitId) ?? defaultsOf(protocolOf(unitId)).sensors;
   configs.set(unitId, mine);
   return mine;
 }
@@ -139,7 +215,7 @@ export function sensorConfigAnswer(
   body: Record<string, unknown>,
 ): unknown {
   const mine = ownSensors(unitId);
-  const all = () => ({ sensors: mine, template: null, parameters: SENSOR_CONFIG.parameters });
+  const all = () => ({ sensors: mine, template: null, parameters: parametersOf(unitId) });
   if (!id && method === 'GET') return all();
   if (!id && method === 'POST') {
     const type = body.type as SensorType;

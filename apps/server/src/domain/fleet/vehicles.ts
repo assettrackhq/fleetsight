@@ -36,6 +36,7 @@ import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { lockKey } from '../core/index.js';
 import type { Channel } from './channels.js';
+import { learnSensors } from './protocol.js';
 import { rekeyed } from './rekey.js';
 
 export type NewUnit = {
@@ -228,8 +229,9 @@ export interface Cascade {
 
 /**
  * The unit changed. A trip setting set to null goes back to the install default; one that changes
- * what the unit detects trips with has every stored message of the unit recomputed, after the
- * change is committed, so the recompute reads the new settings.
+ * what the unit detects trips with, or a protocol that gives the unit its default sensors, has every
+ * stored message of the unit recomputed, after the change is committed, so the recompute reads the
+ * new settings.
  */
 export async function changeUnit(
   id: string,
@@ -262,6 +264,11 @@ export async function changeUnit(
         before !== undefined &&
         row !== undefined &&
         JSON.stringify(tripSettingsOf(before)) !== JSON.stringify(tripSettingsOf(row));
+      /// The device's own word on its protocol wins over the one typed.
+      if (row && asked.expectedProtocol !== undefined) {
+        const learned = await learnSensors(tx, id, row.protocol ?? row.expectedProtocol);
+        retrip ||= learned;
+      }
       return row;
     })
     .catch((err: unknown) => {

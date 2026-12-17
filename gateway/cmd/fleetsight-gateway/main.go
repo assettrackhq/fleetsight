@@ -145,12 +145,12 @@ func main() {
 		}
 	}()
 
-	trackerProfiles, err := teltonika.NewProfiles(tIdents, tFiles, cfg.TeltonikaIOFile)
+	trackerProfiles, err := teltonika.NewProfiles(tIdents, tFiles)
 	if err != nil {
 		slog.Error("teltonika profiles", slog.Any("err", err))
 		os.Exit(1)
 	}
-	slog.Info("teltonika profiles", slog.String("assigned", trackerProfiles.Describe()), slog.String("ioFile", cfg.TeltonikaIOFile))
+	slog.Info("teltonika profiles", slog.String("assigned", trackerProfiles.Describe()))
 	trackers := teltonika.New(teltonika.Options{
 		Addr: cfg.TeltonikaAddr, Sink: out, Allow: allow, Meter: traffic,
 		MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP,

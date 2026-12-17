@@ -110,7 +110,7 @@ func (d *Decoder) readAdditions(l *jt808.Location, res *Result, f Frame, prof Pr
 		}
 		switch add.ID {
 		case jt808.AddMileage, jt808.AddRSSI:
-			// Plain telemetry: Params has named it, and it is nobody's unknown addition.
+			// Plain telemetry: Params carries it, and it is nobody's unknown addition.
 		case jt808.AddSatellites:
 			if len(add.Data) == 1 {
 				res.Position.Satellites = ptr(int(add.Data[0]))
@@ -153,9 +153,6 @@ func (d *Decoder) alarmAddition(id uint8, data []byte, f Frame, res *Result) {
 		d.Unknown(id, data, f)
 	}
 }
-
-// mileageKm reads the mileage addition: tenths of a kilometre in four bytes.
-func mileageKm(d []byte) float64 { return float64(be32(d)) / tenths }
 
 func be32(b []byte) uint32 {
 	return uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])

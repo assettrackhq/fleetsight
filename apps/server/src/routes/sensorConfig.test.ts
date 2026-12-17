@@ -31,8 +31,8 @@ const person = (id: string, role: User['role']): User => ({
   lastSeenAt: null,
 });
 await db.insert(user).values([person('owner', 'owner'), person('viewer', 'viewer')]);
-// The trigger seeds its seven.
-await db.insert(vehicle).values({ id: 'v1', ident: 'c1', name: 'Van' });
+// The trigger seeds the seven of its protocol.
+await db.insert(vehicle).values({ id: 'v1', ident: 'c1', name: 'Van', protocol: 'jt808' });
 
 const app = buildApp(deps());
 

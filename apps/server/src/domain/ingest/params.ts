@@ -9,15 +9,17 @@ import type { Params } from '../sensors/index.js';
 
 type Value = Params[string];
 
-/// What telemetry's own columns hold for every message: the odometer and the signal, which change
-/// with nearly each one, and the device's fix, which telemetry keeps in its `fix` column. The last
-/// two are the SIM's ICCID and the modem's IMEI, which name hardware and read nothing. Ignition is kept: it changes a few times a day.
+/// The device's fix, which telemetry keeps in its `fix` column, as it keeps the mileage and the signal
+/// a gateway still names the old way; and the ids that name hardware and read nothing: the SIM's
+/// ICCID (JT/T 808 vendor item 0x00b2, Teltonika IO 11 and 14) and the modem's IMEI (vendor item 0x00d5).
 const NOT_KEPT = new Set<string>([
   NAMED.valid,
   NAMED.mileage,
   NAMED.signal,
   'jt808.0xeb_0x00b2',
   'jt808.0xeb_0x00d5',
+  'teltonika.11',
+  'teltonika.14',
 ]);
 
 interface Change {

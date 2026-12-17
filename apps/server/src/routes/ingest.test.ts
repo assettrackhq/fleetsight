@@ -31,7 +31,7 @@ function position(minute: number, patch: Partial<IngestPosition> = {}): IngestPo
     'position.direction': 90,
     'position.altitude': 20,
     ...patch,
-    params: { 'position.valid': true, 'engine.ignition.status': true, ...patch.params },
+    params: { 'position.valid': true, 'jt808.status': 1, ...patch.params },
   };
 }
 
@@ -52,7 +52,7 @@ it('runs the engine on the positions it stored', async () => {
 
   await post({
     positions: [
-      position(0, { params: { 'engine.ignition.status': false }, 'position.speed': 0 }),
+      position(0, { params: { 'jt808.status': 0 }, 'position.speed': 0 }),
       position(1),
       position(2),
       position(3),
@@ -76,7 +76,7 @@ it('stores an invalid fix, marked, keeps it off the engine and the pin, and coun
       {
         ...position(0),
         ident: 'cam-noise',
-        params: { 'position.valid': false, 'engine.ignition.status': true },
+        params: { 'position.valid': false, 'jt808.status': 1 },
         'position.latitude': 0,
         'position.longitude': 0,
       },
@@ -121,8 +121,8 @@ it("keeps a message's alarms and parameters as the gateway sent them", async () 
     .sort((one, two) => one.at.getTime() - two.at.getTime() || one.key.localeCompare(two.key));
   expect(kept.map((row) => [row.at.getTime(), row.key, row.value])).toEqual([
     [START, 'door', 'open'],
-    [START, 'engine.ignition.status', true],
     [START, 'fuelPct', 61.5],
+    [START, 'jt808.status', 1],
     [START, 'pto', true],
   ]);
   expect(rows.map((row) => row.kind)).toEqual(['stored', null]);
@@ -135,8 +135,8 @@ it('keeps a parameter only when it changes, and a late message changes only its 
       ident: 'cam-fuel',
       params: {
         fuelPct,
-        'gsm.signal.level': 20,
-        'vehicle.mileage': 100 + minute,
+        'teltonika.21': 4,
+        'teltonika.11': 8948,
         'jt808.0xeb_0x00b2': '8948',
         'jt808.0xeb_0x00d5': '8612',
       },
@@ -148,11 +148,12 @@ it('keeps a parameter only when it changes, and a late message changes only its 
     .filter((row) => row.ident === 'cam-fuel')
     .sort((one, two) => one.at.getTime() - two.at.getTime() || one.key.localeCompare(two.key))
     .map((row) => [(row.at.getTime() - START) / MINUTE, row.key, row.value]);
-  /// Ignition is kept once and never changes here; the fix's validity, the odometer, the signal
-  /// and the two hardware ids are not kept at all.
+  /// The status word and the signal are kept once and never change here; the fix's validity and
+  /// the hardware ids are not kept at all.
   expect(kept).toEqual([
-    [0, 'engine.ignition.status', true],
     [0, 'fuelPct', 50],
+    [0, 'jt808.status', 1],
+    [0, 'teltonika.21', 4],
     [5, 'fuelPct', 30],
     [10, 'fuelPct', 50],
     [20, 'fuelPct', 40],

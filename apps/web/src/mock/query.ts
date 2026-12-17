@@ -1,6 +1,7 @@
 // What the fixtures cannot hold flat: filtering, paging and the per-unit series.
 // Computed on every call, because a screen asks for a window, not for the whole table.
 
+import { hasAlarms } from '@fleetsight/contract';
 import type {
   Comment,
   DataUsage,
@@ -13,7 +14,7 @@ import type {
 } from '@/api';
 import { DAY, driverAt, events, HOUR, MIN, pick, STREETS, scopeIds, users, ymd } from './fixtures';
 import { cornersBetween, legOf, pointOn, roundOf, spotOn } from './roads';
-import { SERIES_SENSORS } from './sensors';
+import { rawParams, SERIES_SENSORS } from './sensors';
 
 export function page<T>(
   rows: T[],
@@ -107,6 +108,10 @@ export function seriesFor(u: Unit, from: string, to: string, every = false) {
     // reports no signal level, so the charts show a gap where a value is missing.
     const noFix = points.length % 37 === 5;
     const quiet = Math.sin(k / 45 + seed) > 0.96;
+    const signal = quiet
+      ? undefined
+      : 22 + Math.round(5 * Math.sin((short ? t / 23_000 : k / 31) + seed));
+    const alarmed = Boolean(trip) && hasAlarms(u.protocol) && Math.sin(k / 17 + seed) > 0.97;
     points.push({
       at: new Date(t).toISOString(),
       position: noFix ? null : { latitude, longitude },
@@ -114,23 +119,23 @@ export function seriesFor(u: Unit, from: string, to: string, every = false) {
         speed,
         ignition: trip || short ? 1 : 0,
         satellites: 9 + Math.round(2 * Math.sin(k / 50 + seed)),
-        ...(quiet
-          ? {}
-          : { signal: 22 + Math.round(5 * Math.sin((short ? t / 23_000 : k / 31) + seed)) }),
+        ...(signal === undefined ? {} : { signal }),
         altitude: 35 + Math.round(18 * Math.sin((short ? t / 60_000 : k / 40) + seed)),
         heading: trip ? Math.round((k * 7 + seed * 40) % 360) : 0,
         odometer: Math.round(odometer * 10) / 10,
       },
-      // What a JT/T 808 camera adds to a position: extra items and its ADAS/DSM flags.
-      params: {
-        'external.powersource.voltage':
-          Math.round((trip ? 27.8 : 24.6) * 10 + Math.sin(k / 9)) / 10,
-        'fuel.volume': Math.round(180 - (odometer % 400) / 3),
-        'engine.ignition.status': Boolean(trip || short),
-        'door.lock.status': Boolean(trip) || Math.sin(k / 13 + seed) <= 0.8,
-        'gnss.constellation.enum': 'BeiDou+GPS',
-      },
-      alarms: trip && Math.sin(k / 17 + seed) > 0.97 ? ['adas_lane_departure'] : [],
+      params: rawParams(u.protocol, {
+        ignition: Boolean(trip || short),
+        fix: !noFix,
+        alarmed,
+        extra: points.length % 5 === 0,
+        door: !trip && Math.sin(k / 13 + seed) > 0.8,
+        km: odometer,
+        signal,
+        fuel: 180 - (odometer % 400) / 3,
+        volts: (trip ? 27.8 : 24.6) + Math.sin(k / 9) / 10,
+      }),
+      alarms: alarmed ? ['adas_lane_departure'] : [],
     });
   }
   // A month at 30 s is under the server's cap, so the demo never cuts.
@@ -175,15 +180,10 @@ export function messagesFor(u: Unit, from: string, to: string) {
         },
         alarms: p.alarms,
         params: {
-          'alarm.bitmask': p.alarms.length ? 0x4000 : 0,
-          'status.bitmask': (p.values.ignition ? 1 : 0) | (noFix ? 0 : 2),
+          ...p.params,
           'position.valid': !noFix,
-          'engine.ignition.status': Boolean(p.values.ignition),
-          'vehicle.mileage': p.values.odometer ?? 0,
-          'gsm.signal.level': p.values.signal ?? 0,
-          ...(noFix ? {} : { 'fuel.volume': p.params['fuel.volume'] ?? 0 }),
-          ...(i % 5 === 0 ? { 'jt808.0xe1': '0000', 'jt808.0xeb_0x00b2': '896d' } : {}),
         },
+        sensors: p.values,
       };
     })
     .reverse()

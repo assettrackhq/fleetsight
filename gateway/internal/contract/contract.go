@@ -39,8 +39,8 @@ type Position struct {
 	// Kind says how the report arrived: "live" (0x0200), or from a 0x0704 catch-up, "stored"
 	// for blind-spot reports and "batch" for the rest.
 	Kind string `json:"kind,omitempty"`
-	// Params is everything else the report carried, under the names docs/devices.md lists;
-	// an id nobody has mapped is hex under its protocol id (jt808.0xNN).
+	// Params is everything else the report carried as <protocol>.<native id>, value as sent
+	// (docs/devices.md), beside the reserved `position.valid`. Meaning and scale are the sensors'.
 	Params map[string]any `json:"params,omitempty"`
 }
 
