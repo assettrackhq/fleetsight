@@ -232,3 +232,19 @@ it('acts on a held-back episode though an old start never got its end', async ()
     ['start', 450, 'fired'],
   ]);
 });
+
+it('marks the live feed judged up to the last fix it kept, not a jump it dropped', async () => {
+  await unit('jumpy');
+  await send(fixes('jumpy', 0, 90, () => 50));
+  await requestReplay('jumpy', new Date(0));
+  await send(
+    fixes(
+      'jumpy',
+      300,
+      610,
+      () => 50,
+      (s) => (s === 610 ? 61 : 59.33 + s / 100_000),
+    ),
+  );
+  expect((await pendingReplays(['jumpy'])).get('jumpy')?.live).toBe(at(600).toISOString());
+});
