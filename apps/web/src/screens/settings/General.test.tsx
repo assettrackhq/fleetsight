@@ -1,0 +1,21 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import { settings } from '@/mock/handle/settings';
+import { GeneralForm } from './General';
+
+describe('GeneralForm', () => {
+  const html = renderToStaticMarkup(<GeneralForm data={settings} mayWrite keep={() => {}} />);
+
+  it('names the organization and its units and time in one centred column', () => {
+    for (const text of ['Organization', 'Name', 'Units and time', 'Time zone', 'Distance'])
+      expect(html).toContain(text);
+    expect(html).toContain('Keep video for');
+    expect(html).toContain(settings.installName);
+    expect(html).toContain('max-w-[720px]');
+  });
+
+  it('leaves the camera connection to the units', () => {
+    expect(html).not.toContain('Camera connection');
+    expect(html).not.toContain(String(settings.camera.jt808));
+  });
+});

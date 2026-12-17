@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Me, Unit } from '@/api';
+import { FLEET_PAGES } from '@/app/extensions';
 import { me } from '@/mock/fixtures/people';
 import { hitsFor, NAV, SETTINGS, screenName, subLinks } from './nav';
 
@@ -56,6 +57,33 @@ describe('subLinks', () => {
     const labels = subLinks(SETTINGS, '/settings', viewer).map((tab) => tab.label);
     for (const gated of ['API keys', 'Views', 'Email templates', 'Audit'])
       expect(labels).not.toContain(gated);
+  });
+
+  it('adds no page of an embedding app in core', () => {
+    expect(FLEET_PAGES).toHaveLength(0);
+  });
+
+  it('puts the pages an embedding app adds right after General, gated as they ask', async () => {
+    vi.resetModules();
+    vi.doMock('@/app/extensions', () => ({
+      FLEET_PAGES: [
+        {
+          path: 'billing',
+          label: 'Billing',
+          may: 'settings.write',
+          screen: () => Promise.resolve({ default: () => null }),
+        },
+      ],
+    }));
+    const nav = await import('./nav');
+    const labels = (who: Me) => subLinks(nav.SETTINGS, '/settings', who).map((tab) => tab.label);
+    expect(labels(owner)[1]).toBe('Billing');
+    expect(subLinks(nav.SETTINGS, '/settings/billing', owner)[1]).toMatchObject({
+      to: '/settings/billing',
+      on: true,
+    });
+    expect(labels(viewer)).not.toContain('Billing');
+    vi.doUnmock('@/app/extensions');
   });
 
   it('ends the sidebar with Settings', () => {

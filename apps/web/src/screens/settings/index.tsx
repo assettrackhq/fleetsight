@@ -1,26 +1,41 @@
 // The sections are one chunk, not eight: a tab is a few kilobytes of form, and fetching one on
 // the first click blanks the whole page while it arrives, because the Suspense boundary that
 // serves the screens sits above this shell.
+import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { Me } from '@/api';
+import { FLEET_PAGES } from '@/app/extensions';
 import { UnitViewsSettings } from '../unit/general/settings';
 import { AlertsSettings } from './Alerts';
 import { AlertFiringsPage } from './Alerts/firings';
 import { AuditSettings } from './Audit.tsx';
 import { EmailSettings } from './Email.tsx';
-import { Install } from './Install.tsx';
+import { General } from './General.tsx';
 import { KeysSettings } from './Keys';
 import { PeopleSettings } from './People';
 import { SensorTemplatesSettings } from './SensorTemplates';
 import { SettingsShell } from './Shell.tsx';
 import { UnitsSettings } from './Units';
 
+const FLEET_SCREENS = FLEET_PAGES.map((p) => ({ path: p.path, Screen: lazy(p.screen) }));
+
 /** The sections share a header and a sub-nav, so they are children of one shell, not a page each. */
 export function SettingsRoutes({ me }: { me: Me }) {
   return (
     <Routes>
       <Route element={<SettingsShell me={me} />}>
-        <Route index element={<Install />} />
+        <Route index element={<General />} />
+        {FLEET_SCREENS.map(({ path, Screen }) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <Suspense>
+                <Screen />
+              </Suspense>
+            }
+          />
+        ))}
         <Route path="brand" element={<Navigate to="/settings" replace />} />
         <Route path="appearance" element={<Navigate to="/account#appearance" replace />} />
         <Route path="notifications" element={<Navigate to="/account#notifications" replace />} />

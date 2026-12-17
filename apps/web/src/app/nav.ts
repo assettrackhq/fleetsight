@@ -3,6 +3,7 @@
 // here and a route in app.tsx, in that order.
 import { type Action, can } from '@/access';
 import type { Me, Unit } from '@/api';
+import { FLEET_PAGES } from '@/app/extensions';
 import {
   Beacon,
   ClipStack,
@@ -85,6 +86,12 @@ export const SETTINGS: NavItem = {
       note: m.shell_nav_install_note(),
       end: true,
     },
+    ...FLEET_PAGES.map((p) => ({
+      to: `/settings/${p.path}`,
+      label: p.label,
+      note: p.note,
+      may: p.may,
+    })),
     {
       to: '/settings/units',
       label: m.common_term_units(),
