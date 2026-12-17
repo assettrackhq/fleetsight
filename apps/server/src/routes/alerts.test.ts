@@ -250,7 +250,7 @@ it('refuses a video, image or webhook action that cannot run', async () => {
     'actions.0: a clip needs seconds before or after the moment',
   );
   expect(await refusal({ ...video, beforeS: 200, afterS: 101 })).toBe(
-    'actions.0: five minutes at the most in one pull',
+    'actions.0: 5 minutes at the most in one pull',
   );
   expect(await refusal({ kind: 'image', channels: [17] })).toBe(
     'actions.0: a channel is a number from 1 to 16',

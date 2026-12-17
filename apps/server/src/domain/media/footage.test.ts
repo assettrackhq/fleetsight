@@ -81,3 +81,28 @@ it('says a running pull is due when dispatch gives up on it, whatever its mode',
     new Date(sentAt.getTime() + 30_000 + limits.footage.nowDeadline).toISOString(),
   );
 });
+
+it('gives back the open pulls a split request became instead of moving the footage again', async () => {
+  const twice = { ...ask(20), channels: [1, 2] };
+  const window = { from: new Date(twice.from), to: new Date(twice.to) };
+  await db.insert(sdRequest).values(
+    [1, 2].map((channel) => ({
+      id: `split-${channel}`,
+      vehicleId: 'van',
+      channels: [channel],
+      ...window,
+      status: 'queued' as const,
+      mediaIds: [],
+    })),
+  );
+  expect(await requestFootage(twice, actor)).toMatchObject({ id: 'split-1' });
+  expect(await requestFootage({ ...twice, channels: [2] }, actor)).toMatchObject({ id: 'split-2' });
+  expect(await rowsOf(twice.from)).toHaveLength(2);
+});
+
+it('refuses a time without its zone, and reads one with an offset', async () => {
+  const { asDate } = await import('./footage.js');
+  expect(asDate('2026-12-15T12:00:00')).toBeNull();
+  expect(asDate('2026-02-31T12:00:00Z')).toBeNull();
+  expect(asDate('2026-12-15T13:00:00+01:00')?.toISOString()).toBe('2026-12-15T12:00:00.000Z');
+});

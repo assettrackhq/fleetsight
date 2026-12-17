@@ -26,9 +26,11 @@ export const pullColumns = {
   eventId: sdRequest.eventId,
 };
 
-/// The newest unfinished pull for exactly this unit, window, mode, quality and channels, or
-/// undefined. A double click or a retry asks for what is already on its way, and a second pull
-/// would move the same footage twice over a SIM billed by the megabyte.
+/// The newest unfinished pull for this unit, window, mode and quality that already carries these
+/// channels, or undefined. A double click or a retry asks for what is already on its way, and a
+/// second pull would move the same footage twice over a SIM billed by the megabyte. Dispatch splits
+/// a pull of several cameras into one row per channel, so the open rows together are what is on its
+/// way; the answer is the one holding the first channel asked, the row the first request kept.
 export async function openPullFor(
   vehicleId: string,
   window: { from: Date; to: Date },
@@ -36,21 +38,24 @@ export async function openPullFor(
   quality: Quality,
   channels: number[],
 ) {
-  return (
-    await db
-      .select({ ...pullColumns, vehicleName: vehicle.name })
-      .from(sdRequest)
-      .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
-      .where(
-        and(
-          eq(sdRequest.vehicleId, vehicleId),
-          eq(sdRequest.from, window.from),
-          eq(sdRequest.to, window.to),
-          eq(sdRequest.mode, mode),
-          eq(sdRequest.quality, quality),
-          inArray(sdRequest.status, ['queued', 'waiting', 'running']),
-        ),
-      )
-      .orderBy(desc(sdRequest.askedAt))
-  ).find((row) => row.channels.join() === channels.join());
+  const open = await db
+    .select({ ...pullColumns, vehicleName: vehicle.name })
+    .from(sdRequest)
+    .leftJoin(vehicle, eq(vehicle.id, sdRequest.vehicleId))
+    .where(
+      and(
+        eq(sdRequest.vehicleId, vehicleId),
+        eq(sdRequest.from, window.from),
+        eq(sdRequest.to, window.to),
+        eq(sdRequest.mode, mode),
+        eq(sdRequest.quality, quality),
+        inArray(sdRequest.status, ['queued', 'waiting', 'running']),
+      ),
+    )
+    .orderBy(desc(sdRequest.askedAt));
+  const exact = open.find((row) => row.channels.join() === channels.join());
+  if (exact) return exact;
+  const carried = new Set(open.flatMap((row) => row.channels));
+  if (!channels.every((n) => carried.has(n))) return undefined;
+  return open.find((row) => row.channels.includes(channels[0]!));
 }

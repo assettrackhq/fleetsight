@@ -8,8 +8,11 @@ import { event, media, recording, sdRequest, vehicle } from '../../db/schema.js'
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { media as storage } from '../../ports/index.js';
+import { fixAt } from './fixAt.js';
 
 export const LIVE_TYPE = 'live_recording';
+/** The id prefix of the recording a card pull's files gather under. */
+export const PULL_RECORDING = 'pull-';
 /** The gateway starts its file a moment after the camera dials and closes it a moment after. */
 const SLACK_MS = 15_000;
 
@@ -63,12 +66,7 @@ export async function saveAsEvent(row: Row) {
     return kept ? shown(kept) : null;
   }
   const ended = await endRecording(row);
-  const unit = (
-    await db
-      .select(columns(vehicle))
-      .from(vehicle)
-      .where(eq(vehicle.id, row.vehicleId ?? ''))
-  )[0];
+  const fix = await fixAt(row.ident, row.startedAt);
   const id = newId();
   const made = (
     await db
@@ -81,9 +79,9 @@ export async function saveAsEvent(row: Row) {
         type: LIVE_TYPE,
         occurredAt: row.startedAt,
         receivedAt: new Date(),
-        lat: unit?.lat ?? null,
-        lon: unit?.lon ?? null,
-        speedKmh: unit?.speedKmh ?? null,
+        lat: fix?.lat ?? null,
+        lon: fix?.lon ?? null,
+        speedKmh: fix?.speedKmh ?? null,
         source: 'live',
         detail: { endedAt: ended.endedAt?.toISOString(), by: row.by },
       })
@@ -137,7 +135,7 @@ export async function recordingForClip(ident: string, startedAt: Date) {
     .orderBy(desc(recording.startedAt));
   return near.find((row) => {
     // A card pull's recording is footage from the past, not a live session a clip can join.
-    if (row.id.startsWith('pull-')) return false;
+    if (row.id.startsWith(PULL_RECORDING)) return false;
     const end = row.endedAt?.getTime() ?? row.startedAt.getTime() + limits.recording.longest;
     return t <= end + SLACK_MS;
   });
@@ -157,7 +155,7 @@ export async function recordingForPull(requestId: string): Promise<string | unde
     await db.select({ ident: vehicle.ident }).from(vehicle).where(eq(vehicle.id, pull.vehicleId))
   )[0];
   if (!found) return undefined;
-  const id = `pull-${pull.vehicleId}-${pull.askedAt.getTime()}-${pull.from.getTime()}`;
+  const id = `${PULL_RECORDING}${pull.vehicleId}-${pull.askedAt.getTime()}-${pull.from.getTime()}`;
   await db
     .insert(recording)
     .values({

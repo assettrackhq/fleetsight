@@ -58,7 +58,7 @@ export const VIDEO_WRITES: Record<string, ToolShape> = {
           return fail(
             'bad_request',
             made.error,
-            `A pull wants a unit, channels 1 to ${CHANNELS_MAX}, a window of five minutes at the most, and a mode of now or when_online.`,
+            `A pull wants a unit, channels 1 to ${CHANNELS_MAX}, a window of ${limits.footage.longestPull / MINUTE_MS} minutes at the most, and a mode of now or when_online.`,
           );
         }
         await audited(caller, 'sd.request', made.vehicleId, {

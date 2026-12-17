@@ -127,7 +127,7 @@ it('refuses a channel of 0, an empty channel list, a backwards window and a seve
         from: '2026-05-02T00:00:00.000Z',
         to: '2026-05-02T00:05:01.000Z',
       },
-      error: 'five minutes at the most in one pull',
+      error: '5 minutes at the most in one pull',
     },
   ];
 
