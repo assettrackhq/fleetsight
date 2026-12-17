@@ -1,5 +1,6 @@
 import { alertBody } from '@fleetsight/contract';
 import { z } from 'zod';
+import { limits } from '../../config/limits.js';
 import { CARD_STATUS } from '../../domain/core/index.js';
 import { UNIT_STATUS } from '../../domain/fleet/index.js';
 import { dayOf } from '../../reports/day.js';
@@ -166,8 +167,8 @@ export const schemas = {
       .number()
       .int()
       .min(1)
-      .max(31)
+      .max(limits.digest.mostDays)
       .optional()
-      .describe('How many days back the digest looks, 7 by default.'),
+      .describe(`How many days back the digest looks, ${limits.digest.defaultDays} by default.`),
   },
 } as const;

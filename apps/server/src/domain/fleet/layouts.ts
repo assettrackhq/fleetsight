@@ -15,7 +15,7 @@ export type SavedLayout = { id: string; name: string; tiles: Tile[]; updatedAt: 
 /// The tiles a request body sends, or the reason they are refused.
 export function parseTiles(value: unknown): StoredTile[] | { error: string } {
   if (Array.isArray(value) && value.length > limits.console.mostTiles) {
-    return { error: 'sixteen tiles at the most' };
+    return { error: `${limits.console.mostTiles} tiles at the most` };
   }
   const refused = { error: 'a tile is a vehicle and a channel' };
   if (!Array.isArray(value)) return refused;

@@ -46,7 +46,9 @@ export const EVENT_READS: Record<string, ToolShape> = {
     input: schemas.get_fleet_digest,
     annotations: READ,
     run: async (input) => {
-      const digest = await fleetDigest((input.days as number | undefined) ?? 7);
+      const digest = await fleetDigest(
+        (input.days as number | undefined) ?? limits.digest.defaultDays,
+      );
       const { fleet, attention } = digest;
       return ok(
         `${fleet.total} unit${fleet.total === 1 ? '' : 's'}: ${fleet.moving} moving, ${fleet.idle} idle, ${fleet.stopped} stopped, ${fleet.offline} off the air; ${attention.length} need attention.`,

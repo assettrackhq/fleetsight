@@ -200,6 +200,12 @@ export const limits = {
   /// waits before the first retry; each wait doubles. A write is never sent twice.
   cli: { retries: num('FS_CLI_RETRIES', 2), backoff: num('FS_CLI_BACKOFF_MS', 500) },
 
+  /// The morning digest: a week reads as one, and a month of counts is the most one ask reaches.
+  digest: {
+    defaultDays: num('FS_DIGEST_DEFAULT_DAYS', 7),
+    mostDays: num('FS_DIGEST_MOST_DAYS', 31),
+  },
+
   /// How many days the day strip counts in one ask: a handful of indexed counts each.
   days: { longest: (num('FS_DAY_STRIP_DAYS', 31) - 1) * DAY_MS },
 
