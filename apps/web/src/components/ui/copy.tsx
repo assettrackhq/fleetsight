@@ -1,7 +1,7 @@
 // A field that copies itself: a click or Enter puts the text on the clipboard, and the copy mark
 // in it turns to a check for a moment. The mark is the whole feedback; a polite live region
-// says Copied for a screen reader; a refused copy is a red line instead. What it shows may differ from what it copies, such as an
-// address over its coordinates.
+// says Copied for a screen reader; a refused copy is a red line instead. What it shows may differ
+// from what it copies, such as an address over its coordinates.
 
 import { SECOND_MS } from '@fleetsight/contract';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
