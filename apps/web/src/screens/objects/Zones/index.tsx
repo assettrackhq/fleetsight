@@ -164,7 +164,7 @@ export function ZonesPage() {
         }
       >
         {edit ? (
-          <Card className="h-[calc(100vh-5.5rem)] overflow-hidden p-0">
+          <Card className="h-sheet overflow-hidden p-0">
             <ZoneMap
               key={edit.id ?? 'new'}
               draft={edit.draft}
