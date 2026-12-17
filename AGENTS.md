@@ -209,9 +209,8 @@ renamed message fails type-check.
   `messages/common`; look there before adding a key.
 - A sentence with values in it is one message with parameters, and a count is a plural variant,
   never `n === 1 ? '' : 's'` or pieces glued together in JSX.
-- A new message file is also a line in `project.inlang/settings.json`. Its plugins are listed
-  twice on purpose: from `node_modules`, so a build needs no network, and from the CDN, for
-  inlang's Fink editor, which reads the repository on GitHub and has no `node_modules`.
+- A new message file is also a line in `project.inlang/settings.json`. Its plugins load from
+  `node_modules` only, so a build needs no network and runs the versions the lockfile pins.
 
 Storybook (`pnpm --filter @fleetsight/web storybook`, :6006) shows the kit and two
 inventories read from the source on each load: Inventory/Icons (every icon, the lucide glyph
