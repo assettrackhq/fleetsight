@@ -67,6 +67,12 @@ const remote: Server = createServer((req, res) => {
       busyOnce = false;
       return send(429, { statusCode: 429, message: 'Too many requests', entries: [] });
     }
+    if (id === 'unsized') {
+      res.writeHead(200, { 'content-type': 'application/octet-stream' });
+      res.write(VU);
+      res.write(VU);
+      return res.end();
+    }
     const bytes = BYTES[id] as Buffer;
     res.writeHead(200, {
       'content-type': 'application/octet-stream',
@@ -94,6 +100,8 @@ const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
 const { env } = await import('../config/env.js');
+const { limits } = await import('../config/limits.js');
+const { remoteDownload } = await import('../infra/tachosync.js');
 
 const PASSWORD = 'a password long enough';
 const HASH = await hashPassword(PASSWORD);
@@ -228,4 +236,16 @@ it('unlinks and forgets what it imported', async () => {
     imported: 0,
   });
   expect((await call('POST', '/v1/tacho/sync/run')).status).toBe(404);
+});
+
+it('stops reading a download past the limit when it gives no length', async () => {
+  const was = limits.tacho.fileBytes;
+  limits.tacho.fileBytes = VU.length;
+  try {
+    await expect(remoteDownload(KEY, 'vehicle', 'unsized')).rejects.toThrow(
+      'the file is over the upload limit',
+    );
+  } finally {
+    limits.tacho.fileBytes = was;
+  }
 });

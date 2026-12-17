@@ -49,15 +49,6 @@ export const sweepJob: Job = {
   every: limits.retention.sweepEvery,
   run: async () => {
     const done = await sweep();
-    if (
-      done.files ||
-      done.positions ||
-      done.auditRows ||
-      done.receipts ||
-      done.batches ||
-      done.deviceLog ||
-      done.firings
-    )
-      log.info(done, 'retention');
+    if (Object.values(done).some((dropped) => dropped > 0)) log.info(done, 'retention');
   },
 };

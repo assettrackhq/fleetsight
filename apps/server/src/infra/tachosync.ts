@@ -139,6 +139,33 @@ export async function remoteFiles(
  * a time. A body shorter than its Content-Length, or over the upload limit, is refused rather than
  * kept as a damaged download.
  */
+
+/// Read a chunk at a time and stopped past the limit: an answer without a length, or one that lies
+/// about it, would otherwise be held whole in memory before its size is known.
+async function capped(res: Response): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for await (const chunk of res.body ?? []) {
+      size += chunk.byteLength;
+      if (size > limits.tacho.fileBytes) {
+        throw new TachoSyncError('the file is over the upload limit', res.status);
+      }
+      chunks.push(chunk);
+    }
+  } catch (e) {
+    if (e instanceof TachoSyncError) throw e;
+    throw new TachoSyncError('the download was cut off', null);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return bytes;
+}
+
 export async function remoteDownload(
   apiKey: string,
   kind: RemoteKind,
@@ -150,14 +177,7 @@ export async function remoteDownload(
     throw new TachoSyncError('the file is over the upload limit', res.status);
   if (res.headers.get('content-type')?.includes('zip'))
     throw new TachoSyncError('TachoSync answered a zip for one file', res.status);
-  let bytes: Uint8Array;
-  try {
-    bytes = new Uint8Array(await res.arrayBuffer());
-  } catch {
-    throw new TachoSyncError('the download was cut off', null);
-  }
-  if (bytes.byteLength > limits.tacho.fileBytes)
-    throw new TachoSyncError('the file is over the upload limit', res.status);
+  const bytes = await capped(res);
   if (Number.isFinite(declared) && declared !== bytes.byteLength)
     throw new TachoSyncError(
       `the download stopped at ${bytes.byteLength} of ${declared} bytes`,

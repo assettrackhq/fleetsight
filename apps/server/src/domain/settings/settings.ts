@@ -135,10 +135,13 @@ export async function updateSettings(body: SettingsChange): Promise<Settings | {
     writes.push(['brand', brand]);
   }
   if (typeof body.brandSetUp === 'boolean') writes.push(['brandSetUp', body.brandSetUp]);
-  if (typeof body.installName === 'string')
-    writes.push(['installName', body.installName.slice(0, limits.text.longestName)]);
-  if (typeof body.fleetName === 'string')
-    writes.push(['fleetName', body.fleetName.slice(0, limits.text.longestName)]);
+  for (const key of ['installName', 'fleetName'] as const) {
+    const name = body[key];
+    if (typeof name !== 'string') continue;
+    if (name.length > limits.text.longestName)
+      return { error: `${key} is at most ${limits.text.longestName} characters` };
+    writes.push([key, name]);
+  }
   if (typeof body.timezone === 'string') {
     if (!isZone(body.timezone)) return { error: `no such time zone: ${body.timezone}` };
     writes.push(['timezone', body.timezone]);
