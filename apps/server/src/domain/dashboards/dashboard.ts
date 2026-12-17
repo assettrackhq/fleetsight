@@ -21,7 +21,6 @@ import { installZone } from '../settings/index.js';
 import { reports, templateById } from './report.js';
 
 export type { Definition, Parameters, RanWidget, View } from '../../reports/dashboard.js';
-export { askedOf, VIEWS } from '../../reports/dashboard.js';
 
 export const VISIBILITIES = ['install', 'private'] as const;
 export type Visibility = (typeof VISIBILITIES)[number];

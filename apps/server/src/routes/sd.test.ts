@@ -5,7 +5,7 @@ import type { Vars } from './kit.js';
 const { db } = await import('../db/client.js');
 const { sdRequest, user, vehicle } = await import('../db/schema.js');
 const { sdQueue } = await import('./sd.js');
-const { failPull: fail, finishPull: finish } = await import('../domain/media/index.js');
+const { finishPull: finish } = await import('../domain/media/index.js');
 const { Hono } = await import('hono');
 
 const owner: User = {
@@ -293,37 +293,4 @@ it('finish marks a running row done with its media ids, and takes late files int
   expect(late?.error).toBeNull();
   expect(late?.mediaIds).toEqual(['media-3']);
   expect(late?.sizeBytes).toBe(999);
-});
-
-it('fail marks a running row failed with the message and leaves an already failed one alone', async () => {
-  await db.insert(sdRequest).values([
-    {
-      id: 'fail-running',
-      vehicleId: 'veh1',
-      channels: [1],
-      from: new Date(FROM),
-      to: new Date(TO),
-      mediaIds: [],
-      status: 'running',
-      sentAt: new Date(),
-    },
-    {
-      id: 'fail-already',
-      vehicleId: 'veh1',
-      channels: [1],
-      from: new Date(FROM),
-      to: new Date(TO),
-      mediaIds: [],
-      status: 'failed',
-      error: 'earlier',
-    },
-  ]);
-
-  await fail('fail-running', 'the copy was cut short');
-  await fail('fail-already', 'late');
-
-  const rows = await db.select().from(sdRequest);
-  expect(rows.find((row) => row.id === 'fail-running')?.status).toBe('failed');
-  expect(rows.find((row) => row.id === 'fail-running')?.error).toBe('the copy was cut short');
-  expect(rows.find((row) => row.id === 'fail-already')?.error).toBe('earlier');
 });

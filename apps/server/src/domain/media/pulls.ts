@@ -47,10 +47,3 @@ export async function finishPull(id: string, mediaIds: string[], sizeBytes: numb
   if (row.eventId && mediaIds.length > 0)
     await db.update(media).set({ eventId: row.eventId }).where(inArray(media.id, mediaIds));
 }
-
-export async function failPull(id: string, why: string): Promise<void> {
-  await db
-    .update(sdRequest)
-    .set({ status: 'failed', error: why })
-    .where(and(eq(sdRequest.id, id), eq(sdRequest.status, 'running')));
-}

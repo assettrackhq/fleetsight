@@ -82,7 +82,7 @@ async function verified(check: () => Promise<VerificationReport>) {
 }
 
 /// A VU file starts with the answer to its first transfer request, 0x76 and the transfer type.
-export const looksLikeVu = (bytes: Uint8Array) => bytes[0] === 0x76;
+const looksLikeVu = (bytes: Uint8Array) => bytes[0] === 0x76;
 
 function vuCompleteness(download: VehicleUnitDownload): TachoCompleteness {
   const days = new Set(download.activities.map((d) => d.date));

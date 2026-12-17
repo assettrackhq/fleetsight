@@ -42,7 +42,7 @@ export async function zoneVisitRows(query: Query, { ids, start, end, zone }: Sco
 }
 
 /// The first and the last point of an encoded polyline, as the engine's route counter writes it.
-export function routeEnds(encoded: string): Spot[] {
+function routeEnds(encoded: string): Spot[] {
   const points: Spot[] = [];
   let at = 0;
   let lat = 0;

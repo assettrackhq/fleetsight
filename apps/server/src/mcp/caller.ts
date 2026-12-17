@@ -41,7 +41,7 @@ export const actorOf = (caller: Caller): Actor => ({
 
 /// The key's own name, as the audit page lists it next to the people. Text a person reads elsewhere
 /// (a comment, a saved report) says "(key)" instead, because there it stands alone.
-export const agentName = (caller: Caller): string => caller.key?.name ?? 'mcp';
+const agentName = (caller: Caller): string => caller.key?.name ?? 'mcp';
 
 /// An audit row naming the key rather than the token: a tool call is a deed like any other.
 export async function audited(
