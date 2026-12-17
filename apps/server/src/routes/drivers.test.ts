@@ -171,6 +171,15 @@ it('refuses manual assignments that overlap on the vehicle or the driver', async
   expect((await call('DELETE', path, asOperator)).status).toBe(404);
 });
 
+it('reads an assignment time as the contract does, never as the server would guess', async () => {
+  const driver = await newDriver('Odd times');
+  const path = `/v1/drivers/${driver.id}/assignments`;
+  for (const beganAt of ['2026-02-30T06:00:00Z', '2026-04-01 06:00', 'yesterday']) {
+    const res = await call('POST', path, asOperator, { vehicleId: 'u-van', beganAt });
+    expect(res.status).toBe(400);
+  }
+});
+
 it('counts as current only an open assignment that has begun', async () => {
   const later = await newDriver('Starts next year');
   await call('POST', `/v1/drivers/${later.id}/assignments`, asOperator, {
