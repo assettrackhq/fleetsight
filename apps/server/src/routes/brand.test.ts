@@ -4,6 +4,7 @@ import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { settings, brandPublic } = await import('./settings.js');
+const { listAudit, readSettings } = await import('../domain/settings/index.js');
 const { brandFrom, brandIn } = await import('../domain/settings/brand.js');
 const { Hono } = await import('hono');
 
@@ -36,6 +37,10 @@ it('no longer writes a brand through settings', async () => {
   });
   expect(res.status).toBe(200);
   expect(await brand()).toEqual({ name: 'FleetSight Core', ...PLAIN_BRAND });
+  expect((await readSettings()).brand).toEqual(PLAIN_BRAND);
+  /// Nothing was written, so the log names no brand field.
+  const { rows } = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 });
+  expect(rows[0]?.detail).toEqual({ fields: [] });
 });
 
 it('reads settings without a brand or a brand-setup flag', async () => {

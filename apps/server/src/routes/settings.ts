@@ -1,4 +1,5 @@
 // The install's settings over HTTP, and the connection details an owner reads but cannot change.
+import { storedSettings } from '@fleetsight/contract';
 import { Hono } from 'hono';
 import { env } from '../config/env.js';
 import {
@@ -30,7 +31,7 @@ settings.put('/', may('settings.write'), async (c) => {
   const result = await updateSettings(body);
   if ('error' in result) return c.json({ error: result.error }, 400);
   /// The keys and not the values: which setting an owner moved is the question a log is asked.
-  const fields = Object.keys(body);
+  const fields = Object.keys(body).filter((key) => key in storedSettings.shape);
   await audited(c, 'settings.write', 'settings', { fields });
   return c.json(result);
 });
