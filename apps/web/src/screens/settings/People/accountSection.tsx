@@ -14,6 +14,7 @@ export function AccountSection({ mine, reload }: { mine: User | undefined; reloa
   const [code, setCode] = useState('');
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   // The password typed to prove the account is this person's own, which the server asks for before
   // it hands over a second-step secret or takes one away.
   const [proof, setProof] = useState('');
@@ -33,6 +34,7 @@ export function AccountSection({ mine, reload }: { mine: User | undefined; reloa
     setCode('');
     setBackupCodes([]);
     setCopied(null);
+    setCopyError(null);
     setProof('');
   }
 
@@ -91,15 +93,22 @@ export function AccountSection({ mine, reload }: { mine: User | undefined; reloa
     if (changed) openPassword(false);
   }
 
+  async function copy(text: string, what: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(what);
+      setCopyError(null);
+    } catch {
+      setCopyError(m.common_error_copy());
+    }
+  }
+
   async function copyUri() {
-    if (!secret) return;
-    await navigator.clipboard.writeText(secret.uri);
-    setCopied('uri');
+    if (secret) await copy(secret.uri, 'uri');
   }
 
   async function copyCodes() {
-    await navigator.clipboard.writeText(backupCodes.join('\n'));
-    setCopied('codes');
+    await copy(backupCodes.join('\n'), 'codes');
   }
 
   return (
@@ -131,7 +140,7 @@ export function AccountSection({ mine, reload }: { mine: User | undefined; reloa
         closeTwoStep={() => resetTwoStep(null)}
         setStage={setStage}
         busy={busy}
-        error={error}
+        error={error ?? copyError}
         confirmTwoStep={confirmTwoStep}
         code={code}
         setCode={setCode}

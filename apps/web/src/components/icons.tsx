@@ -27,11 +27,9 @@ import {
   LogOut as LogOutStill,
   MapPin as MapPinStill,
   Menu as MenuStill,
-  MessageSquareMore as MessageSquareMoreStill,
   MessageSquare as MessageSquareStill,
   Moon as MoonStill,
   PanelLeftClose as PanelLeftCloseStill,
-  Paperclip as PaperclipStill,
   Play as PlayStill,
   Plus as PlusStill,
   RadioTower as RadioTowerStill,
@@ -106,7 +104,7 @@ export const Road = icon(
   </>,
 );
 
-export { ParkSign, RoadSign, StopSign, WatchSign } from './signs';
+export { ParkSign, StopSign } from './signs';
 
 /* ─ animated (lucide-animated.com) ───────────────────────────────────── */
 
@@ -132,12 +130,9 @@ export const LogOut = anim('LogoutIcon', LogOutStill);
 export const MapPin = anim('MapPinIcon', MapPinStill);
 export const Menu = anim('MenuIcon', MenuStill);
 export const MessageSquare = anim('MessageSquareIcon', MessageSquareStill);
-export const MessagesSquare = anim('MessageSquareMoreIcon', MessageSquareMoreStill);
 export const Moon = anim('MoonIcon', MoonStill);
 export const PanelLeft = anim('PanelLeftCloseIcon', PanelLeftCloseStill);
-export const Paperclip = anim('AttachFileIcon', PaperclipStill);
 export const Pencil = anim('SquarePenIcon', SquarePenStill);
-export const Pin = anim('MapPinIcon', MapPinStill);
 export const Play = anim('PlayIcon', PlayStill);
 export const Plus = anim('PlusIcon', PlusStill);
 export const Reel = anim('GalleryThumbnailsIcon', GalleryThumbnailsStill);
@@ -250,7 +245,6 @@ export {
   MonitorPlay,
   Navigation,
   Network,
-  NotebookPen,
   Palette,
   PanelLeftOpen,
   Pause,
@@ -283,7 +277,6 @@ export {
   Tag,
   Thermometer,
   Trash2,
-  TrendingUp,
   TriangleExclamationPoint,
   Type,
   Users,

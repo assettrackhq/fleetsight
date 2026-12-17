@@ -75,31 +75,3 @@ export const ParkSign = tile(
   '#2f6fd6',
   <path d="M6.3 11.4V4.6h2.4a2 2 0 0 1 0 4H6.3" strokeWidth="1.9" />,
 );
-
-/*
- * The same tiles for what a unit did, so a day's sums on its timeline read in the signs' colours.
- * Only those places draw them; every other icon stays a line.
- */
-
-/** A trip, or how far: a white road bending across the tile, its centre line dashed. */
-export const RoadSign = tile(
-  '#4f5866',
-  <g strokeLinecap="butt">
-    <path d="M5.2 13.4C5.6 9 10.6 8 10.2 2.6" strokeWidth="3.6" />
-    <path
-      d="M5.2 13.4C5.6 9 10.6 8 10.2 2.6"
-      stroke="#4f5866"
-      strokeWidth=".8"
-      strokeDasharray="1.4 1.2"
-    />
-  </g>,
-);
-
-/** How long: a white watch face. */
-export const WatchSign = tile(
-  '#d98b1a',
-  <>
-    <circle cx="8" cy="8" r="4.4" fill="#fff" stroke="none" />
-    <path d="M8 5.6V8l1.6 1.1" stroke="#d98b1a" strokeWidth="1.3" />
-  </>,
-);

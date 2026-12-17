@@ -38,16 +38,16 @@ export function Dot({ tone = 'neutral', className }: { tone?: Tone; className?: 
 }
 
 export function Delta({ value, suffix = '' }: { value: number; suffix?: string }) {
-  const up = value >= 0;
+  const way = Math.sign(value);
   return (
     <span
       className={cn(
         'inline-flex items-center gap-1 text-label font-medium tabular-nums',
-        up ? 'text-success' : 'text-danger',
+        way > 0 ? 'text-success' : way < 0 ? 'text-danger' : 'text-muted-foreground',
       )}
     >
-      <span aria-hidden>{up ? '▲' : '▼'}</span>
-      {up ? '+' : ''}
+      {way ? <span aria-hidden>{way > 0 ? '▲' : '▼'}</span> : null}
+      {way > 0 ? '+' : ''}
       {value}
       {suffix}
     </span>
