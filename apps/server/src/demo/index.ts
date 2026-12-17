@@ -110,11 +110,11 @@ export async function fillDemo(
   const since = new Date(today - (days - 1) * DAY_MS);
   const vehicleIds = fleet.map((unit) => unit.id);
   await answerWithAlerts(since, vehicleIds);
-  await assignDrivers(since, vehicleIds);
-  await makeTachographs(vehicleIds, now);
+  const drivers = await assignDrivers(since, vehicleIds);
+  await makeTachographs(vehicleIds, drivers, now);
   const team = await makeTeam();
-  await reviewBoard(team, now);
-  await keepShowcase(team[0]!);
+  await reviewBoard(team, vehicleIds, now);
+  await keepShowcase(team[0]!, vehicleIds);
   await nameStand();
   const count = async (type: string): Promise<number> =>
     (await db.select(columns(interval)).from(interval).where(eq(interval.type, type))).length;

@@ -4,6 +4,7 @@
 import { desc, eq, like } from 'drizzle-orm';
 import { DAY_MS } from '../config/time.js';
 import { db } from '../db/client.js';
+import { currentOrg } from '../db/org.js';
 import { telemetry, vehicle } from '../db/schema.js';
 import { ingestBatch } from '../domain/ingest/index.js';
 import type { Job } from '../ports/index.js';
@@ -18,7 +19,10 @@ import { DEMO_SEED, dayRandom } from './index.js';
  * gap, as it would for a camera out of coverage.
  */
 export function liveJob(seed = DEMO_SEED): Job {
-  let since = Date.now();
+  const started = Date.now();
+  /// The last tick per organisation: the job runs once for each organisation `eachOrg` walks, and
+  /// one shared mark would leave every organisation after the first with nothing new to send.
+  const ticked = new Map<string, number>();
   /// Where each unit's odometer stood when its day began, keyed by unit and day. A day is drawn
   /// from zero, so a restart mid-day reads the odometer back rather than jumping it.
   const bases = new Map<string, number>();
@@ -28,6 +32,8 @@ export function liveJob(seed = DEMO_SEED): Job {
     every: EVERY_MS,
     run: async () => {
       const now = Date.now();
+      const org = currentOrg();
+      const since = ticked.get(org) ?? started;
       const fleet = await demoFleet(seed);
       for (const unit of fleet) {
         for (let midnight = floorDay(since); midnight <= now; midnight += DAY_MS) {
@@ -45,7 +51,7 @@ export function liveJob(seed = DEMO_SEED): Job {
       for (const key of bases.keys()) {
         if (Number(key.split(':')[1]) < floorDay(now) - DAY_MS) bases.delete(key);
       }
-      since = now;
+      ticked.set(org, now);
     },
   };
 }
