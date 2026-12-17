@@ -93,7 +93,7 @@ it('refuses a seventeenth tile and a tile with no vehicle or a channel of 0', as
   }));
   const tooMany = await post(asMine, { name: 'Too many', tiles: seventeen });
   expect(tooMany.status).toBe(400);
-  expect(await tooMany.json()).toEqual({ error: 'sixteen tiles at the most' });
+  expect(await tooMany.json()).toEqual({ error: '16 tiles at the most' });
 
   const noVehicle = await post(asMine, {
     name: 'No vehicle',

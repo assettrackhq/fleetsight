@@ -90,7 +90,13 @@ export const VIDEO_WRITES: Record<string, ToolShape> = {
     annotations: { ...WRITE, destructiveHint: false, idempotentHint: false },
     input: {
       mediaId: z.string().describe('The clip, from a card or `get_fleet_digest`.'),
-      days: z.number().int().optional().describe('How long the link lasts, 1 to 30. 7 by default.'),
+      days: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          `How long the link lasts, 1 to ${limits.shares.mostDays}. The owner's default under Settings → Sharing when left out.`,
+        ),
       idempotencyKey,
     },
     run: (input, caller) =>
