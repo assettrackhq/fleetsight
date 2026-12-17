@@ -7,7 +7,8 @@ import { db } from '../../db/client.js';
 import { acrossOrgs } from '../../db/org.js';
 import { sdRequest, vehicle } from '../../db/schema.js';
 import { log } from '../../infra/log.js';
-import { deps } from '../../ports/index.js';
+import { deps, media as storage } from '../../ports/index.js';
+import { noteUnclaimed } from '../fleet/index.js';
 
 const PARTS = ['positions', 'events', 'media', 'health', 'usage', 'log'] as const;
 
@@ -17,6 +18,18 @@ export function unitsOf(batch: IngestBatch): string[] {
   return [...units];
 }
 
+const timeOf = (row: object): number | undefined => {
+  const at =
+    (row as { timestamp?: unknown; at?: unknown }).timestamp ?? (row as { at?: unknown }).at;
+  const ms = typeof at === 'string' ? Date.parse(at) : Number.NaN;
+  return Number.isFinite(ms) ? ms : undefined;
+};
+
+const dropFile = (key: string) =>
+  void storage()
+    .remove(key)
+    .catch((err: unknown) => log.warn({ err, key }, "a dropped clip's file was not removed"));
+
 const requestOf = (upload: unknown): string | undefined => {
   const id = (upload as { requestId?: unknown } | null)?.requestId;
   return typeof id === 'string' ? id : undefined;
@@ -25,10 +38,9 @@ const requestOf = (upload: unknown): string | undefined => {
 /**
  * The batch cut into the part each organisation owns: a unit's rows go where its vehicle is, a
  * verdict on a card pull where the pull was asked. A camera nobody has fitted to a vehicle yet goes
- * to the install's own organisation; an install serving several has none, and drops its rows.
+ * to the install's own organisation; an install serving several, or one that drops unclaimed
+ * devices, drops its rows.
  */
-// note: a dropped clip's file stays in the gateway's store with no row pointing at it, so nothing
-// removes it; holding such rows until the camera is fitted would need a table of their own.
 export async function splitByOrg(batch: IngestBatch): Promise<Map<string, IngestBatch>> {
   const idents = unitsOf(batch);
   const requests = (batch.uploads ?? []).map(requestOf).filter((id) => id !== undefined);
@@ -51,7 +63,7 @@ export async function splitByOrg(batch: IngestBatch): Promise<Map<string, Ingest
     ))
       ownerOfRequest.set(row.id, row.org);
 
-  const fallback = deps().org;
+  const fallback = deps().dropUnclaimed ? undefined : deps().org;
   const parts = new Map<string, IngestBatch>();
   const add = (org: string, key: (typeof PARTS)[number] | 'uploads', item: unknown) => {
     let part = parts.get(org);
@@ -69,7 +81,12 @@ export async function splitByOrg(batch: IngestBatch): Promise<Map<string, Ingest
     for (const one of batch[key] ?? []) {
       const org = ownerOfUnit.get(one.ident) ?? fallback;
       if (org) add(org, key, one);
-      else dropped.add(one.ident);
+      else {
+        dropped.add(one.ident);
+        noteUnclaimed(one.ident, timeOf(one) ?? Date.parse(batch.sentAt));
+        /// No row will point at the clip's file, so nothing else would ever remove it.
+        if (key === 'media') dropFile((one as { storageKey: string }).storageKey);
+      }
     }
   for (const upload of batch.uploads ?? []) {
     const id = requestOf(upload);

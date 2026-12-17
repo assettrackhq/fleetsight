@@ -5,6 +5,7 @@ export * from './layouts.js';
 export * from './locked.js';
 export * from './nearest.js';
 export * from './protocol.js';
+export * from './unclaimed.js';
 export * from './unitGroups.js';
 export * from './unitImport.js';
 export * from './unitInput.js';
