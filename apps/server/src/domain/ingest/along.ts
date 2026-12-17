@@ -32,12 +32,15 @@ export const ALWAYS: readonly string[] = [
 
 export type MessageRow = Omit<Row<typeof telemetry>, 'keysId'> & { keys: string[] | null };
 
+/// The device's own fix, kept in `telemetry.fix` from the `position.valid` it sent.
+export const FIX = 'position.fix';
+
 /** The four parameters the server keeps columns for, as a message's params show them. */
 /** `position.valid` says the coordinates are placed; the device's own fix, when it gave one, is
  * `position.fix`, a reading that decides nothing. */
 export const namedColumns = (row: MessageRow): Params => ({
   [NAMED.valid]: row.valid,
-  ...(row.fix === null ? {} : { 'position.fix': row.fix }),
+  ...(row.fix === null ? {} : { [FIX]: row.fix }),
   [NAMED.ignition]: row.acc,
   [NAMED.mileage]: row.odometerKm,
   [NAMED.signal]: row.rssi,
@@ -64,14 +67,16 @@ export const FIXED: readonly string[] = ALWAYS.filter((k) => k !== 'position.val
 export const inputsOf = (rows: MessageRow[], params: Params[]): Input[] =>
   rows.map((row, i) => {
     const all = { ...params[i], ...columnParams(row) };
+    /// The key set names the parameter the fix was read from, not the column that keeps it.
+    const fix = row.fix === null ? [] : [FIX];
     if (row.valid)
       return {
         at: row.at,
         params: all,
-        keys: row.keys === null ? null : new Set([...row.keys, ...ALWAYS]),
+        keys: row.keys === null ? null : new Set([...row.keys, ...ALWAYS, ...fix]),
       };
     // A row stored before key sets carried every key it has a value for.
-    const keys = new Set([...(row.keys ?? Object.keys(all)), 'position.valid']);
+    const keys = new Set([...(row.keys ?? Object.keys(all)), ...fix, 'position.valid']);
     for (const k of FIXED) keys.delete(k);
     return { at: row.at, params: all, keys };
   });

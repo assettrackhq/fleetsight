@@ -3,7 +3,8 @@
 import { sql } from 'drizzle-orm';
 import { rowsOf } from '../../db/client.js';
 import { paramKeys, sensorChange, telemetry } from '../../db/schema.js';
-import { ALWAYS, FIXED, OVERLAY } from './along.js';
+import { NAMED } from '../core/index.js';
+import { ALWAYS, FIX, FIXED, OVERLAY } from './along.js';
 
 /** What a unit ever carried, as `carriedBy` found it. */
 export interface Carried {
@@ -50,6 +51,11 @@ export async function carriedBy(idents: string[], wanted: string[]): Promise<Map
     for (const k of r.keys ?? []) {
       keys.get(r.ident)?.add(k);
       keyed.get(r.ident)?.add(k);
+      // A message that sent `position.valid` has its fix kept in a column.
+      if (k === NAMED.valid) {
+        keys.get(r.ident)?.add(FIX);
+        keyed.get(r.ident)?.add(FIX);
+      }
     }
     // Stamps hold milliseconds, so one more is above the row and below any later one.
     if (r.legacy !== null) legacy.set(r.ident, new Date(new Date(r.legacy).getTime() + 1));
