@@ -20,7 +20,7 @@ func samplePositions(n int) []contract.Position {
 			Ident: "869951030000001", OccurredAt: at, ReceivedAt: at,
 			Lat: 59.3293, Lon: 18.0686, SpeedKmh: 62.4,
 			HeadingDeg: 90, AltitudeM: 120,
-			Params: map[string]any{"position.valid": true, "engine.ignition.status": true},
+			Params: map[string]any{"position.valid": true, "teltonika.239": 1},
 		}
 	}
 	return out

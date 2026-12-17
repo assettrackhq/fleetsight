@@ -97,11 +97,14 @@ it('treats a null partition and an empty one as the same interval', async () => 
 it("resolves each unit's calculators from its own settings and its Ignition sensor", async () => {
   const { sensor } = await import('../../db/schema.js');
   await db.insert(vehicle).values([
-    { id: 'veh-own', name: 'Own', ident: 'device-own', trip: { movingKmh: 12 } },
-    { id: 'veh-speed', name: 'Speed', ident: 'device-speed', trip: { detection: 'speed' } },
-    { id: 'veh-bare', name: 'Bare', ident: 'device-bare' },
+    { id: 'veh-own', name: 'Own', ident: 'device-own', trip: { movingKmh: 12 }, protocol: 'jt808' },
+    {
+      ...{ id: 'veh-speed', name: 'Speed', ident: 'device-speed' },
+      ...{ trip: { detection: 'speed' }, protocol: 'jt808' },
+    },
+    { id: 'veh-bare', name: 'Bare', ident: 'device-bare', protocol: 'jt808' },
   ]);
-  /// Every unit starts with an Ignition sensor; this one lost it.
+  /// A unit of a protocol starts with an Ignition sensor; this one lost it.
   await db.delete(sensor).where(and(eq(sensor.vehicleId, 'veh-bare'), eq(sensor.type, 'ignition')));
 
   const ids = ['veh-own', 'veh-speed', 'veh-bare', 'veh-gone'];

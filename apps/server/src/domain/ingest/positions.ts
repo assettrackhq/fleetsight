@@ -139,8 +139,8 @@ async function storeFixes(
       .insert(telemetry)
       .values(
         rows.slice(from, from + limits.ingest.rowsPerInsert).map(({ p, valid }) => {
-          const named = namedOf(p);
           const said = p.params?.[NAMED.valid];
+          const named = namedOf(p);
           return {
             ident: p.ident,
             at: ms(p.timestamp),
@@ -188,11 +188,9 @@ async function moveUnits(
     /// A batch the gateway held back must not move the unit to where it was an hour ago.
     const last = prior.get(ident);
     const moves = p && !(last && ms(p.timestamp) <= last.at) ? p : undefined;
-    const named = moves && namedOf(moves);
     return sql`(${ident}::text, ${seenAt.toISOString()}::timestamptz,
       ${moves?.['position.latitude'] ?? null}::double precision, ${moves?.['position.longitude'] ?? null}::double precision,
-      ${moves?.['position.speed'] ?? null}::double precision, ${moves?.['position.direction'] ?? null}::integer,
-      ${named?.odometerKm ?? null}::double precision, ${named?.acc ?? null}::boolean)`;
+      ${moves?.['position.speed'] ?? null}::double precision, ${moves?.['position.direction'] ?? null}::integer)`;
   });
   for (let from = 0; from < rows.length; from += limits.ingest.rowsPerInsert) {
     await tx.execute(sql`
@@ -205,11 +203,9 @@ async function moveUnits(
         lat = coalesce(u.lat, ${vehicle.lat}),
         lon = coalesce(u.lon, ${vehicle.lon}),
         speed_kmh = coalesce(u.speed_kmh, ${vehicle.speedKmh}),
-        heading_deg = coalesce(u.heading_deg, ${vehicle.headingDeg}),
-        odometer_km = coalesce(u.odometer_km, ${vehicle.odometerKm}),
-        acc = coalesce(u.acc, ${vehicle.acc})
+        heading_deg = coalesce(u.heading_deg, ${vehicle.headingDeg})
       from (values ${sql.join(rows.slice(from, from + limits.ingest.rowsPerInsert), sql`, `)})
-        as u(ident, seen_at, lat, lon, speed_kmh, heading_deg, odometer_km, acc)
+        as u(ident, seen_at, lat, lon, speed_kmh, heading_deg)
       where ${vehicle.ident} = u.ident`);
   }
 }

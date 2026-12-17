@@ -13,6 +13,7 @@ const { hashPassword } = await import('../auth/password.js');
 const { deps } = await import('../ports/index.js');
 const { buildApp } = await import('../app.js');
 const { ingestBatch } = await import('../domain/ingest/index.js');
+const { pendingReplays } = await import('../adapters/engine/index.js');
 const { env } = await import('../config/env.js');
 
 const PASSWORD = 'a password long enough';
@@ -99,6 +100,12 @@ it('learns the protocol from a session.opened and drops the channels of a Telton
     ],
   };
   await ingestBatch(batch);
+  /// Each took its protocol's sensors, so its whole history is recomputed with them.
+  const asked = await pendingReplays(['veh-teltonika', 'veh-jt808']);
+  expect([...asked].map(([id, p]) => [id, Date.parse(p.from)]).sort()).toEqual([
+    ['veh-jt808', 0],
+    ['veh-teltonika', 0],
+  ]);
 
   const rows = await db.select().from(vehicle);
   const teltonika = rows.find((row) => row.id === 'veh-teltonika');

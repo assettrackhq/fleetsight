@@ -12,7 +12,7 @@ const BASE: Omit<IngestPosition, 'ident' | 'timestamp'> = {
   'position.speed': 0,
   'position.direction': 0,
   'position.altitude': 0,
-  params: { 'position.valid': true, 'engine.ignition.status': false },
+  params: { 'position.valid': true, 'teltonika.239': 0 },
 };
 
 const FULL: IngestPosition = {
@@ -27,9 +27,9 @@ const FULL: IngestPosition = {
   'position.satellites': 9,
   params: {
     'position.valid': true,
-    'engine.ignition.status': true,
-    'vehicle.mileage': 1234.5,
-    'gsm.signal.level': -71,
+    'teltonika.239': 1,
+    'teltonika.16': 1234500,
+    'teltonika.21': 4,
   },
   alarms: ['overspeed'],
 };
@@ -80,13 +80,13 @@ describe('toMessage', () => {
       satellites: 9,
       hdop: null,
       positionValid: true,
-      ignition: true,
+      ignition: false,
       movement: null,
-      gsmSignal: -71,
+      gsmSignal: null,
       batteryVoltage: null,
       externalVoltage: null,
       fuelLevel: null,
-      mileage: 1234.5,
+      mileage: null,
       rawData: { alarms: ['overspeed'] },
     });
   });
@@ -100,32 +100,13 @@ describe('toMessage', () => {
     expect(message.rawData).toEqual({ alarms: [] });
   });
 
-  /// `?? null` and `|| null` read the same until a channel reports a true zero: no satellites in
-  /// view, a radio at the floor. This pins the operator, not the field list.
-  it('keeps a zero reading as zero, because a quiet channel is not a missing one', () => {
-    const quiet: IngestPosition = {
-      ...SPARSE,
-      'position.satellites': 0,
-      params: { ...SPARSE.params, 'gsm.signal.level': 0 },
-    };
-    const message = toMessage(quiet, 'veh-2');
-
-    expect(message.satellites).toBe(0);
-    expect(message.gsmSignal).toBe(0);
-  });
-
-  /// The telemetry row stores an unsaid odometer as 0 and an unsaid ignition as off, so a recompute
-  /// cannot tell them from a real zero. The live feed reads them the same way, or a recompute of the
-  /// same fixes would open and measure trips differently.
-  it('reads ignition and odometer as the stored row gives them back', () => {
-    const zero: IngestPosition = {
-      ...SPARSE,
-      params: { 'position.valid': true, 'vehicle.mileage': 0 },
-    };
-    const message = toMessage(zero, 'veh-2');
+  /// The unit's sensors say what a parameter means, so the message leaves them to `engineInputs`.
+  it('reads no ignition, odometer or signal off the parameters', () => {
+    const message = toMessage(FULL, 'veh-1');
 
     expect(message.ignition).toBe(false);
     expect(message.mileage).toBeNull();
+    expect(message.gsmSignal).toBeNull();
   });
 });
 

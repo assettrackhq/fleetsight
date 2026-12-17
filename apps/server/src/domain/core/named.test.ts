@@ -14,7 +14,7 @@ const fix = (params?: IngestPosition['params']): IngestPosition => ({
   params,
 });
 
-it('reads the four columns from the parameters, and nothing from what a column cannot hold', () => {
+it('reads the fix and the old names a column keeps, and nothing a column cannot hold', () => {
   expect(
     namedOf(
       fix({
@@ -22,6 +22,7 @@ it('reads the four columns from the parameters, and nothing from what a column c
         'engine.ignition.status': false,
         'vehicle.mileage': 0,
         'gsm.signal.level': 31,
+        'teltonika.239': 1,
       }),
     ),
   ).toEqual({ valid: true, acc: false, odometerKm: 0, rssi: 31 });

@@ -13,8 +13,10 @@ export type Item = { key: string; label: string; unit: string; param: boolean; t
 export function withParams(series: SensorSeries) {
   // A parameter's kind is what it was last sent as.
   const kinds = new Map<string, string>();
+  // `position.valid` is the fix, a basic field, not one of the device's parameters.
   for (const p of series.points)
-    for (const [k, v] of Object.entries(p.params)) kinds.set(k, typeof v);
+    for (const [k, v] of Object.entries(p.params))
+      if (k !== 'position.valid') kinds.set(k, typeof v);
   const params: Param[] = [...kinds]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, kind]) => ({ name, text: kind === 'string', step: kind === 'boolean' }));

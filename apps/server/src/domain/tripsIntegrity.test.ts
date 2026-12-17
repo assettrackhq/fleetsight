@@ -2,7 +2,9 @@ import type { IngestPosition } from '@fleetsight/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../db/client.js');
-const { calcState, deviceLog, interval, telemetry, vehicle } = await import('../db/schema.js');
+const { calcState, deviceLog, interval, sensor, telemetry, vehicle } = await import(
+  '../db/schema.js'
+);
 const { ingestBatch } = await import('./ingest/ingest.js');
 const { tripsBetween } = await import('./ingest/trips.js');
 const { pendingReplays, requestReplay, runReplays, serially, storedFixes } = await import(
@@ -10,7 +12,7 @@ const { pendingReplays, requestReplay, runReplays, serially, storedFixes } = awa
 );
 const { limits } = await import('../config/limits.js');
 const { runSweeps } = await import('../jobs/intervals.js');
-const { eq } = await import('drizzle-orm');
+const { and, eq } = await import('drizzle-orm');
 
 const START = Date.UTC(2026, 4, 4, 8, 0, 0);
 const MIN = 60_000;
@@ -33,14 +35,14 @@ const pos = (
   'position.direction': 0,
   'position.altitude': 20,
   ...patch,
-  params: { 'position.valid': true, 'engine.ignition.status': true, ...patch.params },
+  params: { 'position.valid': true, 'jt808.status': 1, ...patch.params },
 });
 const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
 const moving = (id: string, a: number, b: number) => range(a, b).map((m) => pos(id, m));
 const parked = (id: string, a: number, b: number) =>
   range(a, b).map((m) =>
     pos(id, m, {
-      params: { 'engine.ignition.status': false },
+      params: { 'jt808.status': 0 },
       'position.speed': 0,
       'position.latitude': 59.33 + (a - 1) / 1000,
     }),
@@ -53,7 +55,8 @@ async function send(positions: IngestPosition[], arrives?: number) {
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
 const sweep = (minute: number) => runSweeps(at(minute));
-const unit = async (id: string) => await db.insert(vehicle).values({ id, ident: id, name: id });
+const unit = async (id: string) =>
+  await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
 const trips = async (id: string) =>
   (await db.select().from(interval).where(eq(interval.vehicleId, id)))
     .filter((row) => row.type === 'trip')
@@ -154,7 +157,7 @@ it('drops a fix at 0,0 and a fix that jumps a country away', async () => {
 
 it('keeps the odometer and the position through a batch without one and an older batch', async () => {
   await unit('odo');
-  await send([pos('odo', 10, { params: { 'vehicle.mileage': 12345 } })]);
+  await send([pos('odo', 10, { params: { 'jt808.0x01': 123450 } })]);
   await send([pos('odo', 11)]);
   await send(
     [
@@ -162,16 +165,32 @@ it('keeps the odometer and the position through a batch without one and an older
         'position.latitude': 1,
         'position.longitude': 1,
         'position.speed': 0,
-        params: { 'engine.ignition.status': false },
+        params: { 'jt808.status': 0 },
       }),
     ],
     at(12).getTime(),
   );
 
   const row = (await db.select().from(vehicle).where(eq(vehicle.id, 'odo')))[0];
+  expect(row?.mileageKm).toBe(12345);
+  /// The fleet report falls back to it while the Mileage sensor has no reading.
   expect(row?.odometerKm).toBe(12345);
   expect(row?.lat).toBeCloseTo(59.341, 3);
   expect(row?.acc).toBe(true);
+});
+
+it('keeps acc from the protocol ignition for a unit with no Ignition sensor', async () => {
+  await unit('bare');
+  await db.delete(sensor).where(and(eq(sensor.vehicleId, 'bare'), eq(sensor.type, 'ignition')));
+  await send(moving('bare', 0, 2));
+  await send(parked('bare', 3, 4));
+
+  const rows = await db
+    .select()
+    .from(telemetry)
+    .where(eq(telemetry.ident, 'bare'))
+    .orderBy(telemetry.at);
+  expect(rows.map((r) => r.acc)).toEqual([true, true, true, false, false]);
 });
 
 it('rejoins a trip the sweep closed when the rest of it arrives after the sweep', async () => {

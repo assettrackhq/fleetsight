@@ -1,15 +1,19 @@
-import type { Message, Unit } from '@fleetsight/contract';
+import type { Message, Sensors, Unit } from '@fleetsight/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const load = vi.hoisted(() => ({
   data: null as { messages: Message[]; more: boolean } | null,
   error: null as string | null,
+  sensors: null as Sensors | null,
 }));
 
 vi.mock('@/api', async (real) => ({
   ...(await real<Record<string, unknown>>()),
-  useLoad: () => ({ ...load, loading: false, reload: () => {} }),
+  useLoad: (path: string) =>
+    path.endsWith('/sensors')
+      ? { data: load.sensors, error: null, loading: false, reload: () => {} }
+      : { data: load.data, error: load.error, loading: false, reload: () => {} },
 }));
 
 import { delay, MessageDetails } from './MessageDetails';
@@ -29,23 +33,22 @@ const message: Message = {
     direction: 5,
     satellites: null,
   },
-  alarms: [],
-  params: {
-    'position.valid': true,
-    'engine.ignition.status': false,
-    'gsm.signal.level': 5,
-    'vehicle.mileage': 100,
-  },
-  sensors: {},
+  alarms: ['sos'],
+  params: { 'position.valid': true, 'teltonika.239': 0, 'teltonika.21': 5 },
+  sensors: { ignition: 0, signal: 5 },
 };
 
-const unit = { id: 'u1' } as Unit;
+const unit = { id: 'u1', protocol: 'teltonika' } as Unit;
 const at = '2026-01-01T00:00:00.000Z';
 
 beforeEach(() => {
   load.data = null;
   load.error = null;
+  load.sensors = null;
 });
+
+const fact = (out: string, label: string) =>
+  out.match(new RegExp(`${label}</dt><dd[^>]*><span[^>]*>([^<]*)<`))?.[1];
 
 describe('delay', () => {
   it('reads a delay just under an hour as one hour, not sixty minutes', () => {
@@ -60,10 +63,39 @@ describe('MessageDetails', () => {
     expect(out).toContain('Server unavailable');
   });
 
+  it('lists the raw parameters, not the fix nor alarms a Teltonika does not send', () => {
+    load.data = { messages: [message], more: false };
+    const out = renderToStaticMarkup(<MessageDetails unit={unit} at={at} />);
+    expect(out).toContain('teltonika.239');
+    expect(out).not.toContain('position.valid');
+    expect(out).not.toContain('sos');
+  });
+
   it('shows a dash for satellites the device did not report', () => {
     load.data = { messages: [message], more: false };
     const out = renderToStaticMarkup(<MessageDetails unit={unit} at={at} />);
-    const value = out.match(/Satellites<\/dt><dd[^>]*><span[^>]*>([^<]*)</)?.[1];
-    expect(value).toBe('—');
+    expect(fact(out, 'Satellites')).toBe('—');
+  });
+
+  it('finds Ignition and Mileage by type, as a unit following a template names them its own way', () => {
+    load.data = {
+      messages: [{ ...message, sensors: { key: 1, mileage: 12345, signal: 23 } }],
+      more: false,
+    };
+    const reading = (key: string, type: Sensors['sensors'][number]['type']) =>
+      ({ key, label: key, type }) as Sensors['sensors'][number];
+    load.sensors = {
+      sensors: [
+        reading('key', 'ignition'),
+        reading('mileage', 'mileage'),
+        reading('signal', 'custom'),
+      ],
+    };
+    const out = renderToStaticMarkup(<MessageDetails unit={unit} at={at} />);
+    expect([fact(out, 'Ignition'), fact(out, 'Odometer'), fact(out, 'Signal')]).toEqual([
+      'On',
+      expect.stringContaining('12'),
+      '23',
+    ]);
   });
 });

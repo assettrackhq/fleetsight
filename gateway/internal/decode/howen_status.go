@@ -50,29 +50,28 @@ func (d *Decoder) HowenStatus(ident string, s *howen.Status) (*contract.Position
 	return pos, health, f
 }
 
-// howenParams names what the status frame says beside the position. A name the platform
-// already reads keeps its meaning across protocols, so a Howen value on a different scale
-// goes out under the vendor's own prefix instead.
+// howenParams carries what the status frame says beside the position as howen.<block>.<field>,
+// in the frame's own units: the protocol numbers no fields, so its block names stand in.
 func howenParams(s *howen.Status, fix bool) map[string]any {
 	out := map[string]any{"position.valid": fix}
 	if l := s.Location; l != nil {
-		out["howen.position.accuracy"] = l.Accuracy
+		out["howen.location.accuracy"] = l.Accuracy
 	}
 	if b := s.Basic; b != nil {
-		out["engine.ignition.status"] = b.ACC
-		out["howen.brake.status"] = b.Brake
-		out["howen.turn.left.status"] = b.TurnLeft
-		out["howen.turn.right.status"] = b.TurnRight
-		out["howen.reverse.status"] = b.Reverse
-		out["howen.doors.bitmask"] = uint8(b.Doors)
+		out["howen.basic.acc"] = b.ACC
+		out["howen.basic.brake"] = b.Brake
+		out["howen.basic.turn_left"] = b.TurnLeft
+		out["howen.basic.turn_right"] = b.TurnRight
+		out["howen.basic.reverse"] = b.Reverse
+		out["howen.basic.doors"] = uint8(b.Doors)
 	}
 	if st := s.Statistics; st != nil && st.HasMileage {
-		out["vehicle.mileage"] = float64(st.Total) / metresPerKm
-		out["howen.mileage.today"] = float64(st.Today) / metresPerKm
+		out["howen.statistics.total"] = st.Total
+		out["howen.statistics.today"] = st.Today
 	}
 	if n := s.Network; n != nil && n.Signal > 0 {
-		// 1 to 10 here, where gsm.signal.level is the 0 to 31 of JT/T 808; 0 is no reading.
-		out["howen.gsm.signal.level"] = n.Signal
+		// 0 is no reading, not a dead modem.
+		out["howen.network.signal"] = n.Signal
 	}
 	return out
 }

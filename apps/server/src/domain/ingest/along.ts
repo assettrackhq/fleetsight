@@ -35,15 +35,19 @@ export type MessageRow = Omit<Row<typeof telemetry>, 'keysId'> & { keys: string[
 /// The device's own fix, kept in `telemetry.fix` from the `position.valid` it sent.
 export const FIX = 'position.fix';
 
-/** The four parameters the server keeps columns for, as a message's params show them. */
+/// A message that carried one of the old names (stored before parameters were raw, or sent by a
+/// gateway that still names them) reads it from the column that keeps what the device sent; any
+/// other message's `acc` and `odometer_km` hold what the unit's sensors read.
+const carriedOf = (row: MessageRow, key: string) => row.keys === null || row.keys.includes(key);
+
 /** `position.valid` says the coordinates are placed; the device's own fix, when it gave one, is
  * `position.fix`, a reading that decides nothing. */
 export const namedColumns = (row: MessageRow): Params => ({
   [NAMED.valid]: row.valid,
   ...(row.fix === null ? {} : { [FIX]: row.fix }),
-  [NAMED.ignition]: row.acc,
-  [NAMED.mileage]: row.odometerKm,
-  [NAMED.signal]: row.rssi,
+  ...(carriedOf(row, NAMED.ignition) ? { [NAMED.ignition]: row.acc } : {}),
+  ...(carriedOf(row, NAMED.mileage) ? { [NAMED.mileage]: row.odometerKm } : {}),
+  ...(carriedOf(row, NAMED.signal) ? { [NAMED.signal]: row.rssi } : {}),
 });
 
 const columnParams = (row: MessageRow): Params => ({

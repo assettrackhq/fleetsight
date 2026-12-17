@@ -16,11 +16,10 @@
       "kind": "stored",
       "params": {
         "position.valid": true,
-        "engine.ignition.status": true,
-        "vehicle.mileage": 12345.6,
-        "gsm.signal.level": 24,
-        "battery.voltage": 4.1,
-        "gnss.constellation.enum": "GPS",
+        "jt808.status": 3,
+        "jt808.alarm": 0,
+        "jt808.0x01": 123456,
+        "jt808.0x30": 24,
         "jt808.0xe1": "abcd"
       }
     },
@@ -33,7 +32,7 @@
       "position.altitude": 0,
       "position.speed": 0,
       "position.direction": 0,
-      "params": { "position.valid": false, "engine.ignition.status": false }
+      "params": { "position.valid": false, "jt808.status": 0 }
     }
   ],
   "events": [

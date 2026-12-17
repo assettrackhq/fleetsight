@@ -16,6 +16,7 @@ const {
   audit,
   organization,
   sensor,
+  sensorChange,
   sensorTemplate,
   sensorTemplateEntry,
   telemetry,
@@ -75,7 +76,8 @@ const json = async <T>(method: string, path: string, body?: unknown, status = 20
 };
 const config = (unit: string) => json<SensorDefs>('GET', `/v1/vehicles/${unit}/sensors/config`);
 const names = async (unit: string) => (await config(unit)).sensors.map((s) => s.name);
-const unit = (id: string, name = id) => db.insert(vehicle).values({ id, ident: `i-${id}`, name });
+const unit = (id: string, name = id) =>
+  db.insert(vehicle).values({ id, ident: `i-${id}`, name, protocol: 'jt808' });
 const follow = (u: string, templateId: string | null) =>
   send('PUT', `/v1/vehicles/${u}/sensors/template`, { templateId });
 const opsOf = async (op: string) =>
@@ -125,9 +127,9 @@ it("copies a unit's own sensors, system ones aside, into a new template", async 
   await unit('src');
   const made = await template('From src', { fromUnit: 'src' });
   expect(made.entries.map((e) => [e.name, e.type, e.formulas])).toEqual([
-    ['Ignition', 'ignition', ['engine.ignition.status']],
-    ['Signal', 'custom', ['gsm.signal.level']],
-    ['Odometer', 'mileage', ['vehicle.mileage']],
+    ['Ignition', 'ignition', ['bit(jt808.status, 1)']],
+    ['Signal', 'custom', ['jt808.0xe8_0x2003_4 ?? jt808.0x30']],
+    ['Odometer', 'mileage', ['jt808.0x01 / 10']],
   ]);
   expect((await send('POST', '/v1/sensor-templates', { name: 'N', fromUnit: 'nope' })).status).toBe(
     404,
@@ -262,7 +264,7 @@ it("refuses to rename an entry a unit's own sensor reads by name", async () => {
   const mileage = await json<SensorTemplateEntry>(
     'POST',
     `/v1/sensor-templates/${t.id}/entries`,
-    entry('Mileage', ['vehicle.mileage'], 'mileage'),
+    entry('Mileage', ['jt808.0x01 / 10'], 'mileage'),
     201,
   );
   await unit('rd', 'Reader');
@@ -287,13 +289,9 @@ it("refuses to rename an entry a unit's own sensor reads by name", async () => {
 
 it('leaves a template keeping every reading under the same name', async () => {
   await unit('lv');
-  await db.insert(telemetry).values({
-    ident: 'i-lv',
-    at: new Date(Date.UTC(2026, 4, 4, 8)),
-    acc: true,
-    odometerKm: 1234,
-    rssi: 21,
-  });
+  const at = new Date(Date.UTC(2026, 4, 4, 8));
+  await db.insert(telemetry).values({ ident: 'i-lv', at });
+  await db.insert(sensorChange).values({ ident: 'i-lv', key: 'jt808.0x01', at, value: 12340 });
   expect((await follow('lv', 'eh26')).status).toBe(200);
   const readings = async () =>
     (await json<{ sensors: Sensor[] }>('GET', '/v1/vehicles/lv/sensors')).sensors.map((s) => [
