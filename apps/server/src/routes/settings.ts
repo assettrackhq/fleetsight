@@ -12,9 +12,12 @@ import { audited, bodyOf, may, signedIn, type Vars } from './kit.js';
 
 export const settings = new Hono<Vars>();
 
+/// The brand is answered by /v1/brand alone; settings do not carry it.
+const omitBrand = ({ brand: _, ...rest }: Awaited<ReturnType<typeof readSettings>>) => rest;
+
 settings.get('/', signedIn, async (c) =>
   c.json({
-    ...(await readSettings()),
+    ...omitBrand(await readSettings()),
     /// What an installer types into the camera. Read off the screen, not out of a compose file.
     camera: { host: env.publicHost, ...env.cameraPorts },
     mail: { configured: mailConfigured(), from: env.mailFrom, link: env.consoleUrl },
@@ -27,10 +30,7 @@ settings.put('/', may('settings.write'), async (c) => {
   const result = await updateSettings(body);
   if ('error' in result) return c.json({ error: result.error }, 400);
   /// The keys and not the values: which setting an owner moved is the question a log is asked.
-  /// A brand field is named on its own, so "the logo changed" reads apart from "the colour did".
-  const fields = Object.keys(body).flatMap((key) =>
-    key === 'brand' && body.brand ? Object.keys(body.brand).map((one) => `brand.${one}`) : [key],
-  );
+  const fields = Object.keys(body);
   await audited(c, 'settings.write', 'settings', { fields });
   return c.json(result);
 });

@@ -19411,13 +19411,6 @@
           "letters": {
             "$ref": "#/components/schemas/Letters"
           },
-          "brand": {
-            "$ref": "#/components/schemas/Brand"
-          },
-          "brandSetUp": {
-            "type": "boolean",
-            "description": "Whether someone finished or skipped the brand setup, which is offered once."
-          },
           "camera": {
             "$ref": "#/components/schemas/CameraPorts"
           },
@@ -19443,8 +19436,6 @@
           "retentionDays",
           "sharing",
           "letters",
-          "brand",
-          "brandSetUp",
           "camera",
           "mail",
           "eventTypes",
@@ -19479,74 +19470,6 @@
           },
           "letters": {
             "$ref": "#/components/schemas/Letters"
-          },
-          "brand": {
-            "type": "object",
-            "properties": {
-              "shortName": {
-                "type": "string",
-                "description": "The browser tab and the home-screen icon; empty is the name."
-              },
-              "logo": {
-                "description": "The wide logo on a light surface. Replaces the mark and the name.",
-                "type": ["string", "null"]
-              },
-              "logoDark": {
-                "description": "The wide logo on a dark surface; null falls back to `logo`.",
-                "type": ["string", "null"]
-              },
-              "mark": {
-                "description": "The square mark: the collapsed menu, the favicon, the home-screen icon.",
-                "type": ["string", "null"]
-              },
-              "monogram": {
-                "type": "string",
-                "description": "One or two letters drawn when there is no mark; empty is none."
-              },
-              "color": {
-                "description": "#rrggbb, or null for the console’s own blue.",
-                "type": ["string", "null"]
-              },
-              "colorDark": {
-                "description": "The colour on a dark surface; null is `color`.",
-                "type": ["string", "null"]
-              },
-              "headline": {
-                "type": "string",
-                "description": "The sign-in page’s heading; empty is the console’s own."
-              },
-              "welcome": {
-                "type": "string",
-                "description": "One line under the heading; empty is none."
-              },
-              "supportEmail": {
-                "type": "string"
-              },
-              "supportPhone": {
-                "type": "string"
-              },
-              "supportUrl": {
-                "type": "string",
-                "description": "An http(s) address, or empty for none."
-              },
-              "privacyUrl": {
-                "type": "string",
-                "description": "An http(s) address, or empty for none."
-              },
-              "termsUrl": {
-                "type": "string",
-                "description": "An http(s) address, or empty for none."
-              },
-              "poweredBy": {
-                "type": "boolean",
-                "description": "Whether \"Powered by FleetSight\" shows on the sign-in page."
-              }
-            },
-            "additionalProperties": false
-          },
-          "brandSetUp": {
-            "type": "boolean",
-            "description": "Whether someone finished or skipped the brand setup, which is offered once."
           }
         },
         "additionalProperties": false
@@ -20166,13 +20089,6 @@
           },
           "letters": {
             "$ref": "#/components/schemas/Letters"
-          },
-          "brand": {
-            "$ref": "#/components/schemas/Brand"
-          },
-          "brandSetUp": {
-            "type": "boolean",
-            "description": "Whether someone finished or skipped the brand setup, which is offered once."
           }
         },
         "required": [
@@ -20182,9 +20098,7 @@
           "distance",
           "retentionDays",
           "sharing",
-          "letters",
-          "brand",
-          "brandSetUp"
+          "letters"
         ],
         "additionalProperties": false
       },

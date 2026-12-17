@@ -1,4 +1,4 @@
-import { type Brand, DEFAULT_LETTERS, PLAIN_BRAND } from '@fleetsight/contract';
+import { DEFAULT_LETTERS, PLAIN_BRAND } from '@fleetsight/contract';
 import type { Settings, UnitView } from '@/api';
 import { TYPES } from '../fixtures';
 import type { Body } from './index.js';
@@ -21,19 +21,14 @@ export let settings: Settings = {
   mail: { configured: false, from: '', link: '' },
   sharing: { defaultExpiryDays: 7, whoMayShare: ['owner', 'operator'] },
   letters: DEFAULT_LETTERS,
-  brand: PLAIN_BRAND,
-  // The demo opens on the fleet, not on the first-visit brand setup.
-  brandSetUp: true,
   unitsLocked: false,
   eventTypes: [...TYPES],
 };
 
 let unitViews: UnitView[] = [];
 
-export function setSettings(
-  patch: Omit<Partial<Settings>, 'brand'> & { brand?: Partial<Brand> },
-): Settings {
-  settings = { ...settings, ...patch, brand: { ...settings.brand, ...patch.brand } };
+export function setSettings(patch: Partial<Settings>): Settings {
+  settings = { ...settings, ...patch };
   return settings;
 }
 
@@ -50,7 +45,7 @@ export function handleSettings(
     if (method === 'PUT') unitViews = (body as { views: UnitView[] }).views;
     return { views: unitViews };
   }
-  if (root === 'brand') return { name: settings.installName, ...settings.brand };
+  if (root === 'brand') return { name: settings.installName, ...PLAIN_BRAND };
   if (root === 'settings') {
     if (method === 'PUT') setSettings(body as Partial<Settings>);
     return settings;
