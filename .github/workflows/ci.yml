@@ -79,7 +79,7 @@ jobs:
       - if: steps.scope.outputs.tests == 'true'
         uses: ./.github/actions/node
       - if: steps.scope.outputs.tests == 'true'
-        run: nproc && pnpm --filter @fleetsight/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4
+        run: pnpm --filter @fleetsight/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4
 
   # The commits this push, pull request or merge group adds, against the rules in AGENTS.md
   # ("Commits"). The commit-msg hook holds the same rules locally, but a commit made with
@@ -178,8 +178,8 @@ jobs:
         run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       - if: steps.scope.outputs.gateway == 'true'
         run: go vet ./...
-      # The live tests that run a real ffmpeg skip without it. Without man-db's index rebuild, which
-      # nobody reads here, the install takes half as long.
+      # The live tests that run a real ffmpeg skip without it. Removing man-db's trigger skips an
+      # index rebuild nobody reads here, about five of the install's ten seconds.
       - if: steps.scope.outputs.gateway == 'true'
         run: |
           command -v ffmpeg && exit 0
