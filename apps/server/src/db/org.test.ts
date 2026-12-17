@@ -182,3 +182,13 @@ it('keeps a browser it takes over as the newest, however long ago the first pers
   expect(held.map((row) => row.endpoint)).toContain('https://push.example/taken');
   expect(held).toHaveLength(limits.push.mostPerPerson);
 });
+
+it('puts back the batches every organisation had set aside when the CLI asks', async () => {
+  const { batchQueue } = await import('./schema.js');
+  const { retryIntake } = await import('../cli/commands.js');
+  for (const org of ['acme', 'beta'])
+    await withOrg(org, () =>
+      db.insert(batchQueue).values({ batch: {}, tries: 5, failedAt: new Date(), error: 'x' }),
+    );
+  expect(await retryIntake()).toBe(2);
+});

@@ -13,6 +13,7 @@ import {
   defaultBackupTarget,
   issueKey,
   parse,
+  retryIntake,
   roleOf,
   seedOwner,
   setPassword,
@@ -213,8 +214,7 @@ async function key(words: string[], flags: Flags): Promise<void> {
 
 async function intake(words: string[]): Promise<void> {
   if (words[0] !== 'retry') misuse('Only `fleetsight intake retry` for now.');
-  const { retrySetAside } = await import('../domain/ingest/index.js');
-  const back = await retrySetAside();
+  const back = await retryIntake();
   say(`${back} batches back in the queue; the server's intake takes them on its next tick`);
 }
 
