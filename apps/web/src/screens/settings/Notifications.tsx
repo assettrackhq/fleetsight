@@ -80,7 +80,7 @@ export function NotificationRows() {
 
   return (
     <>
-      <RowGroup title={m.common_term_notifications()}>
+      <>
         {permission === 'denied' ? (
           <>
             <ValueRow
@@ -88,7 +88,7 @@ export function NotificationRows() {
               label={m.settings_field_in_this_browser()}
               value={m.settings_badge_blocked()}
             />
-            <p className="px-4 pb-2 text-label text-muted-foreground">
+            <p className="px-2 pb-2 text-label text-muted-foreground">
               {m.settings_text_notifications_blocked()}
             </p>
           </>
@@ -121,14 +121,14 @@ export function NotificationRows() {
           onChange={(mail) => setNotifying({ mail: mail as Post })}
         />
         {settings && !settings.mail.configured && want.mail !== 'off' ? (
-          <p className="px-4 pb-2 text-label text-muted-foreground">
+          <p className="px-2 pb-2 text-label text-muted-foreground">
             {m.settings_text_mail_not_set_up()}
           </p>
         ) : null}
         {isPlainNotifying() ? null : (
           <ActionRow icon={RotateCcw} label={m.settings_button_reset()} onClick={resetNotifying} />
         )}
-      </RowGroup>
+      </>
 
       <RowGroup title={m.settings_panel_what_reaches_you()}>
         <PickRow
