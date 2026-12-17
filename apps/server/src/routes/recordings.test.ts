@@ -3,7 +3,7 @@ import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
 const { db } = await import('../db/client.js');
-const { event, media, vehicle } = await import('../db/schema.js');
+const { event, media, telemetry, vehicle } = await import('../db/schema.js');
 const { ingest } = await import('./ingest.js');
 const { live } = await import('./live.js');
 const { Hono } = await import('hono');
@@ -37,7 +37,9 @@ app.route('/live', live);
 
 const IDENT = 'cam-rec';
 const T0 = Date.UTC(2026, 4, 4, 8, 0, 0);
-await db.insert(vehicle).values({ id: 'veh-rec', ident: IDENT, name: 'Rec', lat: 57.7, lon: 11.9 });
+await db.insert(vehicle).values({ id: 'veh-rec', ident: IDENT, name: 'Rec', lat: 0, lon: 0 });
+/// Where the unit was when the recording started, which is what its card shows.
+await db.insert(telemetry).values({ ident: IDENT, at: new Date(T0 - 1000), lat: 57.7, lon: 11.9 });
 
 const clip = (channel: number, at = T0 + 1000) => ({
   key: `live:${IDENT}:${at}`,

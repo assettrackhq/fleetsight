@@ -133,6 +133,9 @@ export const limits = {
     /// One camera at a time is the point of the queue; this is how many it starts per sweep.
     perRun: num('FS_PULL_PER_RUN', 8),
     dispatchEvery: num('FS_PULL_DISPATCH_SECONDS', 10) * SECOND_MS,
+    /// A fix this long before a moment still says where the unit was: a parked camera reports
+    /// rarely, and a card or a file named after a place it left minutes ago would mislead.
+    fixBefore: num('FS_FIX_BEFORE_MINUTES', 10) * MINUTE_MS,
   },
 
   /// Throwing away what is older than the install keeps.

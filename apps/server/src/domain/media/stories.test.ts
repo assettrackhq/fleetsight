@@ -258,3 +258,42 @@ it('narrows the library to a list of units, alone or beside `unit`', async () =>
   expect((await searchMedia({ units: 'nope' })).total).toBe(0);
   expect((await searchMedia({ unit: 'veh1', units: 'nope' })).total).toBe(0);
 });
+
+it('makes a card pull played back through the recorder a footage card, not a live one', async () => {
+  await db
+    .insert(recording)
+    .values({ id: 'pull-veh1-1', vehicleId: 'veh1', ident: 'cam-1', startedAt: new Date(START) });
+  await file('a', 0, { channel: 1, recordingId: 'pull-veh1-1' });
+  await pull('p1', ['a']);
+
+  const made = await makeStoryEvent('a', 'Owner');
+  const [card] = await db.select().from(event);
+  expect(card).toMatchObject({ id: made?.eventId, type: 'footage' });
+});
+
+it('puts a card where the unit was when the footage started, not where it is now', async () => {
+  await db.delete(telemetry);
+  await db.update(vehicle).set({ lat: 1, lon: 1, speedKmh: 0 });
+  await db.insert(telemetry).values([
+    { ident: 'cam-1', at: new Date(START - 60_000), lat: 52.2, lon: 21.0, speedKmh: 40 },
+    { ident: 'cam-1', at: new Date(START + 600_000), lat: 50.0, lon: 19.9, speedKmh: 70 },
+  ]);
+  await file('a', 0);
+  await pull('p1', ['a']);
+  await makeStoryEvent('a', 'Owner');
+  expect((await db.select().from(event))[0]).toMatchObject({ lat: 52.2, lon: 21.0, speedKmh: 40 });
+
+  await db.delete(event);
+  await db.update(media).set({ eventId: null });
+  await db
+    .insert(recording)
+    .values({ id: 'r3', vehicleId: 'veh1', ident: 'cam-1', startedAt: new Date(START) });
+  await file('r-a', 0, { source: 'live', recordingId: 'r3' });
+  await makeStoryEvent('r-a', 'Owner');
+  expect((await db.select().from(event))[0]).toMatchObject({
+    type: 'live_recording',
+    lat: 52.2,
+    lon: 21.0,
+  });
+  await db.delete(telemetry);
+});

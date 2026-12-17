@@ -163,7 +163,7 @@ it('queues one pull however often a lost reply is retried', async () => {
   /// refusal is not kept: the same key may be sent again once the call is fixed.
   const refused = await run('request_footage', { ...nine, idempotencyKey: 'pull-3' });
   expect(refused.answer.isError).toBe(true);
-  expect(refused.err.error).toBe('five minutes at the most in one pull');
+  expect(refused.err.error).toBe('5 minutes at the most in one pull');
   expect(await db.select().from(sdRequest)).toHaveLength(1);
   const fixed = await run('request_footage', { ...pull, idempotencyKey: 'pull-3' });
   expect(fixed.answer.isError).toBeUndefined();

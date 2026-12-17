@@ -1,21 +1,13 @@
 // A story is what one thing that happened left behind: every file of one live recording, else of
 // one pull off the card, else of one event, else the file alone. The library lists stories.
-import { and, asc, desc, eq, gte, inArray, lte, type SQL, sql } from 'drizzle-orm';
-import { MINUTE_MS } from '../../config/time.js';
+import { and, asc, eq, inArray, type SQL, sql } from 'drizzle-orm';
 import { columns, db } from '../../db/client.js';
-import {
-  event,
-  type Media,
-  media,
-  recording,
-  sdRequest,
-  telemetry,
-  vehicle,
-} from '../../db/schema.js';
+import { event, type Media, media, recording, sdRequest, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { addressAt } from '../core/index.js';
 import { channelsOf } from '../fleet/index.js';
-import { saveAsEvent } from './recordings.js';
+import { fixAt } from './fixAt.js';
+import { PULL_RECORDING, saveAsEvent } from './recordings.js';
 
 export type StoryKind = 'recording' | 'pull' | 'event' | 'file';
 
@@ -105,14 +97,15 @@ export async function makeStoryEvent(
           .where(eq(recording.id, first.recordingId))
       )[0]
     : undefined;
-  if (rec) {
+  /// A card pull's files gather under a `pull-*` recording too, but they are footage from the past,
+  /// not a live session, so they become a footage event like any other pull.
+  if (rec && !rec.id.startsWith(PULL_RECORDING)) {
     const made = await saveAsEvent(rec);
     return made ? { eventId: made.id, made: true } : null;
   }
 
-  const unit = first.vehicleId
-    ? (await db.select(columns(vehicle)).from(vehicle).where(eq(vehicle.id, first.vehicleId)))[0]
-    : undefined;
+  const occurredAt = new Date(Math.min(...files.map((f) => f.startedAt.getTime())));
+  const fix = await fixAt(first.ident, occurredAt);
   const id = newId();
   await db.insert(event).values({
     id,
@@ -120,11 +113,11 @@ export async function makeStoryEvent(
     ident: first.ident,
     vehicleId: first.vehicleId,
     type: 'footage',
-    occurredAt: new Date(Math.min(...files.map((f) => f.startedAt.getTime()))),
+    occurredAt,
     receivedAt: new Date(),
-    lat: unit?.lat ?? null,
-    lon: unit?.lon ?? null,
-    speedKmh: unit?.speedKmh ?? null,
+    lat: fix?.lat ?? null,
+    lon: fix?.lon ?? null,
+    speedKmh: fix?.speedKmh ?? null,
     source: first.source,
     detail: { by, files: files.length },
   });
@@ -139,9 +132,6 @@ export async function makeStoryEvent(
     );
   return { eventId: id, made: true };
 }
-
-/** A fix this far before a file started still says where it was taken. */
-const FIX_BEFORE_MS = 10 * MINUTE_MS;
 
 export type IndexLine = {
   file: string;
@@ -185,20 +175,7 @@ export async function storyIndex(
   const used = new Set<string>();
   const lines = [];
   for (const f of files) {
-    const fix = (
-      await db
-        .select({ lat: telemetry.lat, lon: telemetry.lon })
-        .from(telemetry)
-        .where(
-          and(
-            eq(telemetry.ident, f.ident),
-            eq(telemetry.valid, true),
-            lte(telemetry.at, f.startedAt),
-            gte(telemetry.at, new Date(+f.startedAt - FIX_BEFORE_MS)),
-          ),
-        )
-        .orderBy(desc(telemetry.at))
-    )[0];
+    const fix = await fixAt(f.ident, f.startedAt);
     /// The camera chose the name; only a plain extension is carried into the archive's own.
     const dotted = f.fileName.slice(Math.max(0, f.fileName.lastIndexOf('.')));
     const ext = /^\.\w{1,8}$/.test(dotted) ? dotted : '';

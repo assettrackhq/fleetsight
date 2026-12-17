@@ -16,11 +16,11 @@ import { compile } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import { alertExpression } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { SECOND_MS } from '../../config/time.js';
+import { MINUTE_MS, SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, unitGroup, user, vehicle, zone, zoneGroup } from '../../db/schema.js';
 import { refusedHost } from '../../infra/outbound.js';
-import { isChannelNumber, scopeIds } from '../fleet/index.js';
+import { CHANNELS_MAX, isChannelNumber, scopeIds } from '../fleet/index.js';
 import { sensorsOf } from '../sensors/index.js';
 
 export type Refusal = { error: string };
@@ -171,11 +171,13 @@ async function conditionError(
 /// What a video, an image or a webhook can never do, whoever it reaches.
 function mediaError(where: string, one: AlertAction): string | undefined {
   if (one.kind === 'video' || one.kind === 'image') {
-    if (!one.channels.every(isChannelNumber)) return `${where}: a channel is a number from 1 to 16`;
+    if (!one.channels.every(isChannelNumber))
+      return `${where}: a channel is a number from 1 to ${CHANNELS_MAX}`;
     if (one.kind === 'image') return undefined;
     const span = (one.beforeS + one.afterS) * SECOND_MS;
     if (span === 0) return `${where}: a clip needs seconds before or after the moment`;
-    if (span > limits.footage.longestPull) return `${where}: five minutes at the most in one pull`;
+    if (span > limits.footage.longestPull)
+      return `${where}: ${limits.footage.longestPull / MINUTE_MS} minutes at the most in one pull`;
     return undefined;
   }
   if (one.kind !== 'webhook') return undefined;

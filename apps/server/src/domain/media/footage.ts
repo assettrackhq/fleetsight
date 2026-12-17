@@ -9,6 +9,7 @@ import {
   type Quality,
 } from '@fleetsight/contract';
 import { and, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { event, eventComment, sdRequest, vehicle } from '../../db/schema.js';
@@ -130,10 +131,13 @@ function dueAt(row: Pull): string | null {
   return new Date(row.sentAt.getTime() + wait).toISOString();
 }
 
+/// An ISO 8601 time with its zone, `Z` or an offset. `new Date` would read a zone-less time in the
+/// host's zone and roll an impossible day into the next month, so neither is accepted.
+const ZONED = z.iso.datetime({ offset: true });
+
 export function asDate(raw: unknown): Date | null {
-  if (typeof raw !== 'string' || raw === '') return null;
-  const date = new Date(raw);
-  return Number.isNaN(date.getTime()) ? null : date;
+  const read = ZONED.safeParse(raw);
+  return read.success ? new Date(read.data) : null;
 }
 
 /// A queued pull, the refusal to give the route, or null when the vehicle is not here. `eventId`
@@ -173,7 +177,7 @@ export async function requestFootage(
     return { error: 'a window: from before to' };
   }
   if (to.getTime() - from.getTime() > limits.footage.longestPull) {
-    return { error: 'five minutes at the most in one pull' };
+    return { error: `${limits.footage.longestPull / MINUTE_MS} minutes at the most in one pull` };
   }
   const card = cardOf(input.card);
   if (card && 'error' in card) return card;
