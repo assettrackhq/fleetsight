@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useLocation } from 'react-router-dom';
 import { RowSection } from '@/components/ui/setting-rows';
 import { cn } from '@/lib/cn';
 
@@ -27,13 +28,17 @@ const READ_LINE = 120;
 export function FormPage({ sections }: { sections: FormSection[] }): ReactElement {
   const outline = sections.length >= OUTLINE_FROM;
   const root = useRef<HTMLDivElement>(null);
-  const current = useCurrent(sections, outline, root);
+  const { current, hold } = useCurrent(sections, outline, root);
   return (
     // The side columns share what is left, so the column is centred; the right one keeps room for
     // the outline, and on a tight screen the column gives way to the left instead of covering it.
+    // Without an outline there is no right column, so the column is centred on its own.
     <div
       ref={root}
-      className="lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,720px)_minmax(12rem,1fr)] lg:gap-6"
+      className={cn(
+        outline &&
+          'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,720px)_minmax(12rem,1fr)] lg:gap-6',
+      )}
     >
       <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3 lg:col-start-2">
         {sections.map((s) => (
@@ -51,6 +56,7 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
               <a
                 key={s.id}
                 href={`#${s.id}`}
+                onClick={() => hold(s.id)}
                 aria-current={s.id === current ? 'true' : undefined}
                 className={cn(
                   'flex h-row items-center truncate rounded-md px-2 text-body transition-colors',
@@ -69,24 +75,64 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
   );
 }
 
-/** The section being read: the last one whose top has passed the read line, the first until then. */
+/** What a person does to move the page themselves: any of these ends a hold. */
+const OWN_MOVES = ['wheel', 'touchmove', 'keydown', 'pointerdown'] as const;
+
+/**
+ * The section being read: the last one whose top has passed the read line, the first until then.
+ * A section asked for by the address or by a click in the outline is held as current, and kept in
+ * view while the sections above it load and grow, until the person scrolls or clicks themselves.
+ */
 function useCurrent(
   sections: FormSection[],
   track: boolean,
   root: RefObject<HTMLDivElement | null>,
 ) {
-  const [current, setCurrent] = useState(sections[0]?.id);
   const ids = sections.map((s) => s.id).join(' ');
+  const { hash } = useLocation();
+  const asked = decodeURIComponent(hash.slice(1));
+  const [current, setCurrent] = useState(() =>
+    ids.split(' ').includes(asked) ? asked : sections[0]?.id,
+  );
+  const held = useRef<string | null>(null);
+  const hold = (id: string) => {
+    held.current = id;
+    setCurrent(id);
+  };
+
   useEffect(() => {
-    const list = ids.split(' ');
-    // A link such as /account#appearance lands before the sections exist, so the browser never scrolls.
-    const asked = window.location.hash.slice(1);
-    if (list.includes(asked)) document.getElementById(asked)?.scrollIntoView();
+    const release = () => {
+      held.current = null;
+    };
+    for (const move of OWN_MOVES) document.addEventListener(move, release, { capture: true });
+    return () => {
+      for (const move of OWN_MOVES) document.removeEventListener(move, release, { capture: true });
+    };
+  }, []);
+
+  // A link such as /account#appearance lands before the sections have loaded, so the browser
+  // finds nothing to scroll to; and sections above it that load later push it down again.
+  useEffect(() => {
+    if (!ids.split(' ').includes(asked)) return;
+    held.current = asked;
+    setCurrent(asked);
+    const land = () => {
+      if (held.current === asked) document.getElementById(asked)?.scrollIntoView();
+    };
+    land();
+    const grows = new ResizeObserver(land);
+    if (root.current) grows.observe(root.current);
+    return () => grows.disconnect();
+  }, [asked, ids, root]);
+
+  useEffect(() => {
     if (!track) return;
+    const list = ids.split(' ');
     function onScroll(e: Event) {
       const box = e.target instanceof Element ? e.target : document.documentElement;
       // A menu's list scrolling inside the page is not the page scrolling.
       if (!root.current || !box.contains(root.current)) return;
+      if (held.current) return setCurrent(held.current);
       // At the bottom the last sections can never reach the line, so the last one is current.
       if (box.scrollTop + box.clientHeight >= box.scrollHeight - 2) return setCurrent(list.at(-1));
       const top =
@@ -101,5 +147,5 @@ function useCurrent(
     document.addEventListener('scroll', onScroll, { capture: true, passive: true });
     return () => document.removeEventListener('scroll', onScroll, { capture: true });
   }, [ids, track, root]);
-  return current;
+  return { current, hold };
 }
