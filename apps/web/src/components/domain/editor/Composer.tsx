@@ -87,6 +87,7 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
   const [empty, setEmpty] = useState(true);
   const [on, setOn] = useState<Record<string, boolean>>({});
   const latest = useRef({ busy, onPost });
+  const refocus = useRef(false);
   latest.current = { busy, onPost };
 
   const post = useCallback(async () => {
@@ -96,6 +97,7 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
       .read(() => $convertToMarkdownString(MARKDOWN, undefined, true))
       .trim();
     if (!markdown || busy) return;
+    refocus.current = true;
     if ((await onPost(markdown)) === false) return;
     editor.update(() => {
       $getRoot().clear();
@@ -104,6 +106,16 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
 
   useEffect(() => {
     editor.setEditable(!busy);
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    // A box that stopped being editable lost the caret. It is focusable again only after the
+    // next render, and focus the person has since moved elsewhere stays there.
+    const frame = requestAnimationFrame(() => {
+      const card = editor.getRootElement()?.closest('.rounded-lg');
+      const active = document.activeElement;
+      if (active === document.body || card?.contains(active)) editor.focus();
+    });
+    return () => cancelAnimationFrame(frame);
   }, [editor, busy]);
 
   useEffect(() => {

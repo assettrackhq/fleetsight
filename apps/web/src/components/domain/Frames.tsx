@@ -60,7 +60,10 @@ export function Frames({
     watch.observe(el);
     return () => watch.disconnect();
   }, [near]);
-  const shown = files.slice(0, 4).filter((f) => !failed.includes(f.id) && hasFrame(f.kind));
+  const shown = files
+    .filter((f) => hasFrame(f.kind))
+    .slice(0, 4)
+    .filter((f) => !failed.includes(f.id));
   const fail = (id: string) => setFailed((was) => [...was, id]);
   const [ready, setReady] = useState<string[]>([]);
   const done = (id: string) => setReady((was) => (was.includes(id) ? was : [...was, id]));

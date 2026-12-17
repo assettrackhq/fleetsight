@@ -128,10 +128,10 @@ export function LiveTile({
     const moved = card();
     void setQuality(tile.vehicleId, tile.channel, next, moved, () => active.current)
       .then(() => {
-        if (!active.current) return;
-        setFailed(null);
+        // The chosen quality is stored by now, so the address follows it even on a stopped tile.
         setSd(next);
         if (moved) setAt(moved.from);
+        if (active.current) setFailed(null);
       })
       .catch((why: Error) => {
         if (active.current) setFailed(failureOf(why));

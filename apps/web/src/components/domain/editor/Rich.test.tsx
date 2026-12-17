@@ -23,6 +23,10 @@ describe('Rich', () => {
     expect(html('one\ntwo').match(/<p/g)).toHaveLength(2);
   });
 
+  it('keeps the height of an empty line', () => {
+    expect(html('one\n\ntwo')).toContain('>\u00a0</p>');
+  });
+
   it('follows only a link that says where it goes', () => {
     expect(html('[site](https://example.com)')).toContain('href="https://example.com"');
     const script = html('[tap](javascript:alert(1))');

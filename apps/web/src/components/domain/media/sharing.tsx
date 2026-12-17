@@ -46,9 +46,12 @@ export function ShareStory({
 export function ShareDefaults({ me }: { me: Me }) {
   const { data, reload } = useLoad<Settings>(can(me, 'settings.write') ? '/settings' : null);
   const { send, busy, error } = useSend();
-  const [stored, setStored] = useState<Settings['sharing'] | null>(null);
+  // What the save answered stands in only until the reload brings newer data.
+  const [stored, setStored] = useState<{ over: Settings; sharing: Settings['sharing'] } | null>(
+    null,
+  );
   if (!data) return null;
-  const sharing = stored ?? data.sharing;
+  const sharing = stored?.over === data ? stored.sharing : data.sharing;
   const whoMay = new Set(sharing.whoMayShare);
   const days = [...new Set([1, 3, 7, 14, 30, sharing.defaultExpiryDays])].sort((a, b) => a - b);
   const save = async (next: Partial<Settings['sharing']>) => {
@@ -56,7 +59,7 @@ export function ShareDefaults({ me }: { me: Me }) {
       api.put<Settings>('/settings', { sharing: { ...sharing, ...next } }),
     );
     if (saved === undefined) return;
-    setStored(saved.sharing);
+    setStored({ over: data, sharing: saved.sharing });
     reload();
   };
   return (

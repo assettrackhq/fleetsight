@@ -143,7 +143,7 @@ export function Rich({ text }: { text: string }) {
       const line = run[0] ?? '';
       blocks.push(
         <p key={key} className={THEME.paragraph}>
-          {line ? inline(line, key) : ' '}
+          {line ? inline(line, key) : '\u00a0'}
         </p>,
       );
     } else if (kind === 'quote') {

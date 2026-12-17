@@ -219,10 +219,12 @@ export function useTrackPointer(
   const pick = useRef(onPick);
   pick.current = onPick;
   const on = Boolean(onHover || onPick);
+  const track = useRef(points);
+  track.current = points;
   useEffect(() => {
-    if (!map || !on || points.length === 0) return;
+    if (!map || !on) return;
     const at = (e: maplibregl.MapLayerMouseEvent) => {
-      const fix = points[nearestFix(points, e.lngLat.lng, e.lngLat.lat)];
+      const fix = track.current[nearestFix(track.current, e.lngLat.lng, e.lngLat.lat)];
       return fix ? Date.parse(fix.at) : null;
     };
     const move = (e: maplibregl.MapLayerMouseEvent) => {
@@ -247,5 +249,5 @@ export function useTrackPointer(
       hover.current?.(null);
       map.getCanvas().style.cursor = '';
     };
-  }, [map, points, on]);
+  }, [map, on]);
 }

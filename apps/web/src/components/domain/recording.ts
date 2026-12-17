@@ -31,10 +31,8 @@ const caps = new Map<number, number>();
 /** What a recording asked to end before the server had named it still owes that server once the id arrives. */
 const owed = new Map<number, 'stop' | 'discard'>();
 /** Tiles on screen per stream: a stream someone is looking at stays open when its recording ends. */
-const viewers = new Map<
-  string,
-  number
->(); /** Cameras playing their card from a moment: asked for, or their playback ordered. An order for
+const viewers = new Map<string, number>();
+/** Cameras playing their card from a moment: asked for, or their playback ordered. An order for
  * live would end that playback, and the playback order itself arms the recording. */
 const cards = new Map<string, 'asked' | 'playing'>();
 export const fromCard = (unitId: string, channel: number, state: 'asked' | 'playing' | null) =>

@@ -27,7 +27,7 @@ export const SHARE_READY = {
 export function expiryOptions(days: number, longest: number): number[] {
   const presets = [...new Set([1, ...(longest > 7 ? [7] : []), longest])];
   if (presets.includes(days)) return presets;
-  return [...presets.slice(0, -1), days, ...presets.slice(-1)];
+  return [...presets, days].sort((a, b) => a - b);
 }
 
 /**
