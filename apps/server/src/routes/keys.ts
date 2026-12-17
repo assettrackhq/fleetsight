@@ -3,11 +3,7 @@
 // A revoked key is kept and not deleted, so the audit log's actor still has a row to name.
 
 import { Hono } from 'hono';
-import { actionsOf, keyCeiling, listApiKeys, revokeApiKey } from '../access/apikey.js';
-import type { Terms } from '../access/device.js';
-import { type Action, isRole } from '../access/rbac.js';
-import { limits } from '../config/limits.js';
-import { DAY_MS } from '../config/time.js';
+import { actionsOf, listApiKeys, revokeApiKey } from '../access/apikey.js';
 import type { ApiKey } from '../db/schema.js';
 import { audited, may, type Vars } from './kit.js';
 
@@ -45,42 +41,6 @@ export function nameOf(parsed: unknown): { name: string } | { error: string } {
   const body = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as { name?: unknown };
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   return name ? { name } : { error: 'a key needs a name' };
-}
-
-/**
- * The name, role, actions and term a key is asked for, or the sentence a 400 answers with. The
- * ceiling for the role is both the default and the limit: an action outside it is refused rather
- * than dropped, so nobody is handed a key narrower than the one they asked for.
- */
-export function termsOf(parsed: unknown): Terms | { error: string } {
-  /// `null` and `3` are valid JSON, so a parse that succeeded is not yet an object to read.
-  const body = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as Record<
-    string,
-    unknown
-  >;
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
-  if (!name) return { error: 'a key needs a name' };
-  if (body.role !== undefined && !isRole(body.role)) return { error: 'no such role' };
-  const role = isRole(body.role) ? body.role : 'viewer';
-
-  const ceiling = keyCeiling(role);
-  let actions = ceiling;
-  if (body.actions !== undefined) {
-    if (!Array.isArray(body.actions)) return { error: 'actions must be a list' };
-    const asked = body.actions as Action[];
-    const outside = asked.filter((action) => !ceiling.includes(action));
-    if (outside.length > 0) return { error: `a ${role} key may not carry ${outside.join(', ')}` };
-    if (asked.length === 0) return { error: 'a key needs at least one action' };
-    actions = ceiling.filter((action) => asked.includes(action));
-  }
-
-  const days =
-    typeof body.expiresInDays === 'number' ? body.expiresInDays : limits.access.keyLife / DAY_MS;
-  const most = limits.access.keyLifeMost / DAY_MS;
-  if (!Number.isFinite(days) || days < 1 || days > most) {
-    return { error: `a key lives from 1 to ${most} days` };
-  }
-  return { name, role, actions, expiresAt: new Date(Date.now() + days * DAY_MS) };
 }
 
 keys.delete('/:id', may('keys.write'), async (c) => {

@@ -10,7 +10,6 @@ import { type ApiKey, type DeviceLogin, deviceLogin, user } from '../db/schema.j
 import { newId } from '../infra/id.js';
 import { state } from '../ports/index.js';
 import { createApiKey, hashApiKey } from './apikey.js';
-import type { Action, Role } from './rbac.js';
 
 /// Consonants only, without the ones read as digits or each other: no word can be spelt by
 /// accident, and 20^8 codes is far more than ten minutes of guessing reaches.
@@ -68,7 +67,8 @@ export async function findDevice(typed: string): Promise<DeviceLogin | null> {
   return rows[0] ?? null;
 }
 
-export type Terms = { name: string; role: Role; actions: Action[]; expiresAt: Date };
+/// What an approval says: the key's name. The key is the approver's, so nothing else is chosen.
+export type Terms = { name: string };
 type Approver = { id: string; name: string };
 export type Decided = DeviceLogin | 'missing' | 'decided';
 
@@ -96,9 +96,6 @@ export const approveDevice = (typed: string, terms: Terms, by: Approver) =>
     approverId: by.id,
     approverName: by.name,
     keyName: terms.name,
-    role: terms.role,
-    actions: terms.actions,
-    keyExpiresAt: terms.expiresAt,
   });
 
 export const denyDevice = (typed: string, by: Approver) =>

@@ -1467,16 +1467,6 @@
               }
             }
           },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "404": {
             "description": "A refusal.",
             "content": {
@@ -1487,13 +1477,12 @@
               }
             }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/device/{code}/approve": {
       "post": {
-        "summary": "Approve a sign-in with the key it will be given. The key is minted on the next poll.",
+        "summary": "Approve a sign-in with a key of the approver's own, by its name. The key is minted on the next poll and acts with the approver’s role.",
         "parameters": [
           {
             "name": "code",
@@ -1535,16 +1524,6 @@
               }
             }
           },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "404": {
             "description": "A refusal.",
             "content": {
@@ -1575,8 +1554,7 @@
               }
             }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/device/{code}/deny": {
@@ -1613,16 +1591,6 @@
               }
             }
           },
-          "403": {
-            "description": "A refusal.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
           "404": {
             "description": "A refusal.",
             "content": {
@@ -1643,8 +1611,7 @@
               }
             }
           }
-        },
-        "x-fleetsight-action": "keys.write"
+        }
       }
     },
     "/v1/settings": {

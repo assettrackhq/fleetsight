@@ -1,6 +1,6 @@
 // `fleetsight login`: a terminal asks for a code, a person approves it in the console, and the
-// terminal's next poll is handed a key. Starting and polling answer anyone; deciding needs a
-// person who may mint keys, because approving is minting one.
+// terminal's next poll is handed a key. Starting and polling answer anyone; deciding needs only a
+// signed-in person, because the key approved is that person's own and acts with their role.
 import { Hono } from 'hono';
 import {
   approveDevice,
@@ -16,8 +16,8 @@ import { SECOND_MS } from '../config/time.js';
 import { withOrg } from '../db/org.js';
 import type { DeviceLogin } from '../db/schema.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
-import { shown, termsOf } from './keys.js';
-import { audited, bodyOf, may, type Vars } from './kit.js';
+import { nameOf, shown } from './keys.js';
+import { audited, bodyOf, signedIn, type Vars } from './kit.js';
 
 const interval = Math.ceil(limits.access.devicePoll / SECOND_MS);
 
@@ -80,8 +80,8 @@ device.post('/token', async (c) => {
       return c.json({ error: 'this code was already used: its key went to the first poll' }, 410);
   }
   const { key, token, org, login } = got;
-  /// Written as the person who approved it: they chose what the key may do, and the terminal that
-  /// collected it is named in the detail.
+  /// Written as the person who approved it, whose key it is; the terminal that collected it is
+  /// named in the detail.
   await withOrg(org, () =>
     writeAudit({
       actorId: login.approverId,
@@ -92,10 +92,9 @@ device.post('/token', async (c) => {
         via: 'device',
         client: login.client,
         name: key.name,
+        owner: key.ownerUserId,
         role: key.role,
         prefix: key.prefix,
-        actions: key.actions,
-        expiresAt: key.expiresAt?.toISOString() ?? null,
       },
       ip: callerIp(c),
     }),
@@ -103,7 +102,7 @@ device.post('/token', async (c) => {
   return c.json({ ...shown(key), secret: token }, 200);
 });
 
-device.get('/:code', may('keys.write'), async (c) => {
+device.get('/:code', signedIn, async (c) => {
   const row = await findDevice(c.req.param('code'));
   return row ? c.json(request(row)) : c.json(NO_CODE, 404);
 });
@@ -115,8 +114,8 @@ const decided = (got: Decided) =>
       ? ({ refusal: DECIDED, status: 409 } as const)
       : ({ row: got } as const);
 
-device.post('/:code/approve', may('keys.write'), async (c) => {
-  const terms = termsOf(await c.req.json().catch(() => null));
+device.post('/:code/approve', signedIn, async (c) => {
+  const terms = nameOf(await c.req.json().catch(() => null));
   if ('error' in terms) return c.json(terms, 400);
   const me = c.get('user');
   const out = decided(
@@ -128,14 +127,12 @@ device.post('/:code/approve', may('keys.write'), async (c) => {
     client: out.row.client,
     ip: out.row.ip,
     name: terms.name,
-    role: terms.role,
-    actions: terms.actions,
-    expiresAt: terms.expiresAt.toISOString(),
+    owner: me?.id,
   });
   return c.json(request(out.row));
 });
 
-device.post('/:code/deny', may('keys.write'), async (c) => {
+device.post('/:code/deny', signedIn, async (c) => {
   const me = c.get('user');
   const out = decided(
     await denyDevice(c.req.param('code'), { id: me?.id ?? '', name: me?.name ?? '' }),
