@@ -2,7 +2,7 @@
 
 import type { IngestBatch, IngestPosition } from '@fleetsight/contract';
 import { eq } from 'drizzle-orm';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 
 const ports = await import('../../ports/index.js');
 ports.install({ ...ports.deps(), org: undefined });
@@ -120,13 +120,34 @@ it('queues nothing for a batch none of whose rows has an owner', async () => {
   expect(await queued()).toEqual(before);
 });
 
-it("drops a stranger's rows when the install drops unclaimed devices, even with an organisation of its own", async () => {
+it("drops a stranger's rows when the install drops unclaimed devices, and keeps it findable", async () => {
   const kept = ports.deps();
-  ports.install({ ...kept, org: 'acme', dropUnclaimed: true });
+  const removed: string[] = [];
+  ports.install({
+    ...kept,
+    org: 'acme',
+    dropUnclaimed: true,
+    media: { ...kept.media, remove: async (key: string) => void removed.push(key) },
+  });
   try {
-    const parts = await splitByOrg(batch);
+    const clip = {
+      ident: 'cam-nobody',
+      key: 'clip-1',
+      storageKey: 'nobody/clip-1.mp4',
+    } as unknown as NonNullable<IngestBatch['media']>[number];
+    const parts = await splitByOrg({ ...batch, media: [clip] });
     expect([...parts.keys()].sort()).toEqual(['acme', 'beta']);
     expect(parts.get('acme')?.positions?.map((p) => p.ident)).toEqual(['cam-a']);
+    expect(parts.get('acme')?.media).toBeUndefined();
+    await vi.waitFor(() => expect(removed).toEqual(['nobody/clip-1.mp4']));
+
+    const { knockingIdents } = await import('../fleet/index.js');
+    const knocks = await withOrg('acme', () => knockingIdents());
+    expect(knocks.map((k) => k.ident)).toContain('cam-nobody');
+    /// A client's own organisation is not shown strangers.
+    expect((await withOrg('beta', () => knockingIdents())).map((k) => k.ident)).not.toContain(
+      'cam-nobody',
+    );
   } finally {
     ports.install(kept);
   }

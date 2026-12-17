@@ -98,6 +98,9 @@ export const limits = {
     /// Rows one insert or update statement carries: a statement holds at most 65535 parameters, and
     /// the widest row here binds about thirty. Held to 1..2000 so a mistyped value cannot reach it.
     rowsPerInsert: Math.min(2000, Math.max(1, Math.trunc(num('FS_INGEST_ROWS_PER_INSERT', 1000)))),
+    /// Devices nobody has created that one process remembers when the install drops their rows;
+    /// protects memory from idents a sender invents.
+    unclaimedKept: num('FS_INGEST_UNCLAIMED_KEPT', 1024),
   },
   /// The queue between a gateway's batch and the engine.
   intake: {

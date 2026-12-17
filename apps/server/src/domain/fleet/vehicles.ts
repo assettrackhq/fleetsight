@@ -10,7 +10,7 @@ import {
   type UnitColor,
   type UnitIcon,
 } from '@fleetsight/contract';
-import { and, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import {
   forgetSpans,
   requestReplay,
@@ -38,6 +38,7 @@ import { lockKey } from '../core/index.js';
 import type { Channel } from './channels.js';
 import { learnSensors } from './protocol.js';
 import { rekeyed } from './rekey.js';
+import { type Knock, unclaimedKnocks } from './unclaimed.js';
 
 export type NewUnit = {
   name: string;
@@ -295,13 +296,32 @@ function mergedTrip(own: Vehicle['trip'], patch: TripPatch): Vehicle['trip'] {
 
 /// Idents that sent positions but belong to no unit. A bad fix counts here, unlike everywhere
 /// else: a camera reporting nothing but noise is still a camera knocking. Times are epoch ms.
-export async function knockingIdents(): Promise<
-  { ident: string; firstSeenAt: number; lastSeenAt: number }[]
-> {
+export async function knockingIdents(): Promise<Knock[]> {
+  const kept = await storedKnocks();
+  const known = new Set(kept.map((k) => k.ident));
+  const dropped = unclaimedKnocks().filter((k) => !known.has(k.ident));
+  if (dropped.length === 0) return kept;
+  const claimed = new Set(
+    (
+      await db
+        .select({ ident: vehicle.ident })
+        .from(vehicle)
+        .where(
+          inArray(
+            vehicle.ident,
+            dropped.map((k) => k.ident),
+          ),
+        )
+    ).map((r) => r.ident),
+  );
+  return [...kept, ...dropped.filter((k) => !claimed.has(k.ident))];
+}
+
+async function storedKnocks(): Promise<Knock[]> {
   /// Each step asks the (ident, at) primary key for the next ident after the last, so the walk
   /// costs one lookup per camera and not one read of every message kept; first and last seen are
   /// two more lookups on the same key.
-  return rowsOf<{ ident: string; firstSeenAt: number; lastSeenAt: number }>(sql`
+  return rowsOf<Knock>(sql`
     with recursive seen(ident) as (
       select min(${telemetry.ident}) from ${telemetry}
       union all
