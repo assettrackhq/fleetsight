@@ -207,6 +207,7 @@ export async function assignFile(
         kind: 'tacho_card',
         value: row.cardNumber,
         issuingState: row.cardNation,
+        expiresOn: row.cardExpiresOn,
       });
       if (!added) return { error: `no driver ${body.driverId}` };
       if ('error' in added) return added;
