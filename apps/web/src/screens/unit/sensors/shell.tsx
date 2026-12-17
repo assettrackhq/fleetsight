@@ -14,6 +14,7 @@ import { deleteItem, type MenuItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, TitleInput } from '@/components/ui/panel';
 import { m } from '@/paraglide/messages.js';
+import { renamed } from './panel-state';
 import { IntervalsSection, LimitsSection } from './ranges';
 import { isDigital, LogicSection, ReadsAsSection, type Shown, ValueSection } from './sections';
 
@@ -47,11 +48,8 @@ export function useSensorEdit<D extends Shown>(
     }));
   };
   const rename = () => {
-    const next = name.trim();
     if (fresh) return;
-    const saved = sensor.name;
-    if (next && next !== saved) void onPatch({ name: next }).then((ok) => ok || setName(saved));
-    else setName(saved);
+    void renamed(name, sensor.name, onPatch, setName);
   };
   return { draft, shown, name, setName, change, retype, rename };
 }
@@ -141,7 +139,10 @@ export function SensorShell({
         <Confirm
           open={dropping}
           onClose={() => setDropping(false)}
-          onConfirm={onDelete}
+          onConfirm={() => {
+            setDropping(false);
+            onDelete();
+          }}
           title={m.common_dialog_delete_name({ name: saved })}
           verb={m.common_dialog_delete_confirm()}
           danger

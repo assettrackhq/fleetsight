@@ -53,6 +53,7 @@
   "common_empty_no_units": "No units yet",
   "common_empty_nothing_in_period": "Nothing in this period",
   "common_empty_nothing_matches": "Nothing matches",
+  "common_error_copy": "Could not copy to the clipboard.",
   "common_error_too_many": "Too many tries. Wait a moment and try again.",
   "common_error_unreachable": "The console cannot reach the server.",
   "common_field_add_widget": "Add a widget",
@@ -138,6 +139,7 @@
   "common_term_map": "Map",
   "common_term_max_speed": "Max speed",
   "common_term_model": "Model",
+  "common_term_month": "Month",
   "common_term_monitoring": "Monitoring",
   "common_term_name": "Name",
   "common_term_note": "Note",
@@ -196,6 +198,7 @@
   "common_term_user": "User",
   "common_term_van": "Van",
   "common_term_video": "Video",
+  "common_term_week": "Week",
   "common_term_vin": "VIN",
   "common_term_zones": "Zones",
   "common_text_channels": [

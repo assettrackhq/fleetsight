@@ -17,6 +17,7 @@ const {
   isSd,
   openStream,
   pause,
+  pauseAll,
   ranFor,
   record,
   resume,
@@ -130,6 +131,19 @@ describe('a running recording', () => {
     await vi.advanceTimersByTimeAsync(5_000);
     const rec = runningFor('v7');
     expect(rec && ranFor(rec, Date.now())).toBe(5_000);
+  });
+
+  it('pauses every running recording, orders its camera off, and says which it paused', async () => {
+    record(unit, [1]);
+    await vi.advanceTimersByTimeAsync(0);
+    const key = runningFor('v7')?.key ?? -1;
+    post.mockClear();
+    expect(pauseAll()).toEqual([key]);
+    expect(post).toHaveBeenCalledWith('/live/v7', { channel: 1, stop: true });
+    expect(pauseAll()).toEqual([]);
+    post.mockClear();
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS * 2);
+    expect(post).not.toHaveBeenCalled();
   });
 
   it('throws away a recording whose only length is its pause', async () => {

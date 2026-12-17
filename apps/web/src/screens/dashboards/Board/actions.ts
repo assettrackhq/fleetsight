@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { api, type Dashboard, type DashboardDefinition, type useSend } from '@/api';
 import type { UnitsPick } from '@/components/domain/UnitsField';
 import type { useGo } from '@/components/nav';
@@ -49,6 +50,14 @@ export function useBoardActions({
   /** The delete dialog is done, whatever came of it. */
   onDropped: () => void;
 }) {
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
   async function keep() {
     const body = { name: name.trim() || m.dashboards_text_default_name(), visibility, definition };
     const saved = await send(
@@ -61,7 +70,7 @@ export function useBoardActions({
     if (!saved) return;
     leave();
     onListed();
-    if (fresh) navigate(`/dashboards/${saved.id}${search}`, { replace: true });
+    if (fresh && alive.current) navigate(`/dashboards/${saved.id}${search}`, { replace: true });
   }
 
   async function duplicate() {
@@ -76,7 +85,7 @@ export function useBoardActions({
     );
     if (made) {
       onListed();
-      navigate(`/dashboards/${made.id}${search}`);
+      if (alive.current) navigate(`/dashboards/${made.id}${search}`);
     }
   }
 
@@ -86,7 +95,10 @@ export function useBoardActions({
       return true;
     }, m.dashboards_receipt_deleted());
     onDropped();
-    if (gone) navigate('/dashboards');
+    if (gone) {
+      onListed();
+      if (alive.current) navigate('/dashboards');
+    }
   }
 
   return { keep, duplicate, drop };

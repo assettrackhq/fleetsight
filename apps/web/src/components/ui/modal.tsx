@@ -1,7 +1,7 @@
 // The one dialog, built on native <dialog>: Escape, the focus trap and the backdrop come free.
 // Mounted only while open, so a form inside starts empty every time it is opened.
 
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useId, useState } from 'react';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Button, CloseButton } from './button';
@@ -25,6 +25,7 @@ export function Modal({
   children: ReactNode;
 }) {
   const [node, setNode] = useState<HTMLDialogElement | null>(null);
+  const titleId = useId();
 
   useEffect(() => {
     if (!node) return;
@@ -38,6 +39,7 @@ export function Modal({
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it through onCancel below
     <dialog
       ref={setNode}
+      aria-labelledby={titleId}
       // Escape fires cancel, not close: without this the dialog shuts while the prop still says open.
       onCancel={(e) => {
         e.preventDefault();
@@ -58,7 +60,9 @@ export function Modal({
         )}
       >
         <div className="min-w-0 flex-1">
-          <h2 className="text-field leading-5 font-semibold">{title}</h2>
+          <h2 id={titleId} className="text-field leading-5 font-semibold">
+            {title}
+          </h2>
           {hint ? <p className="mt-0.5 text-label text-muted-foreground">{hint}</p> : null}
         </div>
         <CloseButton onClose={onClose} />
@@ -83,6 +87,7 @@ export function Confirm({
   title,
   body,
   verb,
+  cancel,
   danger = false,
   busy = false,
 }: {
@@ -92,6 +97,8 @@ export function Confirm({
   title: string;
   body?: string;
   verb: string;
+  /** What closing it does, where that is more than calling the question off. */
+  cancel?: string;
   danger?: boolean;
   busy?: boolean;
 }) {
@@ -103,7 +110,7 @@ export function Confirm({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            {m.common_button_cancel()}
+            {cancel ?? m.common_button_cancel()}
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
             {busy ? m.common_badge_working() : verb}

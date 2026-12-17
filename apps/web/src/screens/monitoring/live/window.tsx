@@ -1,7 +1,7 @@
 // One unit's window on the live wall: dragged by its bar, sized from its corner. It is taken down
 // from the unit list, so the bar carries only the cameras and the recording.
 
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Unit } from '@/api';
 import type { Rec } from '@/components/domain/recording';
 import { UnitLive } from '@/components/domain/video/live';
@@ -46,11 +46,14 @@ export function UnitWindow({
   onCameras: (channels: number[]) => void;
 }) {
   const from = useRef<{ x: number; y: number; box: Box } | null>(null);
+  const dragging = useRef<(() => void) | null>(null);
+  useEffect(() => () => dragging.current?.(), []);
 
   function grab(e: React.PointerEvent, resize: boolean) {
     if ((e.target as HTMLElement).closest('button') && !resize) return;
     e.preventDefault();
     onFront();
+    dragging.current?.();
     from.current = { x: e.clientX, y: e.clientY, box };
     const move = (ev: PointerEvent) => {
       const start = from.current;
@@ -72,9 +75,12 @@ export function UnitWindow({
       from.current = null;
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
     };
+    dragging.current = up;
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
   }
 
   return (

@@ -11,7 +11,7 @@ import { buttonStyles } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/feedback';
 import { ScrollArea } from '@/components/ui/scroll';
 import { Segmented } from '@/components/ui/tabs';
-import { usableChannels } from '@/domain/channels';
+import { restrictChannels, usableChannels } from '@/domain/channels';
 import type { When } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
 import { MediaModule } from './media.js';
@@ -85,13 +85,18 @@ export function LiveModule({
   unit,
   me,
   wide = false,
+  only,
 }: {
   unit: Unit;
   me: Me;
   /** On the unit page: the cameras on share the box it fills, side by side. */
   wide?: boolean;
+  /** The channels offered and streamed; all of them when absent. */
+  only?: number[];
 }) {
-  const usable = usableChannels(unit);
+  const shown = only ? restrictChannels(unit, only) : unit;
+  const kept = (list: number[]) => (only ? list.filter((n) => only.includes(n)) : list);
+  const usable = usableChannels(shown);
   const recs = useRecordings().filter((r) => r.unitId === unit.id);
   const running = recs.find((r) => r.endedAt === null);
   const mayRecord = can(me, 'video.record');
@@ -104,7 +109,7 @@ export function LiveModule({
     setWatchedUnit(unit.id);
     setWatched([]);
   }
-  const on = mayRecord ? (running?.channels ?? []) : watched;
+  const on = kept(mayRecord ? (running?.channels ?? []) : watched);
   if (!unit.connected)
     return <EmptyState icon={<LensLive />} title={m.monitoring_empty_camera_quiet()} />;
   if (usable.length === 0)
@@ -118,13 +123,13 @@ export function LiveModule({
   const pending = recs.find((r) => r.endedAt !== null) ?? null;
   return (
     <UnitLive
-      unit={unit}
+      unit={shown}
       channels={on}
       rec={mayRecord ? (running ?? null) : null}
       ended={pending}
       mayRecord={mayRecord}
       onCamera={toggle}
-      onCameras={(picked) => record(unit, picked)}
+      onCameras={(picked) => record(unit, kept(picked))}
       fill={wide && on.length > 0}
       extra={
         <Link

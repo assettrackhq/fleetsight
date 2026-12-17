@@ -2,11 +2,12 @@
 // beside it. On phones the sidebar is an overlay drawer opened from a slim bar, a first-class case
 // for the yard. What the links, the search and the tab title say comes in `nav`.
 
-import { type ReactNode, Suspense, useEffect, useState } from 'react';
+import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { BoardCounts, Me } from '@/api';
 import type { Hit, NavItem } from '@/app/nav';
 import { cn } from '@/lib/cn';
+import { overlayOpen } from '@/lib/keys';
 import { readLocal, writeLocal } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { ActingBanner } from './ActingBanner';
@@ -65,18 +66,69 @@ export function Frame({
     () => readLocal<'open' | 'rail'>(KEY, 'open') === 'rail',
   );
   const [drawer, setDrawer] = useState(false);
-  const { pathname } = useLocation();
+  const panel = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const { pathname, search } = useLocation();
   const { screenName } = nav;
 
   useEffect(() => writeLocal(KEY, collapsed ? 'rail' : 'open'), [collapsed]);
   useEffect(() => {
     const screen = screenName(pathname);
     document.title = screen ? `${screen} · ${tab}` : tab;
+    return () => {
+      document.title = tab;
+    };
   }, [pathname, tab, screenName]);
-  // Navigating anywhere shuts the drawer: the path is the trigger, which is why it is listed
-  // although the body never reads it.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the trigger
-  useEffect(() => setDrawer(false), [pathname]);
+  // Navigating anywhere shuts the drawer, query included.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the location is the trigger
+  useEffect(() => setDrawer(false), [pathname, search]);
+  // The drawer is modal on a phone: focus enters and stays in it, Escape closes it, and the
+  // control that opened it gets focus back.
+  useEffect(() => {
+    if (!drawer) return;
+    const box = panel.current;
+    if (!box) return;
+    const items = () =>
+      [
+        ...(panel.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled])') ?? []),
+      ].filter((el) => el.checkVisibility() && !el.closest('[inert]'));
+    items()[0]?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (overlayOpen()) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        setDrawer(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const list = items();
+      const first = list[0];
+      const last = list[list.length - 1];
+      if (!first || !last) return;
+      const active = document.activeElement;
+      if (!box.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      if (opener.current?.isConnected) opener.current.focus();
+    };
+  }, [drawer]);
+
+  function openDrawer() {
+    opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setDrawer(true);
+  }
 
   const side = { me, nav, cards, card, installName, scope, onSignOut };
   return (
@@ -84,7 +136,7 @@ export function Frame({
       {me.actingFor ? (
         <ActingBanner name={me.name} acting={me.actingFor} onExit={onExitActing} />
       ) : null}
-      <TopBar installName={installName} onMenu={() => setDrawer(true)} />
+      <TopBar installName={installName} onMenu={openDrawer} />
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="hidden lg:block">
           <Sidebar {...side} collapsed={collapsed} onToggle={() => setCollapsed((c) => !c)} />
@@ -105,6 +157,7 @@ export function Frame({
             onClick={() => setDrawer(false)}
           />
           <div
+            ref={panel}
             className={cn(
               'absolute inset-y-0 left-0 shadow-pop transition-transform duration-200 ease-out',
               drawer ? 'translate-x-0' : '-translate-x-full',

@@ -88,7 +88,6 @@ function ReportBody({
   const { data: units } = useLoad<Units>('/vehicles');
   const { groups } = useUnitGroups();
   const { send, busy, error } = useSend();
-  const ran = useSend();
   const maySave = can(me, 'report.save');
   const mayRun = can(me, 'report.run');
 
@@ -97,20 +96,28 @@ function ReportBody({
     period: resolve('7d'),
   }));
   const [pick, setPick] = useState<UnitsPick>({ unitIds: [], groupIds: [] });
-  const [name, setName] = useState('New report');
+  const [name, setName] = useState<string>(m.reports_menu_new());
   const [spec, setSpec] = useState<ReportTemplate | null>(null);
   const [editing, setEditing] = useState(fresh);
   const [dropping, setDropping] = useState(false);
   const [result, setResult] = useState<ReportResult | null>(null);
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
   /// A header's sort while reading, which the report does not keep; undefined is the report's own.
   const [viewSort, setViewSort] = useState<Sort | undefined>();
   /// What Cancel puts back: the report as it was when the edit began.
   const before = useRef<{ name: string; spec: ReportTemplate | null }>({ name, spec });
+  /// The list reloads after every run by id; that must not overwrite a draft being edited.
+  const editingRef = useRef(editing);
+  editingRef.current = editing;
+  const specRef = useRef(spec);
+  specRef.current = spec;
 
   useEffect(() => {
-    if (kept) {
+    if (kept && (!editingRef.current || !specRef.current)) {
       setName(kept.name);
       setSpec(kept.spec);
+      if (editingRef.current) before.current = { name: kept.name, spec: kept.spec };
     }
   }, [kept]);
   useEffect(() => {
@@ -125,13 +132,23 @@ function ReportBody({
   // biome-ignore lint/correctness/useExhaustiveDependencies: asked stands for the run's inputs
   useEffect(() => {
     if (!mayRun || !spec) return;
+    let live = true;
     const wait = setTimeout(async () => {
-      const answer = await ran.send(() =>
-        run(editing || fresh ? runnable(spec) : id, span.period, pick),
-      );
-      if (answer) setResult(answer);
+      setRunning(true);
+      setRunError(null);
+      try {
+        const answer = await run(editing || fresh ? runnable(spec) : id, span.period, pick);
+        if (live) setResult(answer);
+      } catch (failure) {
+        if (live) setRunError((failure as Error).message);
+      } finally {
+        if (live) setRunning(false);
+      }
     }, 300);
-    return () => clearTimeout(wait);
+    return () => {
+      live = false;
+      clearTimeout(wait);
+    };
   }, [asked, mayRun]);
 
   const sort = (!editing && viewSort !== undefined ? viewSort : spec?.sort?.[0]) ?? null;
@@ -244,7 +261,7 @@ function ReportBody({
           )}
         </div>
       </div>
-      <Problem error={error ?? ran.error ?? failed} />
+      <Problem error={error ?? runError ?? failed} />
       {!spec ? (
         <Skeletons n={6} className="h-8 w-full" />
       ) : (
@@ -277,7 +294,7 @@ function ReportBody({
                 result={result}
                 // The report runs by itself once its spec is in, so before the first answer it is
                 // on its way rather than not run.
-                busy={ran.busy || (mayRun && !result && !ran.error)}
+                busy={running || (mayRun && !result && !runError)}
                 sort={sort}
                 onSort={onSort}
               />

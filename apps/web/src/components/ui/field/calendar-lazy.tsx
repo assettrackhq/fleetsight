@@ -11,7 +11,8 @@ const Range = lazy(() => load().then((m) => ({ default: m.RangeCalendar })));
  * popup then opens on a calendar that is already here.
  */
 export const preloadCalendar = () => {
-  void load();
+  // A failed preload is not shown; opening the popup loads the chunk again.
+  void load().catch(() => undefined);
 };
 
 /** The size of one day cell, in rem: `size-8` in `CALENDAR`, which calendar-lazy.test.ts holds. */
@@ -66,7 +67,7 @@ const Hold = ({ month, months }: { month: Date; months: 1 | 2 }) => {
 };
 
 export function LazyDayCalendar(props: DayCalendarProps) {
-  const month = props.picked ?? props.to ?? new Date();
+  const month = props.picked ?? props.to ?? props.from ?? new Date();
   return (
     <Suspense fallback={<Hold month={month} months={1} />}>
       <Day {...props} />

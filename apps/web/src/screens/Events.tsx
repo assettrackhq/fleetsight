@@ -77,7 +77,9 @@ export function Events({ me }: { me: Me }) {
       chips={[
         ...chip('unit', unitName),
         ...chip('type', eventName),
-        ...chip('review', (v) => CARD_META[v as keyof typeof CARD_META]?.label ?? v),
+        ...(view === 'list'
+          ? chip('review', (v) => CARD_META[v as keyof typeof CARD_META]?.label ?? v)
+          : []),
         ...chip('assignee', personName),
       ]}
       picks={[
@@ -143,7 +145,7 @@ export function Events({ me }: { me: Me }) {
   const pane = open ? <EventPane key={open} id={open} me={me} onClose={() => show(null)} /> : null;
   return (
     <Page icon={ClipStack} title={m.common_term_tasks()} filters={filters}>
-      <SplitView storageKey="fs.split.events" aside={pane}>
+      <SplitView overlay storageKey="fs.split.events" aside={pane}>
         {view === 'board' ? (
           <Board
             me={me}

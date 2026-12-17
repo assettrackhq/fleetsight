@@ -132,6 +132,7 @@ export function Worklist({
             onChange={(e) => setQuery(e.currentTarget.value)}
             onKeyDown={(e) => {
               if (e.key !== 'Escape') return;
+              e.stopPropagation();
               setQuery('');
               setFinding(false);
             }}

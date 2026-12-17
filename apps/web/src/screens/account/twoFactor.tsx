@@ -26,6 +26,7 @@ export function TwoFactorSection({ me, refresh }: AccountProps) {
   const [code, setCode] = useState('');
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
+  const [copyError, setCopyError] = useState<string | null>(null);
   // The password typed to prove the account is theirs, which the server asks for both ways.
   const [proof, setProof] = useState('');
   // Counts opens and closes, so a late answer does not reopen a dialog that was closed.
@@ -40,6 +41,7 @@ export function TwoFactorSection({ me, refresh }: AccountProps) {
     setCode('');
     setBackupCodes([]);
     setCopied(null);
+    setCopyError(null);
     setProof('');
   }
 
@@ -76,8 +78,13 @@ export function TwoFactorSection({ me, refresh }: AccountProps) {
   }
 
   async function copy(text: string, key: string) {
-    await navigator.clipboard.writeText(text);
-    setCopied(key);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setCopyError(null);
+    } catch {
+      setCopyError(m.common_error_copy());
+    }
   }
 
   return (
@@ -133,7 +140,7 @@ export function TwoFactorSection({ me, refresh }: AccountProps) {
           backupCodes={backupCodes}
           copyCodes={() => copy(backupCodes.join('\n'), 'codes')}
         />
-        <Problem error={error} />
+        <Problem error={error ?? copyError} />
       </Modal>
 
       <Modal

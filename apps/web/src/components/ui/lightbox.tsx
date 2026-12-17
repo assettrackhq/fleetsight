@@ -1,5 +1,5 @@
 // A picture over the page, in this tab: a click anywhere but the picture, or Escape, closes it.
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { X } from '@/components/icons';
 import { m } from '@/paraglide/messages.js';
 
@@ -14,6 +14,7 @@ export function Lightbox({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const altId = useId();
   useEffect(() => {
     const node = ref.current;
     if (node && src && !node.open) node.showModal();
@@ -23,16 +24,22 @@ export function Lightbox({
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it through onCancel below
     <dialog
       ref={ref}
+      aria-labelledby={altId}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
       }}
       onClick={(e) => {
-        if (e.target !== e.currentTarget.querySelector('img')) onClose();
+        if (e.target === e.currentTarget) onClose();
       }}
       className="fixed inset-0 m-0 grid size-full max-h-none max-w-none place-items-center bg-black/85 p-6 backdrop:bg-transparent"
     >
-      <img src={src} alt={alt} className="max-h-full max-w-full rounded-md object-contain" />
+      <img
+        id={altId}
+        src={src}
+        alt={alt}
+        className="max-h-full max-w-full rounded-md object-contain"
+      />
       <button
         type="button"
         onClick={onClose}

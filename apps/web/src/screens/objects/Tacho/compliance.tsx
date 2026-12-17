@@ -14,7 +14,7 @@ import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
 import type { Tone } from '@/components/ui/tone';
 import { lastDays, MINUTE_MS } from '@/domain/time';
-import { dayAt, span } from '@/format';
+import { date, dayAt, span } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 type Infringement = TachoCompliance['infringements'][number];
@@ -81,10 +81,10 @@ export function ComplianceDialog({
       <div className="grid gap-3" data-testid="tacho-compliance">
         <div className="grid grid-cols-2 gap-3">
           <Row label={m.tacho_field_from()}>
-            <DateField value={from} onChange={(e) => setFrom(e.currentTarget.value)} />
+            <DateField value={from} max={to} onChange={(e) => setFrom(e.currentTarget.value)} />
           </Row>
           <Row label={m.tacho_field_to()}>
-            <DateField value={to} onChange={(e) => setTo(e.currentTarget.value)} />
+            <DateField value={to} min={from} onChange={(e) => setTo(e.currentTarget.value)} />
           </Row>
         </div>
         <Problem error={error} />
@@ -97,7 +97,9 @@ export function ComplianceDialog({
               <p className="text-body text-warning">
                 {m.tacho_text_compliance_gaps({
                   gaps: data.gaps
-                    .map((g) => (g.from === g.to ? g.from : `${g.from} – ${g.to}`))
+                    .map((g) =>
+                      g.from === g.to ? date(g.from) : `${date(g.from)} – ${date(g.to)}`,
+                    )
                     .join(', '),
                 })}
               </p>

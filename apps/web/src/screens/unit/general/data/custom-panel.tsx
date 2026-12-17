@@ -18,6 +18,7 @@ import { m } from '@/paraglide/messages.js';
 import { sourceLabel } from '../../../reports/spec';
 import { filterSummary, WidgetFilters } from './filters';
 import type { ExtraProps, Show } from './model';
+import { RetryProblem } from './retry-problem';
 
 /** Rewritten to the tab's period when asked, so what is stored here never matters. */
 const ANY = { from: '', to: '' };
@@ -51,7 +52,13 @@ export const countOf = (
 });
 
 /** What an events chart asks until it is told otherwise. */
-export const START = sumOf(m.common_term_distance(), 'distanceKm', 'km');
+export const START = sumOf(m.common_term_distance(), 'distanceKm', m.common_term_distance());
+
+const sourceLabelOf = (source: string) => {
+  if (source === 'zoneVisits') return m.unit_term_zone_visits();
+  if (source === 'stops') return m.unit_term_stops();
+  return sourceLabel(source);
+};
 
 export const AGG_NAME: Record<string, string> = {
   sum: m.unit_select_agg_sum(),
@@ -63,13 +70,12 @@ export const AGG_NAME: Record<string, string> = {
 export const aggsOf = (catalog: FieldCatalog) => catalog.aggs.filter((agg) => agg in AGG_NAME);
 
 const UNIT_KEYS = new Set(['unit', 'unitId']);
+const ONE_UNIT_KEYS = new Set(['unit', 'unitId', 'unitGroup']);
 /** Every field but the unit's own: the card is about one unit already. */
-export const freeOf = (fields: SpecField[]) => fields.filter((f) => !UNIT_KEYS.has(f.key));
+export const freeOf = (fields: SpecField[], oneUnit = false) =>
+  fields.filter((f) => !(oneUnit ? ONE_UNIT_KEYS : UNIT_KEYS).has(f.key));
 export const measuresOf = (fields: SpecField[]) =>
   fields.filter((f) => f.kind === 'measure' && f.shape !== 'stamp');
-/** What "Type" groups by: the source's first text dimension that is not the unit or the day. */
-export const typeOf = (fields: SpecField[]) =>
-  freeOf(fields).find((f) => f.kind === 'dimension' && f.shape === 'text' && f.key !== 'day');
 
 /** What a chart is split by: nothing, time (which follows the page), or a dimension's key. */
 export type GroupBy = 'none' | Time | string;
@@ -103,22 +109,28 @@ export function askOf(widget: Widget): Ask {
 }
 
 /** The widget a short question stands for, over the given source's fields. */
-export function build(ask: Ask, fields: SpecField[]): Widget {
+export function build(ask: Ask, fields: SpecField[], prev?: Widget): Widget {
   const measure = measuresOf(fields).find((f) => f.key === ask.field) ?? measuresOf(fields)[0];
   // A measure the source does not have falls to its first one, and a source with none counts.
   const count = ask.agg === 'count' || !measure;
   const as = count ? 'rows' : (measure?.key ?? 'rows');
-  const label = count ? m.common_term_count() : (measure?.label ?? as);
+  const rawLabel = count ? m.common_term_count() : (measure?.label ?? as);
+  const rawTitle = count
+    ? sourceLabelOf(ask.source)
+    : m.unit_text_agg_of({ agg: AGG_NAME[ask.agg] ?? ask.agg, field: rawLabel });
+  const before = prev ? askOf(prev) : null;
+  // An edit that keeps the source and measure keeps the card's own title and measure label.
+  const keep =
+    before?.source === ask.source && before.agg === ask.agg && before.field === ask.field;
+  const title = keep ? (prev?.title ?? rawTitle) : rawTitle;
+  const label = keep ? (prev?.query?.metrics?.[0]?.label ?? rawLabel) : rawLabel;
   const time = TIMES.find((t) => t === ask.group);
-  // `type` is the first text dimension, as charts asked before any dimension could be picked.
-  const split = ask.group === 'type' ? typeOf(fields)?.key : ask.group;
+  const split = ask.group;
   const type =
     !time && fields.some((f) => f.key === split && f.kind === 'dimension') ? split : undefined;
   const hasDay = fields.some((f) => f.key === 'day');
   return {
-    title: count
-      ? sourceLabel(ask.source)
-      : m.unit_text_agg_of({ agg: AGG_NAME[ask.agg] ?? ask.agg, field: label }),
+    title,
     layout: { x: 0, y: 0, w: 3, h: 2 },
     query: {
       source: ask.source,
@@ -221,13 +233,18 @@ const FROM: Record<string, string[]> = { events: ['trips'], tasks: ['events'], v
 
 /** The rows of a chart the report engine answers. */
 export function ChartRows({ scope, config, onChange }: ExtraProps) {
-  const { data: catalog } = useLoad<FieldCatalog>('/reports/fields');
+  const { data: catalog, error, reload } = useLoad<FieldCatalog>('/reports/fields');
   const widget = config.widget ?? START;
-  // Read once per source, so a condition a person types into `kind = trip` stays shown.
-  const [opened, setCarried] = useState(() => carriedOf(widget));
+  // Read at mount and on a source pick, so a condition a person types into `kind = trip` stays shown.
+  const [opened, setOpened] = useState(() => carriedOf(widget));
   const carried = Math.min(opened, carriedOf(widget));
 
-  if (!catalog) return <Skeleton className="h-24 w-full" />;
+  if (!catalog)
+    return error ? (
+      <RetryProblem error={error} onRetry={reload} className="flex flex-col items-start gap-2" />
+    ) : (
+      <Skeleton className="h-24 w-full" />
+    );
   // A report card asks any source; a card of other data, the sources that data is.
   const from =
     config.data === 'report' ? catalog.sources.map((s) => s.source) : (FROM[config.data] ?? []);
@@ -236,12 +253,12 @@ export function ChartRows({ scope, config, onChange }: ExtraProps) {
     catalog.sources.find((s) => s.source === source)?.fields ?? [];
   const fields = fieldsOf(ask.source);
   const measures = measuresOf(fields);
-  const free = freeOf(fields);
+  const free = freeOf(fields, Boolean(scope.unit));
   const kept = ask.filter.slice(0, carried);
   const own = ask.filter.slice(carried);
   const set = (patch: Partial<Ask>) => {
     const next = { ...ask, ...patch };
-    onChange({ ...config, widget: build(next, fieldsOf(next.source)) });
+    onChange({ ...config, widget: build(next, fieldsOf(next.source), widget) });
   };
   const pick = (source: string) => {
     // Trips start where the built-in Distance does; any other source counts its rows.
@@ -249,9 +266,9 @@ export function ChartRows({ scope, config, onChange }: ExtraProps) {
       source === 'trips'
         ? { ...askOf(START), group: ask.group }
         : { source, agg: 'count', field: '', group: ask.group, filter: [] };
-    const built = build(next, fieldsOf(source));
-    setCarried(carriedOf(built));
-    onChange({ ...config, widget: built });
+    const made = build(next, fieldsOf(source));
+    setOpened(carriedOf(made));
+    onChange({ ...config, widget: made });
   };
 
   return (
@@ -259,9 +276,9 @@ export function ChartRows({ scope, config, onChange }: ExtraProps) {
       {from.length > 1 ? (
         <PickRow
           icon={Layers}
-          label={m.unit_field_only()}
+          label={m.common_term_source()}
           value={ask.source}
-          options={from.map((source) => ({ value: source, label: sourceLabel(source) }))}
+          options={from.map((source) => ({ value: source, label: sourceLabelOf(source) }))}
           onChange={pick}
         />
       ) : null}

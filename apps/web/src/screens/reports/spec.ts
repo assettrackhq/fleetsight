@@ -11,6 +11,8 @@ const SOURCE_LABEL: Record<string, string> = {
   media: m.reports_term_video_clips(),
   units: m.common_term_units(),
   health: m.reports_term_camera_health(),
+  zoneVisits: m.reports_term_zone_visits(),
+  stops: m.reports_term_stops(),
 };
 export const sourceLabel = (source: string) => SOURCE_LABEL[source] ?? source;
 
@@ -18,8 +20,8 @@ const TRIP: SpecCondition = { field: 'kind', op: '=', value: 'trip' };
 const TIMES = ['day', 'week', 'month'] as const;
 const TIME_LABEL: Record<string, string> = {
   day: m.common_term_day(),
-  week: m.reports_select_week(),
-  month: m.reports_select_month(),
+  week: m.common_term_week(),
+  month: m.common_term_month(),
 };
 /** The unit is the scope's, so neither its id nor its groups list is a column of a row. */
 const SCOPE_KEYS = new Set(['unitId', 'unitGroup']);
@@ -195,7 +197,9 @@ export function withGrouping(
 
 /** What a run is sent: a condition still being typed is left out rather than refused. */
 export function runnable(spec: ReportTemplate): ReportTemplate {
-  const filter = spec.filter?.filter((c) => c.value !== '' && c.value !== undefined);
+  const filled = (value: unknown) =>
+    value !== '' && value !== undefined && !(Array.isArray(value) && value.length === 0);
+  const filter = spec.filter?.filter((c) => filled(c.value));
   return { ...spec, filter: filter?.length ? filter : undefined };
 }
 

@@ -4,7 +4,13 @@
 //
 // Screens import Link and NavLink from here, never from react-router-dom; nav.test.ts holds that.
 
-import { type MouseEvent, startTransition, useCallback } from 'react';
+import {
+  type FocusEvent,
+  type MouseEvent,
+  startTransition,
+  type TouchEvent,
+  useCallback,
+} from 'react';
 import { flushSync } from 'react-dom';
 import {
   type LinkProps,
@@ -37,6 +43,10 @@ const morphs = () => typeof document.startViewTransition === 'function' && !stil
 /// one, so the fade lands on where the reader ends up rather than on the stop between.
 let moving = false;
 
+/// Counts the moves off a screen, so one still waiting for its chunk gives way to a later one. A
+/// query-string rewrite is not counted: a filter syncing the address must not swallow a click.
+let turn = 0;
+
 const pathOf = (href: string) => href.split(/[?#]/)[0] ?? href;
 
 /** A click the browser itself should handle: another tab, another window, a download. */
@@ -68,9 +78,11 @@ export function useGo() {
       // want the screen crossfaded out from under it, and nothing new has to be fetched to show it.
       const elsewhere = !!path && path !== here;
       const move = () => navigate(to, options);
+      if (elsewhere) turn += 1;
+      const mine = turn;
       if (moving && elsewhere) {
         await first(warm(path));
-        flushSync(move);
+        if (mine === turn) flushSync(move);
         return;
       }
       const ready =
@@ -79,6 +91,7 @@ export function useGo() {
           warm(path).then(() => true),
           new Promise<false>((done) => setTimeout(() => done(false), WAIT)),
         ]));
+      if (elsewhere && mine !== turn) return;
       if (elsewhere && ready && morphs())
         document.startViewTransition(async () => {
           moving = true;
@@ -95,31 +108,54 @@ export function useGo() {
   );
 }
 
-function useLinkBehaviour(to: To, target?: string, onClick?: LinkProps['onClick']) {
-  const href = useHref(to);
+function useLinkBehaviour({
+  to,
+  target,
+  replace,
+  state,
+  relative,
+  preventScrollReset,
+  onClick,
+  onFocus,
+  onMouseEnter,
+  onTouchStart,
+}: Omit<LinkProps | NavLinkProps, 'children' | 'className' | 'style'>) {
+  const href = useHref(to, { relative });
+  const here = useHref(useLocation());
   const go = useGo();
-  const prepare = useCallback(() => void warm(pathOf(href)), [href]);
-  const click = useCallback(
-    (event: MouseEvent<HTMLAnchorElement>) => {
+  const prepare = () => void warm(pathOf(href));
+  return {
+    onClick: (event: MouseEvent<HTMLAnchorElement>) => {
       onClick?.(event);
       if (!ours(event, target)) return;
       event.preventDefault();
-      void go(to, undefined, href);
+      // As the router's own link does: a link to the page already open adds no history entry.
+      const options = { replace: replace ?? href === here, state, relative, preventScrollReset };
+      void go(to, options, href);
     },
-    [go, href, onClick, target, to],
-  );
-  return { onClick: click, onFocus: prepare, onMouseEnter: prepare, onTouchStart: prepare };
+    onFocus: (event: FocusEvent<HTMLAnchorElement>) => {
+      onFocus?.(event);
+      prepare();
+    },
+    onMouseEnter: (event: MouseEvent<HTMLAnchorElement>) => {
+      onMouseEnter?.(event);
+      prepare();
+    },
+    onTouchStart: (event: TouchEvent<HTMLAnchorElement>) => {
+      onTouchStart?.(event);
+      prepare();
+    },
+  };
 }
 
-export function Link({ to, target, onClick, reloadDocument, ...rest }: LinkProps) {
-  const behaviour = useLinkBehaviour(to, target, onClick);
+export function Link(props: LinkProps) {
+  const behaviour = useLinkBehaviour(props);
   // A link that asks for a document load wants the browser's own navigation, not this one.
-  if (reloadDocument)
-    return <RouterLink to={to} target={target} onClick={onClick} reloadDocument {...rest} />;
-  return <RouterLink to={to} target={target} {...rest} {...behaviour} />;
+  if (props.reloadDocument) return <RouterLink {...props} />;
+  return <RouterLink {...props} {...behaviour} />;
 }
 
-export function NavLink({ to, target, onClick, ...rest }: NavLinkProps) {
-  const behaviour = useLinkBehaviour(to, target, onClick);
-  return <RouterNavLink to={to} target={target} {...rest} {...behaviour} />;
+export function NavLink(props: NavLinkProps) {
+  const behaviour = useLinkBehaviour(props);
+  return <RouterNavLink {...props} {...behaviour} />;
 }

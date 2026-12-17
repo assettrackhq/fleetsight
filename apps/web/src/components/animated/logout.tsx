@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { BOX, glyph } from './glyph';
 
 const PATH_VARIANTS: Variants = {
+  normal: { x: 0, translateX: 0 },
   animate: {
     x: 2,
     translateX: [0, -3, 0],

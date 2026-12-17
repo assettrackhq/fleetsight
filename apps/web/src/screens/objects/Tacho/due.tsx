@@ -180,17 +180,17 @@ export function DuePage({ cards = false }: { cards?: boolean }) {
         <DataTable
           dense
           rows={rows}
-          loading={!data}
+          loading={!data && !failed}
           columns={columns}
           empty={
             <EmptyState
               icon={<Gauge />}
               title={
-                state || subject
-                  ? cards
+                state || (!cards && subject)
+                  ? m.common_empty_nothing_matches()
+                  : cards
                     ? m.tacho_empty_cards()
-                    : m.common_empty_nothing_matches()
-                  : m.tacho_empty_due()
+                    : m.tacho_empty_due()
               }
               {...(cards || state || subject ? {} : { text: m.tacho_empty_due_note() })}
             />

@@ -20,20 +20,30 @@ const askReach = (id: string) => {
   return asked;
 };
 
+export type Asked = { id: string; reach: Reach | null };
+
+/** The answer for this exact unit and question; another unit or a closed question never reads it. */
+export function reachFor(unit: Unit, wanted: boolean, asked: Asked | null): Reach | null {
+  if (!wanted || !unit.connected || asked?.id !== unit.id) return null;
+  return asked.reach;
+}
+
 /** Whether a connected camera answers now, asked once as its card opens; null until it says. */
 export function useReach(unit: Unit, wanted: boolean): Reach | null {
-  const [reach, setReach] = useState<Reach | null>(null);
+  const [asked, setAsked] = useState<Asked | null>(null);
   const ask = wanted && unit.connected;
   useEffect(() => {
-    setReach(null);
-    if (!ask) return;
+    if (!ask) {
+      setAsked(null);
+      return;
+    }
     let live = true;
-    askReach(unit.id).then((r) => live && setReach(r));
+    askReach(unit.id).then((reach) => live && setAsked({ id: unit.id, reach }));
     return () => {
       live = false;
     };
   }, [unit.id, ask]);
-  return reach;
+  return reachFor(unit, wanted, asked);
 }
 
 /** The camera's line: whether it is connected, and once asked whether it answers. */

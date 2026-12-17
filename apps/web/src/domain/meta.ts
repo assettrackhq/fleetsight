@@ -1,6 +1,13 @@
 // Presentation metadata: the tones every chip, tile and status in the console reads from.
 // Same values as the platform console, so a status is the same colour in both products.
-import { type Action, type EventType, type Level, levelOf } from '@fleetsight/contract';
+import {
+  type Action,
+  CARD_STATUS,
+  type EventType,
+  type Level,
+  levelOf,
+  type SdState,
+} from '@fleetsight/contract';
 import type { CardStatus, MediaSource, Role, SdRequestStatus, UnitStatus } from '@/api';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
@@ -21,7 +28,7 @@ export const LEVEL_META: Record<Level, Meta> = {
 export const levelMeta = (severity: number): Meta => LEVEL_META[levelOf(severity)];
 
 /** The board's four columns, in the order a card moves through them. */
-export const CARD_ORDER: CardStatus[] = ['new', 'in_review', 'action_needed', 'done'];
+export const CARD_ORDER: CardStatus[] = [...CARD_STATUS];
 
 export const CARD_META: Record<CardStatus, Meta> = {
   new: { label: m.labels_badge_card_new(), tone: 'neutral' },
@@ -54,9 +61,9 @@ export const ROLE_META: Record<Role, Meta> = {
 };
 
 /** Owner first: the order every role picker lists them in. */
-export const ROLES = Object.keys(ROLE_META) as Role[];
+export { ROLES } from '@fleetsight/contract';
 
-export const SD_META: Record<'ok' | 'missing' | 'failing' | 'unknown', Meta> = {
+export const SD_META: Record<SdState, Meta> = {
   ok: { label: m.labels_badge_sd_ok(), tone: 'success' },
   missing: { label: m.labels_badge_sd_missing(), tone: 'danger' },
   failing: { label: m.labels_badge_sd_failing(), tone: 'warning' },

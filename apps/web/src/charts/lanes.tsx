@@ -7,6 +7,7 @@ import { useLoad } from '@/api';
 import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { Link } from '@/components/nav';
 import { buttonStyles } from '@/components/ui/button';
+import { Problem } from '@/components/ui/notice';
 import { eventName, levelMeta } from '@/domain/meta';
 import { MINUTE_MS } from '@/domain/time';
 import { clock, dayShort, speed } from '@/format';
@@ -43,8 +44,8 @@ export function Lanes({ result }: { result: ReportResult }) {
   const lanes = lanesOf(result);
   const now = Date.now();
   const frame = lanes ? windowOf(lanes, now) : null;
-  const { data: fleet } = useLoad<Units>('/vehicles', POLL_MS.slow, 'units');
-  const { data: page } = useLoad<EventPage>(
+  const { data: fleet, error: fleetError } = useLoad<Units>('/vehicles', POLL_MS.slow, 'units');
+  const { data: page, error: pageError } = useLoad<EventPage>(
     frame
       ? `/events?from=${iso(frame.start)}&to=${iso(frame.end)}&pageSize=${PAGE_SIZE.strip}`
       : null,
@@ -53,6 +54,11 @@ export function Lanes({ result }: { result: ReportResult }) {
   );
   const [picked, setPicked] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  // A card picked in the old window belongs to that stretch of time, not the next one.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on the window only
+  useEffect(() => {
+    setPicked(null);
+  }, [frame?.start, frame?.end]);
   useEffect(() => {
     if (!picked) return;
     const away = (e: PointerEvent) => {
@@ -72,7 +78,7 @@ export function Lanes({ result }: { result: ReportResult }) {
   const width = end - start;
   const at = (ms: number) => `${((Math.min(Math.max(ms, start), end) - start) / width) * 100}%`;
   const wide = (from: number, to: number) =>
-    `${((Math.min(to, end) - Math.max(from, start)) / width) * 100}%`;
+    `${(Math.max(0, Math.min(to, end) - Math.max(from, start)) / width) * 100}%`;
   const live = now > start && now < end;
   const byName = new Map((fleet?.vehicles ?? []).map((one) => [one.name, one]));
   const events = new Map<string, Card[]>();
@@ -135,6 +141,7 @@ export function Lanes({ result }: { result: ReportResult }) {
           ))}
         </div>
       </div>
+      <Problem error={fleetError ?? pageError} />
       <Legend />
     </div>
   );
@@ -205,18 +212,23 @@ function Row({
             style={{ left: at(from), width: wide(from, to), background: INK.parked }}
           />
         ))}
-        {lane.spans.map((span) => (
-          <span
-            key={`${span.from}${span.kind}`}
-            className="absolute top-1/2 -translate-y-1/2 h-3.5 min-w-0.5 rounded-[3px]"
-            style={{
-              left: at(span.from),
-              width: `max(2px, ${wide(span.from, span.to)})`,
-              background: span.kind === 'idle' ? INK.idle : INK.trip,
-            }}
-            title={`${lane.unit} · ${span.kind === 'idle' ? m.dashboards_term_engine_on_standing() : m.dashboards_table_driving()} · ${clock(iso(span.from))}–${clock(iso(span.to))}`}
-          />
-        ))}
+        {lane.spans.map((span) => {
+          if (span.to <= start || span.from >= until) return null;
+          const from = Math.max(span.from, start);
+          const to = Math.min(span.to, until);
+          return (
+            <span
+              key={`${span.from}${span.kind}`}
+              className="absolute top-1/2 -translate-y-1/2 h-3.5 min-w-0.5 rounded-[3px]"
+              style={{
+                left: at(from),
+                width: `max(2px, ${wide(from, to)})`,
+                background: span.kind === 'idle' ? INK.idle : INK.trip,
+              }}
+              title={`${lane.unit} · ${span.kind === 'idle' ? m.dashboards_term_engine_on_standing() : m.dashboards_table_driving()} · ${clock(iso(span.from))}–${clock(iso(span.to))}`}
+            />
+          );
+        })}
         {now !== null ? (
           <>
             <span

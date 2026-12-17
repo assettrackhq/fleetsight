@@ -13,9 +13,10 @@ import { Card } from '@/components/ui/card';
 import { Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { placed, windowOf } from '@/domain/dashboards';
+import { resolve } from '@/domain/period';
 import { PX_PER_MM, ROW_MM, SHEET_MM, sheets } from '@/domain/print';
 import { todayYmd } from '@/domain/time';
-import { at, dayTitle } from '@/format';
+import { at, date, day } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { WidgetBody } from './views.tsx';
 
@@ -34,10 +35,13 @@ export function PrintScreen() {
   const units = query.get('unitIds') ?? '';
   const groups = query.get('groupIds') ?? '';
   const by = query.get('by');
+  const saved = screen?.definition.parameters;
+  const named = saved?.range ? resolve(saved.range) : null;
+  const kept = named ? { from: day(new Date(named.from)), to: day(new Date(named.to)) } : saved;
   const over = windowOf(
     {
-      from: asked.from || screen?.definition.parameters?.from,
-      to: asked.to || screen?.definition.parameters?.to,
+      from: asked.from || kept?.from,
+      to: asked.to || kept?.to,
     },
     { from: today, to: today },
   );
@@ -59,7 +63,8 @@ export function PrintScreen() {
     const was = document.documentElement.dataset.theme;
     document.documentElement.dataset.theme = 'light';
     return () => {
-      document.documentElement.dataset.theme = was ?? 'light';
+      if (was === undefined) document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.dataset.theme = was;
     };
   }, []);
 
@@ -68,6 +73,8 @@ export function PrintScreen() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: the runner is re-made on every render
   useEffect(() => {
     if (!screen) return;
+    let live = true;
+    setRan(null);
     void asking
       .send(() =>
         api.post<RanScreen>('/dashboards/run', {
@@ -80,8 +87,11 @@ export function PrintScreen() {
         }),
       )
       .then((answer) => {
-        if (answer) setRan(answer.widgets);
+        if (live && answer) setRan(answer.widgets);
       });
+    return () => {
+      live = false;
+    };
   }, [screen, over.from, over.to, units, groups, by]);
 
   if (missing) return <div className="p-10 text-body">{m.dashboards_empty_no_such_screen()}</div>;
@@ -100,7 +110,7 @@ export function PrintScreen() {
         </span>
       </div>
       <Problem error={asking.error} />
-      {ran === null ? (
+      {ran === null && asking.error === null ? (
         <div className="mx-auto max-w-3xl px-4">
           <Skeletons n={3} className="h-24" />
         </div>
@@ -128,7 +138,7 @@ export function PrintScreen() {
                 </span>
                 <span className="text-label font-semibold">{screen?.name ?? ''}</span>
                 <span className="text-caption text-muted-foreground">
-                  {m.dashboards_text_span({ from: dayTitle(over.from), to: dayTitle(over.to) })}
+                  {m.dashboards_text_span({ from: date(over.from), to: date(over.to) })}
                 </span>
               </div>
               <span className="text-caption text-muted-foreground">

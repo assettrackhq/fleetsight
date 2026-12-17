@@ -7,8 +7,9 @@ import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { ScrollArea } from '@/components/ui/scroll';
 import type { When } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
-import { DayLegs, type Leg } from './list';
+import type { Leg } from './list';
 import type { Opened } from './open';
+import { DayLegs } from './render';
 import type { Show } from './show';
 
 /** The chronology as a list: the day's sums above, a row per leg below. */
@@ -76,12 +77,14 @@ function Rows({
     <DayLegs
       legs={legs}
       people={people}
-      trip={opened?.kind === 'trip' ? (trips?.trips.find((t) => t.id === opened.id) ?? null) : null}
-      onTrip={(t) => show(t ? { kind: 'trip', id: t.id } : null)}
+      trip={
+        opened?.kind === 'trip' ? (trips?.trips.find((t) => t.begin === opened.id) ?? null) : null
+      }
+      onTrip={(t) => show(t ? { kind: 'trip', id: t.begin } : null)}
       event={opened?.kind === 'task' ? opened.id : null}
       onEvent={(id) => show({ kind: 'task', id })}
       stop={opened?.kind === 'stop' ? opened.at : null}
-      onStop={(at) => show({ kind: 'stop', at })}
+      onStop={(key) => show({ kind: 'stop', at: key })}
     />
   );
 }

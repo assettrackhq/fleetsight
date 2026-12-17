@@ -11,7 +11,9 @@ import { FleetMap } from '@/components/domain/maps';
 import {
   addChannel,
   dropChannel,
+  pauseAll,
   record,
+  resume,
   stop,
   useRecordings,
 } from '@/components/domain/recording';
@@ -49,6 +51,8 @@ export function LiveView({
   const [paused, setPaused] = useState(false);
   const [asking, setAsking] = useState(false);
   const wall = useRef<HTMLDivElement>(null);
+  /** The recordings the wall paused when it stopped, and so resumes when it starts again. */
+  const halted = useRef<number[]>([]);
   const [area, setArea] = useState({ w: 1000, h: 600 });
   const running = (id: string) => recs.find((r) => r.unitId === id && r.endedAt === null) ?? null;
 
@@ -63,10 +67,10 @@ export function LiveView({
   // A unit's pane hands it over by address: it comes up on the wall.
   const [params] = useSearchParams();
   const asked = params.get('unit');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only the address arriving puts it up
   useEffect(() => {
     if (asked && !boxes[asked]) put(asked);
-    // biome-ignore lint/correctness/useExhaustiveDependencies: only the address arriving puts it up
-  }, [asked, put, boxes]);
+  }, [asked]);
 
   // A recording started elsewhere, on the unit's own pane say, comes onto the wall too.
   const recIds = mayRecord ? recs.filter((r) => r.endedAt === null).map((r) => r.unitId) : [];
@@ -92,7 +96,7 @@ export function LiveView({
   function camera(unit: Unit, channel: number) {
     const on = camsOf(unit.id).includes(channel);
     if (!on && total >= limits().liveTilesMost) return;
-    setPaused(false);
+    wake();
     if (!mayRecord)
       return setWatched((all) =>
         on
@@ -107,8 +111,14 @@ export function LiveView({
 
   /** Several picked at once, for someone who may record: one recording of them all, as room allows. */
   function cameras(unit: Unit, channels: number[]) {
-    setPaused(false);
+    wake();
     record(unit, channels.slice(0, Math.max(0, limits().liveTilesMost - total)));
+  }
+
+  function wake() {
+    for (const key of halted.current) resume(key);
+    halted.current = [];
+    setPaused(false);
   }
 
   /** Off the wall; a recording stops, and the sidebar asks whether to save it. */
@@ -131,13 +141,15 @@ export function LiveView({
 
   // Watching has a deadline: a wall left open overnight spends the whole data plan.
   useEffect(() => {
-    if (paused || total === 0) return;
+    if (paused || asking || total === 0) return;
     const timer = window.setTimeout(() => setAsking(true), ASK_AFTER_MS);
     return () => window.clearTimeout(timer);
-  }, [paused, total]);
+  }, [paused, total, asking]);
 
   const stopAll = useCallback(() => {
     setAsking(false);
+    // A recording orders its camera's stream itself, so pausing the tiles alone stops nothing.
+    halted.current = pauseAll();
     setPaused(true);
   }, []);
 
@@ -189,7 +201,7 @@ export function LiveView({
         <Button
           variant="accent"
           size="sm"
-          onClick={() => setPaused(false)}
+          onClick={wake}
           className="absolute bottom-4 left-1/2 z-50 -translate-x-1/2 shadow-pop"
         >
           {m.monitoring_button_resume()}
@@ -201,6 +213,7 @@ export function LiveView({
         onConfirm={() => setAsking(false)}
         title={m.monitoring_dialog_still_watching()}
         verb={m.monitoring_dialog_keep_watching()}
+        cancel={m.monitoring_dialog_stop_watching()}
       />
     </>
   );

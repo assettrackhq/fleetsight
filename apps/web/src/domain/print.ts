@@ -31,9 +31,11 @@ export function sheets(widgets: RanWidget[], rows = SHEET_ROWS): RanWidget[][] {
   for (const widget of order) {
     const was: WidgetLayout = widget.layout ?? { x: 0, y: flow, w: GRID_COLUMNS, h: 4 };
     const h = Math.min(was.h, rows);
-    if (page.length > 0 && was.y + h > top + rows) {
-      pages.push(page);
-      page = [];
+    if (was.y + h > top + rows) {
+      if (page.length > 0) {
+        pages.push(page);
+        page = [];
+      }
       top = was.y;
     }
     page.push({ ...widget, layout: { ...was, y: was.y - top, h } });

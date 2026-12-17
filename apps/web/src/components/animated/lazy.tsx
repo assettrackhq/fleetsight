@@ -11,14 +11,23 @@ type Glyphs = typeof glyphSet;
 
 let loaded: Glyphs | null = null;
 let asked: Promise<void> | null = null;
+let failed = false;
 const waiting = new Set<() => void>();
 
 /** Every icon on the page reads one module, so the chunk is fetched once however many are drawn. */
 const load = () =>
-  (asked ??= import('./set.js').then((set) => {
-    loaded = set;
-    for (const tell of waiting) tell();
-  }));
+  (asked ??= import('./set.js').then(
+    (set) => {
+      loaded = set;
+      for (const tell of waiting) tell();
+    },
+    // Forgotten, so the next hover or newly drawn icon asks again. Nobody is told: a render here
+    // would ask again at once, for as long as the chunk stays out of reach.
+    () => {
+      asked = null;
+      failed = true;
+    },
+  ));
 
 const subscribe = (tell: () => void) => {
   waiting.add(tell);
@@ -41,23 +50,32 @@ export const anim = (key: keyof Glyphs, Still: ComponentType<{ className?: strin
       () => null,
     );
 
+    useEffect(() => {
+      if (failed && !loaded) void load();
+    }, []);
+
     const driven = play !== undefined;
     useEffect(() => {
-      if (!driven || stillness()) return;
-      void load().then(() =>
-        play ? glyph.current?.startAnimation() : glyph.current?.stopAnimation(),
-      );
-    }, [driven, play]);
+      if (!driven) return;
+      if (!glyphs) {
+        void load();
+        return;
+      }
+      if (play && !stillness()) glyph.current?.startAnimation();
+      else glyph.current?.stopAnimation();
+    }, [driven, play, glyphs]);
 
     useEffect(() => {
       const host = box.current?.closest('a, button, [role="menuitem"]') ?? box.current;
-      if (!host || driven || stillness()) return;
+      if (!host || driven) return;
       const on = () => {
+        if (stillness()) return;
         hovered.current = true;
-        // The chunk may still be in flight on an early hover: play once it is here, if the pointer stayed.
-        void load().then(() => hovered.current && glyph.current?.startAnimation());
+        void load();
+        glyph.current?.startAnimation();
       };
       const off = () => {
+        if (!hovered.current) return;
         hovered.current = false;
         glyph.current?.stopAnimation();
       };
@@ -68,6 +86,12 @@ export const anim = (key: keyof Glyphs, Still: ComponentType<{ className?: strin
         host.removeEventListener('mouseleave', off);
       };
     }, [driven]);
+
+    // A hover that landed before the chunk did plays once the glyph has mounted.
+    useEffect(() => {
+      if (driven || !glyphs || !hovered.current || stillness()) return;
+      glyph.current?.startAnimation();
+    }, [driven, glyphs]);
 
     const Glyph = glyphs?.[key];
     return (

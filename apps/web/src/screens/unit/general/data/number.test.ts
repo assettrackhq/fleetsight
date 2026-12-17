@@ -1,28 +1,61 @@
 import { describe, expect, it } from 'vitest';
-import { earlierOf } from '@/domain/compare';
-import { carriedOf, START } from './custom-panel';
-import { changeOf } from './number';
+import type { ReportResult } from '@/api';
+import { START } from './custom-panel';
+import { configOf } from './index';
+import { changeOf, fillDays, runSubject, shownFor } from './number';
 
 describe('the number card', () => {
-  it('compares with the period of the same length that ends where this one starts', () => {
-    const day = { from: '2026-12-04T00:00:00.000Z', to: '2026-12-04T23:59:59.999Z' };
-    expect(earlierOf(day, 'previous')).toEqual({
-      from: '2026-12-03T00:00:00.000Z',
-      to: '2026-12-03T23:59:59.999Z',
-    });
-    expect(earlierOf({ from: '', to: '' }, 'previous')).toBeNull();
-    expect(earlierOf(day, undefined)).toBeNull();
-  });
-
   it('says the change in whole percent, and nothing over a zero', () => {
     expect(changeOf(133.6, 118.2)).toBe(13);
     expect(changeOf('96', 100)).toBe(-4);
+    expect(changeOf(10, 10)).toBe(0);
+    expect(changeOf(999, 1000)).toBe(0);
     expect(changeOf(5, 0)).toBeNull();
     expect(changeOf(5, undefined)).toBeNull();
   });
 
-  it("keeps a trips preset's own condition out of the panel", () => {
-    expect(carriedOf(START)).toBe(1);
-    expect(carriedOf({ ...START, query: { ...START.query!, filter: [] } })).toBe(0);
+  it('fills missing days with zero for additive measures only', () => {
+    const result: ReportResult = {
+      columns: [
+        { key: 'day', label: 'Day' },
+        { key: 'rows', label: 'Count', align: 'right' },
+      ],
+      rows: [
+        { day: '2026-12-01', rows: 2 },
+        { day: '2026-12-05', rows: 3 },
+      ],
+      totals: { rows: 5 },
+      ranAt: '',
+    };
+    const period = {
+      from: new Date(2026, 11, 1).toISOString(),
+      to: new Date(2026, 11, 5, 23, 59, 59, 999).toISOString(),
+    };
+    expect(fillDays(result, 'rows', period, true).rows).toEqual([
+      { day: '2026-12-01', rows: 2 },
+      { day: '2026-12-02', rows: 0 },
+      { day: '2026-12-03', rows: 0 },
+      { day: '2026-12-04', rows: 0 },
+      { day: '2026-12-05', rows: 3 },
+    ]);
+    expect(fillDays(result, 'rows', period, false).rows).toEqual(result.rows);
   });
+
+  it('keeps a template card its table and drops a widget stored beside it', () => {
+    expect(configOf('report', { reportId: 'trips' })).toMatchObject({
+      show: 'table',
+      reportId: 'trips',
+    });
+    expect(configOf('report', { reportId: 'trips' }).widget).toBeUndefined();
+    const both = configOf('report', { reportId: 'trips', widget: START, show: 'number' });
+    expect(both.show).toBe('table');
+    expect(both.widget).toBeUndefined();
+  });
+});
+
+it("keeps an answer over a new period and never shows another unit's", () => {
+  const before = { subject: runSubject(START, { unitIds: ['v1'] }), ran: 'old' };
+  expect(shownFor(before, runSubject({ ...START }, { unitIds: ['v1'] }))).toBe('old');
+  expect(shownFor(before, runSubject(START, { unitIds: ['v2'] }))).toBeNull();
+  expect(shownFor(before, runSubject(START, { unitIds: ['v1'], groupIds: ['g1'] }))).toBeNull();
 });

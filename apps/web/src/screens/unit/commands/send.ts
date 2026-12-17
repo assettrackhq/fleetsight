@@ -16,11 +16,13 @@ export function useCommands(unit: Unit, done: () => void) {
         () => api.post<UnitCommand>(path, body),
         unit.connected ? m.commands_receipt_sent() : m.commands_receipt_queued(),
       );
+      if (made === undefined) return false;
       done();
-      return made !== undefined;
+      return true;
     },
     withdraw: async (id: string) => {
       await send(() => api.post(`${path}/${id}/cancel`), m.commands_receipt_withdrawn());
+      // A refusal means the row moved on since it was read, so the history is asked either way.
       done();
     },
   };

@@ -1,7 +1,7 @@
 // What the playback draws on its map: every unit's track in its hue, its events where they
 // happened, its dot at the clock's moment, and the label under the pointer on a track.
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Unit } from '@/api';
 import type { Dot, Line, LinePoint, Mark } from '@/components/domain/maps';
 import { eventName, levelMeta } from '@/domain/meta';
@@ -80,6 +80,9 @@ export function useMapLayers({
 
   // The pointer on any unit's track: that unit and the moment of the fix under it, by a ghost dot.
   const [hovered, setHovered] = useState<LinePoint | null>(null);
+  // A pointer on a line does not outlive the track it pointed at.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the tracks are the trigger
+  useEffect(() => setHovered(null), [shown]);
   const hoveredAt = hovered && shown.find((l) => l.id === hovered.id);
   const pointed =
     hovered && hoveredAt

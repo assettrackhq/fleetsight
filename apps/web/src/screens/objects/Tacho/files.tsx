@@ -128,20 +128,22 @@ export function FilesPage({ unmatched = false }: { unmatched?: boolean }) {
         <DataTable
           dense
           rows={data?.files}
-          loading={!data}
+          loading={!data && !failed}
           columns={columns}
           empty={
-            <EmptyState
-              icon={<Gauge />}
-              title={
-                kind
-                  ? m.common_empty_nothing_matches()
-                  : unmatched
-                    ? m.tacho_empty_unmatched()
-                    : m.tacho_empty_files()
-              }
-              {...(kind ? {} : { text: m.tacho_text_drop() })}
-            />
+            failed ? null : (
+              <EmptyState
+                icon={<Gauge />}
+                title={
+                  kind
+                    ? m.common_empty_nothing_matches()
+                    : unmatched
+                      ? m.tacho_empty_unmatched()
+                      : m.tacho_empty_files()
+                }
+                {...(kind ? {} : { text: m.tacho_text_drop() })}
+              />
+            )
           }
         />
       </Card>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SpecField } from '@/api';
-import { askOf, build, freeOf, START, shown, typeOf } from './custom-panel';
-import { sensorAnswer } from './sensors';
+import { m } from '@/paraglide/messages.js';
+import { askOf, build, carriedOf, countOf, freeOf, START, shown } from './custom-panel';
 
 const f = (
   key: string,
@@ -17,11 +17,21 @@ const f = (
 const TRIPS: SpecField[] = [
   f('unit', 'attr'),
   f('unitId', 'dimension'),
+  f('unitGroup', 'dimension'),
   f('day', 'dimension'),
   f('kind', 'dimension'),
   f('began', 'measure', 'stamp'),
   f('distanceKm', 'measure', 'num1'),
   f('durationMin', 'measure', 'min'),
+];
+const EVENTS: SpecField[] = [
+  f('unit', 'attr'),
+  f('unitId', 'dimension'),
+  f('unitGroup', 'dimension'),
+  f('day', 'dimension'),
+  f('type', 'dimension'),
+  f('status', 'dimension'),
+  f('severity', 'measure', 'int'),
 ];
 const UNITS: SpecField[] = [f('unit', 'attr'), f('unitId', 'dimension'), f('plate', 'dimension')];
 
@@ -32,10 +42,11 @@ describe('the chart question', () => {
     expect(askOf(build(ask, TRIPS))).toEqual(ask);
   });
 
-  it('groups Type by the first text dimension that is not the unit or the day', () => {
-    expect(typeOf(TRIPS)?.key).toBe('kind');
-    const w = build({ ...askOf(START), group: 'type' }, TRIPS);
-    expect(w.query?.groupBy).toEqual([{ field: 'kind' }]);
+  it('groups by a real type field, not by unit group', () => {
+    expect(build({ ...askOf(START), group: 'type' }, EVENTS).query?.groupBy).toEqual([
+      { field: 'type' },
+    ]);
+    expect(build({ ...askOf(START), group: 'type' }, TRIPS).query?.groupBy).toBeUndefined();
     expect(build({ ...askOf(START), group: 'day' }, TRIPS).query?.sort).toEqual([
       { by: 'day', dir: 'asc' },
     ]);
@@ -60,8 +71,37 @@ describe('the chart question', () => {
     expect(w.query?.metrics?.[0]).toMatchObject({ field: 'distanceKm', agg: 'avg' });
   });
 
-  it('never offers the unit as a filter', () => {
+  it('never offers the unit as a filter, nor its groups on a one-unit card', () => {
     expect(freeOf(TRIPS).map((x) => x.key)).not.toContain('unitId');
+    expect(freeOf(TRIPS).map((x) => x.key)).toContain('unitGroup');
+    expect(freeOf(TRIPS, true).map((x) => x.key)).not.toContain('unitId');
+    expect(freeOf(TRIPS, true).map((x) => x.key)).not.toContain('unitGroup');
+  });
+
+  it('keeps a count card title and label while only its filter changes', () => {
+    const tasks = countOf('Tasks', 'events', 'tasks');
+    const filtered = build(
+      { ...askOf(tasks), filter: [{ field: 'status', op: '=', value: 'new' }] },
+      EVENTS,
+      tasks,
+    );
+    expect(filtered.title).toBe('Tasks');
+    expect(filtered.query?.metrics?.[0]?.label).toBe('tasks');
+    const measured = build({ ...askOf(tasks), agg: 'sum', field: 'severity' }, EVENTS, tasks);
+    expect(measured.query?.metrics?.[0]?.label).toBe('Severity');
+    expect(measured.title).not.toBe('Tasks');
+  });
+
+  it('labels distance and the zone visit and stop sources', () => {
+    expect(START.query?.metrics?.[0]?.label).toBe(m.common_term_distance());
+    const count = { source: 'zoneVisits', agg: 'count', field: '', group: 'none', filter: [] };
+    expect(build(count, []).title).toBe(m.unit_term_zone_visits());
+    expect(build({ ...count, source: 'stops' }, []).title).toBe(m.unit_term_stops());
+  });
+
+  it("keeps a trips preset's own condition out of the panel", () => {
+    expect(carriedOf(START)).toBe(1);
+    expect(carriedOf({ ...START, query: { ...START.query!, filter: [] } })).toBe(0);
   });
 });
 
@@ -82,55 +122,5 @@ describe('shown', () => {
       TRIPS,
     );
     expect(shown(typing, 'number').query?.filter).toEqual([]);
-  });
-});
-
-describe('a sensor chart', () => {
-  const at = (d: number, h: number) => new Date(2026, 11, d, h).toISOString();
-  const point = (t: string, fuel: number) => ({
-    at: t,
-    position: { latitude: 0, longitude: 0 },
-    values: { fuel },
-    params: {},
-    alarms: [],
-  });
-  const series = {
-    sensors: [
-      {
-        key: 'fuel',
-        label: 'Fuel',
-        unit: 'l',
-        type: 'custom' as const,
-        icon: 'dot' as const,
-        digital: false,
-      },
-    ],
-    points: [point(at(1, 8), 40), point(at(1, 9), 30), point(at(2, 8), 20)],
-  };
-  const ask = (agg: string, groupBy?: { field: string; granularity?: string }[]) => ({
-    title: '',
-    layout: { x: 0, y: 0, w: 3, h: 2 },
-    query: {
-      source: 'sensors',
-      window: { from: '', to: '' },
-      metrics: [{ field: '', agg, as: 'value' }],
-      ...(groupBy ? { groupBy } : {}),
-    },
-    view: { kind: 'number' as const, field: 'value' },
-  });
-
-  it('measures the first sensor when none is named, over the whole span', () => {
-    const result = sensorAnswer(series, ask('avg'));
-    expect(result.totals).toEqual({ value: 30 });
-    expect(result.columns.at(-1)?.label).toBe('l');
-  });
-
-  it('buckets the readings by local day or month', () => {
-    expect(sensorAnswer(series, ask('max', [{ field: 'day' }])).rows).toEqual([
-      { day: '2026-12-01', value: 40 },
-      { day: '2026-12-02', value: 20 },
-    ]);
-    const month = sensorAnswer(series, ask('count', [{ field: 'day', granularity: 'month' }]));
-    expect(month.rows).toEqual([{ day: '2026-12', value: 3 }]);
   });
 });

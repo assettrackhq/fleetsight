@@ -5,11 +5,11 @@ import { Problem } from '@/components/ui/notice';
 
 /** The story's thread: the event's when it is one, so a comment shows in both places. */
 export function StoryThread({ id, me }: { id: string; me: Me }) {
-  const { data, reload } = useLoad<StoryComments>(`/media/${id}/comments`);
+  const { data, reload, error: loadError } = useLoad<StoryComments>(`/media/${id}/comments`);
   const { send, busy, error } = useSend();
   return (
     <>
-      <Problem error={error} />
+      <Problem error={error ?? loadError} />
       <Thread
         comments={data?.comments ?? []}
         you={me.name}

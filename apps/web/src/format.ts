@@ -22,6 +22,12 @@ const weekDay = new Intl.DateTimeFormat(LOCALE, {
 });
 const dayMonth = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
 
+/** The reader's time zone by name, "Europe/Warsaw". */
+export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A moment as a file carries it, "2026-12-02 09:09" on the reader's clock. */
+export const fileStamp = (ms: number) => `${day(new Date(ms))} ${hhmm.format(ms)}`;
+
 /** A day on its own, "2 Dec 2026", from a Date or a "YYYY-MM-DD". */
 export function date(value: Date | string): string {
   return dateOnly.format(typeof value === 'string' ? new Date(`${value}T00:00:00`) : value);
@@ -70,23 +76,25 @@ export function ago(iso: string | null): string {
   // A moment still to come, such as when retention will take a file, reads forward.
   const ahead = diff < -60;
   const seconds = Math.abs(diff);
-  const span =
-    seconds < 90
-      ? `${seconds}s`
-      : seconds < 5400
-        ? `${Math.round(seconds / MINUTE_S)}m`
-        : seconds < 172_800
-          ? `${Math.round(seconds / HOUR_S)}h`
-          : `${Math.round(seconds / DAY_S)}d`;
+  let span: string;
+  if (seconds < 90) span = `${seconds}s`;
+  else {
+    const minutes = Math.round(seconds / MINUTE_S);
+    if (minutes < 60) span = `${minutes}m`;
+    else if (seconds < 172_800) span = `${Math.round(seconds / HOUR_S)}h`;
+    else span = `${Math.round(seconds / DAY_S)}d`;
+  }
   if (ahead) return m.labels_text_in_span({ span });
   return m.labels_text_span_ago({ span: diff < 90 ? `${Math.max(0, diff)}s` : span });
 }
 
 export function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${num(bytes / 1024)} kB`;
-  if (bytes < 1024 * 1024 * 1024) return `${num(bytes / 1024 / 1024, 1)} MB`;
-  return `${num(bytes / 1024 / 1024 / 1024, 2)} GB`;
+  const kb = bytes / 1024;
+  if (Math.round(kb) < 1024) return `${num(kb)} kB`;
+  const mb = kb / 1024;
+  if (Math.round(mb * 10) / 10 < 1024) return `${num(mb, 1)} MB`;
+  return `${num(mb / 1024, 2)} GB`;
 }
 
 /** A running or elapsed clip: "3:07". Minutes past an hour keep counting, because a recording does. */
@@ -107,12 +115,17 @@ export function seconds(ms: number): string {
 
 /** A span a person reads at a glance: how long a unit has been idle, how long a trip took. */
 export function span(ms: number): string {
-  if (ms < MINUTE_MS) return `${Math.max(0, Math.round(ms / SECOND_MS))}s`;
-  const minutes = Math.round(ms / MINUTE_MS);
+  const total = Math.max(0, ms);
+  if (total < MINUTE_MS) {
+    const n = Math.round(total / SECOND_MS);
+    return n < 60 ? `${n}s` : '1m';
+  }
+  const minutes = Math.round(total / MINUTE_MS);
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return minutes % 60 === 0 ? `${hours}h` : `${hours}h ${minutes % 60}m`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+  const days = Math.floor(hours / 24);
+  return hours % 24 === 0 ? `${days}d` : `${days}d ${hours % 24}h`;
 }
 
 /// The install's distance setting. The shell sets it from `/settings` before any screen renders, so
@@ -193,8 +206,9 @@ export function day(date: Date): string {
 /** The two ends of a local day, as the instants a from/to query wants. */
 export function dayRange(ymd: string): { from: string; to: string } {
   const begin = new Date(`${ymd}T00:00:00`);
-  const end = new Date(begin.getTime() + DAY_MS - 1);
-  return { from: begin.toISOString(), to: end.toISOString() };
+  const end = new Date(begin);
+  end.setDate(begin.getDate() + 1);
+  return { from: begin.toISOString(), to: new Date(end.getTime() - 1).toISOString() };
 }
 
 /** Minutes since midnight, which is what a day timeline positions things by. */

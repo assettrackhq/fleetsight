@@ -32,31 +32,32 @@ function useSettled(value: string, ms: number) {
  */
 export function useConsoleHits(query: string, me: Me): Hit[] {
   const units = useContext(FleetUnits);
-  const typed = useSettled(query.trim(), 200);
+  const wanted = query.trim();
+  const typed = useSettled(wanted, 200);
   // Fixed while the palette is open: a path that moved with the clock would load again every render.
   const [since] = useState(() => Date.now() - EVENT_REACH_MS);
+  const searching = typed === wanted && typed.length >= 2;
   const { data: found } = useLoad<EventPage>(
-    typed.length >= 2
+    searching
       ? `/events?q=${encodeURIComponent(typed)}&from=${since}&pageSize=${MAX_EVENTS}`
       : null,
   );
-  const events: Hit[] =
-    typed.length >= 2
-      ? (found?.events ?? []).map((row) => ({
-          key: `event-${row.event.id}`,
-          label: eventName(row.event.type),
-          note: `${row.vehicleName ?? row.event.ident} · ${when(row.event.occurredAt)}`,
-          to: `/events/${row.event.id}`,
-          group: m.common_term_tasks(),
-        }))
-      : [];
+  const events: Hit[] = searching
+    ? (found?.events ?? []).map((row) => ({
+        key: `event-${row.event.id}`,
+        label: eventName(row.event.type),
+        note: `${row.vehicleName ?? row.event.ident} · ${when(row.event.occurredAt)}`,
+        to: `/events/${row.event.id}`,
+        group: m.common_term_tasks(),
+      }))
+    : [];
   const base = hitsFor(query, units, me).map((hit) => {
     const unit = hit.unit;
     return unit ? { ...hit, steps: () => unitSteps(unit) } : hit;
   });
   const screens = m.shell_dialog_group_screens();
   return [
-    ...(query.trim() ? [] : recentHits(units)),
+    ...(wanted ? [] : recentHits(units)),
     ...base.filter((hit) => hit.group !== screens),
     ...events,
     ...base.filter((hit) => hit.group === screens),

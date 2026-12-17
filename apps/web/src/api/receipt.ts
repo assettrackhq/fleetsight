@@ -16,6 +16,9 @@ export type Receipt = {
 };
 
 let receipt: Receipt | null = null;
+/// Counts bubbles across cleared receipts too, so a task compares this number to know whether the
+/// bubble on screen is still its own.
+let bubbles = 0;
 const hearing = new Set<() => void>();
 
 function show(next: Receipt | null) {
@@ -34,7 +37,7 @@ export function say(text: string | null, options: { undo?: () => void } = {}) {
     receipt.part === undefined;
   show({
     text,
-    n: (receipt?.n ?? 0) + 1,
+    n: ++bubbles,
     times: again && receipt ? receipt.times + 1 : 1,
     ...(options.undo ? { undo: options.undo } : {}),
   });
@@ -49,7 +52,7 @@ export async function sayWhile<T>(
   run: (step: (part: number) => void) => Promise<T>,
   done?: (answer: T) => string | null,
 ): Promise<T> {
-  const n = (receipt?.n ?? 0) + 1;
+  const n = ++bubbles;
   show({ text, n, times: 1, part: null });
   // A bubble said while the task runs takes the place, and the task leaves it alone.
   const mine = () => receipt?.n === n;

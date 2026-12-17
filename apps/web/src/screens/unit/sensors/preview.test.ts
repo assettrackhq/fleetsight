@@ -1,7 +1,15 @@
-import type { SensorBody } from '@fleetsight/contract';
+import type { SensorBody, SensorDef } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
-import { keepsFormula, latestWins, previewOf } from './preview';
+import {
+  keepsFormula,
+  latestWins,
+  previewBody,
+  previewFor,
+  previewOf,
+  previewView,
+  revertedFormula,
+} from './preview';
 
 function deferred<T>() {
   let resolve!: (v: T) => void;
@@ -74,5 +82,54 @@ describe('keeping the formula on screen', () => {
     expect(keepsFormula('a', 'a', null)).toBe(false);
     expect(keepsFormula('  ', 'a', null)).toBe(false);
     expect(keepsFormula('a +', 'a', answer('a +', 'unexpected end'))).toBe(false);
+  });
+  it('reverts only text still equal to the refused attempt, to the confirmed formula', () => {
+    expect(revertedFormula(' b ', 'b', 'a')).toBe('a');
+    expect(revertedFormula('c', 'b', 'a')).toBe('c');
+  });
+});
+
+describe('what the preview is for', () => {
+  it('strips a sensor template from the preview body but keeps its id', () => {
+    const def: Omit<SensorDef, 'type'> & { type: SensorBody['type'] } = {
+      id: 's1',
+      name: 'Door',
+      type: 'customDigital',
+      formula: 'door.lock.status',
+      unit: '',
+      icon: 'door',
+      calibration: [],
+      min: null,
+      max: null,
+      validator: null,
+      digital: null,
+      intervals: [],
+      shown: true,
+      unavailable: null,
+      channel: null,
+      template: { id: 't1', name: 'T' },
+    };
+    const { template: _template, ...own } = def;
+    expect(previewBody(def)).toEqual(own);
+    expect(previewBody(def)).not.toHaveProperty('template');
+    const body: SensorBody = { name: 'Door', type: 'customDigital', formula: 'x' };
+    expect(previewBody(body)).toBe(body);
+  });
+
+  it('returns an answer only while it matches the body and unit on screen', () => {
+    const state = {
+      key: '{"formula":"a"}',
+      unitId: 'u1',
+      formula: 'a',
+      points: [],
+      error: null,
+    };
+    expect(previewView(state, 'u1', '{"formula":"b"}')).toEqual({ answered: null, last: state });
+    expect(previewView(state, 'u2', '{"formula":"a"}')).toEqual({ answered: null, last: null });
+    expect(previewView(state, 'u1', '')).toEqual({ answered: null, last: null });
+    expect(previewFor(state, 'u1', '{"formula":"a"}')).toBe(state);
+    expect(previewFor(state, 'u1', '{"formula":"b"}')).toBeNull();
+    expect(previewFor(state, 'u2', '{"formula":"a"}')).toBeNull();
+    expect(previewFor(null, 'u1', '{"formula":"a"}')).toBeNull();
   });
 });

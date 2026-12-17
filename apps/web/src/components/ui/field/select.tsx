@@ -9,8 +9,8 @@ import { base, type Change, POPUP, useLayer } from './shared.js';
 const NONE = '__none__';
 
 /**
- * Our dropdown, not the platform's: one look in both themes and on every OS. Callers still write
- * <option> children and read `e.currentTarget.value`, so the swap touched none of them.
+ * Our dropdown, not the platform's: one look in both themes and on every OS. Callers write
+ * <option> children and read `e.currentTarget.value`.
  */
 export function Select({
   value,

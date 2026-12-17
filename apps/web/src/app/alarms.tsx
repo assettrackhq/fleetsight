@@ -5,7 +5,7 @@
 import { useShout } from '@/api';
 import { eventName, levelMeta } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
-import { notifyPermission, useNotifying, wantsToHear } from './notifying';
+import { useNotifying, useNotifyPermission, wantsToHear } from './notifying';
 import { usePushing } from './push';
 
 /// A notification per alarm, replacing the one before it: a camera unloading its card should leave
@@ -16,7 +16,8 @@ export function Alarms() {
   const want = useNotifying();
   /// A browser the server pushes to hears the alarm from its worker too; one of them is enough.
   const pushing = usePushing();
-  const may = want.desktop && !pushing && notifyPermission() === 'granted';
+  const permission = useNotifyPermission();
+  const may = want.desktop && !pushing && permission === 'granted';
 
   useShout(may ? 'alarm' : null, (shout) => {
     if (shout.kind !== 'alarm' || !wantsToHear(shout)) return;

@@ -21,15 +21,23 @@ export function readViews(stored: UnitView[]): View[] {
 
 export const newViewId = () => Math.random().toString(36).slice(2, 10);
 
+/** Sends the views whole and returns the server's answer as this console reads it; a refusal rejects. */
+export async function putViews(views: View[]): Promise<View[]> {
+  const answer = await api.put<UnitViews>('/unit-views', { views });
+  return readViews(answer.views);
+}
+
 export function useFleetViews() {
   const { data, error, reload } = useLoad<UnitViews>('/unit-views');
   return {
     views: data ? readViews(data.views) : null,
     error,
+    reload,
     /** Replaces the views whole, in this order. */
     save: async (views: View[]) => {
-      await api.put<UnitViews>('/unit-views', { views });
+      const saved = await putViews(views);
       reload();
+      return saved;
     },
   };
 }

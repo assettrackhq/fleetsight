@@ -9,9 +9,11 @@ import { Ban, Check, type Icon, TriangleExclamationPoint } from '@/components/ic
 import { Link } from '@/components/nav';
 import { Badge } from '@/components/ui/badge';
 import { buttonStyles } from '@/components/ui/button';
+import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
 import type { Tone } from '@/components/ui/tone';
-import { ago } from '@/format';
+import { todayYmd } from '@/domain/time';
+import { ago, bucket } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Nothing } from './parts';
@@ -77,7 +79,7 @@ const GRID =
 
 export function Uptime({ result, field }: { result: ReportResult; field?: string }) {
   const pivot = pivoted(result, field);
-  const { data: fleet } = useLoad<Units>('/vehicles', POLL_MS.slow, 'units');
+  const { data: fleet, error: fleetError } = useLoad<Units>('/vehicles', POLL_MS.slow, 'units');
   const [filter, setFilter] = useState<Filter>('all');
   if (!pivot || pivot.labels.length === 0)
     return <Nothing note={m.dashboards_empty_no_camera_days()} />;
@@ -85,6 +87,7 @@ export function Uptime({ result, field }: { result: ReportResult; field?: string
   const count = (one: Health) => rows.filter((row) => row.health === one).length;
   const byName = new Map((fleet?.vehicles ?? []).map((one) => [one.name, one]));
   const shown = ORDER.filter((one) => filter === 'all' || filter === one);
+  const lastDay = pivot.bands.at(-1);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3">
@@ -113,7 +116,7 @@ export function Uptime({ result, field }: { result: ReportResult; field?: string
             <span className="flex justify-between gap-2 whitespace-nowrap">
               <span>{pivot.bands[0]}</span>
               <span>{m.dashboards_table_recording_by_day()}</span>
-              <span>{m.dashboards_table_today()}</span>
+              <span>{lastDay === bucket(todayYmd()) ? m.dashboards_table_today() : lastDay}</span>
             </span>
             <span className="text-right">{m.dashboards_table_uptime()}</span>
             <span>{m.dashboards_table_last_video()}</span>
@@ -136,6 +139,7 @@ export function Uptime({ result, field }: { result: ReportResult; field?: string
           })}
         </div>
       </div>
+      <Problem error={fleetError} />
       <Legend />
     </div>
   );

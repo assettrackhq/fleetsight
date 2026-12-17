@@ -2,27 +2,14 @@
 // units over the page's period, and beside it the same question over the period the page compares
 // it with.
 
-import type { Widget } from '@/api';
 import { readable } from '@/charts/cells';
 import { Skeleton } from '@/components/ui/feedback';
-import { m } from '@/paraglide/messages.js';
 import { WidgetBody } from '../../../dashboards/views.tsx';
-import { countOf, START, shown, sumOf } from './custom-panel';
+import { START, shown, sumOf } from './custom-panel';
 import type { BodyProps } from './model';
 import { Headline, NumberBody, type Run, useRun } from './number';
 
-export { countOf, sumOf };
-
-/** A Value card from before custom widgets, as the widget that answers the same. */
-export function fromValue(value: unknown): Widget | null {
-  const spec = value as { metric?: string } | null;
-  if (spec?.metric === 'distance') return sumOf(m.unit_term_distance_driven(), 'distanceKm', 'km');
-  if (spec?.metric === 'driving')
-    return sumOf(m.unit_term_driving_time(), 'durationMin', m.unit_term_driving());
-  if (spec?.metric === 'trips') return countOf(m.common_term_trips(), 'trips');
-  if (spec?.metric === 'tasks') return countOf(m.common_term_tasks(), 'events');
-  return null;
-}
+export { sumOf };
 
 /** `use` answers the widget: the report engine unless the card's data answers it itself. */
 export function ChartBody({

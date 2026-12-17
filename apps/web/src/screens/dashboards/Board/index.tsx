@@ -48,6 +48,7 @@ export function Board({ me }: { me: Me }) {
         me={me}
         screens={list.data?.dashboards ?? []}
         listed={list.data !== null}
+        failed={list.error}
         onListed={list.reload}
       />
     </SpanLimit.Provider>
@@ -59,6 +60,7 @@ function BoardPage({
   me,
   screens,
   listed,
+  failed,
   onListed,
 }: {
   id: string;
@@ -66,6 +68,7 @@ function BoardPage({
   screens: Dashboards['dashboards'];
   /** The list has been read, so an empty one is empty rather than not loaded yet. */
   listed: boolean;
+  failed: string | null;
   /** The tabs read the list again after a save, a copy or a new one. */
   onListed: () => void;
 }) {
@@ -75,7 +78,7 @@ function BoardPage({
   const [params, setParams] = useSearchParams();
   const when = useSpan();
   const { unitIds, groupIds, setPick } = useUnitIds();
-  const { groups } = useUnitGroups();
+  const { groups, error: groupsFailed } = useUnitGroups();
   const parameters = useParameters();
   const { by } = useGrouping();
   const scope = useMemo(() => ({ unitIds, groupIds }), [unitIds, groupIds]);
@@ -83,7 +86,7 @@ function BoardPage({
   const dates = { from: day(new Date(when.period.from)), to: day(new Date(when.period.to)) };
 
   const { data: screen, error: missing } = useLoad<Dashboard>(fresh ? null : `/dashboards/${id}`);
-  const { data: units } = useLoad<Units>('/vehicles');
+  const { data: units, error: unitsFailed } = useLoad<Units>('/vehicles');
 
   const [name, setName] = useState<string>(m.dashboards_button_new());
   const [visibility, setVisibility] = useState<Visibility>('install');
@@ -195,21 +198,23 @@ function BoardPage({
           onCancel={cancel}
           onSave={() => void keep()}
           more={
-            <BoardMore
-              maySave={maySave}
-              send={send}
-              onShare={() => setSharing(true)}
-              onExport={() => download(name, definition)}
-              onPrint={print}
-              onDuplicate={() => void duplicate()}
-              onEdit={begin}
-              onDelete={() => setDropping(true)}
-            />
+            screen ? (
+              <BoardMore
+                maySave={maySave}
+                send={send}
+                onShare={() => setSharing(true)}
+                onExport={() => download(name, definition)}
+                onPrint={print}
+                onDuplicate={() => void duplicate()}
+                onEdit={begin}
+                onDelete={() => setDropping(true)}
+              />
+            ) : undefined
           }
         />
       }
     >
-      <Problem error={error} />
+      <Problem error={error ?? failed ?? unitsFailed ?? groupsFailed} />
 
       <BoardContent
         loading={!fresh && !screen}

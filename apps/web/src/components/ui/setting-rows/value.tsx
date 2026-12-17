@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { CopyMark, useCopy } from '../copy';
 import { Input } from '../field';
+import { Problem } from '../notice';
 import { Head, type Icon, MenuRow, ROW, useRowClass } from './base';
 
 /** Free text, edited in the row's menu and kept when the menu closes; Escape drops the edit. */
@@ -82,9 +83,19 @@ export function TextEdit({
   maxLength?: number;
 }) {
   const [text, setText] = useState(value);
+  const shown = useRef(value);
   // The menu unmounts on any way out (Enter, a click outside), so the edit is kept on the way out.
   const edit = useRef({ text: value as string | null, value, onChange });
   edit.current = { text: edit.current.text === null ? null : text, value, onChange };
+  useEffect(() => {
+    if (shown.current === value) return;
+    const untouched = edit.current.text === shown.current;
+    shown.current = value;
+    if (untouched) {
+      edit.current.text = value;
+      setText(value);
+    }
+  }, [value]);
   useEffect(() => {
     // The menu shuts on Escape from a listener of its own on the document, before the field hears
     // it, so the drop is caught on the window first.
@@ -95,7 +106,7 @@ export function TextEdit({
     return () => {
       window.removeEventListener('keydown', drop, true);
       const { text: next, value: was, onChange: keep } = edit.current;
-      if (next !== null && next.trim() !== was) keep(next.trim());
+      if (next !== null && next !== was && next.trim() !== was) keep(next.trim());
     };
   }, []);
   return (
@@ -128,7 +139,7 @@ export function ValueRow({
   value: ReactNode;
   copy?: string;
 }) {
-  const [copied, copyNow] = useCopy();
+  const [copied, copyNow, copyError] = useCopy();
   const row = useRowClass();
   if (copy === undefined)
     return (
@@ -143,17 +154,24 @@ export function ValueRow({
       </div>
     );
   return (
-    <button
-      type="button"
-      title={m.common_button_copy()}
-      data-copied={copied || undefined}
-      className={cn(row, 'group/copy cursor-copy')}
-      onClick={() => copyNow(copy)}
-    >
-      <Head icon={icon} label={label} />
-      <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
-      <CopyMark copied={copied} className="size-3.5 text-muted-foreground" />
-    </button>
+    <>
+      <button
+        type="button"
+        title={m.common_button_copy()}
+        data-copied={copied || undefined}
+        className={cn(row, 'group/copy cursor-copy')}
+        onClick={() => void copyNow(copy)}
+      >
+        <Head icon={icon} label={label} />
+        <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
+        <CopyMark copied={copied} className="size-3.5 text-muted-foreground" />
+      </button>
+      {copyError ? (
+        <div className="px-4 py-1">
+          <Problem error={copyError} />
+        </div>
+      ) : null}
+    </>
   );
 }
 

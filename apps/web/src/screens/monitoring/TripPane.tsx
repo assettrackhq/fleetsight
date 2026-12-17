@@ -7,13 +7,11 @@ import { can } from '@/access';
 import {
   api,
   type Me,
-  type MediaPage,
   type SensorSeries,
   type TrackPoint,
   type Trip,
   type TripThread,
   type Unit,
-  useLoad,
   useSend,
 } from '@/api';
 import { PAGE_SIZE } from '@/api/rhythm';
@@ -45,6 +43,7 @@ import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { dist, num, span, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { useAllMedia, useQuery } from '../unit/load.js';
 import { useMoment } from './moment';
 import { Playback } from './Playback';
 
@@ -83,12 +82,12 @@ export function TripPane({
   className?: string;
 }) {
   const begin = encodeURIComponent(trip.begin);
-  const { data, error, reload } = useLoad<TripThread>(
+  const { data, error, reload } = useQuery<TripThread>(
     `/vehicles/${unit.id}/trips/thread?begin=${begin}`,
     EVENT_REFRESH_MS,
   );
   // Camera chips only for what was recorded on the way.
-  const { data: library } = useLoad<MediaPage>(
+  const { data: library, error: libraryError } = useAllMedia(
     `/media?units=${unit.id}&from=${begin}&to=${encodeURIComponent(trip.end)}&pageSize=${PAGE_SIZE.period}`,
   );
   const source: FootageSource = {
@@ -146,7 +145,7 @@ export function TripPane({
       className={className}
     >
       <div className="space-y-4 p-3">
-        <Problem error={error} />
+        <Problem error={error ?? libraryError} />
         <div className="space-y-1">
           <Chips trip={trip} />
           <TripPurpose
@@ -249,7 +248,7 @@ function Chips({ trip }: { trip: Trip }) {
         </InfoChip>
       ) : null}
       <InfoChip title={m.monitoring_tip_co2()}>
-        <Leaf /> {num(trip.co2Kg, 1)} kg
+        <Leaf /> {m.monitoring_text_co2_kg({ value: num(trip.co2Kg, 1) })}
       </InfoChip>
       <InfoChip title={route} className="max-w-full min-w-0">
         <MapPin /> <span className="truncate">{route}</span>

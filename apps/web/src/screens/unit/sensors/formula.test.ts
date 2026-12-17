@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { insertAt, suggest, wordAt } from './formula';
+import { insertAt, litIndex, suggest, wordAt } from './formula';
 
 const PARAMS = ['door.lock.status', 'engine.ignition.status', 'fuel.volume', 'gsm.signal.level'];
 const NAMES = ['Fuel', 'Ignition', 'Door'];
@@ -62,5 +62,11 @@ describe('choosing a suggestion', () => {
       text: '$[Ignition] * 2',
       caret: 11,
     });
+  });
+
+  it('clamps the highlighted choice when the list shrinks or is empty', () => {
+    expect(litIndex(3, 2)).toBe(2);
+    expect(litIndex(1, 2)).toBe(0);
+    expect(litIndex(0, 2)).toBe(0);
   });
 });

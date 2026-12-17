@@ -3,6 +3,7 @@ import { LoadMore, type Me, type Media, type Units, useInfinite, useLoad } from 
 import { POLL_MS } from '@/api/rhythm';
 import { CARD_GRID, IssueSkeletons } from '@/components/domain/IssueCard';
 import { MediaCard } from '@/components/domain/media/card';
+import { storyStatus } from '@/components/domain/story-media';
 import { Reel } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
 import { Link } from '@/components/nav';
@@ -61,7 +62,10 @@ export function LibraryBody({
       <div className={fill ? 'min-h-0 flex-1' : undefined}>
         <SplitView
           fill={fill}
-          storageKey="fs.split.library"
+          // The library's own page lays the story over its sheet; a unit's video keeps it beside.
+          overlay={!fill}
+          // Laid over or beside, the width is a share of a different box, so each keeps its own.
+          storageKey={fill ? 'fs.split.library' : 'fs.split.library.page'}
           aside={
             open ? (
               <StoryPanel
@@ -212,8 +216,10 @@ function Stories({
           columns={columns}
           active={open?.id}
           groupOf={(item) => month(item.startedAt)}
-          rowClassName={(item) => (item.status === 'gone' ? 'text-muted-foreground' : undefined)}
-          onRowClick={(item) => (item.status === 'gone' ? undefined : onShow(item))}
+          rowClassName={(item) =>
+            storyStatus(item) === 'gone' ? 'text-muted-foreground' : undefined
+          }
+          onRowClick={(item) => (storyStatus(item) === 'gone' ? undefined : onShow(item))}
         />
       </Card>
     );

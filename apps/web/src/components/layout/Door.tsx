@@ -44,7 +44,8 @@ export function DoorFoot({ brand }: { brand: PublicBrand | null }) {
             <a
               key={link.href}
               href={link.href}
-              target="_blank"
+              // A mail or phone link hands over to another app, and a new tab would stay blank.
+              target={/^(mailto|tel):/.test(link.href) ? undefined : '_blank'}
               rel="noreferrer"
               className="transition-colors hover:text-foreground"
             >

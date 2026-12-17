@@ -29,7 +29,7 @@ export function LaneLabel({
   onRemove?: () => void;
 }) {
   const chip =
-    'group pointer-events-auto inline-flex h-4 max-w-[60%] shrink-0 items-center whitespace-nowrap gap-1 rounded-sm bg-card/80 pr-1 text-caption leading-4 text-muted-foreground';
+    'group inline-flex h-4 max-w-[60%] shrink-0 items-center whitespace-nowrap gap-1 rounded-sm bg-card/80 pr-1 text-caption leading-4 text-muted-foreground';
   const dot = <span className="size-2 rounded-full" style={{ background: tone }} />;
   // Removable, the whole name is the button, its hit area padded past the chip: the dot alone was
   // too small to hit. The dot turns into a × on hover, focus or touch.
@@ -41,7 +41,7 @@ export function LaneLabel({
       onClick={onRemove}
       className={cn(
         chip,
-        'relative cursor-pointer after:absolute after:-inset-1.5 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+        'pointer-events-auto relative cursor-pointer after:absolute after:-inset-1.5 hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
       )}
     >
       <span className="grid size-4 shrink-0 place-items-center">
@@ -78,8 +78,8 @@ export function LaneLabel({
       className="pointer-events-none absolute flex w-max items-center gap-1 *:max-w-none"
       style={at}
     >
-      {pill}
-      {name}
+      {flip ? name : pill}
+      {flip ? pill : name}
     </span>
   ) : (
     <>

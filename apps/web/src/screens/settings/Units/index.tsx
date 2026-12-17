@@ -257,7 +257,8 @@ export function UnitsSettings() {
       </SplitView>
 
       <UnitsBulk
-        picked={(fleet ?? []).filter((u) => picked.has(u.id))}
+        // A pick the filter hides stays out of the bulk action.
+        picked={(shown ?? []).filter((u) => picked.has(u.id))}
         groups={groups}
         mayWrite={mayWrite}
         update={updateGroup}

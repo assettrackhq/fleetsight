@@ -37,7 +37,8 @@ export function paintedBars({
       isAnimationActive={false}
     >
       {rows.map((one, at) => (
-        <Cell key={one.label} {...barPaint(style, id, { lit: at === peak, side })} />
+        // biome-ignore lint/suspicious/noArrayIndexKey: two rows may share a label, and cells go by place
+        <Cell key={`${at}-${one.label}`} {...barPaint(style, id, { lit: at === peak, side })} />
       ))}
       {labels ? (
         <LabelList

@@ -53,12 +53,20 @@ export function forgetNotifyingRow() {
   clearTimeout(later);
   kept = undefined;
   want = PLAIN_NOTIFYING;
+  for (const tell of watching) tell();
 }
 
 export const resetNotifying = () => setNotifying(PLAIN_NOTIFYING);
 
 /// Field by field rather than by reference: a reset writes a fresh copy of the plain set.
-export const isPlainNotifying = () => JSON.stringify(want) === JSON.stringify(PLAIN_NOTIFYING);
+export const isPlainNotifying = () =>
+  want.desktop === PLAIN_NOTIFYING.desktop &&
+  want.mail === PLAIN_NOTIFYING.mail &&
+  want.atLeast === PLAIN_NOTIFYING.atLeast &&
+  want.types.length === 0 &&
+  want.groups.length === 0 &&
+  want.quiet === null &&
+  want.mutes.length === 0;
 
 export function useNotifying(): Notifying {
   return useSyncExternalStore(
@@ -76,13 +84,27 @@ export function useNotifying(): Notifying {
 let permission: NotificationPermission | 'unsupported' =
   typeof Notification === 'undefined' ? 'unsupported' : Notification.permission;
 
+const permissionWatching = new Set<() => void>();
+
 export const notifyPermission = () => permission;
+
+/// The permission as a snapshot of its own: it changes without `want` changing, so subscribers to
+/// `useNotifying` would see the same snapshot and not redraw.
+export function useNotifyPermission(): NotificationPermission | 'unsupported' {
+  return useSyncExternalStore(
+    (tell) => {
+      permissionWatching.add(tell);
+      return () => permissionWatching.delete(tell);
+    },
+    () => permission,
+  );
+}
 
 /** The browser's own prompt. It can only be asked from a click, which is why this is not automatic. */
 export async function askToNotify(): Promise<void> {
   if (permission === 'unsupported') return;
   permission = await Notification.requestPermission();
-  for (const tell of watching) tell();
+  for (const tell of permissionWatching) tell();
 }
 
 /// Whether this alarm is one this person asked to hear about. An alert decided it was a card;

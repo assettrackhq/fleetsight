@@ -22,7 +22,8 @@ export function movedBefore<T extends Item>(all: T[], moved: string, target: str
     0,
     one,
   );
-  return systemLast(rest);
+  const next = systemLast(rest);
+  return next.length === all.length && next.every((s, i) => s.id === all[i]?.id) ? all : next;
 }
 
 export function sensorStore<T extends Item, B, P extends Partial<T>, L extends { sensors: T[] }>(
@@ -37,6 +38,8 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
   let stale = false;
   // Writes begun so far: a load that one began under answers from before it, even once it is done.
   let writes = 0;
+  // The newest load: an older one answering after it is dropped.
+  let loadSeq = 0;
   const set = (next: T[]) => {
     defs = next;
     show(next);
@@ -46,9 +49,12 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
 
   /** Rejects when the server cannot be read; an answer that a write overtook is dropped. */
   async function load() {
+    const quiet = queue.idle();
     const began = writes;
+    const mine = ++loadSeq;
     const got = await queue.load();
-    if (queue.idle() && writes === began) {
+    if (mine !== loadSeq) return got;
+    if (quiet && queue.idle() && writes === began) {
       stale = false;
       set(systemLast(got.sensors));
       heard(got);
@@ -78,24 +84,31 @@ export function sensorStore<T extends Item, B, P extends Partial<T>, L extends {
   }
   const fresh = () => queue.idle() && !stale;
 
+  /** Shows the order at once and sends the whole of it. */
+  async function arrange(next: T[]) {
+    set(next);
+    const got = await write(() => queue.order(next.map((s) => s.id)));
+    if (got && fresh()) set(systemLast(got.sensors));
+    else if (got) stale = true;
+    settle();
+  }
+
   return {
     load,
+    arrange,
     /** False when refused: the receipt said why, and the list reloads once the queue is idle. */
     async patch(id: string, change: P) {
       map(id, (s) => ({ ...s, ...change }));
       const got = await write(() => queue.patch(id, change));
       if (got && fresh()) map(id, () => got);
+      else if (got) stale = true;
       settle();
       return got !== undefined;
     },
     async reorder(moved: string, target: string) {
       if (!defs) return;
       const next = movedBefore(defs, moved, target);
-      if (next === defs) return;
-      set(next);
-      const got = await write(() => queue.order(next.map((s) => s.id)));
-      if (got && fresh()) set(systemLast(got.sensors));
-      settle();
+      if (next !== defs) await arrange(next);
     },
     async create(draft: B, done: string) {
       const made = await write(() => queue.create(draft), done);

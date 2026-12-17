@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { say, useReceipt } from '@/api';
 import { Check, Loader2, RotateCcw } from '@/components/icons';
 import { SECOND_MS } from '@/domain/time';
@@ -9,7 +9,11 @@ import { Progress } from './feedback';
 // The one way a screen reports a failure: the same red line everywhere, or nothing at all.
 export function Problem({ error }: { error: string | null }) {
   if (!error) return null;
-  return <p className="text-body text-danger">{error}</p>;
+  return (
+    <p role="alert" className="text-body text-danger">
+      {error}
+    </p>
+  );
 }
 
 /// How long a receipt stays up: long enough to read one line, short enough not to cover work.
@@ -32,20 +36,38 @@ export function Receipt() {
   const said = useReceipt();
   const [held, setHeld] = useState(false);
   const [left, setLeft] = useState(0);
+  const remaining = useRef(0);
+  const last = useRef(0);
+  const seen = useRef<number | null>(null);
   const running = said?.part !== undefined;
+  const bubbleKey = said ? said.n - said.times : null;
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each new bubble starts unheld
-  useEffect(() => setHeld(false), [said?.n]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new sentence starts unheld; a repeat keeps its bubble
+  useEffect(() => setHeld(false), [bubbleKey]);
   useEffect(() => {
-    if (!said || running || held) return;
-    const end = Date.now() + (said.undo ? UNDO_MS : RECEIPT_MS);
-    setLeft(end - Date.now());
-    const tick = setInterval(() => {
-      const rest = end - Date.now();
-      if (rest <= 0) say(null);
-      else setLeft(rest);
-    }, 250);
-    return () => clearInterval(tick);
+    if (!said || running) {
+      seen.current = null;
+      return;
+    }
+    if (seen.current !== said.n) {
+      seen.current = said.n;
+      remaining.current = said.undo ? UNDO_MS : RECEIPT_MS;
+      setLeft(remaining.current);
+    }
+    if (held) return;
+    last.current = Date.now();
+    const tick = () => {
+      const now = Date.now();
+      remaining.current -= now - last.current;
+      last.current = now;
+      if (remaining.current <= 0) say(null);
+      else setLeft(remaining.current);
+    };
+    const timer = setInterval(tick, 250);
+    return () => {
+      clearInterval(timer);
+      remaining.current -= Date.now() - last.current;
+    };
   }, [said, running, held]);
   useEffect(() => {
     const undo = said?.undo;
@@ -108,7 +130,9 @@ function UndoButton({ undo, seconds, held }: { undo: () => void; seconds: number
       <RotateCcw className="size-3.5" />
       {m.common_button_undo()}
       {held ? null : (
-        <span className="tabular-nums w-3 text-caption text-muted-foreground">{seconds}</span>
+        <span aria-hidden="true" className="tabular-nums w-3 text-caption text-muted-foreground">
+          {seconds}
+        </span>
       )}
     </button>
   );

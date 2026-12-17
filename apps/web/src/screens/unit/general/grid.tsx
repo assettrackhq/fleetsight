@@ -2,37 +2,47 @@
 // show; editing, they are moved and resized from any edge, a click picks one for the panel, and a
 // drag across empty cells draws where a new one goes.
 
-import type { CSSProperties, PointerEvent, ReactNode } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { type Me, type Trips, useLoad } from '@/api';
 import { inkAt } from '@/charts/tones';
-import { Edges, useArrange } from '@/components/domain/arrange';
+import { type Axis, Edges, useArrange } from '@/components/domain/arrange';
 import { GridCells, WidgetFrame } from '@/components/domain/Widget';
 import { SplitView } from '@/components/layout/SplitView';
+import { Problem } from '@/components/ui/notice';
 import { useCompare } from '@/domain/compare';
 import { GRID_GAP } from '@/domain/dashboards';
 import { useGrouping } from '@/domain/grouping';
 import type { When } from '@/domain/period';
 import { cn } from '@/lib/cn';
+import { m } from '@/paraglide/messages.js';
 import { sized, titleOf, useTemplateNames } from './cards';
 import { sourceOf } from './data';
 import type { Scope, UnitTab } from './data/model';
+import {
+  arrowOf,
+  type Cell,
+  type Draw,
+  drawAt,
+  drawTo,
+  movedSpot,
+  needsTrips,
+  resizedSpot,
+  sameSpot,
+  spanOf,
+} from './grid-logic';
 import { COLS, flow, pin, placed, ROW, rowsOf, type Spot } from './layout';
 import type { Card } from './views';
 
 const SPARE_ROWS = 6;
-/** A click on an empty cell, rather than a drag, starts a card this big there. */
-const CLICKED = { w: 3, h: 2 };
 
-type Cell = { x: number; y: number };
-
-/** The rectangle two cells span, corners included. */
-const spanOf = (a: Cell, b: Cell): Spot => {
-  if (a.x === b.x && a.y === b.y) return { x: Math.min(a.x, COLS - CLICKED.w), y: a.y, ...CLICKED };
-  const x = Math.min(a.x, b.x);
-  const y = Math.min(a.y, b.y);
-  return { x, y, w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
+const resizeLabel = (axis: Axis) => {
+  if (axis.x === 0) return axis.y > 0 ? m.unit_text_resize_bottom() : m.unit_text_resize_top();
+  if (axis.y === 0) return axis.x > 0 ? m.unit_text_resize_right() : m.unit_text_resize_left();
+  if (axis.x > 0)
+    return axis.y > 0 ? m.unit_text_resize_bottom_right() : m.unit_text_resize_top_right();
+  return axis.y > 0 ? m.unit_text_resize_bottom_left() : m.unit_text_resize_top_left();
 };
 
 export function ViewGrid({
@@ -77,14 +87,21 @@ export function ViewGrid({
   const { by } = useGrouping();
   const names = useTemplateNames(cards);
   const { from, to } = when.period;
-  const { data: trips } = useLoad<Trips>(
-    scope.unit ? `/vehicles/${scope.unit.id}/trips?from=${from}&to=${to}` : null,
-  );
+  const tripsPath =
+    scope.unit && needsTrips(cards)
+      ? `/vehicles/${scope.unit.id}/trips?from=${from}&to=${to}`
+      : null;
+  const { data: trips, error: tripsError } = useLoad<Trips>(tripsPath);
   const items = flow(shown, active);
   const rows = rowsOf(items.map((i) => i.layout));
   // Editing, empty rows wait below the cards, so a card has somewhere to grow or go.
   const room = rows + SPARE_ROWS;
-  const [drawing, setDrawing] = useState<{ from: Cell; to: Cell } | null>(null);
+  const [drawing, setDrawing] = useState<Draw | null>(null);
+  const latestDraw = useRef<Draw | null>(null);
+  const keepDrawing = (next: Draw | null) => {
+    latestDraw.current = next;
+    setDrawing(next);
+  };
   /** The cell under the pointer, or null while the cards stack rather than sit in columns. */
   const cellAt = (e: PointerEvent<HTMLElement>): Cell | null => {
     const el = grid.current;
@@ -108,18 +125,20 @@ export function ViewGrid({
             const cell = cellAt(e);
             if (!cell) return;
             e.currentTarget.setPointerCapture(e.pointerId);
-            setDrawing({ from: cell, to: cell });
+            keepDrawing(drawAt(cell));
           },
           onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
-            const cell = drawing && cellAt(e);
-            if (cell && (cell.x !== drawing.to.x || cell.y !== drawing.to.y))
-              setDrawing({ ...drawing, to: cell });
+            const cell = cellAt(e);
+            if (!cell) return;
+            const next = drawTo(latestDraw.current, cell);
+            if (next !== latestDraw.current) keepDrawing(next);
           },
           onPointerUp: () => {
-            if (drawing) onDraw(spanOf(drawing.from, drawing.to));
-            setDrawing(null);
+            const draft = latestDraw.current;
+            if (draft) onDraw(spanOf(draft.from, draft.to));
+            keepDrawing(null);
           },
-          onPointerCancel: () => setDrawing(null),
+          onPointerCancel: () => keepDrawing(null),
         }
       : {};
   const outline = drawing ? spanOf(drawing.from, drawing.to) : editing ? drawn : null;
@@ -138,6 +157,7 @@ export function ViewGrid({
     <div className="min-h-0 flex-1">
       <SplitView fill editor aside={aside}>
         <div className="@container h-full overflow-x-hidden overflow-y-auto">
+          <Problem error={tripsError} />
           <div className="relative">
             {editing ? (
               <div className="hidden @2xl:block">
@@ -162,6 +182,27 @@ export function ViewGrid({
                 const where = placed(item.layout);
                 const put = (config: typeof item.config) =>
                   change(cards.map((c) => (c.key === item.key ? { ...c, config } : c)));
+                const withSpot = (spot: Spot) =>
+                  change(
+                    pin(
+                      cards.map((c) => (c.key === item.key ? { ...c, ...spot } : c)),
+                      item.key,
+                    ),
+                  );
+                const onMoveKey = (e: KeyboardEvent<HTMLDivElement>) => {
+                  const key = arrowOf(e.key);
+                  if (!key) return;
+                  e.preventDefault();
+                  const next = movedSpot(item.layout, key, rows);
+                  if (!sameSpot(next, item.layout)) withSpot(next);
+                };
+                const onResizeKey = (e: KeyboardEvent<HTMLDivElement>, axis: Axis) => {
+                  const key = arrowOf(e.key);
+                  if (!key) return;
+                  e.preventDefault();
+                  const next = resizedSpot(item.layout, key, axis);
+                  if (!sameSpot(next, item.layout)) withSpot(next);
+                };
                 return (
                   <WidgetFrame
                     key={item.key}
@@ -187,6 +228,9 @@ export function ViewGrid({
                       editing
                         ? {
                             ...grip(item.key),
+                            tabIndex: 0,
+                            'aria-label': m.unit_text_move_card(),
+                            onKeyDown: onMoveKey,
                             className: cn(
                               '@2xl:pointer-fine:cursor-grab',
                               active === item.key && '@2xl:pointer-fine:cursor-grabbing',
@@ -194,7 +238,18 @@ export function ViewGrid({
                           }
                         : undefined
                     }
-                    edges={editing ? <Edges bind={(axis) => edge(item, axis)} /> : undefined}
+                    edges={
+                      editing ? (
+                        <Edges
+                          bind={(axis) => ({
+                            ...edge(item, axis),
+                            tabIndex: 0,
+                            'aria-label': resizeLabel(axis),
+                            onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => onResizeKey(e, axis),
+                          })}
+                        />
+                      ) : undefined
+                    }
                   >
                     <source.Body
                       scope={scope}

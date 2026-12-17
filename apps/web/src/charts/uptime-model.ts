@@ -1,6 +1,8 @@
 // What the uptime table reads out of online hours by unit and day: a state per day, a verdict per
 // camera, and the share of a normal day it recorded.
+
 import type { Pivot } from './pivot';
+import { median } from './rows';
 
 export type Health = 'silent' | 'gaps' | 'healthy';
 export type Cell = { hours: number; state: 'ok' | 'gap' | 'off' };
@@ -17,11 +19,6 @@ export type Camera = {
 /// A day under this share of a normal day counts as a gap: a camera that dropped out for an hour
 /// is noise, one that recorded a third of its usual day is worth a look.
 const GAP_SHARE = 0.5;
-
-const median = (list: number[]) => {
-  const sorted = [...list].sort((a, b) => a - b);
-  return sorted.length === 0 ? 0 : (sorted[Math.floor(sorted.length / 2)] ?? 0);
-};
 
 /**
  * One camera per row of the matrix. A normal day is the fleet's median day with anything recorded,

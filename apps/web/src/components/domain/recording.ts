@@ -235,6 +235,13 @@ export function resume(key: number) {
   if (rec.timed && rec.left !== null) countdown(key, Date.now() + rec.left);
 }
 
+/** Pause every recording that is running; the keys it paused, for whoever resumes them. */
+export function pauseAll(): number[] {
+  const keys = recs.filter((r) => r.endedAt === null && r.pausedAt === null).map((r) => r.key);
+  for (const key of keys) pause(key);
+  return keys;
+}
+
 /** How long it has written footage, pauses left out. */
 export const ranFor = (rec: Rec, now: number) =>
   rec.liveAt === null ? 0 : (rec.pausedAt ?? rec.endedAt ?? now) - rec.liveAt - rec.pausedMs;
@@ -311,7 +318,7 @@ export function forget(key: number) {
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'hidden') return;
-    for (const r of recs) if (r.endedAt === null) pause(r.key);
+    pauseAll();
   });
   window.addEventListener('pagehide', () => {
     for (const r of recs) {

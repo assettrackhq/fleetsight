@@ -1,73 +1,46 @@
 import { describe, expect, it } from 'vitest';
-import { builtIn, cleanCards } from './cards';
-import { START } from './data/custom-panel';
+import { cleanCards } from './cards';
 
 describe('cleanCards', () => {
   it('reads nothing out of what is not a list', () => {
     expect(cleanCards({ not: 'a list' })).toEqual([]);
   });
 
-  it('moves the nine kinds of data from before onto the sources', () => {
+  it('keeps a tasks card on the chart show it was saved with', () => {
+    const cards = cleanCards(
+      ['table', 'number', 'line', 'bars'].map((show) => ({
+        key: `tasks-${show}`,
+        w: 3,
+        h: 4,
+        config: { data: 'tasks', show, fields: [], only: {} },
+      })),
+    );
+    expect(cards.map((c) => [c.config.data, c.config.show])).toEqual([
+      ['tasks', 'table'],
+      ['tasks', 'number'],
+      ['tasks', 'line'],
+      ['tasks', 'bars'],
+    ]);
+  });
+
+  it('drops a card without a config or of data it does not know', () => {
+    const cards = cleanCards([
+      { key: 'bare', w: 3, h: 2 },
+      { key: 'gone', w: 3, h: 2, config: { data: 'custom', show: 'number', fields: [], only: {} } },
+    ]);
+    expect(cards).toEqual([]);
+  });
+
+  it('falls back to the source default for a show it does not offer', () => {
     const cards = cleanCards([
       {
-        key: 'a',
-        w: 6,
+        key: 'sensors',
+        w: 3,
         h: 2,
-        config: { data: 'status', show: 'tiles', fields: ['speed'], only: {} },
+        config: { data: 'sensors', show: 'chart', fields: [], only: {} },
       },
-      { key: 'b', w: 8, h: 6, config: { data: 'location', show: 'map', fields: [], only: {} } },
-      { key: 'c', w: 4, h: 5, config: { data: 'tasks', show: 'table', fields: [], only: {} } },
     ]);
-    // In reading order now: the 4-wide card fits beside the first, above the 8-wide one.
-    expect(cards.map((c) => [c.key, c.config.data, c.config.show])).toEqual([
-      ['a', 'info', 'list'],
-      ['c', 'tasks', 'table'],
-      ['b', 'info', 'map'],
-    ]);
-    // Saved in the same twelve columns: sizes kept.
-    expect(cards.map((c) => [c.w, c.h])).toEqual([
-      [6, 2],
-      [4, 5],
-      [8, 6],
-    ]);
-  });
-
-  it('carries the first layouts onto the presets that replaced their widgets', () => {
-    const cards = cleanCards([
-      { key: 'driven', w: 3, h: 2 },
-      { key: 'track', w: 8, h: 6 },
-      { key: 'gone', w: 3, h: 2 },
-    ]);
-    expect(cards.map((c) => c.config.data)).toEqual(['events', 'info']);
-    expect(cards[0]?.config).toMatchObject({ show: 'number' });
-    expect(cards[0]?.config.widget?.query?.source).toBe('trips');
-  });
-
-  it('moves a custom card onto the data its question reads, keeping the question', () => {
-    const custom = (key: string, source: string, show: string) => ({
-      key,
-      w: 1,
-      h: 1,
-      config: {
-        data: 'custom',
-        show,
-        fields: [],
-        only: {},
-        title: key,
-        widget: { ...START, query: { ...START.query!, source } },
-      },
-    });
-    const cards = cleanCards([
-      custom('trips', 'trips', 'bars'),
-      custom('clips', 'media', 'line'),
-      custom('health', 'health', 'number'),
-    ]);
-    expect(cards.map((c) => [c.config.data, c.config.show, c.config.title])).toEqual([
-      ['events', 'bars', 'trips'],
-      ['video', 'bars', 'clips'],
-      ['events', 'number', 'health'],
-    ]);
-    expect(cards.map((c) => c.config.widget?.query?.source)).toEqual(['trips', 'media', 'health']);
+    expect(cards[0]?.config.show).toBe('list');
   });
 
   it('leaves the cards of the model as they were saved', () => {
@@ -80,9 +53,8 @@ describe('cleanCards', () => {
     const cards = cleanCards([
       card('video', 'library', { camera: ['1'] }),
       card('sensors', 'line'),
-      card('sensors', 'chart'),
     ]);
-    expect(cards.map((c) => c.config.show)).toEqual(['library', 'line', 'line']);
+    expect(cards.map((c) => c.config.show)).toEqual(['library', 'line']);
     expect(cards[0]?.config.only).toEqual({ camera: ['1'] });
     expect(cards[1]?.config).toMatchObject({ widget: { view: { field: 'value' } } });
   });
@@ -94,20 +66,6 @@ describe('cleanCards', () => {
       ['a', 12, 2],
       ['b', 12, 2],
       ['c', 12, 2],
-    ]);
-  });
-
-  it('makes an events card of nothing but tasks a tasks card, and drops tasks from a mix', () => {
-    const one = (key: string, kind: string[]) => ({
-      key,
-      w: 3,
-      h: 4,
-      config: { data: 'events', show: 'list', fields: [], only: { kind } },
-    });
-    const cards = cleanCards([one('a', ['task']), one('b', ['trip', 'task'])]);
-    expect(cards.map((c) => [c.config.data, c.config.only.kind])).toEqual([
-      ['tasks', []],
-      ['events', ['trip']],
     ]);
   });
 
@@ -125,9 +83,5 @@ describe('cleanCards', () => {
       ['over', 0, 2],
       ['low', 3, 9],
     ]);
-  });
-
-  it('places every built-in card on whole grid lines', () => {
-    expect(builtIn().every((c) => Number.isInteger(c.x) && Number.isInteger(c.y))).toBe(true);
   });
 });

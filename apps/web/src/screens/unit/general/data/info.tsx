@@ -1,9 +1,8 @@
 // Info: what is known about the unit now, as a list, as large figures or on a map; the map can add
 // the period's track and tasks. Across many units, a table of one row each or a map of them all.
 
-import { useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import {
-  type EventPage,
   type Reach,
   type Sensor,
   type Sensors,
@@ -26,27 +25,24 @@ import { Dot } from '@/components/ui/badge';
 import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { type Column, DataTable } from '@/components/ui/table';
 import { CAMERA_META, reasonsText } from '@/domain/camera';
-import { eventName, SD_META, UNIT_META } from '@/domain/meta';
-import { ago, dist, hours, span, speed, spotOf } from '@/format';
+import { SD_META, UNIT_META } from '@/domain/meta';
+import { ago, dist, hours, span, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { useAllEvents, useQuery } from '../../load';
+import { headingText, locatedUnits, marksFor, showsVin } from './info-helpers';
 import { Figures, Items } from './items';
 import { type BodyProps, type Config, type Item, picked, type Source } from './model';
 import { cameraText, useReach } from './reach';
+import { RetryProblem } from './retry-problem';
 import { useScopeUnits } from './scope';
 
 const NO_POINTS: TrackPoint[] = [];
 const NO_MARKS: Mark[] = [];
 
-const COMPASS = [
-  m.unit_text_compass_n(),
-  m.unit_text_compass_ne(),
-  m.unit_text_compass_e(),
-  m.unit_text_compass_se(),
-  m.unit_text_compass_s(),
-  m.unit_text_compass_sw(),
-  m.unit_text_compass_w(),
-  m.unit_text_compass_nw(),
-];
+const BADGE =
+  'pointer-events-none absolute top-2 left-2 rounded-md border border-border bg-card/95 px-2 py-1 text-label text-muted-foreground shadow-card';
+const ERROR_BOX =
+  'absolute top-2 right-2 z-10 flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-md border border-border bg-card/95 px-2 py-1 shadow-card';
 
 const FIELDS = [
   { key: 'status', label: m.common_term_status() },
@@ -82,61 +78,54 @@ const listed = (config: Config) => {
   const keys = config.fields.filter((k) => !MAP_ONLY.has(k));
   return picked(LIST, keys.length ? keys : LIST_DEFAULT);
 };
-const FROM_VIN = new Set(['make', 'model', 'fuel', 'engine']);
 
 function MapBody({ scope, config, period, go }: BodyProps) {
   const unit = scope.unit as Unit;
   const picks = (key: string) => config.fields.includes(key);
   const from = encodeURIComponent(period.from);
   const to = encodeURIComponent(period.to);
-  const { data: track, loading: tracking } = useLoad<Track>(
+  const trackLoad = useQuery<Track>(
     picks('track') ? `/vehicles/${unit.id}/track?from=${from}&to=${to}` : null,
   );
-  const { data: events } = useLoad<EventPage>(
+  const taskLoad = useAllEvents(
     picks('tasks')
       ? `/events?unit=${unit.id}&from=${from}&to=${to}&pageSize=${PAGE_SIZE.period}`
       : null,
     POLL_MS.slow,
   );
-  const zones = useLoad<Zones>('/zones').data?.zones;
-  const toMap = () => go('chronology', undefined, 'map');
+  const zoneLoad = useLoad<Zones>('/zones');
+  const zones = zoneLoad.error ? undefined : zoneLoad.data?.zones;
+  const tasks = picks('tasks');
+  // A poll hands a new `unit` and every render a new `go`, and rebuilding the marks collapses
+  // fanned clusters, so the memo follows only what a mark shows.
+  const goes = useRef(go);
+  goes.current = go;
+  const toMap = useCallback(() => goes.current('chronology', undefined, 'map'), []);
+  const lat = unit.position?.latitude;
+  const lon = unit.position?.longitude;
   const here = config.fields.length === 0 || picks('position');
-  // biome-ignore lint/correctness/useExhaustiveDependencies: new marks only when what they show changes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the unit counts by id and position
   const marks = useMemo<Mark[]>(() => {
-    const tasks: Mark[] = picks('tasks')
-      ? (events?.events ?? []).flatMap(({ event: e }) => {
-          const spot = spotOf(e.position);
-          return spot
-            ? [
-                {
-                  ...spot,
-                  tone: 'warning' as const,
-                  kind: 'event' as const,
-                  title: eventName(e.type),
-                  onClick: () => go('chronology', e.id),
-                },
-              ]
-            : [];
-        })
-      : [];
-    const position: Mark[] = here
-      ? [
-          {
-            lat: unit.position.latitude,
-            lon: unit.position.longitude,
-            tone: 'accent',
-            title: unit.name,
-            onClick: toMap,
-          },
-        ]
-      : [];
-    const all = [...tasks, ...position];
+    const all = marksFor({
+      unit,
+      here,
+      tasks,
+      events: taskLoad.data,
+      onTask: (id) => goes.current('chronology', id),
+      onPosition: toMap,
+    });
     return all.length ? all : NO_MARKS;
-  }, [unit.position.latitude, unit.position.longitude, events, config.fields]);
+  }, [unit.id, lat, lon, here, tasks, taskLoad.data, toMap]);
+  const error = trackLoad.error ?? taskLoad.error ?? zoneLoad.error;
+  const reloadAll = () => {
+    trackLoad.reload();
+    taskLoad.reload();
+    zoneLoad.reload();
+  };
   return (
     <div className="relative h-full">
       <TrackMap
-        points={picks('track') ? (track?.points ?? NO_POINTS) : NO_POINTS}
+        points={picks('track') ? (trackLoad.data?.points ?? NO_POINTS) : NO_POINTS}
         marks={marks}
         zones={zones}
       />
@@ -149,11 +138,10 @@ function MapBody({ scope, config, period, go }: BodyProps) {
           {unit.address}
         </button>
       ) : null}
-      {picks('track') && tracking ? (
-        <span className="pointer-events-none absolute top-2 left-2 rounded-md border border-border bg-card/95 px-2 py-1 text-label text-muted-foreground shadow-card">
-          {m.unit_text_loading_track()}
-        </span>
+      {picks('track') && trackLoad.loading ? (
+        <span className={BADGE}>{m.unit_text_loading_track()}</span>
       ) : null}
+      <RetryProblem error={error} onRetry={reloadAll} className={ERROR_BOX} />
     </div>
   );
 }
@@ -174,7 +162,7 @@ function valuesOf(
       </span>
     ),
     speed: speed(unit.position.speed),
-    heading: `${COMPASS[Math.round(unit.position.direction / 45) % 8]} · ${Math.round(unit.position.direction)}°`,
+    heading: headingText(unit.position.direction),
     ignition: ignition ? (
       <SensorValue reading={ignition} />
     ) : unit.acc ? (
@@ -218,9 +206,8 @@ function valuesOf(
 function useValues({ scope, config }: BodyProps): Item[] {
   const unit = scope.unit as Unit;
   const shown = listed(config);
-  const v = useLoad<VinInfo>(
-    unit.vin && shown.some((f) => FROM_VIN.has(f.key)) ? `/vehicles/${unit.id}/vin` : null,
-  ).data?.vehicle;
+  const v = useLoad<VinInfo>(unit.vin && showsVin(shown) ? `/vehicles/${unit.id}/vin` : null).data
+    ?.vehicle;
   const reach = useReach(
     unit,
     shown.some((f) => f.key === 'link'),
@@ -246,13 +233,15 @@ const SORTS: Partial<Record<string, (u: Unit) => string | number>> = {
 };
 
 /**
- * One row per unit of the scope, its name first and then the picked fields. The decoded VIN is
- * not read per row: make, model, fuel and engine show what the unit row itself carries.
+ * One row per unit of the scope, its name first and then the picked fields. The decoded VIN is not
+ * read per row: make, model, fuel and engine show what the unit row itself carries.
  */
 function TableBody({ scope, config }: BodyProps) {
-  const units = useScopeUnits(scope);
+  const { units, error } = useScopeUnits(scope);
   const navigate = useGo();
-  if (!units) return <Skeletons n={4} className={ROW_SKELETON} />;
+  const shown = listed(config);
+  if (!units)
+    return error ? <RetryProblem error={error} /> : <Skeletons n={4} className={ROW_SKELETON} />;
   const columns: Column<Unit>[] = [
     {
       key: 'name',
@@ -265,7 +254,7 @@ function TableBody({ scope, config }: BodyProps) {
       ),
       sort: (u) => u.name,
     },
-    ...listed(config)
+    ...shown
       .filter((f) => f.key !== 'name')
       .map(
         (f): Column<Unit> => ({
@@ -278,21 +267,36 @@ function TableBody({ scope, config }: BodyProps) {
       ),
   ];
   return (
-    <DataTable
-      dense
-      height="h-full"
-      rows={units}
-      columns={columns}
-      onRowClick={(u) => navigate(`/units/${u.id}`)}
-    />
+    <div className="flex h-full flex-col">
+      <RetryProblem error={error} />
+      <div className="min-h-0 flex-1">
+        <DataTable
+          dense
+          height="h-full"
+          rows={units}
+          columns={columns}
+          onRowClick={(u) => navigate(`/units/${u.id}`)}
+        />
+      </div>
+    </div>
   );
 }
 
 /** Every unit of the scope where it is now; a click opens the unit. */
 function FleetBody({ scope }: BodyProps) {
-  const units = useScopeUnits(scope);
+  const { units, error } = useScopeUnits(scope);
   const navigate = useGo();
-  return <FleetMap units={units ?? []} onSelect={(id) => navigate(`/units/${id}`)} />;
+  if (error && !units) return <RetryProblem error={error} />;
+  return (
+    <div className="relative h-full">
+      <RetryProblem error={error} className={ERROR_BOX} />
+      <FleetMap
+        units={units ? locatedUnits(units) : []}
+        onSelect={(id) => navigate(`/units/${id}`)}
+      />
+      {units === null ? <span className={BADGE}>{m.unit_text_loading_units()}</span> : null}
+    </div>
+  );
 }
 
 const ListBody = (props: BodyProps) => <Items items={useValues(props)} />;

@@ -15,6 +15,8 @@ describe('the page comparison', () => {
       key: 'previous',
       earlier: { from: '2026-12-03T00:00:00.000Z', to: '2026-12-03T23:59:59.999Z' },
     });
+    expect(earlierOf({ from: '', to: '' }, 'previous')).toBeNull();
+    expect(earlierOf(day, undefined)).toBeNull();
   });
 
   it('reads a year from an older link as the period before', () => {

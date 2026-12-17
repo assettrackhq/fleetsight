@@ -34,8 +34,6 @@ import {
 
 /** The chart's margins either side of the plot, which a bottom axis's slots do not get. */
 const AXIS_GUTTER = 12;
-/** Upright bars past this many are days, not categories, and the axis skips names instead. */
-const COLUMNS_MOST = 62;
 
 type Drawn = { result: ReportResult; field?: string; before?: ReportResult };
 
@@ -47,7 +45,7 @@ export function Columns({ result, field, before }: Drawn) {
   const look = useLook();
   const style = useStyle();
   const id = useId();
-  const rows = sliced(result, field, before).slice(0, COLUMNS_MOST);
+  const rows = sliced(result, field, before);
   const ticks = roundTicks(Math.max(0, ...rows.flatMap((one) => [one.value, one.before ?? 0])));
   const side = valueWidth(ticks?.at(-1) ?? 0);
   const bottom = useBottomAxis(rows.length, side + AXIS_GUTTER);

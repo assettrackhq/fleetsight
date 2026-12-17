@@ -17,9 +17,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # The runner has two cores, and vitest keeps one for itself, so the suites run one file at a
-  # time. They are split across jobs instead: the server's PGlite files over four shards, the
-  # console's tests on their own, and everything that is not a test in this one.
+  # The runner has four cores. The server's PGlite files are split over four shards and the
+  # console's tests run on their own, beside everything that is not a test in this job. Every job
+  # reads first what the change touches (.github/actions/scope) and passes without work when none
+  # of it is its own, so no job waits on another before it starts.
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -27,22 +28,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # No version here: the root package.json's packageManager is the one source, and the
-      # action refuses to run when both say a version.
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm max-lines
-      - run: pnpm doc-paths
+      - id: scope
+        uses: ./.github/actions/scope
+      # Plain Node and git: a file the documents name can move in any part of the repository.
+      - run: node scripts/doc-paths.mjs
+      - if: steps.scope.outputs.node == 'true'
+        uses: ./.github/actions/node
+      - if: steps.scope.outputs.node == 'true'
+        run: pnpm check
+      - if: steps.scope.outputs.node == 'true'
+        run: pnpm max-lines
       # Emits the mobile client's types from openapi.json: a keyword the generator does not know throws.
-      - run: pnpm mobile-types
-      - run: pnpm -r type-check
-      - run: pnpm --filter @fleetsight/contract --filter @fleetsight/sdk test
-      - run: pnpm --filter @fleetsight/web build
+      - if: steps.scope.outputs.node == 'true'
+        run: pnpm mobile-types
+      - if: steps.scope.outputs.node == 'true'
+        run: pnpm -r type-check
+      - if: steps.scope.outputs.node == 'true'
+        run: pnpm --filter @fleetsight/contract --filter @fleetsight/sdk test
 
   web:
     runs-on: ubuntu-latest
@@ -51,15 +53,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @fleetsight/web i18n
-      - run: pnpm --filter @fleetsight/web test
+      - id: scope
+        uses: ./.github/actions/scope
+      - if: steps.scope.outputs.tests == 'true'
+        uses: ./.github/actions/node
+      - if: steps.scope.outputs.tests == 'true'
+        run: pnpm --filter @fleetsight/web i18n
+      - if: steps.scope.outputs.tests == 'true'
+        run: pnpm --filter @fleetsight/web test
 
+  # The shard count is part of the ruleset's required check names, "server (1)" to "server (4)".
   server:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -71,13 +74,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @fleetsight/server test --shard=${{ matrix.shard }}/4 --maxWorkers=2
+      - id: scope
+        uses: ./.github/actions/scope
+      - if: steps.scope.outputs.tests == 'true'
+        uses: ./.github/actions/node
+      - if: steps.scope.outputs.tests == 'true'
+        run: pnpm --filter @fleetsight/server test --shard=${{ matrix.shard }}/4 --maxWorkers=4
 
   # The commits this push, pull request or merge group adds, against the rules in AGENTS.md
   # ("Commits"). The commit-msg hook holds the same rules locally, but a commit made with
@@ -121,64 +123,33 @@ jobs:
           AFTER: ${{ github.sha }}
         run: node scripts/commit-msg.mjs --range "$BEFORE..$AFTER"
 
-  # Whether the gateway changed, and whether anything the console runs on did. The compare API
-  # answers without a checkout; past its 300-file page the answer is "changed" for both, so a large
-  # change never skips a job by accident.
-  changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      gateway: ${{ steps.diff.outputs.gateway }}
-      console: ${{ steps.diff.outputs.console }}
-    steps:
-      - id: diff
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
-          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha || github.sha }}
-        run: |
-          all() { printf 'gateway=true\nconsole=true\n' >> "$GITHUB_OUTPUT"; exit 0; }
-          if [ -z "$BASE" ] || [ "$BASE" = 0000000000000000000000000000000000000000 ]; then all; fi
-          files=$(gh api "repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" --jq '.files[].filename') || all
-          if [ "$(printf '%s\n' "$files" | wc -l)" -ge 300 ]; then all; fi
-          if printf '%s\n' "$files" | grep -q '^gateway/\|^\.github/workflows/'; then
-            echo gateway=true >> "$GITHUB_OUTPUT"
-          else
-            echo gateway=false >> "$GITHUB_OUTPUT"
-          fi
-          # The console's end-to-end run can tell nothing from the gateway, the mobile client or prose.
-          if printf '%s\n' "$files" | grep -qvE '^(gateway|mobile|docs)/|\.md$'; then
-            echo console=true >> "$GITHUB_OUTPUT"
-          else
-            echo console=false >> "$GITHUB_OUTPUT"
-          fi
-
   # The console against a real server on a demo fleet, in a real browser: e2e/*.e2e.ts in apps/web.
   # One stand serves every test at once; only the headless shell is installed, cached by version.
+  # The stand serves the console's production build, so no other job builds it.
   e2e:
-    needs: changes
-    if: needs.changes.outputs.console == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - id: playwright
+      - id: scope
+        uses: ./.github/actions/scope
+      - if: steps.scope.outputs.console == 'true'
+        uses: ./.github/actions/node
+      - if: steps.scope.outputs.console == 'true'
+        id: playwright
         run: echo "version=$(pnpm --filter @fleetsight/web exec playwright --version)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: steps.scope.outputs.console == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
       # The runner's image already holds the libraries Chrome needs, so no --with-deps and no apt.
-      - run: pnpm --filter @fleetsight/web exec playwright install --only-shell chromium
-      - run: pnpm --filter @fleetsight/web e2e
+      - if: steps.scope.outputs.console == 'true'
+        run: pnpm --filter @fleetsight/web exec playwright install --only-shell chromium
+      - if: steps.scope.outputs.console == 'true'
+        run: pnpm --filter @fleetsight/web e2e
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -186,10 +157,7 @@ jobs:
           path: apps/web/test-results/
           retention-days: 7
 
-  # Skipped when nothing under gateway/ changed; a skipped job satisfies a required check.
   gateway:
-    needs: changes
-    if: needs.changes.outputs.gateway == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -199,12 +167,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - id: scope
+        uses: ./.github/actions/scope
+      - if: steps.scope.outputs.gateway == 'true'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: gateway/go.mod
           cache-dependency-path: gateway/go.sum
-      - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
-      - run: go vet ./...
-      # The live tests that run a real ffmpeg skip without it.
-      - run: command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg; }
-      - run: go test ./...
+      - if: steps.scope.outputs.gateway == 'true'
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - if: steps.scope.outputs.gateway == 'true'
+        run: go vet ./...
+      # The live tests that run a real ffmpeg skip without it. Removing man-db's trigger skips an
+      # index rebuild nobody reads here, about five of the install's ten seconds.
+      - if: steps.scope.outputs.gateway == 'true'
+        run: |
+          command -v ffmpeg && exit 0
+          sudo rm -f /var/lib/man-db/auto-update
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends ffmpeg
+      - if: steps.scope.outputs.gateway == 'true'
+        run: go test ./...

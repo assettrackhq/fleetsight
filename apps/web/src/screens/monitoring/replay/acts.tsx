@@ -26,22 +26,32 @@ export function useLaneActs({
   setPlaying: (on: boolean) => void;
   focusOn: (id: string) => void;
 }) {
-  // One card playback at a time: a new one replaces it, and another unit in the pane ends it.
+  // One card playback at a time: a new one replaces it, and another unit or span ends it.
   const [watch, setWatch] = useState<Watch | null>(null);
+  const [photo, setPhoto] = useState<{ unitId: string; at: number; channel: number } | null>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [made, setMade] = useState<{ unitId: string; eventId: string } | null>(null);
+  // A new unit, period or span starts with nothing asked, watched or picked; adjusted during the
+  // render so the pane never paints the previous one's state.
+  const scope = `${focusedId ?? ''}/${span.from}/${span.to}`;
+  const [last, setLast] = useState(scope);
+  if (last !== scope) {
+    setLast(scope);
+    setWatch(null);
+    setPhoto(null);
+    setPicking(null);
+    setMade(null);
+  }
   // A still is of the first camera playing, else the unit's first.
   const channelOf = (unit: Unit) =>
     (watch?.unitId === unit.id ? watch.channels[0] : undefined) ??
     usableChannels(unit)[0]?.n ??
     null;
-  const [photo, setPhoto] = useState<{ unitId: string; at: number; channel: number } | null>(null);
   /** A still of the unit at the second, on the channel the pane has picked for it. */
   const askPhoto = (unit: Unit, at: number) => {
     const n = channelOf(unit);
     if (n !== null) setPhoto({ unitId: unit.id, at, channel: n });
   };
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new unit in the pane is the trigger
-  useEffect(() => setWatch(null), [focusedId]);
-  const [picking, setPicking] = useState<Picking | null>(null);
   // Footage is picked on the lane at a scale a minute can be dragged on: ten minutes around it.
   const pickFootage = (unit: Unit, at: number) => {
     const next = pickAround(unit.id, at, span);
@@ -61,7 +71,6 @@ export function useLaneActs({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [picking]);
-  const [made, setMade] = useState<{ unitId: string; eventId: string } | null>(null);
   // The cameras the pane has on play again from the second; none on, its first camera.
   const watchAt = (unit: Unit, at: number): Watch | null => {
     const n = channelOf(unit);

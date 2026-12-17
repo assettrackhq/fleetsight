@@ -1,10 +1,9 @@
-// The cards of a view: the sizes each may take, the built-in set, and reading stored cards back,
-// the layouts from before the widget model included.
+// The cards of a view: the sizes each may take, the built-in set, and reading stored cards back.
 
+import type { CardConfig, UnitCard } from '@/api';
 import { useReportTemplates } from '@/domain/reports';
 import { BUILT_IN, configOf, PRESETS, type Preset, SOURCES, sourceOf } from './data';
-import { fromValue } from './data/custom';
-import type { Config, Show } from './data/model';
+import type { Config } from './data/model';
 import { pin, snapH, snapW } from './layout';
 import type { Card } from './views';
 
@@ -50,107 +49,25 @@ export function useTemplateNames(cards: Card[]): Record<string, string> {
   return Object.fromEntries((templates ?? []).map((one) => [one.id, one.name]));
 }
 
-/** A config as stored, whatever version wrote it. */
-type Raw = Omit<Partial<Config>, 'show'> & { show?: string; only?: Record<string, string[]> };
-
-/** What each kind of data from before the five became: its new kind, and how it was drawn. */
-const MOVED: Record<string, (raw: Raw) => Partial<Config>> = {
-  status: () => ({ data: 'info', show: 'list' }),
-  profile: () => ({ data: 'info', show: 'list' }),
-  camera: () => ({ data: 'info', show: 'list', fields: ['link', 'sd'] }),
-  location: (raw) => ({ data: 'info', show: raw.show === 'facts' ? 'list' : 'map' }),
-  trips: (raw) => ({ data: 'events', show: raw.show === 'table' ? 'table' : 'list' }),
-  tasks: () => ({ show: 'table' }),
-  // Tasks were a kind of event: an events card of nothing but tasks is a tasks card now, and one
-  // that mixed them keeps its trips and parking.
-  events: (raw) => {
-    const kinds = raw.only?.kind ?? [];
-    const own = kinds.filter((k) => k !== 'task' && k !== 'tasks');
-    if (kinds.length && !own.length)
-      return {
-        data: 'tasks',
-        show: (raw.show === 'list' ? 'table' : raw.show) as Show,
-        only: { ...raw.only, kind: [] },
-      };
-    return { only: { ...(raw.only ?? {}), kind: own } };
-  },
-  // Sensor lines are one sensor's line now; a sensors card of the model reads as it is.
-  sensors: (raw) => (raw.show === 'chart' ? { show: 'line' } : {}),
-  // Only the video card from before the model narrowed by mode.
-  video: (raw) =>
-    raw.only?.mode ? { show: raw.only.mode.includes('clips') ? 'library' : 'live', only: {} } : {},
-  custom: (raw) => customConfig(raw.widget, raw.show),
-};
-
-/** Which source charts a report source's data now that custom cards are gone. */
-const CHARTED_BY: Record<string, string> = {
-  trips: 'events',
-  events: 'tasks',
-  telemetry: 'sensors',
-  sensors: 'sensors',
-  media: 'video',
-};
-
-/** A custom card on the source that charts its data, with its question. */
-function customConfig(widget: Config['widget'], show = 'number'): Config {
-  const data = CHARTED_BY[widget?.query?.source ?? ''] ?? 'events';
-  const shown = data === 'video' && show === 'line' ? 'bars' : show;
-  return {
-    ...configOf(data, widget ? { widget } : {}),
-    show: shown as Show,
-  };
-}
-
-/** The widgets from before the model, as the presets that replaced them. */
-const KIND: Record<string, string> = {
-  now: 'now',
-  location: 'location',
-  track: 'location',
-  position: 'location',
-  chronology: 'events',
-  sensors: 'latest',
-  'open-tasks': 'open-tasks',
-  live: 'live',
-  profile: 'profile',
-  camera: 'profile',
-};
-
-/** A stored config, moved onto the four kinds and kept to what its kind offers. */
-function readConfig(stored: Raw): Config | null {
-  const raw = { ...stored, ...(MOVED[stored.data ?? '']?.(stored) ?? {}) };
-  const source = SOURCES.find((s) => s.key === raw.data);
+/** A stored config, kept to what its source offers. */
+function readConfig(stored: CardConfig): Config | null {
+  const source = SOURCES.find((s) => s.key === stored.data);
   if (!source) return null;
+  const show = source.shows.find((s) => s === stored.show);
   return configOf(source.key, {
-    ...(source.shows.includes(raw.show as Show) ? { show: raw.show as Show } : {}),
-    ...(Array.isArray(raw.fields)
-      ? { fields: raw.fields.filter((f) => typeof f === 'string') }
+    ...(show ? { show } : {}),
+    ...(Array.isArray(stored.fields)
+      ? { fields: stored.fields.filter((f) => typeof f === 'string') }
       : {}),
-    ...(raw.only && typeof raw.only === 'object' ? { only: raw.only } : {}),
-    ...(typeof raw.title === 'string' ? { title: raw.title } : {}),
-    ...(raw.widget ? { widget: raw.widget } : {}),
-    ...(typeof raw.reportId === 'string' ? { reportId: raw.reportId } : {}),
-    ...(typeof raw.text === 'string' ? { text: raw.text } : {}),
+    ...(stored.only && typeof stored.only === 'object' ? { only: stored.only } : {}),
+    ...(typeof stored.title === 'string' ? { title: stored.title } : {}),
+    ...(stored.widget ? { widget: stored.widget } : {}),
+    ...(typeof stored.reportId === 'string' ? { reportId: stored.reportId } : {}),
+    ...(typeof stored.text === 'string' ? { text: stored.text } : {}),
   });
 }
 
-type Stored = Partial<Card> & {
-  kind?: string;
-  value?: unknown;
-  widget?: Config['widget'];
-  config?: Raw;
-};
-
-/** The config a card from before the model stands for. */
-function legacyConfig(one: Stored): Config | null {
-  const kind = one.kind ?? one.key ?? '';
-  if (kind === 'custom' && one.widget) return customConfig(one.widget);
-  if (kind === 'value' || kind === 'driven' || kind === 'driving') {
-    const widget = fromValue(one.value ?? { metric: kind === 'driven' ? 'distance' : 'driving' });
-    return widget ? customConfig(widget) : null;
-  }
-  const p = PRESETS.find((x) => x.key === KIND[kind]);
-  return p ? presetConfig(p) : null;
-}
+type Stored = Partial<UnitCard>;
 
 /**
  * Stored cards, minus any this console cannot read, sized and placed within the grid. A card stored
@@ -161,7 +78,7 @@ export function cleanCards(raw: unknown): Card[] {
   const keys = new Set<string>();
   const cards = raw.flatMap((one: Stored | null) => {
     if (typeof one?.key !== 'string' || keys.has(one.key)) return [];
-    const config = one.config ? readConfig(one.config) : legacyConfig(one);
+    const config = one.config && readConfig(one.config);
     if (!config) return [];
     keys.add(one.key);
     const at = Number.isInteger(one.x) && Number.isInteger(one.y) ? { x: one.x, y: one.y } : {};

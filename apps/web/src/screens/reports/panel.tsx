@@ -76,7 +76,7 @@ export function ReportPanel({
   const fields = fieldsOf(spec.source);
   const all = columnsOf(spec, fields, labels);
   const columns = spec.columns ?? [];
-  const shown = all.filter((c) => columns.includes(c.key));
+  const shown = columns.length === 0 ? all : all.filter((c) => columns.includes(c.key));
   const filter = spec.filter ?? [];
   const sort = spec.sort?.[0];
   const set = (patch: Partial<ReportTemplate>) => onSpec({ ...spec, ...patch });
@@ -98,13 +98,15 @@ export function ReportPanel({
           label={m.common_term_source()}
           value={spec.source}
           options={catalog.sources.map((s) => ({ value: s.source, label: sourceLabel(s.source) }))}
-          onChange={(source) => onSpec(startOf(source, fieldsOf(source)))}
+          onChange={(source) => {
+            if (source !== spec.source) onSpec(startOf(source, fieldsOf(source)));
+          }}
         />
         <MenuRow
           icon={Columns3}
           label={m.common_term_columns()}
           value={
-            shown.length === 0
+            columns.length === 0
               ? m.common_select_all()
               : m.common_select_shown_of({ shown: shown.length, all: all.length })
           }
@@ -114,7 +116,12 @@ export function ReportPanel({
             <FieldsPicker
               all={all}
               picked={columns}
-              onChange={(next) => onSpec(withColumns(spec, next, fields))}
+              onChange={(next) => {
+                const picked = withColumns(spec, next, fields);
+                // No columns listed means all of them, so there is nothing to prune a sort against.
+                const keptSort = picked.sort?.filter((s) => !next.length || next.includes(s.by));
+                onSpec({ ...picked, sort: keptSort?.length ? keptSort : undefined });
+              }}
               aside={(key) => {
                 const metric = metricOf(spec, key);
                 if (!metric) return null;
@@ -159,7 +166,9 @@ export function ReportPanel({
           label={m.common_term_group_by()}
           value={groupingOf(spec)}
           options={groupingsOf(fields).map((g) => ({ value: g.key, label: g.label }))}
-          onChange={(grouping) => onSpec(withGrouping(spec, grouping, fields))}
+          onChange={(grouping) => {
+            if (grouping !== groupingOf(spec)) onSpec(withGrouping(spec, grouping, fields));
+          }}
         />
         <PickRow
           icon={SortAsc}

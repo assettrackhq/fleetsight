@@ -26,16 +26,10 @@ export function EventDetail({ me }: { me: Me }) {
   );
   const [sections, setSections] = useEventSections();
   const back = { to: '/events', label: m.common_term_tasks() };
-  if (error)
-    return (
-      <Page narrow icon={ClipStack} title={m.common_term_event()} back={back}>
-        <Problem error={error} />
-      </Page>
-    );
   if (!data)
     return (
       <Page narrow icon={ClipStack} title={m.common_term_event()} back={back}>
-        <Skeleton className="h-80 w-full" />
+        {error ? <Problem error={error} /> : <Skeleton className="h-80 w-full" />}
       </Page>
     );
   return (
@@ -51,7 +45,8 @@ export function EventDetail({ me }: { me: Me }) {
         </span>
       }
     >
-      <EventBody data={data} me={me} reload={reload} sections={sections} />
+      <Problem error={error} />
+      <EventBody key={data.event.id} data={data} me={me} reload={reload} sections={sections} />
     </Page>
   );
 }

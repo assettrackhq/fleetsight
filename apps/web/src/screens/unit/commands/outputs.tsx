@@ -1,7 +1,7 @@
 // The outputs a device drives. Switching one can stop a vehicle, so the dialog makes the person type
 // the unit's name and says out loud when the vehicle is moving or will get the order later.
 import { OUTPUT_COUNT } from '@fleetsight/contract';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { Me, Unit } from '@/api';
 import { Power, TriangleExclamationPoint } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -20,11 +20,17 @@ const INDEXES = Array.from({ length: OUTPUT_COUNT }, (_, i) => i + 1);
 export function OutputsCard({ unit, me, commands }: { unit: Unit; me: Me; commands: Commands }) {
   const [asked, setAsked] = useState<{ index: number; on: boolean } | null>(null);
   const why = refusal(me, unit, 'output.set');
+  const whyId = useId();
 
   return (
     <Card>
       <CardHead title={m.commands_panel_outputs()} />
       <p className="px-4 pt-2.5 text-label text-muted-foreground">{m.commands_text_outputs()}</p>
+      {why ? (
+        <span id={whyId} className="sr-only">
+          {why}
+        </span>
+      ) : null}
       <ul className="divide-y divide-border">
         {INDEXES.map((index) => (
           <li key={index} className="flex items-center gap-3 px-4 py-2.5">
@@ -37,6 +43,12 @@ export function OutputsCard({ unit, me, commands }: { unit: Unit; me: Me; comman
                   size="sm"
                   variant="outline"
                   disabled={why !== null}
+                  aria-label={
+                    on
+                      ? m.commands_text_output_on({ index: String(index) })
+                      : m.commands_text_output_off({ index: String(index) })
+                  }
+                  aria-describedby={why ? whyId : undefined}
                   onClick={() => {
                     commands.clear();
                     setAsked({ index, on });
@@ -55,7 +67,10 @@ export function OutputsCard({ unit, me, commands }: { unit: Unit; me: Me; comman
           index={asked.index}
           on={asked.on}
           commands={commands}
-          onClose={() => setAsked(null)}
+          onClose={() => {
+            commands.clear();
+            setAsked(null);
+          }}
         />
       ) : null}
     </Card>

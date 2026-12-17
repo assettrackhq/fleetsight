@@ -31,10 +31,18 @@ export function configOf(data: string, over: Partial<Config> = {}, scope?: Scope
   const config = { data, ...source.defaults, ...over };
   const shows = scope ? showsIn(source, scope) : source.shows;
   if (!shows.includes(config.show)) config.show = shows[0] ?? config.show;
-  /// A report card asking nothing yet is a new one: it shows the starter template every install is
-  /// seeded with, as its table. One from before templates carries its widget and keeps it.
-  if (data === 'report' && !config.widget && !config.reportId)
-    return { ...config, show: 'table', reportId: 'trips' };
+  if (data === 'report') {
+    // A kept template is always its table; a widget stored beside it is the stale remainder of
+    // another view and would take over the title and rows.
+    if (config.reportId) {
+      const kept: Config = { ...config, show: 'table' };
+      delete kept.widget;
+      return kept;
+    }
+    /// A report card asking nothing yet is a new one: it shows the starter template every install
+    /// is seeded with, as its table. One from before templates carries its widget and keeps it.
+    if (!config.widget) return { ...config, show: 'table', reportId: 'trips' };
+  }
   return charted(config.show) && !config.widget && source.chart
     ? { ...config, widget: source.chart }
     : config;

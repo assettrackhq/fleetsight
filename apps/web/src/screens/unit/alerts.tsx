@@ -6,7 +6,10 @@ import { can } from '@/access';
 import { type Me, useLoad } from '@/api';
 import { TriangleExclamationPoint } from '@/components/icons';
 import { useGo } from '@/components/nav';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { ActionRow, RowGroup } from '@/components/ui/setting-rows';
 import { scopeIds, useUnitGroups } from '@/domain/unitGroups';
 import { rememberReturn } from '@/lib/back';
@@ -17,10 +20,42 @@ import { usePlaces } from '../settings/Alerts/zone';
 export function UnitAlerts({ unitId, me }: { unitId: string; me: Me }) {
   const go = useGo();
   const readable = can(me, 'alerts.read');
-  const { data } = useLoad<Alerts>(readable ? '/alerts' : null);
-  const { groups } = useUnitGroups(readable);
+  const { data, error, reload } = useLoad<Alerts>(readable ? '/alerts' : null);
+  const { groups, error: groupsError, reload: reloadGroups } = useUnitGroups(readable);
   const places = usePlaces().names;
-  if (!data || !groups) return null;
+  if (!readable) return null;
+  const failure = error ?? groupsError;
+  if (failure && (!data || !groups)) {
+    return (
+      <Card>
+        <RowGroup title={m.shell_nav_alerts()}>
+          <div className="flex flex-wrap items-center gap-2 px-2 py-1.5">
+            <Problem error={failure} />
+            <Button
+              size="sm"
+              onClick={() => {
+                reload();
+                reloadGroups();
+              }}
+            >
+              {m.common_button_try_again()}
+            </Button>
+          </div>
+        </RowGroup>
+      </Card>
+    );
+  }
+  if (!data || !groups) {
+    return (
+      <Card>
+        <RowGroup title={m.shell_nav_alerts()}>
+          <div className="p-2">
+            <Skeleton className="h-10 w-full" />
+          </div>
+        </RowGroup>
+      </Card>
+    );
+  }
   const covering = data.alerts.filter((a) => {
     const ids = scopeIds(a.units.unitIds, a.units.groupIds, groups);
     return ids === null || ids.includes(unitId);

@@ -18,7 +18,7 @@ export function save(text: string, filename: string, type: string) {
  * a number keeps its own minus sign, since that is not a formula to any reader.
  */
 const inert = (s: string): string =>
-  /^[=+\-@\t\r]/.test(s) && !Number.isFinite(Number(s)) ? `'${s}` : s;
+  /^[=+\-@\t\r]/.test(s) && !(s.startsWith('-') && Number.isFinite(Number(s))) ? `'${s}` : s;
 
 const quote = (cell: Cell) => `"${inert(String(cell)).replaceAll('"', '""')}"`;
 
@@ -28,8 +28,24 @@ export const toCsv = (lines: Cell[][]) => lines.map((line) => line.map(quote).jo
 /// The delimiter is the one the header line uses most: a paste from a spreadsheet is tabs, a CSV
 /// saved by Excel in most of Europe is semicolons.
 export function delimiterOf(head: string): string {
-  const counts = ['\t', ';', ','].map((d) => [d, head.split(d).length] as const);
-  return counts.reduce((best, next) => (next[1] > best[1] ? next : best))[0];
+  const counts = new Map([
+    ['\t', 0],
+    [';', 0],
+    [',', 0],
+  ]);
+  let quoted = false;
+  for (let i = 0; i < head.length; i++) {
+    const ch = head[i];
+    if (ch === '"') {
+      if (quoted && head[i + 1] === '"') i++;
+      else quoted = !quoted;
+    } else if (!quoted && ch !== undefined && counts.has(ch)) {
+      counts.set(ch, (counts.get(ch) ?? 0) + 1);
+    }
+  }
+  return ['\t', ';', ','].reduce((best, d) =>
+    (counts.get(d) ?? 0) > (counts.get(best) ?? 0) ? d : best,
+  );
 }
 
 /// RFC 4180 quoting: a quoted cell may hold the delimiter, line breaks and doubled quotes.

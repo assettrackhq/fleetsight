@@ -1,7 +1,7 @@
 // The ⚙ at the end of the dashboards' toolbar, as on every list page: making a dashboard, what to do
 // with the open one, and the links the install has given out.
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, type Dashboard, type DashboardDefinitionIn } from '@/api';
 import {
   Download,
@@ -43,6 +43,13 @@ export function BoardMore({
   const navigate = useGo();
   const file = useRef<HTMLInputElement>(null);
   const [links, setLinks] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   /**
    * An imported definition becomes a screen of this install's own: a new id, this person as its
@@ -50,13 +57,17 @@ export function BoardMore({
    * fields, because the server validates the definition before it keeps it.
    */
   async function take(picked: File) {
-    let read: { name?: unknown; definition?: unknown };
+    let parsed: unknown;
     try {
-      read = JSON.parse(await picked.text()) as typeof read;
+      parsed = JSON.parse(await picked.text());
     } catch {
       await send(() => Promise.reject(new Error(m.dashboards_error_not_json())));
       return;
     }
+    const read =
+      parsed && typeof parsed === 'object'
+        ? (parsed as { name?: unknown; definition?: unknown })
+        : {};
     // A file exported before cards holds widgets, which the server still takes and reads as cards.
     const definition = read.definition as DashboardDefinitionIn | undefined;
     if (!definition || !(Array.isArray(definition.cards) || Array.isArray(definition.widgets))) {
@@ -72,7 +83,7 @@ export function BoardMore({
         }),
       m.dashboards_receipt_imported(),
     );
-    if (made) navigate(`/dashboards/${made.id}`);
+    if (made && alive.current) navigate(`/dashboards/${made.id}`);
   }
 
   const items: MenuItem[] = [

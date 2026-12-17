@@ -25,7 +25,7 @@ type Open = { id: string | null; zoneIds: string[] };
 
 export function ZoneGroupsPage() {
   const mayWrite = can(useMe(), 'zones.write');
-  const { data } = useLoad<Zones>('/zones');
+  const { data, error: zonesError } = useLoad<Zones>('/zones');
   const { groups, error: failed, create, update, remove } = useZoneGroups();
   const { send, busy, error } = useSend();
   const [open, setOpen] = useState<Open | null>(null);
@@ -85,7 +85,7 @@ export function ZoneGroupsPage() {
 
   return (
     <>
-      <Problem error={error ?? failed} />
+      <Problem error={error ?? failed ?? zonesError} />
       <SplitView
         editor
         aside={
@@ -127,6 +127,8 @@ export function ZoneGroupsPage() {
             mayWrite={mayWrite}
             placeholder={m.objects_field_search_zones()}
             emptyIcon={<MapPin />}
+            emptyTitle={m.objects_empty_no_zones()}
+            error={zonesError}
           />
         ) : (
           <div className="grid gap-3">
@@ -148,7 +150,7 @@ export function ZoneGroupsPage() {
               <DataTable
                 dense
                 rows={shown}
-                loading={!groups}
+                loading={!groups && !failed}
                 columns={columns}
                 onRowClick={(one) => setOpen({ id: one.id, zoneIds: one.zoneIds })}
                 empty={

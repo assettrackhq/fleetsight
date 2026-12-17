@@ -35,11 +35,13 @@ export function NewDriver({
   return (
     <Modal
       open
-      onClose={onClose}
+      onClose={() => {
+        if (!busy) onClose();
+      }}
       title={m.objects_dialog_new_driver_title()}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" disabled={busy} onClick={onClose}>
             {m.common_button_cancel()}
           </Button>
           <Button variant="accent" disabled={busy || !name.trim()} onClick={() => void save()}>

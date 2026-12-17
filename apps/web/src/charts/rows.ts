@@ -57,3 +57,12 @@ export function sliced(result: ReportResult, field?: string, before?: ReportResu
     };
   });
 }
+
+export const median = (list: number[]) => {
+  const sorted = [...list].sort((a, b) => a - b);
+  if (sorted.length === 0) return 0;
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 0
+    ? ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2
+    : (sorted[mid] ?? 0);
+};

@@ -18,16 +18,17 @@ export function Pager({
   className?: string;
 }) {
   if (pages <= 1) return null;
+  const current = Math.min(Math.max(page, 1), pages);
   return (
     <div className={cn('flex items-center justify-between gap-3', className)}>
       <span className="tabular-nums text-label text-muted-foreground">
-        {m.kit_text_page_of({ page, pages })}
+        {m.kit_text_page_of({ page: current, pages })}
       </span>
       <div className="flex gap-2">
-        <Button size="sm" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+        <Button size="sm" disabled={current <= 1} onClick={() => onPage(current - 1)}>
           {m.kit_button_previous()}
         </Button>
-        <Button size="sm" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+        <Button size="sm" disabled={current >= pages} onClick={() => onPage(current + 1)}>
           {m.common_button_next()}
         </Button>
       </div>
