@@ -22,6 +22,12 @@ const weekDay = new Intl.DateTimeFormat(LOCALE, {
 });
 const dayMonth = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
 
+/** The reader's time zone by name, "Europe/Warsaw". */
+export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** A moment as a file carries it, "2026-12-02 09:09" on the reader's clock. */
+export const fileStamp = (ms: number) => `${day(new Date(ms))} ${hhmm.format(ms)}`;
+
 /** A day on its own, "2 Dec 2026", from a Date or a "YYYY-MM-DD". */
 export function date(value: Date | string): string {
   return dateOnly.format(typeof value === 'string' ? new Date(`${value}T00:00:00`) : value);

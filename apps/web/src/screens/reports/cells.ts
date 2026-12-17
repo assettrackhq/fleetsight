@@ -2,8 +2,8 @@
 // raw in the result, so sorting and export see numbers; only what is drawn is formatted here.
 
 import type { ReportResult } from '@/api';
-import { MINUTE_MS, SECOND_MS } from '@/domain/time';
-import { dist, hours, num, size, span, speed } from '@/format';
+import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
+import { at, dist, hours, num, size, span, speed, timeZone } from '@/format';
 
 type Column = ReportResult['columns'][number];
 type Cell = string | number;
@@ -26,11 +26,13 @@ const FILE_UNITS: Partial<Record<NonNullable<Column['shape']>, string>> = {
 
 /**
  * A column's heading. On screen only the figures that stay bare carry a unit: durations, sizes and
- * hours write theirs in each cell. A file holds the raw numbers, so its heading names the raw unit.
+ * hours write theirs in each cell. A file holds the raw numbers, so its heading names the raw unit,
+ * and the zone its times are written in.
  */
 export function heading(column: Column, forFile = false): string {
   const { shape, label } = column;
   if (forFile) {
+    if (shape === 'stamp') return `${label} (${timeZone()})`;
     const unit = shape && FILE_UNITS[shape];
     return unit ? `${label} (${unit})` : label;
   }
@@ -40,7 +42,10 @@ export function heading(column: Column, forFile = false): string {
 }
 
 export function format(value: Cell, shape: Column['shape']): Cell {
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') {
+    const when = shape === 'stamp' ? stampMs(value) : null;
+    return when === null ? value : at(iso(when));
+  }
   switch (shape) {
     case 'km':
       return figure(dist(value));

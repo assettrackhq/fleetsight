@@ -87,6 +87,7 @@ export function Confirm({
   title,
   body,
   verb,
+  cancel,
   danger = false,
   busy = false,
 }: {
@@ -96,6 +97,8 @@ export function Confirm({
   title: string;
   body?: string;
   verb: string;
+  /** What closing it does, where that is more than calling the question off. */
+  cancel?: string;
   danger?: boolean;
   busy?: boolean;
 }) {
@@ -107,7 +110,7 @@ export function Confirm({
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
-            {m.common_button_cancel()}
+            {cancel ?? m.common_button_cancel()}
           </Button>
           <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={busy}>
             {busy ? m.common_badge_working() : verb}

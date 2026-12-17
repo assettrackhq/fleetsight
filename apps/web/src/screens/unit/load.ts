@@ -2,7 +2,7 @@
 // while a failed poll of the same path keeps what is on screen under its error.
 
 import { useEffect, useRef, useState } from 'react';
-import { api, type EventPage, type EventRow, useShout } from '@/api';
+import { allMedia, api, type EventPage, type EventRow, type MediaPage, useShout } from '@/api';
 import { pollWhileVisible } from '@/api/poll';
 
 type Answer<T> = { path: string; data: T | null; error: string | null };
@@ -108,4 +108,9 @@ export async function allEvents(
 
 export function useAllEvents(path: string | null, every?: number, on?: 'events' | 'units') {
   return useRequest<EventRow[]>(path, (one) => allEvents(one), every, on);
+}
+
+/** Every page of a media read, keyed by its whole path like the events. */
+export function useAllMedia(path: string | null) {
+  return useRequest<MediaPage>(path, (one) => allMedia(one));
 }
