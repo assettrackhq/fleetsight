@@ -189,7 +189,6 @@ export function PeriodField<K extends string>({
             </button>
           ) : null}
           <PopoverPrimitive.Trigger
-            aria-label={label}
             onPointerEnter={preloadCalendar}
             onFocus={preloadCalendar}
             className="inline-flex h-full min-w-0 cursor-pointer items-center gap-2 rounded-md px-2.5"
