@@ -7,6 +7,7 @@ import { SECOND_MS } from '../config/time.js';
 import { columns, db } from '../db/client.js';
 import { acrossOrgs, currentOrg, withOrg } from '../db/org.js';
 import { type ApiKey, type DeviceLogin, deviceLogin, user } from '../db/schema.js';
+import { writeAudit } from '../infra/audit.js';
 import { newId } from '../infra/id.js';
 import { state } from '../ports/index.js';
 import { createApiKey, hashApiKey } from './apikey.js';
@@ -172,6 +173,15 @@ async function collect(hash: string, now: Date): Promise<Collected> {
   if (!approver) {
     await acrossOrgs(() =>
       db.update(deviceLogin).set({ state: 'denied' }).where(eq(deviceLogin.id, login.id)),
+    );
+    await withOrg(org, () =>
+      writeAudit({
+        actorId: login.approverId,
+        actorName: login.approverName ?? undefined,
+        action: 'keys.deny',
+        target: login.id,
+        detail: { userCode: login.userCode, client: login.client, reason: 'approver gone' },
+      }),
     );
     return { state: 'denied' };
   }
