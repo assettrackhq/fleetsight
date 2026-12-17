@@ -1,10 +1,18 @@
-// A key beside the list: what it may do and when it was last used, revoking it under the ⋯. A new
-// key is made in the same place; its secret is shown once, after.
+// A key beside the list: who created it, what it may do and when it was last used, revoking it
+// under the ⋯.
 
 import { type Action, keyCeiling } from '@/access';
 import type { ApiKey, Role } from '@/api';
-import { Ban, CalendarClock, History, KeyRound, ListChecks, Shield, Tag } from '@/components/icons';
-import { Button } from '@/components/ui/button';
+import {
+  Ban,
+  CalendarClock,
+  History,
+  KeyRound,
+  ListChecks,
+  Shield,
+  Tag,
+  UserRound,
+} from '@/components/icons';
 import { MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
 import {
@@ -60,16 +68,21 @@ export function KeyPanel({
     >
       <RowGroup title={m.settings_term_key()}>
         <ValueRow
+          icon={UserRound}
+          label={m.settings_panel_created_by({ name: apiKey.createdBy })}
+          value=""
+        />
+        <ValueRow
           icon={KeyRound}
           label={m.settings_field_prefix()}
           value={<span className="font-mono text-label">{apiKey.prefix}…</span>}
         />
+        <ValueRow icon={Tag} label={m.common_term_status()} value={state} />
         <ValueRow
-          icon={Shield}
-          label={m.settings_term_role()}
-          value={ROLE_META[apiKey.role].label}
+          icon={History}
+          label={m.settings_term_last_used()}
+          value={ago(apiKey.lastUsedAt)}
         />
-        <ValueRow icon={Tag} label={m.common_term_state()} value={state} />
       </RowGroup>
       <RowGroup title={m.settings_term_permissions()}>
         {apiKey.actions.length === 0 ? (
@@ -84,56 +97,6 @@ export function KeyPanel({
           ))
         )}
       </RowGroup>
-      <RowGroup title={m.settings_panel_use()}>
-        <ValueRow
-          icon={History}
-          label={m.settings_term_last_used()}
-          value={ago(apiKey.lastUsedAt)}
-        />
-        <ValueRow
-          icon={CalendarClock}
-          label={m.common_term_expires()}
-          value={ago(apiKey.expiresAt)}
-        />
-      </RowGroup>
-    </Panel>
-  );
-}
-
-export function NewKeyPanel({
-  draft,
-  onDraft,
-  busy,
-  onMake,
-  onClose,
-}: {
-  draft: KeyDraft;
-  onDraft: (draft: KeyDraft) => void;
-  busy: boolean;
-  onMake: () => void;
-  onClose: () => void;
-}) {
-  return (
-    <Panel
-      title={m.settings_button_new_key()}
-      foldable={false}
-      onClose={onClose}
-      footer={
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={onClose}>
-            {m.common_button_cancel()}
-          </Button>
-          <Button
-            variant="accent"
-            disabled={busy || !draft.name || draft.actions.length === 0}
-            onClick={onMake}
-          >
-            {m.settings_button_make_key()}
-          </Button>
-        </div>
-      }
-    >
-      <KeyFields draft={draft} onDraft={onDraft} />
     </Panel>
   );
 }
