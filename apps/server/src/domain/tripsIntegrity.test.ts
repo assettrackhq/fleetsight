@@ -193,6 +193,19 @@ it('keeps acc from the protocol ignition for a unit with no Ignition sensor', as
   expect(rows.map((r) => r.acc)).toEqual([true, true, true, false, false]);
 });
 
+it('keeps rssi from the Signal sensor', async () => {
+  await unit('sig');
+  await send([pos('sig', 0, { params: { 'jt808.0x30': 21 } }), pos('sig', 1)]);
+
+  const rows = await db
+    .select()
+    .from(telemetry)
+    .where(eq(telemetry.ident, 'sig'))
+    .orderBy(telemetry.at);
+  /// A message that carries no signal has no Signal reading, and keeps the column's 0.
+  expect(rows.map((r) => r.rssi)).toEqual([21, 0]);
+});
+
 it('rejoins a trip the sweep closed when the rest of it arrives after the sweep', async () => {
   await unit('swept');
   await send(moving('swept', 0, 10));
