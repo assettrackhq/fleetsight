@@ -51,7 +51,12 @@ export function Modal({
         wide ? 'max-w-3xl' : 'max-w-lg',
       )}
     >
-      <div className="flex items-start gap-3 border-b border-border px-4 py-3">
+      <div
+        className={cn(
+          'flex gap-3 border-b border-border px-4 py-3',
+          hint ? 'items-start' : 'items-center',
+        )}
+      >
         <div className="min-w-0 flex-1">
           <h2 className="text-field leading-5 font-semibold">{title}</h2>
           {hint ? <p className="mt-0.5 text-label text-muted-foreground">{hint}</p> : null}
