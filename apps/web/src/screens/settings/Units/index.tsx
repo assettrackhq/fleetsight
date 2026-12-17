@@ -16,7 +16,6 @@ import {
 import { POLL_MS } from '@/api/rhythm';
 import { GroupChips } from '@/components/domain/chips';
 import { FindBar } from '@/components/domain/FindBar';
-import { MetaBadge } from '@/components/domain/MetaBadge';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { VehicleFront } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
@@ -26,9 +25,8 @@ import { EmptyState } from '@/components/ui/feedback';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
-import { SD_META } from '@/domain/meta';
 import { groupsOf, useUnitGroups } from '@/domain/unitGroups';
-import { dist, size } from '@/format';
+import { size } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 import { useMe } from '../Shell';
@@ -145,24 +143,6 @@ export function UnitsSettings() {
       cell: (unit) => <GroupChips groups={groupsOf(unit.id, groups ?? [])} />,
     },
     {
-      key: 'channels',
-      header: m.common_term_channels(),
-      hide: 'lg',
-      cell: (unit) => channelCount(unit.channels.length),
-    },
-    {
-      key: 'odometer',
-      header: m.common_term_odometer(),
-      hide: 'lg',
-      align: 'right',
-      cell: (unit) => dist(unit.odometerKm, 0),
-    },
-    {
-      key: 'sd',
-      header: m.common_term_sd_card(),
-      cell: (unit) => <MetaBadge map={SD_META} value={unit.cameraSd} />,
-    },
-    {
       key: 'month',
       header: m.settings_table_data_this_month(),
       hide: 'md',
@@ -186,9 +166,6 @@ export function UnitsSettings() {
   return (
     <>
       <Problem error={error ?? unitsError ?? settingsError ?? groupsError ?? knocksError} />
-      {mayWrite && settings?.unitsLocked ? (
-        <p className="text-body text-muted-foreground">{m.settings_text_units_locked()}</p>
-      ) : null}
       <SplitView
         editor
         aside={
@@ -312,5 +289,3 @@ export function UnitsSettings() {
     </>
   );
 }
-
-const channelCount = (count: number) => m.common_text_channels({ count });
