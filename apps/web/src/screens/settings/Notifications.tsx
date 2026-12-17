@@ -80,55 +80,53 @@ export function NotificationRows() {
 
   return (
     <>
-      <>
-        {permission === 'denied' ? (
-          <>
-            <ValueRow
-              icon={Monitor}
-              label={m.settings_field_in_this_browser()}
-              value={m.settings_badge_blocked()}
-            />
-            <p className="px-2 pb-2 text-label text-muted-foreground">
-              {m.settings_text_notifications_blocked()}
-            </p>
-          </>
-        ) : (
-          <SwitchRow
+      {permission === 'denied' ? (
+        <>
+          <ValueRow
             icon={Monitor}
             label={m.settings_field_in_this_browser()}
-            checked={want.desktop}
-            onChange={desktop}
+            value={m.settings_badge_blocked()}
           />
-        )}
-        {want.desktop &&
-        permission !== 'denied' &&
-        (permission === 'default' || (!pushing && pushSupported())) ? (
-          <ActionRow
-            icon={Check}
-            label={
-              permission === 'default'
-                ? m.settings_button_allow_in_browser()
-                : m.settings_button_push_closed_tab()
-            }
-            onClick={() => desktop(true)}
-          />
-        ) : null}
-        <PickRow
-          icon={Mail}
-          label={m.settings_field_by_email()}
-          options={POSTS}
-          value={want.mail}
-          onChange={(mail) => setNotifying({ mail: mail as Post })}
-        />
-        {settings && !settings.mail.configured && want.mail !== 'off' ? (
           <p className="px-2 pb-2 text-label text-muted-foreground">
-            {m.settings_text_mail_not_set_up()}
+            {m.settings_text_notifications_blocked()}
           </p>
-        ) : null}
-        {isPlainNotifying() ? null : (
-          <ActionRow icon={RotateCcw} label={m.settings_button_reset()} onClick={resetNotifying} />
-        )}
-      </>
+        </>
+      ) : (
+        <SwitchRow
+          icon={Monitor}
+          label={m.settings_field_in_this_browser()}
+          checked={want.desktop}
+          onChange={desktop}
+        />
+      )}
+      {want.desktop &&
+      permission !== 'denied' &&
+      (permission === 'default' || (!pushing && pushSupported())) ? (
+        <ActionRow
+          icon={Check}
+          label={
+            permission === 'default'
+              ? m.settings_button_allow_in_browser()
+              : m.settings_button_push_closed_tab()
+          }
+          onClick={() => desktop(true)}
+        />
+      ) : null}
+      <PickRow
+        icon={Mail}
+        label={m.settings_field_by_email()}
+        options={POSTS}
+        value={want.mail}
+        onChange={(mail) => setNotifying({ mail: mail as Post })}
+      />
+      {settings && !settings.mail.configured && want.mail !== 'off' ? (
+        <p className="px-2 pb-2 text-label text-muted-foreground">
+          {m.settings_text_mail_not_set_up()}
+        </p>
+      ) : null}
+      {isPlainNotifying() ? null : (
+        <ActionRow icon={RotateCcw} label={m.settings_button_reset()} onClick={resetNotifying} />
+      )}
 
       <RowGroup title={m.settings_panel_what_reaches_you()}>
         <PickRow

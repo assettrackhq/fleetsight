@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
 /** The square that stands for the organisation: its mark, its letters, or ours. */
-export function BrandTile({ look, className }: { look: BrandLook; className?: string }) {
+function BrandTile({ look, className }: { look: BrandLook; className?: string }) {
   const box = cn('grid size-7 shrink-0 place-items-center overflow-hidden rounded-lg', className);
   if (look.mark) return <img src={look.mark} alt="" className={cn(box, 'object-contain')} />;
   if (look.monogram) {
