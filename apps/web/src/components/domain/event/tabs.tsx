@@ -1,25 +1,23 @@
 import { type ReactNode, useState } from 'react';
 import { can } from '@/access';
-import type { CardStatus, Comment, Me, RelatedEvent } from '@/api';
+import type { CardStatus, Comment, Me, TripPurpose } from '@/api';
 import { useSend } from '@/api';
 import { ActivityLine } from '@/components/domain/ActivityLine';
-import { timeColumn } from '@/components/domain/columns';
 import { Thread } from '@/components/domain/Thread';
 import { useLooks, WhoLooked } from '@/components/domain/WhoLooked';
-import { ClipboardList, ClipStack, Flag, MessageSquare, UserRound } from '@/components/icons';
+import { ClipboardList, Flag, MessageSquare, UserRound } from '@/components/icons';
 import { Dot } from '@/components/ui/badge';
-import { EmptyState } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
-import { type Column, DataTable } from '@/components/ui/table';
 import { LineTabs } from '@/components/ui/tabs';
-import { CARD_META, eventName } from '@/domain/meta';
+import { CARD_META } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
+import { PURPOSE_NAME } from './purpose';
 
-type Tab = 'comments' | 'activity' | 'looked' | 'events';
+type Tab = 'comments' | 'activity' | 'looked';
 
 /**
- * Comments, the full activity and, on a trip, the cards in it: the same tabs on an event and on a
- * trip. `origin` is the first line of both threads, saying who or what started the thing.
+ * Comments, the full activity and who looked: the tabs on an event's thread. `origin` is the first
+ * line of both threads, saying who or what started the thing.
  */
 export function CardTabs({
   thread,
@@ -27,9 +25,6 @@ export function CardTabs({
   me,
   post,
   onChange,
-  related,
-  current,
-  onEvent,
   looks = [],
 }: {
   thread: Comment[];
@@ -38,11 +33,6 @@ export function CardTabs({
   /** Stores one comment; the thread reloads through `onChange` once it is in. */
   post: (body: string) => Promise<unknown>;
   onChange: () => void;
-  /** The cards around this one, as a tab of their own; without them, no such tab. */
-  related?: RelatedEvent[];
-  /** The event this card is, marked in its Events list. */
-  current?: string;
-  onEvent?: (id: string) => void;
   /** The ids whose views, downloads and opens make the Looked tab: the event and its files. */
   looks?: string[];
 }) {
@@ -55,9 +45,6 @@ export function CardTabs({
     { key: 'activity', label: m.common_term_activity() },
     ...(looked
       ? [{ key: 'looked' as const, label: m.parts_tab_looked(), count: looked.total }]
-      : []),
-    ...(related
-      ? [{ key: 'events' as const, label: m.common_term_events(), count: related.length }]
       : []),
   ];
   return (
@@ -82,47 +69,13 @@ export function CardTabs({
           </>
         ) : tab === 'activity' ? (
           <Activity thread={thread} origin={origin} />
-        ) : tab === 'looked' ? (
-          <WhoLooked page={looked} targets={looks} />
         ) : (
-          <DataTable
-            dense
-            rows={related}
-            columns={RELATED_COLUMNS}
-            active={current ?? null}
-            onRowClick={(r) => onEvent?.(r.id)}
-            empty={<EmptyState icon={<ClipStack />} title={m.events_empty_no_events()} />}
-          />
+          <WhoLooked page={looked} targets={looks} />
         )}
       </div>
     </div>
   );
 }
-
-/** Where a card stands on the board, as its dot and name. */
-export function stateColumn<T>(of: (row: T) => CardStatus): Column<T> {
-  return {
-    key: 'state',
-    header: m.common_term_status(),
-    cell: (r) => (
-      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-        <Dot tone={CARD_META[of(r)].tone} /> {CARD_META[of(r)].label}
-      </span>
-    ),
-  };
-}
-
-const RELATED_COLUMNS: Column<RelatedEvent>[] = [
-  timeColumn((r) => r.occurredAt),
-  { key: 'what', header: m.common_term_type(), cell: (r) => eventName(r.type) },
-  stateColumn((r) => r.reviewStatus),
-  {
-    key: 'assignee',
-    header: m.common_term_assignee(),
-    className: 'max-w-32 truncate',
-    cell: (r) => r.assigneeName ?? '—',
-  },
-];
 
 function Activity({ thread, origin }: { thread: Comment[]; origin?: ReactNode }) {
   return (
@@ -162,12 +115,6 @@ const ICONS = {
 } satisfies Record<Comment['kind'], unknown>;
 
 /** One line of the activity as one message: the actor is `mark(0)`, a comment's body `mark(1)`. */
-/** A purpose is stored as its id; the line names it as the picker does. */
-const PURPOSE_NAME: Record<string, string> = {
-  business: m.common_term_business(),
-  private: m.common_term_private(),
-};
-
 function line(kind: Comment['kind'], body: string): string {
   const name = mark(0);
   if (kind === 'comment') return m.events_text_activity_commented({ name, body: mark(1) });
@@ -182,7 +129,7 @@ function line(kind: Comment['kind'], body: string): string {
       : m.events_text_activity_unassigned({ name });
   if (kind === 'purpose')
     return body
-      ? m.events_text_activity_purpose({ name, purpose: PURPOSE_NAME[body] ?? body })
+      ? m.events_text_activity_purpose({ name, purpose: PURPOSE_NAME[body as TripPurpose] ?? body })
       : m.events_text_activity_purpose_cleared({ name });
   return body
     ? m.events_text_activity_outcome({ name, outcome: body })

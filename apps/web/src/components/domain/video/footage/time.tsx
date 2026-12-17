@@ -40,7 +40,6 @@ export function MomentField({
             label={part.tip({ label })}
             shown={part.of(at)}
             max={part.max}
-            onStep={(n) => onChange(value + n * part.ms)}
             onSet={(n) => onChange(value + (n - part.of(at)) * part.ms)}
           />
         </Fragment>
@@ -49,23 +48,41 @@ export function MomentField({
   );
 }
 
+/** The number a typed draft stands for, if it is a whole part in range. */
+export function typedPart(draft: string | null, max: number): number | null {
+  if (draft === null || draft === '') return null;
+  const n = Number(draft);
+  return Number.isInteger(n) && n >= 0 && n <= max ? n : null;
+}
+
+/** The part a step lands on: from a valid typed draft, or from what the field shows. */
+export function steppedPart(
+  draft: string | null,
+  shown: number,
+  delta: number,
+  max: number,
+): number {
+  return (typedPart(draft, max) ?? shown) + delta;
+}
+
 function TimePart({
   label,
   shown,
   max,
-  onStep,
   onSet,
 }: {
   label: string;
   shown: number;
   max: number;
-  onStep: (n: number) => void;
   onSet: (n: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   const box = useRef<HTMLInputElement>(null);
-  const step = useRef(onStep);
-  step.current = onStep;
+  const step = useRef<(delta: number) => void>(() => {});
+  step.current = (delta) => {
+    setDraft(null);
+    onSet(steppedPart(draft, shown, delta, max));
+  };
   // Attached by hand: React's wheel listener is passive, and the pane would scroll instead.
   useEffect(() => {
     const el = box.current;
@@ -84,8 +101,8 @@ function TimePart({
     return () => el.removeEventListener('wheel', wheel);
   }, []);
   const commit = () => {
-    const n = Number(draft);
-    if (draft !== null && draft !== '' && Number.isInteger(n) && n >= 0 && n <= max) onSet(n);
+    const n = typedPart(draft, max);
+    if (n !== null) onSet(n);
     setDraft(null);
   };
   return (
@@ -101,7 +118,7 @@ function TimePart({
       onKeyDown={(e) => {
         if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
           e.preventDefault();
-          onStep(e.key === 'ArrowUp' ? 1 : -1);
+          step.current(e.key === 'ArrowUp' ? 1 : -1);
         } else if (e.key === 'Enter') e.currentTarget.blur();
       }}
       className="w-[2.2ch] cursor-ns-resize rounded-sm bg-transparent text-center outline-none hover:bg-card focus:bg-card focus:ring-1 focus:ring-accent"

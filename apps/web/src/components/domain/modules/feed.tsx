@@ -25,10 +25,7 @@ export function eventLine(e: EventRow['event'], people: People | null): string |
   return [where, who].filter(Boolean).join(' · ') || null;
 }
 
-export const PURPOSE = {
-  business: m.common_term_business(),
-  private: m.common_term_private(),
-} as const;
+export { PURPOSE_NAME as PURPOSE } from '@/components/domain/event/purpose';
 
 /** What a unit's timeline can show; driver changes and fuel fills join here once recorded. */
 export type Kind = 'trip' | 'event';
@@ -137,18 +134,19 @@ export function Beat({
   );
 }
 
-/**
- * A unit's days in one list, newest on top: scrolling down loads the days before, and the strip
- * above marks whichever day is on screen. A day picked on the strip or the calendar is scrolled to.
- */
+/** How far back the timeline keeps loading as someone scrolls down. */
+export const TIMELINE_DAYS = 60;
+
+/** One more scroll step of days, stopping at the timeline's reach. */
+export function nextTimelineCount(count: number): number {
+  return Math.min(count + 3, TIMELINE_DAYS);
+}
+
 /**
  * A unit's days in one list, newest on top: scrolling down loads the days before, and the strip
  * above marks whichever day is on screen. A day picked on the strip or the calendar is scrolled to.
  * Each day is drawn by `day`, which registers its element so the strip can find it.
  */
-/** How far back the timeline keeps loading as someone scrolls down. */
-export const TIMELINE_DAYS = 60;
-
 export function DayFeed({
   unit,
   when,
@@ -173,21 +171,20 @@ export function DayFeed({
   const sections = useRef(new Map<string, HTMLElement>());
   const more = useRef<HTMLDivElement>(null);
   const goTo = useRef<string | null>(when.ymd === start ? null : when.ymd);
-  const bar = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
 
-  // The end of the list in sight loads three days more. Observed anew on every count, because
-  // an end still in sight after a load raises no second notice.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: count is the re-observe trigger
+  // The end in sight loads three days more, observed anew on every count because an end still in
+  // sight raises no second notice, and when empty clears because the sentinel is then a new node.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: count and empty are re-observe triggers
   useEffect(() => {
     const el = more.current;
     if (!el) return;
     const io = new IntersectionObserver(([e]) => {
-      if (e?.isIntersecting) setCount((c) => (c < TIMELINE_DAYS ? c + 3 : c));
+      if (e?.isIntersecting) setCount(nextTimelineCount);
     });
     io.observe(el);
     return () => io.disconnect();
-  }, [count]);
+  }, [count, empty]);
 
   // The day being read is the first one with anything that still shows under the strip.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the sections change with the count
@@ -215,9 +212,21 @@ export function DayFeed({
     if (visible !== when.ymd) when.setYmd(visible);
   }, [visible]);
 
+  // A day the address names from outside the feed is loaded and scrolled to.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: when.ymd is the external trigger
   useEffect(() => {
-    if (!goTo.current) return;
-    sections.current.get(goTo.current)?.scrollIntoView({ block: 'start' });
+    if (when.ymd === visible) return;
+    setVisible(when.ymd);
+    setCount((c) => Math.max(c, back(when.ymd) + 2));
+    goTo.current = when.ymd;
+  }, [when.ymd]);
+
+  useEffect(() => {
+    const target = goTo.current;
+    if (!target) return;
+    const el = sections.current.get(target);
+    if (!el) return;
+    el.scrollIntoView({ block: 'start' });
     goTo.current = null;
   });
 
@@ -233,7 +242,7 @@ export function DayFeed({
 
   return (
     <>
-      <div ref={bar} className="shrink-0 border-b border-border px-4 py-1.5">
+      <div className="shrink-0 border-b border-border px-4 py-1.5">
         <DayStrip
           unitId={unit.id}
           ymd={visible}

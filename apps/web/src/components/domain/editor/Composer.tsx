@@ -26,7 +26,7 @@ import {
   KEY_ENTER_COMMAND,
   type TextFormatType,
 } from 'lexical';
-import { type ReactNode, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Bold, Italic, Link2, List, ListOrdered, Quote, Strikethrough } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
@@ -86,20 +86,38 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
   const [editor] = useLexicalComposerContext();
   const [empty, setEmpty] = useState(true);
   const [on, setOn] = useState<Record<string, boolean>>({});
+  const latest = useRef({ busy, onPost });
+  const refocus = useRef(false);
+  latest.current = { busy, onPost };
 
-  async function post() {
+  const post = useCallback(async () => {
+    const { busy, onPost } = latest.current;
     const markdown = editor
       .getEditorState()
       .read(() => $convertToMarkdownString(MARKDOWN, undefined, true))
       .trim();
     if (!markdown || busy) return;
+    refocus.current = true;
     if ((await onPost(markdown)) === false) return;
     editor.update(() => {
       $getRoot().clear();
     });
-  }
+  }, [editor]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: post reads the editor, not render state
+  useEffect(() => {
+    editor.setEditable(!busy);
+    if (busy || !refocus.current) return;
+    refocus.current = false;
+    // A box that stopped being editable lost the caret. It is focusable again only after the
+    // next render, and focus the person has since moved elsewhere stays there.
+    const frame = requestAnimationFrame(() => {
+      const card = editor.getRootElement()?.closest('.rounded-lg');
+      const active = document.activeElement;
+      if (active === document.body || card?.contains(active)) editor.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [editor, busy]);
+
   useEffect(() => {
     const offUpdate = editor.registerUpdateListener(({ editorState }) =>
       editorState.read(() => {
@@ -127,7 +145,7 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
       offUpdate();
       offEnter();
     };
-  }, [editor, busy]);
+  }, [editor, post]);
 
   const format = (f: TextFormatType) => editor.dispatchCommand(FORMAT_TEXT_COMMAND, f);
   const block = (kind: 'quote' | 'bullet' | 'number') => {
@@ -150,15 +168,15 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
     // Wraps instead of a breakpoint: in a narrow pane the send group drops under the tools whole,
     // at whatever width the button's label needs.
     <div className="flex flex-wrap items-center gap-0.5 border-t border-border/60 px-1.5 py-1">
-      <Tool label={m.parts_tip_bold()} on={on.bold} onPress={() => format('bold')}>
+      <Tool label={m.parts_tip_bold()} on={on.bold ?? false} onPress={() => format('bold')}>
         <Bold />
       </Tool>
-      <Tool label={m.parts_tip_italic()} on={on.italic} onPress={() => format('italic')}>
+      <Tool label={m.parts_tip_italic()} on={on.italic ?? false} onPress={() => format('italic')}>
         <Italic />
       </Tool>
       <Tool
         label={m.parts_tip_strikethrough()}
-        on={on.strikethrough}
+        on={on.strikethrough ?? false}
         onPress={() => format('strikethrough')}
       >
         <Strikethrough />
@@ -188,7 +206,7 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
 
 function Tool({
   label,
-  on = false,
+  on,
   onPress,
   children,
 }: {

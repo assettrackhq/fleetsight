@@ -4,7 +4,7 @@ import {
   type TripSettings,
   type UnitTrip,
 } from '@fleetsight/contract';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { UnitPatch } from '@/api';
 import {
   Clock,
@@ -65,6 +65,12 @@ export function typedTrip(
   return { trip: { [key]: next } };
 }
 
+/** Clears a refusal when the menu it was reported in closes, however it closes. */
+function ClearRefused({ set }: { set: (next: null) => void }) {
+  useEffect(() => () => set(null), [set]);
+  return null;
+}
+
 /** A unit's trip detection; a unit without an Ignition sensor detects by speed, and says so. */
 export function TripRows({
   trip,
@@ -103,17 +109,20 @@ export function TripRows({
             className="w-72 p-2"
           >
             {(close) => (
-              <TextEdit
-                label={label()}
-                value={String(settings[key])}
-                inputMode="decimal"
-                close={close}
-                onChange={(text) => {
-                  const typed = typedTrip(key, text, settings);
-                  setRefused(typed && 'refused' in typed ? typed.refused : null);
-                  if (typed && !('refused' in typed)) onUpdate(typed);
-                }}
-              />
+              <>
+                <ClearRefused set={setRefused} />
+                <TextEdit
+                  label={label()}
+                  value={String(settings[key])}
+                  inputMode="decimal"
+                  close={close}
+                  onChange={(text) => {
+                    const typed = typedTrip(key, text, settings);
+                    setRefused(typed && 'refused' in typed ? typed.refused : null);
+                    if (typed && !('refused' in typed)) onUpdate(typed);
+                  }}
+                />
+              </>
             )}
           </MenuRow>
         ))}

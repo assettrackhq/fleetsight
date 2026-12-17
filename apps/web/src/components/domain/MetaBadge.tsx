@@ -13,7 +13,7 @@ export function MetaBadge<T extends string>({
   // The server can send a value this console has no entry for: a column it has not migrated
   // yet, or one added since. Show it raw rather than taking the whole page down with it.
   // note: the raw value is deliberately ugly, so the drift is visible instead of papered over.
-  const entry = map[value];
+  const entry = Object.hasOwn(map, value) ? map[value] : undefined;
   if (!entry) return <Badge tone="neutral">{value || m.parts_badge_unknown()}</Badge>;
   return <Badge tone={entry.tone}>{entry.label}</Badge>;
 }

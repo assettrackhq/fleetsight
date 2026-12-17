@@ -1,20 +1,19 @@
 // Live recordings, held by the app rather than a page, so one keeps going while you look elsewhere.
 // One per unit at a time; a camera turned on while it runs joins it, the last one off ends it.
-import { SECOND_MS } from '@fleetsight/contract';
+import { type Recording, SECOND_MS } from '@fleetsight/contract';
 import { useSyncExternalStore } from 'react';
-import { ApiError, api, type Event, say, type Unit } from '@/api';
+import { api, say, type Unit } from '@/api';
 import { limits } from '@/app/limits';
-import { channelName } from '@/domain/channels';
 import { MINUTE_MS } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
+import { hd, id, openStream } from './live-order';
 import { fresh, type Rec } from './recording-rec';
+
+export { isSd, openStream } from './live-order';
 
 /** The gateway drops an idle session ~45 s after the last order (a camera stopped publishing at
  * 45.8 s); two orders inside that window keep the pictures coming, one arrives too late. */
 export const KEEPALIVE_MS = 25 * SECOND_MS;
-/** The terminal ignores the first order after a quiet spell; by the third it takes it. */
-const START_TRIES = 3;
-const START_AGAIN_MS = 2_500;
 /** A recording left running stops by itself: a forgotten one would spend the camera's data all day. */
 export const longestRecording = () => limits().recordingLongestMinutes * MINUTE_MS;
 /** Less footage than this is thrown away on stop instead of offered for saving. */
@@ -22,7 +21,7 @@ const NOTHING_MS = SECOND_MS;
 /** A recording not set to stay on stops this long after its first picture. */
 export const AUTO_STOP_MS = MINUTE_MS;
 
-export type { Outcome, Rec } from './recording-rec';
+export type { Rec } from './recording-rec';
 
 let recs: Rec[] = [];
 let next = 1;
@@ -33,8 +32,6 @@ const caps = new Map<number, number>();
 const owed = new Map<number, 'stop' | 'discard'>();
 /** Tiles on screen per stream: a stream someone is looking at stays open when its recording ends. */
 const viewers = new Map<string, number>();
-/** HD streams; a stream not listed is SD, the camera's light sub stream, which a view starts on. */
-const hd = new Set<string>();
 /** Cameras playing their card from a moment: asked for, or their playback ordered. An order for
  * live would end that playback, and the playback order itself arms the recording. */
 const cards = new Map<string, 'asked' | 'playing'>();
@@ -46,7 +43,6 @@ export const recorded = (unitId: string, channel: number) => {
   return Boolean(rec?.channels.includes(channel) && rec.pausedAt === null);
 };
 
-const id = (unitId: string, channel: number) => `${unitId}/${channel}`;
 function emit() {
   for (const fn of listeners) fn();
 }
@@ -72,9 +68,6 @@ export const runningFor = (unitId: string) =>
 /** True while a recording keeps this stream open: a tile going away must leave it running. */
 const isHeld = (unitId: string, channel: number) => beats.has(id(unitId, channel));
 
-/** Whether this stream is asked for as SD: every order for it says so, keepalives included. */
-export const isSd = (unitId: string, channel: number) => !hd.has(id(unitId, channel));
-
 /** Change a stream's quality. The camera sends one stream per channel, so the old one is closed
  * first, its recording kept as a clip, and the new one asked for once the gateway has let it go;
  * a recording carries on in a second file. A card's playback is ordered again from `card.from`. */
@@ -83,6 +76,7 @@ export async function setQuality(
   channel: number,
   sd: boolean,
   card?: { was: string; from: string },
+  watched: () => boolean = () => true,
 ) {
   const k = id(unitId, channel);
   if (sd) hd.delete(k);
@@ -93,31 +87,11 @@ export async function setQuality(
   await api.post(`/live/${unitId}`, { channel, stop: true, from: card?.was }).catch(() => {});
   // shortcut: a fixed wait for the gateway to drop the old connection; ask it instead if it ever says when.
   await new Promise((done) => window.setTimeout(done, SWITCH_WAIT_MS));
+  // A recording restarts with nobody watching; a picture nobody watches is not ordered again.
+  if (!held && !watched()) return;
   await openStream(unitId, channel, card ? { from: card.from, record: held } : { record: held });
 }
 const SWITCH_WAIT_MS = 2 * SECOND_MS;
-
-/**
- * Ask the camera to dial out. A terminal that did not answer (502) or has not dialled in yet (409)
- * is asked again at once: on a live camera the first order was refused and the fourth taken, and
- * waiting for the next keepalive instead leaves the tile reading Offline for a whole interval.
- */
-export async function openStream(
-  unitId: string,
-  channel: number,
-  body: { record?: boolean; from?: string } = {}, // `from`: the card from then, in the same playlist
-): Promise<void> {
-  for (let left = START_TRIES; ; left--) {
-    try {
-      await api.post(`/live/${unitId}`, { channel, sub: isSd(unitId, channel), ...body });
-      return;
-    } catch (why) {
-      const status = why instanceof ApiError ? why.status : 0;
-      if (left <= 1 || (status !== 502 && status !== 409)) throw why;
-      await new Promise((done) => setTimeout(done, START_AGAIN_MS));
-    }
-  }
-}
 
 /** A tile showing this stream mounted (+1) or went away (-1). The stream stops once no view and no
  * recording holds it, so the same camera on the wall and on a card do not end each other's picture. */
@@ -136,7 +110,7 @@ export function record(unit: Unit, channels: number[]) {
   recs = [...recs, fresh(key, unit)];
   emit();
   void api
-    .post<{ id: string }>(`/live/${unit.id}/recordings`, {})
+    .post<Recording>(`/live/${unit.id}/recordings`, {})
     .then((made) => {
       set(key, { id: made.id });
       const due = owed.get(key);
@@ -151,8 +125,12 @@ export function record(unit: Unit, channels: number[]) {
           .catch(() => say(m.parts_receipt_recording_not_discarded({ unit: unit.name })));
     })
     .catch((why: Error) => {
+      // Without a recording on the server the cameras must not stay armed, nor the unit taken.
       owed.delete(key);
-      set(key, { problem: why.message });
+      const rec = find(key);
+      if (rec?.endedAt === null) halt(rec);
+      forget(key);
+      say(why.message);
     });
   caps.set(
     key,
@@ -200,7 +178,6 @@ export function addChannel(unit: Unit, channel: number) {
   if (!rec || rec.channels.includes(channel)) return;
   set(rec.key, {
     channels: [...rec.channels, channel].sort((a, b) => a - b),
-    names: { ...rec.names, [channel]: channelName(unit, channel) },
   });
   if (rec.pausedAt === null) arm(unit.id, channel);
   else resume(rec.key);
@@ -217,13 +194,24 @@ function arm(unitId: string, channel: number) {
   }
   // Not streaming yet: armed, the gateway starts the file on the camera's first frame.
   const streaming = (viewers.get(k) ?? 0) > 0;
-  void openStream(unitId, channel, { record: !streaming })
-    .then(() => api.post(`/live/${unitId}/record`, { channel }))
-    .catch(() => {});
-  beats.set(
-    k,
-    window.setInterval(() => void openStream(unitId, channel).catch(() => {}), KEEPALIVE_MS),
+  let ordered = false;
+  // Released since: an order now would leave the camera writing with nothing to stop it.
+  const order = async () => {
+    if (ordered || beats.get(k) !== beat) return;
+    await api.post(`/live/${unitId}/record`, { channel });
+    ordered = true;
+  };
+  const beat = window.setInterval(
+    () =>
+      void openStream(unitId, channel)
+        .then(order)
+        .catch(() => {}),
+    KEEPALIVE_MS,
   );
+  beats.set(k, beat);
+  void openStream(unitId, channel, { record: !streaming })
+    .then(order)
+    .catch(() => {});
 }
 
 /** Stop the cameras writing without ending the recording. Clips find their recording by time,
@@ -241,7 +229,9 @@ export function resume(key: number) {
   const rec = find(key);
   if (!rec || rec.endedAt !== null || rec.pausedAt === null) return;
   for (const n of rec.channels) arm(rec.unitId, n);
-  set(key, { pausedAt: null, pausedMs: rec.pausedMs + (Date.now() - rec.pausedAt), left: null });
+  // A pause before the first picture is no part of the footage `ranFor` measures.
+  const paused = rec.liveAt === null ? 0 : Date.now() - rec.pausedAt;
+  set(key, { pausedAt: null, pausedMs: rec.pausedMs + paused, left: null });
   if (rec.timed && rec.left !== null) countdown(key, Date.now() + rec.left);
 }
 
@@ -269,15 +259,20 @@ export function dropChannel(unitId: string, channel: number) {
   set(rec.key, { channels });
 }
 
+/** The cameras and the timers of a recording, off. */
+function halt(rec: Rec) {
+  for (const n of rec.channels) release(rec.unitId, n);
+  window.clearTimeout(caps.get(rec.key));
+  caps.delete(rec.key);
+  window.clearTimeout(ends.get(rec.key));
+  ends.delete(rec.key);
+}
+
 /** Stop every camera; the clips stay in the library unless asked otherwise. */
 export function stop(key: number) {
   const rec = find(key);
   if (!rec || rec.endedAt !== null) return;
-  for (const n of rec.channels) release(rec.unitId, n);
-  window.clearTimeout(caps.get(key));
-  caps.delete(key);
-  window.clearTimeout(ends.get(key));
-  ends.delete(key);
+  halt(rec);
   const endedAt = Date.now();
   set(key, { endedAt });
   if (rec.id)
@@ -286,34 +281,23 @@ export function stop(key: number) {
       .catch(() => say(m.parts_receipt_recording_not_stopped({ unit: rec.unitName })));
   else if (!owed.has(key)) owed.set(key, 'stop');
   // No picture yet, or under a second of it, is nothing worth asking about.
-  if (rec.liveAt === null || endedAt - rec.liveAt < NOTHING_MS) void decide(key, 'discard');
+  if (ranFor(rec, endedAt) < NOTHING_MS) void decide(key, 'discard');
 }
 
-/** Save as event, keep in the library only, or throw away. Discard stops it first. */
-export async function decide(key: number, what: 'event' | 'library' | 'discard') {
+/** Keep in the library, or throw away. Either stops it first. */
+export async function decide(key: number, what: 'library' | 'discard') {
   stop(key);
   const rec = find(key);
-  if (!rec?.id) {
-    if (what === 'discard') owed.set(key, 'discard');
-    return forget(key);
-  }
-  if (what === 'library') {
-    set(key, { outcome: { at: 'library' } });
-    window.setTimeout(() => forget(key), 5000);
-    return;
-  }
-  set(key, { busy: true, problem: null });
+  if (!rec) return;
+  if (!rec.id && what === 'discard') owed.set(key, 'discard');
+  if (!rec.id || what === 'library') return forget(key);
+  set(key, { busy: true });
   try {
-    if (what === 'event') {
-      const made = await api.post<Event>(`/live/${rec.unitId}/recordings/${rec.id}/event`, {});
-      set(key, { busy: false, outcome: { at: 'event', eventId: made.id } });
-    } else {
-      await api.post(`/live/${rec.unitId}/recordings/${rec.id}/discard`, {});
-      set(key, { busy: false, outcome: { at: 'discarded' } });
-      window.setTimeout(() => forget(key), 5000);
-    }
-  } catch (why) {
-    set(key, { busy: false, problem: (why as Error).message });
+    await api.post(`/live/${rec.unitId}/recordings/${rec.id}/discard`, {});
+    forget(key);
+  } catch {
+    set(key, { busy: false });
+    say(m.parts_receipt_recording_not_discarded({ unit: rec.unitName }));
   }
 }
 

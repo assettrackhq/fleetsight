@@ -62,6 +62,13 @@ export function UnitLive({
   const cols = fill || pair ? Math.min(Math.max(channels.length, 1), 2) : 1;
   // The first camera on starts a recording for someone who may record, so it is asked for first.
   const [asked, setAsked] = useState<number[]>([]);
+  const recording = rec !== null;
+  // A pending pick belongs to the unit on screen and is dropped once a recording starts.
+  const [scope, setScope] = useState({ unit: unit.id, recording });
+  if (scope.unit !== unit.id || scope.recording !== recording) {
+    setScope({ unit: unit.id, recording });
+    if (asked.length > 0) setAsked([]);
+  }
   const askedNames = usableChannels(unit)
     .filter((c) => asked.includes(c.n))
     .map((c) => c.name)

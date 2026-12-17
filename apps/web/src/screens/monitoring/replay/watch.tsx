@@ -59,7 +59,7 @@ export function CardLive({
 }) {
   const recs = useRecordings();
   const rec = (mayRecord && recs.find((r) => r.unitId === unit.id && r.endedAt === null)) || null;
-  const ended = recs.find((r) => r.unitId === unit.id && r.endedAt !== null && !r.outcome) ?? null;
+  const ended = recs.find((r) => r.unitId === unit.id && r.endedAt !== null) ?? null;
   const channels = watch?.channels ?? [];
 
   // As Live's wall does: for someone who may record, a camera turned on is a camera recorded. The

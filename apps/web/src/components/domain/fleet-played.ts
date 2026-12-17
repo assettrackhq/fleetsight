@@ -34,6 +34,16 @@ function carPin() {
 /** How near the map's edge, in pixels, a moving dot may come before the map follows it. */
 const EDGE = 24;
 
+/** The unit a new choice eases to once it is loaded; null while unknown or already eased. */
+export function easeTarget(
+  selectedId: string | null | undefined,
+  units: Unit[],
+  eased: string | null,
+): Unit | null {
+  if (!selectedId || eased === selectedId) return null;
+  return units.find((u) => u.id === selectedId) ?? null;
+}
+
 /** What the played moment keeps between draws. */
 export type Played = {
   pin: { current: maplibregl.Marker | null };
@@ -64,7 +74,13 @@ export function showPlayed(
   if (placed && chosen && drive && held.car.current) {
     paintCar(map, held.car.current, chosen, drive.heading);
   }
-  held.ghost.current = drive ? (chosen?.id ?? null) : null;
+  const previous = held.ghost.current;
+  const next = drive ? (chosen?.id ?? null) : null;
+  held.ghost.current = next;
+  if (previous && previous !== next) {
+    const el = held.markers.current.get(previous)?.getElement();
+    if (el) el.style.display = '';
+  }
   const live = chosen && held.markers.current.get(chosen.id)?.getElement();
   if (live) live.style.display = drive ? 'none' : '';
 }

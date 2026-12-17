@@ -40,6 +40,10 @@ export function storyTitle(item: Media): string {
 /** Its files, the story's own or the item alone. */
 export const filesOf = (item: Media): MediaRow[] => (item.parts?.length ? item.parts : [item]);
 
+/** The first file of the story under a hold; a removed lead cannot be held, so it may not be it. */
+export const heldOf = (item: Media): MediaRow | null =>
+  filesOf(item).find((f) => f.heldUntil) ?? null;
+
 /** From the first frame of any camera to the last. */
 export function spanOf(item: Media) {
   const files = filesOf(item);

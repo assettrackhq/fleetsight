@@ -32,6 +32,12 @@ function useFirstFocus() {
 /** One month, one day picked; the arrows stop at the months that hold a day one may pick. */
 export function DayCalendar({ picked, from, to, marked, onPick, onMonth }: DayCalendarProps) {
   const root = useFirstFocus();
+  const opened = picked ?? to;
+  // DayPicker does not report the month it mounts on, so the marks and the grid would disagree.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reported once for the month the calendar opens on
+  useEffect(() => {
+    if (opened) onMonth?.(opened);
+  }, []);
   return (
     <div ref={root}>
       <DayPicker

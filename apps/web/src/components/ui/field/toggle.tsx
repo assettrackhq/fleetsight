@@ -7,12 +7,14 @@ export function Switch({
   label,
   hint,
   disabled,
+  'aria-label': ariaLabel,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
   label: string;
   hint?: string;
   disabled?: boolean;
+  'aria-label'?: string;
 }) {
   return (
     <label
@@ -24,6 +26,7 @@ export function Switch({
       <input
         type="checkbox"
         className="peer sr-only"
+        aria-label={ariaLabel}
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.currentTarget.checked)}

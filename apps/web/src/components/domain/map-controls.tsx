@@ -61,7 +61,6 @@ function Ctrl({ label, className, ...props }: ButtonProps & { label: string }) {
   );
 }
 
-/** A small badge over a map that has not drawn yet, so a grey box reads as loading. */
 /** The map's place while it loads, or, with `failed`, where the browser could not draw it. */
 export function MapLoading({ failed = false }: { failed?: boolean }) {
   return (

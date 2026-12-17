@@ -59,7 +59,7 @@ export function WhoLooked({ page, targets }: { page: AuditPage | null; targets: 
       </ol>
       {page.total > page.entries.length ? (
         <Link
-          to={`/settings/audit?target=${encodeURIComponent(targets.join(','))}`}
+          to={`/settings/audit?target=${encodeURIComponent(targets.join(','))}&action=${encodeURIComponent(LOOKS.join(','))}`}
           className="mt-2 inline-block text-label text-accent hover:underline"
         >
           {m.parts_button_looked_all({ count: page.total })}

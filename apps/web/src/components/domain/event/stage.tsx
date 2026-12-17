@@ -68,7 +68,7 @@ export function StageControls({
             type="button"
             onClick={onRate}
             title={m.common_term_speed()}
-            aria-label={m.common_term_speed()}
+            aria-label={m.events_tip_speed_rate({ rate })}
             className="tabular-nums h-control rounded-md px-2 text-label font-semibold hover:bg-white/15"
           >
             {rate}×

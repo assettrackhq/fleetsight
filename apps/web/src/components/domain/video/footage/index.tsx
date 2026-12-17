@@ -28,7 +28,7 @@ import { m } from '@/paraglide/messages.js';
 import { type Quality, RequestControls } from './controls';
 import { RecentRequests } from './requests';
 import { useSelection } from './selection';
-import { longestPull } from './shared.js';
+import { longestPull, pullBody } from './shared.js';
 
 export function UnitFootage({
   unit,
@@ -115,17 +115,18 @@ export function UnitFootage({
 
   const [asked, setAsked] = useState(0);
   const [quality, setQuality] = useState<Quality>('sd');
+  // A new unit starts with its own channels, quality and selection, not the last one's.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on the unit only
+  useEffect(() => {
+    setPicked(null);
+    setShown(null);
+    setOff((prev) => (prev.length ? [] : prev));
+    setQuality('sd');
+    setAsked(0);
+  }, [unit.id]);
   async function ask() {
     const queued = await send(
-      () =>
-        api.post('/sd/requests', {
-          vehicleId: unit.id,
-          channels,
-          from: iso(selection.from),
-          to: iso(selection.to),
-          mode: online ? 'now' : 'when_online',
-          quality,
-        }),
+      () => api.post('/sd/requests', pullBody(unit, channels, selection, online, quality)),
       // Beside the map the request shows up in the list under it, so it says nothing more.
       compact ? undefined : online ? m.unit_receipt_requested() : m.unit_receipt_queued(),
     );
@@ -180,7 +181,7 @@ export function UnitFootage({
         setQuality={setQuality}
       />
 
-      {compact ? <RecentRequests unit={unit} asked={asked} /> : null}
+      {compact ? <RecentRequests key={unit.id} unit={unit} asked={asked} /> : null}
     </div>
   );
 }

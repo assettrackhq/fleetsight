@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { firstMonth, nextRange } from './PeriodField';
+import { firstMonth, nextRange, reachEnd } from './PeriodField';
 
 describe('picking a range on the calendar', () => {
   const oct20 = new Date(2026, 9, 20);
@@ -42,5 +42,18 @@ describe('the months the calendar opens on', () => {
     expect(month({ from: new Date(2026, 7, 1), to: new Date(2026, 11, 3) })).toEqual(lastMonth);
     expect(month({ from: new Date(2026, 11, 2), to: undefined })).toEqual(lastMonth);
     expect(month(undefined)).toEqual(lastMonth);
+  });
+});
+
+describe('the last day a range can reach', () => {
+  it('counts calendar days across a DST change', () => {
+    const cutoff = reachEnd(new Date(2026, 9, 1), 31);
+    expect([cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate()]).toEqual([2026, 9, 31]);
+    expect([cutoff.getHours(), cutoff.getMinutes()]).toEqual([0, 0]);
+  });
+
+  it('is the start day for a one-day span', () => {
+    const cutoff = reachEnd(new Date(2026, 9, 20), 1);
+    expect([cutoff.getFullYear(), cutoff.getMonth(), cutoff.getDate()]).toEqual([2026, 9, 20]);
   });
 });

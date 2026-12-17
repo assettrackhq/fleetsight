@@ -1,12 +1,14 @@
 // How a shared link behaves by default and who may make one, in the library's ⋯ beside the
 // layout: a change saves at once, as every view setting does. And the dialog a story's link is
 // made in, from its card or from its opened panel.
+import { useState } from 'react';
 import { can } from '@/access';
 import { api, type Me, type Media, type Settings, type Unit, useLoad, useSend } from '@/api';
 import { Setting } from '@/components/domain/FindBar';
 import { filesOf } from '@/components/domain/story-media';
 import { ShareDialog } from '@/components/domain/video/sharing';
 import { Check, Select } from '@/components/ui/field';
+import { Problem } from '@/components/ui/notice';
 import { ROLE_META, ROLES } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 import { cameraOf } from './story';
@@ -43,24 +45,35 @@ export function ShareStory({
 
 export function ShareDefaults({ me }: { me: Me }) {
   const { data, reload } = useLoad<Settings>(can(me, 'settings.write') ? '/settings' : null);
-  const { send, busy } = useSend();
+  const { send, busy, error } = useSend();
+  // What the save answered stands in only until the reload brings newer data.
+  const [stored, setStored] = useState<{ over: Settings; sharing: Settings['sharing'] } | null>(
+    null,
+  );
   if (!data) return null;
-  const sharing = data.sharing;
+  const sharing = stored?.over === data ? stored.sharing : data.sharing;
   const whoMay = new Set(sharing.whoMayShare);
+  const days = [...new Set([1, 3, 7, 14, 30, sharing.defaultExpiryDays])].sort((a, b) => a - b);
   const save = async (next: Partial<Settings['sharing']>) => {
-    await send(() => api.put<Settings>('/settings', { sharing: { ...sharing, ...next } }));
+    const saved = await send(() =>
+      api.put<Settings>('/settings', { sharing: { ...sharing, ...next } }),
+    );
+    if (saved === undefined) return;
+    setStored({ over: data, sharing: saved.sharing });
     reload();
   };
   return (
     <>
+      <Problem error={error} />
       <Setting label={m.video_field_shared_links_last()}>
         <Select
+          aria-label={m.video_field_shared_links_last()}
           value={String(sharing.defaultExpiryDays)}
           disabled={busy}
           onChange={(e) => void save({ defaultExpiryDays: Number(e.currentTarget.value) })}
           className="h-control w-full text-body"
         >
-          {[1, 3, 7, 14, 30].map((d) => (
+          {days.map((d) => (
             <option key={d} value={d}>
               {m.video_select_days({ count: d })}
             </option>
@@ -73,7 +86,7 @@ export function ShareDefaults({ me }: { me: Me }) {
             <Check
               key={r}
               checked={whoMay.has(r)}
-              disabled={busy || r === 'owner'}
+              disabled={busy || r === 'owner' || !can(r, 'media.share')}
               label={ROLE_META[r].label}
               onChange={(on) =>
                 void save({ whoMayShare: ROLES.filter((x) => (x === r ? on : whoMay.has(x))) })

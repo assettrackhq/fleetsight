@@ -116,6 +116,8 @@ export function useLinesPointer(
       map.off('mousemove', HIT, move);
       map.off('mouseleave', HIT, leave);
       map.off('click', HIT, click);
+      latest.current.onHover?.(null);
+      map.getCanvas().style.cursor = '';
     };
   }, [map, on]);
 }

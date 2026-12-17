@@ -4,6 +4,7 @@ import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { byColumn, stateColumn } from '@/components/domain/columns';
 import { PART_HEAD } from '@/components/domain/modules/parts.js';
 import { Badge } from '@/components/ui/badge';
+import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
 import { channelName } from '@/domain/channels';
 import { REQUEST_META } from '@/domain/meta';
@@ -12,7 +13,7 @@ import { m } from '@/paraglide/messages.js';
 
 /** This unit's latest pulls off the card, newest first, with how each one stands. */
 export function RecentRequests({ unit, asked }: { unit: Unit; asked: number }) {
-  const { data, reload } = useLoad<SdRequests>(
+  const { data, error, reload } = useLoad<SdRequests>(
     `/sd/requests?units=${unit.id}&pageSize=${PAGE_SIZE.few}`,
     POLL_MS.live,
   );
@@ -54,7 +55,14 @@ export function RecentRequests({ unit, asked }: { unit: Unit; asked: number }) {
   return (
     <section className="-mx-3">
       <h3 className={PART_HEAD}>{m.common_term_requests()}</h3>
-      <DataTable dense rows={mine} loading={!data} rowsPerSkeleton={3} columns={columns} />
+      <Problem error={error} />
+      <DataTable
+        dense
+        rows={mine}
+        loading={!data && !error}
+        rowsPerSkeleton={3}
+        columns={columns}
+      />
     </section>
   );
 }

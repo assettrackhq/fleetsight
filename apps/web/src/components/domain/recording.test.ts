@@ -10,7 +10,20 @@ vi.mock('@/api', async (real) => ({
 
 const { ApiError } = await import('@/api');
 const { adoptLimits } = await import('@/app/limits');
-const { decide, openStream, record, runningFor, stop } = await import('./recording');
+const {
+  KEEPALIVE_MS,
+  decide,
+  footage,
+  isSd,
+  openStream,
+  pause,
+  ranFor,
+  record,
+  resume,
+  runningFor,
+  setQuality,
+  stop,
+} = await import('./recording');
 
 beforeEach(() => {
   vi.stubGlobal('window', globalThis);
@@ -61,6 +74,84 @@ it('does not ask again about a refusal asking again cannot fix', async () => {
   post.mockRejectedValue(new ApiError(403, 'forbidden'));
   await expect(settle(openStream('v1', 1))).rejects.toThrow('forbidden');
   expect(post).toHaveBeenCalledTimes(1);
+});
+
+describe('a running recording', () => {
+  const unit = { id: 'v7', name: 'Van 7', channels: [] } as unknown as Parameters<typeof record>[0];
+  const armed = () => post.mock.calls.filter(([path]) => path === '/live/v7/record');
+
+  beforeEach(() => {
+    adoptLimits({ recordingLongestMinutes: 30 } as Parameters<typeof adoptLimits>[0]);
+    post.mockResolvedValue({ id: 'r7' });
+  });
+  afterEach(async () => {
+    const rec = runningFor('v7');
+    if (rec) stop(rec.key);
+    await vi.advanceTimersByTimeAsync(0);
+  });
+
+  it('frees the unit and its cameras when the server refuses the recording', async () => {
+    post.mockImplementation((path: string) =>
+      path === '/live/v7/recordings'
+        ? Promise.reject(new ApiError(403, 'forbidden'))
+        : Promise.resolve({}),
+    );
+    record(unit, [1]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(runningFor('v7')).toBeUndefined();
+    expect(post).toHaveBeenCalledWith('/live/v7/record', { channel: 1, stop: true });
+    post.mockClear();
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS * 2);
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('orders the file on a later keepalive when the first stream request failed', async () => {
+    let down = true;
+    post.mockImplementation((path: string) =>
+      path === '/live/v7' && down
+        ? Promise.reject(new ApiError(403, 'not now'))
+        : Promise.resolve({ id: 'r7' }),
+    );
+    record(unit, [1]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(armed()).toHaveLength(0);
+    down = false;
+    await vi.advanceTimersByTimeAsync(KEEPALIVE_MS * 2);
+    expect(armed()).toEqual([['/live/v7/record', { channel: 1 }]]);
+  });
+
+  it('does not take a pause before the first picture out of the footage', async () => {
+    record(unit, [1]);
+    const key = runningFor('v7')?.key ?? -1;
+    pause(key);
+    await vi.advanceTimersByTimeAsync(10_000);
+    resume(key);
+    footage('v7');
+    await vi.advanceTimersByTimeAsync(5_000);
+    const rec = runningFor('v7');
+    expect(rec && ranFor(rec, Date.now())).toBe(5_000);
+  });
+
+  it('throws away a recording whose only length is its pause', async () => {
+    record(unit, [1]);
+    await vi.advanceTimersByTimeAsync(0);
+    const key = runningFor('v7')?.key ?? -1;
+    footage('v7');
+    pause(key);
+    await vi.advanceTimersByTimeAsync(10_000);
+    stop(key);
+    expect(post).toHaveBeenCalledWith('/live/v7/recordings/r7/discard', {});
+  });
+});
+
+it('does not order a new picture for a switch nobody watches any more', async () => {
+  post.mockResolvedValue({});
+  let watched = true;
+  const switching = setQuality('v2', 1, false, undefined, () => watched);
+  watched = false;
+  await settle(switching);
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(isSd('v2', 1)).toBe(false);
 });
 
 describe('a recording ended before the server named it', () => {

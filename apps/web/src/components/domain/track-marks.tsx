@@ -39,8 +39,9 @@ const COUNT =
   'absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-neutral-900 px-1 text-center text-micro leading-4 font-semibold text-white tabular-nums ring-1 ring-white';
 
 /** A marker element holding an icon; `drop` frees its React root once the marker is gone. */
-function badge(icon: ReactElement, className: string, title?: string) {
-  const el = document.createElement('div');
+function badge(icon: ReactElement, className: string, title?: string, clickable = false) {
+  const el = document.createElement(clickable ? 'button' : 'div');
+  if (clickable) (el as HTMLButtonElement).type = 'button';
   el.className = cn('group grid place-items-center rounded-full hover:z-10', className);
   el.style.boxShadow = EDGE;
   if (title) {
@@ -91,11 +92,12 @@ export function useTrackEnds(map: maplibregl.Map | null, points: TrackPoint[], o
 }
 
 /** The event glyph on a disc of its tone; the glyph takes the card's colour, which reads on both. */
-function eventBadge(tone: Tone, title: string | undefined) {
+function eventBadge(tone: Tone, title: string | undefined, clickable = false) {
   const made = badge(
     <TriangleExclamationPoint className="size-3 -translate-y-px" strokeWidth={2.5} />,
     'size-5 cursor-pointer',
     title,
+    clickable,
   );
   made.el.style.background = TONE_CSS[tone];
   made.el.style.color = 'var(--color-card)';
@@ -103,18 +105,30 @@ function eventBadge(tone: Tone, title: string | undefined) {
 }
 
 function single(mark: Mark) {
+  const clickable = Boolean(mark.onClick);
   const made =
     mark.kind === 'stop'
-      ? badge(<CircleParking className="size-5" />, 'bg-card text-info', mark.title)
+      ? badge(<CircleParking className="size-5" />, 'bg-card text-info', mark.title, clickable)
       : mark.kind === 'event'
-        ? eventBadge(mark.tone, mark.title)
+        ? eventBadge(mark.tone, mark.title, clickable)
         : null;
-  const el = made?.el ?? document.createElement('div');
+  const el = made?.el ?? document.createElement(clickable ? 'button' : 'div');
   if (!made) {
+    if (clickable) (el as HTMLButtonElement).type = 'button';
     el.className = 'size-3 rounded-full';
     el.style.cssText = `background: ${TONE_CSS[mark.tone]}; box-shadow: ${EDGE}`;
     if (mark.title) el.title = mark.title;
   }
+  if (mark.title) el.setAttribute('aria-label', mark.title);
+  else if (clickable)
+    el.setAttribute(
+      'aria-label',
+      mark.kind === 'event'
+        ? m.common_term_event()
+        : mark.kind === 'stop'
+          ? m.common_badge_parked()
+          : m.common_term_position(),
+    );
   el.style.cursor = mark.onClick ? 'pointer' : '';
   if (mark.onClick) el.onclick = mark.onClick;
   return { el, drop: made?.drop, at: mark };
@@ -123,7 +137,8 @@ function single(mark: Mark) {
 /** Events too close to tell apart: the most pressing one's glyph with their count; a click zooms in. */
 function crowd(map: maplibregl.Map, marks: Mark[], covered: () => number) {
   const tone = RANK.find((t) => marks.some((k) => k.tone === t)) ?? 'neutral';
-  const made = eventBadge(tone, marks.map((k) => k.title ?? '').join('\n'));
+  const made = eventBadge(tone, marks.map((k) => k.title ?? '').join('\n'), true);
+  made.el.setAttribute('aria-label', m.common_tip_event_crowd({ count: marks.length }));
   const count = document.createElement('span');
   count.className = COUNT;
   count.textContent = String(marks.length);
@@ -204,10 +219,12 @@ export function useTrackPointer(
   const pick = useRef(onPick);
   pick.current = onPick;
   const on = Boolean(onHover || onPick);
+  const track = useRef(points);
+  track.current = points;
   useEffect(() => {
-    if (!map || !on || points.length === 0) return;
+    if (!map || !on) return;
     const at = (e: maplibregl.MapLayerMouseEvent) => {
-      const fix = points[nearestFix(points, e.lngLat.lng, e.lngLat.lat)];
+      const fix = track.current[nearestFix(track.current, e.lngLat.lng, e.lngLat.lat)];
       return fix ? Date.parse(fix.at) : null;
     };
     const move = (e: maplibregl.MapLayerMouseEvent) => {
@@ -229,6 +246,8 @@ export function useTrackPointer(
       map.off('mousemove', HIT_LAYER, move);
       map.off('mouseleave', HIT_LAYER, leave);
       map.off('click', HIT_LAYER, click);
+      hover.current?.(null);
+      map.getCanvas().style.cursor = '';
     };
-  }, [map, points, on]);
+  }, [map, on]);
 }

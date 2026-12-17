@@ -84,9 +84,14 @@ export function SensorValue({ reading }: { reading: Sensor }) {
   const number = reading.state && reading.state !== reading.value ? reading.value : null;
   const hover = [number, when].filter(Boolean).join('\n') || undefined;
   return (
-    <span className={cn('inline-flex min-w-0 items-center gap-1.5 align-top', tone)} title={hover}>
+    <span
+      className={cn('inline-flex min-w-0 items-center gap-1.5 align-top', tone)}
+      title={hover}
+      tabIndex={hover ? 0 : undefined}
+    >
       <Glyph className={cn('size-3.5 shrink-0', !tone && 'text-muted-foreground')} />
       <span className="tabular-nums truncate">{reading.state ?? reading.value}</span>
+      {hover ? <span className="sr-only">{hover}</span> : null}
     </span>
   );
 }

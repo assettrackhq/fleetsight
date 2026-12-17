@@ -11,8 +11,8 @@ import { cn } from '@/lib/cn';
 import { type Shown as ShownOf, shownCodec, usePersisted } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 
-export const SECTIONS = ['video', 'sensors', 'activity'] as const;
-export type Section = (typeof SECTIONS)[number];
+const SECTIONS = ['video', 'sensors', 'activity'] as const;
+type Section = (typeof SECTIONS)[number];
 export type Shown = ShownOf<Section>;
 
 export const sectionsCodec = shownCodec(SECTIONS);

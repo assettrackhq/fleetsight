@@ -2,22 +2,16 @@
 // The password is shown once, here, because the server never stores it in the clear.
 
 import { useState } from 'react';
-import { api, type ShareLink, type ShareMade, useSend } from '@/api';
+import { api, type ShareMade, useSend } from '@/api';
 import { limits } from '@/app/limits';
-import {
-  ExpiryRow,
-  SHARE_READY,
-  SharedLinksSection,
-  ShareFooter,
-  ShareReady,
-} from '@/components/domain/ShareLinks';
+import { ExpiryRow, SHARE_READY, ShareFooter, ShareReady } from '@/components/domain/ShareLinks';
 import { Check } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 
 /** What a link may carry besides the file in its path: other cameras of the story, map, sensors. */
-export type ShareChoice = { files: { id: string; label: string }[] };
+type ShareChoice = { files: { id: string; label: string }[] };
 
 export function ShareDialog({
   item,
@@ -46,7 +40,8 @@ export function ShareDialog({
     const when = until ? { until } : { days };
     const body = choice ? { ...when, ids, map, sensors } : when;
     const answer = await send(() => api.post<ShareMade>(`/media/${item.id}/share`, body));
-    if (answer) setMade(answer);
+    if (!answer) return;
+    setMade(answer);
     onMade();
   }
 
@@ -95,15 +90,5 @@ export function ShareDialog({
         </div>
       )}
     </Modal>
-  );
-}
-
-export function SharedLinks() {
-  return (
-    <SharedLinksSection<ShareLink>
-      title={m.common_term_shared_links()}
-      path="/media/shares"
-      name={(link) => link.mediaName}
-    />
   );
 }

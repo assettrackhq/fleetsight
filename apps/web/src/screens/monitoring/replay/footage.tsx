@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { api, type Quality, type SdRequest, type Unit, useSend } from '@/api';
 import type { Span } from '@/charts/zoom';
 import { RequestControls } from '@/components/domain/video/footage/controls';
+import { pullBody } from '@/components/domain/video/footage/shared.js';
 import { minuteAround } from '@/components/domain/video/selection';
 import { X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -49,12 +50,7 @@ export function FootageBar({
     const made = await send(
       () =>
         api.post<SdRequest>('/sd/requests', {
-          vehicleId: unit.id,
-          channels,
-          from: iso(selection.from),
-          to: iso(selection.to),
-          mode: online ? 'now' : 'when_online',
-          quality,
+          ...pullBody(unit, channels, selection, online, quality),
           card: {
             at: iso(Math.min(selection.to, Math.max(selection.from, at))),
             ...(note.trim() ? { note: note.trim() } : {}),

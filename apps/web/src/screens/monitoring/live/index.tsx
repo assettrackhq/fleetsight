@@ -165,9 +165,7 @@ export function LiveView({
                 unit={unit}
                 channels={camsOf(id)}
                 rec={mayRecord ? running(id) : null}
-                ended={
-                  recs.find((r) => r.unitId === id && r.endedAt !== null && !r.outcome) ?? null
-                }
+                ended={recs.find((r) => r.unitId === id && r.endedAt !== null) ?? null}
                 mayRecord={mayRecord}
                 full={total >= limits().liveTilesMost}
                 paused={paused}

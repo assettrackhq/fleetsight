@@ -7,8 +7,8 @@ import type { TrackPoint, Unit, UnitStatus, Zone } from '@/api';
 import { cameraTone, UNIT_META } from '@/domain/meta';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
-import { keepInView, look, showPlayed } from './fleet-played';
-import { memory, oncePerFrame } from './fleet-repaint';
+import { easeTarget, keepInView, look, showPlayed } from './fleet-played';
+import { markerButton, memory, oncePerFrame } from './fleet-repaint';
 import { glide } from './glide';
 import { type Cursor, frame, LAYER_COLOR, useMap } from './map';
 import { MapControls, MapLoading } from './map-controls';
@@ -78,7 +78,6 @@ function groupMarker(map: maplibregl.Map, crowd: Unit[]) {
     'absolute -top-1 -right-1 min-w-4 rounded-full bg-neutral-900 px-1 text-center text-micro leading-4 font-semibold text-white tabular-nums ring-1 ring-white';
   count.textContent = String(crowd.length);
   el.append(count);
-  el.onclick = () => frame(map, seats(crowd), { padding: 96, maxZoom: 18, duration: 400 });
   const [first] = crowd as [Unit];
   return new maplibregl.Marker({ element: el }).setLngLat(seat(first)).addTo(map);
 }
@@ -145,6 +144,7 @@ export function FleetMap({
   });
   const fitted = useRef(false);
   const restored = useRef(false);
+  const eased = useRef<string | null>(null);
   // Read when a track arrives, which must not refit just because a pane opened or closed.
   const cover = useRef(covered);
   cover.current = covered;
@@ -188,16 +188,14 @@ export function FleetMap({
         continue;
       live.add(unit.id);
       const found = markers.current.get(unit.id);
-      if (found) {
-        glide(found, seat(unit));
-        found.getElement().title = `${unit.name} · ${UNIT_META[unit.status].label}`;
-      } else {
-        const el = unitMarker(vehicle(look(map, unit)));
-        el.title = `${unit.name} · ${UNIT_META[unit.status].label}`;
-        el.onclick = () => onSelect?.(unit.id);
+      const el = found?.getElement() ?? unitMarker(vehicle(look(map, unit)));
+      if (found) glide(found, seat(unit));
+      else {
         const marker = new maplibregl.Marker({ element: el });
         markers.current.set(unit.id, marker.setLngLat(seat(unit)).addTo(map));
       }
+      el.title = `${unit.name} · ${UNIT_META[unit.status].label}`;
+      markerButton(el, m.parts_tip_select_unit({ name: unit.name }), () => onSelect?.(unit.id));
     }
     // Turning or tilting the map turns every van with it, so each still faces its heading;
     // zooming sizes it, and the offset keeps its wheels on the position. Vans that would draw
@@ -235,6 +233,9 @@ export function FleetMap({
         groups.current.set(key, group);
         const [first] = crowd as [Unit];
         const el = group.getElement();
+        markerButton(el, m.parts_tip_zoom_group({ count: crowd.length }), () =>
+          frame(map, seats(crowd), { padding: 96, maxZoom: 18, duration: 400 }),
+        );
         const seen = look(map, first);
         if (shown.current.group(el, `${seat(first).join('|')}|${pictureKey(seen)}`)) {
           el.title = m.parts_text_units({ count: crowd.length });
@@ -286,17 +287,21 @@ export function FleetMap({
   }, [map, units, selectedId, onSelect, theme]);
 
   // Only a new choice moves the camera: panning while the poll refreshes must not snap back,
-  // so the freshly polled `units` deliberately stays out of the list.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a units refresh must not move the camera
+  // so a selected unit is eased to once, when its unit has loaded.
   useEffect(() => {
     if (!map) return;
     // The restored view already shows what was picked; easing to it would undo the restore.
     const skip = restored.current;
     restored.current = false;
-    if (skip || !selectedId) return;
-    const unit = units.find((u) => u.id === selectedId);
-    if (unit) map.easeTo({ center: seat(unit), duration: 400 });
-  }, [map, selectedId]);
+    if (skip || !selectedId) {
+      eased.current = skip ? (selectedId ?? null) : null;
+      return;
+    }
+    const target = easeTarget(selectedId, units, eased.current);
+    if (!target) return;
+    eased.current = selectedId;
+    map.easeTo({ center: seat(target), duration: 400 });
+  }, [map, selectedId, units]);
 
   useZoneLayer(map, useMapLook().zones ? zones : NO_ZONES);
   useTrackLine(map, theme, track);

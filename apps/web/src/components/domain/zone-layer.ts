@@ -92,6 +92,37 @@ export function drawOutlines(map: maplibregl.Map, id: string, data: ReturnType<t
   });
 }
 
+type Box = [[number, number], [number, number]];
+
+const boundsOf = (corners: [number, number][]): Box => {
+  const lons = corners.map(([lon]) => lon);
+  const lats = corners.map(([, lat]) => lat);
+  return [
+    [Math.min(...lons), Math.min(...lats)],
+    [Math.max(...lons), Math.max(...lats)],
+  ];
+};
+
+const ringArea = (ring: [number, number][]) =>
+  Math.abs(
+    ring.reduce((sum, a, i) => {
+      const b = ring[(i + 1) % ring.length] as [number, number];
+      return sum + a[0] * b[1] - b[0] * a[1];
+    }, 0),
+  );
+
+/** A tag's place and the box its name must span to show, from the part `centreOf` picks. */
+export function tagPlacement(shape: ZoneShape) {
+  const { lat, lon } = centreOf(shape);
+  if (shape.kind === 'line') {
+    return { at: [lon, lat] as [number, number], box: boundsOf(cornersOf(shape)) };
+  }
+  const parts = polygonsOf(shape);
+  const part = parts.reduce((a, b) => (ringArea(b[0] ?? []) > ringArea(a[0] ?? []) ? b : a));
+  const box = boundsOf(part.flat());
+  return { at: [lon, box[0][1]] as [number, number], box };
+}
+
 export function useZoneLayer(map: maplibregl.Map | null, zones: ZoneLook[], id = 'zones') {
   useRedraw(map, () => map && drawOutlines(map, id, outlines(zones)), [zones]);
   useEffect(() => {
@@ -102,21 +133,14 @@ export function useZoneLayer(map: maplibregl.Map | null, zones: ZoneLook[], id =
       el.textContent = zone.name;
       el.style.background = zone.colour;
       el.style.color = inkOn(zone.colour);
-      const corners = cornersOf(zone.shape);
-      const lats = corners.map(([, lat]) => lat);
-      const lons = corners.map(([lon]) => lon);
-      const box: [[number, number], [number, number]] = [
-        [Math.min(...lons), Math.min(...lats)],
-        [Math.max(...lons), Math.max(...lats)],
-      ];
-      const { lat, lon } = centreOf(zone.shape);
+      const { at, box } = tagPlacement(zone.shape);
       const line = zone.shape.kind === 'line';
       const tag = new maplibregl.Marker({
         element: el,
         anchor: line ? 'center' : 'top',
         offset: [0, line ? 0 : TAG_GAP_PX],
       })
-        .setLngLat(line ? [lon, lat] : [lon, box[0][1]])
+        .setLngLat(at)
         .addTo(map);
       // Markers stack in document order: right after the canvas, a name sits under every unit's.
       map.getCanvas().after(el);
