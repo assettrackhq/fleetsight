@@ -11,13 +11,10 @@ export interface GlyphHandle {
   stopAnimation: () => void;
 }
 
-export interface GlyphProps extends HTMLAttributes<HTMLDivElement> {
+interface GlyphProps extends HTMLAttributes<HTMLDivElement> {
   size?: number;
   ref?: Ref<GlyphHandle>;
 }
-
-/** What `glyph` returns: a lucide-shaped component the caller plays through its ref. */
-export type AnimatedGlyph = (props: GlyphProps) => ReactNode;
 
 /** The console's one curve, `--ease-out` in index.css, for a motion that goes somewhere and lands. */
 export const EASE = [0.16, 1, 0.3, 1] as const;

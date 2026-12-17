@@ -44,15 +44,16 @@ function Row({
 }) {
   const active = isActive(item, pathname);
   const subs = subLinks(item, pathname, me);
+  const subActive = subs.some((sub) => sub.on);
   // Open on its own, so opening one row leaves the others as they were. Until the chevron is
   // used, a row opens itself when one of its own rows is the page, so a page elsewhere under the
   // same section marks none of them and the row stays shut.
-  const open = !collapsed && subs.length > 0 && (openState ?? subs.some((sub) => sub.on));
+  const open = !collapsed && subs.length > 0 && (openState ?? subActive);
   const badge = item.badge === 'cards' && cards ? cards.new : 0;
   const link = (
     <Link
       to={item.to}
-      onClick={() => onOpenChange(true)}
+      aria-current={active && !subActive ? 'page' : undefined}
       className={rowClass(
         collapsed,
         // The column is the page's grey, so a row is marked one step darker, not lighter.

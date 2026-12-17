@@ -1,5 +1,5 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 
 /** Opens beside the rail on hover and stays while the pointer is in it. */
@@ -19,8 +19,10 @@ function Flyout({
     setOpen(true);
   };
   const hide = () => {
+    window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setOpen(false), 150);
   };
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   return (
     <PopoverPrimitive.Root open={open} onOpenChange={setOpen}>
       <PopoverPrimitive.Anchor asChild>
@@ -37,6 +39,8 @@ function Flyout({
           onOpenAutoFocus={(e) => e.preventDefault()}
           onMouseEnter={show}
           onMouseLeave={hide}
+          onFocus={show}
+          onBlur={hide}
           className={cn(
             'z-50 rounded-lg border border-border bg-card p-1 shadow-card outline-none',
             width,

@@ -1,7 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type DateRange, DayPicker } from 'react-day-picker';
 import { CALENDAR } from './shared.js';
 import { formatDay } from './typed.js';
+
+const startOfMonth = (day: Date) => new Date(day.getFullYear(), day.getMonth(), 1);
+
+const monthBounds = (from: Date | undefined, to: Date | undefined, at: Date) => {
+  const month = startOfMonth(at);
+  if (from && month < startOfMonth(from)) return startOfMonth(from);
+  if (to && month > startOfMonth(to)) return startOfMonth(to);
+  return month;
+};
 
 export interface DayCalendarProps {
   picked: Date | undefined;
@@ -32,25 +41,41 @@ function useFirstFocus() {
 /** One month, one day picked; the arrows stop at the months that hold a day one may pick. */
 export function DayCalendar({ picked, from, to, marked, onPick, onMonth }: DayCalendarProps) {
   const root = useFirstFocus();
-  const opened = picked ?? to;
+  const [month, setMonth] = useState(() =>
+    monthBounds(from, to, picked ?? to ?? from ?? new Date()),
+  );
+  const pickedKey = picked ? formatDay(picked) : '';
+  const boundsKey = `${from ? formatDay(from) : ''}|${to ? formatDay(to) : ''}`;
   // DayPicker does not report the month it mounts on, so the marks and the grid would disagree.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reported once for the month the calendar opens on
   useEffect(() => {
-    if (opened) onMonth?.(opened);
+    onMonth?.(month);
   }, []);
+  // A day or bound set from outside brings the calendar to the month it now belongs in.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: follows the day and bounds, not new Date objects each render
+  useEffect(() => {
+    const next = monthBounds(from, to, picked ?? month);
+    if (next.getTime() === month.getTime()) return;
+    setMonth(next);
+    onMonth?.(next);
+  }, [pickedKey, boundsKey]);
   return (
     <div ref={root}>
       <DayPicker
         mode="single"
         selected={picked}
-        defaultMonth={picked ?? to}
+        month={month}
+        onMonthChange={(next) => {
+          const start = startOfMonth(next);
+          setMonth(start);
+          onMonth?.(start);
+        }}
         weekStartsOn={1}
         showOutsideDays
         startMonth={from}
         endMonth={to}
         disabled={[...(from ? [{ before: from }] : []), ...(to ? [{ after: to }] : [])]}
         onSelect={(day) => day && onPick(day)}
-        onMonthChange={onMonth}
         modifiers={marked ? { marked: (d: Date) => marked.has(formatDay(d)) } : undefined}
         modifiersClassNames={{
           marked:

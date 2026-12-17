@@ -3,7 +3,7 @@
 import type { Codec } from '@/lib/persist';
 
 /** `seen` is null on a choice saved before it was kept, as a bare comma list of the shown keys. */
-export type Choice = { shown: string[]; seen: string[] | null };
+type Choice = { shown: string[]; seen: string[] | null };
 
 const strings = (v: unknown): v is string[] =>
   Array.isArray(v) && v.every((s) => typeof s === 'string');

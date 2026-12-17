@@ -13,7 +13,9 @@ import { formatDay } from './typed.js';
 function parseDay(day: string | undefined): Date | undefined {
   if (!day) return undefined;
   const [y, m, d] = day.split('-').map(Number);
-  return y && m && d ? new Date(y, m - 1, d) : undefined;
+  if (!y || !m || !d) return undefined;
+  const at = new Date(y, m - 1, d);
+  return at.getFullYear() === y && at.getMonth() === m - 1 && at.getDate() === d ? at : undefined;
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');

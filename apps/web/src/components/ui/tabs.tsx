@@ -104,15 +104,40 @@ export function LineTabs<T extends string>({
   onChange: (next: T) => void;
   tabs: { key: T; label: string; count?: number }[];
 }) {
+  const buttons = useRef<(HTMLButtonElement | null)[]>([]);
+  const active = Math.max(
+    0,
+    tabs.findIndex((t) => t.key === value),
+  );
+  const move = (to: number) => {
+    const tab = tabs[to];
+    if (!tab) return;
+    onChange(tab.key);
+    buttons.current[to]?.focus();
+  };
   return (
     <div role="tablist" className="flex gap-5 border-b border-border">
-      {tabs.map((t) => (
+      {tabs.map((t, i) => (
         <button
           type="button"
           role="tab"
           key={t.key}
+          ref={(el) => {
+            buttons.current[i] = el;
+          }}
           aria-selected={value === t.key}
+          tabIndex={i === active ? 0 : -1}
           onClick={() => onChange(t.key)}
+          onKeyDown={(e) => {
+            // Modified arrows belong to the browser: Alt+Left is Back.
+            if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            if (e.key === 'ArrowRight') move((i + 1) % tabs.length);
+            else if (e.key === 'ArrowLeft') move((i - 1 + tabs.length) % tabs.length);
+            else if (e.key === 'Home') move(0);
+            else if (e.key === 'End') move(tabs.length - 1);
+            else return;
+            e.preventDefault();
+          }}
           className={cn(
             '-mb-px inline-flex items-center gap-1.5 border-b-2 pb-2 text-body font-medium',
             value === t.key

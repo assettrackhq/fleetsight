@@ -82,9 +82,19 @@ export function TextEdit({
   maxLength?: number;
 }) {
   const [text, setText] = useState(value);
+  const shown = useRef(value);
   // The menu unmounts on any way out (Enter, a click outside), so the edit is kept on the way out.
   const edit = useRef({ text: value as string | null, value, onChange });
   edit.current = { text: edit.current.text === null ? null : text, value, onChange };
+  useEffect(() => {
+    if (shown.current === value) return;
+    const untouched = edit.current.text === shown.current;
+    shown.current = value;
+    if (untouched) {
+      edit.current.text = value;
+      setText(value);
+    }
+  }, [value]);
   useEffect(() => {
     // The menu shuts on Escape from a listener of its own on the document, before the field hears
     // it, so the drop is caught on the window first.
@@ -95,7 +105,7 @@ export function TextEdit({
     return () => {
       window.removeEventListener('keydown', drop, true);
       const { text: next, value: was, onChange: keep } = edit.current;
-      if (next !== null && next.trim() !== was) keep(next.trim());
+      if (next !== null && next !== was && next.trim() !== was) keep(next.trim());
     };
   }, []);
   return (

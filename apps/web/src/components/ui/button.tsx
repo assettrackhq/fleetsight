@@ -54,7 +54,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   return (
-    <button className={buttonStyles(variant, size, className)} {...props}>
+    <button type="button" className={buttonStyles(variant, size, className)} {...props}>
       {icon}
       {children}
     </button>

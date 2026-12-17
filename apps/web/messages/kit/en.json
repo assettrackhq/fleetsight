@@ -26,6 +26,8 @@
   "kit_tip_fold": "Fold",
   "kit_tip_more": "More",
   "kit_tip_now": "Now · {value}",
+  "kit_tip_select_all_rows": "Select all rows",
+  "kit_tip_select_row": "Select row",
   "kit_tip_turn_off": "Turn off {label}",
   "kit_tip_unfold": "Unfold",
   "kit_tip_values_median": [

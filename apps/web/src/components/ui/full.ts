@@ -1,5 +1,5 @@
 // A pane grown to cover its page's work area in place: the same element, so nothing in it reloads.
-import { type RefObject, useEffect, useLayoutEffect, useState } from 'react';
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 /** The gap a pane keeps from the map's edge and from the pane beside it, and a grown one around itself. */
@@ -13,30 +13,34 @@ export function useFull(pane: string | undefined, self: RefObject<HTMLElement | 
   const [params, setParams] = useSearchParams();
   const [own, setOwn] = useState(false);
   const full = pane ? params.get('full') === pane : own;
-  function set(on: boolean) {
-    if (!pane) return setOwn(on);
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (on) next.set('full', pane);
-        else next.delete('full');
-        return next;
-      },
-      { replace: true },
-    );
-  }
+  const set = useCallback(
+    (on: boolean) => {
+      if (!pane) return setOwn(on);
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (on) next.set('full', pane);
+          else next.delete('full');
+          return next;
+        },
+        { replace: true },
+      );
+    },
+    [pane, setParams],
+  );
 
   // Esc restores the pane before anything else hears it: the map would close a level instead.
   useEffect(() => {
     if (!full) return;
     function onKey(e: KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('dialog[open]')) return;
       e.stopPropagation();
       set(false);
     }
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  });
+  }, [full, set]);
 
   useLayoutEffect(() => {
     const el = self.current;

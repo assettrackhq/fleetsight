@@ -18,6 +18,8 @@ const SVG_VARIANTS: Variants = {
 const CIRCLE_VARIANTS: Variants = {
   normal: {
     opacity: 1,
+    pathLength: 1,
+    pathOffset: 0,
   },
   animate: {
     opacity: [0, 1],

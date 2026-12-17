@@ -43,21 +43,26 @@ export const anim = (key: keyof Glyphs, Still: ComponentType<{ className?: strin
 
     const driven = play !== undefined;
     useEffect(() => {
-      if (!driven || stillness()) return;
-      void load().then(() =>
-        play ? glyph.current?.startAnimation() : glyph.current?.stopAnimation(),
-      );
-    }, [driven, play]);
+      if (!driven) return;
+      if (!glyphs) {
+        void load();
+        return;
+      }
+      if (play && !stillness()) glyph.current?.startAnimation();
+      else glyph.current?.stopAnimation();
+    }, [driven, play, glyphs]);
 
     useEffect(() => {
       const host = box.current?.closest('a, button, [role="menuitem"]') ?? box.current;
-      if (!host || driven || stillness()) return;
+      if (!host || driven) return;
       const on = () => {
+        if (stillness()) return;
         hovered.current = true;
-        // The chunk may still be in flight on an early hover: play once it is here, if the pointer stayed.
-        void load().then(() => hovered.current && glyph.current?.startAnimation());
+        void load();
+        glyph.current?.startAnimation();
       };
       const off = () => {
+        if (!hovered.current) return;
         hovered.current = false;
         glyph.current?.stopAnimation();
       };
@@ -68,6 +73,12 @@ export const anim = (key: keyof Glyphs, Still: ComponentType<{ className?: strin
         host.removeEventListener('mouseleave', off);
       };
     }, [driven]);
+
+    // A hover that landed before the chunk did plays once the glyph has mounted.
+    useEffect(() => {
+      if (driven || !glyphs || !hovered.current || stillness()) return;
+      glyph.current?.startAnimation();
+    }, [driven, glyphs]);
 
     const Glyph = glyphs?.[key];
     return (
