@@ -101,6 +101,8 @@ export function MenuRow({
   const layer = useLayer();
   const [open, setOpen] = useState(false);
   const row = useRowClass();
+  // Closed for good, not hidden: it must not come back when the row is enabled again.
+  if (disabled && open) setOpen(false);
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger

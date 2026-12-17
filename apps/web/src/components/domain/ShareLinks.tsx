@@ -148,15 +148,15 @@ export function ShareReady({
 }: {
   made: { url: string; password: string; expiresAt: string };
 }) {
-  const [urlCopied, copyUrl] = useCopy();
-  const [passwordCopied, copyPassword] = useCopy();
+  const [urlCopied, copyUrl, urlError] = useCopy();
+  const [passwordCopied, copyPassword, passwordError] = useCopy();
 
   const field = (
     value: string,
     inputLabel: string,
     buttonLabel: string,
     copied: boolean,
-    copy: (text: string) => void,
+    copy: (text: string) => Promise<void>,
   ): ReactNode => (
     <div className="flex gap-2">
       <Input
@@ -170,7 +170,7 @@ export function ShareReady({
         size="icon"
         className="group/copy"
         data-copied={copied || undefined}
-        onClick={() => copy(value)}
+        onClick={() => void copy(value)}
         aria-label={buttonLabel}
       >
         <CopyMark copied={copied} className="size-4" />
@@ -180,6 +180,7 @@ export function ShareReady({
 
   return (
     <div className="grid gap-3">
+      <Problem error={urlError ?? passwordError} />
       <Row label={m.common_term_link()}>
         {field(made.url, m.common_term_link(), m.parts_tip_copy_link(), urlCopied, copyUrl)}
       </Row>

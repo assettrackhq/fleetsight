@@ -1,19 +1,24 @@
 // A field that copies itself: a click or Enter puts the text on the clipboard, and the copy mark
 // in it turns to a check for a moment. The mark is the whole feedback; a polite live region
-// says Copied for a screen reader. What it shows may differ from what it copies, such as an
+// says Copied for a screen reader; a refused copy is a red line instead. What it shows may differ from what it copies, such as an
 // address over its coordinates.
 
 import { SECOND_MS } from '@fleetsight/contract';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { Check, Copy } from '@/components/icons';
+import { Problem } from '@/components/ui/notice';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
 const HOLD_MS = 2 * SECOND_MS;
+const ERROR_HOLD_MS = 6 * SECOND_MS;
 
-/** Whether the last copy is still being shown, and the copy itself; a second copy restarts the hold. */
+/**
+ * Whether the last copy is still being shown, the copy itself, and what to say if the clipboard
+ * refused it; a second copy restarts the hold.
+ */
 export function useCopy() {
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<'copied' | 'refused' | null>(null);
   const timer = useRef(0);
   const alive = useRef(true);
   useEffect(() => {
@@ -23,14 +28,24 @@ export function useCopy() {
       window.clearTimeout(timer.current);
     };
   }, []);
-  const copy = (text: string) =>
-    void navigator.clipboard?.writeText(text).then(() => {
-      if (!alive.current) return;
-      setCopied(true);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), HOLD_MS);
-    });
-  return [copied, copy] as const;
+  const show = (next: 'copied' | 'refused') => {
+    if (!alive.current) return;
+    setResult(next);
+    window.clearTimeout(timer.current);
+    const hold = next === 'copied' ? HOLD_MS : ERROR_HOLD_MS;
+    timer.current = window.setTimeout(() => setResult(null), hold);
+  };
+  // A page served over plain http has no `clipboard` at all, which lands in the same catch.
+  const copy = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      show('copied');
+    } catch {
+      show('refused');
+    }
+  };
+  const error = result === 'refused' ? m.common_error_copy() : null;
+  return [result === 'copied', copy, error] as const;
 }
 
 /**
@@ -79,21 +94,26 @@ export function CopyField({
   title?: string;
   children: ReactNode;
 }) {
-  const [copied, copy] = useCopy();
+  const [copied, copy, error] = useCopy();
   return (
     <Host
       title={title}
       data-copy
       data-copied={copied || undefined}
-      className={cn('group/copy relative', className)}
+      className={cn('group/copy relative', className, error && 'flex-wrap')}
     >
       <Copied.Provider value={copied}>{children}</Copied.Provider>
       <button
         type="button"
         aria-label={m.common_button_copy()}
-        onClick={() => copy(text)}
+        onClick={() => void copy(text)}
         className="absolute inset-0 rounded-[inherit] transition-colors hover:bg-foreground/[0.05] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       ></button>
+      {error ? (
+        <div className="basis-full">
+          <Problem error={error} />
+        </div>
+      ) : null}
     </Host>
   );
 }

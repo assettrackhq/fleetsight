@@ -11,14 +11,23 @@ type Glyphs = typeof glyphSet;
 
 let loaded: Glyphs | null = null;
 let asked: Promise<void> | null = null;
+let failed = false;
 const waiting = new Set<() => void>();
 
 /** Every icon on the page reads one module, so the chunk is fetched once however many are drawn. */
 const load = () =>
-  (asked ??= import('./set.js').then((set) => {
-    loaded = set;
-    for (const tell of waiting) tell();
-  }));
+  (asked ??= import('./set.js').then(
+    (set) => {
+      loaded = set;
+      for (const tell of waiting) tell();
+    },
+    // Forgotten, so the next hover or newly drawn icon asks again. Nobody is told: a render here
+    // would ask again at once, for as long as the chunk stays out of reach.
+    () => {
+      asked = null;
+      failed = true;
+    },
+  ));
 
 const subscribe = (tell: () => void) => {
   waiting.add(tell);
@@ -40,6 +49,10 @@ export const anim = (key: keyof Glyphs, Still: ComponentType<{ className?: strin
       () => loaded,
       () => null,
     );
+
+    useEffect(() => {
+      if (failed && !loaded) void load();
+    }, []);
 
     const driven = play !== undefined;
     useEffect(() => {

@@ -3,7 +3,6 @@
 export { ActivityIcon } from './activity.js';
 export { ArrowLeftIcon } from './arrow-left.js';
 export { ArrowRightIcon } from './arrow-right.js';
-export { AttachFileIcon } from './attach-file.js';
 export { BellIcon } from './bell.js';
 export { CalendarDaysIcon } from './calendar-days.js';
 export { CctvIcon } from './cctv.js';
@@ -26,7 +25,6 @@ export { LogoutIcon } from './logout.js';
 export { MapPinIcon } from './map-pin.js';
 export { MenuIcon } from './menu.js';
 export { MessageSquareIcon } from './message-square.js';
-export { MessageSquareMoreIcon } from './message-square-more.js';
 export { MoonIcon } from './moon.js';
 export { PanelLeftCloseIcon } from './panel-left-close.js';
 export { PlayIcon } from './play.js';

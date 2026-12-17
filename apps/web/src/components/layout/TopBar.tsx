@@ -73,7 +73,12 @@ export function UserMenu({
             </Link>
           ) : null}
           {help ? (
-            <a href={help} target="_blank" rel="noreferrer" className={item}>
+            <a
+              href={help}
+              target={brand?.supportUrl ? '_blank' : undefined}
+              rel="noreferrer"
+              className={item}
+            >
               <LifeBuoy className="size-4 text-muted-foreground" /> {m.shell_menu_support()}
             </a>
           ) : null}
