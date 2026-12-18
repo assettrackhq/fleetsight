@@ -66,7 +66,10 @@ export const textOf = (value: unknown): string => (typeof value === 'string' ? v
 /// The query as a record, with every repeat of `units` and of `groups` joined by commas:
 /// `units=a&units=b` and `units=a,b` reach the domain as the same list.
 export const withUnits = (c: {
-  req: { query: () => Record<string, string>; queries: (key: string) => string[] | undefined };
+  req: {
+    query: () => Record<string, string | undefined>;
+    queries: (key: string) => string[] | undefined;
+  };
 }): Record<string, string | undefined> => {
   const out: Record<string, string | undefined> = c.req.query();
   for (const key of ['units', 'groups']) {

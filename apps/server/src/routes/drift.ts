@@ -4,6 +4,7 @@
 // and an install must never pay for it.
 import { type Route, routeFor } from '@fleetsight/contract';
 import type { MiddlewareHandler } from 'hono';
+import { matchedRoutes } from 'hono/route';
 
 /// Carried past `onError` untouched, because a 500 saying 'something broke' is exactly what this
 /// check exists to replace.
@@ -27,7 +28,7 @@ export const checkContract: MiddlewareHandler = async (c, next) => {
   /// also matches. The `ALL` entries are `app.use` and the catch-all under /v1, neither of them an
   /// endpoint. A request that reached no endpoint leaves no such match, and holding the table to the
   /// app is surface.test.ts's job, so silence here closes no gap.
-  const matched = c.req.matchedRoutes.find((r) => r.method !== 'ALL');
+  const matched = matchedRoutes(c).find((r) => r.method !== 'ALL');
   if (!matched) return;
 
   const route = routeFor(method as Route['method'], openapiPath(matched.path));
