@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/assettrackhq/n9m"
@@ -14,6 +15,10 @@ import (
 
 // writeWait bounds a write to a recorder whose modem stopped reading.
 const writeWait = 10 * time.Second
+
+// maxPendingParams bounds the telemetry values held for the next position: a device inventing
+// keys would otherwise hold memory on the link without end.
+const maxPendingParams = 64
 
 // errRefused ends a link whose DSNO is not on the allowlist. The protocol has no answer that
 // means "not this server", so the socket closing is the answer.
@@ -60,14 +65,13 @@ func (s *Server) serveConn(c net.Conn) {
 				continue
 			}
 			if perr != nil {
-				s.opts.Raw.Note("unreadable", "", uint32(typ), payload)
 				err = perr
 				break
 			}
 			if m.Kind() != n9m.KindConnect {
 				continue
 			}
-			if ln, err = s.register(c, m, typ, payload); err != nil {
+			if ln, err = s.register(c, m); err != nil {
 				break
 			}
 			continue
@@ -82,13 +86,12 @@ func (s *Server) serveConn(c net.Conn) {
 }
 
 // register answers CONNECT and admits the recorder under its DSNO.
-func (s *Server) register(c net.Conn, m *n9m.Message, typ n9m.FrameType, payload []byte) (*link, error) {
+func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 	info, err := m.ConnectInfo()
 	if err != nil {
-		s.opts.Raw.Note("unreadable", "", uint32(typ), payload)
 		return nil, errors.New("n9m: connect without a serial number")
 	}
-	ident, addr, now := info.DSNO, c.RemoteAddr().String(), s.opts.Now()
+	ident, addr, now := strings.ToUpper(info.DSNO), c.RemoteAddr().String(), s.opts.Now()
 	if !s.opts.Allow.Allows(ident) {
 		slog.Warn("recorder not on the allowlist", slog.String("ident", ident), slog.String("addr", addr))
 		s.opts.Allow.Refused(ident, addr, now)
@@ -141,12 +144,7 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 			return nil
 		}
 		if len(params) > 0 {
-			if ln.params == nil {
-				ln.params = map[string]any{}
-			}
-			for k, v := range params {
-				ln.params[k] = v
-			}
+			ln.mergeParams(params)
 		}
 		if satellites != nil {
 			ln.satellites = satellites
@@ -162,10 +160,7 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 			pos, f := s.opts.Decoder.N9MPosition(ln.ident, st.Position, st.Ignition)
 			s.position(ln, pos, f)
 		} else if st.Ignition != nil {
-			if ln.params == nil {
-				ln.params = map[string]any{}
-			}
-			ln.params["engine.ignition.status"] = *st.Ignition
+			ln.addParam("engine.ignition.status", *st.Ignition)
 		}
 	case n9m.KindAlarm:
 		a, err := m.Alarm(s.opts.Decoder.LocOf(ln.ident))
@@ -181,8 +176,25 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		} else if a.Start {
 			s.opts.Raw.Note("alarm", ln.ident, uint32(a.Type)<<16|uint32(a.CmdType), m.Raw())
 		}
+	default:
+		s.opts.Raw.Note("message", ln.ident, uint32(typ), m.Raw())
 	}
 	return nil
+}
+
+func (ln *link) mergeParams(params map[string]any) {
+	for k, v := range params {
+		ln.addParam(k, v)
+	}
+}
+
+func (ln *link) addParam(k string, v any) {
+	if ln.params == nil {
+		ln.params = map[string]any{}
+	}
+	if _, ok := ln.params[k]; ok || len(ln.params) < maxPendingParams {
+		ln.params[k] = v
+	}
 }
 
 func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {

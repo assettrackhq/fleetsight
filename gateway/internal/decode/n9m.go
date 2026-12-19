@@ -35,11 +35,12 @@ func (d *Decoder) N9MPosition(ident string, p *n9m.Position, ignition *bool) (co
 		float64(p.Heading), p.Altitude, p.Valid, ignition)
 }
 
-// N9MBinaryPosition reads the 40-byte binary position frame. It has no validity flag, so a
-// frame that decoded is a valid fix.
+// N9MBinaryPosition reads the 40-byte binary position frame. It has no validity flag: a
+// frame is a fix when either coordinate is non-zero, since a device without one sends zeroes.
 func (d *Decoder) N9MBinaryPosition(ident string, p *n9m.BinaryPosition) (contract.Position, Frame) {
+	valid := p.Latitude != 0 || p.Longitude != 0
 	return d.n9mPosition(ident, p.Time, p.Latitude, p.Longitude, float64(p.Speed),
-		float64(p.Heading), int(p.Altitude), true, nil)
+		float64(p.Heading), int(p.Altitude), valid, nil)
 }
 
 func (d *Decoder) n9mPosition(ident string, at time.Time, lat, lon, speed, heading float64,
@@ -165,6 +166,9 @@ func (d *Decoder) N9MTelemetry(m *n9m.Message) (map[string]any, *int, error) {
 		if s.No != nil {
 			no = *s.No
 		}
+		if no < 0 || no > 15 {
+			continue
+		}
 		if s.FreeSize != nil {
 			out["storage.media.free.size."+strconv.Itoa(no+1)] = *s.FreeSize
 		}
@@ -186,24 +190,33 @@ func (d *Decoder) N9MTelemetry(m *n9m.Message) (map[string]any, *int, error) {
 	return out, satellites, nil
 }
 
-// N9MAlarm reads an alarm into a contract event. The key carries EVTUUID and CMDTYPE so a
-// resent alarm dedupes and the start and end of one alarm never collide. A valid position on
-// the alarm placements it there; otherwise it stays at the link's last frame.
+// N9MAlarm reads the start of an alarm into a contract event; the end returns false. The key
+// carries EVTUUID so a resent alarm dedupes. A valid position on the alarm places it there;
+// otherwise it stays at the link's last frame.
 func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
+	if !a.Start {
+		return contract.Event{}, false
+	}
 	kind, ok := n9mAlarms[a.Type]
 	if !ok {
 		return contract.Event{}, false
 	}
 	f.ReceivedAt = d.Now()
-	f.OccurredAt = a.Time.UTC()
+	if p := a.Position; p != nil {
+		f.OccurredAt = p.Time.UTC()
+		if p.Valid {
+			f.Fix = true
+			f.Lat, f.Lon = p.Latitude, p.Longitude
+			f.SpeedKmh = float64(p.Speed)
+		}
+	} else {
+		// CURRENTTIME is device-local wall clock: the capture's P.T 09:16:50 sits beside CURRENTTIME 09:16:45 read as UTC.
+		utc := a.Time.UTC()
+		f.OccurredAt = time.Date(utc.Year(), utc.Month(), utc.Day(), utc.Hour(), utc.Minute(), utc.Second(), utc.Nanosecond(), d.LocOf(f.Ident)).UTC()
+	}
 	if f.OccurredAt.IsZero() {
 		f.OccurredAt = f.ReceivedAt
 	}
-	if p := a.Position; p != nil && p.Valid {
-		f.Fix = true
-		f.Lat, f.Lon = p.Latitude, p.Longitude
-		f.SpeedKmh = float64(p.Speed)
-	}
-	key := f.Ident + ":n9m:" + a.UUID + ":" + strconv.Itoa(a.CmdType)
+	key := f.Ident + ":n9m:" + a.UUID
 	return f.event(key, kind, "n9m/"+strconv.Itoa(a.Type), severity(kind, 0)), true
 }

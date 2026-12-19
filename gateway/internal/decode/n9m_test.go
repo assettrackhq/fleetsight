@@ -113,6 +113,17 @@ func TestN9MBinaryPosition(t *testing.T) {
 			t.Fatalf("sample %d: binary position frame is not a fix", i)
 		}
 	}
+
+	zero := make([]byte, n9m.BinaryPayloadLen)
+	copy(zero[24:38], "20261219173349")
+	zp, err := n9m.DecodeBinaryPosition(zero, d.LocOf("00D2000001"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, f := d.N9MBinaryPosition("00D2000001", zp)
+	if pos.Params["position.valid"] != false || f.Fix {
+		t.Fatalf("a 0,0 binary frame became a fix: %+v %+v", pos, f)
+	}
 }
 
 func TestN9MTelemetryMapping(t *testing.T) {
@@ -176,6 +187,21 @@ func TestN9MTelemetryMapping(t *testing.T) {
 	if err != nil || params["fault.code"] != 1 {
 		t.Fatalf("fault: %+v, %v", params, err)
 	}
+
+	raw, err := n9m.Parse([]byte(`{"TASKID":"t","STORAGE":[{"NO":15,"FREESIZE":3,"TOTALSIZE":4},{"NO":16,"FREESIZE":5,"TOTALSIZE":6}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	params, _, err = d.N9MTelemetry(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params["storage.media.free.size.16"] != int64(3) || params["storage.media.total.size.16"] != int64(4) {
+		t.Fatalf("slot 15: %+v", params)
+	}
+	if len(params) != 2 {
+		t.Fatalf("slots with NO outside 0..15 were kept: %+v", params)
+	}
 }
 
 func TestN9MTelemetrySIMFields(t *testing.T) {
@@ -210,13 +236,19 @@ func TestN9MAlarmEvent(t *testing.T) {
 	if e.Type != "device_fault" || e.Source != "n9m/105" {
 		t.Fatalf("event: %+v", e)
 	}
-	if want := time.Unix(1739870205, 0).UTC(); !e.OccurredAt.Equal(want) {
+	if want := time.Date(2025, 2, 18, 1, 16, 50, 0, time.UTC); !e.OccurredAt.Equal(want) {
 		t.Fatalf("alarm time %s, want %s", e.OccurredAt, want)
+	}
+	if e.Key != "00D2000001:n9m:3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b" {
+		t.Fatalf("key: %q", e.Key)
 	}
 	if e.Lat == nil || *e.Lat != last.Lat || *e.Lon != last.Lon || *e.SpeedKmh != last.SpeedKmh {
 		t.Fatalf("an invalid alarm position did not use the last frame: %+v", e)
 	}
-	again, _ := d.N9MAlarm(last, a)
+	again, ok := d.N9MAlarm(last, a)
+	if !ok {
+		t.Fatal("the same alarm start did not read again")
+	}
 	if again.Key != e.Key {
 		t.Fatalf("resend keys %q and %q", e.Key, again.Key)
 	}
@@ -225,15 +257,8 @@ func TestN9MAlarmEvent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e2, ok := d.N9MAlarm(last, end)
-	if !ok {
-		t.Fatal("alarm end was not read")
-	}
-	if e2.Lat == nil || *e2.Lat != -33.918861 || *e2.Lon != 18.423300 {
-		t.Fatalf("a valid alarm position was not used: %+v", e2)
-	}
-	if e2.Key == e.Key {
-		t.Fatalf("start and end share key %q", e.Key)
+	if _, ok := d.N9MAlarm(last, end); ok {
+		t.Fatal("alarm end became an event")
 	}
 
 	raw := bytes.ReplaceAll(m.Raw(), []byte(`"ALARMTYPE":105`), []byte(`"ALARMTYPE":999`))
@@ -247,5 +272,26 @@ func TestN9MAlarmEvent(t *testing.T) {
 	}
 	if _, ok := d.N9MAlarm(last, ua); ok {
 		t.Fatal("an unmapped alarm type became an event")
+	}
+}
+
+func TestN9MAlarmWithoutPositionReadsCurrentTimeAsDeviceClock(t *testing.T) {
+	d := &Decoder{Loc: time.FixedZone("GMT-5", -5*3600), Now: func() time.Time { return fixed }}
+	raw := `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Truck GPS Alarm","ALARMTYPE":105,"CMDNO":248774657,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","SER":"GPS_ALARM"},"SESSION":"s1"}`
+	m, err := n9m.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := m.Alarm(d.LocOf("00D2000001"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := Frame{Ident: "00D2000001", Fix: true, Lat: -33.9, Lon: 151.2, SpeedKmh: 7}
+	e, ok := d.N9MAlarm(last, a)
+	if !ok {
+		t.Fatal("an alarm without a position was not read")
+	}
+	if want := time.Date(2025, 2, 18, 14, 16, 45, 0, time.UTC); !e.OccurredAt.Equal(want) {
+		t.Fatalf("alarm time %s, want %s", e.OccurredAt, want)
 	}
 }

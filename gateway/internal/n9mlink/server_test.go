@@ -6,6 +6,8 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,6 +23,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
 )
 
@@ -50,7 +53,7 @@ func (p *platform) positions() []contract.Position {
 	return out
 }
 
-func newRig(t *testing.T) (string, *platform) {
+func newRig(t *testing.T) (string, *platform, *rawlog.Log) {
 	t.Helper()
 	plat := &platform{}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -72,14 +75,19 @@ func newRig(t *testing.T) (string, *platform) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	raw, err := rawlog.Open("", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = raw.Close() })
 	srv := New(Options{
-		Decoder: &decode.Decoder{Loc: time.UTC, Now: time.Now}, Sink: out,
+		Decoder: &decode.Decoder{Loc: time.UTC, Now: time.Now}, Sink: out, Raw: raw,
 		Allow:          &admit.Allowlist{Fixed: []string{"00D204C553"}},
 		PreAuthTimeout: 5 * time.Second, SessionIdle: time.Minute, ActivityReport: time.Minute,
 	})
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return l.Addr().String(), plat
+	return l.Addr().String(), plat, raw
 }
 
 func dial(t *testing.T, addr string) (net.Conn, *n9m.FrameReader) {
@@ -160,7 +168,7 @@ func binaryFrames(t *testing.T) [][]byte {
 }
 
 func TestRecorderSession(t *testing.T) {
-	addr, plat := newRig(t)
+	addr, plat, _ := newRig(t)
 	c, frames := dial(t, addr)
 
 	sendJSON(t, c, `{"MODULE":"CERTIFICATE","OPERATION":"CONNECT","PARAMETER":{"DSNO":"00D204C553","CHANNEL":4,"PRO":"1.0.6"},"SESSION":"s1"}`)
@@ -225,14 +233,24 @@ func TestRecorderSession(t *testing.T) {
 }
 
 func TestUnlistedRecorderIsDropped(t *testing.T) {
-	addr, plat := newRig(t)
+	addr, plat, raw := newRig(t)
 	c, frames := dial(t, addr)
 	sendJSON(t, c, `{"MODULE":"CERTIFICATE","OPERATION":"CONNECT","PARAMETER":{"DSNO":"9999999999"},"SESSION":"s1"}`)
+	if err := c.SetReadDeadline(time.Now().Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
 	if payload, err := frames.Next(); err == nil {
 		t.Fatalf("an unlisted recorder was answered with %s", payload)
+	} else if !errors.Is(err, io.EOF) {
+		t.Fatalf("an unlisted recorder was not closed promptly: %v", err)
+	}
+	if seen := raw.Seen(); len(seen) != 0 {
+		t.Fatalf("an unlisted recorder wrote to the raw log: %+v", seen)
 	}
 	time.Sleep(100 * time.Millisecond)
-	if plat.seen(func(b contract.Batch) bool { return len(b.Health) > 0 }) {
-		t.Error("an unlisted recorder was reported to the platform")
+	if plat.seen(func(b contract.Batch) bool {
+		return len(b.Health) > 0 || len(b.Positions) > 0 || len(b.Events) > 0
+	}) {
+		t.Error("an unlisted recorder reached the platform")
 	}
 }
