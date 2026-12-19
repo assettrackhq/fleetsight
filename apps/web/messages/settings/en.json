@@ -38,7 +38,6 @@
   "settings_button_make_link": "Make a link",
   "settings_button_new_unit": "New unit",
   "settings_button_push_closed_tab": "Also when no tab is open",
-  "settings_button_reset": "Reset",
   "settings_dialog_backup_codes_title": "Your backup codes",
   "settings_dialog_enter_code_title": "Enter the code",
   "settings_dialog_import_hint": "The first line names the columns: ident or IMEI (required), name, plate, channels, group, model. An empty cell leaves a unit as it is.",

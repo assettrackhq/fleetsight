@@ -5,24 +5,9 @@
 import { EVENT_TYPES, LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@fleetsight/contract';
 import { useState } from 'react';
 import { useLoad } from '@/api';
-import {
-  askToNotify,
-  isPlainNotifying,
-  notifyPermission,
-  resetNotifying,
-  setNotifying,
-  useNotifying,
-} from '@/app/notifying';
+import { askToNotify, notifyPermission, setNotifying, useNotifying } from '@/app/notifying';
 import { pushSupported, startPush, stopPush, usePushing } from '@/app/push';
-import {
-  Check,
-  Layers,
-  ListChecks,
-  ListFilter,
-  Mail,
-  Monitor,
-  RotateCcw,
-} from '@/components/icons';
+import { Check, Layers, ListChecks, ListFilter, Mail, Monitor } from '@/components/icons';
 import {
   ActionRow,
   PickManyRow,
@@ -124,9 +109,6 @@ export function NotificationRows() {
           {m.settings_text_mail_not_set_up()}
         </p>
       ) : null}
-      {isPlainNotifying() ? null : (
-        <ActionRow icon={RotateCcw} label={m.settings_button_reset()} onClick={resetNotifying} />
-      )}
 
       <RowGroup title={m.settings_panel_what_reaches_you()}>
         <PickRow

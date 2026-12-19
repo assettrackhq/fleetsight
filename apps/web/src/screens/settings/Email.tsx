@@ -3,7 +3,6 @@
 // so the frame is the letter, and each edit is kept as it is made.
 
 import {
-  DEFAULT_LETTERS,
   LETTER_FIELDS,
   type LetterEvent,
   type Letters,
@@ -15,7 +14,6 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, useLoad, useSend } from '@/api';
 import { Link2, Mail, Tag } from '@/components/icons';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { RowSection, SwitchRow, TextRow, ValueRow } from '@/components/ui/setting-rows';
@@ -308,19 +306,6 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
             off={!set[kind].enabled}
             flash={flash}
           />
-          {mayWrite && JSON.stringify(stored) !== JSON.stringify(DEFAULT_LETTERS) ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="justify-self-end"
-              onClick={() => {
-                setDraft({});
-                void keep(() => DEFAULT_LETTERS, 'body');
-              }}
-            >
-              {m.settings_button_reset()}
-            </Button>
-          ) : null}
         </div>
       </div>
     </>
