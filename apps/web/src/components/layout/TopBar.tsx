@@ -4,7 +4,6 @@
 import type { Theme } from '@fleetsight/contract';
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router-dom';
 import type { Me } from '@/api';
 import { setAppearance, useAppearance } from '@/app/appearance';
 import { useBrand } from '@/app/brand';
@@ -63,7 +62,6 @@ export function UserMenu({
   const themeTimer = useRef<number | undefined>(undefined);
   const firstTheme = useRef<HTMLButtonElement>(null);
   const brand = useBrand();
-  const location = useLocation();
   const { theme } = useAppearance();
   const layer = useLayer();
   const name = me.name || me.email;
@@ -141,12 +139,7 @@ export function UserMenu({
           </div>
           <div className="my-1 h-px bg-border" />
           {settings ? (
-            <Link
-              to={settings}
-              state={{ backgroundLocation: location }}
-              onClick={() => setMenuOpen(false)}
-              className={MENU_ROW}
-            >
+            <Link to={settings} onClick={() => setMenuOpen(false)} className={MENU_ROW}>
               <Sliders className="text-muted-foreground" />
               <span className="flex-1 truncate">{m.common_term_settings()}</span>
               <kbd className="font-sans text-caption text-muted-foreground">

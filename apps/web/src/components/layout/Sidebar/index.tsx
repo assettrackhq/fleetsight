@@ -8,6 +8,7 @@ import { PanelLeft } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
+import { isSettingsPath } from '@/lib/location';
 import { m } from '@/paraglide/messages.js';
 import { Brand } from '../Brand';
 import { CommandPalette } from '../CommandPalette';
@@ -45,7 +46,7 @@ export function Sidebar({
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const setOpen = (to: string, open: boolean) => setOpened((prev) => ({ ...prev, [to]: open }));
   // Settings lists a dozen pages under its row; the card would push the open one out of view.
-  const inSettings = pathname.startsWith('/settings');
+  const inSettings = isSettingsPath(pathname);
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = navRef.current;

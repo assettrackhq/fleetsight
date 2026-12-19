@@ -1,7 +1,6 @@
 // A unit's video: its cameras now, what the library kept of it, and what was asked off its card.
 
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { can, WHY_NOT } from '@/access';
 import type { Me, Unit } from '@/api';
 import { DayStrip } from '@/components/domain/DayStrip';
@@ -13,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Segmented } from '@/components/ui/tabs';
 import { ofDay, type When } from '@/domain/period';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { LibraryBody } from '../video/Library/body';
 
@@ -20,7 +20,7 @@ const PARTS = ['live', 'library', 'requests'] as const;
 type VideoPart = (typeof PARTS)[number];
 
 export function UnitVideo({ unit, me, when }: { unit: Unit; me: Me; when: When }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const asked = params.get('video') as VideoPart | null;
   const part: VideoPart =
     asked && PARTS.includes(asked) ? asked : unit.connected ? 'live' : 'library';

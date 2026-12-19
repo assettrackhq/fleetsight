@@ -14,10 +14,11 @@ import {
 import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom';
 import { can } from '@/access';
 import type { Me } from '@/api';
-import { settingsSectionOf, settingsSectionsFor } from '@/app/nav';
+import { settingsListFor, settingsSectionOf } from '@/app/nav';
 import { FillHost, FlatHost, HostHeading } from '@/components/layout/ContentContext';
 import { SheetSlot } from '@/components/layout/Page';
 import { useMove } from '@/components/nav';
+import { ErrorBoundary } from '@/components/ui/boundary';
 import { CloseButton } from '@/components/ui/button';
 import { SearchField } from '@/components/ui/field';
 import { Layer } from '@/components/ui/field/shared';
@@ -49,7 +50,9 @@ export function SettingsModal({
   }
   return (
     <Dialog me={me} phone={phone} current={section.to} heading={section.label} onClose={onClose}>
-      <Outlet context={{ me } satisfies SettingsContext} />
+      <ErrorBoundary resetKey={location.pathname}>
+        <Outlet context={{ me } satisfies SettingsContext} />
+      </ErrorBoundary>
     </Dialog>
   );
 }
@@ -97,7 +100,7 @@ function Dialog({
 
   // Sections replace one another in history, so the back button leaves the modal, not the sections.
   const go = (to: string) => move(to, { replace: true, state: location.state });
-  const rows = settingsSectionsFor(me, query);
+  const rows = settingsListFor(me, query);
   const root = atSettingsRoot(location.pathname);
   const showNav = !phone || root;
   const showContent = !phone || !root;
@@ -142,38 +145,28 @@ function Dialog({
                 onChange={(e) => setQuery(e.currentTarget.value)}
                 className="mb-2"
               />
-              {rows.map((s, i) => {
-                const first = s.group !== rows[i - 1]?.group;
-                return (
-                  <Fragment key={s.to}>
-                    {first ? (
-                      <>
-                        {i > 0 ? <div className="my-2 h-px bg-border" /> : null}
-                        <p className="px-2 pt-2 pb-0.5 text-caption tracking-wide text-muted-foreground uppercase">
-                          {s.group}
-                        </p>
-                      </>
-                    ) : null}
-                    <button
-                      type="button"
-                      disabled={s.disabled}
-                      aria-current={s.to === selected ? 'true' : undefined}
-                      onClick={() => go(s.to)}
-                      className={cn(
-                        'flex h-row w-full items-center rounded-md px-2 text-left text-body transition-colors',
-                        s.disabled
-                          ? 'cursor-default text-muted-foreground opacity-50'
-                          : s.to === selected
-                            ? 'bg-border/80 font-medium text-foreground'
-                            : 'text-muted-foreground hover:bg-border/50',
-                      )}
-                    >
-                      <span className="flex-1 truncate">{s.label}</span>
-                      {s.disabled ? <Soon /> : null}
-                    </button>
-                  </Fragment>
-                );
-              })}
+              {rows.map(({ section: s, divider }) => (
+                <Fragment key={s.to}>
+                  {divider ? <div className="my-2 h-px bg-border/60" /> : null}
+                  <button
+                    type="button"
+                    disabled={s.disabled}
+                    aria-current={s.to === selected ? 'true' : undefined}
+                    onClick={() => go(s.to)}
+                    className={cn(
+                      'flex h-row w-full items-center rounded-md px-2 text-left text-body transition-colors',
+                      s.disabled
+                        ? 'cursor-default text-muted-foreground opacity-50'
+                        : s.to === selected
+                          ? 'bg-border/80 font-medium text-foreground'
+                          : 'text-muted-foreground hover:bg-border/50',
+                    )}
+                  >
+                    <span className="flex-1 truncate">{s.label}</span>
+                    {s.disabled ? <Soon /> : null}
+                  </button>
+                </Fragment>
+              ))}
             </nav>
           ) : null}
           {showContent ? <SheetHost heading={heading}>{children}</SheetHost> : null}

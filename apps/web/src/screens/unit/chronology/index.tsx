@@ -2,7 +2,6 @@
 // a track player. Whatever is picked opens in the one pane beside the view, named in `open=`.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import type { Me, People, Track, TrackPoint, Trips, Unit } from '@/api';
 import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { SplitView } from '@/components/layout/SplitView';
@@ -10,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
 import type { When } from '@/domain/period';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { useAllEvents, useQuery } from '../load';
 import { oneDayPeriod, UnitPeriod } from '../period';
@@ -36,7 +36,7 @@ export const viewOf = (value: string | null): ChronologyView =>
   VIEWS.find((v) => v.value === value)?.value ?? 'list';
 
 export function UnitChronology({ unit, me, when }: { unit: Unit; me: Me; when: When }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const view = viewOf(params.get('view'));
   const raw = params.get('open');
   const opened = useMemo(() => readOpen(raw), [raw]);

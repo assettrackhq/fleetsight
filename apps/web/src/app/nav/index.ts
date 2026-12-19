@@ -9,5 +9,11 @@ export {
   screenName,
   subLinks,
 } from './items';
-export { SETTINGS_SECTIONS, settingsSectionOf, settingsSectionsFor } from './settings';
+export type { SettingsListRow } from './settings';
+export {
+  SETTINGS_SECTIONS,
+  settingsListFor,
+  settingsSectionOf,
+  settingsSectionsFor,
+} from './settings';
 export type { Hit, NavItem, SettingsSection } from './types';

@@ -15,6 +15,7 @@ import { AppShell } from './components/layout/AppShell.tsx';
 import { ErrorBoundary } from './components/ui/boundary.tsx';
 import { FailedState } from './components/ui/feedback.tsx';
 import { Receipt } from './components/ui/notice';
+import { backgroundOf, isSettingsPath } from './lib/location.ts';
 import { m } from './paraglide/messages.js';
 
 /// Screens load as their own chunks: the map and the charts weigh a megabyte each, and
@@ -124,20 +125,11 @@ interface ShellProps {
 
 function Shell({ me, onSignedOut, refresh }: ShellProps) {
   const location = useLocation();
-  const state = location.state as { backgroundLocation?: Location } | null;
-  const inSettings = location.pathname.startsWith('/settings');
+  const inSettings = isSettingsPath(location.pathname);
   // The modal opens over the screen the reader was on: the main routes render at the background
   // location while the modal route draws on top. A typed or reloaded settings address has no
   // background, so the home screen stands in for it.
-  const background: Location = inSettings
-    ? (state?.backgroundLocation ?? {
-        ...location,
-        pathname: '/',
-        search: '',
-        hash: '',
-        state: null,
-      })
-    : location;
+  const background: Location = backgroundOf(location);
   return (
     <AppShell
       me={me}
@@ -188,9 +180,11 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
         {inSettings ? (
-          <Routes>
-            <Route path="/settings/*" element={<Settings me={me} refresh={refresh} />} />
-          </Routes>
+          <ErrorBoundary resetKey={location.pathname}>
+            <Routes>
+              <Route path="/settings/*" element={<Settings me={me} refresh={refresh} />} />
+            </Routes>
+          </ErrorBoundary>
         ) : null}
       </ErrorBoundary>
     </AppShell>

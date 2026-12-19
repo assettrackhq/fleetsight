@@ -1,12 +1,12 @@
 import { useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useKeptSearchParams } from './searchParams';
 
 /**
  * Filters that live in the address bar, so a filtered view can be linked and survives a reload.
  * Changing a filter drops `page`: the old page number means nothing in a different result set.
  */
 export function useUrlFilters() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
 
   /** Several filters at once, such as both ends of a date span, in one history entry. */
   const setMany = useCallback(

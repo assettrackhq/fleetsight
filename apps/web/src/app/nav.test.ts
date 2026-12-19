@@ -10,6 +10,7 @@ import {
   OBJECTS,
   SETTINGS_SECTIONS,
   screenName,
+  settingsListFor,
   settingsSectionOf,
   settingsSectionsFor,
   subLinks,
@@ -122,6 +123,38 @@ describe('SETTINGS_SECTIONS', () => {
     expect(settingsSectionsFor(owner, 'nowhere')).toEqual([]);
   });
 
+  it('puts one divider between visible groups and none where a search empties a group', () => {
+    const all = settingsListFor(owner);
+    expect(all[0]?.divider).toBe(false);
+    expect(all.map((r) => r.divider)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+    ]);
+
+    const middle = settingsListFor(owner, 'o');
+    expect(middle.map((r) => r.section.label)).toEqual([
+      'Account',
+      'Notifications',
+      'Sensors',
+      'Commands',
+    ]);
+    expect(middle.map((r) => r.divider)).toEqual([false, false, true, false]);
+
+    const one = settingsListFor(owner, 'mail');
+    expect(one.map((r) => r.section.label)).toEqual(['Email']);
+    expect(one.map((r) => r.divider)).toEqual([false]);
+    expect(settingsListFor(owner, 'nowhere')).toEqual([]);
+  });
+
   it('puts an embedding app page in the Organization group, gated as it asks', async () => {
     vi.resetModules();
     vi.doMock('@/app/extensions', () => ({
@@ -231,6 +264,11 @@ describe('screenName', () => {
   it('names a disabled or unknown settings address as Account', () => {
     expect(screenName('/settings/measurement')).toBe('Account');
     expect(screenName('/settings/nowhere')).toBe('Account');
+  });
+
+  it('names a Settings address whatever its letter case', () => {
+    expect(screenName('/Settings/account')).toBe('Account');
+    expect(screenName('/Settings/Users')).toBe('Users');
   });
 
   it('names nothing for a path no screen holds', () => {

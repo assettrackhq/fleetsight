@@ -9,6 +9,7 @@ import type { Hit, NavItem } from '@/app/nav';
 import { useGo } from '@/components/nav';
 import { cn } from '@/lib/cn';
 import { keysFree, overlayOpen, settingsShortcut } from '@/lib/keys';
+import { contentPathOf, isSettingsPath } from '@/lib/location';
 import { readLocal, writeLocal } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { ActingBanner } from './ActingBanner';
@@ -70,27 +71,26 @@ export function Frame({
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const location = useLocation();
-  const { pathname, search, state } = location;
+  const { pathname, search } = location;
   const { screenName } = nav;
   const go = useGo();
   const settings = nav.settings;
   // The settings modal shares the screen area with the screen behind it: while it is open the key
-  // stays the background's, so the screen behind is not remounted under the modal.
-  const backgroundPath = (state as { backgroundLocation?: { pathname: string } } | null)
-    ?.backgroundLocation?.pathname;
-  const contentPath = backgroundPath ?? pathname;
+  // stays the background's, so the screen behind is not remounted under the modal. A typed
+  // Settings address draws over the home screen, so its key is that screen's.
+  const contentPath = contentPathOf(location);
 
   useEffect(() => writeLocal(KEY, collapsed ? 'rail' : 'open'), [collapsed]);
   useEffect(() => {
-    if (!settings) return;
+    if (!settings || isSettingsPath(pathname)) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.isComposing || !settingsShortcut(event) || !keysFree(event)) return;
       event.preventDefault();
-      void go(settings, { state: { backgroundLocation: location } });
+      void go(settings);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, location, settings]);
+  }, [go, pathname, settings]);
   useEffect(() => {
     const screen = screenName(pathname);
     document.title = screen ? `${screen} · ${tab}` : tab;

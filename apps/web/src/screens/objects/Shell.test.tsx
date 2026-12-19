@@ -33,4 +33,9 @@ describe('ObjectsShell', () => {
     expect(shell(viewer, '/objects/units/views')).toContain('<output>/objects/units</output>');
     expect(shell(owner, '/objects/units/views')).not.toContain('<output>');
   });
+
+  it('gates the views address whatever its letter case', () => {
+    expect(shell(viewer, '/objects/units/Views')).toContain('<output>/objects/units</output>');
+    expect(shell(owner, '/objects/units/Views')).not.toContain('<output>');
+  });
 });

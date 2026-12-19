@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { ChipButton } from '@/components/ui/chip';
 import { Input, Row, Textarea } from '@/components/ui/field';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
 /**
@@ -32,6 +34,7 @@ export function TemplateField({
 }) {
   const [draft, setDraft] = useState(value);
   const box = useRef<HTMLInputElement & HTMLTextAreaElement>(null);
+  const flat = useContext(FlatHost);
   useEffect(() => setDraft(value), [value]);
 
   function edit(next: string) {
@@ -70,7 +73,7 @@ export function TemplateField({
   };
 
   return (
-    <div className="grid gap-1.5 px-4 py-3">
+    <div className={cn('grid gap-1.5 py-3', flat ? 'px-0' : 'px-4')}>
       <Row label={label}>{rows ? <Textarea rows={rows} {...shared} /> : <Input {...shared} />}</Row>
       {fields.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1">

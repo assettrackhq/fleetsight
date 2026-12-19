@@ -30,24 +30,25 @@ const TACHO_TABS = [
 
 export function ObjectsShell({ me }: { me: Me }) {
   const { pathname } = useLocation();
+  const path = pathname.toLowerCase();
   const go = useGo();
   const mayWrite = can(me, 'settings.write');
   // The Views tab was a Settings page: it still needs settings.write. A typed address lands on
   // Units, and the tab itself is left out below.
-  if (!mayWrite && pathname.startsWith(UNIT_VIEWS)) return <Navigate to={UNITS} replace />;
+  if (!mayWrite && path.startsWith(UNIT_VIEWS)) return <Navigate to={UNITS} replace />;
   const unitTabs = mayWrite ? UNITS_TABS : UNITS_TABS.filter((tab) => tab.value !== UNIT_VIEWS);
-  const title = OBJECTS.pages?.find((p) => pathname.startsWith(p.to))?.label ?? OBJECTS.label;
-  const tacho = TACHO_TABS.filter((tab) => pathname.startsWith(tab.value)).at(-1);
-  const units = unitTabs.filter((tab) => pathname.startsWith(tab.value)).at(-1);
+  const title = OBJECTS.pages?.find((p) => path.startsWith(p.to))?.label ?? OBJECTS.label;
+  const tacho = TACHO_TABS.filter((tab) => path.startsWith(tab.value)).at(-1);
+  const units = unitTabs.filter((tab) => path.startsWith(tab.value)).at(-1);
   const tabs = tacho ? (
     <Segmented<string>
       value={tacho.value}
       onChange={(to) => go(to)}
       options={TACHO_TABS.map((tab) => ({ value: tab.value, label: tab.label() }))}
     />
-  ) : pathname.startsWith(ZONES) ? (
+  ) : path.startsWith(ZONES) ? (
     <Segmented<string>
-      value={pathname.startsWith(ZONE_GROUPS) ? ZONE_GROUPS : ZONES}
+      value={path.startsWith(ZONE_GROUPS) ? ZONE_GROUPS : ZONES}
       onChange={(to) => go(to)}
       options={[
         { value: ZONES, label: m.common_term_zones() },

@@ -2,9 +2,9 @@
 // a fleet-wide list looks at a named span ("Last 7 days") or a stretch of days on a calendar.
 
 import { createContext, useContext } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { limits } from '@/app/limits';
 import { day as ymdOf } from '@/format';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 
 /** ISO instants; both empty means no limit at all. */
@@ -87,7 +87,7 @@ export function periodParams(key: PresetKey | null, period: Period): Record<stri
 
 /** The day a unit's screens show, from `day=` in the address (today when none), and changing it. */
 export function useDay() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const today = ymdOf(new Date());
   const raw = params.get('day');
   const ymd = raw && DAY_ONLY.test(raw) ? raw : today;
@@ -152,7 +152,7 @@ export function unitSpanOf(
 
 /** The span a unit's card shows and changing it. `ymd` is its last day, for parts that show one. */
 export function useSpan() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const { key, period } = unitSpanOf(params, new Date(), useSpanLimit());
   const ymd = ymdOf(new Date(period.to));
   const setPeriod = (nextKey: PresetKey | null, next: Period) =>

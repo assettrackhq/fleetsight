@@ -13,6 +13,7 @@ import {
   Sliders,
   Tiles,
 } from '@/components/icons';
+import { isSettingsPath } from '@/lib/location';
 import { m } from '@/paraglide/messages.js';
 import { SETTINGS_SECTIONS, settingsSectionOf } from './settings';
 import type { NavItem } from './types';
@@ -116,19 +117,21 @@ export const NAV: NavItem[] = [
 ];
 
 export function isActive(item: NavItem, pathname: string): boolean {
-  if (item.exact ? pathname === item.to : pathname.startsWith(item.to)) return true;
-  return (item.also ?? []).some((prefix) => pathname.startsWith(prefix));
+  const at = pathname.toLowerCase();
+  if (item.exact ? at === item.to.toLowerCase() : at.startsWith(item.to.toLowerCase())) return true;
+  return (item.also ?? []).some((prefix) => at.startsWith(prefix.toLowerCase()));
 }
 
 /** The rows for one screen's own pages: what the sidebar lists under it. */
 export function subLinks(item: NavItem, pathname: string, me: Me) {
   if (!item.pages || item.tabbed) return [];
+  const at = pathname.toLowerCase();
   return item.pages
     .filter((page) => !page.may || can(me, page.may))
     .map((page) => ({
       label: page.label,
       to: page.to,
-      on: page.end ? pathname === page.to : pathname.startsWith(page.to),
+      on: page.end ? at === page.to.toLowerCase() : at.startsWith(page.to.toLowerCase()),
       group: page.group,
     }));
 }
@@ -169,7 +172,7 @@ export const SCREENS: (NavItem & { may?: Action; end?: boolean })[] = [
 export function screenName(pathname: string): string | undefined {
   /// A settings address names its section; `/settings` alone opens Account, and an address that is
   /// not a section (a disabled row, or one that moved) falls back to Account too.
-  if (pathname.startsWith('/settings')) return settingsSectionOf(pathname).label;
+  if (isSettingsPath(pathname)) return settingsSectionOf(pathname).label;
   return SCREENS.filter((screen) =>
     screen.end ? pathname === screen.to : isActive(screen, pathname),
   ).sort((a, b) => b.to.length - a.to.length)[0]?.label;

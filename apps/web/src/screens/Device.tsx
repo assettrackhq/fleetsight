@@ -3,7 +3,6 @@
 // the approver's own and acts with their role; the terminal collects it, so its secret never shows
 // here.
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { ApiError, api, type DeviceRequest, type Me, useSend } from '@/api';
 import { useBrand } from '@/app/brand';
 import { CircleX, Clock, Hourglass, Monitor, Network, ShieldCheck, Tag } from '@/components/icons';
@@ -14,6 +13,7 @@ import { Input, Label } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { RowGroup, TextRow, ValueRow } from '@/components/ui/setting-rows';
 import { at } from '@/format';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { SignIn } from './SignIn';
 
@@ -59,7 +59,7 @@ export function DevicePage() {
 
 export function Door({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
   const brand = useBrand();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const code = codeOf(params.get('code') ?? '');
   return (
     <div className="grid min-h-full place-items-center bg-muted/40 px-4 py-10">

@@ -1,16 +1,30 @@
 // A pane grown to cover its page's work area in place: the same element, so nothing in it reloads.
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { topOverlay } from '@/lib/keys';
+import { useKeptSearchParams } from '@/lib/searchParams';
 
 /** The gap a pane keeps from the map's edge and from the pane beside it, and a grown one around itself. */
 export const PANE_GAP = 12;
+
+/**
+ * Whether Escape shrinks the full pane: only when nothing opened above the pane holds Escape.
+ * A dialog the pane sits in (Settings) does not take it; a dialog or menu over the pane does.
+ */
+export function escapeShrinks(
+  e: Pick<KeyboardEvent, 'key' | 'defaultPrevented'>,
+  pane: Element | null,
+  top: Element | null = topOverlay(),
+): boolean {
+  if (e.key !== 'Escape' || e.defaultPrevented) return false;
+  return !top || (!!pane && top.contains(pane));
+}
 
 /**
  * Whether the pane is full screen and the way to change it. A named pane keeps it in the URL
  * (`full=<pane>`), so a reload or a shared link opens it grown; an unnamed one keeps it to itself.
  */
 export function useFull(pane: string | undefined, self: RefObject<HTMLElement | null>) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const [own, setOwn] = useState(false);
   const full = pane ? params.get('full') === pane : own;
   const set = useCallback(
@@ -29,18 +43,19 @@ export function useFull(pane: string | undefined, self: RefObject<HTMLElement | 
     [pane, setParams],
   );
 
-  // Esc restores the pane before anything else hears it: the map would close a level instead.
+  // Esc restores the pane before anything else hears it: the map would close a level instead, and
+  // inside Settings it must shrink the pane rather than close the dialog.
   useEffect(() => {
     if (!full) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.querySelector('dialog[open]')) return;
+      if (!escapeShrinks(e, self.current)) return;
+      e.preventDefault();
       e.stopPropagation();
       set(false);
     }
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [full, set]);
+  }, [full, self, set]);
 
   useLayoutEffect(() => {
     const el = self.current;

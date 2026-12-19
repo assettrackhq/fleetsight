@@ -4,10 +4,10 @@ import { FLEET_PAGES } from '@/app/extensions';
 import { m } from '@/paraglide/messages.js';
 import type { SettingsSection } from './types';
 
-/** The modal's three captions, in the order the list draws them. */
-const GROUP_YOU = m.settings_nav_group_you();
-const GROUP_ORGANIZATION = m.settings_nav_group_organization();
-const GROUP_TEMPLATES = m.settings_nav_group_templates();
+/** Internal keys for the list's three groups, in the order the dividers run between them. */
+const GROUP_YOU = 'You';
+const GROUP_ORGANIZATION = 'Organization';
+const GROUP_TEMPLATES = 'Templates';
 
 /** The Settings modal's sections, in the order its left list draws them. Enterprise pages join the
  * Organization group after Access, as the sidebar once listed them beside these screens. */
@@ -99,4 +99,20 @@ export function settingsSectionsFor(me: Me, query = ''): SettingsSection[] {
   return SETTINGS_SECTIONS.filter(
     (s) => (!s.may || can(me, s.may)) && (q === '' || s.label.toLowerCase().includes(q)),
   );
+}
+
+export interface SettingsListRow {
+  section: SettingsSection;
+  /** True on the first visible row of a group when another group sits above it. */
+  divider: boolean;
+}
+
+/** The list rows in order, with one divider before each visible group after the first. Empty
+ * groups leave no divider behind, so two in a row or one at either end never appear. */
+export function settingsListFor(me: Me, query = ''): SettingsListRow[] {
+  const rows = settingsSectionsFor(me, query);
+  return rows.map((section, i) => ({
+    section,
+    divider: i > 0 && section.group !== rows[i - 1]?.group,
+  }));
 }

@@ -1,9 +1,9 @@
 // What the monitoring screen keeps in the address: the view, the filter, the picked unit and
 // whichever of its panes are open, so a view is a link.
 import { useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import type { Trip } from '@/api';
 import { overlayOpen } from '@/lib/keys';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { asModule } from './modules';
 
 export type UrlPatch = Record<string, string | null>;
@@ -16,7 +16,7 @@ export const CLOSE_MODULE: UrlPatch = { module: null, ...PANES, full: null };
 export const CLOSE_UNIT: UrlPatch = { unit: null, ...CLOSE_MODULE };
 
 export function useMonitoringUrl() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const module = asModule(params.get('module'));
   const carded = module === 'events' || module === 'trips' || module === 'timeline';
 

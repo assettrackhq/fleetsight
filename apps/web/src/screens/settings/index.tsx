@@ -35,7 +35,9 @@ export function SettingsRoutes({ me, refresh }: { me: Me; refresh: () => void })
       <Route element={<SettingsModal me={me} phone={phone} onClose={close} />}>
         <Route
           index
-          element={phone ? null : <Navigate to="account" replace state={location.state} />}
+          element={
+            phone ? null : <Navigate to="/settings/account" replace state={location.state} />
+          }
         />
         <Route path="account" element={<AccountSection me={me} refresh={refresh} />} />
         <Route path="appearance" element={<AppearanceSection />} />
@@ -60,8 +62,16 @@ export function SettingsRoutes({ me, refresh }: { me: Me; refresh: () => void })
             }
           />
         ))}
+        {/* Alert letters sent before the Log section link here. */}
+        <Route
+          path="alerts/firings"
+          element={<Navigate to={`/log/alerts${location.search}${location.hash}`} replace />}
+        />
         {/* A moved address, a disabled section or a mistype: Account, never a blank panel. */}
-        <Route path="*" element={<Navigate to="account" replace state={location.state} />} />
+        <Route
+          path="*"
+          element={<Navigate to="/settings/account" replace state={location.state} />}
+        />
       </Route>
     </Routes>
   );
