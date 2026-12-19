@@ -24,3 +24,12 @@ export function nextBox(taken: Box[], width: number): Box {
     if (!clash) return box;
   }
 }
+
+/**
+ * Where the wall shows a box: one past the wall's right edge slides left to fit, or starts at the
+ * wall's left edge when wider than it. Stored boxes stay as placed, so widening restores them.
+ */
+export function fitBox(box: Box, wallWidth: number): Box {
+  if (box.x + box.w <= wallWidth) return box;
+  return { ...box, x: Math.max(0, Math.min(box.x, wallWidth - box.w)) };
+}

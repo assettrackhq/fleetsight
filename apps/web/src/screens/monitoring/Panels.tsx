@@ -4,6 +4,7 @@ import type { Mark } from '@/components/domain/maps';
 import { toggled, usePicked } from '@/components/domain/timeline';
 import type { When } from '@/domain/period';
 import { DetailWindow } from './DetailWindow';
+import { type Dock, DockPane } from './dock';
 import { EventPane } from './EventPane';
 import { MediaPane } from './MediaPane';
 import { ModuleCard } from './modules';
@@ -23,6 +24,7 @@ export const NARROW = '@min-[40rem]:@max-[60rem]:hidden';
  * window beside it, one at a time, and closing it leaves the first where it was.
  */
 export function UnitPanels({
+  dock,
   unit,
   unitsLabel,
   me,
@@ -41,6 +43,7 @@ export function UnitPanels({
   onSeries,
   onMarks,
 }: {
+  dock: Dock;
   unit: Unit;
   /** The units list's title, the first step of the path. */
   unitsLabel: string;
@@ -80,40 +83,45 @@ export function UnitPanels({
 
   return (
     <>
-      {module ? (
-        <ModuleCard
-          unit={unit}
-          path={[toUnits, toCard]}
-          me={me}
-          module={module}
-          className={beside ? NARROW : undefined}
-          when={when}
-          trip={trip}
-          onTrip={(next) => {
-            // A trip and an event are not open side by side: picking one closes the other.
-            onCursor(null);
-            set({ trip: next?.begin ?? null, event: next ? null : eventId });
-          }}
-          event={eventId}
-          onEvent={(id) => set({ trip: null, event: id })}
-          sensor={sensorKeys.length ? picked.map((p) => p.key) : []}
-          onSensor={pickSensor}
-          onCursor={onCursor}
-          media={media?.id ?? null}
-          onMedia={onMedia}
-          onClose={toUnits.onSelect}
-          onBack={toCard.onSelect}
-        />
-      ) : (
-        <UnitCard
-          unit={unit}
-          path={[toUnits]}
-          chips={chips}
-          onChips={onChips}
-          onModule={url.openModule}
-          onBack={toUnits.onSelect}
-        />
-      )}
+      <DockPane dock={dock} className={module && beside ? NARROW : undefined}>
+        {(className) =>
+          module ? (
+            <ModuleCard
+              unit={unit}
+              path={[toUnits, toCard]}
+              me={me}
+              module={module}
+              className={className}
+              when={when}
+              trip={trip}
+              onTrip={(next) => {
+                // A trip and an event are not open side by side: picking one closes the other.
+                onCursor(null);
+                set({ trip: next?.begin ?? null, event: next ? null : eventId });
+              }}
+              event={eventId}
+              onEvent={(id) => set({ trip: null, event: id })}
+              sensor={sensorKeys.length ? picked.map((p) => p.key) : []}
+              onSensor={pickSensor}
+              onCursor={onCursor}
+              media={media?.id ?? null}
+              onMedia={onMedia}
+              onClose={toUnits.onSelect}
+              onBack={toCard.onSelect}
+            />
+          ) : (
+            <UnitCard
+              unit={unit}
+              path={[toUnits]}
+              chips={chips}
+              onChips={onChips}
+              onModule={url.openModule}
+              onBack={toUnits.onSelect}
+              className={className}
+            />
+          )
+        }
+      </DockPane>
       {beside ? (
         <DetailWindow>
           {(className) =>

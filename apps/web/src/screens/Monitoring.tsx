@@ -20,6 +20,7 @@ import { forgetReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { useCardChips } from './monitoring/chips';
 import { useCovered } from './monitoring/covered';
+import { DockPane, useDock } from './monitoring/dock';
 import { LiveView } from './monitoring/live';
 import { useMoment } from './monitoring/moment';
 import { NO_TRACK, useMapOverlay } from './monitoring/overlay';
@@ -74,6 +75,7 @@ export function Monitoring({ me }: { me: Me }) {
   // A new ref per view lets the observer attach when the map pane comes back into the tree.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the view is what makes the ref new
   const row = useMemo<RefObject<HTMLDivElement | null>>(() => ({ current: null }), [view]);
+  const dock = useDock(row);
   const covered = useCovered(row);
   const setUrl = useRef(url.set);
   setUrl.current = url.set;
@@ -193,17 +195,22 @@ export function Monitoring({ me }: { me: Me }) {
               ref={row}
               className="pointer-events-none absolute inset-0 flex snap-x snap-mandatory items-start gap-3 overflow-x-auto scroll-px-3 p-3 sm:snap-none"
             >
-              <Worklist
-                className={chosen ? 'hidden' : undefined}
-                title={title}
-                menu={stateMenu}
-                health={status === CAMERAS}
-                units={units ? shown : null}
-                chosen={unitId}
-                onPick={select}
-              />
+              <DockPane dock={dock} hidden={Boolean(chosen)}>
+                {(className) => (
+                  <Worklist
+                    className={className}
+                    title={title}
+                    menu={stateMenu}
+                    health={status === CAMERAS}
+                    units={units ? shown : null}
+                    chosen={unitId}
+                    onPick={select}
+                  />
+                )}
+              </DockPane>
               {chosen ? (
                 <UnitPanels
+                  dock={dock}
                   unit={chosen}
                   unitsLabel={title}
                   me={me}

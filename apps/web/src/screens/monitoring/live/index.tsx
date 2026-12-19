@@ -21,8 +21,9 @@ import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/modal';
 import { MINUTE_MS } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
+import { DockPane, useDock } from '../dock';
 import { Worklist } from '../Worklist';
-import { type Box, nextBox } from './place';
+import { type Box, fitBox, nextBox } from './place';
 import { UnitWindow } from './window';
 
 /** Ten minutes of watching, then the wall asks whether anyone is still there. */
@@ -50,6 +51,8 @@ export function LiveView({
   const [watched, setWatched] = useState<Cam[]>([]);
   const [paused, setPaused] = useState(false);
   const [asking, setAsking] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const dock = useDock(row);
   const wall = useRef<HTMLDivElement>(null);
   /** The recordings the wall paused when it stopped, and so resumes when it starts again. */
   const halted = useRef<number[]>([]);
@@ -156,16 +159,21 @@ export function LiveView({
   return (
     <>
       <FleetMap units={live ?? []} onSelect={toggle} zones={zones} className="absolute inset-0" />
-      <div className="pointer-events-none absolute inset-0 flex items-start gap-3 p-3">
-        <Worklist
-          units={live}
-          chosen={null}
-          onPick={toggle}
-          picked={onWall}
-          bare
-          title={title}
-          menu={menu}
-        />
+      <div ref={row} className="pointer-events-none absolute inset-0 flex items-start gap-3 p-3">
+        <DockPane dock={dock}>
+          {(className) => (
+            <Worklist
+              className={className}
+              units={live}
+              chosen={null}
+              onPick={toggle}
+              picked={onWall}
+              bare
+              title={title}
+              menu={menu}
+            />
+          )}
+        </DockPane>
         <div ref={wall} className="relative min-w-0 flex-1 self-stretch">
           {onWall.map((id) => {
             const unit = units?.find((u) => u.id === id);
@@ -181,7 +189,7 @@ export function LiveView({
                 mayRecord={mayRecord}
                 full={total >= limits().liveTilesMost}
                 paused={paused}
-                box={box}
+                box={fitBox(box, area.w)}
                 z={order.indexOf(id) + 1}
                 area={area}
                 onBox={(next) => setBoxes((all) => ({ ...all, [id]: next }))}

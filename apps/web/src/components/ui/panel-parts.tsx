@@ -59,6 +59,7 @@ export function FoldedStrip({
   return (
     <section
       ref={self}
+      data-folded=""
       aria-labelledby={titleId}
       className={cn(
         'pointer-events-auto flex max-h-full w-11 shrink-0 snap-start flex-col items-center gap-1',

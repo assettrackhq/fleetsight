@@ -3,6 +3,9 @@
 
 import { PANE_GAP } from '@/components/ui/full';
 
+/** Under 40rem of map a pane already takes the whole width: there is nowhere to move it. */
+export const FREE_FROM = 640;
+
 /** 17.5rem, the narrowest pane anywhere. */
 export const MIN_W = 280;
 export const MIN_H = 240;
