@@ -23,6 +23,10 @@ const liveKeyWait = 10 * time.Second
 // slot after a media socket closes. A request sooner can answer ERRORCODE 26 TASK FULL.
 const liveSlotFreeWait = time.Second
 
+// liveIdleWait is how long a live session may go without a start order before it ends,
+// matching the camera-side idle drop the console's 25 s keepalive is sized for.
+const liveIdleWait = 45 * time.Second
+
 // defaultCommandWait is how long a live request waits for the device's answer when
 // Options did not say.
 const defaultCommandWait = 5 * time.Second
@@ -90,6 +94,7 @@ type liveSession struct {
 	streamName  string
 	media       net.Conn
 	clock       annexb.Clock
+	lastOrder   time.Time
 
 	// keyFrames wakes the live loop when a key picture arrives, and mediaGone when
 	// the current media socket closes; both are buffered and coalesce.
@@ -125,6 +130,7 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 	if old != nil && !old.stopped {
 		if old.channel == channel {
 			old.audio = audio
+			old.lastOrder = time.Now()
 			s.liveMu.Unlock()
 			return nil
 		}
@@ -140,7 +146,7 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 	sessCtx, cancel := context.WithCancel(context.Background())
 	sess := &liveSession{
 		ident: ident, channel: channel, audio: audio,
-		ctx: sessCtx, cancel: cancel,
+		ctx: sessCtx, cancel: cancel, lastOrder: time.Now(),
 		keyFrames: make(chan struct{}, 1), mediaGone: make(chan struct{}, 1),
 		loopDone: make(chan struct{}), stoppedDone: make(chan struct{}),
 	}
@@ -171,12 +177,17 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 // socket closes or no key picture has arrived for liveKeyWait. Each request closes the
 // previous media socket and gives the slot a second to free, so the recorder gets a
 // new media session with the key frame the segmenter needs. Three failed re-requests
-// in a row end the session with one log line.
+// in a row end the session with one log line, and so does liveIdleWait without a
+// start order, since an abandoned viewer would otherwise hold the recorder open.
 func (s *Server) runLive(sess *liveSession) {
 	defer close(sess.loopDone)
 	keyWait := s.liveEvery
 	if keyWait <= 0 {
 		keyWait = liveKeyWait
+	}
+	idleFor := s.liveIdle
+	if idleFor <= 0 {
+		idleFor = liveIdleWait
 	}
 	timer := time.NewTimer(keyWait)
 	defer timer.Stop()
@@ -189,6 +200,25 @@ func (s *Server) runLive(sess *liveSession) {
 		}
 		timer.Reset(keyWait)
 	}
+	idle := time.NewTimer(idleFor)
+	defer idle.Stop()
+	resetIdle := func() {
+		s.liveMu.Lock()
+		last := sess.lastOrder
+		s.liveMu.Unlock()
+		wait := time.Until(last.Add(idleFor))
+		if wait < 0 {
+			wait = 0
+		}
+		if !idle.Stop() {
+			select {
+			case <-idle.C:
+			default:
+			}
+		}
+		idle.Reset(wait)
+	}
+	resetIdle()
 	failures := 0
 	pending := false
 	for {
@@ -215,6 +245,16 @@ func (s *Server) runLive(sess *liveSession) {
 				default:
 				}
 				trigger = true
+			case <-idle.C:
+				s.liveMu.Lock()
+				last := sess.lastOrder
+				s.liveMu.Unlock()
+				if time.Since(last) >= idleFor {
+					go s.expireLive(sess, last, idleFor)
+					return
+				}
+				resetIdle()
+				continue
 			}
 		}
 		lock := s.identLock(sess.ident)
@@ -255,6 +295,21 @@ func (s *Server) runLive(sess *liveSession) {
 			go s.stopSession(sess)
 			return
 		}
+	}
+}
+
+// expireLive ends a session the loop found idle once it holds the recorder's lock, so a
+// keepalive that came in meanwhile still keeps it alive.
+func (s *Server) expireLive(sess *liveSession, seen time.Time, idleFor time.Duration) {
+	lock := s.identLock(sess.ident)
+	lock.Lock()
+	defer lock.Unlock()
+	s.liveMu.Lock()
+	expired := !sess.stopped && s.liveSessions[sess.ident] == sess &&
+		sess.lastOrder.Equal(seen) && time.Since(seen) >= idleFor
+	s.liveMu.Unlock()
+	if expired {
+		s.stopSessionLocked(sess)
 	}
 }
 

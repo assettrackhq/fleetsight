@@ -402,6 +402,87 @@ func TestN9MReRequestStopsAfterThreeConsecutiveFailures(t *testing.T) {
 	}
 }
 
+// An abandoned viewer sends no stop, so a session with no keepalive ends after the
+// idle window: its media socket closes, its writer ends, and the recorder can start
+// another channel.
+func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	r.srv.liveIdle = 300 * time.Millisecond
+	control, frames, name := startAnsweredLive(t, r)
+	media := openMediaConnection(t, r.addr, name)
+	if _, err := media.Write(n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65}, []byte("key")...))); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the live writer to open", func() bool {
+		return r.streams.Streaming(liveIdent, 1)
+	})
+
+	_ = media.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := media.Read(make([]byte, 1)); err == nil {
+		t.Fatal("the idle media socket stayed open")
+	} else if errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the idle media socket stayed open until the read deadline: %v", err)
+	}
+	eventually(t, "the idle session to end", func() bool {
+		r.srv.liveMu.Lock()
+		sess := r.srv.liveSessions[liveIdent]
+		r.srv.liveMu.Unlock()
+		return sess == nil && !r.streams.Streaming(liveIdent, 1)
+	})
+
+	done := make(chan error, 1)
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 2, false, false) }()
+	req := readJSON(t, frames)
+	if req["OPERATION"] != "REQUESTALIVEVIDEO" {
+		t.Fatalf("second channel request after idle end %v", req)
+	}
+	answerLiveRequest(t, control, "s1", 0, "")
+	if err := <-done; err != nil {
+		t.Fatalf("second channel after idle end: %v", err)
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 2, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+// Same-channel keepalive starts refresh the last order, so the session stays alive well
+// past the idle window.
+func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	r.srv.liveIdle = 300 * time.Millisecond
+	_, _, name := startAnsweredLive(t, r)
+	media := openMediaConnection(t, r.addr, name)
+	if _, err := media.Write(n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65}, []byte("key")...))); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the live writer to open", func() bool {
+		return r.streams.Streaming(liveIdent, 1)
+	})
+
+	until := time.Now().Add(750 * time.Millisecond)
+	for time.Now().Before(until) {
+		time.Sleep(50 * time.Millisecond)
+		if err := r.srv.Live(context.Background(), liveIdent, 1, false, false); err != nil {
+			t.Fatalf("keepalive: %v", err)
+		}
+	}
+	if !r.streams.Streaming(liveIdent, 1) {
+		t.Fatal("keepalives ended the writer")
+	}
+	r.srv.liveMu.Lock()
+	session := r.srv.liveSessions[liveIdent]
+	r.srv.liveMu.Unlock()
+	if session == nil {
+		t.Fatal("keepalives ended the session")
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+	if r.streams.Streaming(liveIdent, 1) {
+		t.Fatal("stop left the writer running")
+	}
+}
+
 func TestN9MMediaForDisallowedIdentIsRejected(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "allow.txt")
 	if err := os.WriteFile(path, []byte(liveIdent+"\n"), 0o600); err != nil {

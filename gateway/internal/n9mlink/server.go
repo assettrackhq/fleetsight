@@ -66,7 +66,9 @@ type Server struct {
 	identLocks     map[string]*sync.Mutex
 	// liveEvery is how long a live session waits for a key picture before it
 	// re-requests the stream.
-	liveEvery   time.Duration
+	liveEvery time.Duration
+	// liveIdle is how long a live session may go without a start order before it ends.
+	liveIdle    time.Duration
 	commandWait time.Duration
 }
 
@@ -88,7 +90,7 @@ func New(o Options) *Server {
 		gate:  admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
 		links: map[string]*link{}, liveSessions: map[string]*liveSession{},
 		pendingStreams: map[string]*liveRequest{}, identLocks: map[string]*sync.Mutex{},
-		liveEvery: liveKeyWait, commandWait: o.CommandWait,
+		liveEvery: liveKeyWait, liveIdle: liveIdleWait, commandWait: o.CommandWait,
 	}
 	s.door = o.Sessions.Door("n9m", s.gate.Closing)
 	return s
