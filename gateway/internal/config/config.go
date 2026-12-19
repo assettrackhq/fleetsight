@@ -26,7 +26,10 @@ type Config struct {
 	TeltonikaAddr string
 	// HowenAddr is where Howen recorders on their own H-protocol connect. Empty keeps
 	// the listener off: a recorder is pointed at it on purpose, never found by default.
-	HowenAddr  string
+	HowenAddr string
+	// N9MAddr is where Streamax N9M recorders connect. Empty keeps the listener off,
+	// like Howen.
+	N9MAddr    string
 	AttachAddr string
 	APIAddr    string
 	// APIReadTimeout and APIWriteTimeout bound one control API request; the write side has to
@@ -140,7 +143,7 @@ type Config struct {
 	DialectFiles []string
 
 	// MaxConns and MaxConnsPerIP cap the sockets open on each camera-facing port (808,
-	// Teltonika, Howen, media, FTP), in total and from one remote address; zero is no cap. PreAuthTimeout is how long a socket may stay silent, or
+	// Teltonika, Howen, N9M, media, FTP), in total and from one remote address; zero is no cap. PreAuthTimeout is how long a socket may stay silent, or
 	// say nothing a camera on the allowlist would, before it is closed.
 	MaxConns       int
 	MaxConnsPerIP  int
@@ -195,6 +198,7 @@ func Load() (Config, error) {
 		JT808Addr:         env("FS_JT808_ADDR", "0.0.0.0:8808"),
 		TeltonikaAddr:     env("FS_TELTONIKA_ADDR", "0.0.0.0:5027"),
 		HowenAddr:         env("FS_HOWEN_ADDR", ""),
+		N9MAddr:           env("FS_N9M_ADDR", ""),
 		AttachAddr:        env("FS_ATTACH_ADDR", "0.0.0.0:8809"),
 		APIAddr:           env("FS_API_ADDR", "127.0.0.1:8080"),
 		PublicHost:        env("FS_PUBLIC_HOST", "127.0.0.1"),
