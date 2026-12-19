@@ -14,6 +14,7 @@ import { Link } from '@/components/nav';
 import { returnTo } from '@/lib/back';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
+import { FillHost } from './ContentContext';
 
 export function Page({
   icon: Icon,
@@ -41,6 +42,13 @@ export function Page({
   const map = returnTo();
   if (map) back = { to: map, label: m.shell_tip_back_to_map() };
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const fill = useContext(FillHost);
+  const body = (
+    <>
+      {filters ? <div className="flex flex-wrap items-center gap-2">{filters}</div> : null}
+      {children}
+    </>
+  );
   return (
     <div className="flex min-h-0 w-full flex-1 flex-col">
       {/* Title, actions and filters on the white of the frame; the screen itself is the grey
@@ -50,20 +58,12 @@ export function Page({
         <div className="relative flex min-h-0 flex-1 flex-col">
           {/* The gutter is kept so content does not jump sideways when the scrollbar appears. */}
           <Sheet className="flex flex-col gap-3 overflow-y-auto overscroll-none p-3 pr-[max(0px,calc(0.75rem-var(--scrollbar,0px)))] [scrollbar-gutter:stable] [&>*]:shrink-0">
-            {narrow ? (
+            {narrow && !fill ? (
               <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-3 [&>*]:shrink-0">
-                {filters ? (
-                  <div className="flex flex-wrap items-center gap-2">{filters}</div>
-                ) : null}
-                {children}
+                {body}
               </div>
             ) : (
-              <>
-                {filters ? (
-                  <div className="flex flex-wrap items-center gap-2">{filters}</div>
-                ) : null}
-                {children}
-              </>
+              body
             )}
           </Sheet>
           {/* Where a pane laid over the sheet goes: the sheet's own box, filters and all. It is a
@@ -80,7 +80,7 @@ export function Page({
   );
 }
 
-const SheetSlot = createContext<HTMLElement | null>(null);
+export const SheetSlot = createContext<HTMLElement | null>(null);
 
 /** The box over this page's sheet that a pane is laid into; null outside a page or before it mounts. */
 export function useSheetSlot() {

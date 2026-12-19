@@ -51,7 +51,10 @@ export function DayLegs({
             />
           </li>
         ) : null,
-        <li key={leg.kind === 'trip' ? leg.trip.id : `stop-${leg.key}`} className="even:bg-stripe">
+        <li
+          key={leg.kind === 'trip' ? leg.trip.id : `stop-${leg.key}`}
+          className="border-b border-border/60 last:border-b-0"
+        >
           <ol>
             <LegRows
               leg={leg}

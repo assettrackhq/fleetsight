@@ -2,18 +2,45 @@
 import { useEffect, useRef } from 'react';
 
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
-const OVERLAY =
-  'dialog[open], [role=dialog], [role=menu], [role=listbox], [data-radix-popper-content-wrapper]';
+const DIALOG = 'dialog[open], [role=dialog]';
+const OVERLAY = `${DIALOG}, [role=menu], [role=listbox], [data-radix-popper-content-wrapper]`;
 
-/** Whether a dialog or menu is open and so takes the keys before the page does. */
-export function overlayOpen() {
-  return document.querySelector(OVERLAY) !== null;
+/** The open dialog, menu or listbox on top, in DOM order: the last one opened sits last. */
+export function topOverlay(): Element | null {
+  if (typeof document === 'undefined') return null;
+  return Array.from(document.querySelectorAll(OVERLAY)).at(-1) ?? null;
 }
 
-/** Whether a bare key belongs to the page: nobody is typing and no dialog or menu holds the keys. */
+/** Whether a dialog or menu is open anywhere on the page. */
+export function overlayOpen() {
+  return topOverlay() !== null;
+}
+
+/** Whether this browser runs on a Mac: the console shows ⌘ there and Ctrl elsewhere. */
+export function isMac() {
+  return (
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
+  );
+}
+
+/** Whether a key press is the Settings shortcut: ⌘, on a Mac, Ctrl+, elsewhere. */
+export function settingsShortcut(
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
+  mac = isMac(),
+) {
+  if (e.key !== ',' || e.altKey || e.shiftKey) return false;
+  return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+}
+
+/**
+ * Whether a bare key belongs to the page: nobody is typing, and the event is either on the page
+ * itself or inside the dialog or menu that is on top (a Settings section included).
+ */
 export function keysFree(e: KeyboardEvent) {
   if ((e.target as HTMLElement | null)?.closest(EDITABLE)) return false;
-  return !overlayOpen();
+  const top = topOverlay();
+  return !top || (top.matches(DIALOG) && !!e.target && top.contains(e.target as Node));
 }
 
 /**

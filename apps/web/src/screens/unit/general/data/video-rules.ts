@@ -35,7 +35,8 @@ export function videoPath(
   if (context?.unit) q.set('unit', context.unit);
   if (context?.day) q.set('day', context.day);
   const query = q.toString();
-  return `/video/${part}${query ? `?${query}` : ''}`;
+  const base = part === 'requests' ? '/log/video-requests' : '/video/library';
+  return `${base}${query ? `?${query}` : ''}`;
 }
 
 export function videoTabParams(

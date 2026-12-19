@@ -42,7 +42,7 @@ test('a template is made from a unit, applied to another, detached from, left an
   // An own sensor of the same name, which applying the template takes the place of.
   await addSensor(page, b.id, KEPT);
 
-  await page.goto('/settings/sensor-templates');
+  await page.goto('/settings/templates/sensors');
   await page.getByRole('button', { name: 'New template' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill(TEMPLATE);
   await page.getByRole('button', { name: /^From unit/ }).click();
@@ -100,7 +100,7 @@ test('a template is made from a unit, applied to another, detached from, left an
   await row(KEPT).getByRole('button').click();
   await page.getByRole('region', { name: KEPT }).getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Open template' }).click();
-  await expect(page).toHaveURL(new RegExp(`/settings/sensor-templates\\?open=${template.id}`));
+  await expect(page).toHaveURL(new RegExp(`/settings/templates/sensors\\?open=${template.id}`));
   await deleteTemplate(page, 400);
   await expect(page.getByText(`${TEMPLATE}: units follow this template`)).toBeVisible();
   await expect(page.getByRole('region', { name: TEMPLATE })).toBeVisible();
@@ -122,7 +122,7 @@ test('a template is made from a unit, applied to another, detached from, left an
   await expect(row(KEPT)).not.toContainText(TEMPLATE);
   await expect(row(DETACHED)).toHaveCount(1);
 
-  await page.goto(`/settings/sensor-templates?open=${template.id}`);
+  await page.goto(`/settings/templates/sensors?open=${template.id}`);
   await deleteTemplate(page, 200);
   await expect(page.getByRole('region', { name: TEMPLATE })).toHaveCount(0);
   await expect(page.getByRole('cell', { name: TEMPLATE })).toHaveCount(0);

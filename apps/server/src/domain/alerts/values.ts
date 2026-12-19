@@ -64,8 +64,6 @@ export async function valuesOf(
   if (address) values.address = address;
   if (typeof t.zone === 'string' && t.zone !== '') values.zone = t.zone;
   if (env.consoleUrl)
-    values.link = card
-      ? `${env.consoleUrl}/events/${card}`
-      : `${env.consoleUrl}/settings/alerts/firings`;
+    values.link = card ? `${env.consoleUrl}/events/${card}` : `${env.consoleUrl}/log/alerts`;
   return values;
 }

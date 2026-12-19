@@ -6,6 +6,7 @@ import { can } from '@/access';
 import { api, type Settings, type SettingsPatch, useLoad, useSend } from '@/api';
 import { brandChanged } from '@/app/brand';
 import { Archive, Clock, Ruler, Tag } from '@/components/icons';
+import { ContentColumn } from '@/components/layout/ContentContext';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
@@ -13,6 +14,7 @@ import { PickRow, SegmentRow, TextRow } from '@/components/ui/setting-rows';
 import { zoneOptions } from '@/domain/zones';
 import { useDistanceUnit } from '@/lib/useDistanceUnit';
 import { m } from '@/paraglide/messages.js';
+import { SectionHead } from './SectionHead';
 import { useMe } from './Shell';
 
 const DISTANCES = [
@@ -35,7 +37,12 @@ export function General() {
   useDistanceUnit(data?.distance);
 
   if (!data)
-    return loadError ? <Problem error={loadError} /> : <Skeleton className="h-64 w-full" />;
+    return (
+      <ContentColumn>
+        <SectionHead />
+        {loadError ? <Problem error={loadError} /> : <Skeleton className="h-64 w-full" />}
+      </ContentColumn>
+    );
 
   async function keep(patch: SettingsPatch) {
     const saved = await send(() => api.put('/settings', patch), m.common_receipt_saved());
@@ -45,10 +52,11 @@ export function General() {
   }
 
   return (
-    <>
+    <ContentColumn>
+      <SectionHead />
       <Problem error={error} />
       <GeneralForm data={data} mayWrite={can(me, 'settings.write')} keep={keep} />
-    </>
+    </ContentColumn>
   );
 }
 

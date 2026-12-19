@@ -1,5 +1,5 @@
 // The links with the open-card badge, and one card when something needs a person.
-// Brand and search on top, the account at the foot. Collapsed it becomes an icon rail.
+// Brand and search on top, the person's menu at the foot. Collapsed it becomes an icon rail.
 
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -8,12 +8,12 @@ import { PanelLeft } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
+import { isSettingsPath } from '@/lib/location';
 import { m } from '@/paraglide/messages.js';
 import { Brand } from '../Brand';
 import { CommandPalette } from '../CommandPalette';
 import type { FrameNav, SidebarCard } from '../Frame';
 import { UserMenu } from '../TopBar';
-import { Appearance } from './appearance.js';
 import { Row } from './row.js';
 
 /** Longer than a list takes to open (duration-200 in row.tsx), so its end is still heard. */
@@ -46,7 +46,7 @@ export function Sidebar({
   const [opened, setOpened] = useState<Record<string, boolean>>({});
   const setOpen = (to: string, open: boolean) => setOpened((prev) => ({ ...prev, [to]: open }));
   // Settings lists a dozen pages under its row; the card would push the open one out of view.
-  const inSettings = pathname.startsWith('/settings');
+  const inSettings = isSettingsPath(pathname);
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const nav = navRef.current;
@@ -148,8 +148,7 @@ export function Sidebar({
       )}
 
       <div className="space-y-0.5 border-t border-border/70 p-2">
-        <Appearance collapsed={collapsed} />
-        <UserMenu me={me} account={nav.account} onSignOut={onSignOut} compact={collapsed} />
+        <UserMenu me={me} settings={nav.settings} onSignOut={onSignOut} compact={collapsed} />
       </div>
     </aside>
   );

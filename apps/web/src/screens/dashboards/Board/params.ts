@@ -3,12 +3,12 @@
 
 import { SCREEN_RANGES } from '@fleetsight/contract';
 import { useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import type { ScreenParameters } from '@/api';
 import { useCompare } from '@/domain/compare';
 import { useGrouping } from '@/domain/grouping';
 import { useSpan } from '@/domain/period';
 import { day } from '@/format';
+import { useKeptSearchParams } from '@/lib/searchParams';
 
 const KEYS = [
   'range',
@@ -53,7 +53,7 @@ export function seeded(
  * members as they are now, which the server and `useScopeUnits` work out.
  */
 export function useUnitIds() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const rawUnits = params.get('units') ?? '';
   const rawGroups = params.get('groups') ?? '';
   const unitIds = useMemo(() => rawUnits.split(',').filter(Boolean), [rawUnits]);

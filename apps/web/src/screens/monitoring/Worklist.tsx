@@ -152,7 +152,7 @@ export function Worklist({
         ) : (
           <ul className="divide-y divide-border">
             {found.map((unit) => (
-              <li key={unit.id} className="even:bg-stripe">
+              <li key={unit.id} className="border-b border-border/60 last:border-b-0">
                 <UnitRow
                   unit={unit}
                   chosen={unit.id === chosen || (picked?.includes(unit.id) ?? false)}

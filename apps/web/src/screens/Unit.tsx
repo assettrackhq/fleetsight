@@ -1,7 +1,7 @@
 // One unit across the whole sheet, its tabs in the header. Each tab opens with its own row of what
 // narrows it and the span: General is the unit at a glance, each other tab one kind of its data.
 
-import { Navigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { type Me, type Unit, useLoad } from '@/api';
 import { POLL_MS } from '@/api/rhythm';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
@@ -18,6 +18,7 @@ import { Page } from '@/components/layout/Page';
 import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
 import { useSpan } from '@/domain/period';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { UnitChronology } from './unit/chronology';
 import { NARROW_PARAMS } from './unit/chronology/find';
@@ -56,7 +57,7 @@ const MOVED: Record<string, [Tab, string?]> = {
 
 export function UnitScreen({ me }: { me: Me }) {
   const { id = '' } = useParams();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const tab: Tab = TABS.find((t) => t.key === params.get('tab'))?.key ?? 'general';
   const setTab = (next: Tab) =>
     setParams(

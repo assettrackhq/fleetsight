@@ -6,12 +6,12 @@
   --background: oklch(0.962 0 0);
   --foreground: oklch(0.22 0 0);
   --card: oklch(1 0 0);
+  --raised: var(--card);
   --card-foreground: oklch(0.22 0 0);
   --muted: oklch(0.968 0 0);
   --muted-foreground: oklch(0.49 0 0);
   --subtle: oklch(0.945 0 0);
   /* A table's every other row: under the card in both modes, so the first row is the brightest. */
-  --stripe: oklch(0.987 0 0);
   --primary: oklch(0.24 0 0);
   --primary-foreground: oklch(0.99 0 0);
   --accent: oklch(0.51 0.22 260);
@@ -53,11 +53,12 @@
   --background: oklch(0.17 0 0);
   --foreground: oklch(0.95 0 0);
   --card: oklch(0.216 0 0);
+  /* A chosen segment on a track: lighter than the card, which is darker than the track here. */
+  --raised: oklch(0.32 0 0);
   --card-foreground: oklch(0.95 0 0);
   --muted: oklch(0.26 0 0);
   --muted-foreground: oklch(0.71 0 0);
   --subtle: oklch(0.245 0 0);
-  --stripe: oklch(0.192 0 0);
   --primary: oklch(0.95 0 0);
   --primary-foreground: oklch(0.2 0 0);
   --accent: oklch(0.68 0.16 258);
@@ -330,11 +331,11 @@
   --background: oklch(0.962 var(--bc) var(--bh));
   --foreground: oklch(0.22 var(--bc) var(--bh));
   --card: oklch(0.995 calc(var(--bc) * 0.3) var(--bh));
+  --raised: var(--card);
   --card-foreground: oklch(0.22 var(--bc) var(--bh));
   --muted: oklch(0.966 var(--bc) var(--bh));
   --muted-foreground: oklch(0.49 var(--bc) var(--bh));
   --subtle: oklch(0.945 var(--bc) var(--bh));
-  --stripe: oklch(0.984 calc(var(--bc) * 0.6) var(--bh));
   --primary: oklch(0.24 var(--bc) var(--bh));
   --primary-foreground: oklch(0.99 var(--bc) var(--bh));
   --border: oklch(0.915 var(--bc) var(--bh));
@@ -345,11 +346,11 @@
   --background: oklch(0.17 var(--bc) var(--bh));
   --foreground: oklch(0.95 var(--bc) var(--bh));
   --card: oklch(0.216 var(--bc) var(--bh));
+  --raised: oklch(0.32 var(--bc) var(--bh));
   --card-foreground: oklch(0.95 var(--bc) var(--bh));
   --muted: oklch(0.26 var(--bc) var(--bh));
   --muted-foreground: oklch(0.71 var(--bc) var(--bh));
   --subtle: oklch(0.245 var(--bc) var(--bh));
-  --stripe: oklch(0.192 var(--bc) var(--bh));
   --primary: oklch(0.95 var(--bc) var(--bh));
   --primary-foreground: oklch(0.2 var(--bc) var(--bh));
   --border: oklch(0.31 var(--bc) var(--bh));

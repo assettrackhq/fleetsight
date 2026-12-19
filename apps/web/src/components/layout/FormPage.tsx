@@ -5,6 +5,7 @@ import {
   type ReactElement,
   type ReactNode,
   type RefObject,
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -13,6 +14,7 @@ import { useLocation } from 'react-router-dom';
 import { useGo } from '@/components/nav';
 import { RowSection } from '@/components/ui/setting-rows';
 import { cn } from '@/lib/cn';
+import { ContentColumn, FillHost, FlatHost } from './ContentContext';
 
 export interface FormSection {
   id: string;
@@ -25,7 +27,9 @@ export interface FormSection {
 const OUTLINE_FROM = 3;
 
 export function FormPage({ sections }: { sections: FormSection[] }): ReactElement {
-  const outline = sections.length >= OUTLINE_FROM;
+  const fill = useContext(FillHost);
+  const flat = useContext(FlatHost);
+  const outline = !fill && sections.length >= OUTLINE_FROM;
   const root = useRef<HTMLDivElement>(null);
   const { current, hold } = useCurrent(sections, outline, root);
   return (
@@ -39,15 +43,19 @@ export function FormPage({ sections }: { sections: FormSection[] }): ReactElemen
           'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,720px)_minmax(12rem,1fr)] lg:gap-6',
       )}
     >
-      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-3 lg:col-start-2">
+      <ContentColumn className={cn(outline && 'lg:col-start-2')}>
         {sections.map((s) => (
-          <div key={s.id} id={s.id} className="scroll-mt-3">
+          <div
+            key={s.id}
+            id={s.id}
+            className={cn('scroll-mt-3', flat && '[&:not(:first-child)]:mt-4')}
+          >
             <RowSection title={s.title} action={s.action}>
               {s.body}
             </RowSection>
           </div>
         ))}
-      </div>
+      </ContentColumn>
       {outline ? (
         <nav className="sticky top-0 hidden self-start lg:block">
           <div className="grid w-48 gap-px">

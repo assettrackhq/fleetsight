@@ -26,6 +26,7 @@ import {
 import { first, settled } from '@/api/client';
 import { stillness } from '@/app/appearance';
 import { warm } from '@/app/chunks';
+import { keptState } from '@/lib/location';
 
 /// How long a click waits for a chunk that is not in memory yet. Under it the old screen stays
 /// whole and the new one arrives in its place; over it React holds the old screen itself, which
@@ -70,14 +71,17 @@ function ours(event: MouseEvent<HTMLAnchorElement>, target?: string) {
  */
 export function useGo() {
   const navigate = useNavigate();
-  const here = useLocation().pathname;
+  const location = useLocation();
+  const here = location.pathname;
   return useCallback(
     async (to: To, options?: NavigateOptions, href?: string) => {
+      const state = keptState(to, options?.state, location);
+      const moveOptions = state === options?.state ? options : { ...options, state };
       const path = pathOf(href ?? (typeof to === 'string' ? to : (to.pathname ?? '')));
       // A move that only rewrites the query string stays on the screen it is on: a filter does not
       // want the screen crossfaded out from under it, and nothing new has to be fetched to show it.
       const elsewhere = !!path && path !== here;
-      const move = () => navigate(to, options);
+      const move = () => navigate(to, moveOptions);
       if (elsewhere) turn += 1;
       const mine = turn;
       if (moving && elsewhere) {
@@ -104,7 +108,7 @@ export function useGo() {
         });
       else startTransition(move);
     },
-    [here, navigate],
+    [here, location, navigate],
   );
 }
 
@@ -146,6 +150,18 @@ function useLinkBehaviour({
       prepare();
     },
   };
+}
+
+/** A move inside an overlay, or leaving one: it warms no chunk and starts no crossfade. */
+export function useMove() {
+  const navigate = useNavigate();
+  return useCallback(
+    (to: To | number, options?: NavigateOptions) => {
+      if (typeof to === 'number') navigate(to);
+      else navigate(to, options);
+    },
+    [navigate],
+  );
 }
 
 export function Link(props: LinkProps) {

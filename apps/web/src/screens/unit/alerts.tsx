@@ -78,7 +78,7 @@ export function UnitAlerts({ unitId, me }: { unitId: string; me: Me }) {
               }
               onClick={() => {
                 rememberReturn();
-                void go(`/settings/alerts?open=${encodeURIComponent(a.id)}`);
+                void go(`/settings/templates/alerts?open=${encodeURIComponent(a.id)}`);
               }}
             />
           ))

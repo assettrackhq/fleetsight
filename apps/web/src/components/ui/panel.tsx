@@ -194,7 +194,7 @@ export function TitleInput({ className, ...props }: ComponentProps<'input'>) {
       aria-label={m.common_term_name()}
       {...props}
       className={cn(
-        '-mx-1.5 w-full rounded-md bg-transparent px-1.5 py-1 outline-none placeholder:text-foreground hover:bg-muted focus:bg-muted',
+        '-mx-1.5 w-full rounded-md bg-transparent px-1.5 py-1 outline-none placeholder:text-foreground hover:bg-muted focus:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
         className,
       )}
     />

@@ -122,7 +122,10 @@ export const Scroll: StoryObj<ScrollArgs> = {
         <ScrollArea className="flex-1">
           <ul className="text-body">
             {EVENTS.slice(0, a.rows).map((e) => (
-              <li key={e.id} className="flex justify-between px-4 py-2 even:bg-stripe">
+              <li
+                key={e.id}
+                className="flex justify-between px-4 py-2 border-b border-border/60 last:border-b-0"
+              >
                 <span>{e.unit}</span>
                 <span className="tabular-nums text-muted-foreground">{e.at}</span>
               </li>

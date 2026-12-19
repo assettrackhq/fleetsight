@@ -8,6 +8,7 @@ import type { Hit } from '@/app/nav';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { Search, X } from '@/components/icons';
 import { useGo } from '@/components/nav';
+import { FILL } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import type { FrameNav } from './Frame';
@@ -53,9 +54,7 @@ export function CommandPalette({
         // sit on the menu's icon line and label edge.
         className={cn(
           'flex h-control w-full items-center rounded-lg text-body text-muted-foreground transition-colors',
-          collapsed
-            ? 'justify-center hover:bg-border/50'
-            : 'relative border border-border bg-card pr-2 pl-[35px] hover:border-input',
+          collapsed ? 'justify-center hover:bg-border/50' : `relative ${FILL} pr-2 pl-[35px]`,
         )}
       >
         <Search

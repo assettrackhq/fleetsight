@@ -1,20 +1,21 @@
 // The only button in the app; variants map to the reference design's pill, outline and ghost styles.
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { X } from '@/components/icons';
+import { FILL, FILL_DISABLED } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
 type Variant = 'primary' | 'outline' | 'ghost' | 'danger' | 'accent';
 type Size = 'sm' | 'md' | 'icon';
 
-// A disabled button drops its fill for a flat grey rather than fading: a faded label falls under
-// 3:1, this one keeps muted-foreground on muted (about 5:1) and still reads as switched off.
+// A disabled button drops its fill for a flat tint rather than fading: a faded label falls under
+// 3:1, this one keeps muted-foreground on the tint and still reads as switched off.
 const DISABLED = 'disabled:pointer-events-none disabled:text-muted-foreground';
-const DISABLED_FILL = 'disabled:bg-muted disabled:ring-1 disabled:ring-border disabled:ring-inset';
+const DISABLED_FILL = `${FILL_DISABLED} disabled:text-muted-foreground`;
 
 const VARIANT: Record<Variant, string> = {
   primary: `bg-primary text-primary-foreground hover:opacity-90 ${DISABLED_FILL}`,
-  outline: 'bg-card text-foreground border border-border hover:bg-muted disabled:bg-muted',
+  outline: `${FILL} ${FILL_DISABLED} text-foreground`,
   ghost: 'text-muted-foreground hover:bg-muted hover:text-foreground',
   danger: `bg-danger text-danger-foreground hover:opacity-90 ${DISABLED_FILL}`,
   accent: `bg-accent text-accent-foreground hover:opacity-90 ${DISABLED_FILL}`,

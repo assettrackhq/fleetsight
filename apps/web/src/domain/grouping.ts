@@ -1,7 +1,7 @@
 // The stretch of time every line and bars card on a unit's page draws one point for: a day, a week
 // or a month (`by=day|week|month`), a day unless the address says otherwise.
 
-import { useSearchParams } from 'react-router-dom';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 
 export const TIMES = ['day', 'week', 'month'] as const;
@@ -18,7 +18,7 @@ export const timeOf = (params: URLSearchParams): Time =>
 
 /** The page's grouping and changing it; a day is the default, so it leaves the address. */
 export function useGrouping() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const setBy = (next: Time) =>
     setParams(
       (prev) => {

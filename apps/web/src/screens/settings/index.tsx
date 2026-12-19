@@ -1,63 +1,78 @@
-// The sections are one chunk, not eight: a tab is a few kilobytes of form, and fetching one on
-// the first click blanks the whole page while it arrives, because the Suspense boundary that
-// serves the screens sits above this shell.
+// The Settings modal's routes: one chunk, so moving between its sections fetches nothing. The modal
+// opens over whatever screen the reader was on (the background location the router holds), or over
+// the home screen when the address was typed or reloaded.
 import { lazy, Suspense } from 'react';
+import type { Location } from 'react-router-dom';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import type { Me } from '@/api';
 import { FLEET_PAGES } from '@/app/extensions';
-import { UnitViewsSettings } from '../unit/general/settings';
+import { useMove } from '@/components/nav';
+import { usePhone } from '@/lib/usePhone';
 import { AlertsSettings } from './Alerts';
-import { AlertFiringsPage } from './Alerts/firings';
-import { AuditSettings } from './Audit.tsx';
 import { EmailSettings } from './Email.tsx';
 import { General } from './General.tsx';
 import { KeysSettings } from './Keys';
 import { PeopleSettings } from './People';
+import { SectionHead } from './SectionHead';
 import { SensorTemplatesSettings } from './SensorTemplates';
-import { SettingsShell } from './Shell.tsx';
-import { UnitsSettings } from './Units';
+import { SettingsModal } from './Shell.tsx';
+import { AccountSection, AppearanceSection, NotificationsSection } from './sections';
 
 const FLEET_SCREENS = FLEET_PAGES.map((p) => ({ ...p, Screen: lazy(p.screen) }));
 
-/** The sections share a header and a sub-nav, so they are children of one shell, not a page each. */
-export function SettingsRoutes({ me }: { me: Me }) {
+export function SettingsRoutes({ me, refresh }: { me: Me; refresh: () => void }) {
+  const location = useLocation();
+  const move = useMove();
+  const phone = usePhone();
+  const state = location.state as { backgroundLocation?: Location } | null;
+  const close = () => {
+    if (state?.backgroundLocation) move(-1);
+    else move('/', { replace: true });
+  };
+
   return (
     <Routes>
-      <Route element={<SettingsShell me={me} />}>
-        <Route index element={<General />} />
+      <Route element={<SettingsModal me={me} phone={phone} onClose={close} />}>
+        <Route
+          index
+          element={
+            phone ? null : <Navigate to="/settings/account" replace state={location.state} />
+          }
+        />
+        <Route path="account" element={<AccountSection me={me} refresh={refresh} />} />
+        <Route path="appearance" element={<AppearanceSection />} />
+        <Route path="notifications" element={<NotificationsSection />} />
+        <Route path="general" element={<General />} />
+        <Route path="users" element={<PeopleSettings />} />
+        <Route path="access" element={<KeysSettings />} />
+        <Route path="email" element={<EmailSettings />} />
+        <Route path="templates/sensors" element={<SensorTemplatesSettings />} />
+        <Route path="templates/alerts" element={<AlertsSettings />} />
         {FLEET_SCREENS.map(({ path, Screen }) => (
           <Route
             key={path}
             path={path}
             element={
-              <Suspense>
-                <Screen />
-              </Suspense>
+              <>
+                <SectionHead />
+                <Suspense>
+                  <Screen />
+                </Suspense>
+              </>
             }
           />
         ))}
-        <Route path="brand" element={<Navigate to="/settings" replace />} />
-        <Route path="appearance" element={<Navigate to="/account#appearance" replace />} />
-        <Route path="notifications" element={<Navigate to="/account#notifications" replace />} />
-        <Route path="alerts" element={<AlertsSettings />} />
-        <Route path="alerts/firings" element={<AlertFiringsPage />} />
-        <Route path="email" element={<EmailSettings />} />
-        <Route path="units" element={<UnitsSettings />} />
-        <Route path="unit-groups" element={<Moved to="/objects/unit-groups" />} />
-        <Route path="zones" element={<Moved to="/objects/zones" />} />
-        <Route path="sensor-templates" element={<SensorTemplatesSettings />} />
-        <Route path="unit-views" element={<UnitViewsSettings me={me} />} />
-        <Route path="users" element={<PeopleSettings />} />
-        <Route path="people" element={<Moved to="/settings/users" />} />
-        <Route path="sharing" element={<Navigate to="/video/library" replace />} />
-        <Route path="keys" element={<KeysSettings />} />
-        <Route path="audit" element={<AuditSettings />} />
+        {/* Alert letters sent before the Log section link here. */}
+        <Route
+          path="alerts/firings"
+          element={<Navigate to={`/log/alerts${location.search}${location.hash}`} replace />}
+        />
+        {/* A moved address, a disabled section or a mistype: Account, never a blank panel. */}
+        <Route
+          path="*"
+          element={<Navigate to="/settings/account" replace state={location.state} />}
+        />
       </Route>
     </Routes>
   );
-}
-
-/** A page that moved, with what its old link asked for: `?zone=` still opens that zone. */
-function Moved({ to }: { to: string }) {
-  return <Navigate to={{ pathname: to, search: useLocation().search }} replace />;
 }

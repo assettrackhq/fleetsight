@@ -1,5 +1,5 @@
-// Settings → Unit views: the tabs every unit's General shows, set up once for the fleet, read here
-// over a unit picked for the purpose.
+// Objects → Units → Views: the tabs every unit's General shows, set up once for the fleet, read
+// here over a unit picked for the purpose.
 
 import { useState } from 'react';
 import { type Me, type Units, useLoad } from '@/api';
@@ -8,7 +8,7 @@ import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { useSpan } from '@/domain/period';
 import { m } from '@/paraglide/messages.js';
-import { ViewsEditor } from './editor';
+import { ViewsEditor } from '@/screens/unit/general/editor';
 
 export function UnitViewsSettings({ me }: { me: Me }) {
   const when = useSpan();

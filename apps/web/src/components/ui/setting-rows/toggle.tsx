@@ -5,7 +5,7 @@ import { type InputHTMLAttributes, useId } from 'react';
 import { cn } from '@/lib/cn';
 import { Input, SwitchTrack } from '../field';
 import { type Segment, Segmented } from '../tabs';
-import { Head, type Icon, ROW, useRowClass } from './base';
+import { CONTROL_W, Head, type Icon, useRowClass } from './base';
 
 /** On or off; the whole row is the switch. */
 export function SwitchRow({
@@ -63,7 +63,7 @@ export function SegmentRow<T extends string>({
     <fieldset
       aria-label={label}
       disabled={disabled}
-      className={cn(useRowClass(), 'm-0 min-w-0 border-0 hover:bg-transparent disabled:opacity-50')}
+      className={cn(useRowClass(false), 'm-0 min-w-0 disabled:opacity-50')}
     >
       <Head icon={icon} label={label} />
       <Segmented className="ml-auto h-7" value={value} onChange={onChange} options={options} />
@@ -77,19 +77,12 @@ export function InputRow({
   label,
   ...input
 }: { icon: Icon; label: string } & InputHTMLAttributes<HTMLInputElement>) {
-  const row = useRowClass();
   const own = useId();
   const id = input.id ?? own;
   return (
-    <label
-      htmlFor={id}
-      className={cn(
-        row,
-        row === ROW ? 'hover:bg-transparent' : 'hover:odd:bg-transparent hover:even:bg-stripe',
-      )}
-    >
+    <label htmlFor={id} className={useRowClass(false)}>
       <Head icon={icon} label={label} />
-      <Input {...input} id={id} className="ml-auto w-64 min-w-0" />
+      <Input {...input} id={id} className={cn('ml-auto', CONTROL_W)} />
     </label>
   );
 }

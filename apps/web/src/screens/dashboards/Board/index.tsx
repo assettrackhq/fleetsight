@@ -3,7 +3,7 @@
 // keeps the cards with the row's parameters.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams } from 'react-router-dom';
 import { can } from '@/access';
 import { type Dashboard, type Dashboards, type Me, type Units, useLoad, useSend } from '@/api';
 import { Tiles } from '@/components/icons';
@@ -17,6 +17,7 @@ import { SpanLimit, useSpan } from '@/domain/period';
 import { useUnitGroups } from '@/domain/unitGroups';
 import { day } from '@/format';
 import { writeLocal } from '@/lib/persist';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { cleanCards } from '../../unit/general/cards';
 import type { Spot } from '../../unit/general/layout';
@@ -75,7 +76,7 @@ function BoardPage({
   const fresh = id === 'new';
   const navigate = useGo();
   const { search } = useLocation();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const when = useSpan();
   const { unitIds, groupIds, setPick } = useUnitIds();
   const { groups, error: groupsFailed } = useUnitGroups();

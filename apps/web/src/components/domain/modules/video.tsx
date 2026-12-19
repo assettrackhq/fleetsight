@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { can } from '@/access';
 import type { Me, Media, Unit } from '@/api';
 import { addChannel, dropChannel, record, useRecordings } from '@/components/domain/recording';
@@ -13,6 +12,7 @@ import { ScrollArea } from '@/components/ui/scroll';
 import { Segmented } from '@/components/ui/tabs';
 import { restrictChannels, usableChannels } from '@/domain/channels';
 import type { When } from '@/domain/period';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { MediaModule } from './media.js';
 import { DayBar } from './parts.js';
@@ -38,7 +38,7 @@ export function VideoModule({
   media?: string | null;
   onMedia: (media: Media | null) => void;
 }) {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const asked = params.get('video') as VideoTab | null;
   const tab: VideoTab =
     asked && VIDEO_TABS.includes(asked) ? asked : unit.connected ? 'live' : 'library';

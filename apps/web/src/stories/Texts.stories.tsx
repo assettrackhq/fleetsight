@@ -142,7 +142,7 @@ function Catalogue() {
           {rows.map((t) => (
             <div
               key={t.key}
-              className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-3 px-3 py-1.5 even:bg-stripe"
+              className="grid grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)] gap-3 px-3 py-1.5 border-b border-border/60 last:border-b-0"
             >
               <div>
                 {t.text.map((line) => (

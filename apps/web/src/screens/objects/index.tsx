@@ -5,6 +5,8 @@ import { DriversPage } from './Drivers';
 import { ObjectsShell } from './Shell.tsx';
 import { DuePage, FilesPage } from './Tacho';
 import { UnitGroupsPage } from './UnitGroups';
+import { UnitsSettings } from './Units';
+import { UnitViewsSettings } from './UnitViews';
 import { ZoneGroupsPage } from './ZoneGroups';
 import { ZonesPage } from './Zones';
 
@@ -12,11 +14,13 @@ export function ObjectsRoutes({ me }: { me: Me }) {
   return (
     <Routes>
       <Route element={<ObjectsShell me={me} />}>
-        <Route index element={<Navigate to="zones" replace />} />
+        <Route index element={<Navigate to="units" replace />} />
+        <Route path="units" element={<UnitsSettings />} />
+        <Route path="units/groups" element={<UnitGroupsPage />} />
+        <Route path="units/views" element={<UnitViewsSettings me={me} />} />
+        <Route path="drivers" element={<DriversPage />} />
         <Route path="zones" element={<ZonesPage />} />
         <Route path="zones/groups" element={<ZoneGroupsPage />} />
-        <Route path="unit-groups" element={<UnitGroupsPage />} />
-        <Route path="drivers" element={<DriversPage />} />
         <Route path="tacho" element={<DuePage />} />
         <Route path="tacho/files" element={<FilesPage />} />
         <Route path="tacho/unmatched" element={<FilesPage unmatched />} />

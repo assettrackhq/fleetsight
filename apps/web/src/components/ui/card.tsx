@@ -1,12 +1,14 @@
 // Card surface and the coloured icon tile that heads most cards in the reference design.
-import type { ReactNode } from 'react';
+import { type ReactNode, useContext } from 'react';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { cn } from '@/lib/cn';
 import { CopyField, CopyHint } from './copy';
 import { TONE_TILE, type Tone } from './tone';
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
+  const flat = useContext(FlatHost);
   return (
-    <div className={cn('rounded-lg border border-border bg-card shadow-card', className)}>
+    <div className={cn(!flat && 'rounded-lg border border-border bg-card shadow-card', className)}>
       {children}
     </div>
   );
@@ -24,6 +26,17 @@ export function CardHead({
   action?: ReactNode;
   className?: string;
 }) {
+  const flat = useContext(FlatHost);
+  if (flat)
+    return (
+      <div className={cn('grid gap-1 pb-2', className)}>
+        <div className="flex items-center gap-2">
+          <h3 className="min-w-0 flex-1 truncate text-body font-semibold">{title}</h3>
+          {action ? <span className="flex shrink-0 items-center gap-1.5">{action}</span> : null}
+        </div>
+        {hint ? <p className="text-label text-muted-foreground">{hint}</p> : null}
+      </div>
+    );
   // The same header as a pane on the map: one line, a rule under it, so every box reads alike.
   return (
     <div
@@ -81,7 +94,7 @@ export function Fact({
 }) {
   const shown = <span className={cn('block', !raw && 'truncate')}>{value}</span>;
   const row = cn(
-    'flex items-baseline justify-between gap-3 px-4 even:bg-stripe',
+    'flex items-baseline justify-between gap-3 px-4 border-border/60 border-b last:border-b-0',
     raw ? 'py-1.5 font-mono text-label' : 'py-2',
   );
   const term = (

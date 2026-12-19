@@ -25,6 +25,7 @@ import { type Flash, type Kind, LetterPreview, type Scheme } from './letters/Pre
 import { PREVIEW_MOST, samples } from './letters/samples';
 import { serial } from './letters/serial';
 import { TemplateField } from './letters/template';
+import { SectionHead } from './SectionHead';
 import { useMe } from './Shell';
 
 type Text = Exclude<keyof Letters, 'single' | 'digest' | 'sender' | 'names'>;
@@ -60,8 +61,18 @@ const addressOf = (from: string) => /<([^>]+)>/.exec(from)?.[1] ?? from;
 
 export function EmailSettings() {
   const { data, error, reload } = useLoad<Settings>('/settings');
-  if (!data) return error ? <Problem error={error} /> : <Skeleton className="h-64 w-full" />;
-  return <Editor data={data} reload={reload} />;
+  return (
+    <div className="grid gap-4">
+      <SectionHead />
+      {data ? (
+        <Editor data={data} reload={reload} />
+      ) : error ? (
+        <Problem error={error} />
+      ) : (
+        <Skeleton className="h-64 w-full" />
+      )}
+    </div>
+  );
 }
 
 function Editor({ data, reload }: { data: Settings; reload: () => void }) {
@@ -200,8 +211,8 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
   return (
     <>
       <Problem error={error} />
-      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,620px)]">
-        <div className="grid min-w-0 gap-3">
+      <div className="grid items-start gap-y-8 gap-x-6 @min-[64rem]:grid-cols-[minmax(0,1fr)_minmax(0,620px)]">
+        <div className="grid min-w-0 gap-8">
           <RowSection title={m.settings_panel_mail()}>
             <ValueRow
               icon={Mail}
@@ -284,7 +295,7 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
             ))}
           </RowSection>
         </div>
-        <div className="grid gap-2 xl:sticky xl:top-0">
+        <div className="grid gap-2 @min-[64rem]:sticky @min-[64rem]:top-0">
           <LetterPreview
             kind={kind}
             onKind={setKind}

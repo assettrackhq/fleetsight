@@ -1,13 +1,15 @@
-// The application frame: the sidebar on the left (brand, search, links, account), the screen
-// beside it. On phones the sidebar is an overlay drawer opened from a slim bar, a first-class case
-// for the yard. What the links, the search and the tab title say comes in `nav`.
+// The application frame: the sidebar on the left (brand, search, links, person's menu), the
+// screen beside it. On phones the sidebar is an overlay drawer opened from a slim bar, a first-class
+// case for the yard. What the links, the search and the tab title say comes in `nav`.
 
 import { type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import type { BoardCounts, Me } from '@/api';
 import type { Hit, NavItem } from '@/app/nav';
+import { useGo } from '@/components/nav';
 import { cn } from '@/lib/cn';
-import { overlayOpen } from '@/lib/keys';
+import { keysFree, overlayOpen, settingsShortcut } from '@/lib/keys';
+import { contentPathOf, isSettingsPath } from '@/lib/location';
 import { readLocal, writeLocal } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { ActingBanner } from './ActingBanner';
@@ -17,8 +19,8 @@ import { TopBar } from './TopBar';
 export interface FrameNav {
   /** The sidebar's rows, in order. */
   items: NavItem[];
-  /** The signed-in person's own page, reached from the account menu. */
-  account?: NavItem;
+  /** The Settings modal's address, where the app has settings at all. */
+  settings?: string;
   /** What ⌘K offers for a query. A hook: the open palette calls it on every render. */
   useHits: (query: string, me: Me) => Hit[];
   /** Told of every row the palette opens, for an app that keeps the places opened lately. */
@@ -68,10 +70,27 @@ export function Frame({
   const [drawer, setDrawer] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const { pathname, search } = useLocation();
+  const location = useLocation();
+  const { pathname, search } = location;
   const { screenName } = nav;
+  const go = useGo();
+  const settings = nav.settings;
+  // The settings modal shares the screen area with the screen behind it: while it is open the key
+  // stays the background's, so the screen behind is not remounted under the modal. A typed
+  // Settings address draws over the home screen, so its key is that screen's.
+  const contentPath = contentPathOf(location);
 
   useEffect(() => writeLocal(KEY, collapsed ? 'rail' : 'open'), [collapsed]);
+  useEffect(() => {
+    if (!settings || isSettingsPath(pathname)) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isComposing || !settingsShortcut(event) || !keysFree(event)) return;
+      event.preventDefault();
+      void go(settings);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [go, pathname, settings]);
   useEffect(() => {
     const screen = screenName(pathname);
     document.title = screen ? `${screen} · ${tab}` : tab;
@@ -177,7 +196,7 @@ export function Frame({
           <Suspense fallback={<div className="flex-1" />}>
             {/* Never scrolls itself: each screen's sheet scrolls inside it. */}
             <div
-              key={pathname}
+              key={contentPath}
               className="screen-swap flex min-h-0 flex-1 flex-col overflow-hidden"
             >
               {children}

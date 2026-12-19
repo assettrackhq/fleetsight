@@ -12,6 +12,7 @@ import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
+import { SectionHead } from '../SectionHead';
 import { useMe } from '../Shell';
 import { KeyPanel } from './panel';
 import { KeyTable, stateOf } from './table';
@@ -44,6 +45,7 @@ export function KeysSettings() {
 
   return (
     <>
+      <SectionHead />
       <Problem error={error ?? loadError} />
       <SplitView
         editor

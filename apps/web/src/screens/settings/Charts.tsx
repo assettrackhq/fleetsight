@@ -2,25 +2,13 @@
 // under two sample charts drawn with the real chart parts, so each row shows its effect there.
 
 import { CHART_STYLES, CURVES, type Appearance as Look, PALETTES } from '@fleetsight/contract';
-import { isPlainAppearance, resetAppearance, setAppearance } from '@/app/appearance';
+import { setAppearance } from '@/app/appearance';
 import { useLook } from '@/charts/look';
-import {
-  Blend,
-  CircleDot,
-  Grid3x3,
-  Hash,
-  Palette,
-  RotateCcw,
-  Spline,
-  Square,
-} from '@/components/icons';
-import { ActionRow, PickRow, RowGroup, SwitchRow } from '@/components/ui/setting-rows';
+import { Blend, CircleDot, Grid3x3, Hash, Palette, Spline, Square } from '@/components/icons';
+import { PickRow, RowGroup, SwitchRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { ChartSample } from './ChartSample.tsx';
 import { optionsOf } from './options';
-
-/// What this section's Reset reaches: the rest of the look has its own.
-const CHART_FIELDS = ['palette', 'curve', 'area', 'markers', 'grid', 'labels', 'style'] as const;
 
 /** The switches every chart obeys, each an on/off row. */
 const SWITCHES = [
@@ -85,13 +73,6 @@ export function ChartLook() {
           onChange={(on) => setAppearance(one.set(on))}
         />
       ))}
-      {isPlainAppearance(...CHART_FIELDS) ? null : (
-        <ActionRow
-          icon={RotateCcw}
-          label={m.settings_button_reset_section({ section: m.settings_panel_charts() })}
-          onClick={() => resetAppearance(...CHART_FIELDS)}
-        />
-      )}
     </RowGroup>
   );
 }

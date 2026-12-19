@@ -21,6 +21,7 @@ import {
   VehicleFront,
   Video,
 } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { MenuCheck, MoreMenu } from '@/components/ui/menu';
 import { Receipt } from '@/components/ui/notice';
 import { Panel, TitleInput } from '@/components/ui/panel';
@@ -262,4 +263,16 @@ function SettingsSection() {
 export const InASection: Story = {
   name: 'Rows in a page section',
   render: () => <SettingsSection />,
+};
+
+/** The same section as the Settings window draws it: no card, rows divided by a rule. */
+export const InSettings: Story = {
+  name: 'Rows in the Settings window',
+  render: () => (
+    <div className="bg-card p-4">
+      <FlatHost.Provider value>
+        <SettingsSection />
+      </FlatHost.Provider>
+    </div>
+  ),
 };

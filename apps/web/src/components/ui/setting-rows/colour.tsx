@@ -2,7 +2,8 @@
 
 import { contrast, isHexColour } from '@fleetsight/contract';
 import { useState } from 'react';
-import { Head, type Icon, useRowClass } from '@/components/ui/setting-rows/base';
+import { FILL, FILL_DISABLED } from '@/components/ui/field/shared';
+import { CONTROL_W, Head, type Icon, useRowClass } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -39,9 +40,9 @@ export function ColourRow({
     else if (isHexColour(hex) && hex !== value) onChange(hex);
   };
   return (
-    <div className={cn(useRowClass(), 'hover:bg-transparent')}>
+    <div className={useRowClass(false)}>
       <Head icon={icon} label={label} />
-      <span className="ml-auto flex items-center gap-1.5">
+      <span className={cn(CONTROL_W, 'ml-auto flex items-center justify-end gap-1.5')}>
         {ink !== null && ink < READABLE ? (
           <span className="text-caption text-warning">
             {m.settings_tip_contrast({ ratio: ink.toFixed(1) })}
@@ -66,7 +67,7 @@ export function ColourRow({
           onKeyDown={(e) => {
             if (e.key === 'Enter') keep(e.currentTarget.value);
           }}
-          className="h-7 w-28 rounded-md border border-input bg-card px-2 font-mono text-label placeholder:font-sans outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25"
+          className={`h-7 min-w-0 flex-1 rounded-md ${FILL} ${FILL_DISABLED} px-2 font-mono text-label placeholder:font-sans outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground`}
         />
       </span>
     </div>

@@ -635,7 +635,6 @@
   "settings_select_look_smooth": "Smooth",
   "settings_select_look_straight": "Straight",
   "settings_select_look_step": "Step",
-  "settings_button_reset_section": "Reset {section}",
   "settings_text_sample_day": "D{n}",
   "settings_text_audit_alerts_create": "Alert rule created",
   "settings_text_audit_alerts_delete": "Alert rule deleted",
@@ -663,5 +662,12 @@
   "settings_table_created": "Created",
   "settings_text_no_owner": "No owner",
   "settings_panel_created_by": "Created by {name}",
-  "settings_dialog_revoke_key_text": "Agents using this key stop working."
+  "settings_dialog_revoke_key_text": "Agents using this key stop working.",
+  "settings_button_view_alert_log": "View alert log",
+  "settings_menu_alert_log": "Alert log",
+  "settings_badge_soon": "Soon",
+  "settings_field_search_settings": "Search settings",
+  "settings_nav_access": "Access",
+  "settings_nav_commands": "Commands",
+  "settings_nav_measurement": "Measurement"
 }

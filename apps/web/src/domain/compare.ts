@@ -2,8 +2,8 @@
 // or two days of its own (`compareFrom`, `compareTo`). Every chart card reads the same one.
 
 import { DAY_MS } from '@fleetsight/contract';
-import { useSearchParams } from 'react-router-dom';
 import { day as ymdOf } from '@/format';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { addDays, ofDay, type Period, useSpan, useSpanLimit } from './period';
 
@@ -87,7 +87,7 @@ export function compareOf(
 
 /** The page's comparison and changing it; `null` turns it off. */
 export function useCompare() {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useKeptSearchParams();
   const { period } = useSpan();
   const { key, earlier } = compareOf(params, period, useSpanLimit());
   const setCompare = (nextKey: CompareKey | null, next: Period | null) =>

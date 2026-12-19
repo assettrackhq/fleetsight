@@ -14,7 +14,7 @@ import { PickRow } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
 import { dayAt } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { FIRING_NAME, zoneColumn, zoneOf } from './firings';
+import { FIRING_NAME, zoneColumn, zoneOf } from '@/screens/log/Alerts';
 import { bodyOf, type Draft } from './model';
 import { NumberRow } from './rows';
 

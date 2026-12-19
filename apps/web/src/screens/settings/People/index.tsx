@@ -14,11 +14,14 @@ import {
   useSend,
 } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
+import { Plus } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
+import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { ROLE_META, ROLES } from '@/domain/meta';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
+import { SectionHead } from '../SectionHead';
 import { useMe } from '../Shell';
 import { RemoveDialog } from './dialogs';
 import { InvitationPanel, InvitationsCard } from './invites';
@@ -137,6 +140,15 @@ export function PeopleSettings() {
 
   return (
     <>
+      <SectionHead
+        actions={
+          mayWrite ? (
+            <Button variant="primary" onClick={() => show(null, null, true)}>
+              <Plus className="size-4" /> {m.settings_button_invite()}
+            </Button>
+          ) : undefined
+        }
+      />
       <Problem error={error ?? loadError} />
 
       <SplitView
@@ -181,27 +193,21 @@ export function PeopleSettings() {
           ) : null
         }
       >
-        <div className="grid gap-3">
-          <FindBar
-            placeholder={m.settings_field_search_people()}
-            chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
-            picks={ROLES.map((r) => ({
-              group: m.settings_term_role(),
-              label: ROLE_META[r].label,
-              ...(users ? { count: users.filter((u) => u.role === r).length } : {}),
-              pick: () => set('q', ROLE_META[r].label),
-            }))}
-            onText={(text) => set('q', text)}
-            {...(mayWrite
-              ? {
-                  create: {
-                    label: m.settings_button_invite(),
-                    onSelect: () => show(null, null, true),
-                  },
-                }
-              : {})}
-          />
-          <PeopleCard users={shown} me={me} open={open} onOpen={(id) => show(id, null)} />
+        <div className="grid gap-8">
+          <div className="grid gap-3">
+            <FindBar
+              placeholder={m.settings_field_search_people()}
+              chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
+              picks={ROLES.map((r) => ({
+                group: m.settings_term_role(),
+                label: ROLE_META[r].label,
+                ...(users ? { count: users.filter((u) => u.role === r).length } : {}),
+                pick: () => set('q', ROLE_META[r].label),
+              }))}
+              onText={(text) => set('q', text)}
+            />
+            <PeopleCard users={shown} me={me} open={open} onOpen={(id) => show(id, null)} />
+          </div>
           <InvitationsCard
             invites={data?.invites}
             open={openInvite}

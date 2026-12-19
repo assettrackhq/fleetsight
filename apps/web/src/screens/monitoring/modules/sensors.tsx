@@ -40,8 +40,8 @@ export function SensorsModule({
           <li
             key={sensor.key}
             className={cn(
-              'flex items-center transition-colors',
-              picked.includes(sensor.key) ? 'bg-accent/10' : 'hover:bg-muted even:bg-stripe',
+              'flex items-center border-b border-border/60 transition-colors last:border-b-0',
+              picked.includes(sensor.key) ? 'bg-accent/10' : 'hover:bg-muted',
             )}
           >
             {/* A click charts it; picked reads as a tint, with no mark that pushes the name along. */}

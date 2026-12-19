@@ -1,10 +1,12 @@
 import { PASSWORD_MIN } from '@fleetsight/contract';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { api, useSend } from '@/api';
 import { KeyRound, Lock } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { InputRow } from '@/components/ui/setting-rows';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import type { AccountProps } from '.';
 
@@ -14,6 +16,8 @@ export function passwordProblem(next: string, confirm: string): string | null {
 }
 
 export function PasswordSection(_: AccountProps) {
+  // Inside the Settings window the rows run edge to edge, so the buttons under them do too.
+  const flat = useContext(FlatHost);
   const { send, busy, error } = useSend();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -63,7 +67,7 @@ export function PasswordSection(_: AccountProps) {
         value={confirm}
         onChange={(e) => setConfirm(e.currentTarget.value)}
       />
-      <div className="flex items-center justify-end gap-3 px-4 py-2">
+      <div className={cn('flex items-center justify-end gap-3 py-2', !flat && 'px-4')}>
         {/* Says why the button waits, once there is a pair to compare. */}
         {confirm && problem ? <p className="text-label text-muted-foreground">{problem}</p> : null}
         <Problem error={error} />

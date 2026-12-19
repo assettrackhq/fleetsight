@@ -30,10 +30,10 @@ function Probe() {
   return null;
 }
 
-function mounted() {
+function mounted(path = '/') {
   vi.stubGlobal('document', {});
   renderToStaticMarkup(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <Probe />
     </MemoryRouter>,
   );
@@ -57,4 +57,12 @@ test('a query-string rewrite does not swallow a waiting click', async () => {
   chunks.get('/slow')?.();
   await slow;
   expect(navigate.mock.calls.map(([to]) => to)).toEqual(['?unit=1', '/slow']);
+});
+
+test('opening Settings carries the screen it opens over as its background', async () => {
+  const go = mounted('/log/audit');
+  await go('/settings/users');
+  const [to, options] = navigate.mock.calls[0] ?? [];
+  expect(to).toBe('/settings/users');
+  expect(options?.state).toMatchObject({ backgroundLocation: { pathname: '/log/audit' } });
 });

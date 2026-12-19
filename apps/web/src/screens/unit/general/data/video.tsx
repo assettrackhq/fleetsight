@@ -2,7 +2,6 @@
 // period, or the footage asked off its card. Across many units, the same over each of them, and a
 // grid of their cameras live.
 
-import { useSearchParams } from 'react-router-dom';
 import { LoadMore, type Media, type SdRequest, useInfinite } from '@/api';
 import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { CARD_GRID } from '@/components/domain/IssueCard';
@@ -18,6 +17,7 @@ import { ScrollArea } from '@/components/ui/scroll';
 import { channelName, channelsOf } from '@/domain/channels';
 import { REQUEST_META } from '@/domain/meta';
 import { clockExact, day } from '@/format';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { ChartBody } from './custom';
 import { ChartRows, charted, countOf } from './custom-panel';
@@ -53,7 +53,7 @@ function useOnly({ unit }: Scope): Only[] {
  * the fleet's library or requests.
  */
 function useOpen(scope: Scope) {
-  const [, setParams] = useSearchParams();
+  const [, setParams] = useKeptSearchParams();
   const navigate = useGo();
   return (
     part: 'library' | 'requests',

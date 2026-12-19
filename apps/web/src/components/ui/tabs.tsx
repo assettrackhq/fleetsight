@@ -1,5 +1,6 @@
 // Two ways to switch view: a segmented control for state, a sub-nav for routes.
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { FILL } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 
 export interface Segment<T extends string> {
@@ -44,14 +45,14 @@ export function Segmented<T extends string>({
     <div
       ref={box}
       className={cn(
-        'relative inline-flex h-control items-stretch overflow-hidden rounded-md border border-border bg-card',
+        `relative inline-flex h-control items-stretch overflow-hidden rounded-md ${FILL}`,
         className,
       )}
     >
       {pill ? (
         <span
           aria-hidden
-          className="absolute inset-y-0 rounded-inner bg-accent/12 transition-[left,width] duration-200 ease-out motion-reduce:transition-none"
+          className="absolute inset-y-0 rounded-inner bg-raised shadow-card transition-[left,width] duration-200 ease-out motion-reduce:transition-none"
           style={{ left: pill.left, width: pill.width }}
         />
       ) : null}
@@ -70,9 +71,9 @@ export function Segmented<T extends string>({
               iconsOnly && 'flex-1 justify-center',
               'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
               active
-                ? 'font-medium text-accent'
-                : 'text-muted-foreground hover:bg-muted/60 hover:text-foreground',
-              active && !pill && 'bg-accent/10',
+                ? 'font-medium text-foreground'
+                : 'text-muted-foreground hover:text-foreground',
+              active && !pill && 'bg-raised shadow-card',
             )}
           >
             {option.icon}

@@ -244,10 +244,10 @@ const unitHref = (target: string, unitIds: Map<string, string>) => {
 };
 
 const PAGES: Record<string, string> = {
-  alerts: '/settings/alerts',
+  alerts: '/settings/templates/alerts',
   drivers: '/objects/drivers',
-  keys: '/settings/keys',
-  'unit-groups': '/objects/unit-groups',
+  keys: '/settings/access',
+  'unit-groups': '/objects/units/groups',
   users: '/settings/users',
   'zone-groups': '/objects/zones/groups',
   zones: '/objects/zones',

@@ -4,7 +4,6 @@
 
 import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react';
 import { useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { type Me, type Trips, useLoad } from '@/api';
 import { inkAt } from '@/charts/tones';
 import { type Axis, Edges, useArrange } from '@/components/domain/arrange';
@@ -16,6 +15,7 @@ import { GRID_GAP } from '@/domain/dashboards';
 import { useGrouping } from '@/domain/grouping';
 import type { When } from '@/domain/period';
 import { cn } from '@/lib/cn';
+import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
 import { sized, titleOf, useTemplateNames } from './cards';
 import { sourceOf } from './data';
@@ -73,7 +73,7 @@ export function ViewGrid({
   /** Editing, a drag across empty cells, or a click on one, asks for a card there. */
   onDraw?: (spot: Spot) => void;
 }) {
-  const [, setParams] = useSearchParams();
+  const [, setParams] = useKeptSearchParams();
   const grid = useRef<HTMLDivElement>(null);
   const change = onChange ?? (() => {});
   const { shown, active, grip, edge } = useArrange(
