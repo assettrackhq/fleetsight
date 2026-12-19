@@ -108,7 +108,6 @@ export function ReportList({
       />
       <Card className="min-h-0 flex-1 overflow-hidden p-0">
         <DataTable
-          dense
           height="h-full"
           rows={shown}
           loading={!templates}

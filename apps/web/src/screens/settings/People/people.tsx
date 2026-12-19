@@ -68,7 +68,6 @@ export function PeopleCard({
   return (
     <Card className="overflow-hidden p-0">
       <DataTable
-        dense
         rows={users ?? undefined}
         loading={!users}
         columns={columns}

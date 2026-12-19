@@ -143,7 +143,7 @@ export function ImportUnits({
                 ? ` ${m.settings_text_import_new_groups({ names: preview.newGroups.join(', ') })}`
                 : ''}
             </p>
-            <DataTable dense rows={lines} columns={columns} />
+            <DataTable rows={lines} columns={columns} />
           </>
         ) : (
           <>

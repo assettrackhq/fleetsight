@@ -92,13 +92,13 @@ function MenuDemo({ disabled }: MenuArgs) {
       <MenuCheck
         checked={grid}
         onChange={setGrid}
-        label={m.settings_field_grid_lines()}
+        label={m.common_term_columns()}
         disabled={disabled}
       />
       <MenuCheck
         checked={marks}
         onChange={setMarks}
-        label={m.settings_field_figures_on_marks()}
+        label={m.common_term_details()}
         disabled={disabled}
       />
       <button type="button" disabled={disabled} className={cn(MENU_ROW, 'text-danger')}>

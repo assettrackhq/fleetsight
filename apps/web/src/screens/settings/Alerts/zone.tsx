@@ -5,7 +5,7 @@ import type { AlertFilter, AlertZone } from '@fleetsight/contract';
 import { useMemo } from 'react';
 import { useLoad, type Zones } from '@/api';
 import { Layers, MapPin } from '@/components/icons';
-import { SegmentRow } from '@/components/ui/setting-rows';
+import { PickRow } from '@/components/ui/setting-rows';
 import { useZoneGroups } from '@/domain/zoneGroups';
 import { m } from '@/paraglide/messages.js';
 import type { Places } from './model';
@@ -60,7 +60,7 @@ export function ZoneRows<T extends AlertZone | Extract<AlertFilter, { kind: 'zon
         onChange={(groupIds) => onChange({ ...value, groupIds })}
         disabled={disabled}
       />
-      <SegmentRow
+      <PickRow
         icon={MapPin}
         label={m.settings_field_where()}
         value={value.inside ? 'inside' : 'outside'}

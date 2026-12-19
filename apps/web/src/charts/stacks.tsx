@@ -2,22 +2,12 @@
 // as a field of cells. Both fall back to the one-dimensional form when there is no second grouping.
 
 import { type ReactNode, useId } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  ResponsiveContainer,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import type { ReportResult } from '@/api';
-import { textSize } from '@/lib/type-scale';
 import { useBottomAxis, valueWidth } from './axis';
-import { useLook } from './look';
 import { AXIS, BandLegend, gridOf } from './parts';
 import { bandTone, pivoted } from './pivot';
-import { barRadius, type ChartStyle, Paint, paintUrl, useStyle } from './style';
+import { type ChartStyle, Paint, paintUrl, useStyle } from './style';
 
 /** The chart's margins either side of the plot, which a bottom axis's slots do not get. */
 const AXIS_GUTTER = 8;
@@ -30,18 +20,9 @@ type Twice = { result: ReportResult; field?: string; share?: boolean; plain: Rea
  */
 function stackPaint(style: ChartStyle, id: string, tone: string) {
   const gap = { stroke: 'var(--card)', strokeWidth: 1 };
-  switch (style) {
-    case 'plain':
-      return { fill: tone, ...gap };
-    case 'gradient':
-      return { fill: paintUrl(id, 'fade'), ...gap };
-    case 'segments':
-      return { fill: paintUrl(id, 'pips'), ...gap };
-    case 'hatch':
-      return { fill: paintUrl(id, 'hatch'), stroke: tone, strokeWidth: 1 };
-    case 'neon':
-      return { fill: paintUrl(id, 'fade'), ...gap, filter: paintUrl(id, 'glow') };
-  }
+  return style === 'plain'
+    ? { fill: tone, ...gap }
+    : { fill: paintUrl(id, 'hatch'), stroke: tone, strokeWidth: 1 };
 }
 
 /**
@@ -49,7 +30,6 @@ function stackPaint(style: ChartStyle, id: string, tone: string) {
  * which answers "what was it made of" where the plain stack answers "how much was there".
  */
 export function Stack({ result, field, share = false, plain }: Twice) {
-  const look = useLook();
   const style = useStyle();
   const id = useId();
   const matrix = pivoted(result, field);
@@ -73,10 +53,10 @@ export function Stack({ result, field, share = false, plain }: Twice) {
           <BarChart data={rows} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
             <defs>
               {matrix.bands.map((band, at) => (
-                <Paint key={band} id={`${id}-${at}`} style={style} ink={bandTone(band, at)} />
+                <Paint key={band} id={`${id}-${at}`} ink={bandTone(band, at)} />
               ))}
             </defs>
-            {look.grid ? <CartesianGrid vertical={false} {...gridOf(style)} /> : null}
+            <CartesianGrid vertical={false} {...gridOf(style)} />
             <XAxis
               dataKey="label"
               interval={bottom.interval}
@@ -96,20 +76,9 @@ export function Stack({ result, field, share = false, plain }: Twice) {
                 dataKey={band}
                 stackId="all"
                 {...stackPaint(style, `${id}-${at}`, bandTone(band, at))}
-                // The top band carries the bar's rounded end; the rest meet flat.
-                radius={at === matrix.bands.length - 1 && style !== 'plain' ? barRadius(style) : 0}
                 maxBarSize={28}
                 isAnimationActive={false}
-              >
-                {look.labels ? (
-                  <LabelList
-                    position="center"
-                    fontSize={textSize('micro')}
-                    fill="var(--card)"
-                    formatter={(v: unknown) => (Number(v) > 0 ? String(Math.round(Number(v))) : '')}
-                  />
-                ) : null}
-              </Bar>
+              />
             ))}
           </BarChart>
         </ResponsiveContainer>

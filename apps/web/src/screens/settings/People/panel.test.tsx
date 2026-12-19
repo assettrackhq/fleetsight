@@ -4,10 +4,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { keys } from '@/mock/fixtures/access';
 import { users } from '@/mock/fixtures/people';
 
-vi.mock('@/app/appearance', async (original) => ({
-  ...(await original<typeof import('@/app/appearance')>()),
-  useAppearance: () => ({ density: 'comfortable' }),
-}));
 // useLoad reads an external store with no server snapshot, so a static render cannot run it.
 vi.mock('@/api', async (original) => ({
   ...(await original<typeof import('@/api')>()),

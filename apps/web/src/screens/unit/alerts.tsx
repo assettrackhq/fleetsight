@@ -16,6 +16,7 @@ import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
 import { conditionText } from '../settings/Alerts/model';
 import { usePlaces } from '../settings/Alerts/zone';
+import { templatePath } from '../settings/paths';
 
 export function UnitAlerts({ unitId, me }: { unitId: string; me: Me }) {
   const go = useGo();
@@ -78,7 +79,7 @@ export function UnitAlerts({ unitId, me }: { unitId: string; me: Me }) {
               }
               onClick={() => {
                 rememberReturn();
-                void go(`/settings/templates/alerts?open=${encodeURIComponent(a.id)}`);
+                void go(templatePath('alerts', a.id));
               }}
             />
           ))

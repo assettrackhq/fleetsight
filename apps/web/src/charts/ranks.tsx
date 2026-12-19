@@ -17,7 +17,6 @@ import type { ReportResult } from '@/api';
 import { textSize } from '@/lib/type-scale';
 import { m } from '@/paraglide/messages.js';
 import { valueWidth } from './axis';
-import { useLook } from './look';
 import { AXIS, gridOf, Hint, Nothing } from './parts';
 import { BARS_MOST, median, SLICES_MOST, type Slice, sliced } from './rows';
 import { barPaint, barRadius, cssPaint, INK, Paint, rowPaint, useStyle } from './style';
@@ -29,8 +28,6 @@ type Drawn = { result: ReportResult; field?: string; before?: ReportResult };
 const BINS = 8;
 /** Up to this many values are drawn as themselves; past it the shape is clearer counted into bins. */
 const DOTS_MOST = 40;
-/** The cells a segmented meter is drawn in: enough that a fortieth of the whole is one of them. */
-const METER_PIPS = 40;
 /// The box a dot strip is laid out in, in its own units: a dot stays round because the box keeps its
 /// shape instead of stretching to the card.
 const STRIP = { w: 320, h: 88, r: 4.5 };
@@ -57,41 +54,19 @@ export function Meter({ result, field }: Drawn) {
   const all = parts(result, field);
   const whole = all.reduce((sum, one) => sum + one.value, 0);
   if (whole === 0) return <Nothing note={m.kit_empty_nothing_to_share()} />;
-  /// Where each part ends along the whole, so a cell can be asked which part it lands in.
-  const ends: number[] = [];
-  for (const one of all) ends.push((ends.at(-1) ?? 0) + one.value);
-  /// A cell and the part it lands in: a cell is its place in the row, so that is its key.
-  const cells = Array.from({ length: METER_PIPS }, (_, at) => {
-    const through = ((at + 0.5) / METER_PIPS) * whole;
-    const found = ends.findIndex((end) => through <= end);
-    return { key: `cell-${at}`, part: found === -1 ? all.length - 1 : found };
-  });
 
   return (
     <div className="flex h-full flex-col justify-center gap-3">
-      {style === 'segments' ? (
-        <div className="flex w-full gap-[3px]">
-          {cells.map((cell) => (
-            <span
-              key={cell.key}
-              className="h-3 flex-1 rounded-[2px]"
-              style={{ background: ink(all[cell.part], cell.part) }}
-              title={all[cell.part]?.label}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="flex h-3 w-full gap-0.5 overflow-hidden">
-          {all.map((one, at) => (
-            <span
-              key={one.label}
-              className="h-full min-w-0.5 rounded-sm first:rounded-l-md last:rounded-r-md"
-              style={{ width: `${(one.value / whole) * 100}%`, ...cssPaint(style, ink(one, at)) }}
-              title={`${one.label} · ${one.shown || one.value}`}
-            />
-          ))}
-        </div>
-      )}
+      <div className="flex h-3 w-full gap-0.5 overflow-hidden">
+        {all.map((one, at) => (
+          <span
+            key={one.label}
+            className="h-full min-w-0.5 rounded-sm first:rounded-l-md last:rounded-r-md"
+            style={{ width: `${(one.value / whole) * 100}%`, ...cssPaint(style, ink(one, at)) }}
+            title={`${one.label} · ${one.shown || one.value}`}
+          />
+        ))}
+      </div>
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-label">
         {all.map((one, at) => (
           <li key={one.label} className="flex items-center gap-1.5">
@@ -144,7 +119,6 @@ export function Rank({ result, field }: Drawn) {
  * themselves; past that they are counted into bins.
  */
 export function Spread({ result, field }: Drawn) {
-  const look = useLook();
   const style = useStyle();
   const id = useId();
   const values = sliced(result, field)
@@ -178,9 +152,9 @@ export function Spread({ result, field }: Drawn) {
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={bins} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
         <defs>
-          <Paint id={id} style={style} />
+          <Paint id={id} />
         </defs>
-        {look.grid ? <CartesianGrid vertical={false} {...gridOf(style)} /> : null}
+        <CartesianGrid vertical={false} {...gridOf(style)} />
         <XAxis dataKey="label" interval={0} {...AXIS} />
         <YAxis width={valueWidth(most)} allowDecimals={false} {...AXIS} />
         <Tooltip content={<Hint />} cursor={{ fill: 'var(--muted)' }} />

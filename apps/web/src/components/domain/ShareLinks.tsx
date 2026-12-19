@@ -303,7 +303,6 @@ export function SharedLinksSection<T extends Given>({
           }
         />
         <DataTable
-          dense
           rows={items ?? undefined}
           loading={!items}
           columns={columns}

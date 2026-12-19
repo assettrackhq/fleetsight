@@ -1,0 +1,94 @@
+import type { SensorDef, SensorTemplate, SensorTemplateEntry } from '@fleetsight/contract';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter } from 'react-router-dom';
+import { describe, expect, it } from 'vitest';
+import { FlatHost } from '@/components/layout/ContentContext';
+import { EntryPanel } from './entry';
+import { NewTemplatePanel } from './new';
+import { TemplatePanel } from './panel';
+
+const entry: SensorTemplateEntry = {
+  id: 'e1',
+  name: 'Ignition',
+  type: 'ignition',
+  formulas: ['bit(jt808.status, 1)'],
+  unit: '',
+  icon: 'key',
+  calibration: [],
+  min: null,
+  max: null,
+  validator: null,
+  intervals: [],
+  digital: null,
+  shown: true,
+  unavailable: null,
+  channel: null,
+};
+
+const template: SensorTemplate = { id: 't1', name: 'Truck', entries: [entry], units: 1 };
+
+const system: SensorDef[] = [];
+
+const flat = (child: React.ReactNode) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <FlatHost.Provider value>{child}</FlatHost.Provider>
+    </MemoryRouter>,
+  );
+
+describe('sensor template editors', () => {
+  it('puts the template name above the sensors group', () => {
+    const html = flat(
+      <TemplatePanel
+        template={template}
+        system={system}
+        parameters={[]}
+        channels={[]}
+        mayWrite
+        onClose={() => {}}
+        onRename={async () => {}}
+        onDelete={async () => {}}
+        flat
+      />,
+    );
+    expect(html.indexOf('Name')).toBeLessThan(html.indexOf('<h3'));
+    expect(html).toContain('>Sensors<');
+  });
+
+  it('opens the new template editor with its name, from-unit row and sensors group', () => {
+    const html = flat(
+      <NewTemplatePanel
+        units={[{ id: 'u1', name: 'Van' }]}
+        onClose={() => {}}
+        onCreated={() => {}}
+        flat
+      />,
+    );
+    expect(html.indexOf('Name')).toBeLessThan(html.indexOf('From unit'));
+    expect(html.indexOf('From unit')).toBeLessThan(html.indexOf('Sensors'));
+    expect(html.indexOf('Sensors')).toBeLessThan(html.indexOf('Add sensor'));
+    expect(html).toContain('Name the template first');
+    expect(html).toMatch(/<input[^>]*autofocus/);
+    expect(html).not.toContain('>Cancel<');
+  });
+
+  it('puts the entry name above its value group', () => {
+    const html = flat(
+      <EntryPanel
+        entry={entry}
+        template={template.name}
+        others={[]}
+        parameters={[]}
+        channels={[]}
+        mayWrite
+        onBack={() => {}}
+        onClose={() => {}}
+        onPatch={async () => true}
+        onDelete={async () => true}
+        flat
+      />,
+    );
+    expect(html.indexOf('Name')).toBeLessThan(html.indexOf('<h3'));
+    expect(html).toContain('>Value<');
+  });
+});

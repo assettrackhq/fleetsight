@@ -2,10 +2,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import type { ApiKey, Me } from '@/api';
 
-vi.mock('@/app/appearance', async (original) => ({
-  ...(await original<typeof import('@/app/appearance')>()),
-  useAppearance: () => ({ density: 'comfortable' }),
-}));
 // useLoad reads an external store with no server snapshot, so a static render cannot run it.
 const load = vi.hoisted(() => ({ error: null as string | null }));
 vi.mock('@/api', async (original) => ({

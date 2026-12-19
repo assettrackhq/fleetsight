@@ -200,7 +200,6 @@ export function ZonesPage() {
             </div>
             <Card className="overflow-hidden p-0">
               <DataTable
-                dense
                 rows={shown}
                 loading={!zones && !failed}
                 columns={columns}

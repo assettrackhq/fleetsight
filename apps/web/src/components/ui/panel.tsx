@@ -1,8 +1,17 @@
 // The shell every panel that floats over the map wears: one head, one close button, a body that scrolls.
 // Every panel is the same width, bar a detail beside a list, and folds sideways to a strip.
 
-import { type ComponentProps, type ReactNode, useEffect, useId, useRef, useState } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from 'react';
 import { ArrowLeft, ChevronDown, Maximize2, Minimize2, PanelLeft } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { Button, CloseButton } from '@/components/ui/button';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -34,6 +43,7 @@ export function Panel({
   scroll = true,
   foldable = true,
   expandable = true,
+  flat = false,
   className,
   children,
 }: {
@@ -65,6 +75,8 @@ export function Panel({
   foldable?: boolean;
   /** False for a pane that steps through levels rather than grows: no full screen button. */
   expandable?: boolean;
+  /** The Settings window's detail view: no card, no folding, a back row and a sticky footer. */
+  flat?: boolean;
   className?: string;
   children: ReactNode;
 }) {
@@ -88,6 +100,45 @@ export function Panel({
     wasStripped.current = stripped;
     if (!stripped) document.getElementById(foldId)?.focus();
   }, [stripped, foldId]);
+  if (flat)
+    return (
+      <section
+        ref={self}
+        aria-labelledby={titleId}
+        className={cn('flex min-h-0 flex-1 flex-col', className)}
+      >
+        <header className="flex min-h-head shrink-0 items-center gap-2">
+          {onBack ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onBack}
+              aria-label={m.common_button_back()}
+              title={m.common_button_back()}
+              className="-ml-1.5"
+            >
+              <ArrowLeft className="size-4" />
+            </Button>
+          ) : null}
+          <PaneTitle
+            id={titleId}
+            title={title}
+            path={path}
+            to={titleTo}
+            className="flex-1 text-title"
+          />
+          {actions}
+          {typeof menu === 'function' ? menu(fullItem) : menu}
+          {focus ? <UnitPageMenu to={focus} /> : null}
+        </header>
+        <div className={cn('flex-1', footer && 'pb-12')}>{children}</div>
+        {footer ? (
+          <div className="sticky -bottom-3 z-10 -mx-3 -mt-12 -mb-3 flex h-12 shrink-0 items-center justify-end gap-2 border-t border-border bg-card px-3">
+            {footer}
+          </div>
+        ) : null}
+      </section>
+    );
   if (stripped)
     return (
       <FoldedStrip
@@ -162,7 +213,8 @@ export function Panel({
 
 /**
  * A block inside a pane that opens and closes on its own head: details, location, comments.
- * New kinds of information (weather, say) are one more of these, not a new layout.
+ * New kinds of information (weather, say) are one more of these, not a new layout. Without a
+ * title it is a plain block, for the item's own row above the groups.
  */
 export function PaneSection({
   title,
@@ -170,14 +222,32 @@ export function PaneSection({
   open: initial = true,
   children,
 }: {
-  title: string;
+  /** The block's heading; omit it for a block with no group title. */
+  title?: string;
   count?: number;
   open?: boolean;
   children: ReactNode;
 }) {
+  const flat = useContext(FlatHost);
+  if (flat)
+    return (
+      <section className="grid border-b border-border py-2 last:border-0">
+        {title ? (
+          <h3 className="flex items-baseline gap-2 pb-1.5 text-body font-semibold">
+            {title}
+            {count !== undefined ? (
+              <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+            ) : null}
+          </h3>
+        ) : null}
+        {children}
+      </section>
+    );
+  if (!title)
+    return <section className="grid border-b border-border last:border-0">{children}</section>;
   return (
     <details open={initial} className="group border-b border-border last:border-0">
-      <summary className="flex w-full summary-reset items-center gap-2 bg-muted px-4 py-2 text-left text-label font-semibold tracking-wide text-muted-foreground uppercase hover:bg-subtle">
+      <summary className="flex w-full summary-reset items-center gap-2 px-4 py-2 text-left text-label font-semibold tracking-wide text-muted-foreground uppercase hover:bg-subtle">
         <span className="flex-1">{title}</span>
         {count !== undefined ? <span className="tabular-nums font-normal">{count}</span> : null}
         <ChevronDown className="size-3.5 group-open:rotate-180" />

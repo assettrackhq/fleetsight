@@ -9,12 +9,14 @@ import {
   type SensorTemplateEntryBody,
   templateSensors,
 } from '@fleetsight/contract';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { say } from '@/api';
+import { Tag } from '@/components/icons';
 import { FailedState } from '@/components/ui/feedback';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
-import { Panel, PaneSection, TitleInput } from '@/components/ui/panel';
+import { Panel, PaneSection } from '@/components/ui/panel';
+import { FieldRow, SectionRows } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { draftOf } from '@/screens/unit/sensors/add';
 import { sensorApi } from '@/screens/unit/sensors/api';
@@ -34,6 +36,10 @@ export function TemplatePanel({
   onClose,
   onRename,
   onDelete,
+  initialEntries,
+  autoFocusName = false,
+  openAdd = false,
+  flat = false,
 }: {
   template: SensorTemplate;
   /** The system sensors every unit has, which an entry may read. */
@@ -46,14 +52,28 @@ export function TemplatePanel({
   onClose: () => void;
   onRename: (name: string) => Promise<unknown>;
   onDelete: () => Promise<void>;
+  /** Entries already in hand for a template just made, shown before the list answers. */
+  initialEntries?: Entry[];
+  /** Focus the name field once on arrival, for a template just made from its name. */
+  autoFocusName?: boolean;
+  /** Open the add-sensor menu once on arrival, when making the template was its trigger. */
+  openAdd?: boolean;
+  /** Flat inside the Settings window's pane rather than a side panel. */
+  flat?: boolean;
 }) {
-  const [entries, setEntries] = useState<Entry[] | null>(null);
+  const [entries, setEntries] = useState<Entry[] | null>(initialEntries ?? null);
   const [failed, setFailed] = useState<string | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const [name, setName] = useState(template.name);
   const [dropping, setDropping] = useState(false);
+  const startName = useRef(autoFocusName);
+  const startAdd = useRef(openAdd);
+  useEffect(() => {
+    startName.current = false;
+    startAdd.current = false;
+  }, []);
   const store = useMemo(
     () => sensorStore(sensorApi({ kind: 'template', id: template.id }), setEntries, say),
     [template.id],
@@ -65,11 +85,19 @@ export function TemplatePanel({
   }, [store]);
   useEffect(load, [load]);
 
-  const rename = () => {
-    const next = name.trim();
-    if (!next || next === template.name) return setName(template.name);
+  const shownName = mayWrite ? name : template.name;
+  const keepName = (typed: string) => {
+    const next = typed.trim();
+    if (!next || next === template.name) {
+      setName(template.name);
+      return false;
+    }
     setName(next);
-    void onRename(next).then((done) => done || setName(template.name));
+    return onRename(next).then((done) => {
+      if (done) return true;
+      setName(template.name);
+      return false;
+    });
   };
   const create = async (draft: SensorTemplateEntryBody) => {
     setBusy(true);
@@ -90,7 +118,8 @@ export function TemplatePanel({
     channels,
     mayWrite,
     onBack: () => setOpen(null),
-    onClose,
+    onClose: () => setOpen(null),
+    flat,
   };
   if (shown)
     return (
@@ -123,49 +152,53 @@ export function TemplatePanel({
 
   return (
     <Panel
-      title={
-        mayWrite ? (
-          <TitleInput
-            value={name}
-            onChange={(e) => setName(e.currentTarget.value)}
-            onBlur={rename}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-              if (e.key === 'Escape') setName(template.name);
-            }}
-          />
-        ) : (
-          template.name
-        )
-      }
+      title={shownName}
       foldable={false}
+      onBack={flat ? onClose : undefined}
       onClose={onClose}
+      flat={flat}
       menu={mayWrite ? <MoreMenu items={[deleteItem(() => setDropping(true))]} /> : null}
     >
+      <PaneSection>
+        <SectionRows>
+          <FieldRow
+            icon={Tag}
+            label={m.common_term_name()}
+            placeholder={m.common_term_name()}
+            value={shownName}
+            disabled={!mayWrite}
+            autoFocus={startName.current}
+            onCommit={keepName}
+          />
+        </SectionRows>
+      </PaneSection>
       <PaneSection title={m.common_term_sensors()} count={entries ? all.length : undefined}>
         {failed ? (
           <FailedState title={m.common_error_unreachable()} error={failed} onRetry={load} />
         ) : null}
-        <ul className="grid grid-cols-1 px-2 py-2">
-          {all.map((e) => (
-            <SensorRow
-              key={e.id}
-              sensor={{ ...e, formula: e.formulas.join(', ') }}
-              active={false}
-              movable={mayWrite}
-              onOpen={() => setOpen({ id: e.id })}
-              onDragStart={() => setDragging(e.id)}
-              onDragEnd={() => setDragging(null)}
-              onDrop={() => {
-                if (dragging) void store.reorder(dragging, e.id);
-              }}
-            />
-          ))}
-        </ul>
+        <SectionRows>
+          <ul className="grid grid-cols-1">
+            {all.map((e) => (
+              <SensorRow
+                key={e.id}
+                sensor={{ ...e, formula: e.formulas.join(', ') }}
+                active={false}
+                movable={mayWrite}
+                onOpen={() => setOpen({ id: e.id })}
+                onDragStart={() => setDragging(e.id)}
+                onDragEnd={() => setDragging(null)}
+                onDrop={() => {
+                  if (dragging) void store.reorder(dragging, e.id);
+                }}
+              />
+            ))}
+          </ul>
+        </SectionRows>
         {mayWrite && entries && !failed ? (
-          <div className="px-4 pb-3">
+          <div className={flat ? 'pb-3' : 'px-4 pb-3'}>
             <AddSensorMenu
               have={all.map((e) => e.type)}
+              defaultOpen={startAdd.current}
               onPick={(c) => {
                 const { formula: _, ...fields } = draftOf(c);
                 setOpen({ draft: { ...fields, formulas: [''] }, n: Date.now() });

@@ -315,6 +315,7 @@ export function ChartRows({ scope, config, onChange }: ExtraProps) {
         value={filterSummary(own, free)}
         disabled={free.length === 0}
         className="w-max max-w-[min(32rem,calc(100vw-1rem))] p-3"
+        look="editor"
       >
         {() => (
           <WidgetFilters

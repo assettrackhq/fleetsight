@@ -7,11 +7,6 @@ import { units } from '@/mock/fixtures';
 import { INFO } from './info';
 import type { BodyProps } from './model';
 
-vi.mock('@/app/appearance', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/app/appearance')>()),
-  useAppearance: () => ({ density: 'comfortable' }),
-}));
-
 vi.mock('./scope', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./scope')>()),
   useScopeUnits: () => ({ units: units.slice(0, 2), error: 'server down' }),

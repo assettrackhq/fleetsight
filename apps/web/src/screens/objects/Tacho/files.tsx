@@ -126,7 +126,6 @@ export function FilesPage({ unmatched = false }: { unmatched?: boolean }) {
       <Problem error={failed} />
       <Card className="overflow-hidden p-0">
         <DataTable
-          dense
           rows={data?.files}
           loading={!data && !failed}
           columns={columns}

@@ -218,6 +218,7 @@ export function UnitRows({
             disabled={!mayWrite}
             value={channel.on ? channel.name : m.settings_text_channel_off({ name: channel.name })}
             className="grid w-72 gap-1 p-2"
+            look="editor"
           >
             {(close) => (
               <ChannelMenu

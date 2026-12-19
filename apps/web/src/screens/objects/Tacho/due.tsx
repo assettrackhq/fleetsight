@@ -178,7 +178,6 @@ export function DuePage({ cards = false }: { cards?: boolean }) {
       <Problem error={failed ?? error} />
       <Card className="overflow-hidden p-0">
         <DataTable
-          dense
           rows={rows}
           loading={!data && !failed}
           columns={columns}

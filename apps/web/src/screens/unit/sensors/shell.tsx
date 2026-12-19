@@ -9,10 +9,12 @@ import {
   TYPE_ICON,
 } from '@fleetsight/contract';
 import { type ReactNode, useState } from 'react';
+import { Tag } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { deleteItem, type MenuItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
-import { Panel, TitleInput } from '@/components/ui/panel';
+import { Panel, PaneSection, TitleInput } from '@/components/ui/panel';
+import { FieldRow, SectionRows } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { renamed } from './panel-state';
 import { IntervalsSection, LimitsSection } from './ranges';
@@ -47,11 +49,15 @@ export function useSensorEdit<D extends Shown>(
       icon: d.icon === TYPE_ICON[d.type as SensorType] ? TYPE_ICON[type] : d.icon,
     }));
   };
+  const keep = (typed: string) => {
+    if (fresh) return;
+    return renamed(typed, sensor.name, onPatch, setName);
+  };
   const rename = () => {
     if (fresh) return;
-    void renamed(name, sensor.name, onPatch, setName);
+    void keep(name);
   };
-  return { draft, shown, name, setName, change, retype, rename };
+  return { draft, shown, name, setName, change, retype, rename, keep };
 }
 
 export function SensorShell({
@@ -67,6 +73,7 @@ export function SensorShell({
   path,
   onDelete,
   items = [],
+  flat = false,
   children,
 }: {
   edit: ReturnType<typeof useSensorEdit>;
@@ -85,17 +92,39 @@ export function SensorShell({
   onDelete?: () => void;
   /** The ⋯ menu's rows ahead of Delete. */
   items?: MenuItem[];
+  /** Flat inside the Settings window's pane rather than a side panel. */
+  flat?: boolean;
   /** Under the sections: what it would read. */
   children?: ReactNode;
 }) {
-  const { shown, name, setName, change, retype, rename } = edit;
+  const { shown, name, setName, change, retype, rename, keep } = edit;
   const [dropping, setDropping] = useState(false);
   const props = { sensor: shown, others, change, disabled: !editable };
   const menu = [...items, ...(editable && onDelete ? [deleteItem(() => setDropping(true))] : [])];
+  const heading = editable ? name.trim() || (add ? m.unit_title_new_sensor() : saved) : saved;
+  const nameField = flat ? (
+    <FieldRow
+      icon={Tag}
+      label={m.common_term_name()}
+      placeholder={m.common_term_name()}
+      value={editable ? name : saved}
+      disabled={!editable}
+      autoFocus={editable && add !== undefined}
+      blank={add !== undefined}
+      onInput={editable && add !== undefined ? setName : undefined}
+      onCommit={(next) => {
+        if (!editable) return;
+        if (add !== undefined) return setName(next);
+        return keep(next);
+      }}
+    />
+  ) : undefined;
   return (
     <Panel
       title={
-        editable ? (
+        flat ? (
+          heading
+        ) : editable ? (
           <TitleInput
             value={name}
             placeholder={m.unit_title_new_sensor()}
@@ -116,6 +145,7 @@ export function SensorShell({
       expandable={!onBack}
       foldable={false}
       onClose={onClose}
+      flat={flat}
       footer={
         add ? (
           <div className="flex justify-end gap-2">
@@ -130,6 +160,11 @@ export function SensorShell({
       }
       menu={menu.length ? <MoreMenu items={menu} /> : null}
     >
+      {nameField ? (
+        <PaneSection>
+          <SectionRows>{nameField}</SectionRows>
+        </PaneSection>
+      ) : null}
       <ValueSection {...props} onRetype={retype} formula={formula} />
       {isDigital(shown.type) ? <ReadsAsSection {...props} /> : <IntervalsSection {...props} />}
       <LimitsSection {...props} />

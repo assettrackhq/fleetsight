@@ -66,7 +66,6 @@ export function KeyTable({
   return (
     <Card className="overflow-hidden p-0">
       <DataTable
-        dense
         rows={keys}
         loading={loading}
         columns={keyColumns}

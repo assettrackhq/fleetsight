@@ -17,27 +17,12 @@ const WEEKDAYS = Array.from({ length: 7 }, (_, at) => {
   };
 });
 
-/// Where a day's mark sits in its cell: the whole cell, or a dot in the middle of it.
-const DAY_SHAPE: Record<ChartStyle, string> = {
-  plain: 'inset-0',
-  gradient: 'inset-0',
-  segments: 'top-1/2 left-1/2 aspect-square -translate-1/2 rounded-full',
-  hatch: 'inset-0',
-  neon: 'top-1/2 left-1/2 aspect-square -translate-1/2 rounded-full',
-};
-
 /// Past this share of the busiest day a hatched cell is drawn solid, so the peaks stand out.
 const HATCH_SOLID = 0.75;
 
-/** A day's mark at `share` of the busiest day. A dot grows with the day instead of darkening. */
+/** A day's mark at `share` of the busiest day: plain fades in, hatch fills in. */
 function dayPaint(style: ChartStyle, share: number): CSSProperties {
   const strength = 6 + share * 94;
-  if (style === 'segments' || style === 'neon')
-    return {
-      height: `${30 + share * 70}%`,
-      background: mix(INK, 35 + share * 65),
-      boxShadow: style === 'neon' ? `0 0 ${2 + share * 8}px ${mix(INK, 70)}` : undefined,
-    };
   if (style === 'hatch')
     return share > HATCH_SOLID
       ? { background: INK }
@@ -45,10 +30,6 @@ function dayPaint(style: ChartStyle, share: number): CSSProperties {
           background: hatchCss(mix(INK, strength)),
           boxShadow: `inset 0 0 0 1px ${mix(INK, strength)}`,
         };
-  if (style === 'gradient')
-    return {
-      background: `linear-gradient(to bottom, ${mix(INK, strength)}, ${mix(INK, strength * 0.65)})`,
-    };
   return { background: INK, opacity: strength / 100 };
 }
 
@@ -83,8 +64,8 @@ export function Calendar({
   const weeks = Math.ceil((last - start + DAY_MS) / (7 * DAY_MS));
   const top = Math.max(...days.map((one) => one.value), 1);
   const column = result.columns.find((one) => one.key === measure);
-  /// A dot under the date is small for a quiet day, so the date stays dark over it.
-  const light = (share: number) => share > 0.55 && style !== 'segments' && style !== 'neon';
+  /// A mark under the date is small for a quiet day, so the date stays dark over it.
+  const light = (share: number) => share > 0.55;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-1.5 overflow-auto">
@@ -113,13 +94,12 @@ export function Calendar({
             <span
               key={key}
               className={cn(
-                'relative flex h-6 items-center justify-center overflow-hidden tabular-nums',
-                style === 'gradient' ? 'rounded-md' : 'rounded-sm',
-                (style === 'plain' || style === 'gradient') && 'ring-1 ring-border/60',
+                'relative flex h-6 items-center justify-center overflow-hidden rounded-sm tabular-nums',
+                style === 'plain' && 'ring-1 ring-border/60',
               )}
               title={`${key} · ${value}`}
             >
-              <span className={cn('absolute', DAY_SHAPE[style])} style={dayPaint(style, share)} />
+              <span className="absolute inset-0" style={dayPaint(style, share)} />
               <span
                 className={`relative ${light(share) ? 'text-primary-foreground' : 'text-foreground'}`}
               >

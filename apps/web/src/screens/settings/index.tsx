@@ -46,8 +46,8 @@ export function SettingsRoutes({ me, refresh }: { me: Me; refresh: () => void })
         <Route path="users" element={<PeopleSettings />} />
         <Route path="access" element={<KeysSettings />} />
         <Route path="email" element={<EmailSettings />} />
-        <Route path="templates/sensors" element={<SensorTemplatesSettings />} />
-        <Route path="templates/alerts" element={<AlertsSettings />} />
+        <Route path="templates/sensors/*" element={<SensorTemplatesSettings />} />
+        <Route path="templates/alerts/*" element={<AlertsSettings />} />
         {FLEET_SCREENS.map(({ path, Screen }) => (
           <Route
             key={path}

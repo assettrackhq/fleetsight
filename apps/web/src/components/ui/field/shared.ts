@@ -25,6 +25,9 @@ export const CHIP =
 
 export const POPUP = 'z-50 rounded-md border border-border bg-card shadow-pop';
 
+/** The height a popup may grow to: the room Radix measured on the side it opened, so a long menu scrolls instead of leaving the screen. */
+export const POPUP_HEIGHT = 'max-h-[var(--radix-popover-content-available-height)]';
+
 export const CALENDAR = {
   root: 'text-body',
   months: 'relative',

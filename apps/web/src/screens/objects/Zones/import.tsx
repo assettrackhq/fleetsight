@@ -177,7 +177,7 @@ export function ImportZones({ onDone }: { onDone: () => void }) {
               />
             </Row>
           ) : null}
-          {lines.length ? <DataTable dense rows={lines} columns={columns} /> : null}
+          {lines.length ? <DataTable rows={lines} columns={columns} /> : null}
         </div>
       </Modal>
     </>

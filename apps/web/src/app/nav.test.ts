@@ -201,6 +201,18 @@ describe('settingsSectionOf', () => {
     expect(settingsSectionOf('/settings/templates/alerts').label).toBe('Alerts');
   });
 
+  it('keeps the item addresses of the template editors under their section', () => {
+    for (const path of [
+      '/settings/templates/alerts/new',
+      '/settings/templates/alerts/a1',
+      '/settings/templates/sensors/new',
+      '/settings/templates/sensors/t1',
+    ])
+      expect(settingsSectionOf(path).to).toBe(path.slice(0, path.lastIndexOf('/')));
+    expect(settingsSectionOf('/settings/templates/alerts/new').label).toBe('Alerts');
+    expect(settingsSectionOf('/settings/templates/sensors/t1').label).toBe('Sensors');
+  });
+
   it('never selects a disabled section', () => {
     for (const s of SETTINGS_SECTIONS.filter((x) => x.disabled)) {
       expect(settingsSectionOf(s.to).to).not.toBe(s.to);
@@ -252,6 +264,8 @@ describe('screenName', () => {
     expect(screenName('/settings/appearance')).toBe('Appearance');
     expect(screenName('/settings/email')).toBe('Email');
     expect(screenName('/settings/templates/alerts')).toBe('Alerts');
+    expect(screenName('/settings/templates/alerts/new')).toBe('Alerts');
+    expect(screenName('/settings/templates/sensors/t1')).toBe('Sensors');
     expect(screenName('/settings/users/p1')).toBe('Users');
     expect(screenName('/objects/units')).toBe('Units');
     expect(screenName('/objects/zones')).toBe('Zones');

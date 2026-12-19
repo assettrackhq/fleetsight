@@ -1,10 +1,9 @@
-// The two charts the Charts card draws above its rows: a line and a column chart made of the real
-// chart parts, so every switch below them changes what is on screen and not a picture of it.
+// The two charts the Charts section draws below its rows: a line and a column chart made of the
+// real chart parts, so every option above them changes what is on screen and not a picture of it.
 
 import { useId } from 'react';
 import { BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { litPeak, PEAK_ROOM, paintedBars } from '@/charts/bars';
-import { useLook } from '@/charts/look';
 import { AXIS, Curve, gridOf, Hint } from '@/charts/parts';
 import { Paint, useStyle } from '@/charts/style';
 import { TONES } from '@/charts/tones';
@@ -24,21 +23,20 @@ const COLUMNS = [9, 16, 24, 31, 22, 14, 27].map((value, at) => ({
 }));
 
 function Columns() {
-  const look = useLook();
   const style = useStyle();
   const id = useId();
-  const top = litPeak(style, COLUMNS, look.labels) ? PEAK_ROOM.top : 14;
+  const top = litPeak(style, COLUMNS) ? PEAK_ROOM.top : 14;
   return (
     <ResponsiveContainer width="100%" height="100%">
       <BarChart data={COLUMNS} margin={{ top, right: 8, bottom: 0, left: 0 }}>
         <defs>
-          <Paint id={id} style={style} />
+          <Paint id={id} />
         </defs>
-        {look.grid ? <CartesianGrid vertical={false} {...gridOf(style)} /> : null}
+        <CartesianGrid vertical={false} {...gridOf(style)} />
         <XAxis dataKey="label" interval={0} {...AXIS} />
         <YAxis width={28} allowDecimals={false} {...AXIS} />
         <Tooltip content={<Hint />} cursor={{ fill: 'var(--muted)' }} />
-        {paintedBars({ style, id, rows: COLUMNS, labels: look.labels, most: 32 })}
+        {paintedBars({ style, id, rows: COLUMNS, most: 32 })}
       </BarChart>
     </ResponsiveContainer>
   );

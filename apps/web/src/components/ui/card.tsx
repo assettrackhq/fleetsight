@@ -8,7 +8,13 @@ import { TONE_TILE, type Tone } from './tone';
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   const flat = useContext(FlatHost);
   return (
-    <div className={cn(!flat && 'rounded-lg border border-border bg-card shadow-card', className)}>
+    <div
+      className={cn(
+        !flat && 'rounded-lg border border-border bg-card shadow-card',
+        className,
+        flat && 'overflow-visible',
+      )}
+    >
       {children}
     </div>
   );

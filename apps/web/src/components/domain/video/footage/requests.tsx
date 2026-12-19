@@ -56,13 +56,7 @@ export function RecentRequests({ unit, asked }: { unit: Unit; asked: number }) {
     <section className="-mx-3">
       <h3 className={PART_HEAD}>{m.common_term_requests()}</h3>
       <Problem error={error} />
-      <DataTable
-        dense
-        rows={mine}
-        loading={!data && !error}
-        rowsPerSkeleton={3}
-        columns={columns}
-      />
+      <DataTable rows={mine} loading={!data && !error} rowsPerSkeleton={3} columns={columns} />
     </section>
   );
 }

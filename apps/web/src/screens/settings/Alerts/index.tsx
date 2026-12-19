@@ -1,29 +1,32 @@
 // Settings → Alerts: what turns device input into a task, a letter, a push or a pop-up. The list
-// opens an alert beside it; nothing is kept until Save, which sends the whole alert. Its switch
-// turns it on or off at once. An install starts with none.
+// opens an alert in the window's own content pane; each alert has its own address inside Settings.
+// Nothing is kept until Save, which sends the whole alert. Its switch turns it on or off at once.
 
 import type { Alert, AlertBody, Alerts } from '@fleetsight/contract';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { can } from '@/access';
 import { api, type People, type Settings, type Units, useLoad, useSend } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
 import { unitsLabel } from '@/components/domain/UnitsField';
 import { History, Plus, TriangleExclamationPoint } from '@/components/icons';
-import { SplitView } from '@/components/layout/SplitView';
-import { Link, useGo } from '@/components/nav';
-import { Button, buttonStyles } from '@/components/ui/button';
+import { Link, useGo, useMove } from '@/components/nav';
+import { buttonStyles } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/feedback';
+import { EmptyState, Skeleton } from '@/components/ui/feedback';
 import { SwitchTrack } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
+import { ActionRow, SectionRows } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useUnitGroups } from '@/domain/unitGroups';
 import { ago } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
+import { templateIdOf, templateListHref, templatePath } from '../paths';
 import { SectionHead } from '../SectionHead';
 import { useMe } from '../Shell';
-import { blank, bodyOf, conditionText, type Draft, draftOf } from './model';
+import { blank, bodyOf, draftOf } from './draft';
+import { conditionText, type Draft } from './model';
 import { AlertPanel } from './panel';
 import { usePlaces } from './zone';
 
@@ -33,6 +36,8 @@ export function AlertsSettings() {
   const me = useMe();
   const mayWrite = can(me, 'alerts.write');
   const go = useGo();
+  const move = useMove();
+  const location = useLocation();
   const { data, error: failed, reload } = useLoad<Alerts>('/alerts');
   const { data: fleet, error: noUnits } = useLoad<Units>('/vehicles');
   const { data: people, error: noPeople } = useLoad<People>('/users');
@@ -42,54 +47,89 @@ export function AlertsSettings() {
   const { send, busy, error } = useSend();
   const [edit, setEdit] = useState<Draft | null>(null);
   const [opened, setOpened] = useState<Draft | null>(null);
+  const editRef = useRef<Draft | null>(null);
+  editRef.current = edit;
   const { params, set } = useUrlFilters();
   const q = params.get('q')?.toLowerCase();
   const alerts = data?.alerts ?? null;
   const units = fleet?.vehicles ?? [];
-  // Counts what the panel was opened with, so a late answer leaves a newer panel alone.
+  const routeId = templateIdOf(location.pathname, 'alerts');
+  const listHref = templateListHref('alerts', location.search);
+  const back = () => move(listHref, { replace: true, state: location.state });
+  const goItem = (id: string) =>
+    move(templatePath('alerts', id) + location.search, { state: location.state });
+  // Counts what the editor was opened with, so a late answer leaves a newer editor alone.
   const opening = useRef(0);
-  const open = useCallback((next: Draft | null) => {
+  const show = useCallback((next: Draft | null) => {
     opening.current += 1;
+    editRef.current = next;
     setEdit(next);
     setOpened(next);
   }, []);
-  // A unit's page links here with the alert to open.
-  const asked = params.get('open');
+
   useEffect(() => {
-    if (!asked || !alerts) return;
-    const found = alerts.find((a) => a.id === asked);
-    if (found) open(draftOf(found));
-    set('open', null);
-  }, [asked, alerts, set, open]);
+    if (routeId === null) {
+      if (editRef.current !== null) show(null);
+      return;
+    }
+    if (routeId === 'new') {
+      if (!editRef.current || editRef.current.id !== null) show(blank(me.id));
+      return;
+    }
+    if (editRef.current?.id === routeId) return;
+    if (!alerts) return;
+    const found = alerts.find((a) => a.id === routeId);
+    if (found) show(draftOf(found));
+    else move(listHref, { replace: true, state: location.state });
+  }, [routeId, alerts, listHref, move, location.state, show, me.id]);
+
   const shown = alerts?.filter((a) => !q || a.name.toLowerCase().includes(q));
+  const problem = error ?? failed ?? noUnits ?? noPeople ?? noSettings ?? noUnitGroups ?? noPlaces;
 
   const keep = (id: string | null, body: AlertBody) =>
     send(() => (id ? api.put<Alert>(`/alerts/${id}`, body) : api.post<Alert>('/alerts', body)));
 
   const save = async () => {
-    const body = edit && bodyOf(edit);
-    if (!body) return;
+    const body = edit && bodyOf(edit, places);
+    if (!body || !edit) return;
     const at = opening.current;
+    const wasNew = !edit.id;
     const kept = await keep(edit.id, body);
     reload();
     if (!kept || at !== opening.current) return;
     const saved = draftOf(kept);
     // What was changed while the save was out stays in the editor, under the id it now has.
-    setEdit((now) => (now === edit || !now ? saved : { ...now, id: saved.id }));
+    const now = editRef.current;
+    const next = now === edit || !now ? saved : { ...now, id: saved.id };
+    editRef.current = next;
+    setEdit(next);
     setOpened(saved);
+    if (wasNew)
+      move(templatePath('alerts', kept.id) + location.search, {
+        replace: true,
+        state: location.state,
+      });
   };
 
   const toggle = async (alert: Alert) => {
     const body = bodyOf({ ...draftOf(alert), enabled: !alert.enabled });
     // An alert that cannot be saved as it stands, such as one whose last zone is gone, opens
     // instead: a switch that does nothing explains nothing.
-    if (!body) return open(draftOf(alert));
+    if (!body) {
+      show(draftOf(alert));
+      goItem(alert.id);
+      return;
+    }
     const kept = await keep(alert.id, body);
     reload();
     if (!kept) return;
     // The open editor takes the switch too, or its Save would set the old one back.
     const flip = (d: Draft | null) => (d?.id === kept.id ? { ...d, enabled: kept.enabled } : d);
-    setEdit(flip);
+    setEdit((now) => {
+      const next = flip(now);
+      editRef.current = next;
+      return next;
+    });
     setOpened(flip);
   };
 
@@ -100,7 +140,10 @@ export function AlertsSettings() {
       return true;
     });
     reload();
-    if (gone && at === opening.current) open(null);
+    if (gone && at === opening.current) {
+      show(null);
+      back();
+    }
   };
 
   const columns: Column<Alert>[] = [
@@ -162,74 +205,35 @@ export function AlertsSettings() {
     },
   ];
 
-  return (
-    <>
-      <SectionHead
-        actions={
-          <>
-            <Link to="/log/alerts" className={buttonStyles('outline')}>
+  if (routeId === null)
+    return (
+      <>
+        <SectionHead />
+        <Problem error={problem} />
+        <div className="grid gap-3">
+          <div className="flex items-center gap-2">
+            <div className="min-w-0 flex-1">
+              <FindBar
+                placeholder={m.settings_field_search_alerts()}
+                chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
+                picks={[]}
+                onText={(text) => set('q', text)}
+              />
+            </div>
+            <Link to="/log/alerts" className={buttonStyles('ghost', 'md', 'shrink-0')}>
               {m.settings_button_view_alert_log()}
             </Link>
-            {mayWrite ? (
-              <Button variant="primary" onClick={() => open(blank())}>
-                <Plus className="size-4" /> {m.settings_button_new_alert()}
-              </Button>
-            ) : null}
-          </>
-        }
-      />
-      <Problem
-        error={error ?? failed ?? noUnits ?? noPeople ?? noSettings ?? noUnitGroups ?? noPlaces}
-      />
-      <SplitView
-        editor
-        aside={
-          edit ? (
-            <AlertPanel
-              key={edit.id ?? 'new'}
-              edit={edit}
-              people={people?.users ?? []}
-              units={units}
-              groups={groups ?? []}
-              eventTypes={settings?.eventTypes ?? []}
-              mayWrite={mayWrite}
-              busy={busy}
-              ready={bodyOf(edit) !== null}
-              dirty={stamp(edit) !== stamp(opened)}
-              onChange={(patch) => setEdit({ ...edit, ...patch })}
-              onClose={() => open(null)}
-              onSave={() => void save()}
-              onDelete={() => remove(edit.id)}
-              items={
-                edit.id
-                  ? [
-                      {
-                        label: m.settings_menu_alert_log(),
-                        icon: <History />,
-                        onSelect: () => void go(`/log/alerts?alert=${edit.id}`),
-                      },
-                    ]
-                  : []
-              }
-            />
-          ) : null
-        }
-      >
-        <div className="grid gap-3">
-          <FindBar
-            placeholder={m.settings_field_search_alerts()}
-            chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
-            picks={[]}
-            onText={(text) => set('q', text)}
-          />
+          </div>
           <Card className="overflow-hidden p-0">
             <DataTable
-              dense
               rows={shown}
               loading={!alerts && !failed}
               columns={columns}
-              active={edit?.id ?? null}
-              onRowClick={(a) => open(draftOf(a))}
+              active={null}
+              onRowClick={(a) => {
+                show(draftOf(a));
+                goItem(a.id);
+              }}
               empty={
                 <EmptyState
                   icon={<TriangleExclamationPoint />}
@@ -237,9 +241,61 @@ export function AlertsSettings() {
                 />
               }
             />
+            {mayWrite ? (
+              <SectionRows className="">
+                <ActionRow
+                  icon={Plus}
+                  label={m.settings_button_new_alert()}
+                  onClick={() => {
+                    show(blank(me.id));
+                    goItem('new');
+                  }}
+                />
+              </SectionRows>
+            ) : null}
           </Card>
         </div>
-      </SplitView>
-    </>
+      </>
+    );
+
+  const draft = edit && (routeId === 'new' ? edit.id === null : edit.id === routeId) ? edit : null;
+  if (!draft)
+    return (
+      <div className="flex min-h-full flex-col gap-3">
+        <Problem error={problem} />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+
+  return (
+    <div className="flex min-h-full flex-col gap-3">
+      <Problem error={problem} />
+      <AlertPanel
+        flat
+        edit={draft}
+        people={people?.users ?? []}
+        units={units}
+        groups={groups ?? []}
+        eventTypes={settings?.eventTypes ?? []}
+        mayWrite={mayWrite}
+        busy={busy}
+        dirty={stamp(draft) !== stamp(opened)}
+        onChange={(patch) => setEdit({ ...draft, ...patch })}
+        onClose={back}
+        onSave={() => void save()}
+        onDelete={() => void remove(draft.id)}
+        items={
+          draft.id
+            ? [
+                {
+                  label: m.settings_menu_alert_log(),
+                  icon: <History />,
+                  onSelect: () => void go(`/log/alerts?alert=${draft.id}`),
+                },
+              ]
+            : []
+        }
+      />
+    </div>
   );
 }

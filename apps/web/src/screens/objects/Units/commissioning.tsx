@@ -110,7 +110,6 @@ export function Commissioning({
         action={<CloseButton onClose={onClose} />}
       />
       <DataTable
-        dense
         rows={units}
         columns={columns}
         onRowClick={onOpen}

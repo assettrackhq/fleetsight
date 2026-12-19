@@ -266,7 +266,6 @@ function ManyBody({ scope, config }: BodyProps) {
     <>
       <Problem error={error} />
       <DataTable
-        dense
         height="h-full"
         rows={many.map((u) => ({ ...u, id: u.unitId }))}
         columns={columns}

@@ -66,11 +66,11 @@
   --text-*: initial;
   --text-micro: 10px;
   --text-tick: 10.5px;
-  --text-caption: 11px;
-  --text-label: 12px;
-  --text-body: 13px;
-  --text-field: 14px;
-  --text-title: 15px;
+  --text-caption: 12px;
+  --text-label: 13px;
+  --text-body: 14px;
+  --text-field: 15px;
+  --text-title: 16px;
   --text-heading: 17px;
   --text-figure: 18px;
   --text-figure-lg: 20px;
@@ -170,39 +170,14 @@
     }
   }
 
-  /* Everything the console draws, read bigger or smaller. This is a zoom rather than a root
-     font-size because a great many sizes in this console are written in px, which a font-size
-     would leave where they are. */
-  [data-scale='small'] {
-    --scale: 0.92;
-  }
-  [data-scale='large'] {
-    --scale: 1.1;
-  }
-  :root {
-    zoom: var(--scale, 1);
-  }
-  /* Radix places a popup with a translate in viewport pixels, measured with the zoom already in
-     them, and the zoom then scales the translate a second time: the popup lands up and to the left
-     of its trigger, narrower than it. The wrapper undoes the zoom so the translate lands where it
-     was measured, and the popup inside takes it back so it is drawn at the console's size; the
-     sizes Radix measured come back through --popup-* in the popup's own pixels. */
-  [data-radix-popper-content-wrapper] {
-    zoom: calc(1 / var(--scale, 1));
-  }
-  [data-radix-popper-content-wrapper] > * {
-    zoom: var(--scale, 1);
-    --popup-anchor-width: calc(var(--radix-popper-anchor-width) / var(--scale, 1));
-    --popup-height: calc(var(--radix-popper-available-height) / var(--scale, 1));
-  }
 }
 
 /* What a pane beside a list fills on a wide screen: the sheet's height inside its padding, which
    Sheet measures, so the pane sits as far from the sheet's bottom edge as from its top and sides.
    Until the first measure, the window less the page header (52px), the sheet's margin (4px) and
-   its padding (12px twice); the zoom scales vh like any length, so the window is divided by it. */
+   its padding (12px twice). */
 @utility h-sheet {
-  height: var(--sheet-height, calc(100dvh / var(--scale, 1) - 5rem));
+  height: var(--sheet-height, calc(100dvh - 5rem));
 }
 
 @layer utilities {
@@ -322,22 +297,9 @@
    A squircle reads tighter than a circular arc of the same radius, so the radius grows with it.
    Browsers without corner-shape keep the plain arc. Unlayered, so it outranks theme.css. */
 @supports (corner-shape: squircle) {
+  /* The console draws Soft corners; squircle grows the radius the same way. */
   [data-theme][data-theme] {
     --radius: 1rem;
-  }
-  /* The reader's own choice, grown the same way. Doubled, because theme.css sets the plain-arc
-     values at single specificity and the squircle ones have to outrank them in turn. */
-  [data-radius='none'][data-radius] {
-    --radius: 0;
-  }
-  [data-radius='sharp'][data-radius] {
-    --radius: 0.35rem;
-  }
-  [data-radius='round'][data-radius] {
-    --radius: 1.6rem;
-  }
-  [data-radius='wide'][data-radius] {
-    --radius: 2.2rem;
   }
   * {
     corner-shape: squircle;

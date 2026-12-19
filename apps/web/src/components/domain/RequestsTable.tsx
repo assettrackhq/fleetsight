@@ -234,7 +234,6 @@ export function RequestsTable({
       <Problem error={error ?? libraryError ?? failed} />
       <Card className={cn('overflow-hidden p-0', fill && 'flex min-h-0 flex-1 flex-col')}>
         <DataTable
-          dense
           height={fill ? 'min-h-0 flex-1' : undefined}
           rows={ready ? lines : undefined}
           loading={!ready}

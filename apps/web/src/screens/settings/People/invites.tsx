@@ -52,7 +52,6 @@ export function InvitationsCard({
     <Card className="overflow-hidden p-0">
       <CardHead title={m.settings_panel_invitations()} />
       <DataTable
-        dense
         rows={invites}
         loading={!invites}
         columns={COLUMNS}

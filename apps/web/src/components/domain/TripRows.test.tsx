@@ -22,9 +22,9 @@ const html = (t: UnitTrip, mayWrite = true) =>
   renderToStaticMarkup(<TripRows trip={t} mayWrite={mayWrite} onUpdate={() => {}} />);
 
 const control = (out: string, label: string) =>
-  [...out.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)]
+  [...out.matchAll(/<fieldset\b[^>]*>[\s\S]*?<\/fieldset>|<button\b[^>]*>[\s\S]*?<\/button>/g)]
     .map((m) => m[0])
-    .find((button) => button.includes(label)) ?? '';
+    .find((row) => row.includes(label)) ?? '';
 
 describe('TripRows', () => {
   it('sends a typed number, a decimal comma read as a point', () => {

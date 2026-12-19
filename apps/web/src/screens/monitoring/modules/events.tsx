@@ -113,7 +113,6 @@ export function EventsTable({ unit, when, picked, onEvent }: EventsProps) {
         </div>
       ) : null}
       <DataTable
-        dense
         rows={rows}
         chooser={<ColumnPicker columns={EVENT_COLUMNS} chosen={chosen} onChoose={choose} />}
         loading={!data && !error}

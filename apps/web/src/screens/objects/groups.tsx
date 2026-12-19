@@ -169,7 +169,6 @@ export function Members<T extends { id: string }>({
       />
       <Card className="overflow-hidden p-0">
         <DataTable
-          dense
           rows={shown}
           loading={!rows && !error}
           columns={columns}

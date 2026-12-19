@@ -189,7 +189,6 @@ export function AlertFiringsPage() {
       />
       <Card className="overflow-hidden p-0">
         <DataTable
-          dense
           rows={data?.firings}
           loading={!data && !error}
           columns={columns}

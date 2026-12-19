@@ -2,7 +2,9 @@
 // formula gives the entry's name, several give `<name> 1..n`. The owner keeps the rows as text.
 
 import type { SensorTemplateEntry, SensorTemplateEntryPatch } from '@fleetsight/contract';
+import { useContext } from 'react';
 import { Sigma } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { Head } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -48,13 +50,18 @@ export function FormulasField({
   names: string[];
   disabled?: boolean;
 }) {
+  const flat = useContext(FlatHost);
   const label = m.settings_field_formulas();
   const set = (i: number, formula: string) =>
     onChange(value.map((f, j) => (j === i ? formula : f)));
   return (
     <div className="grid gap-1 pb-1">
       <div
-        className={cn('flex h-row items-center gap-2.5 px-2 text-body', disabled && 'opacity-50')}
+        className={cn(
+          'flex h-row items-center gap-2.5 text-body',
+          flat ? 'px-0' : 'px-2',
+          disabled && 'opacity-50',
+        )}
       >
         <Head icon={Sigma} label={label} />
       </div>

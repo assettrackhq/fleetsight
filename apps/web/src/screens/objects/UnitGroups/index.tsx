@@ -165,7 +165,6 @@ export function UnitGroupsPage() {
             />
             <Card className="overflow-hidden p-0">
               <DataTable
-                dense
                 rows={shown}
                 loading={!groups && !failed}
                 columns={columns}

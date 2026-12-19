@@ -7,10 +7,12 @@ import {
   type InputHTMLAttributes,
   type KeyboardEvent,
   type ReactNode,
+  useContext,
   useEffect,
   useRef,
 } from 'react';
 import { Plus, X } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
@@ -49,6 +51,7 @@ export function EditTable({
   min?: number;
   disabled?: boolean;
 }) {
+  const flat = useContext(FlatHost);
   const body = useRef<HTMLDivElement>(null);
   // The column to focus in the last row once a row is added, or null.
   const focus = useRef<number | null>(null);
@@ -82,7 +85,7 @@ export function EditTable({
     // The paste target holds Add too, so a spreadsheet pastes into a table with no rows yet.
     <fieldset
       aria-label={label}
-      className="grid min-w-0 gap-1 px-2 pb-1"
+      className={cn('grid min-w-0 gap-1 pb-1', !flat && 'px-2')}
       onBlur={onSettle}
       onPaste={onPaste}
       onKeyDown={down}

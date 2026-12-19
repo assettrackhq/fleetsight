@@ -9,7 +9,6 @@ import { readable } from '@/charts/cells';
 import { Calendar } from '@/charts/days';
 import { Bands, Columns, Spark } from '@/charts/flows';
 import { Lanes } from '@/charts/lanes';
-import { useLook } from '@/charts/look';
 import { AXIS, Curve, gridOf, Hint, Nothing } from '@/charts/parts';
 import { Delta, Meter, Rank, Spread } from '@/charts/ranks';
 import { BARS_MOST, measureKey, sliced } from '@/charts/rows';
@@ -61,7 +60,7 @@ function Rows({ result }: { result: ReportResult }) {
   if (result.rows.length === 0) return <Nothing note={m.common_empty_nothing_in_period()} />;
   return (
     <div className="-mx-1 h-full overflow-auto">
-      <ReportGrid result={result} dense />
+      <ReportGrid result={result} />
     </div>
   );
 }
@@ -70,7 +69,6 @@ function Rows({ result }: { result: ReportResult }) {
 /// No chart animates in — a slice already did not — because a print taken while the bars were still
 /// growing puts an empty chart on paper.
 export function Bars({ result, field, before }: Drawn) {
-  const look = useLook();
   const style = useStyle();
   // One id per card, or two charts on a screen share a pattern and the second one wins.
   const id = useId();
@@ -78,14 +76,14 @@ export function Bars({ result, field, before }: Drawn) {
   const side = useSideAxis(rows.map((one) => one.label));
   const ticks = roundTicks(Math.max(0, ...rows.flatMap((one) => [one.value, one.before ?? 0])));
   if (rows.length === 0) return <Nothing note={m.dashboards_empty_no_bars()} />;
-  const right = litPeak(style, rows, look.labels) ? PEAK_ROOM.side : 12;
+  const right = litPeak(style, rows) ? PEAK_ROOM.side : 12;
   return (
     <ResponsiveContainer width="100%" height="100%" onResize={side.onResize}>
       <BarChart data={rows} layout="vertical" margin={{ top: 4, right, bottom: 0, left: 0 }}>
         <defs>
-          <Paint id={id} style={style} />
+          <Paint id={id} />
         </defs>
-        {look.grid ? <CartesianGrid horizontal={false} {...gridOf(style)} /> : null}
+        <CartesianGrid horizontal={false} {...gridOf(style)} />
         <XAxis
           type="number"
           ticks={ticks}
@@ -110,7 +108,7 @@ export function Bars({ result, field, before }: Drawn) {
             isAnimationActive={false}
           />
         ) : null}
-        {paintedBars({ style, id, rows, labels: look.labels, most: 18, side: true })}
+        {paintedBars({ style, id, rows, most: 18, side: true })}
       </BarChart>
     </ResponsiveContainer>
   );

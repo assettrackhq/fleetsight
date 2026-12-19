@@ -18,7 +18,7 @@ import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Nothing } from './parts';
 import { pivoted } from './pivot';
-import { type ChartStyle, hatchCss, mix, useStyle } from './style';
+import { type ChartStyle, hatchCss, useStyle } from './style';
 import { type Camera, type Cell as CellOf, cameras, type Health } from './uptime-model';
 
 const CELL = {
@@ -28,42 +28,24 @@ const CELL = {
 };
 const CELL_SHAPE: Record<ChartStyle, string> = {
   plain: 'rounded-[2px]',
-  gradient: 'rounded-full',
-  segments: 'rounded-[1px]',
   hatch: 'rounded-none',
-  neon: 'rounded-full',
 };
-/// The hours a full day of recording comes to, so a column's height is the share of it recorded.
-const DAY_HOURS = 24;
 
 /**
- * A day's cell. `segments` reads the hours as a height; `hatch` keeps the full cell for a full day
- * and outlines the rest, so a greyscale print still tells part from none.
+ * A day's cell. `hatch` keeps the full cell for a full day and outlines the rest, so a greyscale
+ * print still tells part from none.
  */
 function cellPaint(style: ChartStyle, cell: CellOf): CSSProperties {
   const ink = CELL[cell.state];
-  switch (style) {
-    case 'plain':
-      return { background: ink };
-    case 'gradient':
-      return { background: `linear-gradient(to bottom, ${ink}, ${mix(ink, 60)})` };
-    case 'segments':
-      return {
-        background: ink,
-        height: `${Math.max(15, Math.min(100, (cell.hours / DAY_HOURS) * 100))}%`,
-      };
-    case 'hatch':
-      return cell.state === 'ok'
-        ? { background: ink }
-        : cell.state === 'gap'
-          ? {
-              background: hatchCss(ink),
-              boxShadow: `inset 0 0 0 1px ${ink}`,
-            }
-          : { boxShadow: `inset 0 0 0 1px ${ink}` };
-    case 'neon':
-      return { background: ink, boxShadow: `0 0 6px ${mix(ink, 60)}` };
-  }
+  if (style === 'plain') return { background: ink };
+  return cell.state === 'ok'
+    ? { background: ink }
+    : cell.state === 'gap'
+      ? {
+          background: hatchCss(ink),
+          boxShadow: `inset 0 0 0 1px ${ink}`,
+        }
+      : { boxShadow: `inset 0 0 0 1px ${ink}` };
 }
 const ORDER: Health[] = ['silent', 'gaps', 'healthy'];
 type Filter = 'all' | Health;
@@ -176,7 +158,7 @@ function Row({
             : meta.label()}
         </Badge>
       </span>
-      <span className={cn('flex h-[18px] gap-0.5', style === 'segments' && 'items-end')}>
+      <span className="flex h-[18px] gap-0.5">
         {row.cells.map((cell, at) => (
           <span
             key={days[at]}

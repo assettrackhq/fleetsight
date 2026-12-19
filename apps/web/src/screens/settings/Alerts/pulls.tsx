@@ -3,7 +3,7 @@
 
 import type { AlertAction, Channel } from '@fleetsight/contract';
 import { ArrowLeft, ArrowRight, Camera, Clock, Film, Link2 } from '@/components/icons';
-import { PickManyRow, SegmentRow, TextRow } from '@/components/ui/setting-rows';
+import { PickManyRow, PickRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { HookSecretRows } from './hookSecret';
 import { channelOptions, type Draft } from './model';
@@ -72,22 +72,22 @@ export function PullRows({
         onChange={(n) => set({ afterS: Math.round(n ?? 0) })}
         disabled={disabled}
       />
-      <SegmentRow<Video['quality']>
+      <PickRow
         icon={Film}
         label={m.settings_field_quality()}
         value={action.quality}
-        onChange={(quality) => set({ quality })}
+        onChange={(quality) => set({ quality: quality as Video['quality'] })}
         options={[
           { value: 'sd', label: m.common_term_sd() },
           { value: 'hd', label: m.common_term_hd() },
         ]}
         disabled={disabled}
       />
-      <SegmentRow<Video['mode']>
+      <PickRow
         icon={Clock}
         label={m.settings_field_when()}
         value={action.mode}
-        onChange={(mode) => set({ mode })}
+        onChange={(mode) => set({ mode: mode as Video['mode'] })}
         options={[
           { value: 'now', label: m.settings_select_mode_now() },
           { value: 'when_online', label: m.settings_select_mode_when_online() },

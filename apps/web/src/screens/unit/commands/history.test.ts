@@ -1,12 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { CommandHistory } from './history';
-
-vi.mock('@/app/appearance', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/app/appearance')>()),
-  useAppearance: () => ({ density: 'comfortable' }),
-}));
 
 const html = (commands: [] | null) =>
   renderToStaticMarkup(

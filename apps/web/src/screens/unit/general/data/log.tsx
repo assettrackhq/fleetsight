@@ -89,7 +89,6 @@ function LogTable({ id }: { id: string }) {
     <div className="flex h-full min-h-0 flex-col">
       <Problem error={error} />
       <DataTable
-        dense
         height="min-h-0 flex-1"
         rows={rows}
         columns={COLUMNS}

@@ -27,6 +27,7 @@ export function EntryPanel({
   onPatch,
   onDelete,
   onCreate,
+  flat = false,
 }: {
   entry: Entry;
   /** The template's name, the step back. */
@@ -44,6 +45,8 @@ export function EntryPanel({
   onDelete: () => Promise<boolean>;
   /** Given for an entry not made yet: nothing is kept until Add. */
   onCreate?: (entry: SensorTemplateEntryBody) => void;
+  /** Flat inside the Settings window's pane. */
+  flat?: boolean;
 }) {
   const fresh = onCreate !== undefined;
   const [formulas, setFormulas] = useState(entry.formulas);
@@ -86,6 +89,7 @@ export function EntryPanel({
       onBack={onBack}
       path={[{ label: template, onSelect: onBack }]}
       onClose={onClose}
+      flat={flat}
       add={
         onCreate
           ? {

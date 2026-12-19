@@ -10,6 +10,9 @@ const STAMP = Date.now().toString(36);
 const TEMPLATE = `Probe kit ${STAMP}`;
 const KEPT = `Probe left ${STAMP}`;
 const DETACHED = `Probe right ${STAMP}`;
+const ENTERED = `Probe enter ${STAMP}`;
+const ADDED = `Probe add ${STAMP}`;
+const LEFT_EDITOR = `Probe leave ${STAMP}`;
 
 // The confirm's dialog carries no name of its own; its heading says which it is.
 const dialog = (page: Page, title: string) =>
@@ -43,20 +46,37 @@ test('a template is made from a unit, applied to another, detached from, left an
   await addSensor(page, b.id, KEPT);
 
   await page.goto('/settings/templates/sensors');
-  await page.getByRole('button', { name: 'New template' }).click();
-  await page.getByRole('textbox', { name: 'Name' }).fill(TEMPLATE);
-  await page.getByRole('button', { name: /^From unit/ }).click();
-  await page.getByRole('button', { name: a.name, exact: true }).click();
+  await page.getByRole('button', { name: 'New template', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/templates\/sensors\/new$/);
+  const name = page.getByRole('textbox', { name: 'Name' });
+  await expect(name).toBeFocused();
+  await expect(page.getByText('Name the template first')).toBeVisible();
+  await name.fill(TEMPLATE);
   const made = page.waitForResponse(
     (r) => r.url().endsWith('/v1/sensor-templates') && r.request().method() === 'POST',
   );
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: /^From unit/ }).click();
+  await page.getByRole('button', { name: a.name, exact: true }).click();
   const template = (await (await made).json()) as SensorTemplate;
   expect(template.name).toBe(TEMPLATE);
   expect(template.entries.map((e) => e.name)).toEqual(expect.arrayContaining([KEPT, DETACHED]));
+  await expect(page).toHaveURL(new RegExp(`/settings/templates/sensors/${template.id}$`));
   const opened = page.getByRole('region', { name: TEMPLATE });
   await expect(opened.getByRole('button', { name: new RegExp(KEPT) })).toBeVisible();
   await expect(opened.getByRole('button', { name: new RegExp(DETACHED) })).toBeVisible();
+
+  // A template's entry opens one level deeper in the same pane, with its own way back.
+  await opened.getByRole('button', { name: new RegExp(KEPT) }).click();
+  const entryPane = page.getByRole('region', { name: KEPT });
+  await expect(entryPane.getByRole('textbox', { name: 'Formula' })).toBeVisible();
+  await entryPane.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(opened.getByRole('button', { name: new RegExp(KEPT) })).toBeVisible();
+
+  // A reload opens the same item, and Back returns to the list.
+  await page.reload();
+  await expect(page.getByRole('region', { name: TEMPLATE })).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/templates\/sensors$/);
 
   await page.goto(`/units/${b.id}?tab=settings`);
   const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
@@ -100,7 +120,7 @@ test('a template is made from a unit, applied to another, detached from, left an
   await row(KEPT).getByRole('button').click();
   await page.getByRole('region', { name: KEPT }).getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Open template' }).click();
-  await expect(page).toHaveURL(new RegExp(`/settings/templates/sensors\\?open=${template.id}`));
+  await expect(page).toHaveURL(new RegExp(`/settings/templates/sensors/${template.id}$`));
   await deleteTemplate(page, 400);
   await expect(page.getByText(`${TEMPLATE}: units follow this template`)).toBeVisible();
   await expect(page.getByRole('region', { name: TEMPLATE })).toBeVisible();
@@ -122,12 +142,64 @@ test('a template is made from a unit, applied to another, detached from, left an
   await expect(row(KEPT)).not.toContainText(TEMPLATE);
   await expect(row(DETACHED)).toHaveCount(1);
 
-  await page.goto(`/settings/templates/sensors?open=${template.id}`);
+  await page.goto(`/settings/templates/sensors/${template.id}`);
   await deleteTemplate(page, 200);
+  await expect(page).toHaveURL(/\/settings\/templates\/sensors$/);
   await expect(page.getByRole('region', { name: TEMPLATE })).toHaveCount(0);
   await expect(page.getByRole('cell', { name: TEMPLATE })).toHaveCount(0);
   const { templates } = await read<SensorTemplates>(page, '/v1/sensor-templates');
   expect(templates.some((t) => t.id === template.id)).toBe(false);
+});
+
+test('a template is made by its name or Add sensor, and leaving its editor makes nothing', async ({
+  page,
+}) => {
+  const made: string[] = [];
+  const post = () =>
+    page.waitForResponse(
+      (r) => r.url().endsWith('/v1/sensor-templates') && r.request().method() === 'POST',
+    );
+  try {
+    await page.goto('/settings/templates/sensors');
+    await page.getByRole('button', { name: 'New template', exact: true }).click();
+    const leaving = page.getByRole('textbox', { name: 'Name' });
+    await expect(leaving).toBeFocused();
+    await leaving.fill(LEFT_EDITOR);
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/templates\/sensors$/);
+    const { templates } = await read<SensorTemplates>(page, '/v1/sensor-templates');
+    expect(templates.some((t) => t.name === LEFT_EDITOR)).toBe(false);
+
+    // Enter keeps the name and makes the template; the field keeps focus.
+    await page.getByRole('button', { name: 'New template', exact: true }).click();
+    const named = page.getByRole('textbox', { name: 'Name' });
+    await named.fill(ENTERED);
+    const entered = post();
+    await named.press('Enter');
+    const byName = (await (await entered).json()) as SensorTemplate;
+    made.push(byName.id);
+    expect(byName.name).toBe(ENTERED);
+    await expect(page).toHaveURL(new RegExp(`/settings/templates/sensors/${byName.id}$`));
+    const opened = page.getByRole('region', { name: ENTERED });
+    await expect(opened.getByRole('textbox', { name: 'Name' })).toBeFocused();
+    await opened.getByRole('button', { name: 'Add sensor' }).click();
+    await expect(page.getByRole('button', { name: 'Temperature', exact: true })).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Add sensor after a typed name makes the template and opens its menu.
+    await page.goto('/settings/templates/sensors');
+    await page.getByRole('button', { name: 'New template', exact: true }).click();
+    await page.getByRole('textbox', { name: 'Name' }).fill(ADDED);
+    const added = post();
+    await page.getByRole('button', { name: 'Add sensor' }).click();
+    const byAdd = (await (await added).json()) as SensorTemplate;
+    made.push(byAdd.id);
+    expect(byAdd.name).toBe(ADDED);
+    await expect(page).toHaveURL(new RegExp(`/settings/templates/sensors/${byAdd.id}$`));
+    await expect(page.getByRole('button', { name: 'Temperature', exact: true })).toBeVisible();
+  } finally {
+    for (const id of made) await page.request.delete(`/v1/sensor-templates/${id}`);
+  }
 });
 
 /** Deletes the template open in Settings through its menu and confirm, expecting `status`. */

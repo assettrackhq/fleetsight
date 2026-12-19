@@ -9,10 +9,6 @@ const state = vi.hoisted(() => ({
   error: null as string | null,
 }));
 
-vi.mock('@/app/appearance', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/app/appearance')>()),
-  useAppearance: () => ({ density: 'comfortable', chart: 'default' }),
-}));
 // The widget editor's own reads have no server snapshot.
 vi.mock('@/api/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api/client')>()),

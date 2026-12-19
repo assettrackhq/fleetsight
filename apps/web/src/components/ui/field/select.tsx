@@ -3,7 +3,7 @@ import * as SelectPrimitive from '@radix-ui/react-select';
 import { Children, Fragment, isValidElement, type ReactNode } from 'react';
 import { Check as CheckIcon, ChevronDown } from '@/components/icons';
 import { cn } from '@/lib/cn';
-import { base, type Change, POPUP, useLayer } from './shared.js';
+import { base, type Change, POPUP, POPUP_HEIGHT, useLayer } from './shared.js';
 
 /** Radix forbids "" as an item value, and "" is how every filter here says "all". */
 const NONE = '__none__';
@@ -54,9 +54,10 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
+          collisionPadding={8}
           className={cn(
             POPUP,
-            'max-h-[var(--popup-height)] min-w-[var(--popup-anchor-width)] overflow-hidden p-1',
+            'max-h-[var(--radix-select-content-available-height)] min-w-[var(--radix-popper-anchor-width)] overflow-hidden p-1',
           )}
         >
           <SelectPrimitive.Viewport>
@@ -132,7 +133,8 @@ export function MultiSelect({
         <PopoverPrimitive.Content
           align="start"
           sideOffset={4}
-          className={cn(POPUP, 'max-h-72 min-w-48 overflow-y-auto p-1')}
+          collisionPadding={8}
+          className={cn(POPUP, POPUP_HEIGHT, 'min-w-48 overflow-y-auto p-1')}
         >
           {clearLabel ? (
             <button

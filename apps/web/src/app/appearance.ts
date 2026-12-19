@@ -1,7 +1,7 @@
-// Everything about how this console looks to the person reading it: the theme, the accent, how
-// tight a table is drawn, how big the type is, and what the charts do. One key in this browser,
-// one set of `data-*` attributes on <html> that styles/theme.css answers, and one hook. A screen
-// never reads storage itself, and no part of this asks the server before it paints.
+// Everything about how this console looks to the person reading it: the theme, the accent,
+// motion, the thousands separator and what the charts do. One key in this browser, one set of
+// `data-*` attributes on <html> that styles/theme.css answers, and one hook. A screen never reads
+// storage itself, and no part of this asks the server before it paints.
 
 import { type Appearance, PLAIN_APPEARANCE, readAppearanceField } from '@fleetsight/contract';
 import { useSyncExternalStore } from 'react';
@@ -24,6 +24,24 @@ const CHROME = { light: '#f2f2f2', dark: '#0f0f0f' };
 const FIELDS = Object.keys(PLAIN_APPEARANCE) as (keyof Appearance)[];
 
 /**
+ * The values this console no longer offers are fixed, whatever a storage or a server answer holds:
+ * the contract and its stored rows keep the fields, and the console reads the one fixed value.
+ */
+export function normalizeAppearance(next: Appearance): Appearance {
+  return {
+    ...next,
+    base: 'neutral',
+    radius: 'soft',
+    style: next.style === 'hatch' ? 'hatch' : 'plain',
+    curve: 'smooth',
+    area: true,
+    markers: false,
+    grid: true,
+    labels: false,
+  };
+}
+
+/**
  * Field by field, so one value this console no longer knows costs only its own field. The contract
  * says what each field may be, which is why there is no second list of the allowed values here.
  */
@@ -32,16 +50,16 @@ function parse(stored: string): Appearance {
   try {
     read = JSON.parse(stored) as Record<string, unknown>;
   } catch {
-    return PLAIN_APPEARANCE;
+    return normalizeAppearance(PLAIN_APPEARANCE);
   }
-  if (!read || typeof read !== 'object') return PLAIN_APPEARANCE;
+  if (!read || typeof read !== 'object') return normalizeAppearance(PLAIN_APPEARANCE);
 
   const out: Record<string, unknown> = { ...PLAIN_APPEARANCE };
   for (const key of FIELDS) {
     const got = readAppearanceField(key, read[key]);
     if (got !== undefined) out[key] = got;
   }
-  return out as Appearance;
+  return normalizeAppearance(out as Appearance);
 }
 
 /// What this browser held before the merge: the theme on its own and the chart switches together.
@@ -76,11 +94,6 @@ function apply(next: Appearance) {
   const mode = resolved(next);
   root.dataset.theme = mode;
   root.dataset.accent = next.accent;
-  root.dataset.density = next.density;
-  root.dataset.scale = next.scale;
-  root.dataset.radius = next.radius;
-  root.dataset.base = next.base;
-  root.dataset.shadow = next.shadow;
   root.dataset.motion = next.motion;
   root.dataset.chartPalette = next.palette;
   setThousands(next.thousands);
@@ -107,7 +120,7 @@ export function applyStoredAppearance() {
 }
 
 export function setAppearance(change: Partial<Appearance>) {
-  look = { ...look, ...change };
+  look = normalizeAppearance({ ...look, ...change });
   writeLocal(KEY, JSON.stringify(look));
   apply(look);
   for (const tell of watching) tell();
@@ -149,14 +162,14 @@ function push() {
  * this browser may already be set up: its look goes up rather than being overwritten by defaults.
  */
 export function adoptAppearance(saved: Appearance | null) {
-  kept = saved;
+  kept = saved === null ? null : normalizeAppearance(saved);
   clearTimeout(later);
   later = undefined;
   if (saved === null) {
     push();
     return;
   }
-  look = saved;
+  look = normalizeAppearance(saved);
   writeLocal(KEY, JSON.stringify(look));
   apply(look);
   for (const tell of watching) tell();

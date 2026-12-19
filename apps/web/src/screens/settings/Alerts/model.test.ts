@@ -1,10 +1,9 @@
 import { alertBody } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { linkOf } from '@/screens/log/Alerts';
+import { blank, bodyOf, conditionName, missingOf } from './draft';
 import {
   actionOf,
-  blank,
-  bodyOf,
   channelOptions,
   conditionText,
   type Draft,
@@ -84,12 +83,40 @@ describe('the media actions', () => {
   });
 });
 
-describe('bodyOf', () => {
-  it('waits for a name and an action', () => {
-    expect(bodyOf(draft({ name: '  ' }))).toBeNull();
+describe('a new alert', () => {
+  it('starts with the defaults that make it valid', () => {
+    const one = blank('u1');
+    expect(one.units).toEqual({ unitIds: [], groupIds: [] });
+    expect(one.trigger).toEqual({ kind: 'speed', test: 'above', above: 90 });
+    expect(one.level).toBe('medium');
+    expect(one.actions).toEqual([{ kind: 'task', assignee: 'u1', note: '' }]);
+    expect(bodyOf(one)).not.toBeNull();
+  });
+
+  it('names a blank alert from its condition and waits for an action', () => {
+    expect(bodyOf(draft({ name: '  ' }))?.name).toBe('Speed above 90 km/h');
+    expect(conditionName(draft({ trigger: { kind: 'speed', test: 'above', above: 80 } }))).toBe(
+      'Speed above 80 km/h',
+    );
     expect(bodyOf(draft({ actions: [] }))).toBeNull();
   });
 
+  it('names the first missing part', () => {
+    expect(missingOf(blank('u1'))).toBeNull();
+    expect(missingOf(draft({ actions: [] }))).toBe('Add at least one action');
+    expect(missingOf(draft({ trigger: triggerOf('zone') }))).toBe('Choose a zone or zone group');
+    expect(
+      missingOf(
+        draft({
+          trigger: { kind: 'idle' },
+          filters: [{ kind: 'schedule', days: [1], from: '09:00', to: '09:00', inside: true }],
+        }),
+      ),
+    ).toBe('Set the schedule window');
+  });
+});
+
+describe('bodyOf', () => {
   it('sends a body the contract accepts, with only the bounds its test reads', () => {
     const body = bodyOf(
       draft({ name: ' Fast ', trigger: { kind: 'speed', test: 'above', above: 90, below: 50 } }),

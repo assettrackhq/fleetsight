@@ -201,7 +201,6 @@ export function AuditSettings() {
           }
         />
         <DataTable
-          dense
           rows={rows}
           columns={columns}
           loading={loading || !data}

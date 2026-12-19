@@ -10,12 +10,13 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
-import { PickRow } from '@/components/ui/setting-rows';
+import { PickRow, SectionRows } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
 import { dayAt } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { FIRING_NAME, zoneColumn, zoneOf } from '@/screens/log/Alerts';
-import { bodyOf, type Draft } from './model';
+import { bodyOf } from './draft';
+import type { Draft, Places } from './model';
 import { NumberRow } from './rows';
 
 type Named = { id: string; name: string };
@@ -50,23 +51,28 @@ const columnsOf = (zone: boolean): Column<Row>[] => [
 export function TestPanel({
   edit,
   units,
+  places,
   name,
   onBack,
   onClose,
+  flat = false,
 }: {
   edit: Draft;
   units: Named[];
+  places: Places;
   /** The alert's name, the way back. */
   name: string;
   onBack: () => void;
   onClose: () => void;
+  /** Flat inside the Settings window's pane rather than a side panel. */
+  flat?: boolean;
 }) {
   const only = edit.units.groupIds.length === 0 ? edit.units.unitIds : [];
   const [unitId, setUnitId] = useState(only.length === 1 ? (only[0] as string) : '');
   const [days, setDays] = useState(1);
   const [held, setAnswer] = useState<{ inputs: string; test: AlertTest } | null>(null);
   const { send, busy, error } = useSend();
-  const alert = bodyOf(edit);
+  const alert = bodyOf(edit, places);
 
   // An answer is shown only for the inputs it was run with, so a changed input drops it.
   const inputs = JSON.stringify([unitId, days, alert]);
@@ -88,6 +94,7 @@ export function TestPanel({
       foldable={false}
       expandable={false}
       onClose={onClose}
+      flat={flat}
       footer={
         <div className="flex justify-end">
           <Button variant="accent" disabled={busy || !alert || !unitId} onClick={() => void run()}>
@@ -97,7 +104,7 @@ export function TestPanel({
         </div>
       }
     >
-      <div className="grid px-2 py-2">
+      <SectionRows>
         <PickRow
           icon={VehicleFront}
           label={m.common_term_unit()}
@@ -114,12 +121,11 @@ export function TestPanel({
           value={days}
           onChange={(n) => setDays(Math.max(1, Math.round(n ?? 1)))}
         />
-      </div>
-      <div className="grid gap-2 px-2 pb-3">
+      </SectionRows>
+      <div className={flat ? 'grid gap-2 px-0 pb-3' : 'grid gap-2 px-2 pb-3'}>
         <Problem error={error} />
         {answer ? (
           <DataTable
-            dense
             rows={answer.firings.map((f, i) => ({ ...f, id: String(i) }))}
             columns={columnsOf(answer.firings.some((f) => zoneOf(f) !== ''))}
             empty={<EmptyState icon={<History />} title={m.settings_empty_no_firings()} />}

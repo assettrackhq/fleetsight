@@ -14,7 +14,6 @@ import {
 import { EmptyState } from '@/components/ui/feedback';
 import { textSize } from '@/lib/type-scale';
 import { AXIS_TEXT, valueWidth } from './axis';
-import { CURVE_TYPE, useLook } from './look';
 import { bandTone } from './pivot';
 import type { Slice } from './rows';
 import { areaFill, beforeStroke, type ChartStyle, INK, lineStroke, Paint, useStyle } from './style';
@@ -25,13 +24,9 @@ export const Nothing = ({ note }: { note: string }) => <EmptyState title={note} 
 /// The rules behind a chart: dotted, so they sit under the marks instead of beside them.
 export const GRID = { stroke: 'var(--border)', strokeDasharray: '2 4' } as const;
 
-/** The rules behind a chart in each style: dots under a glow, plain hairlines under a drawing. */
+/** The rules behind a chart in each style: dotted under Plain, solid hairlines under Hatch. */
 export const gridOf = (style: ChartStyle) =>
-  style === 'neon'
-    ? ({ stroke: 'var(--border)', strokeDasharray: '1 7' } as const)
-    : style === 'hatch'
-      ? ({ stroke: 'var(--border)' } as const)
-      : GRID;
+  style === 'hatch' ? ({ stroke: 'var(--border)' } as const) : GRID;
 
 export const AXIS = {
   stroke: 'var(--muted-foreground)',
@@ -97,17 +92,15 @@ export function Curve({
 }) {
   // One id per card, or two areas on one screen share a gradient and the second one wins.
   const id = useId();
-  const look = useLook();
   const style = useStyle();
-  const join = CURVE_TYPE[look.curve];
   const top = Math.max(0, ...rows.map((one) => Math.max(one.value, one.before ?? 0)));
   /// A single bucket has no line to draw, so its point is shown on its own. An outlined style draws
   /// every point hollow, the way a plotted reading is marked on paper.
   const dot =
     style === 'hatch'
       ? { r: 3, fill: 'var(--card)', stroke: INK, strokeWidth: 1.5 }
-      : (rows.length === 1 || look.markers) && { r: 3.5, fill: INK, strokeWidth: 0 };
-  const fill = look.area ? areaFill(style, id) : { fill: 'none' };
+      : rows.length === 1 && { r: 3.5, fill: INK, strokeWidth: 0 };
+  const fill = areaFill(style, id);
   return (
     <ResponsiveContainer width="100%" height="100%">
       <AreaChart
@@ -119,10 +112,10 @@ export function Curve({
         }
       >
         <defs>
-          <Paint id={id} style={style} />
+          <Paint id={id} />
         </defs>
         {/* Recharts reads its children one by one, so these stay apart rather than in a fragment. */}
-        {bare || !look.grid ? null : <CartesianGrid vertical={false} {...gridOf(style)} />}
+        {bare ? null : <CartesianGrid vertical={false} {...gridOf(style)} />}
         {bare ? null : <XAxis dataKey="label" minTickGap={24} {...AXIS} />}
         {bare ? null : <YAxis width={valueWidth(top)} {...AXIS} />}
         {bare ? null : (
@@ -133,7 +126,7 @@ export function Curve({
         )}
         {compared ? (
           <Area
-            type={join}
+            type="monotone"
             dataKey="before"
             stroke={INK}
             strokeWidth={1.5}
@@ -145,9 +138,9 @@ export function Curve({
           />
         ) : null}
         <Area
-          type={join}
+          type="monotone"
           dataKey="value"
-          {...lineStroke(style, id, bare)}
+          {...lineStroke(style, bare)}
           {...fill}
           dot={bare ? false : dot}
           activeDot={bare ? false : { r: 4, strokeWidth: 2, stroke: 'var(--card)', fill: INK }}

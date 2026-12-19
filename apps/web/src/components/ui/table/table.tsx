@@ -1,61 +1,21 @@
 // One table for every list in the app: columns are data, not markup.
 // Handles loading, empty, row click, optional selection and a footer count in a single place.
 
-import { Fragment, type ReactNode, useContext, useMemo, useState } from 'react';
-import { useAppearance } from '@/app/appearance';
-import { ArrowDown, ArrowUp } from '@/components/icons';
+import { Fragment, type ReactNode, useContext, useMemo } from 'react';
+import { ArrowDown, ArrowUp, ChevronRight } from '@/components/icons';
 import { FlatHost } from '@/components/layout/ContentContext';
 import { cn } from '@/lib/cn';
 import { useStepKeys } from '@/lib/keys';
-import { readLocal, writeLocal } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { Skeleton } from '../feedback';
+import { FLAT_BLEED } from '../flat';
+import { type Column, flatLine, HIDE } from './cell';
+import { LoadingRows } from './loading';
+import { useTableOrder } from './order';
+import type { Order } from './sort';
 
-export interface Column<T> {
-  key: string;
-  header: ReactNode;
-  cell: (row: T) => ReactNode;
-  className?: string;
-  align?: 'left' | 'right';
-  /** Drop the column below this breakpoint — a phone shows what identifies the row, not everything. */
-  hide?: 'sm' | 'md' | 'lg';
-  /** Its name in the column chooser, where the header is not plain text. */
-  label?: string;
-  /** The chooser's section it sits under: what the row is, a sensor, a raw parameter. */
-  group?: string;
-  /** Always shown; the chooser does not offer it. */
-  fixed?: boolean;
-  /** What the column sorts by; without it the header is not a sort button. Empty values go last. */
-  sort?: (row: T) => string | number | null;
-}
-
-export type Order = { key: string; dir: 'asc' | 'desc' } | null;
-
-export function compare(a: string | number | null, b: string | number | null) {
-  if (a === null || b === null) return a === b ? 0 : a === null ? 1 : -1;
-  if (typeof a === 'number' && typeof b === 'number') return a - b;
-  return String(a).localeCompare(String(b), undefined, { numeric: true });
-}
-
-/** The rows by `by`, `dir` first; empty values stay last whichever way the column runs. */
-export function sortRows<T>(
-  rows: T[],
-  by: (row: T) => string | number | null,
-  dir: 'asc' | 'desc',
-) {
-  const sign = dir === 'asc' ? 1 : -1;
-  const keyed = rows.map((row) => ({ row, v: by(row) }));
-  keyed.sort((a, b) =>
-    a.v === null || b.v === null ? compare(a.v, b.v) : sign * compare(a.v, b.v),
-  );
-  return keyed.map((k) => k.row);
-}
-
-const HIDE: Record<NonNullable<Column<unknown>['hide']>, string> = {
-  sm: 'hidden sm:table-cell',
-  md: 'hidden md:table-cell',
-  lg: 'hidden lg:table-cell',
-};
+export type { Column } from './cell';
+export { compare, type Order, sortRows } from './sort';
 
 export function DataTable<T extends { id: string }>({
   rows,
@@ -66,7 +26,6 @@ export function DataTable<T extends { id: string }>({
   selected,
   onSelect,
   rowsPerSkeleton = 8,
-  dense,
   active,
   rowClassName,
   chooser,
@@ -87,8 +46,6 @@ export function DataTable<T extends { id: string }>({
   selected?: Set<string>;
   onSelect?: (ids: Set<string>) => void;
   rowsPerSkeleton?: number;
-  /** Small type and tight rows, for a pane beside the map. */
-  dense?: boolean;
   /** The row open beside the table. */
   active?: string | null;
   rowClassName?: (row: T) => string | false | undefined;
@@ -110,40 +67,28 @@ export function DataTable<T extends { id: string }>({
   /** Under the rows, inside the scroll, such as a LoadMore for a long list. */
   after?: ReactNode;
 }) {
-  const [own, setOwn] = useState<Order>(() => {
-    const saved = sortKey ? readLocal(sortKey, '') : '';
-    const at = saved.lastIndexOf(':');
-    return at > 0
-      ? { key: saved.slice(0, at), dir: saved.slice(at + 1) === 'desc' ? 'desc' : 'asc' }
-      : null;
+  const { order, sortBy, view, cycle } = useTableOrder({
+    rows,
+    columns,
+    sortKey,
+    pinLast,
+    held,
+    onOrder,
   });
-  const order = onOrder ? (held ?? null) : own;
-  const sortBy = order ? columns.find((c) => c.key === order.key)?.sort : undefined;
-  const view = useMemo(() => {
-    if (!rows || !order || !sortBy) return rows;
-    const body = pinLast ? rows.slice(0, -1) : rows;
-    return [...sortRows(body, sortBy, order.dir), ...rows.slice(body.length)];
-  }, [rows, order, sortBy, pinLast]);
   // Headings over rows in another order would lie, so a sort drops them.
   const groupBy = sortBy ? undefined : groupOf;
-  const cycle = (key: string) => {
-    const next: Order =
-      order?.key !== key ? { key, dir: 'asc' } : order.dir === 'asc' ? { key, dir: 'desc' } : null;
-    if (onOrder) return onOrder(next);
-    setOwn(next);
-    if (sortKey) writeLocal(sortKey, next ? `${next.key}:${next.dir}` : '');
-  };
   const head = height && 'sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--color-border)]';
   const flat = useContext(FlatHost);
+  const selectable = !!(onSelect && selected);
+  // Inside a flat settings host a row that opens a panel says so with a chevron at the end.
+  const chevron = !!(flat && onRowClick);
+  const span = columns.length + (selectable ? 1 : 0) + (chevron ? 1 : 0) + (chooser ? 1 : 0);
   // Every row is the header's height, h-row: a cell's own control (h-control) fits inside the padding.
-  const { density } = useAppearance();
-  const tight = dense ?? density === 'compact';
-  const edge = flat
-    ? 'first:pl-0 last:pr-0'
-    : tight
-      ? 'first:pl-4 last:pr-4'
-      : 'first:pl-3 last:pr-3 sm:first:pl-4 sm:last:pr-4';
-  const pad = cn(tight ? 'px-2 py-0.5 whitespace-nowrap' : 'px-2 py-0.5 sm:px-3', edge);
+  const pad = cn(
+    'px-2 py-0.5 whitespace-nowrap',
+    flat ? 'first:pl-3 last:pr-3' : 'first:pl-4 last:pr-4',
+  );
+  const rounded = flat && 'transition-colors first:rounded-l-lg last:rounded-r-lg';
   const toggle = (id: string) => {
     if (!onSelect || !selected) return;
     const next = new Set(selected);
@@ -161,11 +106,13 @@ export function DataTable<T extends { id: string }>({
   if (!loading && !rows?.length) return <>{empty}</>;
 
   return (
-    <div className={cn('overflow-x-auto', height && cn('overflow-y-auto', height))}>
+    <div
+      className={cn('overflow-x-auto', flat && FLAT_BLEED, height && cn('overflow-y-auto', height))}
+    >
       <table
         className={cn(
-          'w-full border-collapse',
-          tight ? 'tabular-nums text-label' : 'text-field leading-5',
+          'w-full tabular-nums text-label',
+          flat ? 'border-separate border-spacing-0' : 'border-collapse',
         )}
       >
         <thead>
@@ -174,11 +121,18 @@ export function DataTable<T extends { id: string }>({
             className={cn(
               'h-row text-left text-label',
               flat ? 'text-muted-foreground' : 'bg-muted text-foreground [&>th]:bg-muted',
-              !height && 'border-b border-border',
+              !flat && !height && 'border-b border-border',
             )}
           >
-            {onSelect && selected ? (
-              <th className={cn('hidden w-9 py-0.5 sm:table-cell', flat ? 'pl-0' : 'pl-4', head)}>
+            {selectable ? (
+              <th
+                className={cn(
+                  'hidden w-9 py-0.5 sm:table-cell',
+                  flat ? 'pl-3' : 'pl-4',
+                  head,
+                  flat && flatLine(true, false),
+                )}
+              >
                 <input
                   type="checkbox"
                   aria-label={m.kit_tip_select_all_rows()}
@@ -196,8 +150,10 @@ export function DataTable<T extends { id: string }>({
                 />
               </th>
             ) : null}
-            {columns.map((c) => {
+            {columns.map((c, i) => {
               const dir = order?.key === c.key && c.sort ? order.dir : null;
+              const first = !selectable && i === 0;
+              const last = i === columns.length - 1 && !chevron && !chooser;
               return (
                 <th
                   key={c.key}
@@ -209,6 +165,7 @@ export function DataTable<T extends { id: string }>({
                     c.hide && HIDE[c.hide],
                     c.className,
                     head,
+                    flat && flatLine(first, last),
                   )}
                 >
                   {c.sort ? (
@@ -227,13 +184,25 @@ export function DataTable<T extends { id: string }>({
                 </th>
               );
             })}
+            {chevron ? (
+              <th
+                aria-hidden
+                className={cn(
+                  'w-8 py-0.5 pl-1 text-right',
+                  flat ? 'pr-3' : 'pr-2',
+                  head,
+                  flat && flatLine(false, !chooser),
+                )}
+              />
+            ) : null}
             {chooser ? (
               // Pinned to the right edge, so a table wider than its pane still shows it.
               <th
                 className={cn(
                   'sticky right-0 w-8 py-0.5 text-right',
-                  flat ? 'pr-0' : 'pr-2',
+                  flat ? 'pr-3' : 'pr-2',
                   head,
+                  flat && flatLine(!selectable && !columns.length && !chevron, true),
                   'z-20',
                 )}
               >
@@ -246,99 +215,131 @@ export function DataTable<T extends { id: string }>({
           {/* Loading keeps the header and draws rows the height of real ones, so nothing jumps. */}
           {loading && groupBy ? (
             <tr className={cn(!flat && 'bg-muted/60')}>
-              <td colSpan={columns.length} className={flat ? 'py-2' : 'px-4 py-2'}>
+              <td colSpan={span} className={flat ? 'py-2' : 'px-4 py-2'}>
                 <Skeleton className="h-3 w-28" />
               </td>
             </tr>
           ) : null}
-          {loading
-            ? Array.from({ length: rowsPerSkeleton }, (_, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-                <tr key={i} className="h-row border-border/60 border-b last:border-b-0">
-                  {columns.map((c) => (
-                    <td key={c.key} className={cn(pad, c.hide && HIDE[c.hide])}>
-                      <Skeleton className="h-3.5 w-full max-w-32" />
-                    </td>
-                  ))}
-                </tr>
-              ))
-            : (view ?? []).map((row, i, all) => {
-                return (
-                  <Fragment key={row.id}>
-                    {groupBy && (i === 0 || groupBy(all[i - 1] as T) !== groupBy(row)) ? (
-                      <tr className={cn(!flat && 'bg-muted/60')}>
-                        <td
-                          colSpan={
-                            columns.length + (onSelect && selected ? 1 : 0) + (chooser ? 1 : 0)
-                          }
-                          className={cn(
-                            'py-1.5 text-label font-semibold text-muted-foreground',
-                            flat ? 'px-0' : 'px-4',
-                          )}
-                        >
-                          {groupBy(row)}
-                        </td>
-                      </tr>
-                    ) : null}
-                    <tr
-                      aria-current={active === row.id || undefined}
-                      onClick={() => onRowClick?.(row)}
-                      onPointerEnter={onRowHover && (() => onRowHover(row))}
-                      // A clickable row is the only way into the detail screens, so it answers the
-                      // keyboard too rather than being reachable with a mouse alone.
-                      tabIndex={onRowClick ? 0 : undefined}
-                      onKeyDown={(e) => {
-                        if (!onRowClick || e.target !== e.currentTarget || e.repeat) return;
-                        if (e.key !== 'Enter' && e.key !== ' ') return;
-                        e.preventDefault();
-                        onRowClick(row);
-                      }}
-                      className={cn(
-                        'h-row enters',
-                        'border-border/60 border-b last:border-b-0',
-                        // A row the list did not have fades in where it lands: the page after this
-                        // one, or a row a filter let through. The rows already drawn are untouched.
-                        onRowClick &&
-                          'cursor-pointer transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
-                        selected?.has(row.id) && 'bg-accent/5',
-                        active === row.id && 'bg-muted',
-                        rowClassName?.(row),
-                      )}
-                    >
-                      {onSelect && selected ? (
-                        // biome-ignore lint/a11y/useKeyWithClickEvents: the cell only stops the row click reaching the checkbox
-                        <td
-                          className={cn('hidden py-0.5 sm:table-cell', flat ? 'pl-0' : 'pl-4')}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <input
-                            type="checkbox"
-                            aria-label={m.kit_tip_select_row()}
-                            className="size-3.5 accent-[var(--accent)]"
-                            checked={selected.has(row.id)}
-                            onChange={() => toggle(row.id)}
-                          />
-                        </td>
-                      ) : null}
-                      {columns.map((c) => (
-                        <td
-                          key={c.key}
-                          className={cn(
-                            pad,
-                            'align-middle',
-                            c.align === 'right' && 'text-right tabular-nums',
-                            c.hide && HIDE[c.hide],
-                            c.className,
-                          )}
-                        >
-                          {c.cell(row)}
-                        </td>
-                      ))}
-                      {chooser ? <td /> : null}
+          {loading ? (
+            <LoadingRows
+              columns={columns}
+              pad={pad}
+              flat={flat}
+              rowsPerSkeleton={rowsPerSkeleton}
+              selectable={selectable}
+              chevron={chevron}
+              chooser={!!chooser}
+            />
+          ) : (
+            (view ?? []).map((row, i, all) => {
+              return (
+                <Fragment key={row.id}>
+                  {groupBy && (i === 0 || groupBy(all[i - 1] as T) !== groupBy(row)) ? (
+                    <tr className={cn(!flat && 'bg-muted/60')}>
+                      <td
+                        colSpan={span}
+                        className={cn(
+                          'py-1.5 text-label font-semibold text-muted-foreground',
+                          flat ? 'px-3' : 'px-4',
+                        )}
+                      >
+                        {groupBy(row)}
+                      </td>
                     </tr>
-                  </Fragment>
-                );
-              })}
+                  ) : null}
+                  <tr
+                    aria-current={active === row.id || undefined}
+                    onClick={() => onRowClick?.(row)}
+                    onPointerEnter={onRowHover && (() => onRowHover(row))}
+                    // A clickable row is the only way into the detail screens, so it answers the
+                    // keyboard too rather than being reachable with a mouse alone.
+                    tabIndex={onRowClick ? 0 : undefined}
+                    onKeyDown={(e) => {
+                      if (!onRowClick || e.target !== e.currentTarget || e.repeat) return;
+                      if (e.key !== 'Enter' && e.key !== ' ') return;
+                      e.preventDefault();
+                      onRowClick(row);
+                    }}
+                    className={cn(
+                      'h-row enters',
+                      !flat && 'border-border/60 border-b last:border-b-0',
+                      // A row the list did not have fades in where it lands: the page after this
+                      // one, or a row a filter let through. The rows already drawn are untouched.
+                      onRowClick &&
+                        (flat
+                          ? 'cursor-pointer hover:[&>td]:bg-muted focus-visible:[&>td]:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
+                          : 'cursor-pointer transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'),
+                      selected?.has(row.id) && (flat ? '[&>td]:bg-accent/5' : 'bg-accent/5'),
+                      active === row.id && (flat ? '[&>td]:bg-muted' : 'bg-muted'),
+                      rowClassName?.(row),
+                    )}
+                  >
+                    {selectable ? (
+                      // biome-ignore lint/a11y/useKeyWithClickEvents: the cell only stops the row click reaching the checkbox
+                      <td
+                        className={cn(
+                          'hidden py-0.5 sm:table-cell',
+                          flat ? 'pl-3' : 'pl-4',
+                          rounded,
+                          flat && i < all.length - 1 && flatLine(true, false),
+                        )}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="checkbox"
+                          aria-label={m.kit_tip_select_row()}
+                          className="size-3.5 accent-[var(--accent)]"
+                          checked={selected.has(row.id)}
+                          onChange={() => toggle(row.id)}
+                        />
+                      </td>
+                    ) : null}
+                    {columns.map((c, j) => (
+                      <td
+                        key={c.key}
+                        className={cn(
+                          pad,
+                          'align-middle',
+                          rounded,
+                          c.align === 'right' && 'text-right tabular-nums',
+                          c.hide && HIDE[c.hide],
+                          c.className,
+                          flat &&
+                            i < all.length - 1 &&
+                            flatLine(
+                              !selectable && j === 0,
+                              j === columns.length - 1 && !chevron && !chooser,
+                            ),
+                        )}
+                      >
+                        {c.cell(row)}
+                      </td>
+                    ))}
+                    {chevron ? (
+                      <td
+                        className={cn(
+                          'w-8 py-0.5 pl-1 text-right align-middle',
+                          flat ? 'pr-3' : 'pr-2',
+                          rounded,
+                          flat && i < all.length - 1 && flatLine(false, !chooser),
+                        )}
+                      >
+                        <ChevronRight
+                          aria-hidden
+                          className="inline-block size-3.5 align-middle text-muted-foreground"
+                        />
+                      </td>
+                    ) : null}
+                    {chooser ? (
+                      <td
+                        className={cn(rounded, flat && i < all.length - 1 && flatLine(false, true))}
+                      />
+                    ) : null}
+                  </tr>
+                </Fragment>
+              );
+            })
+          )}
         </tbody>
       </table>
       {after}

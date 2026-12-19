@@ -27,7 +27,7 @@ import {
 } from '@/components/icons';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
-import { PickRow, TextRow } from '@/components/ui/setting-rows';
+import { PickRow, SectionRows, TextRow } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
 import { ROLE_META } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
@@ -52,10 +52,6 @@ export const ALERT_FIELDS = [
   'link',
 ] as const;
 
-const Rows = ({ children }: { children: ReactNode }) => (
-  <div className="grid px-2 py-2">{children}</div>
-);
-
 export type CameraUnit = Pick<Unit, 'id' | 'name' | 'channels'>;
 
 export function ActionRows({
@@ -76,7 +72,7 @@ export function ActionRows({
   if (action.kind === 'task')
     return (
       <>
-        <Rows>
+        <SectionRows>
           <PickRow
             icon={UserRound}
             label={m.common_term_assignee()}
@@ -88,7 +84,7 @@ export function ActionRows({
             onChange={(id) => onChange({ ...action, assignee: id || null })}
             disabled={disabled}
           />
-        </Rows>
+        </SectionRows>
         <TemplateField
           label={m.common_term_note()}
           value={action.note}
@@ -103,7 +99,7 @@ export function ActionRows({
     );
   if (action.kind === 'video' || action.kind === 'image' || action.kind === 'webhook')
     return (
-      <Rows>
+      <SectionRows>
         <PullRows
           action={action}
           units={units}
@@ -111,7 +107,7 @@ export function ActionRows({
           onChange={onChange}
           disabled={disabled}
         />
-      </Rows>
+      </SectionRows>
     );
   const recipients = (
     <RecipientRows
@@ -121,10 +117,10 @@ export function ActionRows({
       disabled={disabled}
     />
   );
-  if (action.kind !== 'email') return <Rows>{recipients}</Rows>;
+  if (action.kind !== 'email') return <SectionRows>{recipients}</SectionRows>;
   return (
     <>
-      <Rows>
+      <SectionRows>
         {recipients}
         <TextRow
           icon={Mail}
@@ -142,7 +138,7 @@ export function ActionRows({
           }
           disabled={disabled}
         />
-      </Rows>
+      </SectionRows>
       <TemplateField
         label={m.settings_field_letter_subject()}
         value={action.subject}
@@ -175,7 +171,7 @@ export function FilterRows({
   disabled: boolean;
 }) {
   return (
-    <Rows>
+    <SectionRows>
       {filter.kind === 'schedule' ? (
         <ScheduleRows value={filter} onChange={onChange} disabled={disabled} />
       ) : filter.kind === 'zone' ? (
@@ -183,7 +179,7 @@ export function FilterRows({
       ) : (
         <MeasuredRows value={filter} onChange={onChange} disabled={disabled} />
       )}
-    </Rows>
+    </SectionRows>
   );
 }
 
@@ -245,8 +241,10 @@ export function PartPanel({
   units,
   mayWrite,
   footer,
+  missing,
   onChange,
   onClose,
+  flat = false,
 }: {
   open: Open;
   onOpen: (next: Open | null) => void;
@@ -257,8 +255,12 @@ export function PartPanel({
   units: CameraUnit[];
   mayWrite: boolean;
   footer: ReactNode;
+  /** The first missing part, shown above the footer. */
+  missing?: ReactNode;
   onChange: (patch: Partial<Draft>) => void;
   onClose: () => void;
+  /** Flat inside the Settings window's pane rather than a side panel. */
+  flat?: boolean;
 }) {
   const off = !mayWrite;
   const part = edit[open.list][open.index];
@@ -281,6 +283,7 @@ export function PartPanel({
       foldable={false}
       expandable={false}
       onClose={onClose}
+      flat={flat}
       footer={footer}
       menu={
         mayWrite ? (
@@ -327,6 +330,7 @@ export function PartPanel({
           onChange={(next) => put(list.map((x, i) => (i === open.index ? next : x)))}
         />
       )}
+      {missing}
     </Panel>
   );
 }

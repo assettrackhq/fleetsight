@@ -25,7 +25,7 @@ import {
 } from '@/components/icons';
 import { Row } from '@/components/ui/field';
 import { TimeField } from '@/components/ui/field/date';
-import { MenuRow, Options, PickRow, SegmentRow, TextRow } from '@/components/ui/setting-rows';
+import { MenuRow, Options, PickRow, TextRow } from '@/components/ui/setting-rows';
 import { eventName } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
 import {
@@ -115,11 +115,11 @@ export function TriggerRows({
         />
       ) : null}
       {isMoment(trigger.kind) ? null : (
-        <SegmentRow<Edges>
+        <PickRow
           icon={Flag}
           label={m.settings_field_acts_on()}
           value={edge}
-          onChange={(next) => onEdges([...EDGES[next]])}
+          onChange={(next) => onEdges([...EDGES[next as Edges]])}
           options={[
             { value: 'start', label: m.common_term_start() },
             { value: 'end', label: m.common_term_end() },
@@ -253,6 +253,7 @@ export function ScheduleRows({
         value={`${value.from}–${shownEnd(value.to)}`}
         disabled={disabled}
         className="grid w-80 gap-3 p-3"
+        look="editor"
       >
         {() => (
           <div className="grid grid-cols-2 gap-2">
@@ -273,7 +274,7 @@ export function ScheduleRows({
           </div>
         )}
       </MenuRow>
-      <SegmentRow
+      <PickRow
         icon={CalendarClock}
         label={m.settings_field_holds()}
         disabled={disabled}
