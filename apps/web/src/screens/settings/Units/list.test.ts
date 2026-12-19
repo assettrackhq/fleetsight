@@ -31,12 +31,15 @@ describe('parseList', () => {
 
   it('reads a device type column as the protocol each ID is checked for', () => {
     expect(
-      parseList('IMEI,Type\n356789012345678,Teltonika FMC130\n0012345678,JT/T 808\n77,Howen'),
+      parseList(
+        'IMEI,Type\n356789012345678,Teltonika FMC130\n0012345678,JT/T 808\n77,Howen\n00d204c553,Streamax N9M',
+      ),
     ).toEqual({
       rows: [
         { ident: '356789012345678', protocol: 'teltonika' },
         { ident: '0012345678', protocol: 'jt808' },
         { ident: '77', protocol: 'Howen' },
+        { ident: '00d204c553', protocol: 'n9m' },
       ],
     });
   });

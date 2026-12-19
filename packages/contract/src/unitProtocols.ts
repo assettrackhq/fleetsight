@@ -8,11 +8,12 @@ export const PROTOCOL_NAMES: Record<DeviceProtocol, string> = {
   jt808: 'JT/T 808',
   teltonika: 'Teltonika',
   howen: 'Howen',
+  n9m: 'Streamax N9M',
 };
 
 /// What a unit can be added as. Howen's listener is off unless an install turns it on, and the
 /// server does not know its port to show, so it is not offered yet.
-export const UNIT_PROTOCOLS = ['jt808', 'teltonika'] as const;
+export const UNIT_PROTOCOLS = ['jt808', 'teltonika', 'n9m'] as const;
 export type UnitProtocol = (typeof UNIT_PROTOCOLS)[number];
 
 export const DEVICE_KINDS: Record<
@@ -42,17 +43,30 @@ export const DEVICE_KINDS: Record<
     camera: false,
     alarms: false,
   },
+  n9m: {
+    name: 'Streamax N9M',
+    label: 'Streamax N9M camera (AD Plus…)',
+    idLabel: 'Device ID (DSNO)',
+    idRule: '10 letters or digits',
+    camera: true,
+    alarms: true,
+  },
 };
 
 /// Refused when a unit's protocol, or its device ID, may not be changed by this organisation.
 export const UNITS_LOCKED = 'units_locked' as const;
 
-const RULE: Record<UnitProtocol, RegExp> = { jt808: /^\d{6,20}$/, teltonika: /^\d{15}$/ };
+const RULE: Record<UnitProtocol, RegExp> = {
+  jt808: /^\d{6,20}$/,
+  teltonika: /^\d{15}$/,
+  n9m: /^[0-9A-Z]{10}$/,
+};
 
 /**
  * The ID a unit is stored under, from what someone typed. Spaces and dashes are how IDs are printed
  * on labels, so they go. A JT/T 808 terminal ID loses its leading zeros: the gateway compares it
- * without them, and `0012345678` and `12345678` are the same camera.
+ * without them, and `0012345678` and `12345678` are the same camera. A Streamax N9M DSNO is
+ * uppercased and keeps its leading zeros: `00d204c553` is `00D204C553`.
  */
 export function deviceIdOf(
   protocol: DeviceProtocol,
@@ -64,9 +78,10 @@ export function deviceIdOf(
     return ident ? { ident } : { error: `${PROTOCOL_NAMES[protocol]} device number is empty` };
   }
   const typed = raw.replace(/[\s-]/g, '');
+  const read = protocol === 'n9m' ? typed.toUpperCase() : typed;
   const kind = DEVICE_KINDS[protocol];
-  if (!RULE[protocol].test(typed)) return { error: `${kind.idLabel} is ${kind.idRule}` };
-  const ident = protocol === 'jt808' ? typed.replace(/^0+/, '') : typed;
+  if (!RULE[protocol].test(read)) return { error: `${kind.idLabel} is ${kind.idRule}` };
+  const ident = protocol === 'jt808' ? read.replace(/^0+/, '') : read;
   if (!ident) return { error: `${kind.idLabel} cannot be all zeros` };
   return { ident };
 }

@@ -66,6 +66,7 @@ export const env = {
   cameraPorts: {
     jt808: num('FS_JT808_PORT', 8808),
     teltonika: num('FS_TELTONIKA_PORT', 5027),
+    n9m: num('FS_N9M_PORT', 8810),
     attachments: num('FS_ATTACH_PORT', 8809),
     video: num('FS_MEDIA_TCP_PORT', 1078),
     ftp: num('FS_FTP_PORT', 8821),

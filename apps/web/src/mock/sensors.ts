@@ -98,8 +98,8 @@ const ON_OFF: SensorDef['digital'] = {
 
 /** The server's default sensors per protocol (app.default_sensors), over the raw parameter keys. */
 const DEFAULTS: Record<
-  'jt808' | 'teltonika',
-  Record<'ignition' | 'signal' | 'odometer', string>
+  'jt808' | 'teltonika' | 'n9m',
+  { ignition: string; signal: string; odometer?: string }
 > = {
   jt808: {
     ignition: 'bit(jt808.status, 1)',
@@ -111,10 +111,14 @@ const DEFAULTS: Record<
     signal: 'teltonika.21',
     odometer: 'teltonika.16 * 0.001',
   },
+  n9m: {
+    ignition: 'engine.ignition.status',
+    signal: 'gsm.signal.level',
+  },
 };
 
 /** The raw keys the demo sends, by protocol, as the server lists a unit's parameters. */
-const PARAMETERS: Record<'jt808' | 'teltonika', string[]> = {
+const PARAMETERS: Record<'jt808' | 'teltonika' | 'n9m', string[]> = {
   jt808: [
     'jt808.0x01',
     'jt808.0x02',
@@ -125,11 +129,19 @@ const PARAMETERS: Record<'jt808' | 'teltonika', string[]> = {
     'jt808.status',
   ],
   teltonika: ['teltonika.16', 'teltonika.21', 'teltonika.239', 'teltonika.66'],
+  n9m: [
+    'device.temperature',
+    'engine.ignition.status',
+    'external.powersource.voltage',
+    'gsm.signal.level',
+    'gnss.status',
+    'video.channel.bitmask',
+  ],
 };
 
 /** A protocol's seeded defaults and its parameters; a unit of unknown protocol has the system ones. */
 export function defaultsOf(protocol: Unit['protocol']): SensorDefs {
-  const known = protocol === 'jt808' || protocol === 'teltonika';
+  const known = protocol === 'jt808' || protocol === 'teltonika' || protocol === 'n9m';
   const f = DEFAULTS[known ? protocol : 'jt808'];
   const sensors = [
     def('speed', 'Speed', 'system', 'position.speed', 'km/h', 'gauge'),
@@ -138,7 +150,10 @@ export function defaultsOf(protocol: Unit['protocol']): SensorDefs {
     def('signal', 'Signal', 'custom', f.signal, '', 'signal'),
     def('altitude', 'Altitude', 'system', 'position.altitude', 'm', 'dot'),
     def('heading', 'Heading', 'system', 'position.direction', '°', 'dot'),
-    def('odometer', 'Odometer', 'mileage', f.odometer, 'km', 'milestone'),
+    ...(f.odometer ? [def('odometer', 'Odometer', 'mileage', f.odometer, 'km', 'milestone')] : []),
+    ...(protocol === 'n9m'
+      ? [def('power', 'Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug')]
+      : []),
     ...(protocol === 'teltonika'
       ? [
           def('power', 'Power', 'custom', 'teltonika.66 * 0.001', 'V', 'plug'),
@@ -169,13 +184,22 @@ export function rawParams(
     fuel: number;
     volts: number;
   },
-): Record<string, number | string> {
+): Record<string, number | string | boolean> {
   if (protocol === 'teltonika')
     return {
       'teltonika.239': Number(m.ignition),
       'teltonika.16': Math.round(m.km * 1000),
       'teltonika.66': Math.round(m.volts * 1000),
       ...(m.signal === undefined ? {} : { 'teltonika.21': Math.min(5, Math.round(m.signal / 6)) }),
+    };
+  if (protocol === 'n9m')
+    return {
+      'engine.ignition.status': m.ignition,
+      'external.powersource.voltage': Math.round(m.volts * 100),
+      'device.temperature': 3700,
+      ...(m.signal === undefined
+        ? {}
+        : { 'gsm.signal.level': Math.min(5, Math.round(m.signal / 6)) }),
     };
   return {
     // ACC is bit 0, the fix bit 1, door 1 open bit 13.
