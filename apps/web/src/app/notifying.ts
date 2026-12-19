@@ -56,18 +56,6 @@ export function forgetNotifyingRow() {
   for (const tell of watching) tell();
 }
 
-export const resetNotifying = () => setNotifying(PLAIN_NOTIFYING);
-
-/// Field by field rather than by reference: a reset writes a fresh copy of the plain set.
-export const isPlainNotifying = () =>
-  want.desktop === PLAIN_NOTIFYING.desktop &&
-  want.mail === PLAIN_NOTIFYING.mail &&
-  want.atLeast === PLAIN_NOTIFYING.atLeast &&
-  want.types.length === 0 &&
-  want.groups.length === 0 &&
-  want.quiet === null &&
-  want.mutes.length === 0;
-
 export function useNotifying(): Notifying {
   return useSyncExternalStore(
     (tell) => {

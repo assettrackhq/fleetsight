@@ -1,12 +1,11 @@
 import { PASSWORD_MIN } from '@fleetsight/contract';
-import { useContext, useState } from 'react';
+import { useId, useState } from 'react';
 import { api, useSend } from '@/api';
 import { KeyRound, Lock } from '@/components/icons';
-import { FlatHost } from '@/components/layout/ContentContext';
 import { Button } from '@/components/ui/button';
+import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
-import { InputRow } from '@/components/ui/setting-rows';
-import { cn } from '@/lib/cn';
+import { ActionRow, InputRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import type { AccountProps } from '.';
 
@@ -15,66 +14,92 @@ export function passwordProblem(next: string, confirm: string): string | null {
   return next === confirm ? null : m.account_error_passwords_differ();
 }
 
-export function PasswordSection(_: AccountProps) {
-  // Inside the Settings window the rows run edge to edge, so the buttons under them do too.
-  const flat = useContext(FlatHost);
+/** The pair to send, or null while the form cannot be submitted. */
+export function passwordChange(current: string, next: string, confirm: string) {
+  if (!current || passwordProblem(next, confirm)) return null;
+  return { current, next };
+}
+
+export function PasswordDialog({ onClose }: { onClose: () => void }) {
   const { send, busy, error } = useSend();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const problem = passwordProblem(next, confirm);
+  const change = passwordChange(current, next, confirm);
+  const formId = useId();
 
   async function update() {
+    if (!change) return;
     const done = await send(
-      () => api.post('/auth/password', { current, next }),
+      () => api.post('/auth/password', change),
       m.account_receipt_password_updated(),
     );
-    if (!done) return;
-    setCurrent('');
-    setNext('');
-    setConfirm('');
+    if (done) onClose();
   }
 
   return (
-    <form
-      className="contents"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!busy && current && !problem) void update();
-      }}
+    <Modal
+      open
+      onClose={onClose}
+      title={m.account_button_change_password()}
+      footer={
+        // The button sits in the footer, outside the form: form= keeps Enter in a field submitting.
+        <Button type="submit" form={formId} variant="accent" size="sm" disabled={busy || !change}>
+          {m.account_button_change_password()}
+        </Button>
+      }
     >
-      <InputRow
-        icon={Lock}
-        label={m.account_field_current_password()}
-        type="password"
-        autoComplete="current-password"
-        value={current}
-        onChange={(e) => setCurrent(e.currentTarget.value)}
-      />
-      <InputRow
-        icon={KeyRound}
-        label={m.account_field_new_password()}
-        type="password"
-        autoComplete="new-password"
-        value={next}
-        onChange={(e) => setNext(e.currentTarget.value)}
-      />
-      <InputRow
-        icon={KeyRound}
-        label={m.account_field_confirm_password()}
-        type="password"
-        autoComplete="new-password"
-        value={confirm}
-        onChange={(e) => setConfirm(e.currentTarget.value)}
-      />
-      <div className={cn('flex items-center justify-end gap-3 py-2', !flat && 'px-4')}>
+      <form
+        id={formId}
+        className="grid gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!busy) void update();
+        }}
+      >
+        <InputRow
+          icon={Lock}
+          label={m.account_field_current_password()}
+          type="password"
+          autoComplete="current-password"
+          value={current}
+          onChange={(e) => setCurrent(e.currentTarget.value)}
+        />
+        <InputRow
+          icon={KeyRound}
+          label={m.account_field_new_password()}
+          type="password"
+          autoComplete="new-password"
+          value={next}
+          onChange={(e) => setNext(e.currentTarget.value)}
+        />
+        <InputRow
+          icon={KeyRound}
+          label={m.account_field_confirm_password()}
+          type="password"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={(e) => setConfirm(e.currentTarget.value)}
+        />
         {/* Says why the button waits, once there is a pair to compare. */}
         {confirm && problem ? <p className="text-label text-muted-foreground">{problem}</p> : null}
         <Problem error={error} />
-        <Button type="submit" variant="accent" size="sm" disabled={busy || !current || !!problem}>
-          {m.account_button_update_password()}
-        </Button>
-      </div>
-    </form>
+      </form>
+    </Modal>
+  );
+}
+
+export function PasswordSection(_: AccountProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <ActionRow
+        icon={KeyRound}
+        label={m.account_button_change_password()}
+        onClick={() => setOpen(true)}
+      />
+      {open ? <PasswordDialog onClose={() => setOpen(false)} /> : null}
+    </>
   );
 }

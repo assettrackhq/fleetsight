@@ -5,6 +5,19 @@ import { Input, Row, Textarea } from '@/components/ui/field';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
+/** Enter leaves a one-line field, which keeps the text on blur; a text box keeps Enter for a new line. */
+export function enterCommits(event: {
+  key: string;
+  nativeEvent?: { isComposing?: boolean };
+  preventDefault: () => void;
+  currentTarget: { blur: () => void };
+}) {
+  // Enter that confirms an input-method composition is not the end of the text.
+  if (event.key !== 'Enter' || event.nativeEvent?.isComposing) return;
+  event.preventDefault();
+  event.currentTarget.blur();
+}
+
 /**
  * One piece of letter text, and the values it can name as chips that write `{name}` where the cursor
  * is. The preview follows every keystroke through `onDraft`; the text is kept on blur. A blank
@@ -74,7 +87,13 @@ export function TemplateField({
 
   return (
     <div className={cn('grid gap-1.5 py-3', flat ? 'px-0' : 'px-4')}>
-      <Row label={label}>{rows ? <Textarea rows={rows} {...shared} /> : <Input {...shared} />}</Row>
+      <Row label={label}>
+        {rows ? (
+          <Textarea rows={rows} {...shared} />
+        ) : (
+          <Input {...shared} onKeyDown={enterCommits} />
+        )}
+      </Row>
       {fields.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1">
           <span className="mr-1 text-caption text-muted-foreground">

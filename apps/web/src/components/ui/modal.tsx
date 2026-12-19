@@ -43,7 +43,8 @@ export function Modal({
       // Escape fires cancel, not close: without this the dialog shuts while the prop still says open.
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        // React carries a nested dialog's cancel up its tree: Escape closes the top dialog only.
+        if (e.target === e.currentTarget) onClose();
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();

@@ -114,7 +114,8 @@ function Dialog({
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
-        onClose();
+        // React carries a nested dialog's cancel up its tree: Escape closes the top dialog only.
+        if (e.target === e.currentTarget) onClose();
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
