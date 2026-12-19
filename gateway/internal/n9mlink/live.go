@@ -103,9 +103,10 @@ type liveSession struct {
 }
 
 // Live starts or stops live video for an N9M recorder. The recorder has one media
-// task slot, so it holds one live session at a time: starting a channel stops the
-// current session, closes its media socket, lets the slot free and then asks for the
-// new channel. Stopping closes the media socket: the protocol has no live stop command.
+// task slot, so it holds one live session at a time: a start for the channel already
+// live keeps that session, and a start for another channel answers ErrBusy without
+// touching it. Stopping closes the media socket: the protocol has no live stop
+// command.
 func (s *Server) Live(ctx context.Context, ident string, channel int, audio, stop bool) error {
 	if stop {
 		s.stopLive(ident, channel)
@@ -115,20 +116,22 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 		return errors.New("n9m: no media server in this process")
 	}
 
-	// Wake the current session's in-flight request before waiting for the per-recorder
-	// lock, so replacing it does not sit behind a command answer.
-	s.liveMu.Lock()
-	if old := s.liveSessions[ident]; old != nil {
-		old.cancel()
-	}
-	s.liveMu.Unlock()
-
 	lock := s.identLock(ident)
 	lock.Lock()
 	defer lock.Unlock()
 
 	s.liveMu.Lock()
 	old := s.liveSessions[ident]
+	if old != nil && !old.stopped {
+		if old.channel == channel {
+			old.audio = audio
+			s.liveMu.Unlock()
+			return nil
+		}
+		live := old.channel
+		s.liveMu.Unlock()
+		return fmt.Errorf("%w: channel %d is live, stop it first", ErrBusy, live)
+	}
 	s.liveMu.Unlock()
 	if old != nil {
 		s.stopSessionLocked(old)
@@ -146,15 +149,8 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 		sess.clock.FPS = ln.fpsFor(channel)
 	}
 	s.liveSessions[ident] = sess
-	hadOld := old != nil
 	s.liveMu.Unlock()
 
-	if hadOld {
-		if err := liveWait(ctx, sess, liveSlotFreeWait); err != nil {
-			s.stopSessionLocked(sess)
-			return err
-		}
-	}
 	if err := s.requestLive(ctx, sess); err != nil {
 		s.stopSessionLocked(sess)
 		return err
