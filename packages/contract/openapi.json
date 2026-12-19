@@ -15347,7 +15347,7 @@
             "type": "string"
           },
           "params": {
-            "description": "The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. Streamax N9M uses the standard flespi parameter names as sent: `engine.ignition.status`, `gsm.signal.level`. A value no fixed-width integer holds is hex (`jt808.0xe1`).",
+            "description": "The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. Streamax N9M uses standard parameter names as sent: `engine.ignition.status`, `gsm.signal.level`. A value no fixed-width integer holds is hex (`jt808.0xe1`).",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -16392,7 +16392,7 @@
             "additionalProperties": {
               "type": ["number", "string", "boolean"]
             },
-            "description": "The device's own parameters under `<protocol>.<native id>`, as sent (Streamax N9M uses the standard flespi parameter names as sent), beside `position.valid` and, when the device gave one, `position.fix`. A message stored before parameters were raw also has `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`."
+            "description": "The device's own parameters under `<protocol>.<native id>`, as sent (Streamax N9M uses standard parameter names as sent), beside `position.valid` and, when the device gave one, `position.fix`. A message stored before parameters were raw also has `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`."
           },
           "sensors": {
             "type": "object",
@@ -19486,7 +19486,7 @@
             "additionalProperties": {
               "type": ["number", "string", "boolean"]
             },
-            "description": "The device's own parameters under `<protocol>.<native id>`, as sent; Streamax N9M uses the standard flespi parameter names as sent."
+            "description": "The device's own parameters under `<protocol>.<native id>`, as sent; Streamax N9M uses standard parameter names as sent."
           },
           "alarms": {
             "type": "array",
