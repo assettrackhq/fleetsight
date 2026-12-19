@@ -10,10 +10,8 @@ import {
   useState,
 } from 'react';
 import { WIDE_PANE_WIDTH } from '@/components/ui/panel';
-import { type Area, type Edge, fits, placed, type Rect, shape } from './geometry';
+import { type Area, type Edge, FREE_FROM, fits, placed, type Rect, shape } from './geometry';
 
-/** Under 40rem of map a pane already takes the whole width: there is nowhere to move it. */
-const FREE_FROM = 640;
 const KEY = 'fs.monitoring.window';
 
 const HANDLES: [Edge, string][] = [
