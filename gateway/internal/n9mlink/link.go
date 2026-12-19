@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/assettrackhq/n9m"
@@ -26,8 +27,15 @@ var errRefused = errors.New("n9m: device not on the allowlist")
 
 // link is one registered recorder's connection. Only its own handler touches it.
 type link struct {
-	ident string
-	conn  net.Conn
+	ident   string
+	session string
+	conn    net.Conn
+	// writeMu keeps acks and the control API's live orders from interleaving frames on
+	// the one socket; the device answers on the same link.
+	writeMu sync.Mutex
+	// waitMu guards waiters, the commands waiting for a RESPONSE on this link.
+	waitMu  sync.Mutex
+	waiters map[string]chan *n9m.Result
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
@@ -68,6 +76,10 @@ func (s *Server) serveConn(c net.Conn) {
 				err = perr
 				break
 			}
+			if m.Kind() == n9m.KindCreateStream {
+				s.media(c, m)
+				return
+			}
 			if m.Kind() != n9m.KindConnect {
 				continue
 			}
@@ -82,6 +94,7 @@ func (s *Server) serveConn(c net.Conn) {
 	}
 	if ln != nil {
 		s.door.Closed(ln, ln.ident, err)
+		s.linkClosed(ln)
 	}
 }
 
@@ -98,12 +111,15 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 		return nil, errRefused
 	}
 
-	ln := &link{ident: ident, conn: c}
+	ln := &link{ident: ident, session: m.Session, conn: c}
 	if err := ln.writeJSON(n9m.AckConnect(m.Session)); err != nil {
 		return nil, err
 	}
 	s.gate.Admit(addr)
 	s.conns.Name(addr, ident)
+	// The link is known before the session book says the recorder is online, so an
+	// order that follows the online report has a control link to go out on.
+	s.addLink(ln)
 	// A recorder that reconnects before its old socket is noticed has two, and only the newer
 	// one is real.
 	if old, ok := s.door.Opened(ln, ident, addr, info.Firmware, s.opts.Decoder.N9MHealth(info)).(*link); ok {
@@ -135,6 +151,14 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		return nil
 	}
 	switch m.Kind() {
+	case n9m.KindCommandResult:
+		res, err := m.Result()
+		if err != nil || res == nil {
+			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
+			return nil
+		}
+		ln.resolve(m.Operation, res)
+		return nil
 	case n9m.KindKeepalive:
 		return ln.writeJSON(n9m.AckKeepalive(m.Session))
 	case n9m.KindTelemetry:
@@ -226,6 +250,8 @@ func (ln *link) writeJSON(payload []byte) error {
 }
 
 func (ln *link) write(b []byte) error {
+	ln.writeMu.Lock()
+	defer ln.writeMu.Unlock()
 	_ = ln.conn.SetWriteDeadline(time.Now().Add(writeWait))
 	_, err := ln.conn.Write(b)
 	return err

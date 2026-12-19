@@ -15,6 +15,7 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
+	"github.com/assettrackhq/fleetsight/gateway/internal/n9mlink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 )
 
@@ -33,6 +34,7 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ident := r.PathValue("ident")
+	n9m := o.Server.Sessions().Has("n9m", ident)
 
 	// A card pull plays on the same channel live would, so a viewer's order would stop it,
 	// restart it as live, or take over its recording. The pull has the channel until it ends.
@@ -43,6 +45,21 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 		if o.Live != nil {
 			o.Live.DisarmRecord(ident, in.Channel)
 		}
+		if n9m {
+			if o.N9MLive == nil {
+				refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
+			err := o.N9MLive.Live(ctx, ident, in.Channel, in.Audio, true)
+			cancel()
+			if err != nil {
+				n9mLiveFail(w, ident, err)
+				return
+			}
+			write(w, http.StatusOK, map[string]any{"ident": ident, "command": "CLOSE"})
+			return
+		}
 		p := jt808.LiveControl{Channel: uint8(in.Channel), Command: 0}
 		send(w, o, r, jt808.MsgLiveControl, p.AppendBody(nil))
 		return
@@ -52,6 +69,29 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Record && o.Live != nil {
 		o.Live.ArmRecord(ident, in.Channel)
+	}
+	if n9m {
+		if o.N9MLive == nil {
+			if in.Record && o.Live != nil {
+				o.Live.DisarmRecord(ident, in.Channel)
+			}
+			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
+			return
+		}
+		// N9M's RequestLive has a channel and no main/sub selection: the recorder
+		// streams the channel as it is configured.
+		ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
+		err := o.N9MLive.Live(ctx, ident, in.Channel, in.Audio, false)
+		cancel()
+		if err != nil {
+			if in.Record && o.Live != nil {
+				o.Live.DisarmRecord(ident, in.Channel)
+			}
+			n9mLiveFail(w, ident, err)
+			return
+		}
+		write(w, http.StatusOK, map[string]any{"ident": ident, "command": "REQUESTALIVEVIDEO"})
+		return
 	}
 	p := jt808.LiveVideo{
 		Host:    o.MediaHost,
@@ -66,6 +106,21 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 		// The camera never got the order — offline, refused — so the intent must
 		// not linger into a later plain start and record by surprise.
 		o.Live.DisarmRecord(ident, in.Channel)
+	}
+}
+
+// n9mLiveFail turns an N9M live order failure into the same refusal a JT/T 808 order
+// gives: not connected, the recorder's own refusal, silence, or a broken link.
+func n9mLiveFail(w http.ResponseWriter, ident string, err error) {
+	switch {
+	case errors.Is(err, n9mlink.ErrNotConnected):
+		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeNotConnected, Ident: ident})
+	case errors.Is(err, n9mlink.ErrRefused):
+		refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeRefused, Ident: ident})
+	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
+		refuse(w, http.StatusGatewayTimeout, refusal{Error: err.Error(), Code: CodeNoAnswer, Ident: ident})
+	default:
+		refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeFailed, Ident: ident})
 	}
 }
 
