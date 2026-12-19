@@ -11,7 +11,8 @@ type Value = Params[string];
 
 /// The device's fix, which telemetry keeps in its `fix` column, as it keeps the mileage and the signal
 /// a gateway still names the old way; and the ids that name hardware and read nothing: the SIM's
-/// ICCID (JT/T 808 vendor item 0x00b2, Teltonika IO 11 and 14) and the modem's IMEI (vendor item 0x00d5).
+/// ICCID and IMSI and the modem's IMEI (JT/T 808 vendor items 0x00b2 and 0x00d5, Teltonika IO 11
+/// and 14, Streamax N9M under their flespi names).
 const NOT_KEPT = new Set<string>([
   NAMED.valid,
   NAMED.mileage,
@@ -20,6 +21,9 @@ const NOT_KEPT = new Set<string>([
   'jt808.0xeb_0x00d5',
   'teltonika.11',
   'teltonika.14',
+  'device.imei',
+  'gsm.sim.iccid',
+  'gsm.sim.imsi',
 ]);
 
 interface Change {

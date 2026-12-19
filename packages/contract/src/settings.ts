@@ -33,6 +33,7 @@ export const settings = answer({
     host: z.string(),
     jt808: z.number().int(),
     teltonika: z.number().int().describe('Where a Teltonika tracker dials in, on the same host.'),
+    n9m: z.number().int().describe('Where a Streamax N9M recorder dials in, on the same host.'),
     attachments: z.number().int(),
     video: z.number().int(),
     ftp: z.number().int(),

@@ -13,6 +13,7 @@ export let settings: Settings = {
     host: 'fleet.example.com',
     jt808: 7611,
     teltonika: 5027,
+    n9m: 8810,
     attachments: 7612,
     video: 1078,
     ftp: 21,

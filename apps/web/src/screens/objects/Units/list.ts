@@ -19,6 +19,7 @@ const protocolOf = (value: string) => {
   const word = value.toLowerCase().replace(/[^a-z0-9]/g, '');
   if (word.startsWith('teltonika')) return 'teltonika';
   if (word.startsWith('jt808') || word.startsWith('jtt808') || word === 'bsj') return 'jt808';
+  if (word.includes('n9m')) return 'n9m';
   return value as UnitImportRow['protocol'];
 };
 

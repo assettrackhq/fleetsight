@@ -26,6 +26,7 @@ const camera: Settings['camera'] = {
   host: 'hw.example.com',
   jt808: 8808,
   teltonika: 5027,
+  n9m: 8810,
   attachments: 7612,
   video: 1078,
   ftp: 21,
@@ -37,6 +38,7 @@ describe('adding a device', () => {
     const html = panel(BLANK);
     expect(html).toContain('JT/T 808 camera (BSJ, Jimi, Streamax…)');
     expect(html).toContain('Teltonika tracker');
+    expect(html).toContain('Streamax N9M camera (AD Plus…)');
   });
 
   it('asks a Teltonika tracker for its IMEI and no channels', () => {
@@ -60,11 +62,31 @@ describe('adding a device', () => {
     expect(html).toContain('Channels');
   });
 
+  it('asks a Streamax N9M recorder for its DSNO and channels', () => {
+    const html = panel({ ...BLANK, protocol: 'n9m' });
+    expect(html).toContain('Device ID (DSNO)');
+    expect(html).toContain('Channels');
+  });
+
+  it('lets Add through for a DSNO typed lowercase and keeps it off while short', () => {
+    const html = panel({ ...BLANK, protocol: 'n9m', ident: '00d204c553' });
+    expect(addDisabled(html)).toBe(false);
+    const short = panel({ ...BLANK, protocol: 'n9m', ident: '00d204c55' });
+    expect(short).toContain('Device ID (DSNO) is 10 letters or digits');
+    expect(addDisabled(short)).toBe(true);
+  });
+
   it('tells where the device dials: the host and its protocol’s port', () => {
     const html = renderToStaticMarkup(<DialRows camera={camera} protocols={['teltonika']} />);
     expect(html).toContain('hw.example.com');
     expect(html).toContain('5027');
     expect(html).not.toContain('8808');
+    expect(html).not.toContain('8810');
+  });
+
+  it('tells the Streamax N9M port', () => {
+    const html = renderToStaticMarkup(<DialRows camera={camera} protocols={['n9m']} />);
+    expect(html).toContain('8810');
   });
 
   it('offers no new unit to an install whose provider adds them', () => {

@@ -45,6 +45,15 @@ const JT808 = [
   heading,
   odometer('jt808.0x01 / 10'),
 ];
+const N9M = [
+  speed,
+  ignition('engine.ignition.status'),
+  satellites,
+  signal('gsm.signal.level'),
+  altitude,
+  heading,
+  ['power', 'Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug'],
+];
 const of = async (id: string) =>
   (await db.select().from(sensor).where(eq(sensor.vehicleId, id)).orderBy(sensor.position)).map(
     (r) => [r.id, r.name, r.type, r.formula, r.unit, r.icon],
@@ -69,6 +78,9 @@ it('gives a new unit of no protocol the GPS sensors, and one of a protocol its d
   await db.delete(vehicle).where(eq(vehicle.id, 's-1'));
   await db.insert(vehicle).values({ id: 's-1', ident: 's-1', name: 'S', protocol: 'teltonika' });
   expect(await of('s-1')).toEqual(TELTONIKA);
+  await db.delete(vehicle).where(eq(vehicle.id, 's-1'));
+  await db.insert(vehicle).values({ id: 's-1', ident: 's-1', name: 'S', expectedProtocol: 'n9m' });
+  expect(await of('s-1')).toEqual(N9M);
   const ign = (await db.select().from(sensor)).find(
     (r) => r.vehicleId === 's-1' && r.id === 'ignition',
   );
@@ -156,6 +168,11 @@ it("gives a unit its protocol's defaults when first heard, unless its sensors we
     .where(and(eq(sensor.vehicleId, 's-1'), eq(sensor.id, 'speed')));
   await learn('teltonika');
   expect((await of('s-1')).map((r) => r[3])).toEqual(JT808.map((r) => r?.[3]));
+
+  await db.delete(sensor).where(eq(sensor.vehicleId, 's-1'));
+  await db.execute(sql`SELECT app.seed_sensors(org_id, id) FROM vehicle WHERE id = 's-1'`);
+  await learn('n9m');
+  expect(await of('s-1')).toEqual(N9M);
 });
 
 it('leaves the sensors of a unit that follows a template', async () => {
