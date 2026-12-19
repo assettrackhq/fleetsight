@@ -39,8 +39,12 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   await page.getByRole('button', { name: 'Add action' }).click();
   await page.getByRole('button', { name: 'Pop-up', exact: true }).click();
   await page.getByRole('button', { name: /^To/ }).click();
-  // The role, listed ahead of the person of the same name.
-  await page.getByRole('button', { name: 'Owner', exact: true }).first().click();
+  // The role, listed ahead of the person of the same name; the picker, not the sidebar's user button.
+  await page
+    .locator('[data-radix-popper-content-wrapper]')
+    .getByRole('button', { name: 'Owner', exact: true })
+    .first()
+    .click();
   await page.keyboard.press('Escape');
   const made = page.waitForResponse(
     (r) => r.url().endsWith('/v1/alerts') && r.request().method() === 'POST',

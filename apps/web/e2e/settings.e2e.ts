@@ -31,6 +31,6 @@ test('menus open inside the Settings window and appearance rows have no resets',
   // Another menu row in the window: General's time zone picker.
   await dialog.getByRole('button', { name: 'General' }).click();
   await dialog.getByRole('button', { name: /^Time zone/ }).click();
-  await expect(dialog.getByRole('textbox', { name: 'Search' })).toBeVisible();
+  await expect(dialog.getByRole('textbox', { name: 'Search', exact: true })).toBeVisible();
   await page.keyboard.press('Escape');
 });
