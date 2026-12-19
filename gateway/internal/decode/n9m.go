@@ -1,5 +1,5 @@
-// Streamax N9M values read into the contract. Unlike the other protocols, N9M uses flespi's
-// standard parameter names without a protocol prefix, and every value stays as sent so the
+// Streamax N9M values read into the contract. Unlike the other protocols, N9M uses standard
+// parameter names without a protocol prefix, and every value stays as sent so the
 // sensors do the scaling.
 package decode
 
@@ -14,7 +14,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
 )
 
-// n9mAlarms names the alarm types the captures and flespi's labels agree on. Only 105 is
+// n9mAlarms names the alarm types the captures and standard labels agree on. Only 105 is
 // justified: "Truck GPS Alarm" is a GPS fault. Everything else is left to the raw journal
 // rather than guessed at.
 var n9mAlarms = map[int]string{105: "device_fault"}

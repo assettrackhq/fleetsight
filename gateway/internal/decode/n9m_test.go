@@ -1,5 +1,5 @@
 // The N9M readers on the AD Plus 2.0 samples: the JSON and binary positions, the partial
-// telemetry fields carried in flespi's names, and the alarm event.
+// telemetry fields carried under standard parameter names, and the alarm event.
 package decode
 
 import (

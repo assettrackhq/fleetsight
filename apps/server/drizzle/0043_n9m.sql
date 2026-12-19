@@ -1,4 +1,4 @@
--- Streamax N9M recorders send their mapped values under flespi's standard parameter names as sent,
+-- Streamax N9M recorders send their mapped values under standard parameter names as sent,
 -- so their defaults read those names. Nothing is renamed: the names intake reads are already theirs.
 CREATE OR REPLACE FUNCTION app.default_sensors(protocol text) RETURNS TABLE (id text, "position" integer, name text, type text, formula text, unit text, icon text, digital jsonb)
 LANGUAGE sql IMMUTABLE AS $$
