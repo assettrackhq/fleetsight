@@ -28,12 +28,10 @@ export function ordered(result: ReportResult, sort: Sort): ReportResult {
  */
 export function ReportGrid({
   result,
-  dense,
   sort = null,
   onSort,
 }: {
   result: ReportResult;
-  dense?: boolean;
   sort?: Sort;
   onSort?: (sort: Sort) => void;
 }) {
@@ -55,7 +53,6 @@ export function ReportGrid({
   }));
   return (
     <DataTable
-      dense={dense}
       rows={lines}
       columns={columns}
       order={sort && { key: sort.by, dir: sort.dir ?? 'asc' }}

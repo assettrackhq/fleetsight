@@ -26,6 +26,7 @@ export function QuietRow({
       label={m.settings_field_quiet_hours()}
       value={quiet ? `${quiet.from}–${quiet.to}` : m.common_badge_off()}
       className="grid w-80 gap-3 p-3"
+      look="editor"
     >
       {() => (
         <>

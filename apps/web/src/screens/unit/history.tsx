@@ -143,7 +143,6 @@ export function History({
     <div ref={box} className="min-h-40 flex-1">
       <Card className="flex max-h-full flex-col overflow-hidden">
         <DataTable
-          dense
           rows={rows.slice(0, shown)}
           columns={drawn}
           chooser={<ColumnPicker columns={columns} chosen={chosen} onChoose={choose} />}

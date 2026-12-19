@@ -98,16 +98,22 @@ export function PaneTitle({
   title,
   path,
   to,
+  className = 'text-body',
 }: {
   /** What the pane points `aria-labelledby` at, so it is named by its title. */
   id?: string;
   title: ReactNode;
   path?: { label: string; onSelect: () => void }[];
   to?: string;
+  className?: string;
 }) {
-  if (!path?.length) return <Heading id={id} title={title} to={to} className="flex-1 text-body" />;
+  if (!path?.length)
+    return <Heading id={id} title={title} to={to} className={cn('flex-1', className)} />;
   return (
-    <nav aria-label={m.kit_nav_path()} className="flex min-w-0 flex-1 items-center gap-1 text-body">
+    <nav
+      aria-label={m.kit_nav_path()}
+      className={cn('flex min-w-0 flex-1 items-center gap-1', className)}
+    >
       {path.map((step) => (
         <Fragment key={step.label}>
           <button

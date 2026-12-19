@@ -116,7 +116,6 @@ export function DriversPage() {
           </div>
           <Card className="overflow-hidden p-0">
             <DataTable
-              dense
               rows={rows}
               loading={!data}
               columns={columns}

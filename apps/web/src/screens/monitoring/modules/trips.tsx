@@ -279,7 +279,6 @@ export function TripsTable({
         </div>
       ) : null}
       <DataTable
-        dense
         rows={trips}
         chooser={<ColumnPicker columns={TRIP_COLUMNS} chosen={chosen} onChoose={choose} />}
         loading={!data && !error}

@@ -95,7 +95,10 @@ function Dialog({
   useEffect(() => {
     if (!node || node.open) return;
     node.showModal();
-    document.getElementById(searchId)?.focus();
+    const asked = [...node.querySelectorAll<HTMLElement>('[data-autofocus]')].find(
+      (el) => el.id !== searchId,
+    );
+    (asked ?? document.getElementById(searchId))?.focus();
   }, [node, searchId]);
 
   // Sections replace one another in history, so the back button leaves the modal, not the sections.

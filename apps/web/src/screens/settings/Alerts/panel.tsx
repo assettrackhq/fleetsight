@@ -5,27 +5,30 @@
 // alert.
 
 import { type AlertAction, LEVELS, type Level } from '@fleetsight/contract';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import type { People } from '@/api';
 import {
   CalendarDays,
   Hash,
   Hourglass,
   ListChecks,
-  Plus,
   RotateCcwClock,
   Shield,
   Split,
+  Tag,
   Timer,
 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { deleteItem, type MenuItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
-import { Panel, PaneSection, TitleInput } from '@/components/ui/panel';
-import { ActionRow, SegmentRow } from '@/components/ui/setting-rows';
+import { Panel, PaneSection } from '@/components/ui/panel';
+import { ActionRow, FieldRow, PickRow, SectionRows } from '@/components/ui/setting-rows';
 import { LEVEL_META } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
+import { AddMenu } from './add-menu';
 import { TriggerRows } from './condition';
+import { conditionName, missingOf } from './draft';
+import { MissingLine } from './missing';
 import {
   ACTION_NAME,
   actionOf,
@@ -50,10 +53,6 @@ import { usePlaces } from './zone';
 
 type Named = { id: string; name: string };
 
-const Rows = ({ children }: { children: ReactNode }) => (
-  <div className="grid px-2 py-2">{children}</div>
-);
-
 export function AlertPanel({
   edit,
   people,
@@ -62,13 +61,13 @@ export function AlertPanel({
   eventTypes,
   mayWrite,
   busy,
-  ready,
   dirty,
   onChange,
   onClose,
   onSave,
   onDelete,
   items,
+  flat = false,
 }: {
   edit: Draft;
   people: People['users'];
@@ -78,8 +77,6 @@ export function AlertPanel({
   mayWrite: boolean;
   /** A write is in flight: Save waits for it, or a second click would make a second alert. */
   busy: boolean;
-  /** Named and with an action, so Save has something to send. */
-  ready: boolean;
   dirty: boolean;
   onChange: (patch: Partial<Draft>) => void;
   onClose: () => void;
@@ -87,12 +84,16 @@ export function AlertPanel({
   onDelete: () => void;
   /** The ⋯ rows ahead of Delete. */
   items: MenuItem[];
+  /** Flat inside the Settings window's pane rather than a side panel. */
+  flat?: boolean;
 }) {
   const [open, setOpen] = useState<Open | null>(null);
   const [dropping, setDropping] = useState(false);
   const [testing, setTesting] = useState(false);
   const places = usePlaces().names;
   const off = !mayWrite;
+  const missing = missingOf(edit);
+  const ready = missing === null;
   const { trigger, timing } = edit;
   const time = (patch: Partial<Draft['timing']>) => onChange({ timing: { ...timing, ...patch } });
   const footer = mayWrite ? (
@@ -100,19 +101,26 @@ export function AlertPanel({
       <Button variant="ghost" onClick={onClose}>
         {m.common_button_cancel()}
       </Button>
-      <Button variant="accent" disabled={busy || !ready || !dirty} onClick={onSave}>
+      <Button
+        variant="accent"
+        disabled={busy || !ready || (!dirty && edit.id !== null)}
+        onClick={onSave}
+      >
         {m.common_button_save()}
       </Button>
     </div>
   ) : null;
-  const name = edit.name.trim() || m.settings_title_new_alert();
+  const need = <MissingLine flat={flat}>{missing}</MissingLine>;
+  const name = (edit.id && edit.name.trim()) || m.settings_title_new_alert();
 
   if (testing)
     return (
       <TestPanel
         edit={edit}
         units={units}
+        places={places}
         name={name}
+        flat={flat}
         onBack={() => setTesting(false)}
         onClose={onClose}
       />
@@ -128,6 +136,8 @@ export function AlertPanel({
         units={units}
         mayWrite={mayWrite}
         footer={footer}
+        missing={need}
+        flat={flat}
         onChange={onChange}
         onClose={onClose}
       />
@@ -138,27 +148,14 @@ export function AlertPanel({
     onChange({ [list]: [...edit[list], item] });
     setOpen({ list, index: edit[list].length });
   };
-
   return (
     <Panel
-      title={
-        mayWrite ? (
-          <TitleInput
-            value={edit.name}
-            placeholder={m.settings_title_new_alert()}
-            autoFocus={!edit.id}
-            onChange={(e) => onChange({ name: e.currentTarget.value })}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur();
-            }}
-          />
-        ) : (
-          edit.name
-        )
-      }
+      title={name}
       foldable={false}
       expandable={false}
+      onBack={flat ? onClose : undefined}
       onClose={onClose}
+      flat={flat}
       footer={footer}
       menu={
         items.length || mayWrite ? (
@@ -181,8 +178,23 @@ export function AlertPanel({
         ) : null
       }
     >
+      <PaneSection>
+        <SectionRows>
+          <FieldRow
+            icon={Tag}
+            label={m.common_term_name()}
+            placeholder={conditionName(edit, places)}
+            value={edit.name}
+            disabled={off}
+            autoFocus={!edit.id}
+            blank={!edit.id}
+            onInput={(text) => onChange({ name: text })}
+            onCommit={(next) => onChange({ name: next })}
+          />
+        </SectionRows>
+      </PaneSection>
       <PaneSection title={m.settings_panel_alert_when()}>
-        <Rows>
+        <SectionRows>
           <UnitsRow
             units={units}
             groups={groups}
@@ -190,10 +202,10 @@ export function AlertPanel({
             onChange={(next) => onChange({ units: next })}
             disabled={off}
           />
-        </Rows>
+        </SectionRows>
       </PaneSection>
       <PaneSection title={m.settings_panel_alert_if()}>
-        <Rows>
+        <SectionRows>
           <TriggerRows
             trigger={trigger}
             edges={edit.edges}
@@ -213,7 +225,7 @@ export function AlertPanel({
               />
             ) : null,
           )}
-        </Rows>
+        </SectionRows>
         {mayWrite && filterKinds.length ? (
           <AddMenu
             label={m.settings_button_add_filter()}
@@ -229,7 +241,7 @@ export function AlertPanel({
         ) : null}
       </PaneSection>
       <PaneSection title={m.settings_panel_alert_for()}>
-        <Rows>
+        <SectionRows>
           {holds(trigger.kind) ? (
             <>
               <NumberRow
@@ -280,15 +292,15 @@ export function AlertPanel({
             onChange={(activeTo) => onChange({ activeTo })}
             disabled={off}
           />
-        </Rows>
+        </SectionRows>
       </PaneSection>
       <PaneSection title={m.settings_panel_alert_then()}>
-        <Rows>
-          <SegmentRow<Level>
+        <SectionRows>
+          <PickRow
             icon={Shield}
             label={m.settings_field_level()}
             value={edit.level}
-            onChange={(level) => onChange({ level })}
+            onChange={(level) => onChange({ level: level as Level })}
             options={LEVELS.map((l) => ({ value: l, label: LEVEL_META[l].label }))}
             disabled={off}
           />
@@ -302,7 +314,7 @@ export function AlertPanel({
               onClick={() => setOpen({ list: 'actions', index })}
             />
           ))}
-        </Rows>
+        </SectionRows>
         {mayWrite ? (
           <AddMenu
             label={m.settings_button_add_action()}
@@ -317,6 +329,7 @@ export function AlertPanel({
           />
         ) : null}
       </PaneSection>
+      {need}
       <Confirm
         open={dropping}
         onClose={() => setDropping(false)}
@@ -330,21 +343,5 @@ export function AlertPanel({
         danger
       />
     </Panel>
-  );
-}
-
-function AddMenu({ label, items }: { label: string; items: MenuItem[] }) {
-  return (
-    <div className="px-4 pb-3">
-      <MoreMenu
-        trigger={
-          <Button variant="outline" size="sm">
-            <Plus className="size-4" />
-            {label}
-          </Button>
-        }
-        items={items}
-      />
-    </div>
   );
 }

@@ -18,19 +18,10 @@ import { textSize } from '@/lib/type-scale';
 import { m } from '@/paraglide/messages.js';
 import { roundTicks, useBottomAxis, valueWidth } from './axis';
 import { litPeak, PEAK_ROOM, paintedBars } from './bars';
-import { CURVE_TYPE, useLook } from './look';
 import { AXIS, BandLegend, Curve, gridOf, Hint, Nothing } from './parts';
 import { bandTone, pivoted } from './pivot';
-import { BARS_MOST, sliced } from './rows';
-import {
-  areaFill,
-  barRadius,
-  beforePaint,
-  type ChartStyle,
-  Paint,
-  paintUrl,
-  useStyle,
-} from './style';
+import { sliced } from './rows';
+import { areaFill, barRadius, beforePaint, type ChartStyle, Paint, useStyle } from './style';
 
 /** The chart's margins either side of the plot, which a bottom axis's slots do not get. */
 const AXIS_GUTTER = 12;
@@ -42,7 +33,6 @@ type Drawn = { result: ReportResult; field?: string; before?: ReportResult };
  * lying down does not. The earlier period stands faintly beside each bar.
  */
 export function Columns({ result, field, before }: Drawn) {
-  const look = useLook();
   const style = useStyle();
   const id = useId();
   const rows = sliced(result, field, before);
@@ -50,15 +40,14 @@ export function Columns({ result, field, before }: Drawn) {
   const side = valueWidth(ticks?.at(-1) ?? 0);
   const bottom = useBottomAxis(rows.length, side + AXIS_GUTTER);
   if (rows.length === 0) return <Nothing note={m.dashboards_empty_no_bars()} />;
-  const labels = look.labels && rows.length <= BARS_MOST;
-  const top = litPeak(style, rows, labels) ? PEAK_ROOM.top : 6;
+  const top = litPeak(style, rows) ? PEAK_ROOM.top : 6;
   return (
     <ResponsiveContainer width="100%" height="100%" onResize={bottom.onResize}>
       <BarChart data={rows} margin={{ top, right: 8, bottom: 0, left: 0 }}>
         <defs>
-          <Paint id={id} style={style} />
+          <Paint id={id} />
         </defs>
-        {look.grid ? <CartesianGrid vertical={false} {...gridOf(style)} /> : null}
+        <CartesianGrid vertical={false} {...gridOf(style)} />
         <XAxis
           dataKey="label"
           interval={bottom.interval}
@@ -82,7 +71,7 @@ export function Columns({ result, field, before }: Drawn) {
             isAnimationActive={false}
           />
         ) : null}
-        {paintedBars({ style, id, rows, labels, most: 28 })}
+        {paintedBars({ style, id, rows, most: 28 })}
       </BarChart>
     </ResponsiveContainer>
   );
@@ -93,7 +82,6 @@ export function Columns({ result, field, before }: Drawn) {
  * one grouping it is the plain filled line.
  */
 export function Bands({ result, field, plain }: Drawn & { plain: ReactNode }) {
-  const look = useLook();
   const style = useStyle();
   const id = useId();
   const matrix = pivoted(result, field);
@@ -113,10 +101,10 @@ export function Bands({ result, field, plain }: Drawn & { plain: ReactNode }) {
           <AreaChart data={rows} margin={{ top: 6, right: 10, bottom: 0, left: 0 }}>
             <defs>
               {matrix.bands.map((band, at) => (
-                <Paint key={band} id={`${id}-${at}`} style={style} ink={bandTone(band, at)} />
+                <Paint key={band} id={`${id}-${at}`} ink={bandTone(band, at)} />
               ))}
             </defs>
-            {look.grid ? <CartesianGrid vertical={false} {...gridOf(style)} /> : null}
+            <CartesianGrid vertical={false} {...gridOf(style)} />
             <XAxis dataKey="label" minTickGap={24} {...AXIS} />
             <YAxis width={valueWidth(top)} {...AXIS} />
             <Tooltip
@@ -131,10 +119,10 @@ export function Bands({ result, field, plain }: Drawn & { plain: ReactNode }) {
             {matrix.bands.map((band, at) => (
               <Area
                 key={band}
-                type={CURVE_TYPE[look.curve]}
+                type="monotone"
                 dataKey={band}
                 stackId="all"
-                {...bandPaint(style, `${id}-${at}`, bandTone(band, at), look.area)}
+                {...bandPaint(style, `${id}-${at}`, bandTone(band, at))}
                 dot={false}
                 isAnimationActive={false}
               />
@@ -148,15 +136,9 @@ export function Bands({ result, field, plain }: Drawn & { plain: ReactNode }) {
 }
 
 /** One band of a stacked area: its own hue as the stroke, and the style's fill under it. */
-function bandPaint(style: ChartStyle, id: string, tone: string, area: boolean) {
-  const under =
-    style === 'plain'
-      ? { fill: tone, fillOpacity: area ? 0.35 : 0.12 }
-      : style === 'segments' || style === 'hatch'
-        ? areaFill(style, id)
-        : { fill: paintUrl(id, 'fade'), fillOpacity: area ? 0.7 : 0.3 };
-  const glow = style === 'neon' || style === 'gradient' ? { filter: paintUrl(id, 'glow') } : {};
-  return { stroke: tone, strokeWidth: style === 'plain' ? 1.5 : 2, ...under, ...glow };
+function bandPaint(style: ChartStyle, id: string, tone: string) {
+  const under = style === 'plain' ? { fill: tone, fillOpacity: 0.35 } : areaFill(style, id);
+  return { stroke: tone, strokeWidth: style === 'plain' ? 1.5 : 2, ...under };
 }
 
 /**

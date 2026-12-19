@@ -271,7 +271,6 @@ function TableBody({ scope, config }: BodyProps) {
       <RetryProblem error={error} />
       <div className="min-h-0 flex-1">
         <DataTable
-          dense
           height="h-full"
           rows={units}
           columns={columns}

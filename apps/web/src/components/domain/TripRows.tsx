@@ -107,6 +107,7 @@ export function TripRows({
             value={read({ value: String(settings[key]) })}
             disabled={!mayWrite}
             className="w-72 p-2"
+            look="editor"
           >
             {(close) => (
               <>

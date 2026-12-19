@@ -27,6 +27,7 @@ import { Receipt } from '@/components/ui/notice';
 import { Panel, TitleInput } from '@/components/ui/panel';
 import {
   ActionRow,
+  FieldRow,
   MenuRow,
   PickManyRow,
   PickRow,
@@ -76,6 +77,7 @@ function SettingsPanel({ disabled, danger, empty }: Args) {
   const [units, setUnits] = useState<string[]>(empty ? [] : ['Van 12', 'Truck 4']);
   const [channels, setChannels] = useState([true, true, false]);
   const [label, setLabel] = useState('Front');
+  const [workshop, setWorkshop] = useState('North yard');
   const [twoStep, setTwoStep] = useState(true);
   return (
     <div className="@container h-[760px] w-[1200px]">
@@ -106,6 +108,13 @@ function SettingsPanel({ disabled, danger, empty }: Args) {
             onChange={setPlate}
           />
           <ValueRow icon={Fingerprint} label={m.common_term_device_id()} value="865 432 107" />
+          <FieldRow
+            icon={Tag}
+            label={m.settings_panel_organization()}
+            value={workshop}
+            disabled={disabled}
+            onCommit={setWorkshop}
+          />
           <ValueRow
             icon={Hash}
             label={m.common_term_vin()}
@@ -139,7 +148,13 @@ function SettingsPanel({ disabled, danger, empty }: Args) {
               ))
             }
           </MenuRow>
-          <MenuRow icon={Type} label={m.common_term_name()} value={label} className="w-72 p-2">
+          <MenuRow
+            icon={Type}
+            label={m.common_term_name()}
+            value={label}
+            className="w-72 p-2"
+            look="editor"
+          >
             {(close) => (
               <TextEdit
                 label={m.common_term_name()}

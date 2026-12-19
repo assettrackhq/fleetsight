@@ -1,36 +1,39 @@
-// Settings → Sensor templates: the named sensor sets units follow. The list opens a template beside
-// it, where its name, entries and deletion are kept; a new one starts empty or from a unit's sensors.
+// Settings → Sensor templates: the named sensor sets units follow. The list opens a template in the
+// window's own content pane, where its name, entries and deletion are kept; a new one starts empty
+// or from a unit's sensors. Each item has its own address inside Settings.
 
-import type {
-  Channel,
-  SensorDefs,
-  SensorTemplate,
-  SensorTemplateBody,
-  SensorTemplates,
-} from '@fleetsight/contract';
-import { useState } from 'react';
+import type { Channel, SensorDefs, SensorTemplate, SensorTemplates } from '@fleetsight/contract';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { can } from '@/access';
 import { api, type Units, useLoad, useSend } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
 import { Gauge, Plus } from '@/components/icons';
-import { SplitView } from '@/components/layout/SplitView';
-import { Button } from '@/components/ui/button';
+import { useMove } from '@/components/nav';
 import { Card } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/feedback';
+import { EmptyState, Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
+import { ActionRow, SectionRows } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
+import { isFromList, markFromList, templateIdOf, templateListHref, templatePath } from '../paths';
 import { SectionHead } from '../SectionHead';
 import { useMe } from '../Shell';
-import { NewTemplatePanel } from './new';
+import { type CreateTrigger, NewTemplatePanel } from './new';
 import { TemplatePanel } from './panel';
 
 const PATH = '/sensor-templates';
 
+/** Whether a just-created template's state is stale; the /new address still awaits the transition. */
+export const leftArrival = (routeId: string | null, id: string) =>
+  routeId !== 'new' && routeId !== id;
+
 export function SensorTemplatesSettings() {
   const me = useMe();
   const mayWrite = can(me, 'sensors.write');
+  const location = useLocation();
+  const move = useMove();
   const { data, error: failed, reload } = useLoad<SensorTemplates>(PATH);
   const { data: units, error: unitsError } = useLoad<Units>('/vehicles');
   const fleet = units?.vehicles ?? [];
@@ -45,17 +48,46 @@ export function SensorTemplatesSettings() {
     (most, u) => (u.channels.length > most.length ? u.channels : most),
     [],
   );
-  const { send, busy, error } = useSend();
+  const { send, error } = useSend();
   const { params, set } = useUrlFilters();
-  // The template open lives in the address, so a unit's template sensor can link to it.
-  const open = params.get('open');
-  const setOpen = (id: string | null) => set('open', id);
-  const [making, setMaking] = useState(false);
   const typed = params.get('q');
   const q = typed?.toLowerCase();
   const templates = data?.templates;
   const shown = templates?.filter((t) => !q || t.name.toLowerCase().includes(q));
-  const template = templates?.find((t) => t.id === open) ?? null;
+  const routeId = templateIdOf(location.pathname, 'sensors');
+  const listHref = templateListHref('sensors', location.search);
+  const back = () =>
+    isFromList(location.state)
+      ? move(-1)
+      : move(listHref, { replace: true, state: location.state });
+  const open = (id: string) =>
+    move(templatePath('sensors', id) + location.search, {
+      state: markFromList(location.state),
+    });
+  // Just made: its reload may not have answered yet, so an absent row is not sent back to the list.
+  const fresh = useRef<string | null>(null);
+  const [created, setCreated] = useState<SensorTemplate | null>(null);
+  const [arrived, setArrived] = useState<{ id: string; trigger: CreateTrigger } | null>(null);
+  const listed = routeId && routeId !== 'new' ? templates?.find((t) => t.id === routeId) : null;
+  const template = listed ?? (created?.id === routeId ? created : null);
+  const problem = error ?? failed ?? unitsError ?? configError;
+
+  useEffect(() => {
+    if (!routeId || routeId === 'new' || !templates) return;
+    if (templates.some((t) => t.id === routeId)) {
+      fresh.current = null;
+      return;
+    }
+    if (fresh.current === routeId) return;
+    move(listHref, { replace: true, state: location.state });
+  }, [routeId, templates, listHref, move, location.state]);
+
+  // The move to the new template's address is a transition: it commits after the creation state,
+  // so while the address is still /new the arrival is on its way and has not been left behind.
+  useEffect(() => {
+    if (created && leftArrival(routeId, created.id)) setCreated(null);
+    if (arrived && leftArrival(routeId, arrived.id)) setArrived(null);
+  }, [routeId, created, arrived]);
 
   const write = async <T,>(run: () => Promise<T>) => {
     const done = await send(run);
@@ -77,60 +109,11 @@ export function SensorTemplatesSettings() {
     },
   ];
 
-  return (
-    <>
-      <SectionHead
-        actions={
-          mayWrite ? (
-            <Button
-              variant="primary"
-              onClick={() => {
-                setOpen(null);
-                setMaking(true);
-              }}
-            >
-              <Plus className="size-4" /> {m.settings_button_new_template()}
-            </Button>
-          ) : undefined
-        }
-      />
-      <Problem error={error ?? failed ?? unitsError ?? configError} />
-      <SplitView
-        editor
-        aside={
-          making ? (
-            <NewTemplatePanel
-              key="new"
-              units={fleet}
-              busy={busy}
-              onClose={() => setMaking(false)}
-              onCreate={async (body) => {
-                const made = await write(() =>
-                  api.post<SensorTemplate>(PATH, body satisfies SensorTemplateBody),
-                );
-                if (made) {
-                  setMaking(false);
-                  setOpen(made.id);
-                }
-              }}
-            />
-          ) : template ? (
-            <TemplatePanel
-              key={template.id}
-              template={template}
-              system={system}
-              parameters={config?.parameters ?? []}
-              channels={channels}
-              mayWrite={mayWrite}
-              onClose={() => setOpen(null)}
-              onRename={(name) => write(() => api.patch(`${PATH}/${template.id}`, { name }))}
-              onDelete={async () => {
-                if (await write(() => api.del(`${PATH}/${template.id}`))) setOpen(null);
-              }}
-            />
-          ) : null
-        }
-      >
+  if (routeId === null)
+    return (
+      <>
+        <SectionHead />
+        <Problem error={problem} />
         <div className="grid gap-3">
           <FindBar
             placeholder={m.settings_field_search_templates()}
@@ -140,15 +123,11 @@ export function SensorTemplatesSettings() {
           />
           <Card className="overflow-hidden p-0">
             <DataTable
-              dense
               rows={shown}
               loading={!templates && !failed}
               columns={columns}
-              active={open}
-              onRowClick={(t) => {
-                setMaking(false);
-                setOpen(t.id);
-              }}
+              active={null}
+              onRowClick={(t) => open(t.id)}
               empty={
                 <EmptyState
                   icon={<Gauge />}
@@ -156,9 +135,70 @@ export function SensorTemplatesSettings() {
                 />
               }
             />
+            {mayWrite ? (
+              <SectionRows className="">
+                <ActionRow
+                  icon={Plus}
+                  label={m.settings_button_new_template()}
+                  onClick={() => open('new')}
+                />
+              </SectionRows>
+            ) : null}
           </Card>
         </div>
-      </SplitView>
-    </>
+      </>
+    );
+
+  if (routeId === 'new')
+    return (
+      <div className="flex min-h-full flex-col gap-3">
+        <Problem error={problem} />
+        <NewTemplatePanel
+          flat
+          units={fleet}
+          onClose={back}
+          onCreated={(made, trigger) => {
+            fresh.current = made.id;
+            setCreated(made);
+            setArrived({ id: made.id, trigger });
+            reload();
+            move(templatePath('sensors', made.id) + location.search, {
+              replace: true,
+              state: location.state,
+            });
+          }}
+        />
+      </div>
+    );
+
+  if (!template)
+    return (
+      <div className="flex min-h-full flex-col gap-3">
+        <Problem error={problem} />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+
+  return (
+    <div className="flex min-h-full flex-col gap-3">
+      <Problem error={problem} />
+      <TemplatePanel
+        flat
+        key={template.id}
+        template={template}
+        initialEntries={created?.id === template.id ? created.entries : undefined}
+        autoFocusName={arrived?.id === template.id && arrived.trigger !== 'add'}
+        openAdd={arrived?.id === template.id && arrived.trigger === 'add'}
+        system={system}
+        parameters={config?.parameters ?? []}
+        channels={channels}
+        mayWrite={mayWrite}
+        onClose={back}
+        onRename={(name) => write(() => api.patch(`${PATH}/${template.id}`, { name }))}
+        onDelete={async () => {
+          if (await write(() => api.del(`${PATH}/${template.id}`))) back();
+        }}
+      />
+    </div>
   );
 }

@@ -4,7 +4,13 @@ import { cn } from '@/lib/cn';
 import { base } from './shared.js';
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cn(base, className)} {...props} />;
+  return (
+    <input
+      className={cn(base, className)}
+      data-autofocus={props.autoFocus ? '' : undefined}
+      {...props}
+    />
+  );
 }
 
 export function SearchField({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {

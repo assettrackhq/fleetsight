@@ -62,7 +62,6 @@ export function KnockingCard({
     <Card className="overflow-hidden p-0">
       <CardHead title={m.settings_panel_cameras_dialling({ count: cameras.length })} />
       <DataTable
-        dense
         rows={cameras.map((camera) => ({ ...camera, id: camera.ident }))}
         columns={columns}
       />

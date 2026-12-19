@@ -1,10 +1,18 @@
-import { alertBody } from '@fleetsight/contract';
+import { type Alert, alertBody } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { linkOf } from '@/screens/log/Alerts';
 import {
-  actionOf,
   blank,
   bodyOf,
+  conditionName,
+  cutName,
+  draftOf,
+  missingOf,
+  NAME_MAX,
+  toggleBody,
+} from './draft';
+import {
+  actionOf,
   channelOptions,
   conditionText,
   type Draft,
@@ -84,12 +92,95 @@ describe('the media actions', () => {
   });
 });
 
-describe('bodyOf', () => {
-  it('waits for a name and an action', () => {
-    expect(bodyOf(draft({ name: '  ' }))).toBeNull();
+describe('a new alert', () => {
+  it('starts with the defaults that make it valid', () => {
+    const one = blank('u1');
+    expect(one.units).toEqual({ unitIds: [], groupIds: [] });
+    expect(one.trigger).toEqual({ kind: 'speed', test: 'above', above: 90 });
+    expect(one.level).toBe('medium');
+    expect(one.actions).toEqual([{ kind: 'task', assignee: 'u1', note: '' }]);
+    expect(bodyOf(one)).not.toBeNull();
+  });
+
+  it('names a blank alert from its condition and waits for an action', () => {
+    expect(bodyOf(draft({ name: '  ' }))?.name).toBe('Speed above 90 km/h');
+    expect(conditionName(draft({ trigger: { kind: 'speed', test: 'above', above: 80 } }))).toBe(
+      'Speed above 80 km/h',
+    );
     expect(bodyOf(draft({ actions: [] }))).toBeNull();
   });
 
+  it('names the first missing part', () => {
+    expect(missingOf(blank('u1'))).toBeNull();
+    expect(missingOf(draft({ actions: [] }))).toBe('Add at least one action');
+    expect(missingOf(draft({ trigger: triggerOf('zone') }))).toBe('Choose a zone or zone group');
+    expect(
+      missingOf(
+        draft({
+          trigger: { kind: 'idle' },
+          filters: [{ kind: 'schedule', days: [1], from: '09:00', to: '09:00', inside: true }],
+        }),
+      ),
+    ).toBe('Set the schedule window');
+  });
+
+  it('cuts a derived name to the limit on a word boundary with an ellipsis', () => {
+    expect(cutName('one two three four', 10)).toBe('one two…');
+    expect(cutName('short', 10)).toBe('short');
+    const long = draft({
+      name: ' ',
+      trigger: {
+        kind: 'sensor',
+        sensor:
+          'Engine coolant temperature sensor on the main vehicle chassis number one plus extra',
+        test: 'on',
+      },
+    });
+    const body = bodyOf(long);
+    expect(body?.name.length).toBeLessThanOrEqual(NAME_MAX);
+    expect(body?.name.endsWith('…')).toBe(true);
+    expect(body?.name.endsWith(' plus…')).toBe(true);
+  });
+
+  it('flags a typed name over the limit', () => {
+    const long = 'N'.repeat(NAME_MAX + 1);
+    expect(missingOf(draft({ name: long }))).toBe('Name is at most 80 characters');
+    expect(missingOf(draft({ name: 'N'.repeat(NAME_MAX) }))).toBeNull();
+    expect(bodyOf(draft({ name: long }))).toBeNull();
+  });
+});
+
+describe('a stored alert', () => {
+  const old: Alert = {
+    id: 'a1',
+    name: 'Old push',
+    enabled: true,
+    level: 'medium',
+    units: { unitIds: [], groupIds: [] },
+    trigger: { kind: 'speed', test: 'above', above: 80 },
+    filters: [],
+    timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null },
+    edges: ['start'],
+    actions: [{ kind: 'push', to: { userIds: [], roles: [], groupPeople: false } }],
+    activeFrom: null,
+    activeTo: null,
+    lastFiredAt: null,
+    createdBy: null,
+    createdByName: '',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  it('switches off in the list even when the stricter checks find a missing part', () => {
+    expect(bodyOf(draftOf(old))).toBeNull();
+    const toggled = toggleBody(old);
+    expect(toggled.enabled).toBe(false);
+    expect(toggled.actions).toEqual(old.actions);
+    expect(alertBody.safeParse(toggled).success).toBe(true);
+  });
+});
+
+describe('bodyOf', () => {
   it('sends a body the contract accepts, with only the bounds its test reads', () => {
     const body = bodyOf(
       draft({ name: ' Fast ', trigger: { kind: 'speed', test: 'above', above: 90, below: 50 } }),

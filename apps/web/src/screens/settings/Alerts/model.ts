@@ -23,7 +23,7 @@ type Whole = 'enabled' | 'units' | 'filters' | 'timing' | 'edges' | 'activeFrom'
 export type Draft = Omit<AlertBody, Whole> & Pick<Alert, Whole> & { id: string | null };
 
 export type TriggerKind = AlertCondition['kind'];
-type Measured = Extract<AlertCondition, { kind: 'speed' | 'sensor' }>;
+export type Measured = Extract<AlertCondition, { kind: 'speed' | 'sensor' }>;
 
 /** In the order the trigger menu lists them: what a fleet asks for most first. */
 export const TRIGGER_KINDS: TriggerKind[] = [
@@ -163,78 +163,6 @@ export function channelOptions(
   return Array.from({ length: n }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
 }
 
-export const blank = (): Draft => ({
-  id: null,
-  name: '',
-  enabled: true,
-  level: 'medium',
-  units: { unitIds: [], groupIds: [] },
-  trigger: triggerOf('speed'),
-  filters: [],
-  timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null },
-  edges: ['start'],
-  actions: [actionOf('task')],
-  activeFrom: null,
-  activeTo: null,
-});
-
-export function draftOf(alert: Alert): Draft {
-  const {
-    lastFiredAt: _,
-    createdBy: _b,
-    createdByName: _n,
-    createdAt: _c,
-    updatedAt: _u,
-    ...rest
-  } = alert;
-  return rest;
-}
-
-/** Only the bounds the test reads: a test changed from between to above leaves no stale bound. */
-function measured<T extends Measured>(c: T): T {
-  const { above, below, by, ...rest } = c as T & { by?: number };
-  const keep = {
-    above: c.test === 'above' || c.test === 'between' ? above : undefined,
-    below: c.test === 'below' || c.test === 'between' ? below : undefined,
-    by: c.test === 'changed' ? by : undefined,
-  };
-  return {
-    ...rest,
-    ...Object.fromEntries(Object.entries(keep).filter(([, v]) => v !== undefined)),
-  } as unknown as T;
-}
-
-const clean = <T extends AlertCondition | AlertFilter>(c: T): T =>
-  c.kind === 'speed' || c.kind === 'sensor' ? measured(c as Measured & T) : c;
-
-/**
- * The whole alert as Save sends it, or null while it has no name, no action, or a schedule whose
- * window is empty. A moment acts on its start only; a moment and a connection do not hold; a
- * filter goes only with a trigger that takes it.
- */
-export function bodyOf(d: Draft): AlertBody | null {
-  const name = d.name.trim();
-  if (!name || d.actions.length === 0) return null;
-  const moment = isMoment(d.trigger.kind);
-  const kinds = filterKindsOf(d.trigger.kind);
-  const filters = d.filters.filter((f) => kinds.includes(f.kind));
-  if (filters.some((f) => f.kind === 'schedule' && f.from === f.to)) return null;
-  if ([d.trigger, ...filters].some((c) => c.kind === 'zone' && !placed(c))) return null;
-  return {
-    name,
-    enabled: d.enabled,
-    level: d.level,
-    units: d.units,
-    trigger: clean(d.trigger),
-    filters: filters.map(clean),
-    timing: holds(d.trigger.kind) ? d.timing : { ...d.timing, forAtLeastS: 0, ignoreUnderS: 0 },
-    edges: moment || d.edges.length === 0 ? ['start'] : d.edges,
-    actions: d.actions,
-    activeFrom: d.activeFrom,
-    activeTo: d.activeTo,
-  };
-}
-
 const num = (n: number | undefined) => (n === undefined ? '…' : String(n));
 
 /** "Speed above 90 km/h", "Ignition on", "Fuel between 10 and 20". */
@@ -270,7 +198,6 @@ function few(names: string[]): string {
 /** Zone and zone group ids, by name. */
 export type Places = Map<string, string>;
 type Place = Pick<AlertZone, 'zoneIds' | 'groupIds' | 'inside'>;
-const placed = (p: Place) => p.zoneIds.length + p.groupIds.length > 0;
 
 /** "Inside Depot, Sites"; the names of the ids `places` knows, or Zones while none is known. */
 export function placeText(p: Place, places: Places): string {

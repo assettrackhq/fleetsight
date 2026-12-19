@@ -152,7 +152,6 @@ function Unloaded({
     return (
       <Card className="overflow-hidden p-0">
         <DataTable
-          dense
           loading
           rows={undefined}
           columns={columns}
@@ -211,7 +210,6 @@ function Stories({
     return (
       <Card className="overflow-hidden p-0">
         <DataTable
-          dense
           rows={items}
           columns={columns}
           active={open?.id}

@@ -149,6 +149,7 @@ export function ReportPanel({
           label={m.common_term_filter()}
           value={filterSummary(filter, fields)}
           className="w-max max-w-[min(32rem,calc(100vw-1rem))] p-3"
+          look="editor"
         >
           {() => (
             <WidgetFilters

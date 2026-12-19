@@ -4,10 +4,19 @@
 // and opened read-only.
 
 import type { SensorBody, SensorDef, SensorKind, SensorTemplateRef } from '@fleetsight/contract';
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { say, type Unit } from '@/api';
 import { sensorGlyph } from '@/components/domain/sensors/look';
 import { GripVertical, Plus } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { SplitView } from '@/components/layout/SplitView';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -197,12 +206,15 @@ export function SensorsSection({
 export function AddSensorMenu({
   have,
   onPick,
+  defaultOpen = false,
 }: {
   have: SensorKind[];
   onPick: (choice: AddChoice) => void;
+  defaultOpen?: boolean;
 }) {
   return (
     <MoreMenu
+      defaultOpen={defaultOpen}
       trigger={
         <Button variant="outline" size="sm">
           <Plus className="size-4" />
@@ -245,6 +257,7 @@ export function SensorRow({
   onDrop: (after: boolean) => void;
 }) {
   const Glyph = sensorGlyph(sensor.icon);
+  const flat = useContext(FlatHost);
   return (
     <li
       draggable={movable}
@@ -259,7 +272,7 @@ export function SensorRow({
         onDrop(e.clientY > rect.top + rect.height / 2);
       }}
       aria-current={active || undefined}
-      className={cn(useRowClass(), 'gap-2 pl-2', active && 'bg-muted even:bg-muted')}
+      className={cn(useRowClass(), 'gap-2', !flat && 'pl-2', active && 'bg-muted even:bg-muted')}
     >
       <GripVertical
         className={cn(

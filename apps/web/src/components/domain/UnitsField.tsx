@@ -4,7 +4,7 @@
 import * as Popover from '@radix-ui/react-popover';
 import { useState } from 'react';
 import { ChevronDown } from '@/components/icons';
-import { base, CHIP, POPUP, useLayer } from '@/components/ui/field/shared';
+import { base, CHIP, POPUP, POPUP_HEIGHT, useLayer } from '@/components/ui/field/shared';
 import { Options } from '@/components/ui/setting-rows';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -90,7 +90,8 @@ export function UnitsField({
           collisionPadding={8}
           className={cn(
             POPUP,
-            'max-h-[min(24rem,var(--popup-height))] min-w-(--popup-anchor-width) overflow-y-auto p-1',
+            POPUP_HEIGHT,
+            'min-w-[var(--radix-popper-anchor-width)] overflow-y-auto p-1',
           )}
         >
           <Options

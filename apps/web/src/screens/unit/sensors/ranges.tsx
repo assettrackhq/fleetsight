@@ -5,14 +5,15 @@
 
 import { SENSOR_WORD_MAX, type SensorTone } from '@fleetsight/contract';
 import * as Popover from '@radix-ui/react-popover';
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { say } from '@/api';
 import { TONE_DOT } from '@/components/domain/sensors/look';
 import { TONE_NAME, ToneSwatches } from '@/components/domain/sensors/pickers';
 import { ArrowDownToLine, ArrowUpToLine, Spline } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { useLayer } from '@/components/ui/field/shared';
 import { PaneSection } from '@/components/ui/panel';
-import { TextRow } from '@/components/ui/setting-rows';
+import { SectionRows, TextRow } from '@/components/ui/setting-rows';
 import { Head } from '@/components/ui/setting-rows/base';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -180,6 +181,7 @@ export function IntervalsSection({ sensor, change, disabled }: SectionProps) {
 
 /** Bounds and calibration. */
 export function LimitsSection({ sensor, change, disabled }: SectionProps) {
+  const flat = useContext(FlatHost);
   const t = useRows(sensor.calibration ?? [], pointRow, pointsWire, (calibration) =>
     change({ calibration }),
   );
@@ -193,7 +195,7 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
   };
   return (
     <PaneSection title={m.unit_panel_limits()}>
-      <div className="grid px-2 pt-2">
+      <SectionRows className="pt-2 pb-0">
         <TextRow
           icon={ArrowDownToLine}
           label={m.unit_field_min()}
@@ -219,11 +221,15 @@ export function LimitsSection({ sensor, change, disabled }: SectionProps) {
           disabled={disabled}
         />
         <div
-          className={cn('flex h-row items-center gap-2.5 px-2 text-body', disabled && 'opacity-50')}
+          className={cn(
+            'flex h-row items-center gap-2.5 text-body',
+            flat ? 'px-0' : 'px-2',
+            disabled && 'opacity-50',
+          )}
         >
           <Head icon={Spline} label={m.unit_field_calibration()} />
         </div>
-      </div>
+      </SectionRows>
       <fieldset className="m-0 min-w-0 border-0 p-0 pb-2" onBlur={settleOnLeave(t.settle)}>
         <EditTable
           label={m.unit_field_calibration()}

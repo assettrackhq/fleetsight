@@ -140,7 +140,6 @@ export function ChronologyTable({
   return (
     <Card className="flex h-full flex-col overflow-hidden">
       <DataTable
-        dense
         height="min-h-0 flex-1"
         rows={loading ? undefined : rows}
         loading={loading}

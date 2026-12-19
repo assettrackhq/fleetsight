@@ -21,7 +21,8 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   if (!unit) throw new Error('the demo fleet has three units');
 
   await page.goto('/settings/templates/alerts');
-  await page.getByRole('button', { name: 'New alert' }).click();
+  await page.getByRole('button', { name: 'New alert', exact: true }).click();
+  await expect(page).toHaveURL(/\/settings\/templates\/alerts\/new$/);
   await page.getByRole('textbox', { name: 'Name' }).fill(NAME);
   await page.getByRole('button', { name: /^Units/ }).click();
   await page.getByRole('button', { name: unit.name, exact: true }).click();
@@ -51,6 +52,7 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   );
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   const alert = (await (await made).json()) as Alert;
+  await expect(page).toHaveURL(new RegExp(`/settings/templates/alerts/${alert.id}$`));
   expect(alert.units.unitIds).toEqual([unit.id]);
   expect(alert.trigger).toEqual({ kind: 'speed', test: 'above', above: 80 });
   expect(alert.timing.forAtLeastS).toBe(3);
@@ -151,7 +153,7 @@ test('a zone alert is made from the panel and reads inside its zone', async ({ p
   const name = `Zone probe ${label}`;
   try {
     await page.goto('/settings/templates/alerts');
-    await page.getByRole('button', { name: 'New alert' }).click();
+    await page.getByRole('button', { name: 'New alert', exact: true }).click();
     await page.getByRole('textbox', { name: 'Name' }).fill(name);
     await page.getByRole('button', { name: /^Trigger/ }).click();
     await page.getByRole('button', { name: 'Zone', exact: true }).click();
@@ -163,6 +165,9 @@ test('a zone alert is made from the panel and reads inside its zone', async ({ p
     );
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     expect((await saved).status()).toBe(201);
+    await expect(page).toHaveURL(/\/settings\/templates\/alerts\/(?!new$)[a-z0-9]+$/);
+    await page.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(page).toHaveURL(/\/settings\/templates\/alerts$/);
     await expect(page.getByRole('row').filter({ hasText: name })).toContainText(
       `Inside ${zone.name}`,
     );

@@ -69,7 +69,6 @@ export function KeyRows({
   ];
   return (
     <DataTable
-      dense
       rows={keys}
       loading={loading}
       rowsPerSkeleton={2}

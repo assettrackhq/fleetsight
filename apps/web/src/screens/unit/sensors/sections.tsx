@@ -19,7 +19,7 @@ import { sensorGlyph } from '@/components/domain/sensors/look';
 import { IconRow, WordRow } from '@/components/domain/sensors/pickers';
 import { Ban, Blend, Eye, Hash, Ruler, ShieldCheck, Tag, Video } from '@/components/icons';
 import { PaneSection } from '@/components/ui/panel';
-import { PickRow, SegmentRow, SwitchRow, TextRow } from '@/components/ui/setting-rows';
+import { PickRow, SectionRows, SegmentRow, SwitchRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { typedOr } from './calibration';
 import { TYPE_WORD } from './words';
@@ -37,10 +37,6 @@ export type SectionProps = {
 
 export const isDigital = (type: Shown['type']) => DIGITAL_TYPES.includes(type as SensorType);
 
-const Rows = ({ children }: { children: React.ReactNode }) => (
-  <div className="grid px-2 py-2">{children}</div>
-);
-
 /** The type, then the slot for the formula, then what the value is measured in and drawn as. */
 export function ValueSection({
   sensor,
@@ -49,7 +45,10 @@ export function ValueSection({
   disabled,
   onRetype,
   formula,
-}: SectionProps & { onRetype: (type: SensorType) => void; formula: React.ReactNode }) {
+}: SectionProps & {
+  onRetype: (type: SensorType) => void;
+  formula: React.ReactNode;
+}) {
   const taken = others.map((s) => s.type);
   const types = SENSOR_TYPES.filter(
     (t) => t === sensor.type || !(SINGLE_TYPES.includes(t) && taken.includes(t)),
@@ -66,7 +65,7 @@ export function ValueSection({
   );
   return (
     <PaneSection title={m.unit_panel_value()}>
-      <Rows>
+      <SectionRows>
         <PickRow
           icon={Tag}
           label={m.common_term_type()}
@@ -90,7 +89,7 @@ export function ValueSection({
           onChange={(icon) => change({ icon })}
           disabled={disabled}
         />
-      </Rows>
+      </SectionRows>
     </PaneSection>
   );
 }
@@ -103,7 +102,7 @@ export function ReadsAsSection({ sensor, change, disabled }: SectionProps) {
   };
   return (
     <PaneSection title={m.unit_panel_reads_as()}>
-      <Rows>
+      <SectionRows>
         <WordRow
           label={m.common_badge_on()}
           value={words.on}
@@ -116,7 +115,7 @@ export function ReadsAsSection({ sensor, change, disabled }: SectionProps) {
           onChange={(off) => change({ digital: { ...words, off } })}
           disabled={disabled}
         />
-      </Rows>
+      </SectionRows>
     </PaneSection>
   );
 }
@@ -152,7 +151,7 @@ export function LogicSection({
     lenses.push({ value: String(channel), label: String(channel) });
   return (
     <PaneSection title={m.unit_panel_logic()}>
-      <Rows>
+      <SectionRows>
         {sensor.type === 'lensCovered' && channel !== null ? (
           <PickRow
             icon={Video}
@@ -220,7 +219,7 @@ export function LogicSection({
           onChange={(shown) => change({ shown })}
           disabled={disabled}
         />
-      </Rows>
+      </SectionRows>
     </PaneSection>
   );
 }

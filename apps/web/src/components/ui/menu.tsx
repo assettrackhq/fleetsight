@@ -2,7 +2,7 @@
 import * as Popover from '@radix-ui/react-popover';
 import { type ComponentProps, Fragment, type ReactNode, useState } from 'react';
 import { Copy, Ellipsis, Sliders, Trash2 } from '@/components/icons';
-import { useLayer } from '@/components/ui/field/shared';
+import { POPUP, POPUP_HEIGHT, useLayer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Button } from './button';
@@ -54,14 +54,17 @@ export function MoreMenu({
   items,
   label = m.kit_tip_more(),
   trigger,
+  defaultOpen = false,
 }: {
   items: MenuItem[];
   label?: string;
   /** A button of its own in place of the ⋯, such as "New dashboard". */
   trigger?: ReactNode;
+  /** Open once on mount, for a menu that is the next step of the action that made it. */
+  defaultOpen?: boolean;
 }) {
   const layer = useLayer();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   if (items.length === 0) return null;
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -78,7 +81,7 @@ export function MoreMenu({
           aria-label={label}
           sideOffset={4}
           collisionPadding={8}
-          className="z-50 max-h-[var(--popup-height)] w-48 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
+          className={cn(POPUP, POPUP_HEIGHT, 'w-48 overflow-y-auto p-1')}
         >
           <MenuRows items={items} onPicked={() => setOpen(false)} />
         </Popover.Content>

@@ -38,7 +38,14 @@ export function NumberRow({
 }) {
   const shown = value === null ? none : read ? read({ value: String(value) }) : String(value);
   return (
-    <MenuRow icon={icon} label={label} value={shown} disabled={disabled} className="w-72 p-2">
+    <MenuRow
+      icon={icon}
+      label={label}
+      value={shown}
+      disabled={disabled}
+      className="w-72 p-2"
+      look="editor"
+    >
       {(close) => (
         <TextEdit
           label={label}
@@ -243,6 +250,7 @@ export function DayRow({
       value={shown ? date(shown) : m.common_text_not_set()}
       disabled={disabled}
       className="p-2"
+      look="editor"
     >
       {(close) => (
         <>

@@ -163,6 +163,7 @@ export function WordRow({
       }
       disabled={disabled}
       className="grid w-72 gap-2 p-2"
+      look="editor"
     >
       {(close) => (
         <>

@@ -258,7 +258,6 @@ export function Rows({
       {allowed.includes('trip') ? <Summary trips={trips.trips} period={period} /> : null}
       {config.show === 'table' ? (
         <DataTable
-          dense
           height="min-h-0 flex-1"
           rows={rowsOf(legs, kindsOf(config, allowed))}
           columns={columnsOf(config, who, kindsOf(config, allowed))}

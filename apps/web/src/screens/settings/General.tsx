@@ -10,16 +10,16 @@ import { ContentColumn } from '@/components/layout/ContentContext';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
-import { PickRow, SegmentRow, TextRow } from '@/components/ui/setting-rows';
+import { FieldRow, PickRow } from '@/components/ui/setting-rows';
 import { zoneOptions } from '@/domain/zones';
 import { useDistanceUnit } from '@/lib/useDistanceUnit';
 import { m } from '@/paraglide/messages.js';
 import { SectionHead } from './SectionHead';
 import { useMe } from './Shell';
 
-const DISTANCES = [
-  { value: 'km' as const, label: m.settings_select_kilometres() },
-  { value: 'mi' as const, label: m.settings_select_miles() },
+const DISTANCES: { value: Settings['distance']; label: string }[] = [
+  { value: 'km', label: m.settings_select_kilometres() },
+  { value: 'mi', label: m.settings_select_miles() },
 ];
 
 const RETENTION = [
@@ -44,11 +44,12 @@ export function General() {
       </ContentColumn>
     );
 
-  async function keep(patch: SettingsPatch) {
+  async function keep(patch: SettingsPatch): Promise<boolean> {
     const saved = await send(() => api.put('/settings', patch), m.common_receipt_saved());
     reload();
     /// The install's name is the brand's name too: the tab title reads it from /brand.
     if (saved !== undefined && patch.installName !== undefined) brandChanged();
+    return saved !== undefined;
   }
 
   return (
@@ -67,7 +68,7 @@ export function GeneralForm({
 }: {
   data: Settings;
   mayWrite: boolean;
-  keep: (patch: SettingsPatch) => void;
+  keep: (patch: SettingsPatch) => unknown;
 }) {
   const zones = useMemo(() => zoneOptions(data.timezone), [data.timezone]);
   // The server takes any number of days, so one outside the presets is offered as it stands.
@@ -85,14 +86,15 @@ export function GeneralForm({
           id: 'organization',
           title: m.settings_panel_organization(),
           body: (
-            <TextRow
+            <FieldRow
               icon={Tag}
               label={m.common_term_name()}
               value={data.installName}
               disabled={!mayWrite}
-              onChange={(value) => {
+              onCommit={(value) => {
                 const installName = value.trim();
-                if (installName && installName !== data.installName) keep({ installName });
+                if (installName && installName !== data.installName) return keep({ installName });
+                return false;
               }}
             />
           ),
@@ -110,13 +112,13 @@ export function GeneralForm({
                 disabled={!mayWrite}
                 onChange={(timezone) => keep({ timezone })}
               />
-              <SegmentRow
+              <PickRow
                 icon={Ruler}
                 label={m.common_term_distance()}
                 options={DISTANCES}
                 value={data.distance}
                 disabled={!mayWrite}
-                onChange={(distance) => keep({ distance })}
+                onChange={(distance) => keep({ distance: distance as Settings['distance'] })}
               />
               <PickRow
                 icon={Archive}

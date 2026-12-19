@@ -234,7 +234,6 @@ export function UnitsSettings() {
           <KnockingCard cameras={waiting} onClaim={mayAdd ? start : undefined} />
           <Card className="overflow-hidden p-0">
             <DataTable
-              dense
               rows={shown}
               loading={!fleet && !unitsError}
               columns={unitColumns}

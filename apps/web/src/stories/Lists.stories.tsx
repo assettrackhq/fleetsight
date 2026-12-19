@@ -22,6 +22,7 @@ import {
   ShareFooter,
   ShareReady,
 } from '@/components/domain/ShareLinks';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/table';
 import { CARD_META, eventName } from '@/domain/meta';
@@ -43,6 +44,20 @@ const COLUMNS = [
   stateColumn<EventRow>((r) => <MetaBadge map={CARD_META} value={r.event.reviewStatus} />),
   byColumn<EventRow>((r) => users.find((u) => u.id === r.event.assigneeId)?.name),
 ];
+
+/** The same table inside the Settings window: rows carry an inset tint and a trailing chevron. */
+export const SettingsTable: StoryObj = {
+  name: 'Table in the Settings window',
+  render: () => (
+    <div className="bg-card p-4">
+      <FlatHost.Provider value>
+        <Card className="overflow-hidden p-0">
+          <DataTable rows={ROWS} columns={COLUMNS} active={ROWS[0]?.id} onRowClick={() => {}} />
+        </Card>
+      </FlatHost.Provider>
+    </div>
+  ),
+};
 
 export const Columns: StoryObj<{ loading: boolean; empty: boolean }> = {
   name: 'columns',

@@ -12,6 +12,7 @@ import type { MenuItem } from '@/components/ui/menu';
 import { PaneSection } from '@/components/ui/panel';
 import { rememberReturn } from '@/lib/back';
 import { m } from '@/paraglide/messages.js';
+import { templatePath } from '../../settings/paths';
 import { FormulaField } from './formula';
 import {
   keepsFormula,
@@ -72,7 +73,7 @@ export function SensorPanel({
           icon: <ArrowUpRight />,
           onSelect: () => {
             rememberReturn();
-            void go(`/settings/templates/sensors?open=${encodeURIComponent(template.id)}`);
+            void go(templatePath('sensors', template.id));
           },
         },
       ]

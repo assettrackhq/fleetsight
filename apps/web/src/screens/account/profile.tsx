@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { api, type Me, useSend } from '@/api';
 import { Mail, UserRound } from '@/components/icons';
 import { Problem } from '@/components/ui/notice';
-import { TextRow, ValueRow } from '@/components/ui/setting-rows';
+import { FieldRow, ValueRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import type { AccountProps } from '.';
 
@@ -54,19 +54,22 @@ export function ProfileSection({ me, refresh }: AccountProps) {
 
   return (
     <>
-      <TextRow
+      <FieldRow
         icon={UserRound}
         label={m.account_field_first_name()}
+        autoComplete="given-name"
         maxLength={100}
         value={names.firstName}
-        onChange={(value) => change('firstName', value)}
+        onCommit={(value) => change('firstName', value)}
       />
-      <TextRow
+      <FieldRow
         icon={UserRound}
         label={m.account_field_last_name()}
+        autoComplete="family-name"
         maxLength={100}
+        blank
         value={names.lastName}
-        onChange={(value) => change('lastName', value)}
+        onCommit={(value) => change('lastName', value)}
       />
       <ValueRow icon={Mail} label={m.common_term_email()} value={me.email} />
       <Problem error={error} />

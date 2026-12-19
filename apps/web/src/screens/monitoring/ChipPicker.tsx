@@ -7,8 +7,9 @@ import { type ReactNode, useState } from 'react';
 import type { Sensor } from '@/api';
 import { Minus, PlusStill } from '@/components/icons';
 import { SearchField } from '@/components/ui/field';
-import { useLayer } from '@/components/ui/field/shared';
+import { POPUP, POPUP_HEIGHT, useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
+import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { addSeparator, type ChipGroup, catalogue, dropChip } from './chips';
 
@@ -56,7 +57,7 @@ export function ChipPicker({
           collisionPadding={8}
           // Escape closes the picker alone, not the unit under it, which monitoring closes on Escape.
           onEscapeKeyDown={(e) => e.stopPropagation()}
-          className="z-50 flex max-h-[min(28rem,var(--popup-height))] w-64 flex-col rounded-md border border-border bg-card shadow-pop"
+          className={cn(POPUP, POPUP_HEIGHT, 'flex w-64 flex-col')}
         >
           <div className="border-b border-border p-1.5">
             <SearchField

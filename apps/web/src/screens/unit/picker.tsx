@@ -8,7 +8,7 @@ import { TONES } from '@/charts/tones';
 import { type Picked, toggled } from '@/components/domain/timeline';
 import { ChevronDown } from '@/components/icons';
 import { SearchField } from '@/components/ui/field';
-import { base, CHIP, POPUP, useLayer } from '@/components/ui/field/shared';
+import { base, CHIP, POPUP, POPUP_HEIGHT, useLayer } from '@/components/ui/field/shared';
 import { MenuCheck } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -64,7 +64,7 @@ export function TelemetryPicker({
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className={cn(POPUP, 'flex max-h-[min(28rem,var(--popup-height))] w-64 flex-col')}
+          className={cn(POPUP, POPUP_HEIGHT, 'flex w-64 flex-col')}
         >
           <div className="border-b border-border p-1.5">
             <SearchField

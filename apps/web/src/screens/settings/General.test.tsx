@@ -16,7 +16,9 @@ describe('GeneralForm', () => {
       expect(html).toContain(text);
     expect(html).toContain('Keep video for');
     expect(html).toContain(settings.installName);
+    expect(html).toMatch(/<input[^>]*value="Demo fleet/);
     expect(html).toContain('max-w-[720px]');
+    expect(html).not.toContain('aria-pressed');
   });
 
   it('leaves the camera connection to the units', () => {
