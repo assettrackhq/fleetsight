@@ -21,6 +21,7 @@ recorder ─TCP Howen──────────►   │
 |---|---|---|
 | `8808` | JT/T 808 and 苏标 cameras | on |
 | `8809` | 苏标 alarm attachments | on |
+| `8810` | Streamax N9M recorders | off unless `FS_N9M_ADDR` is set; on in compose |
 | `1078` | JT/T 1078 live video and playback | on |
 | `8821` | FTP uploads from the card | on once `FS_FTP_PUBLIC_HOST` is set |
 | `5027` | Teltonika trackers (Codec 8, 8 Extended, 16, 12) | on |
