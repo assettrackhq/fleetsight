@@ -6,9 +6,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -239,12 +241,14 @@ func main() {
 		}
 	}()
 
-	// N9M recorders dial the same host and port for their media as for control, so
-	// this listener reads the media handshake itself and feeds the writer above.
+	// N9M recorders dial the public media address for live video on the listener they
+	// reached for control, so this listener reads the media handshake itself and feeds
+	// the writer above.
 	var n9ms *n9mlink.Server
 	if cfg.N9MAddr != "" {
 		n9ms = n9mlink.New(n9mlink.Options{
-			Addr: cfg.N9MAddr, Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
+			Addr: cfg.N9MAddr, MediaAddr: net.JoinHostPort(cfg.MediaServer, strconv.Itoa(cfg.N9MPublicPort)),
+			Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
 			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
 			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
 			Live: streams, CommandWait: cfg.CommandWait,

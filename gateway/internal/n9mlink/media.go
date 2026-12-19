@@ -25,7 +25,7 @@ func (s *Server) media(c net.Conn, m *n9m.Message) {
 	if err != nil {
 		return
 	}
-	req, ok := s.claimStream(name)
+	req, ok := s.claimStream(name, m.Session)
 	if !ok {
 		return
 	}
@@ -60,9 +60,9 @@ func (s *Server) media(c net.Conn, m *n9m.Message) {
 }
 
 // claimStream consumes the pending live request a stream name belongs to. A name the
-// gateway did not issue is refused, and a second connection with the same name is not
-// admitted either.
-func (s *Server) claimStream(name string) (*liveRequest, bool) {
+// gateway did not issue is refused, and so is one belonging to a stopped session, a
+// disallowed ident, a recorder with no control link, or a different wire session.
+func (s *Server) claimStream(name, sessionID string) (*liveRequest, bool) {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
 	req := s.pendingStreams[name]
@@ -70,7 +70,20 @@ func (s *Server) claimStream(name string) (*liveRequest, bool) {
 		return nil, false
 	}
 	delete(s.pendingStreams, name)
-	if req.session == nil || req.session.stopped || s.liveSessions[req.session.key] != req.session {
+	sess := req.session
+	if sess == nil || sess.stopped || s.liveSessions[sess.ident] != sess {
+		return nil, false
+	}
+	if req.ident != sess.ident || req.channel != sess.channel || req.sessionID != sessionID {
+		return nil, false
+	}
+	if sess.streamName == name {
+		sess.streamName = ""
+	}
+	if s.links[req.ident] == nil {
+		return nil, false
+	}
+	if !s.opts.Allow.Allows(req.ident) {
 		return nil, false
 	}
 	return req, true
@@ -81,7 +94,7 @@ func (s *Server) claimStream(name string) (*liveRequest, bool) {
 func (s *Server) attachMedia(sess *liveSession, c net.Conn) (net.Conn, bool) {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
-	if sess.stopped || s.liveSessions[sess.key] != sess {
+	if sess.stopped || s.liveSessions[sess.ident] != sess {
 		return nil, false
 	}
 	old := sess.media
@@ -155,6 +168,13 @@ func (s *Server) feedFrame(sess *liveSession, c net.Conn, ident string, channel 
 	if sess.stopped || sess.media != c {
 		s.liveMu.Unlock()
 		return false
+	}
+	if sess.clock.FPS <= 0 {
+		if ln := s.links[sess.ident]; ln != nil {
+			if fps := ln.fpsFor(sess.channel); fps > 0 {
+				sess.clock.FPS = fps
+			}
+		}
 	}
 	at := uint64(sess.clock.Next() / time.Millisecond)
 	s.liveMu.Unlock()
