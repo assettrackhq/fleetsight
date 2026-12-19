@@ -1,6 +1,7 @@
 package n9mlink
 
 import (
+	"bufio"
 	"errors"
 	"log/slog"
 	"net"
@@ -62,7 +63,8 @@ type link struct {
 func (s *Server) serveConn(c net.Conn) {
 	defer s.gate.Release()
 	defer c.Close()
-	frames := n9m.NewFrameReader(c)
+	br := bufio.NewReader(c)
+	frames := n9m.NewFrameReader(br)
 	var ln *link
 	var err error
 	for {
@@ -90,7 +92,7 @@ func (s *Server) serveConn(c net.Conn) {
 				break
 			}
 			if m.Kind() == n9m.KindCreateStream {
-				s.media(c, m)
+				s.media(c, br, m)
 				return
 			}
 			if m.Kind() != n9m.KindConnect {

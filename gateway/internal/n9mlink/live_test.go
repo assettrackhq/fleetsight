@@ -124,6 +124,59 @@ func startPendingLive(t *testing.T, r *liveRig, control net.Conn, frames *n9m.Fr
 	return name, finished
 }
 
+// n9mMediaPictureFrame wraps one Annex-B picture in the 0x0200 frame a recorder sends
+// on a framed media connection: the 12-byte N9M header, then the key or non-key tag,
+// the 24-bit little-endian length at bytes 4..6, filler metadata and the Annex-B bytes.
+func n9mMediaPictureFrame(t *testing.T, key bool, annex []byte) []byte {
+	t.Helper()
+	tag := []byte{0x00, '3', 'd', 'c'}
+	if key {
+		tag = []byte{0x00, '2', 'd', 'c'}
+	}
+	n := len(annex)
+	metadata := make([]byte, 16)
+	payload := make([]byte, 0, 7+len(metadata)+n)
+	payload = append(payload, tag...)
+	payload = append(payload, byte(n), byte(n>>8), byte(n>>16))
+	payload = append(payload, metadata...)
+	payload = append(payload, annex...)
+	frame, err := n9m.AppendFrame(nil, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame[1], frame[2] = 0x02, 0x00
+	return frame
+}
+
+func openMediaConnection(t *testing.T, addr, name string) net.Conn {
+	t.Helper()
+	media, mediaFrames := dial(t, addr)
+	sendJSON(t, media, fmt.Sprintf(
+		`{"MODULE":"CERTIFICATE","OPERATION":"CREATESTREAM","PARAMETER":{"STREAMNAME":"%s"},"SESSION":"s1"}`, name))
+	if ack := readJSON(t, mediaFrames); ack["OPERATION"] != "CREATESTREAM" {
+		t.Fatalf("media handshake ack %v", ack)
+	}
+	return media
+}
+
+func startAnsweredLive(t *testing.T, r *liveRig) (net.Conn, *n9m.FrameReader, string) {
+	t.Helper()
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	done := make(chan error, 1)
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false) }()
+	first := readJSON(t, frames)
+	if first["OPERATION"] != "REQUESTALIVEVIDEO" {
+		t.Fatalf("first order %v", first)
+	}
+	p, _ := first["PARAMETER"].(map[string]any)
+	name, _ := p["STREAMNAME"].(string)
+	answerLiveRequest(t, control, "s1", 0, "")
+	if err := <-done; err != nil {
+		t.Fatalf("Live: %v", err)
+	}
+	return control, frames, name
+}
+
 // A live session re-requests to get the next key frame, and the recorder's single media
 // task slot gets the old socket closed and a second to free before the new order.
 func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
@@ -195,6 +248,58 @@ func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
 	}
 	if took := time.Since(end.at); took < 900*time.Millisecond {
 		t.Fatalf("the re-request came %s after the old socket closed, without giving the slot a second to free", took)
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+// Key pictures keep resetting the wait, so one media connection stays in use even far
+// past the no-key timeout.
+func TestN9MLiveKeepsOneConnectionWhileKeyPicturesArrive(t *testing.T) {
+	r := newLiveRig(t, 100*time.Millisecond, nil)
+	control, frames, name := startAnsweredLive(t, r)
+	media := openMediaConnection(t, r.addr, name)
+	key := n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65}, []byte("key")...))
+	for i := 0; i < 8; i++ {
+		if _, err := media.Write(key); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(40 * time.Millisecond)
+	}
+	_ = control.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	if payload, err := frames.Next(); err == nil {
+		t.Fatalf("the recorder was asked again while key pictures arrived: %s", payload)
+	} else {
+		var netErr net.Error
+		if !errors.Is(err, os.ErrDeadlineExceeded) && !(errors.As(err, &netErr) && netErr.Timeout()) {
+			t.Fatalf("control read after key pictures failed with %v, want a timeout with no re-request", err)
+		}
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+func TestN9MLiveReRequestsAfterMediaSocketCloses(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	control, frames, name1 := startAnsweredLive(t, r)
+	media := openMediaConnection(t, r.addr, name1)
+	if _, err := media.Write(n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65}, []byte("key")...))); err != nil {
+		t.Fatal(err)
+	}
+	if err := media.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_ = control.SetReadDeadline(time.Now().Add(3 * time.Second))
+	second := readJSON(t, frames)
+	if second["OPERATION"] != "REQUESTALIVEVIDEO" {
+		t.Fatalf("re-request after media close %v", second)
+	}
+	p2, _ := second["PARAMETER"].(map[string]any)
+	name2, _ := p2["STREAMNAME"].(string)
+	if name2 == "" || name2 == name1 {
+		t.Fatalf("re-request stream name %q, want a fresh name other than %q", name2, name1)
 	}
 	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
