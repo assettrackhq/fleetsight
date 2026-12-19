@@ -53,6 +53,8 @@ type link struct {
 	// params are telemetry values waiting for the next position: telemetry carries no
 	// position, so its mapped fields are merged into the next one and cleared.
 	params map[string]any
+	// modemOfflineLogged keeps a recorder's offline modem report to one INFO line per link.
+	modemOfflineLogged bool
 	// satellites is the latest GPS.PLANNET telemetry reported, when it carried one.
 	satellites *int
 }
@@ -207,11 +209,32 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 			return nil
 		}
 		if st.Position != nil {
-			pos, f := s.opts.Decoder.N9MPosition(ln.ident, st.Position, st.Ignition)
+			pos, f := s.opts.Decoder.N9MPosition(ln.ident, st.Position, st.Ignition, st.Inputs)
 			s.position(ln, pos, f)
-		} else if st.Ignition != nil {
-			ln.addParam("engine.ignition.status", *st.Ignition)
+		} else {
+			if st.Ignition != nil {
+				ln.addParam("engine.ignition.status", *st.Ignition)
+			}
+			ln.mergeParams(s.opts.Decoder.N9MInputs(st.Inputs))
 		}
+	case n9m.KindDevInfoChange:
+		modem, err := m.Modem()
+		if err != nil {
+			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
+			return nil
+		}
+		if modem == nil {
+			s.opts.Raw.Note("message", ln.ident, uint32(typ), m.Raw())
+			return nil
+		}
+		if !modem.Online() {
+			if !ln.modemOfflineLogged {
+				slog.Info("recorder reports its modem offline", slog.String("ident", ln.ident))
+				ln.modemOfflineLogged = true
+			}
+			return nil
+		}
+		ln.mergeParams(s.opts.Decoder.N9MModem(modem))
 	case n9m.KindAlarm:
 		a, err := m.Alarm(s.opts.Decoder.LocOf(ln.ident))
 		if err != nil {

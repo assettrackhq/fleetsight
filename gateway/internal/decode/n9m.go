@@ -28,11 +28,47 @@ func (d *Decoder) N9MHealth(info *n9m.ConnectInfo) contract.Health {
 	return h
 }
 
-// N9MPosition reads a JSON position from UPDATEIOSTATUS, with its ignition when the report
-// carried one. The position is also the frame the link keeps for alarms without a valid fix.
-func (d *Decoder) N9MPosition(ident string, p *n9m.Position, ignition *bool) (contract.Position, Frame) {
-	return d.n9mPosition(ident, p.Time, p.Latitude, p.Longitude, float64(p.Speed),
+// N9MPosition reads a JSON position from UPDATEIOSTATUS, with its ignition and inputs when
+// the report carried them. The position is also the frame the link keeps for alarms without
+// a valid fix.
+func (d *Decoder) N9MPosition(ident string, p *n9m.Position, ignition *bool, inputs ...[]n9m.Input) (contract.Position, Frame) {
+	pos, f := d.n9mPosition(ident, p.Time, p.Latitude, p.Longitude, float64(p.Speed),
 		float64(p.Heading), p.Altitude, p.Valid, ignition)
+	if len(inputs) > 0 {
+		for k, v := range d.N9MInputs(inputs[0]) {
+			pos.Params[k] = v
+		}
+	}
+	return pos, f
+}
+
+// N9MInputs maps UPDATEIOSTATUSINFO inputs to din.<No> with the state as sent. Names and
+// measured values are dropped.
+func (d *Decoder) N9MInputs(inputs []n9m.Input) map[string]any {
+	out := make(map[string]any, len(inputs))
+	for _, in := range inputs {
+		out["din."+strconv.Itoa(in.No)] = in.State
+	}
+	return out
+}
+
+// N9MModem maps the modem state in DEVINFOCHANGEUPLOAD's WLM block into Params: the
+// signal level and the identifiers when non-empty. An offline modem carries nothing.
+func (d *Decoder) N9MModem(modem *n9m.Modem) map[string]any {
+	if modem == nil || !modem.Online() {
+		return nil
+	}
+	out := map[string]any{"gsm.signal.level": modem.RSSI}
+	if modem.ICCID != "" {
+		out["gsm.sim.iccid"] = modem.ICCID
+	}
+	if modem.IMEI != "" {
+		out["device.imei"] = modem.IMEI
+	}
+	if modem.IMSI != "" {
+		out["gsm.sim.imsi"] = modem.IMSI
+	}
+	return out
 }
 
 // N9MBinaryPosition reads the 40-byte binary position frame. It has no validity flag: a

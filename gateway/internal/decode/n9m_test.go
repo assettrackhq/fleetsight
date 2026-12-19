@@ -70,6 +70,90 @@ func TestN9MIOPosition(t *testing.T) {
 	}
 }
 
+func TestN9MInputsMapping(t *testing.T) {
+	d := newDecoder()
+	m := n9mSample(t, "io-status-info.json")
+	st, err := m.IOStatus(d.LocOf("00D2000001"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Position != nil {
+		t.Fatalf("UPDATEIOSTATUSINFO carried a position: %+v", st.Position)
+	}
+	got := d.N9MInputs(st.Inputs)
+	want := map[string]any{"din.1": 1, "din.2": 1, "din.3": 0}
+	if len(got) != len(want) {
+		t.Fatalf("inputs: %+v", got)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %#v, want %#v", k, got[k], v)
+		}
+	}
+
+	raw := `{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUSINFO","PARAMETER":{"ACC":{"A":1},"P":{"C":9940,"H":1209,"J":"151.209290","S":0,"T":"20261219173420","V":0,"W":"-33.868820"},"IO":[{"NAME":"Sensor1","NSER":"S1","S":1,"SNO":1,"U":19}]}}`
+	pm, err := n9m.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pst, err := pm.IOStatus(d.LocOf("00D2000001"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, _ := d.N9MPosition("00D2000001", pst.Position, pst.Ignition, pst.Inputs)
+	if pos.Params["din.1"] != 1 || pos.Params["position.valid"] != true || pos.Params["engine.ignition.status"] != true {
+		t.Fatalf("position inputs: %+v", pos.Params)
+	}
+	if len(pos.Params) != 3 {
+		t.Fatalf("unmapped input fields kept: %+v", pos.Params)
+	}
+}
+
+func TestN9MModemMapping(t *testing.T) {
+	d := newDecoder()
+	modem, err := n9mSample(t, "dev-info-change-wlm.json").Modem()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if modem == nil || !modem.Online() {
+		t.Fatalf("modem: %+v", modem)
+	}
+	got := d.N9MModem(modem)
+	want := map[string]any{
+		"gsm.signal.level": 4,
+		"gsm.sim.iccid":    "8900000000000000001F",
+		"device.imei":      "860000000000001",
+		"gsm.sim.imsi":     "001010000000001",
+	}
+	if len(got) != len(want) {
+		t.Fatalf("modem params: %+v", got)
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %#v, want %#v", k, got[k], v)
+		}
+	}
+
+	down, err := n9mSample(t, "dev-info-change-wlm-down.json").Modem()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if down == nil || down.Online() {
+		t.Fatalf("offline modem: %+v", down)
+	}
+	if params := d.N9MModem(down); len(params) != 0 {
+		t.Fatalf("an offline modem stored params: %+v", params)
+	}
+
+	none, err := n9mSample(t, "dev-info-change.json").Modem()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if none != nil {
+		t.Fatalf("a non-WLM report decoded a modem: %+v", none)
+	}
+}
+
 func TestN9MBinaryPosition(t *testing.T) {
 	d := newDecoder()
 	raw, err := os.ReadFile(filepath.Join("..", "..", "testdata", "n9m", "position-binary.hex"))
