@@ -41,6 +41,18 @@ describe('enterCommits', () => {
     expect(blur).toHaveBeenCalledOnce();
   });
 
+  it('leaves the Enter that confirms an input-method composition alone', () => {
+    const preventDefault = vi.fn();
+    const blur = vi.fn();
+    enterCommits({
+      key: 'Enter',
+      nativeEvent: { isComposing: true },
+      preventDefault,
+      currentTarget: { blur },
+    });
+    expect(blur).not.toHaveBeenCalled();
+  });
+
   it('leaves other keys and multi-line text alone', () => {
     const preventDefault = vi.fn();
     const blur = vi.fn();

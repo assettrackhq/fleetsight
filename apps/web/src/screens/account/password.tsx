@@ -1,5 +1,5 @@
 import { PASSWORD_MIN } from '@fleetsight/contract';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { api, useSend } from '@/api';
 import { KeyRound, Lock } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -27,6 +27,7 @@ export function PasswordDialog({ onClose }: { onClose: () => void }) {
   const [confirm, setConfirm] = useState('');
   const problem = passwordProblem(next, confirm);
   const change = passwordChange(current, next, confirm);
+  const formId = useId();
 
   async function update() {
     if (!change) return;
@@ -43,12 +44,14 @@ export function PasswordDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       title={m.account_button_change_password()}
       footer={
-        <Button variant="accent" size="sm" disabled={busy || !change} onClick={() => void update()}>
+        // The button sits in the footer, outside the form: form= keeps Enter in a field submitting.
+        <Button type="submit" form={formId} variant="accent" size="sm" disabled={busy || !change}>
           {m.account_button_change_password()}
         </Button>
       }
     >
       <form
+        id={formId}
         className="grid gap-3"
         onSubmit={(e) => {
           e.preventDefault();

@@ -8,10 +8,12 @@ import { m } from '@/paraglide/messages.js';
 /** Enter leaves a one-line field, which keeps the text on blur; a text box keeps Enter for a new line. */
 export function enterCommits(event: {
   key: string;
+  nativeEvent?: { isComposing?: boolean };
   preventDefault: () => void;
   currentTarget: { blur: () => void };
 }) {
-  if (event.key !== 'Enter') return;
+  // Enter that confirms an input-method composition is not the end of the text.
+  if (event.key !== 'Enter' || event.nativeEvent?.isComposing) return;
   event.preventDefault();
   event.currentTarget.blur();
 }

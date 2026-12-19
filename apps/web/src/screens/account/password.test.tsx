@@ -52,3 +52,10 @@ it('offers to turn it off while it is on', () => {
   expect(html).toContain('On');
   expect(html).toContain('Turn off');
 });
+
+it('ties the footer button to the form, so Enter in a field submits', () => {
+  const html = renderToStaticMarkup(<PasswordDialog onClose={() => {}} />);
+  const id = html.match(/<form id="([^"]+)"/)?.[1];
+  expect(id).toBeTruthy();
+  expect(html).toMatch(new RegExp(`<button type="submit"[^>]* form="${id}"`));
+});

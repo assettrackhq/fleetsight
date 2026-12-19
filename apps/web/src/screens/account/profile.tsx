@@ -24,6 +24,8 @@ export function ProfileSection({ me, refresh }: AccountProps) {
     lastName: me.lastName,
   });
   const latest = useRef(names);
+  // What the server last stored: a failed write returns here, never to an unsaved edit.
+  const stored = useRef(names);
   const writes = useRef<Promise<void>>(Promise.resolve());
 
   function show(next: Names) {
@@ -32,19 +34,20 @@ export function ProfileSection({ me, refresh }: AccountProps) {
   }
 
   function change(field: NameField, raw: string) {
-    const before = latest.current;
-    const next = nextProfile(before, field, raw);
+    const next = nextProfile(latest.current, field, raw);
     if (!next) return;
     show(next);
     writes.current = writes.current.then(async () => {
       const saved = await send(() => api.put<Me>('/auth/profile', next), m.common_receipt_saved());
       const still = latest.current;
       if (!saved) {
-        if (still.firstName === next.firstName && still.lastName === next.lastName) show(before);
+        if (still.firstName === next.firstName && still.lastName === next.lastName)
+          show(stored.current);
         return;
       }
+      stored.current = { firstName: saved.firstName, lastName: saved.lastName };
       if (still.firstName === next.firstName && still.lastName === next.lastName)
-        show({ firstName: saved.firstName, lastName: saved.lastName });
+        show(stored.current);
       refresh();
     });
   }
