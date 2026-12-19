@@ -23,7 +23,7 @@ import { MINUTE_MS } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
 import { DockPane, useDock } from '../dock';
 import { Worklist } from '../Worklist';
-import { type Box, nextBox } from './place';
+import { type Box, fitBox, nextBox } from './place';
 import { UnitWindow } from './window';
 
 /** Ten minutes of watching, then the wall asks whether anyone is still there. */
@@ -189,7 +189,7 @@ export function LiveView({
                 mayRecord={mayRecord}
                 full={total >= limits().liveTilesMost}
                 paused={paused}
-                box={box}
+                box={fitBox(box, area.w)}
                 z={order.indexOf(id) + 1}
                 area={area}
                 onBox={(next) => setBoxes((all) => ({ ...all, [id]: next }))}

@@ -4,6 +4,7 @@
 
 import {
   type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
@@ -18,6 +19,8 @@ import { FREE_FROM, MIN_W } from './geometry';
 const KEY = 'monitoring.dock';
 /** 3.75rem: the row's padding and the gaps between four panes beside each other. */
 const GAPS_PX = 60;
+/** One arrow-key press moves the docked edge this far. */
+export const DOCK_STEP = 16;
 const WIDTH_CLASS = '[&:not([data-folded]):not([data-full])]:w-[var(--dock)]!';
 const HIDE_HANDLE = '[&:has([data-folded])>button]:hidden [&:has([data-full])>button]:hidden';
 
@@ -33,6 +36,11 @@ export function clampDock(width: number, rowWidth: number) {
   return Math.min(most, Math.max(least, width));
 }
 
+/** The width one arrow-key press asks for, still inside the range. */
+export function stepDock(width: number, delta: number, rowWidth: number) {
+  return clampDock(width + delta, rowWidth);
+}
+
 function storedWidth(): number | null {
   const raw = readLocal(KEY, '');
   const width = Number(raw);
@@ -46,7 +54,12 @@ export type Dock = {
   style: CSSProperties | undefined;
   /** Whether the row is wide enough for panes to float and show their handles. */
   wide: boolean;
+  /** The width it shows now, in pixels: the stored one, or the default. */
+  value: number;
+  min: number;
+  max: number;
   start: (event: ReactPointerEvent<HTMLButtonElement>) => void;
+  keyDown: (event: ReactKeyboardEvent<HTMLButtonElement>) => void;
   reset: () => void;
 };
 
@@ -68,12 +81,14 @@ export function useDock(row: RefObject<HTMLElement | null>): Dock {
   }, [row]);
 
   const wide = rowWidth >= FREE_FROM;
+  const min = dockDefault(rowWidth);
+  const max = Math.max(min, rowWidth / 2);
   // The width a drag starts from: the stored one, or today's default when none is stored.
-  const current = wide ? clampDock(stored ?? dockDefault(rowWidth), rowWidth) : null;
-  const custom = wide && stored !== null && current !== null ? current : null;
+  const current = clampDock(stored ?? min, rowWidth);
+  const custom = wide && stored !== null ? current : null;
 
   function start(event: ReactPointerEvent<HTMLButtonElement>) {
-    if (event.button !== 0 || current === null) return;
+    if (event.button !== 0 || !wide) return;
     event.preventDefault();
     event.stopPropagation();
     const target = event.currentTarget;
@@ -96,6 +111,21 @@ export function useDock(row: RefObject<HTMLElement | null>): Dock {
     target.addEventListener('pointercancel', end);
   }
 
+  function keyDown(event: ReactKeyboardEvent<HTMLButtonElement>) {
+    if (!wide) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      event.stopPropagation();
+      const next = stepDock(current, event.key === 'ArrowLeft' ? -DOCK_STEP : DOCK_STEP, rowWidth);
+      setStored(next);
+      writeLocal(KEY, String(next));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      event.stopPropagation();
+      reset();
+    }
+  }
+
   function reset() {
     setStored(null);
     writeLocal(KEY, '');
@@ -105,7 +135,11 @@ export function useDock(row: RefObject<HTMLElement | null>): Dock {
     className: custom === null ? undefined : WIDTH_CLASS,
     style: custom === null ? undefined : ({ '--dock': `${custom}px` } as CSSProperties),
     wide,
+    value: current,
+    min,
+    max,
     start,
+    keyDown,
     reset,
   };
 }
@@ -137,13 +171,21 @@ export function DockPane({
     >
       {children(dock.className)}
       {dock.wide ? (
+        // biome-ignore lint/a11y/useSemanticElements: the focusable drag handle stays a button exposed as a separator
         <button
           type="button"
+          role="separator"
+          aria-orientation="vertical"
           aria-label={m.shell_tip_resize_pane()}
           title={m.shell_tip_drag_to_resize()}
+          aria-valuemin={Math.round(dock.min)}
+          aria-valuemax={Math.round(dock.max)}
+          aria-valuenow={Math.round(dock.value)}
+          tabIndex={0}
           onPointerDown={dock.start}
           onDoubleClick={dock.reset}
-          className="pointer-events-auto absolute inset-y-2 -right-1.5 w-1.5 cursor-ew-resize touch-none"
+          onKeyDown={dock.keyDown}
+          className="pointer-events-auto absolute inset-y-2 -right-1.5 w-1.5 cursor-ew-resize touch-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
         />
       ) : null}
     </div>
