@@ -20,6 +20,7 @@ import { SheetSlot } from '@/components/layout/Page';
 import { useMove } from '@/components/nav';
 import { CloseButton } from '@/components/ui/button';
 import { SearchField } from '@/components/ui/field';
+import { Layer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -117,65 +118,67 @@ function Dialog({
       }}
       className="fixed inset-0 m-auto flex h-[min(720px,92dvh)] w-[min(1040px,94vw)] max-w-none flex-col overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-pop max-lg:h-dvh max-lg:w-full max-lg:rounded-none max-lg:border-0"
     >
-      <header className="flex h-head shrink-0 items-center gap-2 border-b border-border pr-2 pl-4">
-        <h2 id={titleId} className="flex-1 text-heading font-semibold">
-          {m.common_term_settings()}
-        </h2>
-        <CloseButton onClose={onClose} />
-      </header>
-      <div className="flex min-h-0 flex-1">
-        {showNav ? (
-          <nav
-            className={cn(
-              'overflow-y-auto p-2',
-              phone ? 'w-full' : 'w-[230px] shrink-0 border-r border-border',
-            )}
-          >
-            <SearchField
-              id={searchId}
-              autoFocus
-              aria-label={m.settings_field_search_settings()}
-              placeholder={m.settings_field_search_settings()}
-              value={query}
-              onChange={(e) => setQuery(e.currentTarget.value)}
-              className="mb-2"
-            />
-            {rows.map((s, i) => {
-              const first = s.group !== rows[i - 1]?.group;
-              return (
-                <Fragment key={s.to}>
-                  {first ? (
-                    <>
-                      {i > 0 ? <div className="my-2 h-px bg-border" /> : null}
-                      <p className="px-2 pt-2 pb-0.5 text-caption tracking-wide text-muted-foreground uppercase">
-                        {s.group}
-                      </p>
-                    </>
-                  ) : null}
-                  <button
-                    type="button"
-                    disabled={s.disabled}
-                    aria-current={s.to === selected ? 'true' : undefined}
-                    onClick={() => go(s.to)}
-                    className={cn(
-                      'flex h-row w-full items-center rounded-md px-2 text-left text-body transition-colors',
-                      s.disabled
-                        ? 'cursor-default text-muted-foreground opacity-50'
-                        : s.to === selected
-                          ? 'bg-border/80 font-medium text-foreground'
-                          : 'text-muted-foreground hover:bg-border/50',
-                    )}
-                  >
-                    <span className="flex-1 truncate">{s.label}</span>
-                    {s.disabled ? <Soon /> : null}
-                  </button>
-                </Fragment>
-              );
-            })}
-          </nav>
-        ) : null}
-        {showContent ? <SheetHost heading={heading}>{children}</SheetHost> : null}
-      </div>
+      <Layer.Provider value={node}>
+        <header className="flex h-head shrink-0 items-center gap-2 border-b border-border pr-2 pl-4">
+          <h2 id={titleId} className="flex-1 text-heading font-semibold">
+            {m.common_term_settings()}
+          </h2>
+          <CloseButton onClose={onClose} />
+        </header>
+        <div className="flex min-h-0 flex-1">
+          {showNav ? (
+            <nav
+              className={cn(
+                'overflow-y-auto p-2',
+                phone ? 'w-full' : 'w-[230px] shrink-0 border-r border-border',
+              )}
+            >
+              <SearchField
+                id={searchId}
+                autoFocus
+                aria-label={m.settings_field_search_settings()}
+                placeholder={m.settings_field_search_settings()}
+                value={query}
+                onChange={(e) => setQuery(e.currentTarget.value)}
+                className="mb-2"
+              />
+              {rows.map((s, i) => {
+                const first = s.group !== rows[i - 1]?.group;
+                return (
+                  <Fragment key={s.to}>
+                    {first ? (
+                      <>
+                        {i > 0 ? <div className="my-2 h-px bg-border" /> : null}
+                        <p className="px-2 pt-2 pb-0.5 text-caption tracking-wide text-muted-foreground uppercase">
+                          {s.group}
+                        </p>
+                      </>
+                    ) : null}
+                    <button
+                      type="button"
+                      disabled={s.disabled}
+                      aria-current={s.to === selected ? 'true' : undefined}
+                      onClick={() => go(s.to)}
+                      className={cn(
+                        'flex h-row w-full items-center rounded-md px-2 text-left text-body transition-colors',
+                        s.disabled
+                          ? 'cursor-default text-muted-foreground opacity-50'
+                          : s.to === selected
+                            ? 'bg-border/80 font-medium text-foreground'
+                            : 'text-muted-foreground hover:bg-border/50',
+                      )}
+                    >
+                      <span className="flex-1 truncate">{s.label}</span>
+                      {s.disabled ? <Soon /> : null}
+                    </button>
+                  </Fragment>
+                );
+              })}
+            </nav>
+          ) : null}
+          {showContent ? <SheetHost heading={heading}>{children}</SheetHost> : null}
+        </div>
+      </Layer.Provider>
     </dialog>
   );
 }

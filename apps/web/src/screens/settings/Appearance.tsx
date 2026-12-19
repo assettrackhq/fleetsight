@@ -15,8 +15,7 @@ import {
   THEMES,
   THOUSANDS,
 } from '@fleetsight/contract';
-import type { ReactNode } from 'react';
-import { isPlainAppearance, resetAppearance, setAppearance, useAppearance } from '@/app/appearance';
+import { setAppearance, useAppearance } from '@/app/appearance';
 import {
   Activity,
   Hash,
@@ -24,19 +23,16 @@ import {
   Monitor,
   Moon,
   Palette,
-  RotateCcw,
   Rows3,
   Square,
   Sun,
   Type,
 } from '@/components/icons';
-import { ActionRow, PickRow, RowGroup, SegmentRow } from '@/components/ui/setting-rows';
+import { PickRow, RowGroup, SegmentRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { ChartLook } from './Charts.tsx';
 import { AccentDot, withGlyphs } from './look.tsx';
 import { optionsOf } from './options';
-
-type Field = keyof Look;
 
 /** A choice of a few, every one in sight. */
 const SEGMENTS = {
@@ -52,29 +48,6 @@ const PICKS = {
   base: { label: m.settings_field_base(), icon: Palette, values: BASES },
   radius: { label: m.settings_field_corners(), icon: Square, values: RADII },
 } as const;
-
-function Card({
-  title,
-  fields,
-  children,
-}: {
-  title: string;
-  fields: Field[];
-  children: ReactNode;
-}) {
-  return (
-    <RowGroup title={title}>
-      {children}
-      {isPlainAppearance(...fields) ? null : (
-        <ActionRow
-          icon={RotateCcw}
-          label={m.settings_button_reset_section({ section: title })}
-          onClick={() => resetAppearance(...fields)}
-        />
-      )}
-    </RowGroup>
-  );
-}
 
 export function AppearanceRows() {
   const look = useAppearance();
@@ -106,7 +79,7 @@ export function AppearanceRows() {
   };
   return (
     <>
-      <Card title={m.settings_panel_colour()} fields={['theme', 'base', 'accent']}>
+      <RowGroup title={m.settings_panel_colour()}>
         <SegmentRow
           icon={look.theme === 'dark' ? Moon : look.theme === 'light' ? Sun : Monitor}
           label={m.settings_field_theme()}
@@ -122,20 +95,17 @@ export function AppearanceRows() {
           value={look.accent}
           onChange={(accent) => setAppearance({ accent: accent as Look['accent'] })}
         />
-      </Card>
-      <Card
-        title={m.settings_panel_shape_and_type()}
-        fields={['radius', 'shadow', 'density', 'scale']}
-      >
+      </RowGroup>
+      <RowGroup title={m.settings_panel_shape_and_type()}>
         {pick('radius')}
         {segment('shadow')}
         {segment('density')}
         {segment('scale')}
-      </Card>
-      <Card title={m.settings_panel_numbers_and_motion()} fields={['motion', 'thousands']}>
+      </RowGroup>
+      <RowGroup title={m.settings_panel_numbers_and_motion()}>
         {segment('motion')}
         {segment('thousands')}
-      </Card>
+      </RowGroup>
       <ChartLook />
     </>
   );

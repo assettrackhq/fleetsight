@@ -635,7 +635,6 @@
   "settings_select_look_smooth": "Smooth",
   "settings_select_look_straight": "Straight",
   "settings_select_look_step": "Step",
-  "settings_button_reset_section": "Reset {section}",
   "settings_text_sample_day": "D{n}",
   "settings_text_audit_alerts_create": "Alert rule created",
   "settings_text_audit_alerts_delete": "Alert rule deleted",

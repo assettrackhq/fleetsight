@@ -1,5 +1,6 @@
 import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useLayer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 
 /** Opens beside the rail on hover and stays while the pointer is in it. */
@@ -12,6 +13,7 @@ function Flyout({
   children: ReactNode;
   width?: string;
 }) {
+  const layer = useLayer();
   const [open, setOpen] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const show = () => {
@@ -31,7 +33,7 @@ function Flyout({
           {trigger}
         </div>
       </PopoverPrimitive.Anchor>
-      <PopoverPrimitive.Portal>
+      <PopoverPrimitive.Portal container={layer}>
         <PopoverPrimitive.Content
           side="right"
           align="start"

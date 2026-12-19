@@ -22,6 +22,7 @@ import {
 } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { Button } from '@/components/ui/button';
+import { useLayer } from '@/components/ui/field/shared';
 import { MENU_ROW } from '@/components/ui/menu';
 import { cn } from '@/lib/cn';
 import { isMac } from '@/lib/keys';
@@ -64,6 +65,7 @@ export function UserMenu({
   const brand = useBrand();
   const location = useLocation();
   const { theme } = useAppearance();
+  const layer = useLayer();
   const name = me.name || me.email;
   const help = brand?.supportUrl || (brand?.supportEmail ? `mailto:${brand.supportEmail}` : '');
   const ThemeGlyph = THEME_GLYPH[theme];
@@ -117,7 +119,7 @@ export function UserMenu({
         )}
       </PopoverPrimitive.Trigger>
       {/* In a portal: the sidebar clips what overflows it, and the rail is narrower than this menu. */}
-      <PopoverPrimitive.Portal>
+      <PopoverPrimitive.Portal container={layer}>
         <PopoverPrimitive.Content
           side="top"
           align="start"
@@ -182,7 +184,7 @@ export function UserMenu({
                 <ChevronRight className="text-muted-foreground" />
               </button>
             </PopoverPrimitive.Trigger>
-            <PopoverPrimitive.Portal>
+            <PopoverPrimitive.Portal container={layer}>
               <PopoverPrimitive.Content
                 data-user-theme-menu=""
                 side="right"

@@ -169,17 +169,6 @@ export function forgetAppearanceRow() {
   kept = undefined;
 }
 
-/** The named fields back to how they shipped, or the whole look when none is named. */
-export const resetAppearance = (...keys: (keyof Appearance)[]) =>
-  setAppearance(
-    keys.length === 0
-      ? PLAIN_APPEARANCE
-      : Object.fromEntries(keys.map((key) => [key, PLAIN_APPEARANCE[key]])),
-  );
-
-export const isPlainAppearance = (...keys: (keyof Appearance)[]) =>
-  (keys.length === 0 ? FIELDS : keys).every((key) => look[key] === PLAIN_APPEARANCE[key]);
-
 /// Whether this console should hold still. `system` is the one value that asks the operating
 /// system; anything reading the OS directly would answer the other two wrongly.
 export const stillness = () =>

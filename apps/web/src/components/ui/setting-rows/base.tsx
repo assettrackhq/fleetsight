@@ -92,8 +92,9 @@ export function RowGroup({ title, children }: { title: string; children: ReactNo
 }
 
 /**
- * A settings page's section, full width and boxed as the units table is: its name and Reset in the
- * head, `lead` (a preview) under it, then the rows. Each row must be a direct child, or the dividers skip.
+ * A settings page's section, full width and boxed as the units table is: its name in the head, an
+ * optional `lead` (a preview) under it, then the rows. Each row must be a direct child, or the
+ * dividers skip.
  */
 export function RowSection({
   title,
