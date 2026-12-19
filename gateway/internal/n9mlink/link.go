@@ -1,0 +1,220 @@
+package n9mlink
+
+import (
+	"errors"
+	"log/slog"
+	"net"
+	"time"
+
+	"github.com/assettrackhq/n9m"
+
+	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+)
+
+// writeWait bounds a write to a recorder whose modem stopped reading.
+const writeWait = 10 * time.Second
+
+// errRefused ends a link whose DSNO is not on the allowlist. The protocol has no answer that
+// means "not this server", so the socket closing is the answer.
+var errRefused = errors.New("n9m: device not on the allowlist")
+
+// link is one registered recorder's connection. Only its own handler touches it.
+type link struct {
+	ident string
+	conn  net.Conn
+	// last is the latest position the recorder reported, where an alarm without a valid
+	// position of its own is placed.
+	last decode.Frame
+	// params are telemetry values waiting for the next position: telemetry carries no
+	// position, so its mapped fields are merged into the next one and cleared.
+	params map[string]any
+	// satellites is the latest GPS.PLANNET telemetry reported, when it carried one.
+	satellites *int
+}
+
+func (s *Server) serveConn(c net.Conn) {
+	defer s.gate.Release()
+	defer c.Close()
+	frames := n9m.NewFrameReader(c)
+	var ln *link
+	var err error
+	for {
+		// The gate holds a connection nobody has admitted to its own, shorter deadline.
+		deadline := time.Time{}
+		if s.opts.SessionIdle > 0 {
+			deadline = time.Now().Add(s.opts.SessionIdle)
+		}
+		_ = c.SetReadDeadline(deadline)
+		payload, ferr := frames.Next()
+		if ferr != nil {
+			err = ferr
+			break
+		}
+		typ := frames.Type()
+		if ln == nil {
+			// The device opens an empty connection every 30 seconds beside its control one;
+			// it times out at the gate's pre-auth deadline and is dropped without a note.
+			m, perr := n9m.Parse(payload)
+			if errors.Is(perr, n9m.ErrNotJSON) {
+				continue
+			}
+			if perr != nil {
+				s.opts.Raw.Note("unreadable", "", uint32(typ), payload)
+				err = perr
+				break
+			}
+			if m.Kind() != n9m.KindConnect {
+				continue
+			}
+			if ln, err = s.register(c, m, typ, payload); err != nil {
+				break
+			}
+			continue
+		}
+		if err = s.message(ln, typ, payload); err != nil {
+			break
+		}
+	}
+	if ln != nil {
+		s.door.Closed(ln, ln.ident, err)
+	}
+}
+
+// register answers CONNECT and admits the recorder under its DSNO.
+func (s *Server) register(c net.Conn, m *n9m.Message, typ n9m.FrameType, payload []byte) (*link, error) {
+	info, err := m.ConnectInfo()
+	if err != nil {
+		s.opts.Raw.Note("unreadable", "", uint32(typ), payload)
+		return nil, errors.New("n9m: connect without a serial number")
+	}
+	ident, addr, now := info.DSNO, c.RemoteAddr().String(), s.opts.Now()
+	if !s.opts.Allow.Allows(ident) {
+		slog.Warn("recorder not on the allowlist", slog.String("ident", ident), slog.String("addr", addr))
+		s.opts.Allow.Refused(ident, addr, now)
+		return nil, errRefused
+	}
+
+	ln := &link{ident: ident, conn: c}
+	if err := ln.writeJSON(n9m.AckConnect(m.Session)); err != nil {
+		return nil, err
+	}
+	s.gate.Admit(addr)
+	s.conns.Name(addr, ident)
+	// A recorder that reconnects before its old socket is noticed has two, and only the newer
+	// one is real.
+	if old, ok := s.door.Opened(ln, ident, addr, info.Firmware, s.opts.Decoder.N9MHealth(info)).(*link); ok {
+		_ = old.conn.Close()
+	}
+	return ln, nil
+}
+
+// message handles one frame from a registered recorder. Only a failed write ends the link:
+// a frame this gateway cannot read is written down and the next one is read.
+func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
+	s.door.Active(ln, ln.ident)
+	if typ == n9m.FrameTypeBinary {
+		p, err := n9m.DecodeBinaryPosition(payload, s.opts.Decoder.LocOf(ln.ident))
+		if err != nil {
+			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), payload)
+			return nil
+		}
+		pos, f := s.opts.Decoder.N9MBinaryPosition(ln.ident, p)
+		s.position(ln, pos, f)
+		return nil
+	}
+	m, err := n9m.Parse(payload)
+	if errors.Is(err, n9m.ErrNotJSON) {
+		return nil
+	}
+	if err != nil {
+		s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), payload)
+		return nil
+	}
+	switch m.Kind() {
+	case n9m.KindKeepalive:
+		return ln.writeJSON(n9m.AckKeepalive(m.Session))
+	case n9m.KindTelemetry:
+		params, satellites, err := s.opts.Decoder.N9MTelemetry(m)
+		if err != nil {
+			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
+			return nil
+		}
+		if len(params) > 0 {
+			if ln.params == nil {
+				ln.params = map[string]any{}
+			}
+			for k, v := range params {
+				ln.params[k] = v
+			}
+		}
+		if satellites != nil {
+			ln.satellites = satellites
+		}
+		return ln.writeJSON(n9m.AckTelemetry(m.TaskID))
+	case n9m.KindIOStatus:
+		st, err := m.IOStatus(s.opts.Decoder.LocOf(ln.ident))
+		if err != nil {
+			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
+			return nil
+		}
+		if st.Position != nil {
+			pos, f := s.opts.Decoder.N9MPosition(ln.ident, st.Position, st.Ignition)
+			s.position(ln, pos, f)
+		} else if st.Ignition != nil {
+			if ln.params == nil {
+				ln.params = map[string]any{}
+			}
+			ln.params["engine.ignition.status"] = *st.Ignition
+		}
+	case n9m.KindAlarm:
+		a, err := m.Alarm(s.opts.Decoder.LocOf(ln.ident))
+		if err != nil {
+			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
+			return nil
+		}
+		last := ln.last
+		last.Ident = ln.ident
+		if e, ok := s.opts.Decoder.N9MAlarm(last, a); ok {
+			s.opts.Sink.Event(e)
+			s.door.Count(ln, ln.ident, 0, 1)
+		} else if a.Start {
+			s.opts.Raw.Note("alarm", ln.ident, uint32(a.Type)<<16|uint32(a.CmdType), m.Raw())
+		}
+	}
+	return nil
+}
+
+func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
+	if ln.params != nil {
+		merged := make(map[string]any, len(ln.params)+len(pos.Params))
+		for k, v := range ln.params {
+			merged[k] = v
+		}
+		for k, v := range pos.Params {
+			merged[k] = v
+		}
+		pos.Params = merged
+		ln.params = nil
+	}
+	if ln.satellites != nil {
+		pos.Satellites = ln.satellites
+	}
+	s.opts.Sink.Position(pos)
+	s.door.Count(ln, ln.ident, 1, 0)
+	ln.last = f
+}
+
+func (ln *link) writeJSON(payload []byte) error {
+	frame, err := n9m.AppendFrame(nil, payload)
+	if err != nil {
+		return err
+	}
+	return ln.write(frame)
+}
+
+func (ln *link) write(b []byte) error {
+	_ = ln.conn.SetWriteDeadline(time.Now().Add(writeWait))
+	_, err := ln.conn.Write(b)
+	return err
+}

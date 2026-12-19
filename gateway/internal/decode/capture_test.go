@@ -32,6 +32,10 @@ func TestCapturesBecomeTheStandardFixAndRawParameters(t *testing.T) {
 	}
 	for _, path := range bodies {
 		device := filepath.Base(filepath.Dir(path))
+		if device == "n9m" {
+			// N9M carries JSON and a binary position frame, not 0x0200 bodies.
+			continue
+		}
 		t.Run(device+"/"+filepath.Base(path), func(t *testing.T) {
 			text, err := os.ReadFile(path)
 			if err != nil {

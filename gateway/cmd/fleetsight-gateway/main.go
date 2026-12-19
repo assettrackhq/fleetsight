@@ -27,6 +27,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
+	"github.com/assettrackhq/fleetsight/gateway/internal/n9mlink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/session"
@@ -180,6 +181,21 @@ func main() {
 		}()
 	}
 
+	var n9ms *n9mlink.Server
+	if cfg.N9MAddr != "" {
+		n9ms = n9mlink.New(n9mlink.Options{
+			Addr: cfg.N9MAddr, Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
+			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
+			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
+		})
+		go func() {
+			if err := n9ms.Run(); err != nil {
+				slog.Error("n9m listener", slog.Any("err", err))
+				stop()
+			}
+		}()
+	}
+
 	files := attach.New(attach.Options{
 		Addr: cfg.AttachAddr, Files: counted, Loc: cfg.DeviceTZ, Clocks: clocks,
 		Allows: allow.Allows,
@@ -279,6 +295,7 @@ func main() {
 	slog.Info("gateway up",
 		slog.String("jt808", cfg.JT808Addr),
 		slog.String("howen", pick(cfg.HowenAddr == "", "off", cfg.HowenAddr)),
+		slog.String("n9m", pick(cfg.N9MAddr == "", "off", cfg.N9MAddr)),
 		slog.String("attachments", cfg.AttachAddr),
 		slog.String("media", cfg.LiveAddr),
 		slog.String("ftp", pick(cfg.FTPPublicHost == "", "off", cfg.FTPAddr)),
@@ -311,6 +328,11 @@ func main() {
 		func() {
 			if recorders != nil {
 				_ = recorders.Close()
+			}
+		},
+		func() {
+			if n9ms != nil {
+				_ = n9ms.Close()
 			}
 		},
 		func() { _ = files.Close() },
