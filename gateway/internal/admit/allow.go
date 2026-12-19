@@ -223,6 +223,7 @@ func listOf(idents []string) map[string]bool {
 	return out
 }
 
+// shortcut: leading zeros are stripped for every protocol, so an N9M DSNO like 0000123456 matches JT/T 808 123456; key the allowlist by protocol if both ever share an install
 // canonical drops the zero padding a terminal number carries on the wire, keeping one digit.
 func canonical(ident string) string {
 	if t := strings.TrimLeft(ident, "0"); t != "" {
