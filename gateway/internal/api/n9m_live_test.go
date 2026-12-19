@@ -191,7 +191,7 @@ func annexB(header byte, marker string) []byte {
 	return append([]byte{0, 0, 0, 1, header}, []byte(marker)...)
 }
 
-func n9mVideo() []byte {
+func n9mRawVideo() []byte {
 	out := annexB(0x67, "SPS")
 	out = append(out, annexB(0x68, "PPS")...)
 	out = append(out, annexB(0x65, "N9M-KEY")...)
@@ -200,6 +200,43 @@ func n9mVideo() []byte {
 	}
 	// The splitter hands a unit over only when the next start code arrives.
 	return append(out, 0, 0, 0, 1)
+}
+
+// n9mMediaFrame wraps one picture in the 0x0200 frame the recorder sends on a framed
+// media connection: a 12-byte N9M header, then a payload with the key or non-key tag,
+// the picture length as 24-bit little-endian at bytes 4..6, filler metadata and the
+// Annex-B picture as its last N bytes.
+func n9mMediaFrame(t *testing.T, key bool, annex []byte) []byte {
+	t.Helper()
+	tag := []byte{0x00, '3', 'd', 'c'}
+	if key {
+		tag = []byte{0x00, '2', 'd', 'c'}
+	}
+	metadata := make([]byte, 16)
+	n := len(annex)
+	payload := make([]byte, 0, 7+len(metadata)+n)
+	payload = append(payload, tag...)
+	payload = append(payload, byte(n), byte(n>>8), byte(n>>16))
+	payload = append(payload, metadata...)
+	payload = append(payload, annex...)
+	frame, err := n9m.AppendFrame(nil, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame[1], frame[2] = 0x02, 0x00
+	return frame
+}
+
+func n9mFramedVideo(t *testing.T) []byte {
+	t.Helper()
+	key := annexB(0x67, "SPS")
+	key = append(key, annexB(0x68, "PPS")...)
+	key = append(key, annexB(0x65, "N9M-KEY")...)
+	out := n9mMediaFrame(t, true, key)
+	for i := 1; i < 19; i++ {
+		out = append(out, n9mMediaFrame(t, false, annexB(0x41, fmt.Sprintf("N9M-P-%02d", i)))...)
+	}
+	return out
 }
 
 func awaitPath(t *testing.T, path string) []byte {
@@ -232,8 +269,10 @@ func awaitContains(t *testing.T, path, want string) []byte {
 	return nil
 }
 
-func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
-	r := newN9MRig(t)
+// openN9MLiveMedia starts live video on the API, answers the recorder's first
+// request and performs the media CREATESTREAM handshake, returning the media socket.
+func openN9MLiveMedia(t *testing.T, r *n9mRig) net.Conn {
+	t.Helper()
 	rec := dialN9MControl(t, r.n9mAddr)
 
 	type answer struct {
@@ -281,7 +320,7 @@ func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 	if err != nil {
 		t.Fatalf("media connection: %v", err)
 	}
-	defer media.Close()
+	t.Cleanup(func() { _ = media.Close() })
 	writeN9MFrame(t, media, []byte(fmt.Sprintf(
 		`{"MODULE":"CERTIFICATE","OPERATION":"CREATESTREAM","PARAMETER":{"STREAMNAME":"%s"},"SESSION":"%s"}`,
 		p.StreamName, rec.session)))
@@ -298,10 +337,11 @@ func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 	if err != nil || res == nil || res.ErrorCode != 0 || res.StreamName != p.StreamName {
 		t.Fatalf("handshake answer %+v: %v", res, err)
 	}
-	if _, err := media.Write(n9mVideo()); err != nil {
-		t.Fatal(err)
-	}
+	return media
+}
 
+func stopN9MLiveAndCheckFed(t *testing.T, r *n9mRig, media net.Conn) {
+	t.Helper()
 	argsPath := filepath.Join(r.liveDir, n9mIdent, "1", "args")
 	awaitPath(t, argsPath)
 	if !r.streams.Streaming(n9mIdent, 1) {
@@ -321,9 +361,27 @@ func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 	if !strings.Contains(string(fed), "N9M-KEY") || !strings.Contains(string(fed), "SPS") || !strings.Contains(string(fed), "PPS") {
 		t.Fatalf("the HLS writer was not fed the parameter sets and key frame: %q", string(fed[:min(len(fed), 120)]))
 	}
-	if !strings.HasPrefix(string(fed), "\x00\x00\x01") {
+	if !strings.HasPrefix(string(fed), "\x00\x00\x00\x01") && !strings.HasPrefix(string(fed), "\x00\x00\x01") {
 		t.Fatalf("the writer was not fed Annex-B: %q", string(fed[:min(len(fed), 16)]))
 	}
+}
+
+func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
+	r := newN9MRig(t)
+	media := openN9MLiveMedia(t, r)
+	if _, err := media.Write(n9mFramedVideo(t)); err != nil {
+		t.Fatal(err)
+	}
+	stopN9MLiveAndCheckFed(t, r, media)
+}
+
+func TestN9MRawAnnexBLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
+	r := newN9MRig(t)
+	media := openN9MLiveMedia(t, r)
+	if _, err := media.Write(n9mRawVideo()); err != nil {
+		t.Fatal(err)
+	}
+	stopN9MLiveAndCheckFed(t, r, media)
 }
 
 func TestN9MUnknownMediaStreamIsClosedAndNothingIsFed(t *testing.T) {

@@ -13,10 +13,11 @@ import (
 	"github.com/assettrackhq/n9m/annexb"
 )
 
-// liveRefreshEvery is how often a watched stream is asked for again. An N9M media
-// session has one key frame, at its start, and an HLS segmenter cuts the next segment
-// only on a key frame; a connection left open never produces the next segment.
-const liveRefreshEvery = 5 * time.Second
+// liveKeyWait is how long a watched stream may go without a key picture before it is
+// asked for again. The recorder sends a key picture about every 15 pictures, so a
+// stream still doing that keeps one media connection, while a stalled stream gets a
+// fresh one to supply the key frame the HLS segmenter needs.
+const liveKeyWait = 10 * time.Second
 
 // liveSlotFreeWait is how long the recorder is given to free its single media task
 // slot after a media socket closes. A request sooner can answer ERRORCODE 26 TASK FULL.
@@ -31,8 +32,12 @@ const defaultCommandWait = 5 * time.Second
 const liveTaskFullAttempts = 3
 
 // liveMaxFailures is how many re-requests in a row may fail before the loop gives up
-// and stops the session, logging once instead of every refresh tick.
+// and stops the session, logging once instead of every failed request.
 const liveMaxFailures = 3
+
+// liveLockRetry is how long the loop yields when a start or stop holds the recorder's
+// lock, keeping the pending re-request instead of dropping it.
+const liveLockRetry = 10 * time.Millisecond
 
 var (
 	// ErrNotConnected means the recorder has no control link to send a live order on.
@@ -86,6 +91,11 @@ type liveSession struct {
 	media       net.Conn
 	clock       annexb.Clock
 
+	// keyFrames wakes the live loop when a key picture arrives, and mediaGone when
+	// the current media socket closes; both are buffered and coalesce.
+	keyFrames chan struct{}
+	mediaGone chan struct{}
+
 	// feedMu orders feeding the last frame before stopping the writer on this channel.
 	feedMu      sync.Mutex
 	loopDone    chan struct{}
@@ -128,6 +138,7 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 	sess := &liveSession{
 		ident: ident, channel: channel, audio: audio,
 		ctx: sessCtx, cancel: cancel,
+		keyFrames: make(chan struct{}, 1), mediaGone: make(chan struct{}, 1),
 		loopDone: make(chan struct{}), stoppedDone: make(chan struct{}),
 	}
 	s.liveMu.Lock()
@@ -160,26 +171,67 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 	return nil
 }
 
-// runLive re-requests the stream while the viewer keeps it. Each request closes the
-// previous media socket and gives the slot a second to free, so a request after the
-// first is a new media session with the key frame the segmenter needs. Three failed
-// re-requests in a row end the session with one log line.
+// runLive re-requests the stream while the viewer keeps it, only when the media
+// socket closes or no key picture has arrived for liveKeyWait. Each request closes the
+// previous media socket and gives the slot a second to free, so the recorder gets a
+// new media session with the key frame the segmenter needs. Three failed re-requests
+// in a row end the session with one log line.
 func (s *Server) runLive(sess *liveSession) {
 	defer close(sess.loopDone)
-	ticker := time.NewTicker(s.liveEvery)
-	defer ticker.Stop()
+	keyWait := s.liveEvery
+	if keyWait <= 0 {
+		keyWait = liveKeyWait
+	}
+	timer := time.NewTimer(keyWait)
+	defer timer.Stop()
+	reset := func() {
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer.Reset(keyWait)
+	}
 	failures := 0
+	pending := false
 	for {
-		select {
-		case <-sess.ctx.Done():
+		if sess.ctx.Err() != nil {
 			return
-		case <-ticker.C:
+		}
+		trigger := pending
+		pending = false
+		if !trigger {
+			select {
+			case <-sess.ctx.Done():
+				return
+			case <-sess.keyFrames:
+				reset()
+				continue
+			case <-sess.mediaGone:
+				trigger = true
+			case <-timer.C:
+				// A key that arrived just as the timer fired still resets it.
+				select {
+				case <-sess.keyFrames:
+					reset()
+					continue
+				default:
+				}
+				trigger = true
+			}
 		}
 		lock := s.identLock(sess.ident)
 		if !lock.TryLock() {
 			// A stop holds the lock and waits for this loop to end.
 			if sess.ctx.Err() != nil {
 				return
+			}
+			pending = true
+			select {
+			case <-sess.ctx.Done():
+				return
+			case <-time.After(liveLockRetry):
 			}
 			continue
 		}
@@ -191,6 +243,7 @@ func (s *Server) runLive(sess *liveSession) {
 		err := s.requestLive(ctx, sess)
 		cancel()
 		lock.Unlock()
+		reset()
 		if err == nil {
 			failures = 0
 			continue

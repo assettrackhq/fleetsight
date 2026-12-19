@@ -1,26 +1,20 @@
 package n9mlink
 
 import (
+	"bufio"
+	"io"
 	"log/slog"
 	"net"
 	"time"
 
 	"github.com/assettrackhq/n9m"
-	"github.com/assettrackhq/n9m/annexb"
 )
 
-// mediaReadBuf is one socket read's room; the Annex-B splitter does the framing.
-const mediaReadBuf = 32 * 1024
-
-// maxPendingPrefix bounds parameter sets saved for the next picture, so a sender that
-// repeats non-picture NAL units without ever sending one cannot grow memory without end.
-const maxPendingPrefix = 1 << 20
-
 // media handles a connection whose first frame is CREATESTREAM. Only a stream name this
-// gateway put in a live request is admitted; everything after the acknowledged handshake
-// is raw Annex-B H.264, split into access units and fed to the same live writer as video
-// from a JT/T 1078 camera.
-func (s *Server) media(c net.Conn, m *n9m.Message) {
+// gateway put in a live request is admitted; after the acknowledged handshake the
+// connection carries either N9M-framed pictures or raw Annex-B H.264, read by
+// n9m.MediaReader and fed to the same live writer as video from a JT/T 1078 camera.
+func (s *Server) media(c net.Conn, br *bufio.Reader, m *n9m.Message) {
 	name, err := n9m.ParseCreateStream(m)
 	if err != nil {
 		return
@@ -55,7 +49,7 @@ func (s *Server) media(c net.Conn, m *n9m.Message) {
 		s.detachMedia(req.session, c)
 		return
 	}
-	s.readMedia(req, c)
+	s.readMedia(req, c, br)
 	s.detachMedia(req.session, c)
 }
 
@@ -104,57 +98,39 @@ func (s *Server) attachMedia(sess *liveSession, c net.Conn) (net.Conn, bool) {
 
 func (s *Server) detachMedia(sess *liveSession, c net.Conn) {
 	s.liveMu.Lock()
-	if sess.media == c {
+	current := sess.media == c
+	if current {
 		sess.media = nil
 	}
 	s.liveMu.Unlock()
+	if current {
+		signalLive(sess.mediaGone)
+	}
 }
 
-func (s *Server) readMedia(req *liveRequest, c net.Conn) {
+func (s *Server) readMedia(req *liveRequest, c net.Conn, r io.Reader) {
 	sess := req.session
-	var split annexb.Splitter
-	var prefix []byte
-	buf := make([]byte, mediaReadBuf)
+	media := n9m.NewMediaReader(r)
 	for {
 		deadline := time.Time{}
 		if s.opts.SessionIdle > 0 {
 			deadline = time.Now().Add(s.opts.SessionIdle)
 		}
 		_ = c.SetReadDeadline(deadline)
-		n, rerr := c.Read(buf)
-		if n > 0 {
-			if _, err := split.Write(buf[:n]); err != nil {
-				return
-			}
-			for {
-				unit, ok := split.Next()
-				if !ok {
-					break
-				}
-				typ, ok := annexb.Type(unit)
-				if !ok {
-					continue
-				}
-				if !annexb.IsPicture(typ) {
-					if len(prefix)+len(unit) <= maxPendingPrefix {
-						prefix = append(prefix, unit...)
-					}
-					continue
-				}
-				frame := make([]byte, 0, len(prefix)+len(unit))
-				frame = append(frame, prefix...)
-				frame = append(frame, unit...)
-				prefix = prefix[:0]
-				if !s.feedFrame(sess, c, req.ident, req.channel, frame, annexb.IsKeyframe(typ)) {
-					return
-				}
-			}
-			if rerr != nil {
-				return
-			}
-		} else if rerr != nil {
+		pic, err := media.Next()
+		if err != nil {
 			return
 		}
+		if !s.feedFrame(sess, c, req.ident, req.channel, pic.AnnexB, pic.Key) {
+			return
+		}
+	}
+}
+
+func signalLive(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
 	}
 }
 
@@ -178,6 +154,9 @@ func (s *Server) feedFrame(sess *liveSession, c net.Conn, ident string, channel 
 	}
 	at := uint64(sess.clock.Next() / time.Millisecond)
 	s.liveMu.Unlock()
+	if keyFrame {
+		signalLive(sess.keyFrames)
+	}
 	if err := s.opts.Live.Feed(ident, channel, frame, keyFrame, at); err != nil {
 		slog.Warn("n9m live feed", slog.String("ident", ident), slog.Int("channel", channel), slog.Any("err", err))
 	}
