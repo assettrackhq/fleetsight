@@ -39,8 +39,9 @@ export const COMMAND_ACTION: Record<CommandName, Action> = {
 export const COMMANDS_BY_PROTOCOL: Record<DeviceProtocol, readonly CommandName[]> = {
   jt808: ['position.request', 'reboot', 'config.get'],
   teltonika: COMMAND_NAMES,
-  // The gateway takes no command to a Howen recorder.
+  // The gateway takes no command to a Howen or Streamax N9M recorder.
   howen: [],
+  n9m: [],
 };
 
 /// Digital outputs a command may name; the largest Teltonika trackers wire four.

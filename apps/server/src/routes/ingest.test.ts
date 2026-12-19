@@ -139,6 +139,9 @@ it('keeps a parameter only when it changes, and a late message changes only its 
         'teltonika.11': 8948,
         'jt808.0xeb_0x00b2': '8948',
         'jt808.0xeb_0x00d5': '8612',
+        'device.imei': '861234567890123',
+        'gsm.sim.iccid': '89480201020304050607',
+        'gsm.sim.imsi': '232100000000001',
       },
     });
   await post({ positions: [fuel(0, 50), fuel(10, 50), fuel(20, 40)] });

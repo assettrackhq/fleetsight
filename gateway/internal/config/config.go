@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -26,9 +27,14 @@ type Config struct {
 	TeltonikaAddr string
 	// HowenAddr is where Howen recorders on their own H-protocol connect. Empty keeps
 	// the listener off: a recorder is pointed at it on purpose, never found by default.
-	HowenAddr  string
-	AttachAddr string
-	APIAddr    string
+	HowenAddr string
+	// N9MAddr is where Streamax N9M recorders connect. Empty keeps the listener off,
+	// like Howen. N9MPublicPort is the port a recorder is told to dial for its live
+	// media: the port of N9MAddr unless FS_N9M_PUBLIC_PORT overrides it.
+	N9MAddr       string
+	N9MPublicPort int
+	AttachAddr    string
+	APIAddr       string
 	// APIReadTimeout and APIWriteTimeout bound one control API request; the write side has to
 	// outlast the longest wait for a camera. HTTPIdleTimeout is how long a kept-alive
 	// connection may sit unused on either listener.
@@ -140,7 +146,7 @@ type Config struct {
 	DialectFiles []string
 
 	// MaxConns and MaxConnsPerIP cap the sockets open on each camera-facing port (808,
-	// Teltonika, Howen, media, FTP), in total and from one remote address; zero is no cap. PreAuthTimeout is how long a socket may stay silent, or
+	// Teltonika, Howen, N9M, media, FTP), in total and from one remote address; zero is no cap. PreAuthTimeout is how long a socket may stay silent, or
 	// say nothing a camera on the allowlist would, before it is closed.
 	MaxConns       int
 	MaxConnsPerIP  int
@@ -191,10 +197,17 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("FS_DEVICE_TZ %q: %w", tz, err)
 	}
 	mediaTCP := ev.port("FS_MEDIA_TCP_PORT", 1078, false)
+	n9mAddr := env("FS_N9M_ADDR", "")
+	n9mPort := 0
+	if _, port, err := net.SplitHostPort(n9mAddr); err == nil {
+		n9mPort, _ = strconv.Atoi(port)
+	}
 	c := Config{
 		JT808Addr:         env("FS_JT808_ADDR", "0.0.0.0:8808"),
 		TeltonikaAddr:     env("FS_TELTONIKA_ADDR", "0.0.0.0:5027"),
 		HowenAddr:         env("FS_HOWEN_ADDR", ""),
+		N9MAddr:           n9mAddr,
+		N9MPublicPort:     ev.port("FS_N9M_PUBLIC_PORT", n9mPort, n9mAddr == ""),
 		AttachAddr:        env("FS_ATTACH_ADDR", "0.0.0.0:8809"),
 		APIAddr:           env("FS_API_ADDR", "127.0.0.1:8080"),
 		PublicHost:        env("FS_PUBLIC_HOST", "127.0.0.1"),

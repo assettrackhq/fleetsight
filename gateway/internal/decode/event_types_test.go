@@ -55,6 +55,9 @@ func TestEveryEmittedTypeIsInTheCatalog(t *testing.T) {
 	for sub, kind := range howenDriving {
 		add(kind, fmt.Sprintf("howenDriving[%d]", sub))
 	}
+	for code, kind := range n9mAlarms {
+		add(kind, fmt.Sprintf("n9mAlarms[%d]", code))
+	}
 	add(busFatigue, "streamax busFatigue")
 	add(obstructedType, "video obstructedType")
 

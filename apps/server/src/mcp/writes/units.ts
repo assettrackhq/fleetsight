@@ -38,7 +38,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         .enum(UNIT_PROTOCOLS)
         .optional()
         .describe(
-          'What the device speaks: jt808 for a JT/T 808 camera (terminal ID, 6 to 20 digits), teltonika for a Teltonika tracker (IMEI, 15 digits, no camera). The ID is checked for it.',
+          'What the device speaks: jt808 for a JT/T 808 camera (terminal ID, 6 to 20 digits), teltonika for a Teltonika tracker (IMEI, 15 digits, no camera), n9m for a Streamax N9M camera (DSNO, 10 letters or digits). The ID is checked for it.',
         ),
       plate: z.string().optional().describe('Registration plate.'),
       model: z.string().optional().describe('Vehicle model, as it is written on the fleet list.'),
@@ -156,7 +156,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         .enum(UNIT_PROTOCOLS)
         .optional()
         .describe(
-          'What the device speaks: jt808 for a JT/T 808 camera (terminal ID, 6 to 20 digits), teltonika for a Teltonika tracker (IMEI, 15 digits, no camera). Changing it changes what the unit was added as.',
+          'What the device speaks: jt808 for a JT/T 808 camera (terminal ID, 6 to 20 digits), teltonika for a Teltonika tracker (IMEI, 15 digits, no camera), n9m for a Streamax N9M camera (DSNO, 10 letters or digits). Changing it changes what the unit was added as.',
         ),
 
       channels: z

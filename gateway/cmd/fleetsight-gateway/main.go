@@ -6,9 +6,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -27,6 +29,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
 	"github.com/assettrackhq/fleetsight/gateway/internal/media"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
+	"github.com/assettrackhq/fleetsight/gateway/internal/n9mlink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/session"
@@ -238,6 +241,26 @@ func main() {
 		}
 	}()
 
+	// N9M recorders dial the public media address for live video on the listener they
+	// reached for control, so this listener reads the media handshake itself and feeds
+	// the writer above.
+	var n9ms *n9mlink.Server
+	if cfg.N9MAddr != "" {
+		n9ms = n9mlink.New(n9mlink.Options{
+			Addr: cfg.N9MAddr, MediaAddr: net.JoinHostPort(cfg.MediaServer, strconv.Itoa(cfg.N9MPublicPort)),
+			Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
+			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
+			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
+			Live: streams, CommandWait: cfg.CommandWait,
+		})
+		go func() {
+			if err := n9ms.Run(); err != nil {
+				slog.Error("n9m listener", slog.Any("err", err))
+				stop()
+			}
+		}()
+	}
+
 	// The file callback: a camera whose dialect uploads over HTTP posts here.
 	var uploads *http.Server
 	if cfg.UploadAddr != "" {
@@ -258,6 +281,10 @@ func main() {
 		}
 	}
 
+	var n9mLive api.N9MLive
+	if n9ms != nil {
+		n9mLive = n9ms
+	}
 	srv := newAPIServer(cfg, api.Handler(api.Options{
 		Token: cfg.GatewayToken, Server: cameras, Sink: out,
 		Devices:   device.Router{cameras, trackers},
@@ -266,7 +293,7 @@ func main() {
 		AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
 		FTPHost: cfg.FTPPublicHost, FTPPort: cfg.FTPPublicPort,
 		FTPUser: cfg.FTPUser, FTPPass: cfg.FTPPass,
-		Pulls: pulls, Live: streams, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
+		Pulls: pulls, Live: streams, N9MLive: n9mLive, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
 		CommandWait: cfg.CommandWait, FrameWait: cfg.FrameWait,
 	}))
 	go func() {
@@ -279,6 +306,7 @@ func main() {
 	slog.Info("gateway up",
 		slog.String("jt808", cfg.JT808Addr),
 		slog.String("howen", pick(cfg.HowenAddr == "", "off", cfg.HowenAddr)),
+		slog.String("n9m", pick(cfg.N9MAddr == "", "off", cfg.N9MAddr)),
 		slog.String("attachments", cfg.AttachAddr),
 		slog.String("media", cfg.LiveAddr),
 		slog.String("ftp", pick(cfg.FTPPublicHost == "", "off", cfg.FTPAddr)),
@@ -311,6 +339,11 @@ func main() {
 		func() {
 			if recorders != nil {
 				_ = recorders.Close()
+			}
+		},
+		func() {
+			if n9ms != nil {
+				_ = n9ms.Close()
 			}
 		},
 		func() { _ = files.Close() },

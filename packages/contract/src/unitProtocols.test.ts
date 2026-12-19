@@ -28,17 +28,32 @@ describe('a device ID read for its protocol', () => {
     expect(deviceIdOf('jt808', '123456789012345678901')).toHaveProperty('error');
   });
 
+  it('uppercases a Streamax N9M DSNO and keeps its leading zeros', () => {
+    expect(deviceIdOf('n9m', '00d204c553')).toEqual({ ident: '00D204C553' });
+  });
+
+  it('refuses a DSNO that is not 10 letters or digits', () => {
+    expect(deviceIdOf('n9m', '00D204C55')).toHaveProperty('error');
+    expect(deviceIdOf('n9m', '00D204C5531')).toHaveProperty('error');
+    expect(deviceIdOf('n9m', '00D204C55-')).toHaveProperty('error');
+  });
+
   it('lists the protocols in the order the console offers them', () => {
-    expect(Object.keys(DEVICE_KINDS)).toEqual(['jt808', 'teltonika']);
+    expect(Object.keys(DEVICE_KINDS)).toEqual(['jt808', 'teltonika', 'n9m']);
     expect(DEVICE_KINDS.teltonika.camera).toBe(false);
     expect(DEVICE_KINDS.jt808.camera).toBe(true);
+    expect(DEVICE_KINDS.n9m).toMatchObject({
+      name: 'Streamax N9M',
+      camera: true,
+      alarms: true,
+    });
   });
 });
 
 describe('a protocol a unit cannot be added with yet', () => {
   it('is named, keeps its ID as the device sent it, and is not offered', () => {
     expect(PROTOCOL_NAMES.howen).toBe('Howen');
-    expect(UNIT_PROTOCOLS).toEqual(['jt808', 'teltonika']);
+    expect(UNIT_PROTOCOLS).toEqual(['jt808', 'teltonika', 'n9m']);
     expect(isDeviceProtocol('howen')).toBe(false);
     expect(deviceIdOf('howen', ' HW-0007 ')).toEqual({ ident: 'HW-0007' });
     expect(deviceIdOf('howen', '  ')).toMatchObject({ error: expect.any(String) });

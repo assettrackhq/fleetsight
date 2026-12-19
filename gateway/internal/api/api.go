@@ -71,6 +71,9 @@ type Options struct {
 	// Live is the media server, for the one action that is not a message to a camera:
 	// keeping what it is already sending.
 	Live *live.Server
+	// N9MLive is the N9M listener's live control. An N9M recorder has no JT/T 808
+	// session to carry 0x9101, so its live orders go on the link that holds it.
+	N9MLive N9MLive
 	// Raw is what this build could not read. On the first day of a new camera it is the
 	// most interesting screen there is.
 	Raw *rawlog.Log
@@ -86,6 +89,11 @@ type Options struct {
 	// framing is the cameras with a still in flight. A camera plays one window at a time, and
 	// a second order would cut the first one's stream off. Set by Handler.
 	framing *sync.Map
+}
+
+// N9MLive is the live side of the N9M listener.
+type N9MLive interface {
+	Live(ctx context.Context, ident string, channel int, audio, stop bool) error
 }
 
 func Handler(o Options) http.Handler {

@@ -73,6 +73,29 @@ describe('a unit added by its protocol', () => {
     expect(((await res.json()) as { error: string }).error).toMatch(/IMEI/);
   });
 
+  it('stores a Streamax N9M DSNO uppercased with its leading zeros, and its channels', async () => {
+    const res = await send('POST', '/vehicles', {
+      name: 'N9',
+      ident: '00d204c553',
+      protocol: 'n9m',
+    });
+    expect(res.status).toBe(201);
+    const made = (await res.json()) as Made;
+    expect(made.ident).toBe('00D204C553');
+    expect(made.cameraChannels).toBe(2);
+    expect(made.expectedProtocol).toBe('n9m');
+  });
+
+  it('refuses a DSNO that is not 10 letters or digits', async () => {
+    const res = await send('POST', '/vehicles', {
+      name: 'N9',
+      ident: '00D204C55',
+      protocol: 'n9m',
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toMatch(/DSNO/);
+  });
+
   it('takes a terminal ID typed with leading zeros as the same camera without them', async () => {
     const first = await send('POST', '/vehicles', {
       name: 'C1',
@@ -95,11 +118,12 @@ describe('a unit added by its protocol', () => {
     expect(((await res.json()) as Made).expectedProtocol).toBeNull();
   });
 
-  it('tells the installer the Teltonika port', async () => {
+  it('tells the installer the Teltonika and Streamax N9M ports', async () => {
     const body = (await (await app.request('/settings')).json()) as {
-      camera: { teltonika: number };
+      camera: { teltonika: number; n9m: number };
     };
     expect(body.camera.teltonika).toBe(5027);
+    expect(body.camera.n9m).toBe(8810);
   });
 });
 
@@ -254,6 +278,7 @@ describe('an import that names each device’s protocol', () => {
         { ident: '000012345679', protocol: 'jt808' },
         { ident: '3567890123', protocol: 'teltonika' },
         { ident: '356789012340011', protocol: 'teltonika' },
+        { ident: '00d204c554', protocol: 'n9m' },
       ],
     });
     expect(res.status).toBe(200);
@@ -262,7 +287,10 @@ describe('an import that names each device’s protocol', () => {
     };
     expect(lines[0]).toMatchObject({ ident: '12345679', outcome: 'add' });
     expect(lines[1]?.error).toMatch(/IMEI/);
+    expect(lines[3]).toMatchObject({ ident: '00D204C554', outcome: 'add' });
     const [tracker] = await db.select().from(vehicle).where(eq(vehicle.ident, '356789012340011'));
     expect(tracker).toMatchObject({ expectedProtocol: 'teltonika', cameraChannels: null });
+    const [recorder] = await db.select().from(vehicle).where(eq(vehicle.ident, '00D204C554'));
+    expect(recorder).toMatchObject({ expectedProtocol: 'n9m', cameraChannels: 2 });
   });
 });

@@ -33,7 +33,7 @@ export const ingestPosition = z
       .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
       .optional()
       .describe(
-        'The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. A value no fixed-width integer holds is hex (`jt808.0xe1`).',
+        'The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. Streamax N9M uses standard parameter names as sent: `engine.ignition.status`, `gsm.signal.level`. A value no fixed-width integer holds is hex (`jt808.0xe1`).',
       ),
   })
   .meta({ id: 'IngestPosition' });
@@ -129,7 +129,7 @@ export const ingestUpload = z
 export type IngestUpload = z.infer<typeof ingestUpload>;
 
 /// The wire protocol a device speaks to the gateway.
-export const DEVICE_PROTOCOLS = ['jt808', 'teltonika', 'howen'] as const;
+export const DEVICE_PROTOCOLS = ['jt808', 'teltonika', 'howen', 'n9m'] as const;
 export type DeviceProtocol = (typeof DEVICE_PROTOCOLS)[number];
 
 /// What the gateway logs about a camera's connection and the commands sent to it, the same for every

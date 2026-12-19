@@ -24,6 +24,8 @@ services:
       # the one the camera can actually reach — a static public IPv4 or a name for it.
       FS_PUBLIC_HOST: ${FS_PUBLIC_HOST:?set the host cameras can reach}
       FS_MEDIA_SERVER: ${FS_PUBLIC_HOST}
+      # Streamax N9M recorders dial it for control and media.
+      FS_N9M_ADDR: 0.0.0.0:8810
       FS_FTP_PUBLIC_HOST: ${FS_PUBLIC_HOST}
       FS_FTP_USER: ${FS_FTP_USER:-fleetsight}
       FS_FTP_PASS: ${FS_FTP_PASS:?set the ftp password the camera is given}
@@ -39,6 +41,7 @@ services:
       # Raw TCP, not HTTP, which is why this product needs a box and not a platform.
       - "${FS_JT808_PORT:-8808}:8808"
       - "${FS_ATTACH_PORT:-8809}:8809"
+      - "${FS_N9M_PORT:-8810}:8810"
       - "${FS_TELTONIKA_PORT:-5027}:5027"
       - "${FS_MEDIA_TCP_PORT:-1078}:1078"
       - "${FS_FTP_PORT:-8821}:8821"

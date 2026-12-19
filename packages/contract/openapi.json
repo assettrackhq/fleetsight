@@ -13631,6 +13631,12 @@
             "maximum": 9007199254740991,
             "description": "Where a Teltonika tracker dials in, on the same host."
           },
+          "n9m": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Where a Streamax N9M recorder dials in, on the same host."
+          },
           "attachments": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -13651,7 +13657,16 @@
             "description": "A port range, as a camera is configured with one."
           }
         },
-        "required": ["host", "jt808", "teltonika", "attachments", "video", "ftp", "ftpPassive"],
+        "required": [
+          "host",
+          "jt808",
+          "teltonika",
+          "n9m",
+          "attachments",
+          "video",
+          "ftp",
+          "ftpPassive"
+        ],
         "additionalProperties": false
       },
       "CardConfig": {
@@ -15167,7 +15182,7 @@
           "protocol": {
             "description": "Sent on session.opened: what the device speaks.",
             "type": "string",
-            "enum": ["jt808", "teltonika", "howen"]
+            "enum": ["jt808", "teltonika", "howen", "n9m"]
           },
           "reason": {
             "type": "string",
@@ -15332,7 +15347,7 @@
             "type": "string"
           },
           "params": {
-            "description": "The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. A value no fixed-width integer holds is hex (`jt808.0xe1`).",
+            "description": "The fix as `position.valid`, and every other value the report carried under `<protocol>.<native id>`, as sent, not renamed or rescaled: `teltonika.239`, `jt808.0x01`, `jt808.status`, `howen.statistics.total`. Streamax N9M uses standard parameter names as sent: `engine.ignition.status`, `gsm.signal.level`. A value no fixed-width integer holds is hex (`jt808.0xe1`).",
             "type": "object",
             "propertyNames": {
               "type": "string"
@@ -16377,7 +16392,7 @@
             "additionalProperties": {
               "type": ["number", "string", "boolean"]
             },
-            "description": "The device's own parameters under `<protocol>.<native id>`, as sent, beside `position.valid` and, when the device gave one, `position.fix`. A message stored before parameters were raw also has `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`."
+            "description": "The device's own parameters under `<protocol>.<native id>`, as sent (Streamax N9M uses standard parameter names as sent), beside `position.valid` and, when the device gave one, `position.fix`. A message stored before parameters were raw also has `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`."
           },
           "sensors": {
             "type": "object",
@@ -16781,7 +16796,7 @@
           "protocol": {
             "description": "What the device speaks; its ID is then checked against that protocol.",
             "type": "string",
-            "enum": ["jt808", "teltonika"]
+            "enum": ["jt808", "teltonika", "n9m"]
           }
         },
         "required": ["name", "ident"],
@@ -19471,7 +19486,7 @@
             "additionalProperties": {
               "type": ["number", "string", "boolean"]
             },
-            "description": "The device's own parameters under `<protocol>.<native id>`, as sent."
+            "description": "The device's own parameters under `<protocol>.<native id>`, as sent; Streamax N9M uses standard parameter names as sent."
           },
           "alarms": {
             "type": "array",
@@ -21929,7 +21944,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["jt808", "teltonika", "howen"]
+                "enum": ["jt808", "teltonika", "howen", "n9m"]
               },
               {
                 "type": "null"
@@ -21941,7 +21956,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["jt808", "teltonika", "howen"]
+                "enum": ["jt808", "teltonika", "howen", "n9m"]
               },
               {
                 "type": "null"
@@ -22577,7 +22592,7 @@
           "protocol": {
             "description": "What the device speaks; the ident is read for it. Today’s rules when absent.",
             "type": "string",
-            "enum": ["jt808", "teltonika"]
+            "enum": ["jt808", "teltonika", "n9m"]
           },
           "name": {
             "description": "The plate, then the ident, when absent.",
@@ -22697,7 +22712,7 @@
           "protocol": {
             "description": "What the unit is now added as.",
             "type": "string",
-            "enum": ["jt808", "teltonika"]
+            "enum": ["jt808", "teltonika", "n9m"]
           },
           "model": {
             "type": "string"
@@ -23086,7 +23101,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["jt808", "teltonika", "howen"]
+                "enum": ["jt808", "teltonika", "howen", "n9m"]
               },
               {
                 "type": "null"
@@ -23098,7 +23113,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": ["jt808", "teltonika", "howen"]
+                "enum": ["jt808", "teltonika", "howen", "n9m"]
               },
               {
                 "type": "null"

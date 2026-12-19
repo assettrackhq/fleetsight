@@ -149,7 +149,9 @@ export const sensorSeries = answer({
       values: z.record(z.string(), z.number()),
       params: z
         .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
-        .describe("The device's own parameters under `<protocol>.<native id>`, as sent."),
+        .describe(
+          "The device's own parameters under `<protocol>.<native id>`, as sent; Streamax N9M uses standard parameter names as sent.",
+        ),
       alarms: z.array(z.string()),
     }).meta({ id: 'SeriesPoint' }),
   ),
@@ -172,7 +174,7 @@ export const message = answer({
   params: z
     .record(z.string(), z.union([z.number(), z.string(), z.boolean()]))
     .describe(
-      "The device's own parameters under `<protocol>.<native id>`, as sent, beside `position.valid` and, when the device gave one, `position.fix`. A message stored before parameters were raw also has `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`.",
+      "The device's own parameters under `<protocol>.<native id>`, as sent (Streamax N9M uses standard parameter names as sent), beside `position.valid` and, when the device gave one, `position.fix`. A message stored before parameters were raw also has `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`.",
     ),
   sensors: z
     .record(z.string(), z.union([z.number(), z.string()]))

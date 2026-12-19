@@ -12,6 +12,11 @@ test('a JT/T 808 camera is offered only what its protocol takes', () => {
   expect(refusal(me('owner'), unit(null), 'output.set')).toBeNull();
 });
 
+test('a Streamax N9M recorder takes no command', () => {
+  expect(refusal(me('owner'), unit('n9m'), 'reboot')).not.toBeNull();
+  expect(refusal(me('owner'), unit('n9m'), 'position.request')).not.toBeNull();
+});
+
 test('an operator may reboot but not switch an output, and the hint says who may', () => {
   expect(refusal(me('operator'), unit('teltonika'), 'reboot')).toBeNull();
   const why = refusal(me('operator'), unit('teltonika'), 'output.set');
