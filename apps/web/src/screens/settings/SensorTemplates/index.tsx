@@ -17,7 +17,7 @@ import { ActionRow, SectionRows } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
-import { templateIdOf, templateListHref, templatePath } from '../paths';
+import { isFromList, markFromList, templateIdOf, templateListHref, templatePath } from '../paths';
 import { SectionHead } from '../SectionHead';
 import { useMe } from '../Shell';
 import { type CreateTrigger, NewTemplatePanel } from './new';
@@ -56,9 +56,14 @@ export function SensorTemplatesSettings() {
   const shown = templates?.filter((t) => !q || t.name.toLowerCase().includes(q));
   const routeId = templateIdOf(location.pathname, 'sensors');
   const listHref = templateListHref('sensors', location.search);
-  const back = () => move(listHref, { replace: true, state: location.state });
+  const back = () =>
+    isFromList(location.state)
+      ? move(-1)
+      : move(listHref, { replace: true, state: location.state });
   const open = (id: string) =>
-    move(templatePath('sensors', id) + location.search, { state: location.state });
+    move(templatePath('sensors', id) + location.search, {
+      state: markFromList(location.state),
+    });
   // Just made: its reload may not have answered yet, so an absent row is not sent back to the list.
   const fresh = useRef<string | null>(null);
   const [created, setCreated] = useState<SensorTemplate | null>(null);

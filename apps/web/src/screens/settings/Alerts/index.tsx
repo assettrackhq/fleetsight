@@ -22,10 +22,10 @@ import { useUnitGroups } from '@/domain/unitGroups';
 import { ago } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
-import { templateIdOf, templateListHref, templatePath } from '../paths';
+import { isFromList, markFromList, templateIdOf, templateListHref, templatePath } from '../paths';
 import { SectionHead } from '../SectionHead';
 import { useMe } from '../Shell';
-import { blank, bodyOf, draftOf } from './draft';
+import { blank, bodyOf, draftOf, toggleBody } from './draft';
 import { conditionText, type Draft } from './model';
 import { AlertPanel } from './panel';
 import { usePlaces } from './zone';
@@ -55,9 +55,14 @@ export function AlertsSettings() {
   const units = fleet?.vehicles ?? [];
   const routeId = templateIdOf(location.pathname, 'alerts');
   const listHref = templateListHref('alerts', location.search);
-  const back = () => move(listHref, { replace: true, state: location.state });
+  const back = () =>
+    isFromList(location.state)
+      ? move(-1)
+      : move(listHref, { replace: true, state: location.state });
   const goItem = (id: string) =>
-    move(templatePath('alerts', id) + location.search, { state: location.state });
+    move(templatePath('alerts', id) + location.search, {
+      state: markFromList(location.state),
+    });
   // Counts what the editor was opened with, so a late answer leaves a newer editor alone.
   const opening = useRef(0);
   const show = useCallback((next: Draft | null) => {
@@ -112,15 +117,7 @@ export function AlertsSettings() {
   };
 
   const toggle = async (alert: Alert) => {
-    const body = bodyOf({ ...draftOf(alert), enabled: !alert.enabled });
-    // An alert that cannot be saved as it stands, such as one whose last zone is gone, opens
-    // instead: a switch that does nothing explains nothing.
-    if (!body) {
-      show(draftOf(alert));
-      goItem(alert.id);
-      return;
-    }
-    const kept = await keep(alert.id, body);
+    const kept = await keep(alert.id, toggleBody(alert));
     reload();
     if (!kept) return;
     // The open editor takes the switch too, or its Save would set the old one back.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { templateIdOf, templateListHref, templatePath } from './paths';
+import { isFromList, markFromList, templateIdOf, templateListHref, templatePath } from './paths';
 
 describe('template editor paths', () => {
   it('puts an item and a new item one segment under the list', () => {
@@ -20,5 +20,14 @@ describe('template editor paths', () => {
 
   it('keeps the list search after the section address', () => {
     expect(templateListHref('sensors', '?q=van')).toBe('/settings/templates/sensors?q=van');
+  });
+
+  it('marks an item opened from its list and keeps the background it carried', () => {
+    const background = { pathname: '/events', search: '', hash: '', state: null };
+    const marked = markFromList({ backgroundLocation: background });
+    expect(isFromList(marked)).toBe(true);
+    expect(marked.backgroundLocation).toEqual(background);
+    expect(isFromList({ backgroundLocation: background })).toBe(false);
+    expect(isFromList(null)).toBe(false);
   });
 });

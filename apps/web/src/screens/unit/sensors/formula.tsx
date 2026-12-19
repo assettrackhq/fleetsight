@@ -175,7 +175,7 @@ export function FormulaInput({
             sideOffset={4}
             collisionPadding={8}
             onOpenAutoFocus={(e) => e.preventDefault()}
-            className="z-50 max-h-64 w-(--popup-anchor-width) min-w-56 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
+            className="z-50 max-h-64 w-[var(--radix-popper-anchor-width)] min-w-56 overflow-y-auto rounded-md border border-border bg-card p-1 shadow-pop"
           >
             {shown.map((s, i) => (
               <button

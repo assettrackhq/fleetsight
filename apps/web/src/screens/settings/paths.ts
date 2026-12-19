@@ -31,3 +31,20 @@ export function templateIdOf(pathname: string, kind: TemplateKind): string | nul
 export function templateListHref(kind: TemplateKind, search: string): string {
   return `${TEMPLATE_PATH[kind]}${search}`;
 }
+
+const FROM_LIST = 'templateFromList';
+
+const asRecord = (state: unknown): Record<string, unknown> =>
+  state && typeof state === 'object' && !Array.isArray(state)
+    ? (state as Record<string, unknown>)
+    : {};
+
+/** The history state an item opened from its list carries, keeping any background it had. */
+export function markFromList(state: unknown): Record<string, unknown> {
+  return { ...asRecord(state), [FROM_LIST]: true };
+}
+
+/** Whether an item was opened from its list in this session, so closing it goes back one step. */
+export function isFromList(state: unknown): boolean {
+  return asRecord(state)[FROM_LIST] === true;
+}

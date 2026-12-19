@@ -90,7 +90,7 @@ export function DateField({
         <PopoverPrimitive.Content
           align="start"
           sideOffset={4}
-          className={cn(POPUP, 'min-w-(--popup-anchor-width) p-2')}
+          className={cn(POPUP, 'min-w-[var(--radix-popper-anchor-width)] p-2')}
         >
           <LazyDayCalendar
             picked={picked}

@@ -88,7 +88,11 @@ export function UnitsField({
           align="start"
           sideOffset={4}
           collisionPadding={8}
-          className={cn(POPUP, POPUP_HEIGHT, 'min-w-(--popup-anchor-width) overflow-y-auto p-1')}
+          className={cn(
+            POPUP,
+            POPUP_HEIGHT,
+            'min-w-[var(--radix-popper-anchor-width)] overflow-y-auto p-1',
+          )}
         >
           <Options
             options={[

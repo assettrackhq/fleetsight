@@ -188,7 +188,7 @@ export function AlertPanel({
             disabled={off}
             autoFocus={!edit.id}
             blank={!edit.id}
-            onInput={!edit.id ? (text) => onChange({ name: text }) : undefined}
+            onInput={(text) => onChange({ name: text })}
             onCommit={(next) => onChange({ name: next })}
           />
         </SectionRows>

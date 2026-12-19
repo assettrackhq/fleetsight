@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 import { FlatHost } from '@/components/layout/ContentContext';
 import { EntryPanel } from './entry';
-import { NewTemplatePanel } from './new';
+import { NewTemplatePanel, nameLeavesToCreate } from './new';
 import { TemplatePanel } from './panel';
 
 const entry: SensorTemplateEntry = {
@@ -70,6 +70,24 @@ describe('sensor template editors', () => {
     expect(html).toContain('Name the template first');
     expect(html).toMatch(/<input[^>]*autofocus/);
     expect(html).not.toContain('>Cancel<');
+  });
+
+  it('does not create on blur when Tab moves from Name into the actions area', () => {
+    expect(
+      nameLeavesToCreate({ leaving: false, target: true, inBody: true, inActions: true }),
+    ).toBe(false);
+    expect(
+      nameLeavesToCreate({ leaving: false, target: true, inBody: true, inActions: false }),
+    ).toBe(true);
+    expect(
+      nameLeavesToCreate({ leaving: false, target: true, inBody: false, inActions: false }),
+    ).toBe(false);
+    expect(
+      nameLeavesToCreate({ leaving: true, target: false, inBody: false, inActions: false }),
+    ).toBe(false);
+    expect(
+      nameLeavesToCreate({ leaving: false, target: false, inBody: false, inActions: false }),
+    ).toBe(true);
   });
 
   it('puts the entry name above its value group', () => {

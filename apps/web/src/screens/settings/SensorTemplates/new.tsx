@@ -14,6 +14,23 @@ import { m } from '@/paraglide/messages.js';
 
 export type CreateTrigger = 'name' | 'from' | 'add';
 
+/** Whether leaving the Name field makes the template: not on the way out or into its actions. */
+export function nameLeavesToCreate({
+  leaving,
+  target,
+  inBody,
+  inActions,
+}: {
+  leaving: boolean;
+  target: boolean;
+  inBody: boolean;
+  inActions: boolean;
+}): boolean {
+  if (leaving) return false;
+  if (target && !inBody) return false;
+  return !(target && inActions);
+}
+
 const PATH = '/sensor-templates';
 
 export function NewTemplatePanel({
@@ -34,8 +51,6 @@ export function NewTemplatePanel({
   const creating = useRef(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
-  // A click on From unit or Add sensor is theirs to create with, not the name field's blur.
-  const actionPointer = useRef(false);
   // A pointer down on Back, close or the backdrop leaves the editor without keeping the name.
   const leaving = useRef(false);
   const { send, busy, error, clear } = useSend();
@@ -74,13 +89,14 @@ export function NewTemplatePanel({
 
   const nameLeft = (e: FocusEvent<HTMLDivElement>) => {
     if (!(e.target instanceof HTMLInputElement)) return;
-    if (leaving.current) return;
     const to = e.relatedTarget instanceof Node ? e.relatedTarget : null;
-    // A way out of the editor (Back, close, another section) makes nothing.
-    if (to && !bodyRef.current?.contains(to)) return;
-    const action = to && actionsRef.current?.contains(to);
-    if (action && actionPointer.current) return;
-    void create('name');
+    const make = nameLeavesToCreate({
+      leaving: leaving.current,
+      target: to !== null,
+      inBody: to !== null && (bodyRef.current?.contains(to) ?? false),
+      inActions: to !== null && (actionsRef.current?.contains(to) ?? false),
+    });
+    if (make) void create('name');
   };
 
   return (
@@ -128,15 +144,7 @@ export function NewTemplatePanel({
             </div>
           ) : null}
         </PaneSection>
-        <div
-          ref={actionsRef}
-          onPointerDown={() => {
-            actionPointer.current = true;
-          }}
-          onPointerUp={() => {
-            actionPointer.current = false;
-          }}
-        >
+        <div ref={actionsRef}>
           <PaneSection>
             <SectionRows>
               <PickRow

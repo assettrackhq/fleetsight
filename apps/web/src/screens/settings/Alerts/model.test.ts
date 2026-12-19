@@ -1,7 +1,16 @@
-import { alertBody } from '@fleetsight/contract';
+import { type Alert, alertBody } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { linkOf } from '@/screens/log/Alerts';
-import { blank, bodyOf, conditionName, missingOf } from './draft';
+import {
+  blank,
+  bodyOf,
+  conditionName,
+  cutName,
+  draftOf,
+  missingOf,
+  NAME_MAX,
+  toggleBody,
+} from './draft';
 import {
   actionOf,
   channelOptions,
@@ -113,6 +122,61 @@ describe('a new alert', () => {
         }),
       ),
     ).toBe('Set the schedule window');
+  });
+
+  it('cuts a derived name to the limit on a word boundary with an ellipsis', () => {
+    expect(cutName('one two three four', 10)).toBe('one two…');
+    expect(cutName('short', 10)).toBe('short');
+    const long = draft({
+      name: ' ',
+      trigger: {
+        kind: 'sensor',
+        sensor:
+          'Engine coolant temperature sensor on the main vehicle chassis number one plus extra',
+        test: 'on',
+      },
+    });
+    const body = bodyOf(long);
+    expect(body?.name.length).toBeLessThanOrEqual(NAME_MAX);
+    expect(body?.name.endsWith('…')).toBe(true);
+    expect(body?.name.endsWith(' plus…')).toBe(true);
+  });
+
+  it('flags a typed name over the limit', () => {
+    const long = 'N'.repeat(NAME_MAX + 1);
+    expect(missingOf(draft({ name: long }))).toBe('Name is at most 80 characters');
+    expect(missingOf(draft({ name: 'N'.repeat(NAME_MAX) }))).toBeNull();
+    expect(bodyOf(draft({ name: long }))).toBeNull();
+  });
+});
+
+describe('a stored alert', () => {
+  const old: Alert = {
+    id: 'a1',
+    name: 'Old push',
+    enabled: true,
+    level: 'medium',
+    units: { unitIds: [], groupIds: [] },
+    trigger: { kind: 'speed', test: 'above', above: 80 },
+    filters: [],
+    timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null },
+    edges: ['start'],
+    actions: [{ kind: 'push', to: { userIds: [], roles: [], groupPeople: false } }],
+    activeFrom: null,
+    activeTo: null,
+    lastFiredAt: null,
+    createdBy: null,
+    createdByName: '',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  it('switches off in the list even when the stricter checks find a missing part', () => {
+    expect(bodyOf(draftOf(old))).toBeNull();
+    const toggled = toggleBody(old);
+    expect(toggled.enabled).toBe(false);
+    expect(toggled.actions).toEqual(old.actions);
+    expect(alertBody.safeParse(toggled).success).toBe(true);
   });
 });
 

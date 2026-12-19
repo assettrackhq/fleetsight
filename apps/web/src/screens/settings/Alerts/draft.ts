@@ -65,9 +65,21 @@ export function conditionName(d: Draft, places: Places = new Map()): string {
   return conditionText(d.trigger, d.timing, d.edges, places);
 }
 
+/** The server's longest name; the contract does not carry this limit. */
+export const NAME_MAX = 80;
+
+/** Cuts a derived name to the limit on a word boundary, with an ellipsis. */
+export function cutName(text: string, max = NAME_MAX): string {
+  if (text.length <= max) return text;
+  const room = text.slice(0, max - 1);
+  const at = room.lastIndexOf(' ');
+  const kept = (at > 0 ? room.slice(0, at) : room).trimEnd();
+  return `${kept}…`;
+}
+
 /** The name an alert is saved with: the typed one, or the condition's own words while it is blank. */
 export function nameOf(d: Draft, places: Places = new Map()): string {
-  return d.name.trim() || conditionName(d, places);
+  return d.name.trim() || cutName(conditionName(d, places));
 }
 
 const placed = (p: { zoneIds: string[]; groupIds: string[] }) =>
@@ -107,6 +119,7 @@ function actionMissing(one: AlertAction): string | null {
 
 /** The first part a save is waiting for, as the one muted line above the footer says it. */
 export function missingOf(d: Draft): string | null {
+  if (d.name.trim().length > NAME_MAX) return m.settings_text_alert_need_name({ max: NAME_MAX });
   const trigger = d.trigger;
   if (trigger.kind === 'zone' && !placed(trigger)) return m.settings_text_alert_need_zone();
   if (trigger.kind === 'event' && trigger.types.length === 0)
@@ -145,6 +158,11 @@ export function missingOf(d: Draft): string | null {
  */
 export function bodyOf(d: Draft, places: Places = new Map()): AlertBody | null {
   if (missingOf(d)) return null;
+  return bodyFrom(d, places);
+}
+
+/** The alert as the contract's body, without waiting for any part the editor still needs. */
+export function bodyFrom(d: Draft, places: Places = new Map()): AlertBody {
   const name = nameOf(d, places);
   const moment = isMoment(d.trigger.kind);
   const kinds = filterKindsOf(d.trigger.kind);
@@ -162,4 +180,9 @@ export function bodyOf(d: Draft, places: Places = new Map()): AlertBody | null {
     activeFrom: d.activeFrom,
     activeTo: d.activeTo,
   };
+}
+
+/** A stored alert with its switch flipped, as the list's switch sends it. */
+export function toggleBody(alert: Alert): AlertBody {
+  return bodyFrom({ ...draftOf(alert), enabled: !alert.enabled });
 }
