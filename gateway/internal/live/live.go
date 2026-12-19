@@ -517,16 +517,22 @@ func rateOf(held []heldFrame) int {
 
 // inputArgs reads the raw stream at the camera's rate instead of the time it arrived.
 func inputArgs(demuxer string, fps int) []string {
+	rate := strconv.Itoa(fps)
 	return []string{
 		"-hide_banner", "-loglevel", "error", "-nostdin",
-		"-f", demuxer, "-framerate", strconv.Itoa(fps), "-i", "pipe:0",
+		"-f", demuxer, "-framerate", rate, "-i", "pipe:0",
 		"-an", "-c:v", "copy",
-		// A raw stream with B-frames reaches the muxer with no presentation time, and the HLS
-		// muxer then never cuts a segment. Presentation time taken from decode time cuts it;
-		// without B-frames the two are already equal and the output is byte for byte the same.
-		// note: B-frames then show in decode order in the browser, a jerk every few frames;
-		// the cure is the camera's stamps as presentation time, sent in a container.
-		"-bsf:v", "setts=pts=DTS",
+		// A raw stream whose SPS has no VUI timing makes ffmpeg follow -framerate for a few
+		// seconds and then advance each frame by a microsecond, so every later HLS segment
+		// lasts about nothing. Its frame count at the camera's rate is where -framerate meant
+		// each frame to sit: N is the packet number and TB the stream timebase. A raw stream
+		// with B-frames also reaches the muxer with no presentation time, and the HLS muxer
+		// then never cuts a segment; stamping decode time lets it cut, and without B-frames
+		// the two are already equal and the output is byte for byte the same.
+		// note: presentation time is still decode order, so B-frames show in the browser a
+		// jerk every few frames; the cure is the camera's stamps as presentation time, sent
+		// in a container.
+		"-bsf:v", "setts=pts=N/(" + rate + "*TB):dts=N/(" + rate + "*TB)",
 	}
 }
 
