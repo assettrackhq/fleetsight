@@ -101,7 +101,7 @@ describe('the live grid cap', () => {
 describe('video navigation', () => {
   it('carries the unit and day when opening requests off a fleet card', () => {
     expect(videoPath('requests', undefined, { unit: 'v1', day: '2026-12-01' })).toBe(
-      '/video/requests?unit=v1&day=2026-12-01',
+      '/log/video-requests?unit=v1&day=2026-12-01',
     );
     expect(videoPath('library', 'm1')).toBe('/video/library?open=m1');
   });

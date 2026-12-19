@@ -1,9 +1,10 @@
 // One table for every list in the app: columns are data, not markup.
 // Handles loading, empty, row click, optional selection and a footer count in a single place.
 
-import { Fragment, type ReactNode, useMemo, useState } from 'react';
+import { Fragment, type ReactNode, useContext, useMemo, useState } from 'react';
 import { useAppearance } from '@/app/appearance';
 import { ArrowDown, ArrowUp } from '@/components/icons';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { cn } from '@/lib/cn';
 import { useStepKeys } from '@/lib/keys';
 import { readLocal, writeLocal } from '@/lib/persist';
@@ -133,12 +134,16 @@ export function DataTable<T extends { id: string }>({
     if (sortKey) writeLocal(sortKey, next ? `${next.key}:${next.dir}` : '');
   };
   const head = height && 'sticky top-0 z-10 shadow-[inset_0_-1px_0_var(--color-border)]';
+  const flat = useContext(FlatHost);
   // Every row is the header's height, h-row: a cell's own control (h-control) fits inside the padding.
   const { density } = useAppearance();
   const tight = dense ?? density === 'compact';
-  const pad = tight
-    ? 'px-2 py-0.5 whitespace-nowrap first:pl-4 last:pr-4'
-    : 'px-2 py-0.5 first:pl-3 last:pr-3 sm:px-3 sm:first:pl-4 sm:last:pr-4';
+  const edge = flat
+    ? 'first:pl-0 last:pr-0'
+    : tight
+      ? 'first:pl-4 last:pr-4'
+      : 'first:pl-3 last:pr-3 sm:first:pl-4 sm:last:pr-4';
+  const pad = cn(tight ? 'px-2 py-0.5 whitespace-nowrap' : 'px-2 py-0.5 sm:px-3', edge);
   const toggle = (id: string) => {
     if (!onSelect || !selected) return;
     const next = new Set(selected);
@@ -154,7 +159,6 @@ export function DataTable<T extends { id: string }>({
   });
 
   if (!loading && !rows?.length) return <>{empty}</>;
-  let start = 0;
 
   return (
     <div className={cn('overflow-x-auto', height && cn('overflow-y-auto', height))}>
@@ -168,12 +172,13 @@ export function DataTable<T extends { id: string }>({
           {/* A sticky header draws its rule as a shadow, since a collapsed border scrolls away; both would double it. */}
           <tr
             className={cn(
-              'h-row bg-muted text-left text-label text-foreground [&>th]:bg-muted',
+              'h-row text-left text-label',
+              flat ? 'text-muted-foreground' : 'bg-muted text-foreground [&>th]:bg-muted',
               !height && 'border-b border-border',
             )}
           >
             {onSelect && selected ? (
-              <th className={cn('hidden w-9 py-0.5 pl-4 sm:table-cell', head)}>
+              <th className={cn('hidden w-9 py-0.5 sm:table-cell', flat ? 'pl-0' : 'pl-4', head)}>
                 <input
                   type="checkbox"
                   aria-label={m.kit_tip_select_all_rows()}
@@ -199,7 +204,7 @@ export function DataTable<T extends { id: string }>({
                   aria-sort={dir ? (dir === 'asc' ? 'ascending' : 'descending') : undefined}
                   className={cn(
                     pad,
-                    'font-medium',
+                    flat ? 'font-normal' : 'font-medium',
                     c.align === 'right' && 'text-right',
                     c.hide && HIDE[c.hide],
                     c.className,
@@ -224,7 +229,14 @@ export function DataTable<T extends { id: string }>({
             })}
             {chooser ? (
               // Pinned to the right edge, so a table wider than its pane still shows it.
-              <th className={cn('sticky right-0 w-8 py-0.5 pr-2 text-right', head, 'z-20')}>
+              <th
+                className={cn(
+                  'sticky right-0 w-8 py-0.5 text-right',
+                  flat ? 'pr-0' : 'pr-2',
+                  head,
+                  'z-20',
+                )}
+              >
                 {chooser}
               </th>
             ) : null}
@@ -233,8 +245,8 @@ export function DataTable<T extends { id: string }>({
         <tbody onPointerLeave={onRowHover && (() => onRowHover(null))}>
           {/* Loading keeps the header and draws rows the height of real ones, so nothing jumps. */}
           {loading && groupBy ? (
-            <tr className="bg-muted/60">
-              <td colSpan={columns.length} className="px-4 py-2">
+            <tr className={cn(!flat && 'bg-muted/60')}>
+              <td colSpan={columns.length} className={flat ? 'py-2' : 'px-4 py-2'}>
                 <Skeleton className="h-3 w-28" />
               </td>
             </tr>
@@ -242,7 +254,7 @@ export function DataTable<T extends { id: string }>({
           {loading
             ? Array.from({ length: rowsPerSkeleton }, (_, i) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-                <tr key={i} className={cn('h-row', i % 2 === 1 && 'bg-stripe')}>
+                <tr key={i} className="h-row border-border/60 border-b last:border-b-0">
                   {columns.map((c) => (
                     <td key={c.key} className={cn(pad, c.hide && HIDE[c.hide])}>
                       <Skeleton className="h-3.5 w-full max-w-32" />
@@ -251,19 +263,18 @@ export function DataTable<T extends { id: string }>({
                 </tr>
               ))
             : (view ?? []).map((row, i, all) => {
-                // Stripes count from each group's first row, which is plain, so a heading never
-                // throws the alternation off.
-                if (groupBy && i > 0 && groupBy(all[i - 1] as T) !== groupBy(row)) start = i;
-                const striped = (i - start) % 2 === 1;
                 return (
                   <Fragment key={row.id}>
                     {groupBy && (i === 0 || groupBy(all[i - 1] as T) !== groupBy(row)) ? (
-                      <tr className="bg-muted/60">
+                      <tr className={cn(!flat && 'bg-muted/60')}>
                         <td
                           colSpan={
                             columns.length + (onSelect && selected ? 1 : 0) + (chooser ? 1 : 0)
                           }
-                          className="px-4 py-1.5 text-label font-semibold text-muted-foreground"
+                          className={cn(
+                            'py-1.5 text-label font-semibold text-muted-foreground',
+                            flat ? 'px-0' : 'px-4',
+                          )}
                         >
                           {groupBy(row)}
                         </td>
@@ -283,22 +294,21 @@ export function DataTable<T extends { id: string }>({
                         onRowClick(row);
                       }}
                       className={cn(
-                        'h-row',
+                        'h-row enters',
+                        'border-border/60 border-b last:border-b-0',
                         // A row the list did not have fades in where it lands: the page after this
                         // one, or a row a filter let through. The rows already drawn are untouched.
-                        'enters',
                         onRowClick &&
                           'cursor-pointer transition-colors hover:bg-muted focus-visible:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
                         selected?.has(row.id) && 'bg-accent/5',
                         active === row.id && 'bg-muted',
-                        active !== row.id && !selected?.has(row.id) && striped && 'bg-stripe',
                         rowClassName?.(row),
                       )}
                     >
                       {onSelect && selected ? (
                         // biome-ignore lint/a11y/useKeyWithClickEvents: the cell only stops the row click reaching the checkbox
                         <td
-                          className="hidden py-0.5 pl-4 sm:table-cell"
+                          className={cn('hidden py-0.5 sm:table-cell', flat ? 'pl-0' : 'pl-4')}
                           onClick={(e) => e.stopPropagation()}
                         >
                           <input

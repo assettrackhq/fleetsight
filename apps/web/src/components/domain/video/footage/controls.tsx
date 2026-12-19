@@ -83,7 +83,7 @@ export function RequestControls({
         {lanes.map(({ n, name }) => {
           const on = !off.includes(n);
           return (
-            <li key={n} className="px-1.5 even:bg-stripe">
+            <li key={n} className="px-1.5 border-b border-border/60 last:border-b-0">
               <MenuCheck
                 checked={on}
                 onChange={() => setOff(on ? [...off, n] : off.filter((c) => c !== n))}

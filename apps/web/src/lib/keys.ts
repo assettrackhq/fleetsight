@@ -10,6 +10,23 @@ export function overlayOpen() {
   return document.querySelector(OVERLAY) !== null;
 }
 
+/** Whether this browser runs on a Mac: the console shows ⌘ there and Ctrl elsewhere. */
+export function isMac() {
+  return (
+    typeof navigator !== 'undefined' &&
+    /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
+  );
+}
+
+/** Whether a key press is the Settings shortcut: ⌘, on a Mac, Ctrl+, elsewhere. */
+export function settingsShortcut(
+  e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
+  mac = isMac(),
+) {
+  if (e.key !== ',' || e.altKey || e.shiftKey) return false;
+  return mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
+}
+
 /** Whether a bare key belongs to the page: nobody is typing and no dialog or menu holds the keys. */
 export function keysFree(e: KeyboardEvent) {
   if ((e.target as HTMLElement | null)?.closest(EDITABLE)) return false;

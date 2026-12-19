@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import type { BoardCounts, Me } from '@/api';
-import { isActive, type NavItem, subLinks } from '@/app/nav';
+import { isActive, landing, type NavItem, subLinks } from '@/app/nav';
 import { ChevronRight } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { cn } from '@/lib/cn';
@@ -46,6 +46,8 @@ function Row({
   const active = isActive(item, pathname);
   const subs = subLinks(item, pathname, me);
   const subActive = subs.some((sub) => sub.on);
+  // A section whose first page is gated opens on the first page the role may open instead.
+  const to = landing(item, me);
   // Open on its own, so opening one row leaves the others as they were. Until the chevron is
   // used, a row opens itself when one of its own rows is the page, so a page elsewhere under the
   // same section marks none of them and the row stays shut.
@@ -53,7 +55,7 @@ function Row({
   const badge = item.badge === 'cards' && cards ? cards.new : 0;
   const link = (
     <Link
-      to={item.to}
+      to={to}
       aria-current={active && !subActive ? 'page' : undefined}
       className={rowClass(
         collapsed,
@@ -94,7 +96,7 @@ function Row({
     return (
       <Flyout trigger={link}>
         <Link
-          to={item.to}
+          to={to}
           className="flex h-row items-center rounded-md px-2 text-body font-medium hover:bg-border/50"
         >
           {item.label}
@@ -176,4 +178,4 @@ function SubLink({ label, to, on }: { label: string; to: string; on: boolean }) 
   );
 }
 
-export { GLYPH, labelClass, Row, rowClass };
+export { Row };

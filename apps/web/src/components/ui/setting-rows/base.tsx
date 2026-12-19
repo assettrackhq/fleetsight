@@ -1,7 +1,7 @@
 // A side panel's settings as one kind of row: icon, name, the current value muted on the right.
 // A click opens the row's menu under its right edge: one of a list, several of a list, or a small
-// editor of its own. Rows sit under a plain caption in a group, or, on a settings page, in a
-// section drawn like a table: the same rows run the full width, striped and at a table row's height.
+// editor of its own. Rows sit under a plain caption in a group, or in a page section at a table
+// row's height, divided by a rule; inside a flat settings host they also drop the card.
 
 import * as Popover from '@radix-ui/react-popover';
 import {
@@ -13,6 +13,7 @@ import {
   useState,
 } from 'react';
 import { Check, ChevronRight } from '@/components/icons';
+import { FlatHost, HostHeading } from '@/components/layout/ContentContext';
 import { useLayer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -25,17 +26,35 @@ export type Icon = ComponentType<{ className?: string }>;
 /** Past this many options a menu opens with a search box. */
 const SEARCH_FROM = 8;
 
-export const ROW =
-  'flex h-row w-full items-center gap-2.5 rounded-md px-2 text-left text-body outline-none transition-colors hover:bg-muted focus-visible:bg-muted pointer-coarse:h-11';
+const ROW_BASE =
+  'flex h-row w-full items-center gap-2.5 text-left outline-none transition-colors focus-visible:bg-muted pointer-coarse:h-11';
 
-/** A row in a page's section: a DataTable row's height, padding, type and stripe. */
-const TABLE_ROW =
-  'flex h-row w-full items-center gap-2.5 px-4 text-left text-label outline-none transition-colors even:bg-stripe hover:bg-muted focus-visible:bg-muted pointer-coarse:h-11';
+const SIDE_ROW = cn(ROW_BASE, 'rounded-md px-2 text-body');
+const TABLE_ROW = cn(ROW_BASE, 'px-4 text-label border-border/60 border-b last:border-b-0');
+const FLAT_ROW = cn(
+  ROW_BASE,
+  'border-border/60 border-b px-4 text-label last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+);
+const FLAT_SECTION_ROW = cn(
+  ROW_BASE,
+  'border-border/60 border-b px-0 text-label last:border-b-0 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+);
+
+export const ROW = cn(SIDE_ROW, 'hover:bg-muted');
+
+/** The one width of a setting row's control, so a field, a pick and a colour share both edges.
+ *  A narrow row shrinks it; nothing lets it grow past this. */
+export const CONTROL_W = 'w-64 min-w-0 max-w-full';
 
 const InSection = createContext(false);
 
-/** The row's look where it sits: a side panel's, or a page section's. */
-export const useRowClass = () => (useContext(InSection) ? TABLE_ROW : ROW);
+/** The row's look where it sits: a flat settings host, a page section, or a side panel. */
+export const useRowClass = (interactive = true) => {
+  const flat = useContext(FlatHost);
+  const inSection = useContext(InSection);
+  if (flat) return cn(inSection ? FLAT_SECTION_ROW : FLAT_ROW, interactive && 'hover:bg-muted/50');
+  return cn(inSection ? TABLE_ROW : SIDE_ROW, interactive && 'hover:bg-muted');
+};
 
 export function Head({ icon: Icon, label }: { icon: Icon; label: string }) {
   return (
@@ -48,6 +67,22 @@ export function Head({ icon: Icon, label }: { icon: Icon; label: string }) {
 
 /** A caption over a few rows: Data, Display. */
 export function RowGroup({ title, children }: { title: string; children: ReactNode }) {
+  const flat = useContext(FlatHost);
+  const inSection = useContext(InSection);
+  if (flat && inSection)
+    return (
+      <section className="mt-8 grid first:mt-0">
+        <h3 className="pb-1.5 text-body font-semibold">{title}</h3>
+        {children}
+      </section>
+    );
+  if (flat)
+    return (
+      <section className="mt-8 grid py-2 first:mt-0">
+        <h3 className="px-4 pt-1 pb-1.5 text-body font-semibold">{title}</h3>
+        {children}
+      </section>
+    );
   return (
     <section className="grid px-2 py-2">
       <h3 className="px-2 pt-1 pb-1.5 text-label text-muted-foreground">{title}</h3>
@@ -58,7 +93,7 @@ export function RowGroup({ title, children }: { title: string; children: ReactNo
 
 /**
  * A settings page's section, full width and boxed as the units table is: its name and Reset in the
- * head, `lead` (a preview) under it, then the rows. Each row must be a direct child, or the stripes skip.
+ * head, `lead` (a preview) under it, then the rows. Each row must be a direct child, or the dividers skip.
  */
 export function RowSection({
   title,
@@ -71,9 +106,21 @@ export function RowSection({
   lead?: ReactNode;
   children: ReactNode;
 }) {
+  const heading = useContext(HostHeading);
+  const flat = useContext(FlatHost);
+  if (flat)
+    return (
+      <section className="grid">
+        {title === heading ? null : <CardHead title={title} action={action} />}
+        {lead}
+        <div className="grid">
+          <InSection.Provider value>{children}</InSection.Provider>
+        </div>
+      </section>
+    );
   return (
     <Card className="overflow-hidden">
-      <CardHead title={title} action={action} />
+      {title === heading ? null : <CardHead title={title} action={action} />}
       {lead}
       <div className="grid">
         <InSection.Provider value>{children}</InSection.Provider>
@@ -110,8 +157,10 @@ export function MenuRow({
         className={cn(row, 'data-[state=open]:bg-muted disabled:opacity-50')}
       >
         <Head icon={icon} label={label} />
-        <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
-        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className={cn(CONTROL_W, 'ml-auto flex items-center justify-end gap-2')}>
+          <span className="min-w-0 truncate text-muted-foreground">{value}</span>
+          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+        </span>
       </Popover.Trigger>
       <Popover.Portal container={layer}>
         <Popover.Content

@@ -200,7 +200,7 @@ function Stories({
               {m.common_button_clear_filters()}
             </Button>
           ) : (
-            <Link to="/video/requests" className={buttonStyles('outline', 'sm')}>
+            <Link to="/log/video-requests" className={buttonStyles('outline', 'sm')}>
               {m.video_button_pull_footage()}
             </Link>
           )

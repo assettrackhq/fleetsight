@@ -148,6 +148,18 @@ function useLinkBehaviour({
   };
 }
 
+/** A move inside an overlay, or leaving one: it warms no chunk and starts no crossfade. */
+export function useMove() {
+  const navigate = useNavigate();
+  return useCallback(
+    (to: To | number, options?: NavigateOptions) => {
+      if (typeof to === 'number') navigate(to);
+      else navigate(to, options);
+    },
+    [navigate],
+  );
+}
+
 export function Link(props: LinkProps) {
   const behaviour = useLinkBehaviour(props);
   // A link that asks for a document load wants the browser's own navigation, not this one.

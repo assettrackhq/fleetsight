@@ -72,7 +72,7 @@ export function SensorPanel({
           icon: <ArrowUpRight />,
           onSelect: () => {
             rememberReturn();
-            void go(`/settings/sensor-templates?open=${encodeURIComponent(template.id)}`);
+            void go(`/settings/templates/sensors?open=${encodeURIComponent(template.id)}`);
           },
         },
       ]

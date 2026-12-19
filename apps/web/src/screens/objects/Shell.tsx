@@ -1,7 +1,8 @@
 // Objects is a few pages, as Settings is: the sidebar picks which, the Outlet renders it, and every
-// page reads `me` off the outlet context. Zones holds its groups as a second tab, its own address,
-// and Tachograph its four views the same way.
-import { Outlet, useLocation, useOutletContext } from 'react-router-dom';
+// page reads `me` off the outlet context. Units holds its groups and views as two more tabs, Zones
+// its groups as a second tab, and Tachograph its four views, each with its own address.
+import { Navigate, Outlet, useLocation, useOutletContext } from 'react-router-dom';
+import { can } from '@/access';
 import type { Me } from '@/api';
 import { OBJECTS } from '@/app/nav';
 import { Page } from '@/components/layout/Page';
@@ -9,6 +10,14 @@ import { useGo } from '@/components/nav';
 import { Segmented } from '@/components/ui/tabs';
 import { m } from '@/paraglide/messages.js';
 
+const UNITS = '/objects/units';
+const UNIT_GROUPS = '/objects/units/groups';
+const UNIT_VIEWS = '/objects/units/views';
+const UNITS_TABS = [
+  { value: UNITS, label: () => m.common_term_units() },
+  { value: UNIT_GROUPS, label: () => m.shell_nav_unit_groups() },
+  { value: UNIT_VIEWS, label: () => m.shell_nav_unit_views() },
+];
 const ZONES = '/objects/zones';
 const ZONE_GROUPS = '/objects/zones/groups';
 const TACHO = '/objects/tacho';
@@ -22,8 +31,14 @@ const TACHO_TABS = [
 export function ObjectsShell({ me }: { me: Me }) {
   const { pathname } = useLocation();
   const go = useGo();
+  const mayWrite = can(me, 'settings.write');
+  // The Views tab was a Settings page: it still needs settings.write. A typed address lands on
+  // Units, and the tab itself is left out below.
+  if (!mayWrite && pathname.startsWith(UNIT_VIEWS)) return <Navigate to={UNITS} replace />;
+  const unitTabs = mayWrite ? UNITS_TABS : UNITS_TABS.filter((tab) => tab.value !== UNIT_VIEWS);
   const title = OBJECTS.pages?.find((p) => pathname.startsWith(p.to))?.label ?? OBJECTS.label;
   const tacho = TACHO_TABS.filter((tab) => pathname.startsWith(tab.value)).at(-1);
+  const units = unitTabs.filter((tab) => pathname.startsWith(tab.value)).at(-1);
   const tabs = tacho ? (
     <Segmented<string>
       value={tacho.value}
@@ -38,6 +53,12 @@ export function ObjectsShell({ me }: { me: Me }) {
         { value: ZONES, label: m.common_term_zones() },
         { value: ZONE_GROUPS, label: m.objects_tab_zone_groups() },
       ]}
+    />
+  ) : units ? (
+    <Segmented<string>
+      value={units.value}
+      onChange={(to) => go(to)}
+      options={unitTabs.map((tab) => ({ value: tab.value, label: tab.label() }))}
     />
   ) : undefined;
 

@@ -1,6 +1,6 @@
 // An alert from the owner's side: a speed alert on one unit made in Settings with a task and a pop-up,
 // a speeding run fed through the ingest a gateway posts to, its card on the board and its firing in
-// the Firings tab with the way to the card, the same run found again by the panel's Test, then the
+// Log → Alerts with the way to the card, the same run found again by the panel's Test, then the
 // alert switched off from the table.
 import type { Alert, AlertFirings, Alerts, EventPage, Units, Zone } from '@fleetsight/contract';
 import { expect, test } from '@playwright/test';
@@ -20,7 +20,7 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   const unit = vehicles[1];
   if (!unit) throw new Error('the demo fleet has three units');
 
-  await page.goto('/settings/alerts');
+  await page.goto('/settings/templates/alerts');
   await page.getByRole('button', { name: 'New alert' }).click();
   await page.getByRole('textbox', { name: 'Name' }).fill(NAME);
   await page.getByRole('button', { name: /^Units/ }).click();
@@ -96,9 +96,9 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   await page.goto('/events');
   await expect(page.locator(`a[href*="open=${card}"]`).first()).toBeVisible();
 
-  await page.goto('/settings/alerts');
-  await page.getByRole('button', { name: 'Firings', exact: true }).click();
-  await expect(page).toHaveURL(/\/settings\/alerts\/firings/);
+  await page.goto('/settings/templates/alerts');
+  await page.getByRole('link', { name: 'View alert log' }).click();
+  await expect(page).toHaveURL(/\/log\/alerts/);
   const row = page.getByRole('row').filter({ hasText: NAME });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText(unit.name);
@@ -108,7 +108,7 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   await expect(page).toHaveURL(`/events/${card}`);
 
   // The test reads the unit's stored history, so the run fed above fires again, written nowhere.
-  await page.goto('/settings/alerts');
+  await page.goto('/settings/templates/alerts');
   await page.getByRole('row').filter({ hasText: NAME }).click();
   await page.getByRole('button', { name: 'More' }).click();
   await page.getByRole('button', { name: 'Test', exact: true }).click();
@@ -117,7 +117,7 @@ test('a speed alert puts a card on the board, shows its firing and is switched o
   await page.getByRole('button', { name: 'Run', exact: true }).click();
   await expect(page.getByRole('cell', { name: 'Fired', exact: true })).toHaveCount(1);
 
-  await page.goto('/settings/alerts');
+  await page.goto('/settings/templates/alerts');
   const on = page.getByRole('checkbox', { name: NAME });
   await expect(on).toBeChecked();
   const kept = page.waitForResponse(
@@ -146,7 +146,7 @@ test('a zone alert is made from the panel and reads inside its zone', async ({ p
   const zone = (await made.json()) as Zone;
   const name = `Zone probe ${label}`;
   try {
-    await page.goto('/settings/alerts');
+    await page.goto('/settings/templates/alerts');
     await page.getByRole('button', { name: 'New alert' }).click();
     await page.getByRole('textbox', { name: 'Name' }).fill(name);
     await page.getByRole('button', { name: /^Trigger/ }).click();
@@ -187,7 +187,7 @@ test('a saved webhook shows its signing secret and rolls it, keeping the old one
   });
   expect(made.status()).toBe(201);
 
-  await page.goto('/settings/alerts');
+  await page.goto('/settings/templates/alerts');
   await page.getByRole('row').filter({ hasText: name }).click();
   await page.getByRole('button', { name: /^Webhook/ }).click();
   await page.getByRole('button', { name: /^Signing secret/ }).click();

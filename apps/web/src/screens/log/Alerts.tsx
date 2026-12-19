@@ -1,6 +1,6 @@
-// Settings → Alerts → Firings: every time an alert fired, newest first, one alert's when it is
-// picked. Each action shows how it came out, its error in the hover; a task links to its card, a
-// clip to its card or the pull list, a still to the library.
+// Log → Alerts: every time an alert fired, newest first, one alert's when it is picked. Each
+// action shows how it came out, its error in the hover; a task links to its card, a clip to its
+// card or the pull list, a still to the library.
 
 import type {
   ALERT_ACTION_STATUS,
@@ -23,7 +23,7 @@ import type { Tone } from '@/components/ui/tone';
 import { dayAt } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
-import { ACTION_NAME } from './model';
+import { ACTION_NAME } from '@/screens/settings/Alerts/model';
 
 type ActionStatus = (typeof ALERT_ACTION_STATUS)[number];
 const ACTION_TONE: Record<ActionStatus, Tone> = {
@@ -75,7 +75,7 @@ export function linkOf(a: AlertFiring['actions'][number]): string | null {
   const r = a.result ?? {};
   if (a.kind === 'video') {
     if (typeof r.eventId === 'string') return `/events/${r.eventId}`;
-    return typeof r.requestId === 'string' ? '/video/requests' : null;
+    return typeof r.requestId === 'string' ? '/log/video-requests' : null;
   }
   const media = a.kind === 'image' && Array.isArray(r.mediaIds) ? r.mediaIds[0] : undefined;
   return typeof media === 'string' ? `/video/library?open=${encodeURIComponent(media)}` : null;

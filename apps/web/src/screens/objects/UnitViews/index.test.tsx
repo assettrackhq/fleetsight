@@ -12,13 +12,13 @@ vi.mock('@/components/domain/UnitsField', () => ({
   UnitsField: () => <span data-units-field />,
 }));
 vi.mock('@/domain/period', () => ({ useSpan: () => ({}) }));
-vi.mock('./editor', () => ({
+vi.mock('@/screens/unit/general/editor', () => ({
   ViewsEditor: ({ unit, picker }: { unit?: { id: string }; picker?: ReactNode }) => (
     <div data-editor={unit?.id}>{picker}</div>
   ),
 }));
 
-import { UnitViewsSettings } from './settings';
+import { UnitViewsSettings } from './index';
 
 const render = () => renderToStaticMarkup(<UnitViewsSettings me={{} as Me} />);
 

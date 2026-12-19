@@ -17,7 +17,7 @@ describe('WhoLooked', () => {
     );
     const href = html.match(/href="([^"]*)"/)?.[1]?.replaceAll('&amp;', '&');
     expect(href).toBe(
-      '/settings/audit?target=m1%2Cm2&action=media.view%2Cmedia.download%2Cmedia.package%2Ccard.open%2Cdrivers.open%2Cagent.',
+      '/log/audit?target=m1%2Cm2&action=media.view%2Cmedia.download%2Cmedia.package%2Ccard.open%2Cdrivers.open%2Cagent.',
     );
   });
 });

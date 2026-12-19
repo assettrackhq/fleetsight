@@ -9,7 +9,7 @@ import { eventName } from '@/domain/meta';
 import { DAY_MS } from '@/domain/time';
 import { at as when } from '@/format';
 import { m } from '@/paraglide/messages.js';
-import { ACCOUNT, type Hit, hitsFor, NAV, screenName } from './nav';
+import { type Hit, hitsFor, NAV, screenName } from './nav';
 import { recentHits, remember, unitSteps } from './recent';
 
 /** How far back events are searched, and how many are shown. */
@@ -66,7 +66,7 @@ export function useConsoleHits(query: string, me: Me): Hit[] {
 
 export const CONSOLE_NAV: FrameNav = {
   items: NAV,
-  account: ACCOUNT,
+  settings: '/settings',
   useHits: useConsoleHits,
   opened: remember,
   screenName,
@@ -85,7 +85,7 @@ export function consoleCard(
     return {
       title: m.common_empty_no_units(),
       action: m.shell_panel_open_settings(),
-      to: '/settings/units',
+      to: '/objects/units',
     };
   if (cards && cards.action_needed > 0)
     return {

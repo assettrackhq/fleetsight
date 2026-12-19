@@ -663,5 +663,15 @@
   "settings_table_created": "Created",
   "settings_text_no_owner": "No owner",
   "settings_panel_created_by": "Created by {name}",
-  "settings_dialog_revoke_key_text": "Agents using this key stop working."
+  "settings_dialog_revoke_key_text": "Agents using this key stop working.",
+  "settings_button_view_alert_log": "View alert log",
+  "settings_menu_alert_log": "Alert log",
+  "settings_badge_soon": "Soon",
+  "settings_field_search_settings": "Search settings",
+  "settings_nav_access": "Access",
+  "settings_nav_commands": "Commands",
+  "settings_nav_group_organization": "Organization",
+  "settings_nav_group_templates": "Templates",
+  "settings_nav_group_you": "You",
+  "settings_nav_measurement": "Measurement"
 }

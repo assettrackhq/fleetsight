@@ -141,7 +141,7 @@ export function FormulaInput({
             className={cn(
               'min-h-0 resize-none font-mono text-label disabled:opacity-50',
               className,
-              error && 'border-danger',
+              error && 'ring-2! ring-danger! focus-visible:ring-danger!',
             )}
             onChange={(e) => {
               onChange(e.currentTarget.value);

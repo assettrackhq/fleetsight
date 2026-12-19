@@ -1,6 +1,7 @@
 // Asks who you are, then shows the five tabs inside the application frame.
 // A shared clip and a mailed link sit outside all of it: no session, no sidebar, no fleet.
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import type { Location } from 'react-router-dom';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ApiError, api, type Me, onSessionLost, useLoad } from './api';
 import { Alarms } from './app/alarms.tsx';
@@ -33,10 +34,9 @@ const Shared = lazy(() => chunk.shared().then((m) => ({ default: m.Shared })));
 const ChoosePassword = lazy(() => chunk.password().then((m) => ({ default: m.ChoosePassword })));
 const SignIn = lazy(() => chunk.signIn().then((m) => ({ default: m.SignIn })));
 const Objects = lazy(() => chunk.objects().then((m) => ({ default: m.ObjectsRoutes })));
-const Account = lazy(() => chunk.account().then((m) => ({ default: m.AccountScreen })));
+const Log = lazy(() => chunk.log().then((m) => ({ default: m.LogRoutes })));
 const Settings = lazy(() => chunk.settings().then((m) => ({ default: m.SettingsRoutes })));
 const UnitScreen = lazy(() => chunk.unit().then((m) => ({ default: m.UnitScreen })));
-const History = lazy(() => chunk.history().then((m) => ({ default: m.History })));
 const Library = lazy(() => chunk.library().then((m) => ({ default: m.Library })));
 const Device = lazy(() => chunk.device().then((m) => ({ default: m.DevicePage })));
 
@@ -123,7 +123,21 @@ interface ShellProps {
 }
 
 function Shell({ me, onSignedOut, refresh }: ShellProps) {
-  const { pathname, search } = useLocation();
+  const location = useLocation();
+  const state = location.state as { backgroundLocation?: Location } | null;
+  const inSettings = location.pathname.startsWith('/settings');
+  // The modal opens over the screen the reader was on: the main routes render at the background
+  // location while the modal route draws on top. A typed or reloaded settings address has no
+  // background, so the home screen stands in for it.
+  const background: Location = inSettings
+    ? (state?.backgroundLocation ?? {
+        ...location,
+        pathname: '/',
+        search: '',
+        hash: '',
+        state: null,
+      })
+    : location;
   return (
     <AppShell
       me={me}
@@ -153,16 +167,14 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
     >
       <Alarms />
       <Receipt />
-      <ErrorBoundary resetKey={`${pathname}${search}`}>
-        <Routes>
+      <ErrorBoundary resetKey={`${background.pathname}${background.search}`}>
+        <Routes location={background}>
           <Route path="/" element={<Monitoring me={me} />} />
           <Route path="/units/:id" element={<UnitScreen me={me} />} />
           <Route path="/events" element={<Events me={me} />} />
           <Route path="/events/:id" element={<EventDetail me={me} />} />
           <Route path="/video/live" element={<Navigate to="/?view=live" replace />} />
           <Route path="/video/library" element={<Library me={me} />} />
-          <Route path="/video/requests" element={<History me={me} />} />
-          <Route path="/video/history" element={<Navigate to="/video/requests" replace />} />
           <Route path="/video" element={<Navigate to="/video/library" replace />} />
           <Route path="/reports" element={<Reports me={me} />} />
           <Route path="/reports/:id" element={<Report me={me} />} />
@@ -172,10 +184,14 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
           <Route path="/dashboards/:id" element={<Board me={me} />} />
           {/* One chunk for the whole section, so moving between its tabs fetches nothing. */}
           <Route path="/objects/*" element={<Objects me={me} />} />
-          <Route path="/settings/*" element={<Settings me={me} />} />
-          <Route path="/account" element={<Account me={me} refresh={refresh} />} />
+          <Route path="/log/*" element={<Log me={me} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        {inSettings ? (
+          <Routes>
+            <Route path="/settings/*" element={<Settings me={me} refresh={refresh} />} />
+          </Routes>
+        ) : null}
       </ErrorBoundary>
     </AppShell>
   );

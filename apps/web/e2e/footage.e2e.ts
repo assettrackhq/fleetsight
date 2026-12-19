@@ -17,7 +17,7 @@ test('footage asked for on a unit lands among the requests', async ({ page }) =>
     /^(Requested\.|Queued until the camera is online\.)$/,
   );
 
-  await page.goto('/video/requests');
+  await page.goto('/log/video-requests');
   // The demo's own uploads were asked for by nobody; the owner's request is the one with a name.
   await expect(
     page.getByRole('row').filter({ hasText: unit?.name }).filter({ hasText: 'Owner' }),

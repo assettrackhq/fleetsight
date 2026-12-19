@@ -114,7 +114,7 @@ export function ReportList({
           loading={!templates}
           columns={columns}
           active={active}
-          // The table's own active tint is the stripes' colour; the sidebar's selected row is stronger.
+          // The table's own active tint is too faint here; the sidebar's selected row is stronger.
           rowClassName={(one) => one.id === active && 'bg-border/80 text-accent'}
           onRowClick={(one) => navigate(`/reports/${one.id}`)}
           empty={

@@ -79,7 +79,7 @@ export function Beat({
   active?: boolean;
   /** Happened inside a trip or stop: its mark steps right, off the rail, which runs through its row. */
   nested?: boolean;
-  /** This row is a part of a trip or stop block, which draws the stripe; the row draws its rail. */
+  /** This row is a part of a trip or stop block, which draws the divider; the row draws its rail. */
   rail?: Rail;
   onClick?: () => void;
 }) {
@@ -117,7 +117,7 @@ export function Beat({
       ),
   );
   return (
-    <li className={cn('group', !rail && 'even:bg-stripe')}>
+    <li className={cn('group', !rail && 'border-b border-border/60 last:border-b-0')}>
       {onClick ? (
         <button
           type="button"

@@ -2,14 +2,13 @@
 // components; a link warms one under the pointer, so the click has nothing left to wait for.
 
 export const chunk = {
-  account: () => import('@/screens/account'),
   board: () => import('@/screens/dashboards/Board'),
   dashboards: () => import('@/screens/dashboards/Board/tabs.tsx'),
   device: () => import('@/screens/Device.tsx'),
   eventDetail: () => import('@/screens/EventDetail.tsx'),
   events: () => import('@/screens/Events.tsx'),
-  history: () => import('@/screens/video/History.tsx'),
   library: () => import('@/screens/video/Library'),
+  log: () => import('@/screens/log'),
   monitoring: () => import('@/screens/Monitoring.tsx'),
   objects: () => import('@/screens/objects'),
   password: () => import('@/screens/Password.tsx'),
@@ -36,11 +35,10 @@ const OF_PATH: Array<[RegExp, keyof typeof chunk]> = [
   [/^\/reports\/[^/]+/, 'report'],
   [/^\/reports\/?$/, 'reports'],
   [/^\/units\/[^/]+/, 'unit'],
-  [/^\/video\/requests\/?$/, 'history'],
   [/^\/video/, 'library'],
   [/^\/settings/, 'settings'],
-  [/^\/account/, 'account'],
   [/^\/objects/, 'objects'],
+  [/^\/log/, 'log'],
   [/^\/device\/?$/, 'device'],
   [/^\/share\/[^/]+/, 'share'],
   [/^\/shared\/[^/]+/, 'shared'],

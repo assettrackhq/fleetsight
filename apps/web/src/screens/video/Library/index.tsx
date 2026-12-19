@@ -11,7 +11,6 @@ import { SOURCE_META } from '@/domain/meta';
 import { useSavedView } from '@/lib/savedView';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
-import { VideoTabs } from '../tabs';
 import { LibraryBody } from './body';
 
 export function Library({ me }: { me: Me }) {
@@ -25,7 +24,6 @@ export function Library({ me }: { me: Me }) {
     <Page
       icon={LensLive}
       title={m.common_term_video()}
-      tabs={<VideoTabs />}
       filters={
         <FindBar
           placeholder={m.video_field_search()}

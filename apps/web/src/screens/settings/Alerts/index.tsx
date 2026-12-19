@@ -8,9 +8,10 @@ import { can } from '@/access';
 import { api, type People, type Settings, type Units, useLoad, useSend } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
 import { unitsLabel } from '@/components/domain/UnitsField';
-import { History, TriangleExclamationPoint } from '@/components/icons';
+import { History, Plus, TriangleExclamationPoint } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
-import { useGo } from '@/components/nav';
+import { Link, useGo } from '@/components/nav';
+import { Button, buttonStyles } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { SwitchTrack } from '@/components/ui/field';
@@ -20,6 +21,7 @@ import { useUnitGroups } from '@/domain/unitGroups';
 import { ago } from '@/format';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
+import { SectionHead } from '../SectionHead';
 import { useMe } from '../Shell';
 import { blank, bodyOf, conditionText, type Draft, draftOf } from './model';
 import { AlertPanel } from './panel';
@@ -162,6 +164,20 @@ export function AlertsSettings() {
 
   return (
     <>
+      <SectionHead
+        actions={
+          <>
+            <Link to="/log/alerts" className={buttonStyles('outline')}>
+              {m.settings_button_view_alert_log()}
+            </Link>
+            {mayWrite ? (
+              <Button variant="primary" onClick={() => open(blank())}>
+                <Plus className="size-4" /> {m.settings_button_new_alert()}
+              </Button>
+            ) : null}
+          </>
+        }
+      />
       <Problem
         error={error ?? failed ?? noUnits ?? noPeople ?? noSettings ?? noUnitGroups ?? noPlaces}
       />
@@ -188,9 +204,9 @@ export function AlertsSettings() {
                 edit.id
                   ? [
                       {
-                        label: m.settings_tab_firings(),
+                        label: m.settings_menu_alert_log(),
                         icon: <History />,
-                        onSelect: () => void go(`/settings/alerts/firings?alert=${edit.id}`),
+                        onSelect: () => void go(`/log/alerts?alert=${edit.id}`),
                       },
                     ]
                   : []
@@ -205,9 +221,6 @@ export function AlertsSettings() {
             chips={q ? [{ key: 'q', label: q, onRemove: () => set('q', null) }] : []}
             picks={[]}
             onText={(text) => set('q', text)}
-            {...(mayWrite
-              ? { create: { label: m.settings_button_new_alert(), onSelect: () => open(blank()) } }
-              : {})}
           />
           <Card className="overflow-hidden p-0">
             <DataTable

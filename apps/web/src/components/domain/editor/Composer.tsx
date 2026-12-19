@@ -29,6 +29,7 @@ import {
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { Bold, Italic, Link2, List, ListOrdered, Quote, Strikethrough } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { FILL } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { MARKDOWN, NODES, THEME } from './config';
@@ -55,7 +56,9 @@ export function Composer({
         onError: (error: Error) => console.error(error),
       }}
     >
-      <div className="rounded-lg border border-border bg-card focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25">
+      <div
+        className={`rounded-lg ${FILL} transition-colors focus-within:ring-2 focus-within:ring-ring`}
+      >
         <div className="relative">
           <RichTextPlugin
             contentEditable={

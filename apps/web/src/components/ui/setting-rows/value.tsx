@@ -8,7 +8,7 @@ import { m } from '@/paraglide/messages.js';
 import { CopyMark, useCopy } from '../copy';
 import { Input } from '../field';
 import { Problem } from '../notice';
-import { Head, type Icon, MenuRow, ROW, useRowClass } from './base';
+import { CONTROL_W, Head, type Icon, MenuRow, useRowClass } from './base';
 
 /** Free text, edited in the row's menu and kept when the menu closes; Escape drops the edit. */
 export function TextRow({
@@ -140,15 +140,10 @@ export function ValueRow({
   copy?: string;
 }) {
   const [copied, copyNow, copyError] = useCopy();
-  const row = useRowClass();
+  const row = useRowClass(copy !== undefined);
   if (copy === undefined)
     return (
-      <div
-        className={cn(
-          row,
-          row === ROW ? 'hover:bg-transparent' : 'hover:odd:bg-transparent hover:even:bg-stripe',
-        )}
-      >
+      <div className={row}>
         <Head icon={icon} label={label} />
         <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
       </div>
@@ -200,8 +195,10 @@ export function ActionRow({
       className={cn(row, 'disabled:text-muted-foreground', danger && 'text-danger')}
     >
       <Head icon={icon} label={label} />
-      <span className="ml-auto min-w-0 truncate text-muted-foreground">{value}</span>
-      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className={cn(CONTROL_W, 'ml-auto flex items-center justify-end gap-2')}>
+        <span className="min-w-0 truncate text-muted-foreground">{value}</span>
+        <ChevronRight className="size-3.5 shrink-0 text-muted-foreground" />
+      </span>
     </button>
   );
 }

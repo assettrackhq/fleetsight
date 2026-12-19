@@ -1,6 +1,6 @@
 import { alertBody } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
-import { linkOf } from './firings';
+import { linkOf } from '@/screens/log/Alerts';
 import {
   actionOf,
   blank,
@@ -226,7 +226,7 @@ describe('a firing action links', () => {
   });
 
   it('a clip without a card to the pull list', () => {
-    expect(linkOf(action('video', { requestId: 'r-1' }))).toBe('/video/requests');
+    expect(linkOf(action('video', { requestId: 'r-1' }))).toBe('/log/video-requests');
   });
 
   it('a still to the library item', () => {

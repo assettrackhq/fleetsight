@@ -12,14 +12,16 @@ import { useState } from 'react';
 import { can } from '@/access';
 import { api, type Units, useLoad, useSend } from '@/api';
 import { FindBar } from '@/components/domain/FindBar';
-import { Gauge } from '@/components/icons';
+import { Gauge, Plus } from '@/components/icons';
 import { SplitView } from '@/components/layout/SplitView';
+import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
 import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
+import { SectionHead } from '../SectionHead';
 import { useMe } from '../Shell';
 import { NewTemplatePanel } from './new';
 import { TemplatePanel } from './panel';
@@ -77,6 +79,21 @@ export function SensorTemplatesSettings() {
 
   return (
     <>
+      <SectionHead
+        actions={
+          mayWrite ? (
+            <Button
+              variant="primary"
+              onClick={() => {
+                setOpen(null);
+                setMaking(true);
+              }}
+            >
+              <Plus className="size-4" /> {m.settings_button_new_template()}
+            </Button>
+          ) : undefined
+        }
+      />
       <Problem error={error ?? failed ?? unitsError ?? configError} />
       <SplitView
         editor
@@ -120,17 +137,6 @@ export function SensorTemplatesSettings() {
             chips={typed ? [{ key: 'q', label: typed, onRemove: () => set('q', null) }] : []}
             picks={[]}
             onText={(text) => set('q', text)}
-            {...(mayWrite
-              ? {
-                  create: {
-                    label: m.settings_button_new_template(),
-                    onSelect: () => {
-                      setOpen(null);
-                      setMaking(true);
-                    },
-                  },
-                }
-              : {})}
           />
           <Card className="overflow-hidden p-0">
             <DataTable

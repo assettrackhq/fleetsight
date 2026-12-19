@@ -1,7 +1,11 @@
 import { createContext, useContext } from 'react';
 
-export const base =
-  'h-control pointer-coarse:h-11 w-full rounded-md border border-input bg-card px-2.5 text-body outline-none transition-[color,background-color,border-color,box-shadow] duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground';
+// The soft fill that fields, outline buttons, segmented tracks, search boxes and the composer wear:
+// a tint of the text colour, so it reads on the card, on the grey sheet and in either theme.
+export const FILL = 'bg-foreground/[0.05] hover:bg-foreground/[0.08]';
+export const FILL_DISABLED = 'disabled:bg-foreground/[0.05] disabled:hover:bg-foreground/[0.05]';
+
+export const base = `h-control pointer-coarse:h-11 w-full rounded-md ${FILL} ${FILL_DISABLED} px-2.5 text-body outline-none transition-[color,background-color,box-shadow] duration-150 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:text-muted-foreground`;
 
 /** What a call site gets back: the shape a native change event had. */
 export type Change = { currentTarget: { value: string } };
