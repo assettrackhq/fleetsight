@@ -10,6 +10,7 @@ import (
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
 	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/fleetsight/gateway/internal/live"
 	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/session"
@@ -35,6 +36,12 @@ type Options struct {
 	Now            func() time.Time
 	// Sessions is the gateway's book of connected devices. Nil gives this listener its own.
 	Sessions *session.Book
+	// Live is the media server N9M live video is fed into, so recorders use the same
+	// ffmpeg/HLS writer as cameras on the JT/T 1078 port.
+	Live *live.Server
+	// CommandWait is how long a live order waits for the recorder's answer on the
+	// control connection. Zero uses the API's default.
+	CommandWait time.Duration
 }
 
 type Server struct {
@@ -45,6 +52,16 @@ type Server struct {
 
 	mu       sync.Mutex
 	listener net.Listener
+
+	// liveMu guards the control links and the live sessions their recorders asked
+	// for; listener mu above only guards the socket.
+	liveMu         sync.Mutex
+	links          map[string]*link
+	liveSessions   map[string]*liveSession
+	pendingStreams map[string]*liveRequest
+	identLocks     map[string]*sync.Mutex
+	liveEvery      time.Duration
+	commandWait    time.Duration
 }
 
 func New(o Options) *Server {
@@ -57,9 +74,15 @@ func New(o Options) *Server {
 	if o.Sessions == nil {
 		o.Sessions = session.New(o.Sink, o.ActivityReport, o.Now)
 	}
+	if o.CommandWait <= 0 {
+		o.CommandWait = defaultCommandWait
+	}
 	s := &Server{
 		opts: o, conns: o.Meter.Conns(),
-		gate: admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
+		gate:  admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
+		links: map[string]*link{}, liveSessions: map[string]*liveSession{},
+		pendingStreams: map[string]*liveRequest{}, identLocks: map[string]*sync.Mutex{},
+		liveEvery: liveRefreshEvery, commandWait: o.CommandWait,
 	}
 	s.door = o.Sessions.Door("n9m", s.gate.Closing)
 	return s
@@ -108,5 +131,6 @@ func (s *Server) Close() error {
 	if !s.gate.Shut(admit.ShutWait) {
 		slog.Warn("n9m links still running after the listener closed", slog.Duration("waited", admit.ShutWait))
 	}
+	s.stopAllLive()
 	return err
 }

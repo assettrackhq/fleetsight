@@ -181,21 +181,6 @@ func main() {
 		}()
 	}
 
-	var n9ms *n9mlink.Server
-	if cfg.N9MAddr != "" {
-		n9ms = n9mlink.New(n9mlink.Options{
-			Addr: cfg.N9MAddr, Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
-			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
-			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
-		})
-		go func() {
-			if err := n9ms.Run(); err != nil {
-				slog.Error("n9m listener", slog.Any("err", err))
-				stop()
-			}
-		}()
-	}
-
 	files := attach.New(attach.Options{
 		Addr: cfg.AttachAddr, Files: counted, Loc: cfg.DeviceTZ, Clocks: clocks,
 		Allows: allow.Allows,
@@ -254,6 +239,24 @@ func main() {
 		}
 	}()
 
+	// N9M recorders dial the same host and port for their media as for control, so
+	// this listener reads the media handshake itself and feeds the writer above.
+	var n9ms *n9mlink.Server
+	if cfg.N9MAddr != "" {
+		n9ms = n9mlink.New(n9mlink.Options{
+			Addr: cfg.N9MAddr, Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
+			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
+			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
+			Live: streams, CommandWait: cfg.CommandWait,
+		})
+		go func() {
+			if err := n9ms.Run(); err != nil {
+				slog.Error("n9m listener", slog.Any("err", err))
+				stop()
+			}
+		}()
+	}
+
 	// The file callback: a camera whose dialect uploads over HTTP posts here.
 	var uploads *http.Server
 	if cfg.UploadAddr != "" {
@@ -274,6 +277,10 @@ func main() {
 		}
 	}
 
+	var n9mLive api.N9MLive
+	if n9ms != nil {
+		n9mLive = n9ms
+	}
 	srv := newAPIServer(cfg, api.Handler(api.Options{
 		Token: cfg.GatewayToken, Server: cameras, Sink: out,
 		Devices:   device.Router{cameras, trackers},
@@ -282,7 +289,7 @@ func main() {
 		AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
 		FTPHost: cfg.FTPPublicHost, FTPPort: cfg.FTPPublicPort,
 		FTPUser: cfg.FTPUser, FTPPass: cfg.FTPPass,
-		Pulls: pulls, Live: streams, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
+		Pulls: pulls, Live: streams, N9MLive: n9mLive, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
 		CommandWait: cfg.CommandWait, FrameWait: cfg.FrameWait,
 	}))
 	go func() {

@@ -73,7 +73,7 @@ type Server struct {
 	// refused remembers the channels already complained about, and the connection the
 	// complaint was about, so a camera sending a codec this deployment cannot cut does not
 	// write a line per frame and the entry leaves with the connection.
-	refused map[string]*stream.Stream
+	refused map[string]any
 	// pending remembers the channels somebody asked to keep before the camera
 	// dialled: a record flag on the start command arrives before the stream it
 	// applies to, so the first key frame is what acts on it.
@@ -121,7 +121,7 @@ func New(o Options) *Server {
 		opts: o, log: o.Logger, conns: o.Meter.Conns(),
 		gate:    admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, time.Now),
 		writers: map[string]*writer{}, senders: map[*stream.Stream]sender{},
-		refused: map[string]*stream.Stream{}, pending: map[string]Arm{}, cards: map[string]struct{}{},
+		refused: map[string]any{}, pending: map[string]Arm{}, cards: map[string]struct{}{},
 	}
 	s.srv = stream.New(stream.Config{
 		Addr:    o.Addr,
@@ -268,44 +268,67 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 		s.mu.Unlock()
 		return
 	}
-	ident := from.ident
-	key := chanKey(ident, int(f.Channel))
-	if f.Key {
-		s.handOver(key, f.Data, f.Codec)
+	w := s.prepare(st, from.ident, int(f.Channel), f.Codec, f.Data, f.Key)
+	s.mu.Unlock()
+	if w != nil {
+		s.write(w, from.ident, int(f.Channel), f.Data, f.Key, f.Timestamp)
+	}
+}
+
+// push feeds one access unit through the channel's writer, from either a JT/T 1078
+// stream or a protocol whose own media connection internal/live does not read. owner
+// separates streams for the same channel, so a second connection cannot interleave.
+func (s *Server) push(owner any, ident string, channel int, codec uint8, data []byte, keyFrame bool, at uint64) error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return errors.New("live: server closed")
+	}
+	w := s.prepare(owner, ident, channel, codec, data, keyFrame)
+	s.mu.Unlock()
+	if w != nil {
+		s.write(w, ident, channel, data, keyFrame, at)
+	}
+	return nil
+}
+
+// prepare picks or starts the channel's writer under s.mu and returns nil when the
+// frame must not be fed (before a key frame, or beside another connection's writer).
+func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data []byte, keyFrame bool) *writer {
+	key := chanKey(ident, channel)
+	if keyFrame {
+		s.handOver(key, data, codec)
 	}
 	w := s.writers[key]
-	if w != nil && w.owner != st {
+	if w != nil && w.owner != owner {
 		// Two connections for one camera and channel: a reconnect whose predecessor has
 		// not been reaped yet, or a second operator watching the same cab. Both push the
 		// same pictures, and interleaving them into one encoder makes a mess of both.
 		_, complained := s.refused[key]
-		s.refused[key] = st
-		s.mu.Unlock()
+		s.refused[key] = owner
 		if !complained {
 			s.log.Info("second stream for a channel already being written; ignoring it",
-				slog.String("camera", ident), slog.Int("channel", int(f.Channel)))
+				slog.String("camera", ident), slog.Int("channel", channel))
 		}
-		return
+		return nil
 	}
 	if w == nil {
 		// A stream that starts on a P frame decodes to grey blocks until the next key
 		// frame; waiting for one costs a second and shows a picture instead.
-		if !f.Key {
-			s.mu.Unlock()
-			return
+		if !keyFrame {
+			return nil
 		}
-		if _, ok := demuxerFor(f.Codec); !ok {
+		if _, ok := demuxerFor(codec); !ok {
 			_, complained := s.refused[key]
-			s.refused[key] = st
-			s.mu.Unlock()
+			s.refused[key] = owner
 			if !complained {
 				s.log.Error("live stream refused: unsupported codec",
-					slog.String("camera", ident), slog.Int("channel", int(f.Channel)),
-					slog.Int("payloadType", int(f.Codec)))
+					slog.String("camera", ident), slog.Int("channel", channel),
+					slog.Int("payloadType", int(codec)))
 			}
-			return
+			return nil
 		}
-		w = s.start(st, ident, f.Channel, f.Codec)
+		w = s.start(owner, ident, uint8(channel), codec)
 		s.writers[key] = w
 		// The start command carried record:true and the camera has now dialled: the
 		// first key frame is what the intent was waiting for. It is set up under s.mu, so no
@@ -313,25 +336,30 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 		// yet touches no disk, and the recording starts with the writer's first launch.
 		if arm, armed := s.pending[key]; armed {
 			delete(s.pending, key)
-			if err := w.startRecording(s.opts.recordDir(), ident, int(f.Channel), arm); err != nil {
+			if err := w.startRecording(s.opts.recordDir(), ident, channel, arm); err != nil {
 				s.log.Warn("pending recording did not start",
-					slog.String("camera", ident), slog.Int("channel", int(f.Channel)), slog.Any("err", err))
+					slog.String("camera", ident), slog.Int("channel", channel), slog.Any("err", err))
 			}
 		}
 	}
-	s.mu.Unlock()
+	return w
+}
 
-	if err := w.write(f.Data, f.Key, f.Timestamp); err != nil {
+// write feeds a writer returned by prepare and drops it if the pipe failed. It takes no
+// lock across the write, because ffmpeg being stuck must not hold the server's maps.
+func (s *Server) write(w *writer, ident string, channel int, data []byte, keyFrame bool, at uint64) {
+	key := chanKey(ident, channel)
+	if err := w.write(data, keyFrame, at); err != nil {
 		s.log.Warn("live write", slog.String("camera", ident), slog.Any("err", err))
 		s.mu.Lock()
-		_, held := s.writers[key]
-		delete(s.writers, key)
+		held := s.writers[key] == w
 		if held {
+			delete(s.writers, key)
 			s.kept.Add(1)
 		}
 		s.mu.Unlock()
-		w.stop()
 		if held {
+			w.stop()
 			s.kept.Done()
 		}
 	}
@@ -352,7 +380,7 @@ func demuxerFor(codec uint8) (string, bool) {
 }
 
 // start makes the writer for one channel, under s.mu: it touches no disk and runs nothing.
-func (s *Server) start(owner *stream.Stream, ident string, channel uint8, codec uint8) *writer {
+func (s *Server) start(owner any, ident string, channel uint8, codec uint8) *writer {
 	dir := filepath.Join(s.opts.Dir, safe(ident), strconv.Itoa(int(channel)))
 	demuxer, _ := demuxerFor(codec)
 	key := chanKey(ident, int(channel))
@@ -396,7 +424,7 @@ func (s *Server) start(owner *stream.Stream, ident string, channel uint8, codec 
 type writer struct {
 	// owner is the connection whose frames it carries, so the end of a different
 	// connection cannot close it.
-	owner    *stream.Stream
+	owner    any
 	in       pipe
 	cmd      *exec.Cmd
 	dir      string
