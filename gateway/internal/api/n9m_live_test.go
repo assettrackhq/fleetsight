@@ -30,15 +30,17 @@ import (
 )
 
 const (
-	n9mIdent = "00E4006A50"
-	n9mToken = "n9m-token"
+	n9mIdent     = "00E4006A50"
+	n9mToken     = "n9m-token"
+	n9mMediaAddr = "media.example:11810"
 )
 
 type n9mRig struct {
-	api     string
-	n9mAddr string
-	liveDir string
-	streams *live.Server
+	api       string
+	n9mAddr   string
+	mediaAddr string
+	liveDir   string
+	streams   *live.Server
 }
 
 func newN9MRig(t *testing.T) *n9mRig {
@@ -83,9 +85,9 @@ func newN9MRig(t *testing.T) *n9mRig {
 		t.Fatal(err)
 	}
 	n9mSrv := n9mlink.New(n9mlink.Options{
-		Decoder: dec, Sink: out, Raw: raw, Allow: allow,
+		MediaAddr: n9mMediaAddr, Decoder: dec, Sink: out, Raw: raw, Allow: allow,
 		PreAuthTimeout: 2 * time.Second, SessionIdle: time.Minute, ActivityReport: time.Minute,
-		Sessions: sessions, Live: streams, CommandWait: 2 * time.Second,
+		Sessions: sessions, Live: streams, CommandWait: 8 * time.Second,
 	})
 	go func() { _ = n9mSrv.Serve(n9mPort) }()
 	t.Cleanup(func() { _ = n9mSrv.Close() })
@@ -94,11 +96,14 @@ func newN9MRig(t *testing.T) *n9mRig {
 	t.Cleanup(func() { _ = cameras.Close() })
 	control := httptest.NewServer(api.Handler(api.Options{
 		Token: n9mToken, Server: cameras, Sink: out, Live: streams, N9MLive: n9mSrv,
-		CommandWait: 2 * time.Second, Loc: time.UTC,
+		CommandWait: 8 * time.Second, Loc: time.UTC,
 	}))
 	t.Cleanup(control.Close)
 
-	return &n9mRig{api: control.URL, n9mAddr: n9mPort.Addr().String(), liveDir: liveDir, streams: streams}
+	return &n9mRig{
+		api: control.URL, n9mAddr: n9mPort.Addr().String(), mediaAddr: n9mMediaAddr,
+		liveDir: liveDir, streams: streams,
+	}
 }
 
 type n9mControl struct {
@@ -127,6 +132,13 @@ func dialN9MControl(t *testing.T, addr string) *n9mControl {
 	m, err := n9m.Parse(payload)
 	if err != nil || m.Operation != n9m.OpConnect {
 		t.Fatalf("connect answer %q: %v", payload, err)
+	}
+	payload, err = frames.Next()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, err := n9m.Parse(payload); err != nil || m.Kind() != n9m.KindChannelConfig || m.Session != session {
+		t.Fatalf("channel config request %q: %v", payload, err)
 	}
 	return &n9mControl{conn: conn, frames: frames, session: session}
 }
@@ -248,8 +260,8 @@ func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 	if err := json.Unmarshal(request.Parameter, &p); err != nil {
 		t.Fatal(err)
 	}
-	if p.Channel != n9m.ChannelMask(1) || p.StreamType != 0 || p.IPAndPort != r.n9mAddr {
-		t.Fatalf("live request %+v, want channel mask 1, live stream type and media at %s", p, r.n9mAddr)
+	if p.Channel != n9m.ChannelMask(1) || p.StreamType != 0 || p.IPAndPort != r.mediaAddr {
+		t.Fatalf("live request %+v, want channel mask 1, live stream type and media at %s", p, r.mediaAddr)
 	}
 	if !strings.HasPrefix(p.StreamName, "1_"+n9mIdent+"_1_") || len(p.StreamName) != len("1_"+n9mIdent+"_1_")+6 {
 		t.Fatalf("stream name %q is not a library live name with a suffix", p.StreamName)
@@ -263,7 +275,9 @@ func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 		t.Fatalf("POST live answered %d %v: %v", got.code, got.body, got.err)
 	}
 
-	media, err := net.Dial("tcp", p.IPAndPort)
+	// The public address asserted above is not routable from the test; dial the
+	// listener directly, as the recorder would reach the same host through its NAT.
+	media, err := net.Dial("tcp", r.n9mAddr)
 	if err != nil {
 		t.Fatalf("media connection: %v", err)
 	}
@@ -338,7 +352,148 @@ func TestN9MUnknownMediaStreamIsClosedAndNothingIsFed(t *testing.T) {
 	}
 }
 
-func TestN9MTaskFullIsReportedAsARefusal(t *testing.T) {
+func TestN9MLiveChannelThreeAndDefault(t *testing.T) {
+	r := newN9MRig(t)
+	rec := dialN9MControl(t, r.n9mAddr)
+
+	type answer struct {
+		code int
+		body map[string]any
+		err  error
+	}
+	started := make(chan answer, 1)
+	go func() {
+		code, body, err := postN9MLive(t, r.api, `{"channel":3}`)
+		started <- answer{code, body, err}
+	}()
+	request := rec.next(t)
+	if request.Operation != n9m.OpRequestAliveVideo {
+		t.Fatalf("the recorder was sent %s, want %s", request.Operation, n9m.OpRequestAliveVideo)
+	}
+	var p struct {
+		Channel    int    `json:"CHANNEL"`
+		IPAndPort  string `json:"IPANDPORT"`
+		StreamName string `json:"STREAMNAME"`
+	}
+	if err := json.Unmarshal(request.Parameter, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Channel != n9m.ChannelMask(3) || p.Channel != 4 {
+		t.Fatalf("channel 3 went out as CHANNEL %d, want bitmask 4", p.Channel)
+	}
+	if !strings.HasPrefix(p.StreamName, "1_"+n9mIdent+"_3_") || len(p.StreamName) != len("1_"+n9mIdent+"_3_")+6 {
+		t.Fatalf("stream name %q is not a live name for channel 3", p.StreamName)
+	}
+	if p.IPAndPort != r.mediaAddr {
+		t.Fatalf("channel 3 media address %q, want %q", p.IPAndPort, r.mediaAddr)
+	}
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":""},"SESSION":"%s"}`,
+		rec.session)))
+	got := <-started
+	if got.err != nil || got.code != http.StatusOK {
+		t.Fatalf("channel 3 live answered %d %v: %v", got.code, got.body, got.err)
+	}
+	if code, body, err := postN9MLive(t, r.api, `{"channel":3,"stop":true}`); err != nil || code != http.StatusOK {
+		t.Fatalf("stop channel 3 answered %d %v: %v", code, body, err)
+	}
+
+	// An omitted channel is the contract's default 1.
+	started = make(chan answer, 1)
+	go func() {
+		code, body, err := postN9MLive(t, r.api, `{}`)
+		started <- answer{code, body, err}
+	}()
+	request = rec.next(t)
+	if request.Operation != n9m.OpRequestAliveVideo {
+		t.Fatalf("the recorder was sent %s, want %s", request.Operation, n9m.OpRequestAliveVideo)
+	}
+	if err := json.Unmarshal(request.Parameter, &p); err != nil {
+		t.Fatal(err)
+	}
+	if p.Channel != n9m.ChannelMask(1) || !strings.HasPrefix(p.StreamName, "1_"+n9mIdent+"_1_") {
+		t.Fatalf("omitted channel request %+v, want channel 1", p)
+	}
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":""},"SESSION":"%s"}`,
+		rec.session)))
+	got = <-started
+	if got.err != nil || got.code != http.StatusOK {
+		t.Fatalf("default-channel live answered %d %v: %v", got.code, got.body, got.err)
+	}
+	if code, body, err := postN9MLive(t, r.api, `{"channel":1,"stop":true}`); err != nil || code != http.StatusOK {
+		t.Fatalf("stop default channel answered %d %v: %v", code, body, err)
+	}
+
+	for _, body := range []string{`{"channel":0}`, `{"channel":32}`, `{"channel":-1}`} {
+		code, out, err := postN9MLive(t, r.api, body)
+		if err != nil || code != http.StatusBadRequest || out["code"] != "invalid" {
+			t.Fatalf("%s answered %d %v: %v, want 400 invalid", body, code, out, err)
+		}
+	}
+}
+
+func TestN9MTaskFullThenSlotFreeSucceeds(t *testing.T) {
+	r := newN9MRig(t)
+	rec := dialN9MControl(t, r.n9mAddr)
+
+	type answer struct {
+		code int
+		body map[string]any
+		err  error
+	}
+	started := make(chan answer, 1)
+	go func() {
+		code, body, err := postN9MLive(t, r.api, `{"channel":1}`)
+		started <- answer{code, body, err}
+	}()
+	first := rec.next(t)
+	if first.Operation != n9m.OpRequestAliveVideo {
+		t.Fatalf("first request %s, want %s", first.Operation, n9m.OpRequestAliveVideo)
+	}
+	var p1 struct {
+		StreamName string `json:"STREAMNAME"`
+	}
+	if err := json.Unmarshal(first.Parameter, &p1); err != nil {
+		t.Fatal(err)
+	}
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":26,"ERRORCAUSE":"TASK FULL"},"SESSION":"%s"}`,
+		rec.session)))
+
+	second := rec.next(t)
+	if second.Operation != n9m.OpRequestAliveVideo {
+		t.Fatalf("retry request %s, want %s", second.Operation, n9m.OpRequestAliveVideo)
+	}
+	var p2 struct {
+		IPAndPort  string `json:"IPANDPORT"`
+		StreamName string `json:"STREAMNAME"`
+	}
+	if err := json.Unmarshal(second.Parameter, &p2); err != nil {
+		t.Fatal(err)
+	}
+	if p2.StreamName == "" || p2.StreamName == p1.StreamName {
+		t.Fatalf("TASK FULL retry reused stream name %q", p2.StreamName)
+	}
+	if p2.IPAndPort != r.mediaAddr {
+		t.Fatalf("TASK FULL retry media address %q, want %q", p2.IPAndPort, r.mediaAddr)
+	}
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":""},"SESSION":"%s"}`,
+		rec.session)))
+	got := <-started
+	if got.err != nil || got.code != http.StatusOK || got.body["command"] != "REQUESTALIVEVIDEO" {
+		t.Fatalf("live after TASK FULL answered %d %v: %v", got.code, got.body, got.err)
+	}
+	if code, body, err := postN9MLive(t, r.api, `{"channel":1,"stop":true}`); err != nil || code != http.StatusOK {
+		t.Fatalf("stop answered %d %v: %v", code, body, err)
+	}
+	if r.streams.Streaming(n9mIdent, 1) {
+		t.Fatal("a failed/stopped TASK FULL request left a writer behind")
+	}
+}
+
+func TestN9MTaskFullExhaustedIsBusy(t *testing.T) {
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r.n9mAddr)
 
@@ -355,19 +510,20 @@ func TestN9MTaskFullIsReportedAsARefusal(t *testing.T) {
 			err  error
 		}{code, body, err}
 	}()
-	_ = rec.next(t)
-	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
-		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":26,"ERRORCAUSE":"TASK FULL"},"SESSION":"%s"}`,
-		rec.session)))
+	for attempt := 0; attempt < 3; attempt++ {
+		request := rec.next(t)
+		if request.Operation != n9m.OpRequestAliveVideo {
+			t.Fatalf("attempt %d sent %s, want %s", attempt+1, request.Operation, n9m.OpRequestAliveVideo)
+		}
+		writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+			`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":26,"ERRORCAUSE":"TASK FULL"},"SESSION":"%s"}`,
+			rec.session)))
+	}
 	got := <-done
-	if got.err != nil || got.code != http.StatusBadGateway {
-		t.Fatalf("a TASK FULL answer became %d %v: %v", got.code, got.body, got.err)
+	if got.err != nil || got.code != http.StatusConflict || got.body["code"] != "busy" {
+		t.Fatalf("exhausted TASK FULL answered %d %v: %v, want 409 busy", got.code, got.body, got.err)
 	}
-	if got.body["code"] != "refused" {
-		t.Fatalf("refusal body %v", got.body)
-	}
-	msg, _ := got.body["error"].(string)
-	if !strings.Contains(msg, "TASK FULL") || !strings.Contains(msg, "26") {
-		t.Fatalf("refusal error %q does not say TASK FULL 26", msg)
+	if r.streams.Streaming(n9mIdent, 1) {
+		t.Fatal("exhausted TASK FULL left a writer behind")
 	}
 }

@@ -268,8 +268,9 @@ func (s *Server) frame(st *stream.Stream, f *stream.Frame) {
 		s.mu.Unlock()
 		return
 	}
-	w := s.prepare(st, from.ident, int(f.Channel), f.Codec, f.Data, f.Key)
+	w, note := s.prepare(st, from.ident, int(f.Channel), f.Codec, f.Data, f.Key)
 	s.mu.Unlock()
+	s.logNote(note)
 	if w != nil {
 		s.write(w, from.ident, int(f.Channel), f.Data, f.Key, f.Timestamp)
 	}
@@ -284,17 +285,33 @@ func (s *Server) push(owner any, ident string, channel int, codec uint8, data []
 		s.mu.Unlock()
 		return errors.New("live: server closed")
 	}
-	w := s.prepare(owner, ident, channel, codec, data, keyFrame)
+	w, note := s.prepare(owner, ident, channel, codec, data, keyFrame)
 	s.mu.Unlock()
+	s.logNote(note)
 	if w != nil {
 		s.write(w, ident, channel, data, keyFrame, at)
 	}
 	return nil
 }
 
+// prepareNote is a refusal log prepare decided on under s.mu, logged after unlocking
+// so a slow log sink cannot stall the frame path.
+type prepareNote struct {
+	level   slog.Level
+	message string
+	args    []any
+}
+
+func (s *Server) logNote(n *prepareNote) {
+	if n == nil {
+		return
+	}
+	s.log.Log(context.Background(), n.level, n.message, n.args...)
+}
+
 // prepare picks or starts the channel's writer under s.mu and returns nil when the
 // frame must not be fed (before a key frame, or beside another connection's writer).
-func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data []byte, keyFrame bool) *writer {
+func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data []byte, keyFrame bool) (*writer, *prepareNote) {
 	key := chanKey(ident, channel)
 	if keyFrame {
 		s.handOver(key, data, codec)
@@ -306,27 +323,30 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 		// same pictures, and interleaving them into one encoder makes a mess of both.
 		_, complained := s.refused[key]
 		s.refused[key] = owner
-		if !complained {
-			s.log.Info("second stream for a channel already being written; ignoring it",
-				slog.String("camera", ident), slog.Int("channel", channel))
+		if complained {
+			return nil, nil
 		}
-		return nil
+		return nil, &prepareNote{
+			level: slog.LevelInfo, message: "second stream for a channel already being written; ignoring it",
+			args: []any{slog.String("camera", ident), slog.Int("channel", channel)},
+		}
 	}
 	if w == nil {
 		// A stream that starts on a P frame decodes to grey blocks until the next key
 		// frame; waiting for one costs a second and shows a picture instead.
 		if !keyFrame {
-			return nil
+			return nil, nil
 		}
 		if _, ok := demuxerFor(codec); !ok {
 			_, complained := s.refused[key]
 			s.refused[key] = owner
-			if !complained {
-				s.log.Error("live stream refused: unsupported codec",
-					slog.String("camera", ident), slog.Int("channel", channel),
-					slog.Int("payloadType", int(codec)))
+			if complained {
+				return nil, nil
 			}
-			return nil
+			return nil, &prepareNote{
+				level: slog.LevelError, message: "live stream refused: unsupported codec",
+				args: []any{slog.String("camera", ident), slog.Int("channel", channel), slog.Int("payloadType", int(codec))},
+			}
 		}
 		w = s.start(owner, ident, uint8(channel), codec)
 		s.writers[key] = w
@@ -342,7 +362,7 @@ func (s *Server) prepare(owner any, ident string, channel int, codec uint8, data
 			}
 		}
 	}
-	return w
+	return w, nil
 }
 
 // write feeds a writer returned by prepare and drops it if the pipe failed. It takes no
@@ -355,6 +375,7 @@ func (s *Server) write(w *writer, ident string, channel int, data []byte, keyFra
 		held := s.writers[key] == w
 		if held {
 			delete(s.writers, key)
+			delete(s.refused, key)
 			s.kept.Add(1)
 		}
 		s.mu.Unlock()

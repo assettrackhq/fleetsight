@@ -20,12 +20,16 @@ import (
 // Options mirror the JT/T 808 listener's, and main hands both the same values: one allowlist,
 // one meter and one set of connection limits per gateway.
 type Options struct {
-	Addr    string
-	Decoder *decode.Decoder
-	Sink    *sink.Sink
-	Raw     *rawlog.Log
-	Allow   *admit.Allowlist
-	Meter   *meter.Meter
+	Addr string
+	// MediaAddr is the public "host:port" a recorder is told to dial for live media.
+	// The media connection arrives on the same listener as control, but behind NAT
+	// that listener's own address is not one the recorder can reach.
+	MediaAddr string
+	Decoder   *decode.Decoder
+	Sink      *sink.Sink
+	Raw       *rawlog.Log
+	Allow     *admit.Allowlist
+	Meter     *meter.Meter
 
 	MaxConns       int
 	MaxConnsPerIP  int

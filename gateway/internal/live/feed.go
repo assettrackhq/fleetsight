@@ -22,6 +22,9 @@ func (s *Server) EndFeed(ident string, channel int) {
 	s.mu.Lock()
 	w := s.writers[key]
 	if w == nil || w.owner != feedWriter {
+		if s.refused[key] == feedWriter {
+			delete(s.refused, key)
+		}
 		s.mu.Unlock()
 		return
 	}

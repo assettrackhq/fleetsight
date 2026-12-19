@@ -25,6 +25,9 @@ const maxPendingParams = 64
 // means "not this server", so the socket closing is the answer.
 var errRefused = errors.New("n9m: device not on the allowlist")
 
+// errLinkClosed is returned to an ask whose control link ended before the answer came.
+var errLinkClosed = errors.New("n9m: control link closed")
+
 // link is one registered recorder's connection. Only its own handler touches it.
 type link struct {
 	ident   string
@@ -36,6 +39,14 @@ type link struct {
 	// waitMu guards waiters, the commands waiting for a RESPONSE on this link.
 	waitMu  sync.Mutex
 	waiters map[string]chan *n9m.Result
+	// done closes when the control connection ends, so an outstanding ask returns
+	// instead of waiting for a command timeout on a socket that is gone.
+	done     chan struct{}
+	doneOnce sync.Once
+	// fpsMu guards fps, the configured frame rate of each channel, from the answer
+	// to GetChannelConfig. Zero means unknown and the live clock uses its default.
+	fpsMu sync.RWMutex
+	fps   map[int]float64
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
@@ -94,6 +105,7 @@ func (s *Server) serveConn(c net.Conn) {
 	}
 	if ln != nil {
 		s.door.Closed(ln, ln.ident, err)
+		ln.close()
 		s.linkClosed(ln)
 	}
 }
@@ -111,12 +123,17 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 		return nil, errRefused
 	}
 
-	ln := &link{ident: ident, session: m.Session, conn: c}
+	ln := &link{ident: ident, session: m.Session, conn: c, done: make(chan struct{})}
 	if err := ln.writeJSON(n9m.AckConnect(m.Session)); err != nil {
 		return nil, err
 	}
 	s.gate.Admit(addr)
 	s.conns.Name(addr, ident)
+	// Ask for the configured frame rates before any live session can use them: the
+	// media channel carries no timestamps, so its clock is reconstructed from FPS.
+	if err := ln.writeJSON(n9m.GetChannelConfig(m.Session)); err != nil {
+		return nil, err
+	}
 	// The link is known before the session book says the recorder is online, so an
 	// order that follows the online report has a control link to go out on.
 	s.addLink(ln)
@@ -158,6 +175,15 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 			return nil
 		}
 		ln.resolve(m.Operation, res)
+		return nil
+	case n9m.KindChannelConfig:
+		channels, err := m.ChannelConfig()
+		if err != nil {
+			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
+			return nil
+		}
+		ln.setFPS(channels)
+		s.applyFPS(ln.ident, channels)
 		return nil
 	case n9m.KindKeepalive:
 		return ln.writeJSON(n9m.AckKeepalive(m.Session))
@@ -255,4 +281,30 @@ func (ln *link) write(b []byte) error {
 	_ = ln.conn.SetWriteDeadline(time.Now().Add(writeWait))
 	_, err := ln.conn.Write(b)
 	return err
+}
+
+func (ln *link) close() {
+	ln.doneOnce.Do(func() { close(ln.done) })
+}
+
+func (ln *link) setFPS(channels []n9m.Channel) {
+	ln.fpsMu.Lock()
+	defer ln.fpsMu.Unlock()
+	if len(channels) == 0 {
+		return
+	}
+	if ln.fps == nil {
+		ln.fps = map[int]float64{}
+	}
+	for _, ch := range channels {
+		if ch.Number > 0 {
+			ln.fps[ch.Number] = ch.FPS
+		}
+	}
+}
+
+func (ln *link) fpsFor(channel int) float64 {
+	ln.fpsMu.RLock()
+	defer ln.fpsMu.RUnlock()
+	return ln.fps[channel]
 }

@@ -22,7 +22,7 @@ import (
 // live asks the camera to open a stream to the media server, which the platform plays from.
 func (o Options) live(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Channel int  `json:"channel"`
+		Channel *int `json:"channel"`
 		Audio   bool `json:"audio"`
 		Sub     bool `json:"sub"`
 		Stop    bool `json:"stop"`
@@ -30,20 +30,38 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 		// camera dials, so one call replaces start-then-record and its race.
 		Record bool `json:"record"`
 	}
-	if !read(w, r, &in) || !fits(w, "channel", in.Channel, maxByte) {
+	if !read(w, r, &in) {
 		return
 	}
 	ident := r.PathValue("ident")
+	// Protocol comes from the session the ident holds: the gateway keeps no unit
+	// registry of its own, and N9M DSNOs are alphanumeric so they do not collide
+	// with the digits a JT/T 808 terminal is named by.
 	n9m := o.Server.Sessions().Has("n9m", ident)
+	channel := 0
+	if in.Channel != nil {
+		channel = *in.Channel
+	}
+	if n9m {
+		if in.Channel == nil {
+			channel = 1
+		}
+		if channel < 1 || channel > 31 {
+			refuse(w, http.StatusBadRequest, refusal{Error: "channel must be between 1 and 31 for an N9M recorder", Code: CodeInvalid})
+			return
+		}
+	} else if !fits(w, "channel", channel, maxByte) {
+		return
+	}
 
 	// A card pull plays on the same channel live would, so a viewer's order would stop it,
 	// restart it as live, or take over its recording. The pull has the channel until it ends.
-	if o.pullHasChannel(w, ident, in.Channel) {
+	if o.pullHasChannel(w, ident, channel) {
 		return
 	}
 	if in.Stop {
 		if o.Live != nil {
-			o.Live.DisarmRecord(ident, in.Channel)
+			o.Live.DisarmRecord(ident, channel)
 		}
 		if n9m {
 			if o.N9MLive == nil {
@@ -51,7 +69,7 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
-			err := o.N9MLive.Live(ctx, ident, in.Channel, in.Audio, true)
+			err := o.N9MLive.Live(ctx, ident, channel, in.Audio, true)
 			cancel()
 			if err != nil {
 				n9mLiveFail(w, ident, err)
@@ -60,20 +78,20 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 			write(w, http.StatusOK, map[string]any{"ident": ident, "command": "CLOSE"})
 			return
 		}
-		p := jt808.LiveControl{Channel: uint8(in.Channel), Command: 0}
+		p := jt808.LiveControl{Channel: uint8(channel), Command: 0}
 		send(w, o, r, jt808.MsgLiveControl, p.AppendBody(nil))
 		return
 	}
 	if o.Live != nil {
-		o.Live.PlayingCard(ident, in.Channel, false)
+		o.Live.PlayingCard(ident, channel, false)
 	}
 	if in.Record && o.Live != nil {
-		o.Live.ArmRecord(ident, in.Channel)
+		o.Live.ArmRecord(ident, channel)
 	}
 	if n9m {
 		if o.N9MLive == nil {
 			if in.Record && o.Live != nil {
-				o.Live.DisarmRecord(ident, in.Channel)
+				o.Live.DisarmRecord(ident, channel)
 			}
 			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
 			return
@@ -81,11 +99,11 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 		// N9M's RequestLive has a channel and no main/sub selection: the recorder
 		// streams the channel as it is configured.
 		ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
-		err := o.N9MLive.Live(ctx, ident, in.Channel, in.Audio, false)
+		err := o.N9MLive.Live(ctx, ident, channel, in.Audio, false)
 		cancel()
 		if err != nil {
 			if in.Record && o.Live != nil {
-				o.Live.DisarmRecord(ident, in.Channel)
+				o.Live.DisarmRecord(ident, channel)
 			}
 			n9mLiveFail(w, ident, err)
 			return
@@ -97,7 +115,7 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 		Host:    o.MediaHost,
 		TCPPort: uint16(o.MediaTCP),
 		UDPPort: uint16(o.MediaUDP),
-		Channel: uint8(in.Channel),
+		Channel: uint8(channel),
 		Data:    pick(in.Audio, jt808.AudioAndVideo, jt808.VideoOnly),
 		// A sub stream is the one a phone can watch on mobile data.
 		Stream: pick(in.Sub, jt808.SubStream, jt808.MainStream),
@@ -105,7 +123,7 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 	if !send(w, o, r, jt808.MsgLiveVideo, p.AppendBody(nil)) && in.Record && o.Live != nil {
 		// The camera never got the order — offline, refused — so the intent must
 		// not linger into a later plain start and record by surprise.
-		o.Live.DisarmRecord(ident, in.Channel)
+		o.Live.DisarmRecord(ident, channel)
 	}
 }
 
@@ -115,6 +133,8 @@ func n9mLiveFail(w http.ResponseWriter, ident string, err error) {
 	switch {
 	case errors.Is(err, n9mlink.ErrNotConnected):
 		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeNotConnected, Ident: ident})
+	case errors.Is(err, n9mlink.ErrBusy):
+		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeBusy, Ident: ident})
 	case errors.Is(err, n9mlink.ErrRefused):
 		refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeRefused, Ident: ident})
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
