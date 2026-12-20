@@ -41,6 +41,7 @@ type n9mRig struct {
 	mediaAddr string
 	liveDir   string
 	streams   *live.Server
+	sessions  *session.Book
 }
 
 func newN9MRig(t *testing.T) *n9mRig {
@@ -102,7 +103,7 @@ func newN9MRig(t *testing.T) *n9mRig {
 
 	return &n9mRig{
 		api: control.URL, n9mAddr: n9mPort.Addr().String(), mediaAddr: n9mMediaAddr,
-		liveDir: liveDir, streams: streams,
+		liveDir: liveDir, streams: streams, sessions: sessions,
 	}
 }
 
@@ -112,9 +113,9 @@ type n9mControl struct {
 	session string
 }
 
-func dialN9MControl(t *testing.T, addr string) *n9mControl {
+func dialN9MControl(t *testing.T, r *n9mRig) *n9mControl {
 	t.Helper()
-	conn, err := net.Dial("tcp", addr)
+	conn, err := net.Dial("tcp", r.n9mAddr)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,6 +140,14 @@ func dialN9MControl(t *testing.T, addr string) *n9mControl {
 	}
 	if m, err := n9m.Parse(payload); err != nil || m.Kind() != n9m.KindChannelConfig || m.Session != session {
 		t.Fatalf("channel config request %q: %v", payload, err)
+	}
+	// The gateway writes both frames before it records the link, so reading them does not
+	// mean an order can go out yet; the session book saying online does, as on the platform.
+	for deadline := time.Now().Add(5 * time.Second); !r.sessions.Has("n9m", n9mIdent); {
+		if time.Now().After(deadline) {
+			t.Fatal("the recorder answered CONNECT but never came online")
+		}
+		time.Sleep(time.Millisecond)
 	}
 	return &n9mControl{conn: conn, frames: frames, session: session}
 }
@@ -273,7 +282,7 @@ func awaitContains(t *testing.T, path, want string) []byte {
 // request and performs the media CREATESTREAM handshake, returning the media socket.
 func openN9MLiveMedia(t *testing.T, r *n9mRig) (net.Conn, *n9mControl) {
 	t.Helper()
-	rec := dialN9MControl(t, r.n9mAddr)
+	rec := dialN9MControl(t, r)
 	return openN9MChannel(t, r, rec, 1), rec
 }
 
@@ -483,7 +492,7 @@ func TestN9MUnknownMediaStreamIsClosedAndNothingIsFed(t *testing.T) {
 
 func TestN9MLiveChannelThreeAndDefault(t *testing.T) {
 	r := newN9MRig(t)
-	rec := dialN9MControl(t, r.n9mAddr)
+	rec := dialN9MControl(t, r)
 
 	type answer struct {
 		code int
@@ -564,7 +573,7 @@ func TestN9MLiveChannelThreeAndDefault(t *testing.T) {
 
 func TestN9MTaskFullThenSlotFreeSucceeds(t *testing.T) {
 	r := newN9MRig(t)
-	rec := dialN9MControl(t, r.n9mAddr)
+	rec := dialN9MControl(t, r)
 
 	type answer struct {
 		code int
@@ -624,7 +633,7 @@ func TestN9MTaskFullThenSlotFreeSucceeds(t *testing.T) {
 
 func TestN9MTaskFullExhaustedIsBusy(t *testing.T) {
 	r := newN9MRig(t)
-	rec := dialN9MControl(t, r.n9mAddr)
+	rec := dialN9MControl(t, r)
 
 	done := make(chan struct {
 		code int
