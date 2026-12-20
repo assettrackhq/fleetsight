@@ -10,9 +10,10 @@ the log: batches then go unsigned.
 | Variable | Default | Purpose |
 |---|---|---|
 | `FS_JT808_ADDR` | `0.0.0.0:8808` | JT/T 808 listener |
+| `FS_N9M_ADDR` / `FS_N9M_PUBLIC_PORT` | off / listener port | Streamax N9M control and media listener, and the external port advertised for live video on `FS_MEDIA_SERVER`. Compose sets both the published and advertised port from `FS_N9M_PORT` (default 8810). |
 | `FS_TELTONIKA_ADDR` | `0.0.0.0:5027` | Teltonika tracker listener (TCP) |
 | `FS_HOWEN_ADDR` | — | Howen H-protocol listener; empty turns it off |
-| `FS_ALLOW_IDENTS` / `FS_ALLOW_FILE` | — | the allowlist; empty accepts every camera |
+| `FS_ALLOW_IDENTS` / `FS_ALLOW_FILE` | — | empty accepts every camera. Bare entries are shared: N9M compares the full DSNO, JT/T 808 ignores leading zeroes. Use `n9m:0000123456` to admit only that recorder, not terminal `123456`. |
 | `FS_ATTACH_ADDR` / `FS_ATTACH_PORT` | `0.0.0.0:8809` / `8809` | attachment listener, and the port told to the camera |
 | `FS_PUBLIC_HOST` | `127.0.0.1` | the host told to the camera in `0x9208`; behind NAT it differs from the listener |
 | `FS_API_ADDR` / `FS_GATEWAY_TOKEN` | `127.0.0.1:8080` / — | control API, and the bearer token every call to it carries |

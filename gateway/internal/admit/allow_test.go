@@ -94,6 +94,20 @@ func TestPaddedNumbersMatchTheWire(t *testing.T) {
 	}
 }
 
+func TestN9MSerialKeepsLeadingZeroes(t *testing.T) {
+	a := &Allowlist{Fixed: []string{"123456", "00D204C553", "n9m:0000654321"}}
+	if a.AllowsN9M("0000123456") || a.AllowsN9M("D204C553") || a.Allows("654321") {
+		t.Fatal("terminal padding must not create a serial or expose a scoped serial as a terminal")
+	}
+	if !a.AllowsN9M("00D204C553") || !a.AllowsN9M("0000654321") {
+		t.Fatal("both legacy and scoped serials must match exactly")
+	}
+	a.RefusedN9M("0000123456", "recorder", time.Now())
+	if got := a.Knocking(); len(got) != 1 || got[0].Ident != "0000123456" {
+		t.Fatalf("an allowed terminal hid a refused recorder: %+v", got)
+	}
+}
+
 func TestKnockingListsOnlyTheStillRefused(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "cameras.txt")
 	if err := os.WriteFile(path, []byte("111111\n"), 0o600); err != nil {

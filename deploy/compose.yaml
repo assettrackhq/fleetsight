@@ -26,6 +26,7 @@ services:
       FS_MEDIA_SERVER: ${FS_PUBLIC_HOST}
       # Streamax N9M recorders dial it for control and media.
       FS_N9M_ADDR: 0.0.0.0:8810
+      FS_N9M_PUBLIC_PORT: ${FS_N9M_PORT:-8810}
       FS_FTP_PUBLIC_HOST: ${FS_PUBLIC_HOST}
       FS_FTP_USER: ${FS_FTP_USER:-fleetsight}
       FS_FTP_PASS: ${FS_FTP_PASS:?set the ftp password the camera is given}

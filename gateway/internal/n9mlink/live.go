@@ -19,7 +19,7 @@ import (
 // fresh one to supply the key frame the HLS segmenter needs.
 const liveKeyWait = 10 * time.Second
 
-// liveSlotFreeWait is how long the recorder is given to free its single media task
+// liveSlotFreeWait is how long the recorder is given to free a media task
 // slot after a media socket closes. A request sooner can answer ERRORCODE 26 TASK FULL.
 const liveSlotFreeWait = time.Second
 
@@ -31,7 +31,7 @@ const liveIdleWait = 45 * time.Second
 // Options did not say.
 const defaultCommandWait = 5 * time.Second
 
-// A TASK FULL answer means the recorder's one media task slot has not freed yet:
+// A TASK FULL answer means the recorder has no free media task slot:
 // retry with a growing wait before telling the caller the device is busy.
 const liveTaskFullAttempts = 3
 
@@ -80,10 +80,15 @@ type liveRequest struct {
 	session   *liveSession
 }
 
-type liveSession struct {
+// Media sockets are per channel. Commands still share the recorder's control link.
+type liveKey struct {
 	ident   string
 	channel int
-	audio   bool
+}
+
+type liveSession struct {
+	liveKey
+	audio bool
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -107,11 +112,10 @@ type liveSession struct {
 	stoppedDone chan struct{}
 }
 
-// Live starts or stops live video for an N9M recorder. The recorder has one media
-// task slot, so it holds one live session at a time: a start for the channel already
-// live keeps that session, and a start for another channel answers ErrBusy without
-// touching it. Stopping closes the media socket: the protocol has no live stop
-// command.
+// Live starts or stops live video for one channel of an N9M recorder. A start for a
+// channel already live refreshes that session; channels are independent, so another
+// channel's session is untouched. Stopping closes that channel's media socket: the
+// protocol has no live stop command.
 func (s *Server) Live(ctx context.Context, ident string, channel int, audio, stop bool) error {
 	if stop {
 		s.stopLive(ident, channel)
@@ -126,17 +130,13 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 	defer lock.Unlock()
 
 	s.liveMu.Lock()
-	old := s.liveSessions[ident]
+	key := liveKey{ident: ident, channel: channel}
+	old := s.liveSessions[key]
 	if old != nil && !old.stopped {
-		if old.channel == channel {
-			old.audio = audio
-			old.lastOrder = time.Now()
-			s.liveMu.Unlock()
-			return nil
-		}
-		live := old.channel
+		old.audio = audio
+		old.lastOrder = time.Now()
 		s.liveMu.Unlock()
-		return fmt.Errorf("%w: channel %d is live, stop it first", ErrBusy, live)
+		return nil
 	}
 	s.liveMu.Unlock()
 	if old != nil {
@@ -145,7 +145,7 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 
 	sessCtx, cancel := context.WithCancel(context.Background())
 	sess := &liveSession{
-		ident: ident, channel: channel, audio: audio,
+		liveKey: key, audio: audio,
 		ctx: sessCtx, cancel: cancel, lastOrder: time.Now(),
 		keyFrames: make(chan struct{}, 1), mediaGone: make(chan struct{}, 1),
 		loopDone: make(chan struct{}), stoppedDone: make(chan struct{}),
@@ -154,7 +154,7 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 	if ln := s.links[ident]; ln != nil {
 		sess.clock.FPS = ln.fpsFor(channel)
 	}
-	s.liveSessions[ident] = sess
+	s.liveSessions[key] = sess
 	s.liveMu.Unlock()
 
 	if err := s.requestLive(ctx, sess); err != nil {
@@ -305,7 +305,7 @@ func (s *Server) expireLive(sess *liveSession, seen time.Time, idleFor time.Dura
 	lock.Lock()
 	defer lock.Unlock()
 	s.liveMu.Lock()
-	expired := !sess.stopped && s.liveSessions[sess.ident] == sess &&
+	expired := !sess.stopped && s.liveSessions[sess.liveKey] == sess &&
 		sess.lastOrder.Equal(seen) && time.Since(seen) >= idleFor
 	s.liveMu.Unlock()
 	if expired {
@@ -355,7 +355,7 @@ func (s *Server) requestLiveOnce(ctx context.Context, sess *liveSession) error {
 	}
 
 	s.liveMu.Lock()
-	if sess.stopped || s.liveSessions[sess.ident] != sess {
+	if sess.stopped || s.liveSessions[sess.liveKey] != sess {
 		s.liveMu.Unlock()
 		return context.Canceled
 	}
@@ -382,7 +382,7 @@ func (s *Server) requestLiveOnce(ctx context.Context, sess *liveSession) error {
 	// The link is read again after any wait: the recorder may have reconnected while
 	// the slot was freeing, and the old socket is no longer the one to send on.
 	s.liveMu.Lock()
-	if sess.stopped || s.liveSessions[sess.ident] != sess {
+	if sess.stopped || s.liveSessions[sess.liveKey] != sess {
 		s.liveMu.Unlock()
 		return context.Canceled
 	}
@@ -447,7 +447,7 @@ func (s *Server) requestLiveOnce(ctx context.Context, sess *liveSession) error {
 		return cerr
 	}
 	s.liveMu.Lock()
-	stopped := sess.stopped || s.liveSessions[sess.ident] != sess
+	stopped := sess.stopped || s.liveSessions[sess.liveKey] != sess
 	s.liveMu.Unlock()
 	if stopped {
 		s.dropPending(name, sess)
@@ -493,12 +493,9 @@ func liveDoneError(ctx context.Context, sess *liveSession, fallback error) error
 func (s *Server) applyFPS(ident string, channels []n9m.Channel) {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
-	sess := s.liveSessions[ident]
-	if sess == nil || sess.stopped {
-		return
-	}
 	for _, ch := range channels {
-		if ch.Number == sess.channel && ch.FPS > 0 {
+		sess := s.liveSessions[liveKey{ident: ident, channel: ch.Number}]
+		if sess != nil && !sess.stopped && ch.FPS > 0 {
 			sess.clock.FPS = ch.FPS
 		}
 	}
@@ -615,8 +612,9 @@ func (s *Server) linkClosed(ln *link) {
 }
 
 func (s *Server) stopLive(ident string, channel int) {
+	key := liveKey{ident: ident, channel: channel}
 	s.liveMu.Lock()
-	if sess := s.liveSessions[ident]; sess != nil && sess.channel == channel {
+	if sess := s.liveSessions[key]; sess != nil {
 		sess.cancel()
 	}
 	s.liveMu.Unlock()
@@ -624,9 +622,9 @@ func (s *Server) stopLive(ident string, channel int) {
 	lock.Lock()
 	defer lock.Unlock()
 	s.liveMu.Lock()
-	sess := s.liveSessions[ident]
+	sess := s.liveSessions[key]
 	s.liveMu.Unlock()
-	if sess != nil && sess.channel == channel {
+	if sess != nil {
 		s.stopSessionLocked(sess)
 	}
 }
@@ -657,8 +655,8 @@ func (s *Server) stopSessionLocked(sess *liveSession) {
 	sess.stopped = true
 	media := sess.media
 	sess.media = nil
-	if s.liveSessions[sess.ident] == sess {
-		delete(s.liveSessions, sess.ident)
+	if s.liveSessions[sess.liveKey] == sess {
+		delete(s.liveSessions, sess.liveKey)
 	}
 	for name, req := range s.pendingStreams {
 		if req.session == sess {

@@ -121,9 +121,9 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 		return nil, errors.New("n9m: connect without a serial number")
 	}
 	ident, addr, now := strings.ToUpper(info.DSNO), c.RemoteAddr().String(), s.opts.Now()
-	if !s.opts.Allow.Allows(ident) {
+	if !s.opts.Allow.AllowsN9M(ident) {
 		slog.Warn("recorder not on the allowlist", slog.String("ident", ident), slog.String("addr", addr))
-		s.opts.Allow.Refused(ident, addr, now)
+		s.opts.Allow.RefusedN9M(ident, addr, now)
 		return nil, errRefused
 	}
 
