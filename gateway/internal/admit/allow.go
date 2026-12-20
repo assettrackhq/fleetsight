@@ -28,18 +28,25 @@ type Allowlist struct {
 	// mu guards what Allows reads; reload keeps two goroutines from stat-ing the file at once.
 	mu      sync.RWMutex
 	reload  sync.Mutex
-	idents  map[string]bool
+	idents  map[deviceKey]bool
 	modTime time.Time
 	checked time.Time
 
 	// knocks is who was turned away, so the console can offer to add a camera that is
 	// already dialling in instead of making someone type its number off a label.
 	knockMu sync.Mutex
-	knocks  map[string]*Knock
+	knocks  map[deviceKey]*Knock
+}
+
+// Leading zeroes are part of a Streamax serial, not terminal-number padding.
+type deviceKey struct {
+	ident string
+	n9m   bool
 }
 
 // Knock is one refused device number: when it first and last tried, how often, from where.
 type Knock struct {
+	n9m       bool
 	Ident     string    `json:"ident"`
 	FirstSeen time.Time `json:"firstSeenAt"`
 	LastSeen  time.Time `json:"lastSeenAt"`
@@ -52,12 +59,20 @@ const maxKnocks = 200
 
 // Refused records a turned-away camera. At the cap, the longest-quiet entry makes room.
 func (a *Allowlist) Refused(ident, addr string, now time.Time) {
+	a.refused(deviceKey{ident: ident}, addr, now)
+}
+
+func (a *Allowlist) RefusedN9M(ident, addr string, now time.Time) {
+	a.refused(deviceKey{ident: ident, n9m: true}, addr, now)
+}
+
+func (a *Allowlist) refused(key deviceKey, addr string, now time.Time) {
 	a.knockMu.Lock()
 	defer a.knockMu.Unlock()
 	if a.knocks == nil {
-		a.knocks = map[string]*Knock{}
+		a.knocks = map[deviceKey]*Knock{}
 	}
-	k := a.knocks[ident]
+	k := a.knocks[key]
 	if k == nil {
 		if len(a.knocks) >= maxKnocks {
 			var oldest *Knock
@@ -66,10 +81,10 @@ func (a *Allowlist) Refused(ident, addr string, now time.Time) {
 					oldest = c
 				}
 			}
-			delete(a.knocks, oldest.Ident)
+			delete(a.knocks, deviceKey{ident: oldest.Ident, n9m: oldest.n9m})
 		}
-		k = &Knock{Ident: ident, FirstSeen: now}
-		a.knocks[ident] = k
+		k = &Knock{Ident: key.ident, n9m: key.n9m, FirstSeen: now}
+		a.knocks[key] = k
 	}
 	k.LastSeen, k.Addr = now, addr
 	k.Attempts++
@@ -86,7 +101,7 @@ func (a *Allowlist) Knocking() []Knock {
 	a.knockMu.Unlock()
 	kept := out[:0]
 	for _, k := range out {
-		if !a.Allows(k.Ident) {
+		if !a.allows(deviceKey{ident: k.Ident, n9m: k.n9m}) {
 			kept = append(kept, k)
 		}
 	}
@@ -101,10 +116,20 @@ func (a *Allowlist) Open() bool { return a.Path == "" && len(a.Fixed) == 0 }
 // is busy. The file is re-read at most once a second, and a read that fails leaves the list
 // as it was: a camera must not be locked out because a file was briefly unreadable.
 func (a *Allowlist) Allows(ident string) bool {
+	return a.allows(deviceKey{ident: ident})
+}
+
+func (a *Allowlist) AllowsN9M(ident string) bool {
+	return a.allows(deviceKey{ident: ident, n9m: true})
+}
+
+func (a *Allowlist) allows(key deviceKey) bool {
 	if a.Open() {
 		return true
 	}
-	key := canonical(ident)
+	if !key.n9m {
+		key.ident = canonical(key.ident)
+	}
 	a.mu.RLock()
 	fresh := a.idents != nil && time.Since(a.checked) < recheckEvery
 	ok := a.idents[key]
@@ -155,7 +180,7 @@ func (a *Allowlist) refresh() {
 }
 
 // read returns the list to replace the current one with, or nil to keep it.
-func (a *Allowlist) read(current map[string]bool, modTime time.Time) (map[string]bool, time.Time) {
+func (a *Allowlist) read(current map[deviceKey]bool, modTime time.Time) (map[deviceKey]bool, time.Time) {
 	if a.Path == "" {
 		if current == nil {
 			return listOf(a.Fixed), time.Time{}
@@ -184,7 +209,7 @@ func (a *Allowlist) read(current map[string]bool, modTime time.Time) (map[string
 		return nil, time.Time{}
 	}
 	next := listOf(append(append([]string{}, a.Fixed...), from...))
-	slog.Info("allowlist loaded", slog.String("path", a.Path), slog.Int("cameras", len(next)))
+	slog.Info("allowlist loaded", slog.String("path", a.Path), slog.Int("entries", len(a.Fixed)+len(from)))
 	return next, info.ModTime()
 }
 
@@ -209,21 +234,25 @@ func readIdents(path string) ([]string, error) {
 	return out, scan.Err()
 }
 
-func listOf(idents []string) map[string]bool {
-	out := make(map[string]bool, len(idents))
+func listOf(idents []string) map[deviceKey]bool {
+	out := make(map[deviceKey]bool, len(idents))
 	for _, ident := range idents {
-		// A device number is written down by a person from a label on a box, so a stray
-		// space or a leading zero-width nothing is the normal case, not the odd one.
-		if trimmed := strings.TrimSpace(ident); trimmed != "" {
-			// The wire number arrives without its BCD zero padding (jt808.Phone), so a list
-			// entry typed from a label as 002080229926 must match 2080229926.
-			out[canonical(trimmed)] = true
+		trimmed := strings.TrimSpace(ident)
+		if trimmed == "" {
+			continue
+		}
+		// Unqualified entries predate protocol scoping and remain shared.
+		serial, scoped := strings.CutPrefix(trimmed, "n9m:")
+		if serial != "" {
+			out[deviceKey{ident: strings.ToUpper(serial), n9m: true}] = true
+		}
+		if !scoped {
+			out[deviceKey{ident: canonical(trimmed)}] = true
 		}
 	}
 	return out
 }
 
-// shortcut: leading zeros are stripped for every protocol, so an N9M DSNO like 0000123456 matches JT/T 808 123456; key the allowlist by protocol if both ever share an install
 // canonical drops the zero padding a terminal number carries on the wire, keeping one digit.
 func canonical(ident string) string {
 	if t := strings.TrimLeft(ident, "0"); t != "" {

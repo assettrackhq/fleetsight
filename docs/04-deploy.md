@@ -17,6 +17,9 @@ The console is an ordinary web app. The gateway is not: it accepts raw TCP on
 and passive FTP only works if the address the gateway announces is the address the camera
 reaches. A camera is given that address once, at fitting, by hand.
 
+For Streamax N9M, use the same public host and port for registration and media.
+Set `FS_N9M_PORT` to change both the published port and the port advertised for live video.
+
 So: **a plain VM with a static public IPv4**. Not negotiable, and it rules out every
 platform that maps ports on your behalf.
 

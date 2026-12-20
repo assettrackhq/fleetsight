@@ -61,7 +61,7 @@ type Server struct {
 	// for; listener mu above only guards the socket.
 	liveMu         sync.Mutex
 	links          map[string]*link
-	liveSessions   map[string]*liveSession
+	liveSessions   map[liveKey]*liveSession
 	pendingStreams map[string]*liveRequest
 	identLocks     map[string]*sync.Mutex
 	// liveEvery is how long a live session waits for a key picture before it
@@ -88,7 +88,7 @@ func New(o Options) *Server {
 	s := &Server{
 		opts: o, conns: o.Meter.Conns(),
 		gate:  admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
-		links: map[string]*link{}, liveSessions: map[string]*liveSession{},
+		links: map[string]*link{}, liveSessions: map[liveKey]*liveSession{},
 		pendingStreams: map[string]*liveRequest{}, identLocks: map[string]*sync.Mutex{},
 		liveEvery: liveKeyWait, liveIdle: liveIdleWait, commandWait: o.CommandWait,
 	}

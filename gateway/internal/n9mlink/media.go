@@ -65,7 +65,7 @@ func (s *Server) claimStream(name, sessionID string) (*liveRequest, bool) {
 	}
 	delete(s.pendingStreams, name)
 	sess := req.session
-	if sess == nil || sess.stopped || s.liveSessions[sess.ident] != sess {
+	if sess == nil || sess.stopped || s.liveSessions[sess.liveKey] != sess {
 		return nil, false
 	}
 	if req.ident != sess.ident || req.channel != sess.channel || req.sessionID != sessionID {
@@ -77,7 +77,7 @@ func (s *Server) claimStream(name, sessionID string) (*liveRequest, bool) {
 	if s.links[req.ident] == nil {
 		return nil, false
 	}
-	if !s.opts.Allow.Allows(req.ident) {
+	if !s.opts.Allow.AllowsN9M(req.ident) {
 		return nil, false
 	}
 	return req, true
@@ -88,7 +88,7 @@ func (s *Server) claimStream(name, sessionID string) (*liveRequest, bool) {
 func (s *Server) attachMedia(sess *liveSession, c net.Conn) (net.Conn, bool) {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
-	if sess.stopped || s.liveSessions[sess.ident] != sess {
+	if sess.stopped || s.liveSessions[sess.liveKey] != sess {
 		return nil, false
 	}
 	old := sess.media

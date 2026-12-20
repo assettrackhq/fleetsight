@@ -274,6 +274,11 @@ func awaitContains(t *testing.T, path, want string) []byte {
 func openN9MLiveMedia(t *testing.T, r *n9mRig) (net.Conn, *n9mControl) {
 	t.Helper()
 	rec := dialN9MControl(t, r.n9mAddr)
+	return openN9MChannel(t, r, rec, 1), rec
+}
+
+func openN9MChannel(t *testing.T, r *n9mRig, rec *n9mControl, channel int) net.Conn {
+	t.Helper()
 
 	type answer struct {
 		code int
@@ -282,7 +287,7 @@ func openN9MLiveMedia(t *testing.T, r *n9mRig) (net.Conn, *n9mControl) {
 	}
 	started := make(chan answer, 1)
 	go func() {
-		code, body, err := postN9MLive(t, r.api, `{"channel":1}`)
+		code, body, err := postN9MLive(t, r.api, fmt.Sprintf(`{"channel":%d}`, channel))
 		started <- answer{code, body, err}
 	}()
 
@@ -299,10 +304,11 @@ func openN9MLiveMedia(t *testing.T, r *n9mRig) (net.Conn, *n9mControl) {
 	if err := json.Unmarshal(request.Parameter, &p); err != nil {
 		t.Fatal(err)
 	}
-	if p.Channel != n9m.ChannelMask(1) || p.StreamType != 0 || p.IPAndPort != r.mediaAddr {
-		t.Fatalf("live request %+v, want channel mask 1, live stream type and media at %s", p, r.mediaAddr)
+	if p.Channel != n9m.ChannelMask(channel) || p.StreamType != 0 || p.IPAndPort != r.mediaAddr {
+		t.Fatalf("live request %+v, want channel %d, live stream type and media at %s", p, channel, r.mediaAddr)
 	}
-	if !strings.HasPrefix(p.StreamName, "1_"+n9mIdent+"_1_") || len(p.StreamName) != len("1_"+n9mIdent+"_1_")+6 {
+	prefix := fmt.Sprintf("1_%s_%d_", n9mIdent, channel)
+	if !strings.HasPrefix(p.StreamName, prefix) || len(p.StreamName) != len(prefix)+6 {
 		t.Fatalf("stream name %q is not a library live name with a suffix", p.StreamName)
 	}
 
@@ -337,7 +343,7 @@ func openN9MLiveMedia(t *testing.T, r *n9mRig) (net.Conn, *n9mControl) {
 	if err != nil || res == nil || res.ErrorCode != 0 || res.StreamName != p.StreamName {
 		t.Fatalf("handshake answer %+v: %v", res, err)
 	}
-	return media, rec
+	return media
 }
 
 func stopN9MLiveAndCheckFed(t *testing.T, r *n9mRig, media net.Conn) {
@@ -385,15 +391,16 @@ func TestN9MRawAnnexBLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 }
 
 // A keepalive start for the channel already streaming changes nothing on the wire: the
-// writer keeps its pictures, and another channel answers busy until the live one stops.
-func TestN9MLiveSameChannelKeepsSessionAndOtherChannelIsBusy(t *testing.T) {
+// writer keeps its pictures. Another channel starts beside it, gets its own request and
+// media, and stopping one channel leaves the other streaming.
+func TestN9MLiveChannelsAreIndependent(t *testing.T) {
 	r := newN9MRig(t)
-	media, rec := openN9MLiveMedia(t, r)
-	if _, err := media.Write(n9mFramedVideo(t)); err != nil {
+	media1, rec := openN9MLiveMedia(t, r)
+	if _, err := media1.Write(n9mFramedVideo(t)); err != nil {
 		t.Fatal(err)
 	}
-	fedPath := filepath.Join(r.liveDir, n9mIdent, "1", "fed.h264")
-	awaitContains(t, fedPath, "N9M-P-18")
+	fed1 := filepath.Join(r.liveDir, n9mIdent, "1", "fed.h264")
+	awaitContains(t, fed1, "N9M-P-18")
 
 	code, body, err := postN9MLive(t, r.api, `{"channel":1}`)
 	if err != nil || code != http.StatusOK || body["command"] != "REQUESTALIVEVIDEO" {
@@ -410,33 +417,20 @@ func TestN9MLiveSameChannelKeepsSessionAndOtherChannelIsBusy(t *testing.T) {
 	}
 	_ = rec.conn.SetReadDeadline(time.Now().Add(5 * time.Second))
 
-	if _, err := media.Write(n9mFramedVideo(t)); err != nil {
+	if _, err := media1.Write(n9mFramedVideo(t)); err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(5 * time.Second)
-	for time.Now().Before(deadline) {
-		if b, err := os.ReadFile(fedPath); err == nil && strings.Count(string(b), "N9M-P-18") >= 2 {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if b, err := os.ReadFile(fedPath); err != nil || strings.Count(string(b), "N9M-P-18") < 2 {
-		t.Fatalf("the same-channel keepalive ended the writer: %v, %d pictures", err, strings.Count(string(b), "N9M-P-18"))
-	}
+	awaitContains(t, fed1, "N9M-P-18\x00\x00\x00\x01\x67SPS")
 
-	code, body, err = postN9MLive(t, r.api, `{"channel":2}`)
-	if err != nil || code != http.StatusConflict || body["code"] != "busy" {
-		t.Fatalf("other-channel start answered %d %v: %v, want 409 busy", code, body, err)
-	}
-	if !r.streams.Streaming(n9mIdent, 1) {
-		t.Fatal("the busy answer ended the running channel")
-	}
-	if _, err := media.Write(n9mFramedVideo(t)); err != nil {
+	media2 := openN9MChannel(t, r, rec, 2)
+	if _, err := media2.Write(n9mFramedVideo(t)); err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(100 * time.Millisecond)
-	if b, err := os.ReadFile(fedPath); err != nil || strings.Count(string(b), "N9M-P-18") < 3 {
-		t.Fatalf("the running channel did not keep streaming through the busy answer: %v", err)
+	fed2 := filepath.Join(r.liveDir, n9mIdent, "2", "fed.h264")
+	awaitContains(t, fed2, "N9M-P-18")
+	if !r.streams.Streaming(n9mIdent, 1) || !r.streams.Streaming(n9mIdent, 2) {
+		t.Fatalf("streaming after channel 2 start: channel 1 %v, channel 2 %v, want both",
+			r.streams.Streaming(n9mIdent, 1), r.streams.Streaming(n9mIdent, 2))
 	}
 
 	if code, body, err := postN9MLive(t, r.api, `{"channel":1,"stop":true}`); err != nil || code != http.StatusOK {
@@ -445,42 +439,19 @@ func TestN9MLiveSameChannelKeepsSessionAndOtherChannelIsBusy(t *testing.T) {
 	if r.streams.Streaming(n9mIdent, 1) {
 		t.Fatal("stopping channel 1 left its writer running")
 	}
-
-	started := make(chan struct {
-		code int
-		body map[string]any
-		err  error
-	}, 1)
-	go func() {
-		code, body, err := postN9MLive(t, r.api, `{"channel":2}`)
-		started <- struct {
-			code int
-			body map[string]any
-			err  error
-		}{code, body, err}
-	}()
-	request := rec.next(t)
-	if request.Operation != n9m.OpRequestAliveVideo {
-		t.Fatalf("after stop the recorder was sent %s, want %s", request.Operation, n9m.OpRequestAliveVideo)
+	if !r.streams.Streaming(n9mIdent, 2) {
+		t.Fatal("stopping channel 1 ended channel 2")
 	}
-	var p struct {
-		Channel    int    `json:"CHANNEL"`
-		StreamName string `json:"STREAMNAME"`
-	}
-	if err := json.Unmarshal(request.Parameter, &p); err != nil {
+	if _, err := media2.Write(n9mFramedVideo(t)); err != nil {
 		t.Fatal(err)
 	}
-	if p.Channel != n9m.ChannelMask(2) || !strings.HasPrefix(p.StreamName, "1_"+n9mIdent+"_2_") {
-		t.Fatalf("channel 2 request %+v, want channel mask 2", p)
-	}
-	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
-		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":""},"SESSION":"%s"}`,
-		rec.session)))
-	if got := <-started; got.err != nil || got.code != http.StatusOK {
-		t.Fatalf("channel 2 start after stop answered %d %v: %v", got.code, got.body, got.err)
-	}
+	awaitContains(t, fed2, "N9M-P-18\x00\x00\x00\x01\x67SPS")
+
 	if code, body, err := postN9MLive(t, r.api, `{"channel":2,"stop":true}`); err != nil || code != http.StatusOK {
 		t.Fatalf("stop channel 2 answered %d %v: %v", code, body, err)
+	}
+	if r.streams.Streaming(n9mIdent, 2) {
+		t.Fatal("stopping channel 2 left its writer running")
 	}
 }
 

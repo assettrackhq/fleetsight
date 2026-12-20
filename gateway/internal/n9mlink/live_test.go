@@ -177,7 +177,7 @@ func startAnsweredLive(t *testing.T, r *liveRig) (net.Conn, *n9m.FrameReader, st
 	return control, frames, name
 }
 
-// A live session re-requests to get the next key frame, and the recorder's single media
+// A live session re-requests to get the next key frame, and the recorder's media
 // task slot gets the old socket closed and a second to free before the new order.
 func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
 	r := newLiveRig(t, 200*time.Millisecond, nil)
@@ -389,7 +389,7 @@ func TestN9MReRequestStopsAfterThreeConsecutiveFailures(t *testing.T) {
 	eventually(t, "the session to stop", func() bool {
 		r.srv.liveMu.Lock()
 		defer r.srv.liveMu.Unlock()
-		return r.srv.liveSessions[liveIdent] == nil
+		return r.srv.liveSessions[liveKey{liveIdent, 1}] == nil
 	})
 	_ = control.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
 	if payload, err := frames.Next(); err == nil {
@@ -403,8 +403,7 @@ func TestN9MReRequestStopsAfterThreeConsecutiveFailures(t *testing.T) {
 }
 
 // An abandoned viewer sends no stop, so a session with no keepalive ends after the
-// idle window: its media socket closes, its writer ends, and the recorder can start
-// another channel.
+// idle window: its media socket closes and its writer ends.
 func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	r.srv.liveIdle = 300 * time.Millisecond
@@ -425,7 +424,7 @@ func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
 	}
 	eventually(t, "the idle session to end", func() bool {
 		r.srv.liveMu.Lock()
-		sess := r.srv.liveSessions[liveIdent]
+		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
 		r.srv.liveMu.Unlock()
 		return sess == nil && !r.streams.Streaming(liveIdent, 1)
 	})
@@ -470,7 +469,7 @@ func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
 		t.Fatal("keepalives ended the writer")
 	}
 	r.srv.liveMu.Lock()
-	session := r.srv.liveSessions[liveIdent]
+	session := r.srv.liveSessions[liveKey{liveIdent, 1}]
 	r.srv.liveMu.Unlock()
 	if session == nil {
 		t.Fatal("keepalives ended the session")
@@ -499,10 +498,10 @@ func TestN9MMediaForDisallowedIdentIsRejected(t *testing.T) {
 	// The allowlist re-reads a changed file at most once a second; wait for it to see
 	// the recorder is no longer listed before offering the still-pending stream name.
 	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) && allow.Allows(liveIdent) {
+	for time.Now().Before(deadline) && allow.AllowsN9M(liveIdent) {
 		time.Sleep(50 * time.Millisecond)
 	}
-	if allow.Allows(liveIdent) {
+	if allow.AllowsN9M(liveIdent) {
 		t.Fatal("the allowlist never dropped the recorder")
 	}
 	assertMediaRejected(t, r, name, "s1")
@@ -547,7 +546,7 @@ func TestN9MLiveClockUsesConfiguredChannelFPS(t *testing.T) {
 		t.Fatalf("Live: %v", err)
 	}
 	r.srv.liveMu.Lock()
-	sess := r.srv.liveSessions[liveIdent]
+	sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
 	fps := 0.0
 	if sess != nil {
 		fps = sess.clock.FPS
