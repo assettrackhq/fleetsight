@@ -214,9 +214,10 @@ func (s *Server) online(sess *server.Session) {
 	}
 	s.gate.Admit(sess.RemoteAddr().String())
 	s.conns.Name(sess.RemoteAddr().String(), sess.Ident())
-	sess.Data = &state{ident: sess.Ident()}
+	sess.Data = &state{ident: sess.Ident(), zoneUntil: s.opts.Now().Add(zoneWait)}
 	s.door.Opened(sess, sess.Ident(), sess.RemoteAddr().String(), sess.Version().String(), contract.Health{})
 	go s.askChannels(sess)
+	go s.askZone(sess)
 }
 
 // askChannels asks a camera that just connected how many video inputs it has (0x9003), so
@@ -248,6 +249,7 @@ func (s *Server) offline(sess *server.Session, err error) {
 	if !ok {
 		return
 	}
+	s.release(sess, st)
 	// The library drops a session from its registry before calling this, so a session still
 	// registered under the number is a newer one: the camera reconnected before the old
 	// socket was noticed, and its Online=true has already gone out.

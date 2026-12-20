@@ -50,6 +50,9 @@ func TestACameraThatStatesItsZoneReportsInUTC(t *testing.T) {
 	if err := dev.Heartbeat(); err != nil {
 		t.Fatal(err)
 	}
+	if err := answerZone(dev); err != nil {
+		t.Fatal(err)
+	}
 	// 15:24:48 on a GMT+1 clock, the 0xEB block carrying 0x0131: +1 hour, 0 minutes, flag 0.
 	l := jt808.Location{
 		Status: 0b01, Lat: 59329300, Lon: 18068600,

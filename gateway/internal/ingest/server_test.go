@@ -106,7 +106,9 @@ func newRig(t *testing.T, o Options) *rig {
 	if o.ActivityReport == 0 {
 		o.ActivityReport = time.Minute
 	}
-	o.Decoder = &decode.Decoder{Loc: time.UTC, Now: time.Now}
+	if o.Decoder == nil {
+		o.Decoder = &decode.Decoder{Loc: time.UTC, Now: time.Now}
+	}
 	o.Sink = out
 	o.Files = media.Keeper{Store: r.store, Sink: out}
 	r.srv = New(o)
@@ -129,6 +131,9 @@ func (r *rig) camera(t *testing.T, ident string) *terminal.Client {
 	settle()
 	if err := dev.Auth(code); err != nil {
 		t.Fatalf("auth %s: %v", ident, err)
+	}
+	if _, err := dev.Send(msgSystemInfo, []byte("\x00*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+0:0*")); err != nil {
+		t.Fatalf("zone answer %s: %v", ident, err)
 	}
 	return dev
 }

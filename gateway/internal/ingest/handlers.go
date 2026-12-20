@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/server"
@@ -28,6 +29,10 @@ type state struct {
 	loc       jt808.Location
 	batch     jt808.Batch
 	file      jt808.Multimedia
+	// zoneUntil is when the wait for the camera's 0x6006 answer ends; zero once the
+	// connection is no longer holding reports. held are the reports waiting for it.
+	zoneUntil time.Time
+	held      []*jt808.Message
 }
 
 func (s *Server) message(sess *server.Session, m *jt808.Message) {
@@ -46,6 +51,21 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 		return
 	}
 	s.door.Active(sess, st.ident)
+	if m.Header.ID == msgSystemInfo {
+		// The answer declares the new zone before releasing what waited for it, even when
+		// it arrives past the deadline and the wait is already over.
+		s.handle(sess, st, m)
+		s.release(sess, st)
+		return
+	}
+	if s.hold(sess, st, m) {
+		return
+	}
+	s.handle(sess, st, m)
+}
+
+// handle routes one message that is ready to be read.
+func (s *Server) handle(sess *server.Session, st *state, m *jt808.Message) {
 	switch m.Header.ID {
 	case jt808.MsgLocation:
 		if err := st.loc.Decode(m.Body); err != nil {
@@ -95,6 +115,9 @@ func (s *Server) message(sess *server.Session, m *jt808.Message) {
 
 	case msgQueryTime:
 		s.answerTime(sess)
+
+	case msgSystemInfo:
+		s.systemInfo(sess, m)
 
 	default:
 		// Everything else the camera decided to send. The session layer answers the
@@ -221,6 +244,7 @@ func (s *Server) storeFile(sess *server.Session, st *state, m *jt808.Message) {
 const (
 	msgQueryTime  jt808.MsgID = 0x0004
 	msgServerTime jt808.MsgID = 0x8004
+	msgSystemInfo jt808.MsgID = 0x6006
 )
 
 // answerTime tells the camera the time in UTC, as BCD YY-MM-DD-hh-mm-ss.

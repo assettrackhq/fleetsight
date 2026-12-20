@@ -1,6 +1,7 @@
 package decode
 
 import (
+	"strings"
 	"time"
 
 	"github.com/assettrackhq/jt808"
@@ -49,4 +50,82 @@ func zoneOf(v []byte) (time.Duration, bool) {
 		offset = time.Duration(hours)*time.Hour - time.Duration(minutes)*time.Minute
 	}
 	return offset, true
+}
+
+// SystemInfoZone is the offset from UTC the 0x6006 system information text states in its
+// GMT field, and false when the body holds no field that parses. The camera sends the text
+// as 0x00 followed by *getinfo:system#Key:Value#...#...*.
+func SystemInfoZone(body []byte) (time.Duration, bool) {
+	v, ok := systemInfoField(body, "GMT")
+	if !ok {
+		return 0, false
+	}
+	neg := false
+	switch {
+	case strings.HasPrefix(v, "+"):
+		v = v[1:]
+	case strings.HasPrefix(v, "-"):
+		neg = true
+		v = v[1:]
+	default:
+		return 0, false
+	}
+	colon := strings.IndexByte(v, ':')
+	if colon < 1 || colon > 2 {
+		return 0, false
+	}
+	hours, ok := smallInt(v[:colon])
+	if !ok {
+		return 0, false
+	}
+	minutes, ok := smallInt(v[colon+1:])
+	if !ok || minutes >= 60 {
+		return 0, false
+	}
+	offset := time.Duration(hours)*time.Hour + time.Duration(minutes)*time.Minute
+	if neg {
+		return -offset, true
+	}
+	return offset, true
+}
+
+// SystemInfoRTC is the RTC field as the camera sent it, or empty when the body has none.
+func SystemInfoRTC(body []byte) string {
+	v, _ := systemInfoField(body, "RTC")
+	return v
+}
+
+// systemInfoField finds key only at a field boundary, after # or *, and returns its value
+// up to the next # or *.
+func systemInfoField(body []byte, key string) (string, bool) {
+	prefix := key + ":"
+	s := string(body)
+	for i := 0; i+len(prefix) < len(s); i++ {
+		if s[i] != '#' && s[i] != '*' {
+			continue
+		}
+		if !strings.HasPrefix(s[i+1:], prefix) {
+			continue
+		}
+		v := s[i+1+len(prefix):]
+		if j := strings.IndexAny(v, "#*"); j >= 0 {
+			v = v[:j]
+		}
+		return v, true
+	}
+	return "", false
+}
+
+func smallInt(s string) (int, bool) {
+	if len(s) < 1 || len(s) > 2 {
+		return 0, false
+	}
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return 0, false
+		}
+		n = n*10 + int(s[i]-'0')
+	}
+	return n, true
 }
