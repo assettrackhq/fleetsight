@@ -235,7 +235,7 @@ func (p *platform) await(t *testing.T, match func(contract.Batch) bool) contract
 
 // answerZone answers the zone question the gateway asks on connect.
 func answerZone(dev *terminal.Client) error {
-	body := append([]byte{0}, []byte("*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+0:0*")...)
+	body := append([]byte{0}, []byte("*getinfo:system#GMT:+0:0*")...)
 	_, err := dev.Send(jt808.MsgID(0x6006), body)
 	return err
 }

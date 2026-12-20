@@ -81,6 +81,12 @@ func (c *rawCam) register(t *testing.T, v jt808.Version) string {
 	}
 }
 
+// zoneBody is a 0x6006 answer whose RTC agrees with the gateway's clock plus gmt.
+func zoneBody(rtc time.Time, gmt string) []byte {
+	return []byte(fmt.Sprintf("\x00*getinfo:system#RTC:%s#GMT:%s*",
+		rtc.UTC().Format("2006-01-02 15:04:05"), gmt))
+}
+
 // A camera on 2013 framing is asked for its zone with the urgent flag only and the command text.
 func TestAConnectingCameraIsAskedItsZone(t *testing.T) {
 	r := newRig(t, Options{})
@@ -134,7 +140,7 @@ func TestAReportBeforeTheZoneAnswerWaitsForIt(t *testing.T) {
 		t.Fatalf("a report was emitted before the camera stated its zone: %d", got)
 	}
 
-	body := append([]byte{0}, []byte("*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+1:0*")...)
+	body := zoneBody(time.Now().Add(time.Hour), "+1:0")
 	if _, err := c.dev.Send(msgSystemInfo, body); err != nil {
 		t.Fatal(err)
 	}
@@ -150,14 +156,18 @@ func TestAReportBeforeTheZoneAnswerWaitsForIt(t *testing.T) {
 	}
 }
 
-// With no answer, the wait ends only when a message arrives past the deadline, not on a timer.
-func TestHeldReportsAreReleasedByAMessagePastTheDeadline(t *testing.T) {
-	c := &clock{t: time.Date(2026, 9, 20, 12, 0, 0, 0, time.UTC)}
+// With no answer, the wait ends on its own timer and the held report goes out without
+// another message from the camera.
+func TestHeldReportsAreReleasedByTheTimer(t *testing.T) {
+	old := zoneWait
+	zoneWait = 500 * time.Millisecond
+	t.Cleanup(func() { zoneWait = old })
+
 	raw, err := rawlog.Open("", time.Now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newRig(t, Options{Now: c.now, Raw: raw})
+	r := newRig(t, Options{Raw: raw})
 	cam := r.rawCamera(t, "1001", jt808.V2019)
 	code := cam.register(t, jt808.V2019)
 	if err := cam.dev.Auth(code); err != nil {
@@ -172,12 +182,8 @@ func TestHeldReportsAreReleasedByAMessagePastTheDeadline(t *testing.T) {
 		t.Fatalf("a held report went out before the deadline: %d", got)
 	}
 
-	c.add(zoneWait + time.Second)
-	if err := cam.dev.Heartbeat(); err != nil {
-		t.Fatal(err)
-	}
 	if !r.plat.until(func(b contract.Batch) bool { return len(b.Positions) > 0 }) {
-		t.Fatal("a report held past the deadline was not released by the next message")
+		t.Fatal("a report held past the deadline was not released by the timer")
 	}
 	got := r.plat.all().Positions[0]
 	if want := time.Date(2026, 9, 19, 20, 0, 5, 0, time.UTC); !got.OccurredAt.Equal(want) {
@@ -212,8 +218,8 @@ func TestHeldReportsAreReleasedWhenTheCameraCloses(t *testing.T) {
 	}
 }
 
-// A zone answer past the deadline declares the zone first, then releases what was held in it.
-func TestALateZoneAnswerReleasesHeldReportsInItsZone(t *testing.T) {
+// A zone answer declares the zone before releasing the reports held for it.
+func TestAZoneAnswerDeclaresBeforeReleasingHeldReports(t *testing.T) {
 	c := &clock{t: time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC)}
 	clocks, err := clockbook.Open("")
 	if err != nil {
@@ -246,8 +252,7 @@ func TestALateZoneAnswerReleasesHeldReportsInItsZone(t *testing.T) {
 		t.Fatalf("a report was emitted before the camera stated its zone: %d", got)
 	}
 
-	c.add(zoneWait + time.Second)
-	body := append([]byte{0}, []byte("*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+1:0*")...)
+	body := zoneBody(c.now().Add(time.Hour), "+1:0")
 	if _, err := cam.dev.Send(msgSystemInfo, body); err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +298,7 @@ func TestAHeldBacklogIsReleasedInTheAnsweredZone(t *testing.T) {
 		t.Fatalf("a backlog item was emitted before the camera stated its zone: %d", got)
 	}
 
-	body := append([]byte{0}, []byte("*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+1:0*")...)
+	body := zoneBody(time.Now().Add(time.Hour), "+1:0")
 	if _, err := cam.dev.Send(msgSystemInfo, body); err != nil {
 		t.Fatal(err)
 	}
@@ -309,17 +314,14 @@ func TestAHeldBacklogIsReleasedInTheAnsweredZone(t *testing.T) {
 	}
 }
 
-// A pushed file waits for the zone answer and is dated in the answered zone.
-func TestAHeldMediaUploadIsReleasedInTheAnsweredZone(t *testing.T) {
+// A pushed file is not held for the zone answer: its acknowledgement must go out at once
+// or the camera resends it.
+func TestAMediaUploadIsNotHeldForTheZone(t *testing.T) {
 	clocks, err := clockbook.Open("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw, err := rawlog.Open("", time.Now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	r := newRig(t, Options{Decoder: &decode.Decoder{Loc: time.UTC, Clocks: clocks, Now: time.Now}, Raw: raw})
+	r := newRig(t, Options{Decoder: &decode.Decoder{Loc: time.UTC, Clocks: clocks, Now: time.Now}})
 	cam := r.rawCamera(t, "2081107352", jt808.V2019)
 	code := cam.register(t, jt808.V2019)
 	if err := cam.dev.Auth(code); err != nil {
@@ -336,21 +338,21 @@ func TestAHeldMediaUploadIsReleasedInTheAnsweredZone(t *testing.T) {
 	if _, err := cam.dev.Send(jt808.MsgMultimedia, up.AppendBody(nil)); err != nil {
 		t.Fatal(err)
 	}
-	cam.synced(t, raw)
-	if got := len(r.plat.all().Media); got != 0 {
-		t.Fatalf("a media upload was emitted before the camera stated its zone: %d", got)
-	}
-
-	body := append([]byte{0}, []byte("*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+1:0*")...)
-	if _, err := cam.dev.Send(msgSystemInfo, body); err != nil {
-		t.Fatal(err)
+	for {
+		m := cam.read(t)
+		if m.Header.ID == jt808.MsgMediaReply {
+			break
+		}
 	}
 	if !r.plat.until(func(b contract.Batch) bool { return len(b.Media) > 0 }) {
-		t.Fatal("the held media upload was not released after the zone answer")
+		t.Fatal("a media upload was held for the zone answer")
 	}
 	got := r.plat.all().Media[0]
-	if want := time.Date(2026, 12, 20, 17, 0, 0, 0, time.UTC); !got.StartedAt.Equal(want) {
-		t.Fatalf("media started at %v, want %v in the answered zone", got.StartedAt, want)
+	if want := time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC); !got.StartedAt.Equal(want) {
+		t.Fatalf("media started at %v, want %v in the default zone", got.StartedAt, want)
+	}
+	if off, ok := clocks.Offset("2081107352"); ok {
+		t.Fatalf("declared %v, want none", off)
 	}
 }
 
@@ -380,12 +382,60 @@ func TestAnUnacceptedZoneStillReleasesHeldReports(t *testing.T) {
 	}
 	cam.synced(t, raw)
 
-	body := append([]byte{0}, []byte("*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+15:0*")...)
+	body := zoneBody(time.Now().Add(15*time.Hour), "+15:0")
 	if _, err := cam.dev.Send(msgSystemInfo, body); err != nil {
 		t.Fatal(err)
 	}
 	if !r.plat.until(func(b contract.Batch) bool { return len(b.Positions) > 0 }) {
 		t.Fatal("a refused zone left the wait armed")
+	}
+	got := r.plat.all().Positions[0]
+	if want := time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC); !got.OccurredAt.Equal(want) {
+		t.Fatalf("report at %v, want %v in the default zone", got.OccurredAt, want)
+	}
+	if off, ok := clocks.Offset("2081107352"); ok {
+		t.Fatalf("declared %v, want none", off)
+	}
+}
+
+// A camera whose RTC is UTC while its GMT is +8 states the watermark's zone, not its
+// clock's; the zone is not declared and the held report keeps the default zone.
+func TestAZoneThatDisagreesWithTheCameraClockIsNotDeclared(t *testing.T) {
+	c := &clock{t: time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC)}
+	clocks, err := clockbook.Open("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := rawlog.Open("", time.Now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRig(t, Options{
+		Now:     c.now,
+		Raw:     raw,
+		Decoder: &decode.Decoder{Loc: time.UTC, Clocks: clocks, Now: c.now},
+	})
+	cam := r.rawCamera(t, "2081107352", jt808.V2019)
+	code := cam.register(t, jt808.V2019)
+	if err := cam.dev.Auth(code); err != nil {
+		t.Fatal(err)
+	}
+
+	l := jt808.Location{
+		Status: 0b11, Lat: 59329300, Lon: 18068600, Speed: 300,
+		Time: jt808.Time{Year: 26, Month: 12, Day: 20, Hour: 18},
+	}
+	if _, err := cam.dev.Send(jt808.MsgLocation, l.AppendBody(nil)); err != nil {
+		t.Fatal(err)
+	}
+	cam.synced(t, raw)
+
+	body := []byte("\x00*getinfo:system#RTC:2026-12-20 18:00:00#GMT:+8:0*")
+	if _, err := cam.dev.Send(msgSystemInfo, body); err != nil {
+		t.Fatal(err)
+	}
+	if !r.plat.until(func(b contract.Batch) bool { return len(b.Positions) > 0 }) {
+		t.Fatal("a zone answer was left holding the report")
 	}
 	got := r.plat.all().Positions[0]
 	if want := time.Date(2026, 12, 20, 18, 0, 0, 0, time.UTC); !got.OccurredAt.Equal(want) {

@@ -109,7 +109,29 @@ func TestTheZoneInSystemInfoIsRead(t *testing.T) {
 			t.Errorf("%s: %v %v, want %v %v", c.name, got, ok, c.want, c.ok)
 		}
 	}
-	if got := SystemInfoRTC([]byte(sample1)); got != "2026-12-20 18:26:00" {
-		t.Errorf("RTC = %q", got)
+}
+
+func TestTheClockInSystemInfoIsRead(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		body string
+		want time.Time
+		ok   bool
+	}{
+		{"live EH26", "\x00*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+1:0*",
+			time.Date(2026, 12, 20, 18, 26, 0, 0, time.UTC), true},
+		{"live EH80", "\x00*getinfo:system#RTC:2026-12-17 10:24:17#GMT:+8:0*",
+			time.Date(2026, 12, 17, 10, 24, 17, 0, time.UTC), true},
+		{"missing", "\x00*getinfo:system#GMT:+1:0*", time.Time{}, false},
+		{"empty", "\x00*getinfo:system#RTC:#GMT:+1:0*", time.Time{}, false},
+		{"bad month", "\x00*getinfo:system#RTC:2026-13-20 18:26:00#GMT:+1:0*", time.Time{}, false},
+		{"no seconds", "\x00*getinfo:system#RTC:2026-12-20 18:26#GMT:+1:0*", time.Time{}, false},
+		{"junk", "\x00*getinfo:system#RTC:yesterday#GMT:+1:0*", time.Time{}, false},
+		{"key not at boundary", "\x00*getinfo:system#XRTC:2026-12-20 18:26:00#GMT:+1:0*", time.Time{}, false},
+	} {
+		got, ok := SystemInfoClock([]byte(c.body))
+		if !got.Equal(c.want) || ok != c.ok {
+			t.Errorf("%s: %v %v, want %v %v", c.name, got, ok, c.want, c.ok)
+		}
 	}
 }

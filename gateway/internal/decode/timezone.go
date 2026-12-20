@@ -89,10 +89,18 @@ func SystemInfoZone(body []byte) (time.Duration, bool) {
 	return offset, true
 }
 
-// SystemInfoRTC is the RTC field as the camera sent it, or empty when the body has none.
-func SystemInfoRTC(body []byte) string {
-	v, _ := systemInfoField(body, "RTC")
-	return v
+// SystemInfoClock is the RTC field parsed as a UTC wall clock, so it can be compared with
+// the time the caller expects without the camera's zone applied to it twice.
+func SystemInfoClock(body []byte) (time.Time, bool) {
+	v, ok := systemInfoField(body, "RTC")
+	if !ok {
+		return time.Time{}, false
+	}
+	t, err := time.ParseInLocation("2006-01-02 15:04:05", v, time.UTC)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return t, true
 }
 
 // systemInfoField finds key only at a field boundary, after # or *, and returns its value

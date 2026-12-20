@@ -132,7 +132,7 @@ func (r *rig) camera(t *testing.T, ident string) *terminal.Client {
 	if err := dev.Auth(code); err != nil {
 		t.Fatalf("auth %s: %v", ident, err)
 	}
-	if _, err := dev.Send(msgSystemInfo, []byte("\x00*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+0:0*")); err != nil {
+	if _, err := dev.Send(msgSystemInfo, []byte("\x00*getinfo:system#GMT:+0:0*")); err != nil {
 		t.Fatalf("zone answer %s: %v", ident, err)
 	}
 	return dev

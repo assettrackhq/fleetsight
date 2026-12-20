@@ -259,7 +259,7 @@ func TestAnUnknownPTZDirectionIsRefusedWithTheListOfRealOnes(t *testing.T) {
 
 func TestAPushedSnapshotIsStoredAcknowledgedAndPublished(t *testing.T) {
 	r := setup(t)
-	body := append([]byte{0}, []byte("*getinfo:system#RTC:2026-12-20 18:26:00#GMT:+0:0*")...)
+	body := append([]byte{0}, []byte("*getinfo:system#GMT:+0:0*")...)
 	if _, err := r.cam.dev.Send(jt808.MsgID(0x6006), body); err != nil {
 		t.Fatal(err)
 	}
