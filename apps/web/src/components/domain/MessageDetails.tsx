@@ -1,7 +1,7 @@
 // One message as the device sent it: time and place, the sensors, then the raw parameters.
 // A pane, the unit page and an event's thread all show the same message, so it lives here.
 
-import { hasAlarms } from '@fleetsight/contract';
+import { hasAlarms, signalSensorOf } from '@fleetsight/contract';
 import { type Message, type Messages, type Sensors, type Unit, useLoad } from '@/api';
 import { Fact } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
@@ -44,14 +44,17 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   const late = delay(msg);
   const valid = msg.params['position.valid'] === true;
   // Ignition and Mileage go by type, as a template's ids need not be the seeded ones; Signal is a
-  // custom sensor, which every seeded set and template names `signal`.
+  // custom sensor, found by its seeded id, its template entry's id or its name.
   const typed = (type: string) => {
     const key = defs?.sensors.find((s) => s.type === type)?.key;
     return key === undefined ? undefined : msg.sensors[key];
   };
   const ignition = typed('ignition');
   const odometer = typed('mileage');
-  const signal = msg.sensors.signal;
+  const signalKey = defs
+    ? signalSensorOf(defs.sensors.map((s) => ({ id: s.key, name: s.label, type: s.type })))?.id
+    : undefined;
+  const signal = msg.sensors[signalKey ?? 'signal'];
 
   return (
     <>

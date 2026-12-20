@@ -66,10 +66,12 @@ it("renames and deletes A's template without touching B's", async () => {
     { org: 'to-a', name: 'Teltonika FMB130' },
     { org: 'to-a', name: 'Teltonika FMB920' },
     { org: 'to-a', name: 'Teltonika FMC130' },
+    { org: 'to-a', name: 'Streamax N9M' },
     { org: 'to-b', name: 'JT/T 808 EH26' },
     { org: 'to-b', name: 'Teltonika FMB130' },
     { org: 'to-b', name: 'Teltonika FMB920' },
     { org: 'to-b', name: 'Teltonika FMC130' },
+    { org: 'to-b', name: 'Streamax N9M' },
   ]);
   // B's unit follows B's template, which is no reason to keep A's.
   const gone = await asA(() => deleteTemplate('eh26'));
@@ -78,9 +80,11 @@ it("renames and deletes A's template without touching B's", async () => {
     { org: 'to-a', name: 'Teltonika FMB130' },
     { org: 'to-a', name: 'Teltonika FMB920' },
     { org: 'to-a', name: 'Teltonika FMC130' },
+    { org: 'to-a', name: 'Streamax N9M' },
     { org: 'to-b', name: 'JT/T 808 EH26' },
     { org: 'to-b', name: 'Teltonika FMB130' },
     { org: 'to-b', name: 'Teltonika FMB920' },
     { org: 'to-b', name: 'Teltonika FMC130' },
+    { org: 'to-b', name: 'Streamax N9M' },
   ]);
 });

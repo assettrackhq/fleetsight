@@ -98,4 +98,18 @@ describe('MessageDetails', () => {
       '23',
     ]);
   });
+
+  it('shows Signal under a template sensor key and name', () => {
+    load.data = {
+      messages: [{ ...message, sensors: { 't.signal.1': 27 } }],
+      more: false,
+    };
+    load.sensors = {
+      sensors: [
+        { key: 't.signal.1', label: 'Signal', type: 'custom' } as Sensors['sensors'][number],
+      ],
+    };
+    const out = renderToStaticMarkup(<MessageDetails unit={unit} at={at} />);
+    expect(fact(out, 'Signal')).toBe('27');
+  });
 });

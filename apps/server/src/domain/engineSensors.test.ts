@@ -16,7 +16,7 @@ const { db } = await import('../db/client.js');
 const { calcState, interval, sensor, telemetry, vehicle } = await import('../db/schema.js');
 const { readRows } = await import('./ingest/lookBack.js');
 const { limits } = await import('../config/limits.js');
-const { ingestBatch } = await import('./ingest/ingest.js');
+const { ingestBatch, latestReadings } = await import('./ingest/index.js');
 const { changeUnit, listUnits, removeUnit, unitAnswer } = await import('./fleet/index.js');
 const sensors = await import('./sensors/index.js');
 const { pendingReplays, REPLAY, requestReplay, runReplays, spanKey, spans } = await import(
@@ -183,6 +183,35 @@ it('shows the Mileage sensor’s latest reading as the odometer, else the stored
   /// Without its Mileage sensor the unit shows the odometer it stored, as the fleet report does.
   await sensors.deleteSensor('odo-sensor', await sensorOf('odo-sensor', 'mileage'));
   expect(await shown('odo-sensor')).toBe(5000);
+});
+
+it('keeps rssi from a template Signal sensor and reads it under its template key', async () => {
+  await unit('sig-template');
+  const followed = await sensors.followTemplate('sig-template', { templateId: 'eh26' });
+  expect(followed).not.toHaveProperty('error');
+  await send([pos('sig-template', 0, 0, { 'jt808.0x30': 21 })]);
+  const rows = await db.select().from(telemetry).where(eq(telemetry.ident, 'sig-template'));
+  expect(rows.map((r) => r.rssi)).toEqual([21]);
+  const readings = (await latestReadings('sig-template')) ?? [];
+  expect(readings.find((r) => r.key === 't.signal.1')).toMatchObject({ raw: 21 });
+});
+
+it('keeps rssi for a unit whose template has only a Signal sensor', async () => {
+  await unit('sig-only');
+  const made = await sensors.createTemplate({ name: 'Signal only' });
+  if (!made || 'error' in made) throw new Error('no template');
+  const entry = await sensors.createEntry(made.id, {
+    name: 'Signal',
+    type: 'custom',
+    formulas: ['jt808.0x30'],
+  });
+  if (!entry || 'error' in entry) throw new Error('no entry');
+  await sensors.followTemplate('sig-only', { templateId: made.id });
+  await db.delete(sensor).where(and(eq(sensor.vehicleId, 'sig-only'), eq(sensor.type, 'ignition')));
+  await db.delete(sensor).where(and(eq(sensor.vehicleId, 'sig-only'), eq(sensor.type, 'mileage')));
+  await send([pos('sig-only', 0, 0, { 'jt808.0x30': 19 })]);
+  const rows = await db.select().from(telemetry).where(eq(telemetry.ident, 'sig-only'));
+  expect(rows.map((r) => r.rssi)).toEqual([19]);
 });
 
 it('recomputes a unit whose Ignition sensor changes, and not for a Signal edit', async () => {

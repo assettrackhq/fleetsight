@@ -188,12 +188,14 @@ command can be withdrawn (`cancelled`), and API keys cannot send commands.
 | `position.request`       | asks for an immediate fix (`getgps`)       | owner and operator |
 | `custom {text}`          | sends raw command text                     | owner              |
 
-The server seeds four templates with every organisation, over the raw keys with the scaling as
+The server seeds five templates with every organisation, over the raw keys with the scaling as
 formulas. FMB920 gives Ignition (`teltonika.239 != 0`), Mileage (`teltonika.16 * 0.001`, km),
 Power and Battery (`teltonika.66`, `teltonika.67`, ×0.001 to V) and Signal (`teltonika.21`); FMB130
 and FMC130 add Input 1 (`teltonika.1`) and Temperature (`teltonika.72`, signed, ×0.1 to °C). EH26
 gives Ignition (`bit(jt808.status, 1)`), Mileage (`jt808.0x01 / 10`), Storage (`jt808.0x17`) and
-Signal (`jt808.0x30`).
+Signal (`jt808.0x30`). Streamax N9M gives Ignition (`engine.ignition.status`), Signal
+(`gsm.signal.level`) and Power (`external.powersource.voltage / 100`, V); its decoder sends no
+mileage, so its template has no Mileage entry.
 
 ## What the server does with them
 
@@ -225,6 +227,17 @@ Signal (`jt808.0x30`).
   | `ibutton.code` (byte-reversed, 0 left out)  | `teltonika.78`, 16 hex digits as sent                  |
   | `gsm.sim.iccid` (decimal)                   | `teltonika.11`, hex, not stored                        |
 - The alarms column is shown only for protocols with an alarm word (JT/T 808 and its profiles).
+
+## Camera health
+
+The SD card state, the lens covered state and the lost channels arrive as fields of the gateway's
+health notice (`ingestHealth.sd`, `ingestHealth.obstructed`, `ingestHealth.lostChannels`), not as
+parameters. The server stores them on the unit (`cameraSd`, `cameraObstructed`,
+`cameraLostChannels`, with the onset times `cameraSdSince`, `cameraObstructedSince` and
+`cameraLostSince`) and every reader derives the one status through `cameraHealthOf` in
+`packages/contract/src/plain/camera.ts`. A unit with a Storage or Lens covered sensor reads that
+sensor instead, through `sensedCamera`; a unit without one keeps what its camera's last notice said.
+A card that never reported is `unknown`, not a fault.
 
 ## Adding a device
 
