@@ -94,6 +94,7 @@ it('lists the seeded EH26 template and refuses every write to a viewer', async (
   const { templates } = await json<SensorTemplates>('GET', '/v1/sensor-templates');
   expect(templates.map((t) => [t.id, t.name, t.entries.length, t.units])).toEqual([
     ['eh26', 'JT/T 808 EH26', 4, 0],
+    ['n9m', 'Streamax N9M', 3, 0],
     ['fmb130', 'Teltonika FMB130', 7, 0],
     ['fmb920', 'Teltonika FMB920', 5, 0],
     ['fmc130', 'Teltonika FMC130', 7, 0],

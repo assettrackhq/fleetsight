@@ -4610,6 +4610,79 @@
                 }
               },
               "formulas": [
+                "engine.ignition.status"
+              ],
+              "icon": "key",
+              "id": "ignition",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Ignition",
+              "shown": true,
+              "type": "ignition",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "gsm.signal.level"
+              ],
+              "icon": "signal",
+              "id": "signal",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Signal",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "",
+              "validator": null
+            },
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": null,
+              "formulas": [
+                "external.powersource.voltage / 100"
+              ],
+              "icon": "plug",
+              "id": "power",
+              "intervals": [],
+              "max": null,
+              "min": null,
+              "name": "Power",
+              "shown": true,
+              "type": "custom",
+              "unavailable": null,
+              "unit": "V",
+              "validator": null
+            }
+          ],
+          "id": "n9m",
+          "name": "Streamax N9M",
+          "units": 0
+        },
+        {
+          "entries": [
+            {
+              "calibration": [],
+              "channel": null,
+              "digital": {
+                "off": {
+                  "tone": "neutral",
+                  "word": "Off"
+                },
+                "on": {
+                  "tone": "neutral",
+                  "word": "On"
+                }
+              },
+              "formulas": [
                 "teltonika.239 != 0"
               ],
               "icon": "key",

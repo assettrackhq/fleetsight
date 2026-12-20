@@ -3,7 +3,12 @@
 // the live feed and a recompute read the same values. The sensors the unit's alerts read go the
 // same way, into the fix's `rawData`.
 
-import { type SensorDef, type SensorType, SINGLE_TYPES } from '@fleetsight/contract';
+import {
+  type SensorDef,
+  type SensorType,
+  SINGLE_TYPES,
+  signalSensorOf,
+} from '@fleetsight/contract';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   alertsFor,
@@ -136,8 +141,6 @@ const idOf = (set: CompiledSet, type: string) => set.order.find((d) => d.type ==
 
 /// Read for telemetry's `acc` alone, which the board reads, by a unit with no Ignition sensor.
 const ACC = 'ignition#protocol';
-/// The seeded Signal sensor's id, in every protocol's default set; its reading fills telemetry's `rssi`.
-const SIGNAL = 'signal';
 
 /// The Ignition of each unit's protocol, for the units among `ids` with no Ignition sensor.
 async function protocolIgnition(ids: string[]): Promise<Map<string, SensorDef>> {
@@ -188,8 +191,9 @@ export async function engineInputs(
     const own = bare.get(entry.vehicleId);
     const asked = askedOf(all, sensorRefs(draft ?? alerts.get(entry.vehicleId) ?? []));
     const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
+    const signal = signalSensorOf(all)?.id;
     const fed = [
-      ...feeding(all, ENGINE_TYPES, [...asked.map((a) => a.def.id), SIGNAL]),
+      ...feeding(all, ENGINE_TYPES, [...asked.map((a) => a.def.id), ...(signal ? [signal] : [])]),
       ...changes.values(),
       ...(own ? [own] : []),
     ];
@@ -276,7 +280,7 @@ export async function engineInputs(
     const ignition = unit && idOf(unit.set, 'ignition');
     const mileage = unit && idOf(unit.set, 'mileage');
     const acc = ignition ?? (unit?.set.order.some((d) => d.id === ACC) ? ACC : undefined);
-    const signal = unit?.set.order.some((d) => d.id === SIGNAL) ? SIGNAL : undefined;
+    const signal = signalSensorOf(unit?.set.order ?? [])?.id;
     return {
       ...entry,
       messages: entry.messages.map((m) => {
@@ -311,7 +315,7 @@ export async function engineInputs(
           set &&
           (idOf(set, 'ignition') ||
             idOf(set, 'mileage') ||
-            set.order.some((d) => d.id === SIGNAL) ||
+            signalSensorOf(set.order) ||
             bare.has(e.vehicleId))
         );
       }),

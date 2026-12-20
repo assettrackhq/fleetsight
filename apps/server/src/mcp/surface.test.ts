@@ -85,4 +85,8 @@ it('counts the tools the way the README says', () => {
   expect(word, `no word for ${MCP_TOOLS.length} tools`).toBeDefined();
   expect(readme).toContain(`MCP-${MCP_TOOLS.length}%20tools`);
   expect(readme).toContain(`with ${word} tools`);
+  expect(readFileSync('../../plugin/README.md', 'utf8')).toContain(`the ${word} tools`);
+  expect(readFileSync('../../plugin/clients/claude-code.md', 'utf8')).toContain(
+    `its ${word} tools`,
+  );
 });

@@ -59,6 +59,7 @@ describe('compileSet', () => {
     ['ain.0', false],
     ['prev(ain.0)', true],
     ['prev($[A]) ?? 0', true],
+    ['previous($[A]) ?? 0', true],
   ])('says whether %s reads an earlier message', (formula, out) => {
     const set = compileSet([def({ id: 'a', name: 'A', formula })]);
     expect('error' in set ? set.error : usesPrev(set)).toBe(out);
@@ -74,6 +75,13 @@ describe('compileSet', () => {
     const set = compileSet([
       def({ id: 'a', name: 'A', formula: '$[fuel] + 1' }),
       def({ id: 'f', name: 'Fuel', formula: '1' }),
+    ]);
+    expect('error' in set ? set.error : set.order.map((d) => d.id)).toEqual(['f', 'a']);
+  });
+  it('finds a sensor whose name has a space in the reference', () => {
+    const set = compileSet([
+      def({ id: 'a', name: 'A', formula: '$[Fuel level] + 1' }),
+      def({ id: 'f', name: 'Fuel level', formula: '1' }),
     ]);
     expect('error' in set ? set.error : set.order.map((d) => d.id)).toEqual(['f', 'a']);
   });

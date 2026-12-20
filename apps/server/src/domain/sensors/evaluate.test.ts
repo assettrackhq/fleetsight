@@ -1,4 +1,4 @@
-import type { SensorDef } from '@fleetsight/contract';
+import { DIGITAL_TYPES, SENSOR_TYPES, type SensorDef } from '@fleetsight/contract';
 import { describe, expect, it } from 'vitest';
 import { compileSet } from './compile.js';
 import { withDefaults } from './defaults.js';
@@ -207,6 +207,18 @@ describe('evaluateAlong', () => {
       inp({ 'ain.0': 'on' }),
     ]);
     expect(out.map((m) => m.get('d'))).toEqual([0, 1, 1]);
+  });
+  it('evaluates and reads every sensor type', () => {
+    for (const type of SENSOR_TYPES) {
+      const d = def({ id: 'x', name: 'X', type, formula: 'ain.0' });
+      const set = ok([d]);
+      const input = inp({ 'ain.0': type === 'driver' ? 'D1' : 12 });
+      const [m] = evaluateAlong(set, [input]);
+      const r = readingOf(set.byId.get('x') ?? d, m?.get('x') ?? null, input.at);
+      if (DIGITAL_TYPES.includes(type)) expect(r.value, type).toBe('On');
+      else if (type === 'driver') expect(r.value, type).toBe('D1');
+      else expect(r.value, type).toBe('12');
+    }
   });
   it('gives null where the formula throws', () => {
     const set = ok([def({ id: 'a', name: 'A', formula: 'ain.0' })]);

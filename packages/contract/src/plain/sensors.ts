@@ -54,3 +54,15 @@ export const SENSOR_PRESETS: readonly {
   { key: 'rpm', type: 'custom', unit: 'rpm', icon: 'gauge' },
   { key: 'seatbelt', type: 'customDigital', unit: '', icon: 'lock' },
 ];
+
+/// A unit's Signal sensor: the seeded own one (`signal`), a template entry's (`t.signal.<i>`), or
+/// a sensor named Signal, which a template copied from a unit keeps when its entry gets a new id.
+export function signalSensorOf<T extends { id: string; name: string }>(
+  sensors: readonly T[],
+): T | undefined {
+  return (
+    sensors.find((s) => s.id === 'signal') ??
+    sensors.find((s) => /^t\.signal\.\d+$/.test(s.id)) ??
+    sensors.find((s) => s.name.trim().toLowerCase() === 'signal')
+  );
+}

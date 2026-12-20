@@ -21,23 +21,28 @@ const EH26 = [
   ['Signal', 'custom', 'jt808.0x30', '', 'signal', null],
 ];
 
-const entriesOf = (org: string) =>
+const entriesOf = (org: string, template = 'eh26') =>
   acrossOrgs(async () =>
     (
       await db
         .select()
         .from(sensorTemplateEntry)
-        .where(and(eq(sensorTemplateEntry.orgId, org), eq(sensorTemplateEntry.templateId, 'eh26')))
+        .where(
+          and(eq(sensorTemplateEntry.orgId, org), eq(sensorTemplateEntry.templateId, template)),
+        )
         .orderBy(sensorTemplateEntry.position)
     ).map(({ orgId: _, templateId: __, position: ___, createdAt: ____, ...e }) => e),
   );
-const eh26Of = async (org: string) =>
-  templateSensors(
-    { id: 'eh26', name: 'JT/T 808 EH26', entries: await entriesOf(org) },
-    {
-      detached: [],
-    },
-  ).map((s) => [s.name, s.type, s.formula, s.unit, s.icon, s.channel]);
+const templateReadings = async (org: string, id: string, name: string) =>
+  templateSensors({ id, name, entries: await entriesOf(org, id) }, { detached: [] }).map((s) => [
+    s.name,
+    s.type,
+    s.formula,
+    s.unit,
+    s.icon,
+    s.channel,
+  ]);
+const eh26Of = (org: string) => templateReadings(org, 'eh26', 'JT/T 808 EH26');
 
 beforeAll(() =>
   acrossOrgs(() =>
@@ -57,7 +62,7 @@ it('gives a new organisation the Teltonika templates beside EH26', async () => {
       .map((t) => t.id)
       .sort(),
   );
-  expect(ids).toEqual(['eh26', 'fmb130', 'fmb920', 'fmc130']);
+  expect(ids).toEqual(['eh26', 'fmb130', 'fmb920', 'fmc130', 'n9m']);
   const fmb920 = await acrossOrgs(async () =>
     (
       await db
@@ -142,6 +147,21 @@ it('gives a new organisation the EH26 template, and every formula of it compiles
   expect('error' in set ? set.error : null).toBeNull();
 });
 
+it('gives a new organisation the Streamax N9M template over names its recorder sends', async () => {
+  expect(await templateReadings('tpl-a', 'n9m', 'Streamax N9M')).toEqual([
+    ['Ignition', 'ignition', 'engine.ignition.status', '', 'key', null],
+    ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
+    ['Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug', null],
+  ]);
+  const set = compileSet(
+    templateSensors(
+      { id: 'n9m', name: 'Streamax N9M', entries: await entriesOf('tpl-a', 'n9m') },
+      { detached: [] },
+    ),
+  );
+  expect('error' in set ? set.error : null).toBeNull();
+});
+
 it('seeds organisations already there from the migration, and a second run adds nothing', async () => {
   await acrossOrgs(() =>
     db.delete(sensorTemplate).where(inArray(sensorTemplate.orgId, [ORG, 'tpl-b'])),
@@ -169,7 +189,7 @@ it('seeds organisations already there from the migration, and a second run adds 
 it("keeps one organisation's templates from another's", async () => {
   await withOrg('tpl-a', () => db.insert(sensorTemplate).values({ id: 'mine', name: 'Mine' }));
   const seen = await withOrg('tpl-b', () => db.select().from(sensorTemplate));
-  expect(seen.map((t) => t.id).sort()).toEqual(['eh26', 'fmb130', 'fmb920', 'fmc130']);
+  expect(seen.map((t) => t.id).sort()).toEqual(['eh26', 'fmb130', 'fmb920', 'fmc130', 'n9m']);
   // A unit in B cannot follow A's template, even naming its id; B's own is fine.
   await expect(
     withOrg('tpl-b', () =>
