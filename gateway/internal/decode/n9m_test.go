@@ -70,6 +70,23 @@ func TestN9MIOPosition(t *testing.T) {
 	}
 }
 
+func TestN9MPositionSpeedHundredths(t *testing.T) {
+	d := newDecoder()
+	raw := `{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUS","PARAMETER":{"ACC":{"A":1},"P":{"C":0,"H":0,"J":"151.209290","S":1400,"T":"20261219173420","V":0,"W":"-33.868820"}}}`
+	m, err := n9m.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := m.IOStatus(d.LocOf("00D2000001"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pos, f := d.N9MPosition("00D2000001", st.Position, st.Ignition)
+	if pos.SpeedKmh != 14 || f.SpeedKmh != 14 {
+		t.Fatalf("speed: pos %v, frame %v", pos.SpeedKmh, f.SpeedKmh)
+	}
+}
+
 func TestN9MInputsMapping(t *testing.T) {
 	d := newDecoder()
 	m := n9mSample(t, "io-status-info.json")
@@ -207,6 +224,22 @@ func TestN9MBinaryPosition(t *testing.T) {
 	pos, f := d.N9MBinaryPosition("00D2000001", zp)
 	if pos.Params["position.valid"] != false || f.Fix {
 		t.Fatalf("a 0,0 binary frame became a fix: %+v %+v", pos, f)
+	}
+}
+
+func TestN9MBinaryPositionSpeedHundredths(t *testing.T) {
+	d := newDecoder()
+	p := &n9m.BinaryPosition{
+		Time:      time.Date(2026, 12, 19, 9, 33, 49, 0, time.UTC),
+		Latitude:  -33.868820,
+		Longitude: 151.209290,
+		Speed:     1400,
+		Heading:   9940,
+		Altitude:  1209,
+	}
+	pos, f := d.N9MBinaryPosition("00D2000001", p)
+	if pos.SpeedKmh != 14 || f.SpeedKmh != 14 {
+		t.Fatalf("speed: pos %v, frame %v", pos.SpeedKmh, f.SpeedKmh)
 	}
 }
 
@@ -356,6 +389,27 @@ func TestN9MAlarmEvent(t *testing.T) {
 	}
 	if _, ok := d.N9MAlarm(last, ua); ok {
 		t.Fatal("an unmapped alarm type became an event")
+	}
+}
+
+func TestN9MAlarmPositionSpeedHundredths(t *testing.T) {
+	d := newDecoder()
+	raw := `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Truck GPS Alarm","ALARMTYPE":105,"CMDNO":248774657,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b","P":{"C":0,"H":0,"J":"151.209290","S":5500,"T":"20250218091650","V":0,"W":"-33.868820"},"SER":"GPS_ALARM"},"SESSION":"s1"}`
+	m, err := n9m.Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := m.Alarm(d.LocOf("00D2000001"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := Frame{Ident: "00D2000001", Fix: true, Lat: -33.9, Lon: 151.2, SpeedKmh: 7}
+	e, ok := d.N9MAlarm(last, a)
+	if !ok {
+		t.Fatal("an alarm with a valid position was not read")
+	}
+	if e.SpeedKmh == nil || *e.SpeedKmh != 55 {
+		t.Fatalf("alarm speed: %v", e.SpeedKmh)
 	}
 }
 

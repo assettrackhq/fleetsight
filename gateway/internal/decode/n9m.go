@@ -32,7 +32,8 @@ func (d *Decoder) N9MHealth(info *n9m.ConnectInfo) contract.Health {
 // the report carried them. The position is also the frame the link keeps for alarms without
 // a valid fix.
 func (d *Decoder) N9MPosition(ident string, p *n9m.Position, ignition *bool, inputs ...[]n9m.Input) (contract.Position, Frame) {
-	pos, f := d.n9mPosition(ident, p.Time, p.Latitude, p.Longitude, float64(p.Speed),
+	// S is hundredths of km/h (checked against GPS distance on a moving recorder).
+	pos, f := d.n9mPosition(ident, p.Time, p.Latitude, p.Longitude, float64(p.Speed)/100,
 		float64(p.Heading), p.Altitude, p.Valid, ignition)
 	if len(inputs) > 0 {
 		for k, v := range d.N9MInputs(inputs[0]) {
@@ -75,7 +76,8 @@ func (d *Decoder) N9MModem(modem *n9m.Modem) map[string]any {
 // frame is a fix when either coordinate is non-zero, since a device without one sends zeroes.
 func (d *Decoder) N9MBinaryPosition(ident string, p *n9m.BinaryPosition) (contract.Position, Frame) {
 	valid := p.Latitude != 0 || p.Longitude != 0
-	return d.n9mPosition(ident, p.Time, p.Latitude, p.Longitude, float64(p.Speed),
+	// Same unit as S: no stored position from a moving recorder reads 100 times off.
+	return d.n9mPosition(ident, p.Time, p.Latitude, p.Longitude, float64(p.Speed)/100,
 		float64(p.Heading), int(p.Altitude), valid, nil)
 }
 
@@ -243,7 +245,8 @@ func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
 		if p.Valid {
 			f.Fix = true
 			f.Lat, f.Lon = p.Latitude, p.Longitude
-			f.SpeedKmh = float64(p.Speed)
+			// S is hundredths of km/h, the same unit as the position.
+			f.SpeedKmh = float64(p.Speed) / 100
 		}
 	} else {
 		// CURRENTTIME is device-local wall clock: the capture's P.T 09:16:50 sits beside CURRENTTIME 09:16:45 read as UTC.
