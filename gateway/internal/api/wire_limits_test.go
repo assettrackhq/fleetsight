@@ -76,6 +76,12 @@ func TestUploadFromCardRefusesStringsPastTheWireWidth(t *testing.T) {
 
 func TestOversizedCommandBodiesAreRefusedAsInvalid(t *testing.T) {
 	r := setup(t)
+	// The zone question the gateway sends on connect is also 0x8300; clear it so what is
+	// checked below is only what this request sent.
+	waitFor(t, func() bool { return r.cam.body(jt808.MsgTextMessage) != nil })
+	r.cam.mu.Lock()
+	delete(r.cam.got, jt808.MsgTextMessage)
+	r.cam.mu.Unlock()
 	var ids strings.Builder
 	ids.WriteString(`{"ids":[`)
 	for i := range 256 {

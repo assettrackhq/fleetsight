@@ -64,6 +64,9 @@ func TestACameraAlarmReachesThePlatform(t *testing.T) {
 	if err := dev.Auth(code); err != nil {
 		t.Fatalf("auth: %v", err)
 	}
+	if err := answerZone(dev); err != nil {
+		t.Fatalf("zone answer: %v", err)
+	}
 	if _, err := dev.Send(jt808.MsgLocation, fatigueReport()); err != nil {
 		t.Fatalf("report: %v", err)
 	}
@@ -135,6 +138,9 @@ func TestWhatTheGatewayCannotReadIsWrittenDown(t *testing.T) {
 	}
 	if err := dev.Auth(code); err != nil {
 		t.Fatalf("auth: %v", err)
+	}
+	if err := answerZone(dev); err != nil {
+		t.Fatalf("zone answer: %v", err)
 	}
 
 	// 0x0900 is the standard's pass-through: a real message this gateway has no case for.
@@ -225,6 +231,13 @@ func (p *platform) await(t *testing.T, match func(contract.Batch) bool) contract
 	}
 	t.Fatalf("nothing matching arrived; got %d batches", len(p.all()))
 	return contract.Batch{}
+}
+
+// answerZone answers the zone question the gateway asks on connect.
+func answerZone(dev *terminal.Client) error {
+	body := append([]byte{0}, []byte("*getinfo:system#GMT:+0:0*")...)
+	_, err := dev.Send(jt808.MsgID(0x6006), body)
+	return err
 }
 
 // fatigueReport is a 0x0200 in Stockholm at 62.4 km/h carrying a first-level T/JSATL12

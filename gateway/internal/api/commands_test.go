@@ -259,6 +259,10 @@ func TestAnUnknownPTZDirectionIsRefusedWithTheListOfRealOnes(t *testing.T) {
 
 func TestAPushedSnapshotIsStoredAcknowledgedAndPublished(t *testing.T) {
 	r := setup(t)
+	body := append([]byte{0}, []byte("*getinfo:system#GMT:+0:0*")...)
+	if _, err := r.cam.dev.Send(jt808.MsgID(0x6006), body); err != nil {
+		t.Fatal(err)
+	}
 	jpeg := []byte{0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10}
 
 	file := jt808.Multimedia{
