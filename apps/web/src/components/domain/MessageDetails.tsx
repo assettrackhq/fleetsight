@@ -52,7 +52,7 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   const ignition = typed('ignition');
   const odometer = typed('mileage');
   const signalKey = defs
-    ? signalSensorOf(defs.sensors.map((s) => ({ id: s.key, name: s.label })))?.id
+    ? signalSensorOf(defs.sensors.map((s) => ({ id: s.key, name: s.label, type: s.type })))?.id
     : undefined;
   const signal = msg.sensors[signalKey ?? 'signal'];
 

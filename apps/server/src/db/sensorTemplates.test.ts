@@ -186,6 +186,59 @@ it('seeds organisations already there from the migration, and a second run adds 
   }
 });
 
+it('backfills only N9M into an organisation that deleted seeded templates and entries', async () => {
+  const org = 'tpl-deleted';
+  await acrossOrgs(() =>
+    db.insert(organization).values({ id: org, name: 'Deleted' }).onConflictDoNothing(),
+  );
+  await acrossOrgs(async () => {
+    await db
+      .delete(sensorTemplate)
+      .where(and(eq(sensorTemplate.orgId, org), inArray(sensorTemplate.id, ['fmb920', 'n9m'])));
+    await db
+      .delete(sensorTemplateEntry)
+      .where(
+        and(
+          eq(sensorTemplateEntry.orgId, org),
+          eq(sensorTemplateEntry.templateId, 'eh26'),
+          eq(sensorTemplateEntry.id, 'storage'),
+        ),
+      );
+  });
+  const templateIds = () =>
+    acrossOrgs(async () =>
+      (await db.select().from(sensorTemplate).where(eq(sensorTemplate.orgId, org)))
+        .map((t) => t.id)
+        .sort(),
+    );
+  expect(await templateIds()).not.toContain('fmb920');
+  expect(await templateIds()).not.toContain('n9m');
+  expect((await entriesOf(org)).map((e) => e.id)).not.toContain('storage');
+  const file = readdirSync(new URL('../../drizzle/', import.meta.url)).find((f) =>
+    f.endsWith('_n9m_template.sql'),
+  );
+  const all = readFileSync(new URL(`../../drizzle/${file}`, import.meta.url), 'utf8').split(
+    '--> statement-breakpoint',
+  );
+  // Without the closing RESET ROLE, as in db/sensors.test.ts.
+  const seed = all
+    .slice(all.findIndex((s) => s.includes('SET LOCAL ROLE fs_system')))
+    .filter((s) => !s.includes('RESET ROLE'));
+  for (let run = 0; run < 2; run += 1) {
+    await db.transaction(async (tx) => {
+      for (const s of seed) await tx.execute(sql.raw(s));
+    });
+    expect(await templateIds()).not.toContain('fmb920');
+    expect(await templateIds()).toContain('n9m');
+    expect((await entriesOf(org)).map((e) => e.id)).not.toContain('storage');
+    expect(await templateReadings(org, 'n9m', 'Streamax N9M')).toEqual([
+      ['Ignition', 'ignition', 'engine.ignition.status', '', 'key', null],
+      ['Signal', 'custom', 'gsm.signal.level', '', 'signal', null],
+      ['Power', 'custom', 'external.powersource.voltage / 100', 'V', 'plug', null],
+    ]);
+  }
+});
+
 it("keeps one organisation's templates from another's", async () => {
   await withOrg('tpl-a', () => db.insert(sensorTemplate).values({ id: 'mine', name: 'Mine' }));
   const seen = await withOrg('tpl-b', () => db.select().from(sensorTemplate));
