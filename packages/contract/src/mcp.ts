@@ -314,7 +314,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'update_settings',
-    does: 'Change what the owner changes: name, zone, units, retention, sharing.',
+    does: 'Change what the owner changes: name, zone, units, sharing and letters.',
     action: 'settings.write',
     writes: true,
   },

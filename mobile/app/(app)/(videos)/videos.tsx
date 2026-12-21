@@ -15,6 +15,7 @@ import { GUTTER, SPACE, useTheme } from '@/theme';
 import {
   ask,
   Busy,
+  Button,
   Empty,
   Group,
   ListRow,
@@ -66,7 +67,7 @@ function Saved({ header }: { header: React.ReactElement }) {
       }
       ItemSeparatorComponent={RowDivider}
       ListEmptyComponent={
-        load.loading ? (
+        load.error ? undefined : load.loading ? (
           <Busy />
         ) : (
           <Empty icon="film">Nothing saved yet. Record from Live or pull from an SD card.</Empty>
@@ -94,13 +95,27 @@ function Saved({ header }: { header: React.ReactElement }) {
 }
 
 function Pulled() {
-  const load = usePoll('/v1/sd/requests');
+  const paging = usePaging('pulled');
+  const load = usePoll('/v1/sd/requests', {
+    query: { page: String(paging.page), pageSize: String(LIMITS.pageSize) },
+  });
   const retry = useSend('post', '/v1/sd/requests/{id}/retry');
   const drop = useSend('delete', '/v1/sd/requests/{id}');
+  const {
+    rows: requests,
+    more,
+    reload,
+    next,
+  } = usePaged(
+    paging,
+    load,
+    (answer) => answer.requests,
+    (request) => request.id,
+  );
   const act = async (went: Promise<unknown>) => {
     if ((await went) === null) return feel.refused();
     feel.done();
-    load.reload();
+    reload();
   };
 
   const choose = (request: SdRequest) => {
@@ -132,11 +147,11 @@ function Pulled() {
   };
 
   if (load.loading) return <Busy />;
-  const requests = load.data?.requests ?? [];
+  const refusal = load.error ?? retry.error ?? drop.error;
   return (
     <Group note="A camera that is offline is asked again as soon as it dials in.">
-      <Refusal>{load.error ?? retry.error ?? drop.error}</Refusal>
-      {requests.length === 0 ? <Empty icon="sdcard">No pulls asked for.</Empty> : null}
+      <Refusal>{refusal}</Refusal>
+      {refusal || requests.length > 0 ? null : <Empty icon="sdcard">No pulls asked for.</Empty>}
       {requests.map((request) => {
         const state = PULL_STATUS[request.status];
         return (
@@ -154,13 +169,23 @@ function Pulled() {
           />
         );
       })}
+      {more ? <Button label="Load more" kind="plain" onPress={next} /> : null}
     </Group>
   );
 }
 
 function Shared() {
-  const load = usePoll('/v1/media/shares');
+  const paging = usePaging('shared');
+  const load = usePoll('/v1/media/shares', {
+    query: { page: String(paging.page), pageSize: String(LIMITS.pageSize) },
+  });
   const revoke = useSend('delete', '/v1/media/shares/{id}');
+  const { rows, more, reload, next } = usePaged(
+    paging,
+    load,
+    (answer) => answer.links,
+    (link) => link.id,
+  );
   const choose = (link: ShareLink) =>
     ask(
       link.mediaName,
@@ -169,20 +194,19 @@ function Shared() {
         if (at !== 0) return;
         if ((await revoke.send({ params: { id: link.id } })) === null) return feel.refused();
         feel.done();
-        load.reload();
+        reload();
       },
       'Whoever has it can no longer watch.',
     );
 
   if (load.loading) return <Busy />;
   const now = Date.now();
-  const links = (load.data?.links ?? []).filter(
-    (link) => !link.revokedAt && new Date(link.expiresAt).getTime() > now,
-  );
+  const links = rows.filter((link) => !link.revokedAt && new Date(link.expiresAt).getTime() > now);
+  const refusal = load.error ?? revoke.error;
   return (
     <Group note="Links that were closed or ran out are left off.">
-      <Refusal>{load.error ?? revoke.error}</Refusal>
-      {links.length === 0 ? <Empty icon="link">Nothing is shared right now.</Empty> : null}
+      <Refusal>{refusal}</Refusal>
+      {refusal || links.length > 0 ? null : <Empty icon="link">Nothing is shared right now.</Empty>}
       {links.map((link) => (
         <ListRow
           key={link.id}
@@ -193,6 +217,7 @@ function Shared() {
           onPress={() => choose(link)}
         />
       ))}
+      {more ? <Button label="Load more" kind="plain" onPress={next} /> : null}
     </Group>
   );
 }

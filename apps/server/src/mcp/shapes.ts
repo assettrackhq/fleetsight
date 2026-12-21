@@ -6,11 +6,33 @@ import type { Answer } from './wire.js';
 /// Only the keys asked for, and only ones the row actually has: a `fields` naming nothing real
 /// would otherwise answer a page of empty objects, which looks like an empty fleet.
 export function pick(row: object, fields?: string[]): Record<string, unknown> {
-  const all = Object.entries(row);
-  const kept = (fields ?? []).filter((field) => Object.hasOwn(row, field));
-  if (kept.length === 0) return Object.fromEntries(all);
-  const values = Object.fromEntries(all);
-  return Object.fromEntries(kept.map((field) => [field, values[field]]));
+  if (!fields?.length) return { ...row };
+  const out: Record<string, unknown> = {};
+  let kept = false;
+  for (const field of fields) {
+    const parts = field.split('.');
+    let value: unknown = row;
+    let has = true;
+    for (const part of parts) {
+      if (value === null || typeof value !== 'object' || !Object.hasOwn(value, part)) {
+        has = false;
+        break;
+      }
+      value = (value as Record<string, unknown>)[part];
+    }
+    if (!has) continue;
+    let dest = out;
+    for (const part of parts.slice(0, -1)) {
+      const next = dest[part];
+      if (next === null || typeof next !== 'object' || Array.isArray(next)) {
+        dest[part] = {};
+      }
+      dest = dest[part] as Record<string, unknown>;
+    }
+    dest[parts[parts.length - 1]!] = value;
+    kept = true;
+  }
+  return kept ? out : { ...row };
 }
 
 export const SHAPES = {

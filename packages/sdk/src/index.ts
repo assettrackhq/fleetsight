@@ -49,6 +49,7 @@ export class FleetSightError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
     this.name = 'FleetSightError';
@@ -129,6 +130,7 @@ export function createClient(options: ClientOptions = {}) {
       throw new FleetSightError(
         res.status,
         refusal.success ? refusal.data.error : `${method} ${path} failed`,
+        refusal.success ? refusal.data.code : undefined,
       );
     }
 

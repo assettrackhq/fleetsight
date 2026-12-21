@@ -1,11 +1,14 @@
 // Everything the server kept — event clips, live recordings, pulls off the SD card.
 // Sharing makes a link with a password shown once, and a list of links you can revoke.
 
-import { type Me, type Units, useLoad } from '@/api';
+import { useState } from 'react';
+import { type Me, type ShareLink, type Units, useLoad } from '@/api';
 import { FindBar, Setting } from '@/components/domain/FindBar';
 import { ShareDefaults } from '@/components/domain/media/sharing';
+import { SharedLinksSection } from '@/components/domain/ShareLinks';
 import { LensLive, List, Tiles } from '@/components/icons';
 import { Page } from '@/components/layout/Page';
+import { Modal } from '@/components/ui/modal';
 import { Segmented } from '@/components/ui/tabs';
 import { SOURCE_META } from '@/domain/meta';
 import { useSavedView } from '@/lib/savedView';
@@ -20,6 +23,7 @@ export function Library({ me }: { me: Me }) {
   const unit = params.get('unit');
   const source = params.get('source');
   const view = params.get('view') === 'list' ? 'list' : 'gallery';
+  const [shares, setShares] = useState(false);
   return (
     <Page
       icon={LensLive}
@@ -85,6 +89,13 @@ export function Library({ me }: { me: Me }) {
                 />
               </Setting>
               <ShareDefaults me={me} />
+              <button
+                type="button"
+                onClick={() => setShares(true)}
+                className="inline-flex h-control items-center rounded-md border border-border px-2.5 text-body text-foreground hover:bg-muted"
+              >
+                {m.parts_title_links()}
+              </button>
             </>
           }
         />
@@ -99,6 +110,9 @@ export function Library({ me }: { me: Me }) {
           unit || source ? () => setMany({ unit: null, source: null, kind: null }) : undefined
         }
       />
+      <Modal open={shares} onClose={() => setShares(false)} title={m.parts_title_links()} wide>
+        <SharedLinksSection<ShareLink> path="/media/shares" name={(link) => link.mediaName} />
+      </Modal>
     </Page>
   );
 }

@@ -44,7 +44,7 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => {
 });
 
 const windowOf = (day: string, hour: string, spreadMin: string) => {
-  const middle = new Date(`${day}T${hour}:30:00`).getTime();
+  const middle = new Date(`${day}T${hour}:00:00`).getTime();
   const spread = Number(spreadMin) * 60_000;
   return {
     from: new Date(middle - spread).toISOString(),
@@ -154,7 +154,7 @@ export default function Find() {
       </Inset>
       {question ? (
         <Group title="Who passed">
-          {search.pending ? null : passed.length === 0 ? (
+          {search.pending || fleet.error || search.error ? null : passed.length === 0 ? (
             <Empty icon="mappin.slash">Nobody came inside the ring in that window.</Empty>
           ) : (
             passed.map(({ unit, pass }) => <Passed key={unit.id} unit={unit} pass={pass} />)

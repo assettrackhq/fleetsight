@@ -101,6 +101,12 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
         .array(
           z.object({
             ident: z.string().describe('The terminal id the camera authenticates with.'),
+            protocol: z
+              .enum(UNIT_PROTOCOLS)
+              .optional()
+              .describe(
+                'What the device speaks; the ident is read for it. Today’s rules when absent.',
+              ),
             name: z.string().optional().describe('The plate, then the ident, for a new unit.'),
             plate: z.string().optional(),
             model: z.string().optional(),
@@ -162,7 +168,9 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
       channels: z
         .array(z.unknown())
         .optional()
-        .describe('The camera channels: each with a `number`, a `label` and whether it is `on`.'),
+        .describe(
+          'The camera channels: each with a `name` and an `on` flag; the whole list, in channel order.',
+        ),
       trip: z
         .unknown()
         .optional()

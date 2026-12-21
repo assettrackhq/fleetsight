@@ -61,7 +61,11 @@ export const ZONE_READS: Record<string, ToolShape> = {
       const found = await zoneVisits(id, { from, to, q, offset, limit });
       return ok(
         `${found.total} visit${found.total === 1 ? '' : 's'}, newest first; one still inside has no leftAt.`,
-        page(found.visits, found.total, offset),
+        page(
+          found.visits.map((visit) => pick(visit, input.fields as string[])),
+          found.total,
+          offset,
+        ),
       );
     },
   },

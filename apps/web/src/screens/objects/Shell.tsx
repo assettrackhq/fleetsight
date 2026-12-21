@@ -36,6 +36,9 @@ export function ObjectsShell({ me }: { me: Me }) {
   // The Views tab was a Settings page: it still needs settings.write. A typed address lands on
   // Units, and the tab itself is left out below.
   if (!mayWrite && path.startsWith(UNIT_VIEWS)) return <Navigate to={UNITS} replace />;
+  if (!can(me, 'drivers.read') && path.startsWith('/objects/drivers'))
+    return <Navigate to={UNITS} replace />;
+  if (!can(me, 'tacho.read') && path.startsWith(TACHO)) return <Navigate to={UNITS} replace />;
   const unitTabs = mayWrite ? UNITS_TABS : UNITS_TABS.filter((tab) => tab.value !== UNIT_VIEWS);
   const title = OBJECTS.pages?.find((p) => path.startsWith(p.to))?.label ?? OBJECTS.label;
   const tacho = TACHO_TABS.filter((tab) => path.startsWith(tab.value)).at(-1);

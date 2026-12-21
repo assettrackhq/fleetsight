@@ -3,7 +3,7 @@
 // keeps the cards with the row's parameters.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import { can } from '@/access';
 import { type Dashboard, type Dashboards, type Me, type Units, useLoad, useSend } from '@/api';
 import { Tiles } from '@/components/icons';
@@ -157,6 +157,8 @@ function BoardPage({
     onListed,
     onDropped: () => setDropping(false),
   });
+
+  if (fresh && !maySave) return <Navigate to="/dashboards" replace />;
 
   const print = () =>
     window.open(

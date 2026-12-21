@@ -12,8 +12,8 @@ export const FIRST: Box = { x: 0, y: 0, w: 480, h: 300 };
  * The next free spot for a new window: left to right across the wall, then a row down, so new
  * windows never land on each other.
  */
-export function nextBox(taken: Box[], width: number): Box {
-  const w = FIRST.w;
+export function nextBox(taken: Box[], width: number, span: 1 | 2 = 1): Box {
+  const w = FIRST.w * span;
   const h = FIRST.h;
   const cols = Math.max(1, Math.floor((width + SNAP) / (w + SNAP)));
   for (let i = 0; ; i++) {

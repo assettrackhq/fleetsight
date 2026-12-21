@@ -1,10 +1,13 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "monitoring_badge_state_count": "{count} {state}",
+  "monitoring_button_delete_layout": "Delete layout",
   "monitoring_button_record": "Record",
   "monitoring_button_resume": "Resume",
+  "monitoring_button_save_layout": "Save layout",
   "monitoring_button_watch": "Watch",
   "monitoring_dialog_keep_watching": "Keep watching",
+  "monitoring_dialog_save_layout": "Save this wall as a layout",
   "monitoring_dialog_still_watching": "Still watching?",
   "monitoring_dialog_stop_watching": "Stop watching",
   "monitoring_empty_camera_quiet": "The camera is offline",
@@ -15,17 +18,38 @@
   "monitoring_empty_no_frame": "Nothing on the card",
   "monitoring_empty_no_messages_day": "No messages that day",
   "monitoring_empty_no_trips_period": "No trips in this period",
+  "monitoring_empty_nothing_kept": "No photos or clips in this period",
   "monitoring_empty_timeline_quiet": "No trips or events in the last {days} days",
   "monitoring_field_find_unit": "Name, plate or ident",
+  "monitoring_field_layout_name": "Layout name",
   "monitoring_field_search_chips": "Search chips",
   "monitoring_menu_edit_chips": "Edit chips",
+  "monitoring_receipt_layout_deleted": "Layout deleted",
+  "monitoring_receipt_layout_saved": "Layout saved",
   "monitoring_receipt_task_created": "Task created",
   "monitoring_select_all_states": "All states",
+  "monitoring_select_cameras": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "match": {
+        "countPlural=*": "Cameras · {count} need attention",
+        "countPlural=one": "Cameras · {count} needs attention"
+      },
+      "selectors": [
+        "countPlural"
+      ]
+    }
+  ],
+  "monitoring_select_layout": "Layout",
   "monitoring_select_state_count": "{state} · {count}",
   "monitoring_tab_playback": "Playback",
   "monitoring_term_body": "Body",
   "monitoring_term_built_in": "Built in",
   "monitoring_term_counters": "Counters",
+  "monitoring_term_gallery": "Gallery",
   "monitoring_term_live_view": "Live",
   "monitoring_term_media": "Media",
   "monitoring_term_other": "Other",
@@ -42,16 +66,17 @@
         "input count",
         "local countPlural = count: plural"
       ],
+      "match": {
+        "countPlural=*": "{count} clips",
+        "countPlural=one": "{count} clip"
+      },
       "selectors": [
         "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} clip",
-        "countPlural=*": "{count} clips"
-      }
+      ]
     }
   ],
   "monitoring_text_co2_kg": "{value} kg",
+  "monitoring_text_default_layout": "Layout",
   "monitoring_text_last_clip": "Last clip {when}",
   "monitoring_text_last_message": "Last message {when}",
   "monitoring_text_max_speed": "Max {speed}",
@@ -65,13 +90,13 @@
         "input count",
         "local countPlural = count: plural"
       ],
+      "match": {
+        "countPlural=*": "{count} photos",
+        "countPlural=one": "{count} photo"
+      },
       "selectors": [
         "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} photo",
-        "countPlural=*": "{count} photos"
-      }
+      ]
     }
   ],
   "monitoring_text_request_recording": "Request a recording from {camera}?",
@@ -82,13 +107,13 @@
         "input count",
         "local countPlural = count: plural"
       ],
+      "match": {
+        "countPlural=*": "{count} trips",
+        "countPlural=one": "{count} trip"
+      },
       "selectors": [
         "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} trip",
-        "countPlural=*": "{count} trips"
-      }
+      ]
     }
   ],
   "monitoring_tip_chart": "{label} over the period",
@@ -96,44 +121,27 @@
   "monitoring_tip_driving": "Driving",
   "monitoring_tip_find_unit": "Find a unit",
   "monitoring_tip_idling": "Idling",
+  "monitoring_tip_kept": "{what} · {camera} · {time}",
   "monitoring_tip_open_events": [
     {
       "declarations": [
         "input count",
         "local countPlural = count: plural"
       ],
+      "match": {
+        "countPlural=*": "{count} open events",
+        "countPlural=one": "{count} open event"
+      },
       "selectors": [
         "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "{count} open event",
-        "countPlural=*": "{count} open events"
-      }
+      ]
     }
   ],
   "monitoring_tip_open_in_live": "Open in Live",
   "monitoring_tip_route": "{from} → {to}",
   "monitoring_tip_stop": "Parked {duration} from {time}",
+  "monitoring_title_cameras": "Needs attention · {count}",
   "monitoring_title_module": "Module",
   "monitoring_title_trips_today": "Trips today",
-  "monitoring_title_units_state": "Units · {state}",
-  "monitoring_term_gallery": "Gallery",
-  "monitoring_empty_nothing_kept": "No photos or clips in this period",
-  "monitoring_tip_kept": "{what} · {camera} · {time}",
-  "monitoring_select_cameras": [
-    {
-      "declarations": [
-        "input count",
-        "local countPlural = count: plural"
-      ],
-      "selectors": [
-        "countPlural"
-      ],
-      "match": {
-        "countPlural=one": "Cameras · {count} needs attention",
-        "countPlural=*": "Cameras · {count} need attention"
-      }
-    }
-  ],
-  "monitoring_title_cameras": "Needs attention · {count}"
+  "monitoring_title_units_state": "Units · {state}"
 }

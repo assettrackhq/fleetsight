@@ -78,6 +78,8 @@ type Options struct {
 	// N9MCard is the N9M listener's history, playback and pull side. When nil and
 	// N9MLive is the listener, it is taken from N9MLive.
 	N9MCard N9MCard
+	// HowenReach is the Howen listener's reach probe.
+	HowenReach HowenReach
 	// N9MRaw sends one raw diagnostic command over that same N9M link.
 	N9MRaw N9MRaw
 	// Raw is what this build could not read. On the first day of a new camera it is the
@@ -104,11 +106,17 @@ type N9MLive interface {
 
 // N9MCard is the N9M listener's history and playback side.
 type N9MCard interface {
-	Playback(ctx context.Context, ident string, channel int, from, to time.Time) (string, error)
+	PlaybackStream(ctx context.Context, ident string, channel int, from, to time.Time, stream string) (string, error)
+	Reach(ctx context.Context, ident string) (int, error)
 	StopPlayback(ctx context.Context, ident string, channel int) error
 	PlaybackDone(ident string, channel int) <-chan struct{}
 	Busy(ident string, channel int) bool
 	ListCard(ctx context.Context, ident string, channel int, from, to time.Time) ([]n9mlink.CardClip, error)
+}
+
+// HowenReach is the Howen listener's reach probe.
+type HowenReach interface {
+	Reach(ctx context.Context, ident string) (int, error)
 }
 
 // N9MRaw is the diagnostic side of the N9M listener.

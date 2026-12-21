@@ -58,7 +58,7 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ctxPlay, cancelPlay := context.WithTimeout(r.Context(), o.cardWait(in.At, in.At.Add(time.Second)))
-		_, err := o.N9MCard.Playback(ctxPlay, ident, in.Channel, in.At, in.At.Add(time.Second))
+		_, err := o.N9MCard.PlaybackStream(ctxPlay, ident, in.Channel, in.At, in.At.Add(time.Second), "main")
 		cancelPlay()
 		if err != nil {
 			n9mLiveFail(w, ident, err)
