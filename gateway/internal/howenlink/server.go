@@ -45,6 +45,8 @@ type Server struct {
 
 	mu       sync.Mutex
 	listener net.Listener
+	linkMu   sync.Mutex
+	links    map[string]*link
 }
 
 func New(o Options) *Server {
@@ -58,7 +60,7 @@ func New(o Options) *Server {
 		o.Sessions = session.New(o.Sink, o.ActivityReport, o.Now)
 	}
 	s := &Server{
-		opts: o, conns: o.Meter.Conns(),
+		opts: o, conns: o.Meter.Conns(), links: map[string]*link{},
 		gate: admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
 	}
 	s.door = o.Sessions.Door("howen", s.gate.Closing)

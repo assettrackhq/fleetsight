@@ -47,6 +47,11 @@ type link struct {
 	// instead of waiting for a command timeout on a socket that is gone.
 	done     chan struct{}
 	doneOnce sync.Once
+	// reachMu serialises reach probes on this link; configWait receives the next
+	// CONFIGMODEL answer, which is the recorder proving it is listening.
+	reachMu      sync.Mutex
+	configWaitMu sync.Mutex
+	configWait   chan struct{}
 	// fpsMu guards fps, the configured frame rate of each channel per stream, from
 	// the answer to CONFIGMODEL GET. Zero means unknown and the live clock uses its
 	// default.
@@ -211,6 +216,7 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		ln.resolve(m.Operation, res)
 		return nil
 	case n9m.KindChannelConfig:
+		ln.configAnswered()
 		parsed, err := parseChannelFPSResult(m)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
@@ -331,6 +337,18 @@ func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
 	s.opts.Sink.Position(pos)
 	s.door.Count(ln, ln.ident, 1, 0)
 	ln.last = f
+}
+
+func (ln *link) configAnswered() {
+	ln.configWaitMu.Lock()
+	ch := ln.configWait
+	ln.configWaitMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (ln *link) writeJSON(payload []byte) error {

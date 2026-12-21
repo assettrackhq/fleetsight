@@ -40,6 +40,7 @@ export function LibraryBody({
   const { params, setMany } = useUrlFilters();
 
   const { data: units } = useLoad<Units>('/vehicles');
+  const openId = params.get('open');
   const { items, total, error, more, reload } = useInfinite<Media>(
     `/media?${libraryQuery(unit, source)}`,
     'media',
@@ -47,7 +48,14 @@ export function LibraryBody({
   );
   const unitOf = (item: Media) => units?.vehicles.find((u) => u.id === item.vehicleId) ?? null;
   // The story beside the list is in the address, so a reload or a shared link keeps it open.
-  const open = items?.find((item) => item.id === params.get('open')) ?? null;
+  // A link to a clip outside the loaded page is read on its own instead of opening an empty panel.
+  const listed = items?.find((item) => item.id === openId) ?? null;
+  const {
+    data: fetched,
+    error: openError,
+    reload: reloadOpen,
+  } = useLoad<Media>(openId && !listed ? `/media/${openId}` : null);
+  const open = listed ?? fetched ?? null;
   const show = (item: Media | null) => setMany({ open: item?.id ?? '' });
   const columns = mediaColumns({
     unitOf,
@@ -57,7 +65,7 @@ export function LibraryBody({
 
   return (
     <>
-      <Problem error={error} />
+      <Problem error={error ?? openError} />
 
       <div className={fill ? 'min-h-0 flex-1' : undefined}>
         <SplitView
@@ -73,7 +81,10 @@ export function LibraryBody({
                 unit={unitOf(open)}
                 me={me}
                 onClose={() => show(null)}
-                onChanged={reload}
+                onChanged={() => {
+                  reload();
+                  if (!listed) reloadOpen();
+                }}
               />
             ) : null
           }

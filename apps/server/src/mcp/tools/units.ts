@@ -104,8 +104,11 @@ export const UNIT_READS: Record<string, ToolShape> = {
       /// the query: the count then tells a caller how much of the fleet is still ahead of it.
       const result = await runSpec(spec);
       const count = result.rows.length;
+      const rows = result.rows
+        .slice(offset, offset + limit)
+        .map((row) => pick(row, input.fields as string[]));
       return ok(`${count} unit${count === 1 ? '' : 's'} idled between ${from} and ${to}.`, {
-        ...page(result.rows.slice(offset, offset + limit), count, offset),
+        ...page(rows, count, offset),
         columns: result.columns,
       });
     },
@@ -126,7 +129,11 @@ export const UNIT_READS: Record<string, ToolShape> = {
       const near = await nearestUnits(lat, lon, within);
       return ok(
         `${near.length} unit${near.length === 1 ? '' : 's'} near ${lat}, ${lon}, nearest first.`,
-        page(near.slice(offset, offset + limit), near.length, offset),
+        page(
+          near.slice(offset, offset + limit).map((row) => pick(row, input.fields as string[])),
+          near.length,
+          offset,
+        ),
       );
     },
   },
@@ -166,7 +173,11 @@ export const UNIT_READS: Record<string, ToolShape> = {
       }
       return ok(
         `${trips.length} trip${trips.length === 1 ? '' : 's'} on ${day}.`,
-        page(trips.slice(offset, offset + limit), trips.length, offset),
+        page(
+          trips.slice(offset, offset + limit).map((trip) => pick(trip, input.fields as string[])),
+          trips.length,
+          offset,
+        ),
       );
     },
   },
@@ -215,7 +226,11 @@ export const UNIT_READS: Record<string, ToolShape> = {
       if (!found) return noUnit(id);
       return ok(
         `${found.total} log line${found.total === 1 ? '' : 's'}, newest first.`,
-        page(found.rows, found.total, offset),
+        page(
+          found.rows.map((row) => pick(row, input.fields as string[])),
+          found.total,
+          offset,
+        ),
       );
     },
   },

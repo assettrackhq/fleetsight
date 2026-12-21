@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"sync"
 	"time"
 
 	"github.com/assettrackhq/howen"
@@ -22,11 +23,19 @@ var errRefused = errors.New("howen: device not on the allowlist")
 
 // link is one registered recorder's connection. Only its own handler touches it.
 type link struct {
-	ident string
-	conn  net.Conn
+	ident   string
+	session string
+	conn    net.Conn
 	// last is the latest position the recorder reported, which is where its alarms are
 	// placed: an alarm carries none of its own that this gateway reads.
 	last decode.Frame
+
+	writeMu    sync.Mutex
+	done       chan struct{}
+	doneOnce   sync.Once
+	reachMu    sync.Mutex
+	reachAckMu sync.Mutex
+	reachAck   chan struct{}
 }
 
 func (s *Server) serveConn(c net.Conn) {
@@ -63,6 +72,8 @@ func (s *Server) serveConn(c net.Conn) {
 		}
 	}
 	if ln != nil {
+		ln.close()
+		s.dropLink(ln)
 		s.door.Closed(ln, ln.ident, err)
 	}
 }
@@ -82,7 +93,7 @@ func (s *Server) register(c net.Conn, payload []byte) (*link, error) {
 		return nil, errRefused
 	}
 
-	ln := &link{ident: ident, conn: c}
+	ln := &link{ident: ident, session: r.Session, conn: c, done: make(chan struct{})}
 	out, err := howen.AppendJSON(nil, howen.RegisterAck, howen.Ack{Session: r.Session, Code: howen.CodeSuccess})
 	if err == nil {
 		out, err = howen.AppendJSON(out, howen.StatusSubscribe,
@@ -101,6 +112,7 @@ func (s *Server) register(c net.Conn, payload []byte) (*link, error) {
 
 	s.gate.Admit(addr)
 	s.conns.Name(addr, ident)
+	s.addLink(ln)
 	var h contract.Health
 	if n := r.Device.Channels(); n > 0 {
 		h.VideoChannels = &n
@@ -126,6 +138,9 @@ func (s *Server) message(ln *link, f howen.Frame) error {
 	case howen.AlarmData:
 		s.alarm(ln, f.Payload)
 	case howen.StatusSubscribeAck, howen.AlarmSubscribeAck:
+		if f.Type == howen.StatusSubscribeAck {
+			ln.answered()
+		}
 		var a howen.Ack
 		if err := json.Unmarshal(f.Payload, &a); err != nil {
 			slog.Warn("recorder sent an unreadable subscription answer", slog.String("ident", ln.ident),
@@ -138,6 +153,40 @@ func (s *Server) message(ln *link, f howen.Frame) error {
 		s.opts.Raw.Note("message", ln.ident, uint32(f.Type), f.Payload)
 	}
 	return nil
+}
+
+func (s *Server) addLink(ln *link) {
+	s.linkMu.Lock()
+	s.links[ln.ident] = ln
+	s.linkMu.Unlock()
+}
+
+func (s *Server) dropLink(ln *link) {
+	s.linkMu.Lock()
+	if s.links[ln.ident] == ln {
+		delete(s.links, ln.ident)
+	}
+	s.linkMu.Unlock()
+}
+
+func (s *Server) linkOf(ident string) *link {
+	s.linkMu.Lock()
+	defer s.linkMu.Unlock()
+	return s.links[ident]
+}
+
+func (ln *link) close() { ln.doneOnce.Do(func() { close(ln.done) }) }
+
+func (ln *link) answered() {
+	ln.reachAckMu.Lock()
+	ch := ln.reachAck
+	ln.reachAckMu.Unlock()
+	if ch != nil {
+		select {
+		case ch <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func (s *Server) status(ln *link, payload []byte) {
@@ -180,6 +229,8 @@ func (s *Server) alarm(ln *link, payload []byte) {
 }
 
 func (ln *link) write(b []byte) error {
+	ln.writeMu.Lock()
+	defer ln.writeMu.Unlock()
 	_ = ln.conn.SetWriteDeadline(time.Now().Add(writeWait))
 	_, err := ln.conn.Write(b)
 	return err

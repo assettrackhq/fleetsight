@@ -295,7 +295,7 @@ func main() {
 		AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
 		FTPHost: cfg.FTPPublicHost, FTPPort: cfg.FTPPublicPort,
 		FTPUser: cfg.FTPUser, FTPPass: cfg.FTPPass,
-		Pulls: pulls, Live: streams, N9MLive: n9mLive, N9MRaw: n9mRaw, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
+		Pulls: pulls, Live: streams, N9MLive: n9mLive, N9MRaw: n9mRaw, HowenReach: recorders, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
 		CommandWait: cfg.CommandWait, FrameWait: cfg.FrameWait,
 	}))
 	go func() {

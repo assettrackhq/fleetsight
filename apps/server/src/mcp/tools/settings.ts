@@ -104,7 +104,11 @@ export const SETTINGS_READS: Record<string, ToolShape> = {
       });
       return ok(
         `${found.total} audit row${found.total === 1 ? '' : 's'} match, ${found.rows.length} on this page.`,
-        page(found.rows, found.total, offset),
+        page(
+          found.rows.map((row) => pick(row, input.fields as string[])),
+          found.total,
+          offset,
+        ),
       );
     },
   },

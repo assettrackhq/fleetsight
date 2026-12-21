@@ -1,7 +1,6 @@
 // A zone's visits under its settings: who came in over a period, newest first, a page at a time,
 // narrowed by the unit's name. A row opens that unit's playback at the moment it entered.
 
-import { useDeferredValue, useState } from 'react';
 import { useLoad, type ZoneVisit, type ZoneVisits } from '@/api';
 import { PeriodField } from '@/components/domain/PeriodField';
 import { VehicleFront } from '@/components/icons';
@@ -11,16 +10,10 @@ import { SearchField } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { PAGE_SIZE, Pager } from '@/components/ui/pager';
 import { ActionRow, RowGroup } from '@/components/ui/setting-rows';
-import {
-  LIST_PRESETS,
-  ofDay,
-  type Period,
-  PRESETS,
-  type PresetKey,
-  resolve,
-} from '@/domain/period';
+import { LIST_PRESETS, ofDay, PRESETS, periodParams, readPeriod, resolve } from '@/domain/period';
 import { at, clock, day, dayAt, span } from '@/format';
 import { cn } from '@/lib/cn';
+import { useUrlFilters } from '@/lib/useUrlFilters';
 import { m } from '@/paraglide/messages.js';
 
 const NAMED = LIST_PRESETS.map((key) => ({
@@ -71,11 +64,9 @@ function When({ visit }: { visit: ZoneVisit }) {
 
 export function ZoneVisitRows({ zoneId }: { zoneId: string }) {
   const go = useGo();
-  const [page, setPage] = useState(1);
-  const [preset, setPreset] = useState<PresetKey | null>('today');
-  const [period, setPeriod] = useState<Period>(resolve('today'));
-  const [text, setText] = useState('');
-  const q = useDeferredValue(text.trim());
+  const { params, set, setMany, page, setPage } = useUrlFilters();
+  const { key: preset, period } = readPeriod(params, 'today');
+  const q = params.get('q')?.trim() ?? '';
   const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
   if (period.from) query.set('from', period.from);
   if (period.to) query.set('to', period.to);
@@ -97,21 +88,14 @@ export function ZoneVisitRows({ zoneId }: { zoneId: string }) {
           value={period}
           presetKey={preset}
           presets={NAMED.map((p) => ({ ...p, period: resolve(p.key) }))}
-          onChange={(key, next) => {
-            setPreset(key);
-            setPeriod(next);
-            setPage(1);
-          }}
+          onChange={(key, next) => setMany(periodParams(key, next))}
         />
         <SearchField
           aria-label={m.objects_field_search_units()}
           placeholder={m.objects_field_search_units()}
           className="min-w-32 flex-1"
-          value={text}
-          onChange={(e) => {
-            setText(e.currentTarget.value);
-            setPage(1);
-          }}
+          value={params.get('q') ?? ''}
+          onChange={(e) => set('q', e.currentTarget.value || null)}
         />
       </div>
       {!data ? (

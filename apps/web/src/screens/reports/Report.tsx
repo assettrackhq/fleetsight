@@ -3,7 +3,7 @@
 // template, the table follows as it changes, and Save keeps it for every card that shows it.
 
 import { useEffect, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { can } from '@/access';
 import {
   type FieldCatalog,
@@ -196,6 +196,8 @@ function ReportBody({
     setDropping(false);
     if (gone) navigate('/reports');
   }
+
+  if (fresh && !maySave) return <Navigate to="/reports" replace />;
 
   const file = `${name}-${day(new Date(span.period.from))}-to-${day(new Date(span.period.to))}`;
   if (!fresh && templates && !kept)

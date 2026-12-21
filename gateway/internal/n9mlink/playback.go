@@ -3,6 +3,7 @@ package n9mlink
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -53,6 +54,7 @@ func (r *playbackRequest) finish() { r.doneOnce.Do(func() { close(r.done) }) }
 type playbackSession struct {
 	ident   string
 	channel int
+	stream  n9m.StreamType
 	window  time.Duration
 
 	ctx    context.Context
@@ -78,6 +80,16 @@ type playbackSession struct {
 // returns: the media connection that answers it is served like live video and fed into
 // the same writer. It returns the first stream name.
 func (s *Server) Playback(ctx context.Context, ident string, channel int, from, to time.Time) (string, error) {
+	return s.PlaybackStream(ctx, ident, channel, from, to, "main")
+}
+
+// PlaybackStream starts playback on the requested stream: "sub" is the recorder's
+// lower-resolution copy and anything else is its main recording.
+func (s *Server) PlaybackStream(ctx context.Context, ident string, channel int, from, to time.Time, stream string) (string, error) {
+	streamType := n9m.StreamMain
+	if stream == "sub" {
+		streamType = n9m.StreamSub
+	}
 	if channel < 1 || channel > 31 {
 		return "", fmt.Errorf("%w: channel %d", n9m.ErrCommand, channel)
 	}
@@ -140,7 +152,7 @@ func (s *Server) Playback(ctx context.Context, ident string, channel int, from, 
 
 	sessCtx, cancel := context.WithCancel(context.Background())
 	sess := &playbackSession{
-		ident: ident, channel: channel, window: to.Sub(from),
+		ident: ident, channel: channel, stream: streamType, window: to.Sub(from),
 		ctx: sessCtx, cancel: cancel, done: make(chan struct{}),
 	}
 	s.liveMu.Lock()
@@ -343,6 +355,47 @@ func (s *Server) endPlayback(sess *playbackSession) {
 	sess.doneOnce.Do(func() { close(sess.done) })
 }
 
+// playbackPayload is n9m.RequestPlayback with STREAMTYPE chosen. The library fixes
+// playback to the main stream; the recorder accepts 0 for its sub stream.
+func playbackPayload(session string, channel int, start, end, addr, streamName string, stream n9m.StreamType) ([]byte, error) {
+	if channel < 1 || start == "" || end == "" || addr == "" || streamName == "" ||
+		(stream != n9m.StreamSub && stream != n9m.StreamMain) {
+		return nil, n9m.ErrCommand
+	}
+	return json.Marshal(struct {
+		Module    string `json:"MODULE"`
+		Operation string `json:"OPERATION"`
+		Parameter struct {
+			Channel    int    `json:"CHANNEL"`
+			StartTime  string `json:"STARTTIME"`
+			EndTime    string `json:"ENDTIME"`
+			IPAndPort  string `json:"IPANDPORT"`
+			StreamName string `json:"STREAMNAME"`
+			StreamType int    `json:"STREAMTYPE"`
+			VideoType  int    `json:"VIDEOTYPE"`
+			PBST       int    `json:"PBST"`
+		} `json:"PARAMETER"`
+		Session string `json:"SESSION"`
+	}{
+		Module:    n9m.ModuleMediaStream,
+		Operation: n9m.OpRequestRemotePlayback,
+		Parameter: struct {
+			Channel    int    `json:"CHANNEL"`
+			StartTime  string `json:"STARTTIME"`
+			EndTime    string `json:"ENDTIME"`
+			IPAndPort  string `json:"IPANDPORT"`
+			StreamName string `json:"STREAMNAME"`
+			StreamType int    `json:"STREAMTYPE"`
+			VideoType  int    `json:"VIDEOTYPE"`
+			PBST       int    `json:"PBST"`
+		}{
+			Channel: channel, StartTime: start, EndTime: end, IPAndPort: addr,
+			StreamName: streamName, StreamType: int(stream), VideoType: 2, PBST: 0,
+		},
+		Session: session,
+	})
+}
+
 // requestPlaybackSegment sends one REQUESTREMOTEPLAYBACK with a fresh stream name and
 // retries TASK FULL with the same growing slot-free wait live uses.
 func (s *Server) requestPlaybackSegment(ctx context.Context, sess *playbackSession, seg playbackSegment) (*playbackRequest, error) {
@@ -393,10 +446,8 @@ func (s *Server) requestPlaybackOnce(ctx context.Context, sess *playbackSession,
 	linkSession := ln.session
 	s.liveMu.Unlock()
 
-	payload, err := n9m.RequestPlayback(n9m.PlaybackRequest{
-		Session: linkSession, Channel: sess.channel, Start: seg.Start, End: seg.End,
-		IPAndPort: s.opts.MediaAddr, StreamName: name,
-	})
+	payload, err := playbackPayload(linkSession, sess.channel, seg.Start, seg.End,
+		s.opts.MediaAddr, name, sess.stream)
 	if err != nil {
 		s.withdrawPlaybackRequest(req)
 		return nil, err

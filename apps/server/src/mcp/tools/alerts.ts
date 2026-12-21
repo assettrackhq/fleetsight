@@ -49,7 +49,12 @@ export const ALERT_READS: Record<string, ToolShape> = {
       return ok(
         `Firings: ${found.total}, newest first; only a fired one runs its actions.`,
         page(
-          addressed(caller) ? found.firings : found.firings.map(firingWithoutAddresses),
+          found.firings.map((firing) =>
+            pick(
+              addressed(caller) ? firing : firingWithoutAddresses(firing),
+              input.fields as string[],
+            ),
+          ),
           found.total,
           offset,
         ),

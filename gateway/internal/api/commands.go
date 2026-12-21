@@ -4,6 +4,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"github.com/assettrackhq/jt808/jsatl"
 	"github.com/assettrackhq/n9m"
 
+	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/fleetsight/gateway/internal/howenlink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
 	"github.com/assettrackhq/fleetsight/gateway/internal/n9mlink"
@@ -289,7 +292,7 @@ func (o Options) playback(w http.ResponseWriter, r *http.Request) {
 	}
 	if n9m {
 		ctx, cancel := context.WithTimeout(r.Context(), o.cardWait(in.From, in.To))
-		_, err := o.N9MCard.Playback(ctx, ident, in.Channel, in.From, in.To)
+		_, err := o.N9MCard.PlaybackStream(ctx, ident, in.Channel, in.From, in.To, in.Stream)
 		cancel()
 		if err != nil {
 			undo()
@@ -470,7 +473,7 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), o.cardWait(in.From, in.To))
-		_, err := o.N9MCard.Playback(ctx, ident, in.Channel, in.From, in.To)
+		_, err := o.N9MCard.PlaybackStream(ctx, ident, in.Channel, in.From, in.To, in.Stream)
 		cancel()
 		if err != nil {
 			undo()
@@ -796,9 +799,25 @@ func (o Options) queryParams(w http.ResponseWriter, r *http.Request) {
 func (o Options) reach(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
 	defer cancel()
+	ident := r.PathValue("ident")
+	protocol := ""
+	for _, d := range o.Server.Sessions().Devices() {
+		if d.Ident == ident {
+			protocol = d.Protocol
+			break
+		}
+	}
+	if protocol == "" {
+		write(w, http.StatusOK, map[string]any{"state": "not_connected"})
+		return
+	}
+	if protocol != "jt808" {
+		o.reachOther(w, ctx, ident, protocol)
+		return
+	}
 	ask := jt808.QuerySomeParameters{IDs: []uint32{jt808.ParamHeartbeat}}
 	start := time.Now()
-	msg, err := o.Server.Ask(ctx, r.PathValue("ident"), jt808.MsgQuerySomeParams, ask.AppendBody(nil), jt808.MsgParameterList)
+	msg, err := o.Server.Ask(ctx, ident, jt808.MsgQuerySomeParams, ask.AppendBody(nil), jt808.MsgParameterList)
 	switch {
 	case errors.Is(err, ingest.ErrNotConnected):
 		write(w, http.StatusOK, map[string]any{"state": "not_connected"})
@@ -817,6 +836,50 @@ func (o Options) reach(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	write(w, http.StatusOK, out)
+}
+
+// reachOther asks each protocol's own application-level question, since 0x8106 is
+// JT/T 808 only. A connected modem is not proof that the camera software is listening.
+func (o Options) reachOther(w http.ResponseWriter, ctx context.Context, ident, protocol string) {
+	var (
+		rtt  int
+		err  error
+		miss error
+	)
+	switch protocol {
+	case "n9m":
+		miss = n9mlink.ErrNotConnected
+		if o.N9MCard == nil {
+			err = miss
+		} else {
+			rtt, err = o.N9MCard.Reach(ctx, ident)
+		}
+	case "howen":
+		miss = howenlink.ErrNotConnected
+		if o.HowenReach == nil {
+			err = miss
+		} else {
+			rtt, err = o.HowenReach.Reach(ctx, ident)
+		}
+	case "teltonika":
+		miss = device.ErrNotConnected
+		props, _ := json.Marshal(map[string]string{"text": "getinfo"})
+		var ans device.Answer
+		ans, err = o.Devices.Do(ctx, ident, device.Command{Name: "custom", Properties: props})
+		rtt = ans.RttMs
+	default:
+		write(w, http.StatusOK, map[string]any{"state": "silent"})
+		return
+	}
+	if errors.Is(err, miss) {
+		write(w, http.StatusOK, map[string]any{"state": "not_connected"})
+		return
+	}
+	if err != nil {
+		write(w, http.StatusOK, map[string]any{"state": "silent"})
+		return
+	}
+	write(w, http.StatusOK, map[string]any{"state": "answered", "rttMs": rtt})
 }
 
 // controlActions are the terminal-wide commands, named the way a button is labelled.

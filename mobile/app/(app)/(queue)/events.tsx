@@ -126,11 +126,13 @@ export default function Events() {
             </Txt>
           )}
           ListEmptyComponent={
-            <Empty icon="checkmark.circle">
-              {narrowed === 'mine'
-                ? 'Nothing of yours in this state.'
-                : 'Nothing waiting under this filter.'}
-            </Empty>
+            load.error || moved.error ? undefined : (
+              <Empty icon="checkmark.circle">
+                {narrowed === 'mine'
+                  ? 'Nothing of yours in this state.'
+                  : 'Nothing waiting under this filter.'}
+              </Empty>
+            )
           }
           ListFooterComponent={
             more ? <Busy label="Older cards…" /> : <View style={{ height: SPACE.xxl }} />

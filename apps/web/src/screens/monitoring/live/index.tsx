@@ -5,7 +5,16 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { can } from '@/access';
-import type { Me, Unit, Zone } from '@/api';
+import {
+  api,
+  type Layout,
+  type Layouts,
+  type Me,
+  type Unit,
+  useLoad,
+  useSend,
+  type Zone,
+} from '@/api';
 import { limits } from '@/app/limits';
 import { FleetMap } from '@/components/domain/maps';
 import {
@@ -19,17 +28,14 @@ import {
 } from '@/components/domain/recording';
 import { Button } from '@/components/ui/button';
 import { Confirm } from '@/components/ui/modal';
-import { MINUTE_MS } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
 import { DockPane, useDock } from '../dock';
 import { Worklist } from '../Worklist';
-import { type Box, fitBox, nextBox } from './place';
+import { LayoutBar } from './layout-bar';
+import { type Box, FIRST, fitBox, nextBox, SNAP } from './place';
+import { SaveLayoutDialog } from './save-layout-dialog';
+import { ASK_AFTER_MS, type Cam } from './wall';
 import { UnitWindow } from './window';
-
-/** Ten minutes of watching, then the wall asks whether anyone is still there. */
-const ASK_AFTER_MS = 10 * MINUTE_MS;
-
-type Cam = { vehicleId: string; channel: number };
 
 export function LiveView({
   me,
@@ -57,6 +63,16 @@ export function LiveView({
   /** The recordings the wall paused when it stopped, and so resumes when it starts again. */
   const halted = useRef<number[]>([]);
   const [area, setArea] = useState({ w: 1000, h: 600 });
+  const layoutsLoad = useLoad<Layouts>('/live/layouts');
+  const {
+    send: saveLayoutRequest,
+    busy: savingLayout,
+    error: layoutError,
+    clear: clearLayoutError,
+  } = useSend();
+  const [savingOpen, setSavingOpen] = useState(false);
+  const [layoutName, setLayoutName] = useState('');
+  const [chosenLayout, setChosenLayout] = useState('');
   const running = (id: string) => recs.find((r) => r.unitId === id && r.endedAt === null) ?? null;
 
   useEffect(() => {
@@ -149,12 +165,88 @@ export function LiveView({
     return () => window.clearTimeout(timer);
   }, [paused, total, asking]);
 
+  const closeSave = () => {
+    setSavingOpen(false);
+    clearLayoutError();
+  };
+
   const stopAll = useCallback(() => {
     setAsking(false);
     // A recording orders its camera's stream itself, so pausing the tiles alone stops nothing.
     halted.current = pauseAll();
     setPaused(true);
   }, []);
+
+  const wallTiles = onWall.flatMap((id) =>
+    camsOf(id).map((channel) => ({
+      vehicleId: id,
+      channel,
+      span: ((boxes[id]?.w ?? FIRST.w) >= FIRST.w * 2 - SNAP ? 2 : 1) as 1 | 2,
+    })),
+  );
+
+  async function saveLayout() {
+    if (wallTiles.length === 0) return;
+    const made = await saveLayoutRequest(
+      () =>
+        api.post<Layout>('/live/layouts', {
+          name: layoutName.trim() || m.monitoring_text_default_layout(),
+          tiles: wallTiles,
+        }),
+      m.monitoring_receipt_layout_saved(),
+    );
+    if (!made) return;
+    setSavingOpen(false);
+    setLayoutName('');
+    setChosenLayout(made.id);
+    layoutsLoad.reload();
+  }
+
+  async function removeLayout() {
+    if (!chosenLayout) return;
+    const gone = await saveLayoutRequest(async () => {
+      await api.del(`/live/layouts/${chosenLayout}`);
+      return true;
+    }, m.monitoring_receipt_layout_deleted());
+    if (!gone) return;
+    setChosenLayout('');
+    layoutsLoad.reload();
+  }
+
+  function applyLayout(layout: Layout) {
+    const grouped = new Map<string, { channels: number[]; span: 1 | 2 }>();
+    for (const tile of layout.tiles) {
+      const group = grouped.get(tile.vehicleId) ?? { channels: [], span: 1 };
+      if (!group.channels.includes(tile.channel)) group.channels.push(tile.channel);
+      if (tile.span > group.span) group.span = tile.span;
+      grouped.set(tile.vehicleId, group);
+    }
+    for (const id of Object.keys(boxes)) {
+      const rec = running(id);
+      if (rec) stop(rec.key);
+    }
+    const byId = new Map((units ?? []).map((unit) => [unit.id, unit]));
+    const nextBoxes: Record<string, Box> = {};
+    const nextOrder: string[] = [];
+    const nextWatched: Cam[] = [];
+    const nextRecords: { unit: Unit; channels: number[] }[] = [];
+    let taken: Box[] = [];
+    for (const [id, group] of grouped) {
+      const unit = byId.get(id);
+      if (!unit) continue;
+      const box = nextBox(taken, area.w, group.span);
+      taken = [...taken, box];
+      nextBoxes[id] = box;
+      nextOrder.push(id);
+      if (mayRecord) nextRecords.push({ unit, channels: group.channels });
+      else for (const channel of group.channels) nextWatched.push({ vehicleId: id, channel });
+    }
+    setBoxes(nextBoxes);
+    setOrder(nextOrder);
+    setWatched(nextWatched);
+    for (const { unit, channels } of nextRecords) record(unit, channels);
+    wake();
+  }
 
   return (
     <>
@@ -215,6 +307,33 @@ export function LiveView({
           {m.monitoring_button_resume()}
         </Button>
       ) : null}
+      <LayoutBar
+        layouts={layoutsLoad.data?.layouts ?? []}
+        chosen={chosenLayout}
+        error={layoutsLoad.error ?? layoutError}
+        canSave={wallTiles.length > 0}
+        busy={savingLayout}
+        onChoose={(id) => {
+          setChosenLayout(id);
+          const layout = layoutsLoad.data?.layouts.find((one) => one.id === id);
+          if (layout) applyLayout(layout);
+        }}
+        onSave={() => {
+          clearLayoutError();
+          setLayoutName('');
+          setSavingOpen(true);
+        }}
+        onDelete={() => void removeLayout()}
+      />
+      <SaveLayoutDialog
+        open={savingOpen}
+        name={layoutName}
+        busy={savingLayout}
+        disabled={wallTiles.length === 0}
+        onName={setLayoutName}
+        onClose={closeSave}
+        onConfirm={() => void saveLayout()}
+      />
       <Confirm
         open={asking}
         onClose={stopAll}

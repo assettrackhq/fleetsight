@@ -66,11 +66,11 @@ export const schemas = {
       .string()
       .optional()
       .describe('ISO end: visits that begin before it. No bound when absent.'),
-    ...paging,
+    ...listing,
   },
   list_commands: {
     vehicleId: z.string().describe('The unit, from `list_units`.'),
-    ...paging,
+    ...listing,
   },
   list_alerts: {
     ...listing,
@@ -80,7 +80,7 @@ export const schemas = {
       .string()
       .optional()
       .describe("One alert's firings, from `list_alerts`; every alert's when absent."),
-    ...paging,
+    ...listing,
   },
   test_alert: {
     alertId: z
@@ -96,6 +96,15 @@ export const schemas = {
     to: DAY.describe('Last day of the window, inclusive. Today when absent.'),
     type: z.string().optional().describe('An event type, exactly as list_events answers it.'),
     unit: z.string().optional().describe('A unit id from list_units.'),
+    units: z
+      .string()
+      .optional()
+      .describe('Unit ids, comma-separated or repeated; narrows to any of them.'),
+    groups: z
+      .string()
+      .optional()
+      .describe('Unit group ids, comma-separated or repeated; their members join `units`.'),
+    assignee: z.string().optional().describe('A user id, or `none` for unassigned cards.'),
     severity: z.number().int().optional().describe('This severity and above.'),
     review: z.enum(CARD_STATUS).optional().describe('Only cards in this review state.'),
     q: z
@@ -108,13 +117,13 @@ export const schemas = {
     from: DAY.describe('First day of the window. The first day the install keeps when absent.'),
     to: DAY.describe('Last day of the window, inclusive. Today when absent.'),
     unit: z.string().optional().describe('A unit id from list_units.'),
-    ...paging,
+    ...listing,
   },
   find_nearest_units: {
     lat: z.number().describe('Latitude of the point.'),
     lon: z.number().describe('Longitude of the point.'),
     withinKm: z.number().optional().describe('Only units within this many kilometres.'),
-    ...paging,
+    ...listing,
   },
   get_event: {
     eventId: z.string().describe('The card, from `list_events`.'),
@@ -125,7 +134,7 @@ export const schemas = {
   list_trips: {
     unitId: z.string().describe('The unit, from `list_units`.'),
     day: DAY.describe("The day the trips began on. Today in the install's zone when absent."),
-    ...paging,
+    ...listing,
   },
   get_trip_thread: {
     unitId: z.string().describe('The unit, from `list_units`.'),
@@ -146,7 +155,7 @@ export const schemas = {
     unitId: z.string().describe('The unit, from `list_units`.'),
     from: z.string().optional().describe('ISO start of a window. No bound when absent.'),
     to: z.string().optional().describe('ISO end of that window. Now when absent.'),
-    ...paging,
+    ...listing,
   },
   list_people: {
     ...listing,
@@ -160,7 +169,7 @@ export const schemas = {
     q: z.string().optional().describe('Free text over the actor, the action and the target.'),
     from: DAY.describe('First day of the window. No bound when absent.'),
     to: DAY.describe('Last day of the window, inclusive. No bound when absent.'),
-    ...paging,
+    ...listing,
   },
   get_fleet_digest: {
     days: z

@@ -2,7 +2,7 @@
 import { listCommands } from '../../domain/commands/index.js';
 import { findUnit } from '../../domain/fleet/index.js';
 import { noUnit } from '../common.js';
-import { READ, type ToolShape } from '../shapes.js';
+import { pick, READ, type ToolShape } from '../shapes.js';
 import { ok, page, window } from '../wire.js';
 import { schemas } from './schemas.js';
 
@@ -21,7 +21,11 @@ export const COMMAND_READS: Record<string, ToolShape> = {
       const { commands, total } = await listCommands(id, { offset, limit });
       return ok(
         `${unit.name || id}: ${total} command${total === 1 ? '' : 's'}.`,
-        page(commands, total, offset),
+        page(
+          commands.map((command) => pick(command, input.fields as string[])),
+          total,
+          offset,
+        ),
       );
     },
   },
