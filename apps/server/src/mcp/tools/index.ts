@@ -4,7 +4,6 @@ import { ALERT_READS } from './alerts.js';
 import { COMMAND_READS } from './commands.js';
 import { DASHBOARD_READS } from './dashboards.js';
 import { EVENT_READS } from './events.js';
-import { REPORT_READS } from './reports.js';
 import { SENSOR_READS } from './sensors.js';
 import { SETTINGS_READS } from './settings.js';
 import { UNIT_READS } from './units.js';
@@ -36,7 +35,6 @@ export const READS: Record<string, ToolShape> = {
   get_settings: SETTINGS_READS.get_settings!,
   list_saved_reports: SETTINGS_READS.list_saved_reports!,
   list_audit: SETTINGS_READS.list_audit!,
-  run_report: REPORT_READS.run_report!,
   list_dashboards: DASHBOARD_READS.list_dashboards!,
   run_dashboard: DASHBOARD_READS.run_dashboard!,
 };

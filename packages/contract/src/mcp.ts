@@ -164,7 +164,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
     name: 'run_report',
     does: 'A saved report template, or a spec, over a window and units.',
     action: 'report.run',
-    writes: false,
+    writes: true,
   },
   {
     name: 'save_report',

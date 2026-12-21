@@ -525,16 +525,21 @@ it('names the person a key belongs to on the audit row of its call', async () =>
   expect(line?.detail).toMatchObject({ keyId: 'k-owned', owner: 'u-keyholder' });
 });
 
-it('audits an agent running a report or reading dashboards like any other read', async () => {
+it('audits an agent running a report as a write or reading dashboards like any other read', async () => {
   const { audit } = await import('../db/schema.js');
   const client = await connect(keyFor('viewer'));
   await call(client, 'run_report', SAMPLE.run_report!);
   await call(client, 'list_dashboards', {});
   await call(client, 'run_dashboard', SAMPLE.run_dashboard!);
 
-  const actions = new Set((await db.select().from(audit)).map((row) => row.action));
-  for (const tool of ['run_report', 'list_dashboards', 'run_dashboard'])
+  const rows = await db.select().from(audit);
+  const actions = new Set(rows.map((row) => row.action));
+  expect(actions).toContain('report.run');
+  for (const tool of ['list_dashboards', 'run_dashboard'])
     expect(actions, tool).toContain(`agent.${tool}`);
+  const ran = rows.filter((row) => row.action === 'report.run').at(-1);
+  expect(ran).toMatchObject({ actorName: 'viewer key', actorKind: 'agent' });
+  expect(ran?.detail).toMatchObject({ keyId: 'k-viewer', rows: expect.any(Number) });
 });
 
 it("audits an agent's read of a resource, naming the key and the unit or card", async () => {
