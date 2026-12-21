@@ -7,7 +7,7 @@ import type { Span } from '@/charts/zoom';
 import { usableChannels } from '@/domain/channels';
 import { MINUTE_MS } from '@/domain/time';
 import { type Picking, pickAround } from './footage';
-import type { Watch } from './watch';
+import { cardStartChannels, type Watch } from './watch';
 
 const PICK_VIEW_MS = 10 * MINUTE_MS;
 
@@ -71,10 +71,10 @@ export function useLaneActs({
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   }, [picking]);
-  // The cameras the pane has on play again from the second; none on, its first camera.
+  // The cameras the pane has on play again from the second; none on, its first camera, or every
+  // usable one on a unit that plays its cards together.
   const watchAt = (unit: Unit, at: number): Watch | null => {
-    const n = channelOf(unit);
-    const channels = watch?.unitId === unit.id ? watch.channels : n === null ? [] : [n];
+    const channels = watch?.unitId === unit.id ? watch.channels : cardStartChannels(unit);
     return channels.length > 0 ? { unitId: unit.id, at, channels } : null;
   };
 

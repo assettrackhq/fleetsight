@@ -22,7 +22,7 @@ import { useMapLayers } from './layers';
 import { mergedTimes, secondOf, union, useRested } from './math';
 import { FocusPane } from './pane';
 import { UnitActs } from './tools';
-import { seekCards, type Watch } from './watch';
+import { sameCardWatch, seekCards, type Watch } from './watch';
 
 const PICKS = UNIT_PRESETS.map((key) => ({
   key,
@@ -181,7 +181,7 @@ export function PlaybackView({
     setWatch(next);
     setPlaying(false);
     // What loaded stays drawn after a stop, until the card plays from elsewhere.
-    if (next && next.at !== watch?.at) setAhead(null);
+    if (next && !sameCardWatch(next, watch)) setAhead(null);
   };
   // Inside what has loaded the picture jumps there; elsewhere the card plays again from that second,
   // or the picture, which the clock follows while it plays, would pull the clock straight back.
