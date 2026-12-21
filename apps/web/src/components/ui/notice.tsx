@@ -4,6 +4,7 @@ import { Check, Loader2, RotateCcw } from '@/components/icons';
 import { SECOND_MS } from '@/domain/time';
 import { keysFree } from '@/lib/keys';
 import { m } from '@/paraglide/messages.js';
+import { Button } from './button';
 import { Progress } from './feedback';
 
 // The one way a screen reports a failure: the same red line everywhere, or nothing at all.
@@ -13,6 +14,30 @@ export function Problem({ error }: { error: string | null }) {
     <p role="alert" className="text-body text-danger">
       {error}
     </p>
+  );
+}
+
+/** A failed load inside a card, a lane or a widget: the red line and, where it can, a retry.
+ *  A page that could not load at all takes `FailedState` instead. */
+export function RetryProblem({
+  error,
+  onRetry,
+  className = 'space-y-2 p-3',
+}: {
+  error: string | null;
+  onRetry?: () => void;
+  className?: string;
+}) {
+  if (!error) return null;
+  return (
+    <div className={className}>
+      <Problem error={error} />
+      {onRetry ? (
+        <Button variant="outline" size="sm" onClick={onRetry}>
+          {m.common_button_try_again()}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

@@ -7,6 +7,7 @@ import { useLocation } from 'react-router-dom';
 import { settingsSectionOf } from '@/app/nav';
 import { ArrowLeft } from '@/components/icons';
 import { useMove } from '@/components/nav';
+import { Button } from '@/components/ui/button';
 import { usePhone } from '@/lib/usePhone';
 import { m } from '@/paraglide/messages.js';
 
@@ -21,15 +22,16 @@ export function SectionHead({ actions }: { actions?: ReactNode }) {
     <div className="flex min-h-control flex-wrap items-center gap-2">
       {phone ? (
         <>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             aria-label={m.common_button_back()}
             title={m.common_button_back()}
             onClick={() => move('/settings', { replace: true, state: location.state })}
-            className="-ml-1.5 grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="-ml-1.5 shrink-0"
           >
             <ArrowLeft className="size-4.5" />
-          </button>
+          </Button>
           <h2 className="mr-2 text-title font-semibold">{section.label}</h2>
         </>
       ) : null}

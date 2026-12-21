@@ -42,10 +42,12 @@ const COLUMNS: Column<Invite>[] = [
 export function InvitationsCard({
   invites,
   open,
+  failed,
   onOpen,
 }: {
   invites: Invite[] | undefined;
   open: string | null;
+  failed: string | null;
   onOpen: (id: string) => void;
 }) {
   return (
@@ -53,7 +55,7 @@ export function InvitationsCard({
       <CardHead title={m.settings_panel_invitations()} />
       <DataTable
         rows={invites}
-        loading={!invites}
+        loading={!invites && !failed}
         columns={COLUMNS}
         active={open}
         onRowClick={(inv) => onOpen(inv.id)}

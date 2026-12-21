@@ -442,6 +442,7 @@
   "settings_button_new_template": "New template",
   "settings_field_search_templates": "Search templates",
   "settings_empty_no_templates": "No sensor templates yet",
+  "settings_empty_no_template_sensors": "No sensors in this template",
   "settings_field_from_unit": "From unit",
   "settings_text_template_name_first": "Name the template first",
   "settings_field_formulas": "Formulas",

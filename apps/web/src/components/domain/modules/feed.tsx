@@ -30,15 +30,15 @@ export { PURPOSE_NAME as PURPOSE } from '@/components/domain/event/purpose';
 /** What a unit's timeline can show; driver changes and fuel fills join here once recorded. */
 export type Kind = 'trip' | 'event';
 export const KINDS: { key: Kind; label: string; dot: string }[] = [
-  { key: 'trip', label: m.common_term_trips(), dot: 'bg-accent' },
+  { key: 'trip', label: m.common_term_trips(), dot: 'bg-chart-1' },
   { key: 'event', label: m.common_term_tasks(), dot: 'bg-warning' },
 ];
 export const KINDS_KEY = 'fs.timeline.kinds';
 
 const BEAT_ICON = {
-  trip: { icon: Route, tone: 'text-accent' },
+  trip: { icon: Route, tone: 'text-chart-1' },
   event: { icon: TriangleExclamationPoint, tone: 'text-warning' },
-  clip: { icon: Reel, tone: 'text-accent' },
+  clip: { icon: Reel, tone: 'text-muted-foreground' },
   photo: { icon: Camera, tone: 'text-muted-foreground' },
   stop: { icon: ParkSign, tone: '' },
   // A trip down a newest-first list: where it stopped on top, where it began at the bottom.

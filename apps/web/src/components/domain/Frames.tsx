@@ -76,7 +76,7 @@ export function Frames({
         // Rows of zero minimum and no overflow: a tall or odd-sized video cannot stretch the
         // frame past 16:9, so every card in a row stays the same height.
         // Dark in both themes, so the white labels laid over it read before the picture arrives.
-        'relative grid aspect-video min-h-0 w-full grid-rows-[minmax(0,1fr)] gap-px overflow-hidden bg-neutral-800',
+        'relative grid aspect-video min-h-0 w-full grid-rows-[minmax(0,1fr)] gap-px overflow-hidden bg-black',
         shown.length > 1 && 'grid-cols-2',
         shown.length > 2 && 'grid-rows-[repeat(2,minmax(0,1fr))]',
         className,
@@ -86,7 +86,7 @@ export function Frames({
         <span
           role="status"
           aria-label={m.parts_tip_loading_preview()}
-          className="absolute inset-0 grid place-items-center bg-neutral-700 animate-pulse"
+          className="absolute inset-0 grid place-items-center bg-white/10 animate-pulse"
         >
           <Loader2 className="size-5 animate-spin text-white/70" />
         </span>

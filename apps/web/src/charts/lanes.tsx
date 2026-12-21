@@ -6,6 +6,7 @@ import type { EventPage, ReportResult, Units } from '@/api';
 import { useLoad } from '@/api';
 import { PAGE_SIZE, POLL_MS } from '@/api/rhythm';
 import { Link } from '@/components/nav';
+import { Dot } from '@/components/ui/badge';
 import { buttonStyles } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { eventName, levelMeta } from '@/domain/meta';
@@ -21,7 +22,7 @@ type Card = EventPage['events'][number];
 /// Fixed meanings rather than the card's hue: driving and standing are read across dashboards.
 const INK = {
   trip: 'var(--chart-1)',
-  idle: 'oklch(0.72 0.15 62)',
+  idle: 'var(--warning)',
   parked: 'color-mix(in oklch, var(--muted-foreground) 22%, transparent)',
 };
 /// The levels below high share one grey: the lane is for spotting what needs looking at.
@@ -181,10 +182,7 @@ function Row({
   return (
     <div className="contents [&>*]:border-b [&>*]:border-border/60">
       <div className="flex h-row min-w-0 items-center gap-2 pr-3">
-        <span
-          className={cn('size-2 shrink-0 rounded-full', offline ? 'bg-subtle' : 'bg-success')}
-          aria-hidden
-        />
+        <Dot tone={offline ? 'neutral' : 'success'} className="size-2 shrink-0" />
         <span className="truncate font-semibold" title={lane.unit}>
           {lane.unit}
         </span>
@@ -208,7 +206,7 @@ function Row({
         {lane.parked(start, until).map(([from, to]) => (
           <span
             key={`p${from}`}
-            className="absolute top-1/2 -translate-y-1/2 h-3.5 rounded-[3px]"
+            className="absolute top-1/2 -translate-y-1/2 h-3.5 rounded-(--radius-inner)"
             style={{ left: at(from), width: wide(from, to), background: INK.parked }}
           />
         ))}
@@ -318,7 +316,7 @@ function Legend() {
   const item = (key: string, swatch: string, label: string, round = false) => (
     <li key={key} className="flex items-center gap-1.5">
       <span
-        className={cn(round ? 'size-2.5 rounded-full' : 'h-2.5 w-4 rounded-[3px]')}
+        className={cn(round ? 'size-2.5 rounded-full' : 'h-2.5 w-4 rounded-(--radius-inner)')}
         style={{ background: swatch }}
       />
       {label}

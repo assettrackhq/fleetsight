@@ -125,7 +125,7 @@ export function SensorPanel({
                     </span>
                     <span
                       className={cn(
-                        'rotate-45 rounded-[1px]',
+                        'rotate-45 rounded-none',
                         MARK_BG[k.tone ?? 'danger'],
                         k.current ? 'size-3' : 'size-2 opacity-70',
                       )}

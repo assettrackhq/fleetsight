@@ -12,13 +12,13 @@ import {
 } from '@/api';
 import { Hash, Layers, ListFilter, Sigma, Split } from '@/components/icons';
 import { Skeleton } from '@/components/ui/feedback';
+import { RetryProblem } from '@/components/ui/notice';
 import { MenuRow, PickRow } from '@/components/ui/setting-rows';
 import { TIMES, type Time } from '@/domain/grouping';
 import { m } from '@/paraglide/messages.js';
 import { sourceLabel } from '../../../reports/spec';
 import { filterSummary, WidgetFilters } from './filters';
 import type { ExtraProps, Show } from './model';
-import { RetryProblem } from './retry-problem';
 
 /** Rewritten to the tab's period when asked, so what is stored here never matters. */
 const ANY = { from: '', to: '' };

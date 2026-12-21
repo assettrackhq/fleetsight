@@ -20,6 +20,7 @@
   "parts_empty_file_gone": "This file is no longer on disk.",
   "parts_empty_looked": "No one has looked yet",
   "parts_empty_message_gone": "That message is no longer kept",
+  "parts_empty_no_links": "No links yet",
   "parts_field_add_comment": "Add a comment",
   "parts_field_comment": "Comment",
   "parts_field_expires_on": "Expires on",

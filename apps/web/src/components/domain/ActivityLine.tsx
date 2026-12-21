@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Icon } from '@/components/icons';
+import { Dot } from '@/components/ui/badge';
 import { ago, at } from '@/format';
 import { cn } from '@/lib/cn';
 
@@ -37,26 +38,18 @@ export function ActivityLine({
       )}
     >
       <span className="relative grid size-8 shrink-0 place-items-center">
-        <span
-          className={cn(
-            'grid size-6 place-items-center rounded-full border border-border bg-card',
-            danger && 'border-danger/40 text-danger',
-          )}
-        >
+        <span className="grid size-6 place-items-center rounded-full border border-border bg-card">
           {mark ??
             (Icon ? (
               <Icon className="size-3" aria-hidden />
+            ) : danger ? (
+              <Dot tone="danger" />
             ) : (
-              <span
-                className={cn(
-                  'size-1.5 rounded-full',
-                  danger ? 'bg-danger' : 'bg-muted-foreground/50',
-                )}
-              />
+              <span className="size-1.5 rounded-full bg-muted-foreground/50" />
             ))}
         </span>
       </span>
-      <span className={cn('min-w-0 flex-1 leading-5', danger && 'text-danger')}>
+      <span className="min-w-0 flex-1 leading-5">
         {children}
         <span className="tabular-nums whitespace-nowrap" title={at(when)}>
           {' · '}

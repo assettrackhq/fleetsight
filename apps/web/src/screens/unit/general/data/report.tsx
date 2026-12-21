@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { api, type RanScreen, type RanWidget } from '@/api';
 import { FileSpreadsheet, Sheet } from '@/components/icons';
 import { Skeleton } from '@/components/ui/feedback';
+import { RetryProblem } from '@/components/ui/notice';
 import { PickRow } from '@/components/ui/setting-rows';
 import type { Period } from '@/domain/period';
 import { runDays, useReportTemplates } from '@/domain/reports';
@@ -15,12 +16,11 @@ import { ChartBody } from './custom';
 import { ChartRows, START, shown } from './custom-panel';
 import type { BodyProps, Config, ExtraProps, Scope, Source } from './model';
 import { shownFor, useRun } from './number';
-import { RetryProblem } from './retry-problem';
 
 function TableBody({ scope, config, period, by }: BodyProps) {
   const widget = shown(config.widget ?? START, 'table', by);
   const { ran, failed } = useRun(widget, scope, period);
-  if (failed) return <p className="text-label text-muted-foreground">{failed}</p>;
+  if (failed) return <RetryProblem error={failed} className="space-y-2 px-2 py-1" />;
   if (!ran) return <Skeleton className="h-full min-h-7 w-full" />;
   return <WidgetBody ran={ran} />;
 }

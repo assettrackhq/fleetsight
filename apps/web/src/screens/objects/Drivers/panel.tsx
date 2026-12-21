@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { api, type Driver, type DriverDetail, type DriverPatch, useLoad, useSend } from '@/api';
 import { useLooks, WhoLooked } from '@/components/domain/WhoLooked';
 import { CalendarDays, CircleDot, Hash, UserRound, VehicleFront } from '@/components/icons';
-import { Skeletons } from '@/components/ui/feedback';
+import { FailedState, Skeletons } from '@/components/ui/feedback';
 import { DateField } from '@/components/ui/field/date';
 import { MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
@@ -86,7 +86,11 @@ export function DriverPanel({
     >
       <Problem error={error ?? failed} />
       {!driver ? (
-        <Skeletons n={4} className="mx-4 my-2 h-8" />
+        failed ? (
+          <FailedState title={m.common_error_unreachable()} error={failed} onRetry={reload} />
+        ) : (
+          <Skeletons n={4} className="mx-4 my-2 h-8" />
+        )
       ) : (
         <>
           <RowGroup title={m.objects_panel_details()}>

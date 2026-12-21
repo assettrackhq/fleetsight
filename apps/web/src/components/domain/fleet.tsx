@@ -75,7 +75,7 @@ function groupMarker(map: maplibregl.Map, crowd: Unit[]) {
   el.append(document.createElement('canvas'));
   const count = document.createElement('span');
   count.className =
-    'absolute -top-1 -right-1 min-w-4 rounded-full bg-neutral-900 px-1 text-center text-micro leading-4 font-semibold text-white tabular-nums ring-1 ring-white';
+    'absolute -top-1 -right-1 min-w-4 rounded-full bg-primary px-1 text-center text-micro leading-4 font-semibold text-primary-foreground tabular-nums ring-1 ring-card';
   count.textContent = String(crowd.length);
   el.append(count);
   const [first] = crowd as [Unit];

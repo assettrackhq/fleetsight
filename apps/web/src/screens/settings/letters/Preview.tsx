@@ -20,7 +20,7 @@ const FLASH_MS = 1100;
 function light(doc: Document, part: string) {
   const el = doc.querySelector<HTMLElement>(`[data-part="${part}"]`);
   if (!el) return;
-  el.style.transition = 'outline-color 0.5s';
+  el.style.transition = 'outline-color 0.2s';
   el.style.outline = '2px solid #f59e0b';
   el.style.outlineOffset = '3px';
   setTimeout(() => {
@@ -83,8 +83,8 @@ export function LetterPreview({
 
   const line = (part: string) =>
     cn(
-      'rounded px-1 transition-colors duration-500',
-      lit === part && 'bg-amber-500/25 outline outline-amber-500',
+      'rounded px-1 transition-colors duration-200',
+      lit === part && 'bg-warning/25 outline outline-warning',
     );
 
   return (
@@ -117,7 +117,7 @@ export function LetterPreview({
         />
       </div>
       {off ? (
-        <p className="rounded-md bg-amber-500/15 px-3 py-2 text-label text-foreground">
+        <p className="rounded-md bg-warning/15 px-3 py-2 text-label text-foreground">
           {m.settings_text_letter_off()}
         </p>
       ) : null}

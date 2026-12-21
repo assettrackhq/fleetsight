@@ -117,7 +117,7 @@ export function DriversPage() {
           <Card className="overflow-hidden p-0">
             <DataTable
               rows={rows}
-              loading={!data}
+              loading={!data && !failed}
               columns={columns}
               active={openId}
               onRowClick={(row) => setOpenId(row.id)}

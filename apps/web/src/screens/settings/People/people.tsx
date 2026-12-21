@@ -13,11 +13,13 @@ export function PeopleCard({
   users,
   me,
   open,
+  failed,
   onOpen,
 }: {
   users: User[] | null;
   me: Me;
   open: string | null;
+  failed: string | null;
   onOpen: (id: string) => void;
 }) {
   const columns: Column<User>[] = [
@@ -69,7 +71,7 @@ export function PeopleCard({
     <Card className="overflow-hidden p-0">
       <DataTable
         rows={users ?? undefined}
-        loading={!users}
+        loading={!users && !failed}
         columns={columns}
         active={open}
         onRowClick={(user) => onOpen(user.id)}

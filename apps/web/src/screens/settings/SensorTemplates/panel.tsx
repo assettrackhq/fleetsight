@@ -11,8 +11,8 @@ import {
 } from '@fleetsight/contract';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { say } from '@/api';
-import { Tag } from '@/components/icons';
-import { FailedState } from '@/components/ui/feedback';
+import { Gauge, Tag } from '@/components/icons';
+import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { deleteItem, MoreMenu } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Panel, PaneSection } from '@/components/ui/panel';
@@ -176,24 +176,30 @@ export function TemplatePanel({
         {failed ? (
           <FailedState title={m.common_error_unreachable()} error={failed} onRetry={load} />
         ) : null}
-        <SectionRows>
-          <ul className="grid grid-cols-1">
-            {all.map((e) => (
-              <SensorRow
-                key={e.id}
-                sensor={{ ...e, formula: e.formulas.join(', ') }}
-                active={false}
-                movable={mayWrite}
-                onOpen={() => setOpen({ id: e.id })}
-                onDragStart={() => setDragging(e.id)}
-                onDragEnd={() => setDragging(null)}
-                onDrop={() => {
-                  if (dragging) void store.reorder(dragging, e.id);
-                }}
-              />
-            ))}
-          </ul>
-        </SectionRows>
+        {!entries && !failed ? <Skeletons n={3} className={ROW_SKELETON} /> : null}
+        {entries && entries.length === 0 ? (
+          <EmptyState icon={<Gauge />} title={m.settings_empty_no_template_sensors()} />
+        ) : null}
+        {all.length > 0 ? (
+          <SectionRows>
+            <ul className="grid grid-cols-1">
+              {all.map((e) => (
+                <SensorRow
+                  key={e.id}
+                  sensor={{ ...e, formula: e.formulas.join(', ') }}
+                  active={false}
+                  movable={mayWrite}
+                  onOpen={() => setOpen({ id: e.id })}
+                  onDragStart={() => setDragging(e.id)}
+                  onDragEnd={() => setDragging(null)}
+                  onDrop={() => {
+                    if (dragging) void store.reorder(dragging, e.id);
+                  }}
+                />
+              ))}
+            </ul>
+          </SectionRows>
+        ) : null}
         {mayWrite && entries && !failed ? (
           <div className={flat ? 'pb-3' : 'px-4 pb-3'}>
             <AddSensorMenu

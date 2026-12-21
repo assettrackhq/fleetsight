@@ -20,7 +20,7 @@ import { Assignee } from '@/components/domain/event/assignee';
 import { IssueCard, IssueSkeletons } from '@/components/domain/IssueCard';
 import { MessageSquare } from '@/components/icons';
 import { useGo } from '@/components/nav';
-import { Problem } from '@/components/ui/notice';
+import { Problem, RetryProblem } from '@/components/ui/notice';
 import { CARD_META, CARD_ORDER, eventName } from '@/domain/meta';
 import { cn } from '@/lib/cn';
 import { useStepKeys } from '@/lib/keys';
@@ -246,11 +246,15 @@ export function Board({
                 <LaneHeading
                   status={status}
                   count={lane?.total ?? counts?.[status] ?? 0}
-                  className="h-9 ps-2 pe-1"
+                  className="h-row ps-2 pe-1"
                 />
                 <div className="mt-1 flex flex-col gap-2.5">
                   {!lane ? (
-                    <IssueSkeletons n={3} />
+                    loads[status].error ? (
+                      <RetryProblem error={loads[status].error} onRetry={loads[status].reload} />
+                    ) : loads[status].loading ? (
+                      <IssueSkeletons n={3} />
+                    ) : null
                   ) : rows.length === 0 && !gap ? (
                     <p className="py-6 text-center text-label text-muted-foreground">
                       {m.events_empty_nothing_here()}

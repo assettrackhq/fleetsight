@@ -13,6 +13,7 @@ import { LensLive, Reel, SdCard } from '@/components/icons';
 import { Link, useGo } from '@/components/nav';
 import { Badge } from '@/components/ui/badge';
 import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { RetryProblem } from '@/components/ui/notice';
 import { ScrollArea } from '@/components/ui/scroll';
 import { channelName, channelsOf } from '@/domain/channels';
 import { REQUEST_META } from '@/domain/meta';
@@ -22,7 +23,6 @@ import { m } from '@/paraglide/messages.js';
 import { ChartBody } from './custom';
 import { ChartRows, charted, countOf } from './custom-panel';
 import { type BodyProps, type Only, type Scope, type Source, unitsQuery } from './model';
-import { RetryProblem } from './retry-problem';
 import { useScopeUnits } from './scope';
 import {
   clipKept,

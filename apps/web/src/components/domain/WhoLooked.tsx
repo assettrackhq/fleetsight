@@ -6,6 +6,8 @@ import { type AuditEntry, type AuditPage, type Me, useLoad } from '@/api';
 import { ActivityLine } from '@/components/domain/ActivityLine';
 import { ArrowDownToLine, Bot, Eye, FileText } from '@/components/icons';
 import { Link } from '@/components/nav';
+import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { Problem } from '@/components/ui/notice';
 import { m } from '@/paraglide/messages.js';
 
 const LOOKS = [
@@ -18,16 +20,21 @@ const LOOKS = [
 ];
 const SHOWN = 30;
 
+export type Looks = AuditPage & { error?: string | null; loading?: boolean };
+
 /** The looks at these ids, newest first; null for someone the audit is not shown to. */
-export function useLooks(me: Me, targets: string[]): AuditPage | null {
+export function useLooks(me: Me, targets: string[]): Looks | null {
   const may = can(me, 'audit.read') && targets.length > 0;
   const query = new URLSearchParams({
     target: targets.join(','),
     action: LOOKS.join(','),
     pageSize: String(SHOWN),
   });
-  const { data } = useLoad<AuditPage>(may ? `/audit?${query}` : null);
-  return may ? data : null;
+  const { data, error, loading } = useLoad<AuditPage>(may ? `/audit?${query}` : null);
+  if (!may) return null;
+  return data
+    ? { ...data, error, loading }
+    : { entries: [], total: 0, page: 1, pageSize: SHOWN, error, loading };
 }
 
 function line(entry: AuditEntry) {
@@ -41,8 +48,10 @@ function line(entry: AuditEntry) {
   return { icon: Eye, text: m.parts_text_looked_watched({ name }) };
 }
 
-export function WhoLooked({ page, targets }: { page: AuditPage | null; targets: string[] }) {
+export function WhoLooked({ page, targets }: { page: Looks | null; targets: string[] }) {
   if (!page) return null;
+  if (page.error) return <Problem error={page.error} />;
+  if (page.loading) return <Skeletons n={3} className={ROW_SKELETON} />;
   if (page.entries.length === 0)
     return <p className="text-label text-muted-foreground">{m.parts_empty_looked()}</p>;
   return (

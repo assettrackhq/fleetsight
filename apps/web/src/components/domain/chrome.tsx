@@ -17,7 +17,7 @@ export const SHOWN_ON_HOVER =
 
 /** A control over the picture: legible on any frame, dark or bright. */
 export const TOOL =
-  'grid size-8 pointer-coarse:size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-black/55 text-white ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40';
+  'grid size-control pointer-coarse:size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-black/55 text-white ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-black/75 focus-visible:outline-2 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-40';
 
 export function Tool({
   label,

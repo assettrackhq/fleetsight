@@ -54,7 +54,7 @@ export function ColourRow({
           disabled={disabled}
           value={value ?? unset}
           onChange={(e) => onChange(e.currentTarget.value)}
-          className="size-6 cursor-pointer rounded-md border border-border bg-transparent p-0 disabled:cursor-not-allowed swatch-input"
+          className="size-6 cursor-pointer rounded-(--radius-inner) border border-border bg-transparent p-0 disabled:cursor-not-allowed swatch-input"
         />
         <input
           aria-label={label}

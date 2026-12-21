@@ -36,7 +36,7 @@ const FAN_PX = 28;
 const RANK: Tone[] = ['danger', 'warning', 'info', 'accent', 'success', 'neutral'];
 
 const COUNT =
-  'absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-neutral-900 px-1 text-center text-micro leading-4 font-semibold text-white tabular-nums ring-1 ring-white';
+  'absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-primary px-1 text-center text-micro leading-4 font-semibold text-primary-foreground tabular-nums ring-1 ring-card';
 
 /** A marker element holding an icon; `drop` frees its React root once the marker is gone. */
 function badge(icon: ReactElement, className: string, title?: string, clickable = false) {

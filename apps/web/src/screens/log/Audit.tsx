@@ -64,7 +64,7 @@ export function AuditSettings() {
     return q;
   }, [params, important]);
 
-  const { data, error, loading } = useLoad<AuditPage>(`/audit?${filters}&page=${page}`);
+  const { data, error } = useLoad<AuditPage>(`/audit?${filters}&page=${page}`);
   const { data: people } = useLoad<People>('/users');
   const { data: keys } = useLoad<KeyList>('/keys');
   const { data: units } = useLoad<Units>('/vehicles');
@@ -203,7 +203,7 @@ export function AuditSettings() {
         <DataTable
           rows={rows}
           columns={columns}
-          loading={loading || !data}
+          loading={!data && !error}
           order={order}
           onOrder={(next) =>
             setMany({

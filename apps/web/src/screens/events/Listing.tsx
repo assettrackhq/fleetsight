@@ -19,7 +19,7 @@ import { Link, useGo } from '@/components/nav';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
-import { Problem } from '@/components/ui/notice';
+import { Problem, RetryProblem } from '@/components/ui/notice';
 import { CARD_ORDER, eventName } from '@/domain/meta';
 import { at, clock, dayShort } from '@/format';
 import { cn } from '@/lib/cn';
@@ -149,7 +149,7 @@ function GroupList({
   openHref: (id: string) => string;
 }) {
   const id = useId();
-  const { items, total, more } = group;
+  const { items, total, error, more, reload } = group;
   const left = items ? total - items.length : 0;
   return (
     <Card className="overflow-hidden">
@@ -161,9 +161,13 @@ function GroupList({
           className="h-head border-border border-b px-4"
         />
         {!items ? (
-          <div className="flex flex-col gap-2 p-4">
-            <Skeletons n={3} className="h-5" />
-          </div>
+          error ? (
+            <RetryProblem error={error} onRetry={reload} />
+          ) : (
+            <div className="flex flex-col gap-2 p-4">
+              <Skeletons n={3} className="h-5" />
+            </div>
+          )
         ) : items.length === 0 ? (
           <p className="px-4 py-3 text-label text-muted-foreground">
             {m.events_empty_nothing_here()}

@@ -15,6 +15,7 @@ import {
 } from '@/components/icons';
 import { Link } from '@/components/nav';
 import { InfoChip as Chip, PRESSABLE_CHIP } from '@/components/ui/chip';
+import { TONE_CHIP } from '@/components/ui/tone';
 import { channelName } from '@/domain/channels';
 import { iso } from '@/domain/time';
 import { seconds, size } from '@/format';
@@ -88,13 +89,13 @@ export function StoryChips({
       {held ? (
         <Chip
           title={m.video_tip_locked_by({ name: held.heldByName ?? m.video_text_someone() })}
-          tone="bg-warning/15 text-warning"
+          tone={TONE_CHIP.warning}
         >
           <Lock />
         </Chip>
       ) : null}
       {shared ? (
-        <Chip title={m.video_tip_shared()} tone="bg-accent/15 text-accent">
+        <Chip title={m.video_tip_shared()} tone={TONE_CHIP.info}>
           <Link2 />
         </Chip>
       ) : null}

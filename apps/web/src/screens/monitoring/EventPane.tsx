@@ -100,7 +100,7 @@ export function EventPane({
         <FailedState title={m.common_error_unreachable()} error={error} onRetry={reload} />
       ) : (
         <div className="space-y-2 p-3">
-          <Skeletons n={5} className="h-9 w-full" />
+          <Skeletons n={5} className="h-row w-full" />
         </div>
       )}
     </Panel>

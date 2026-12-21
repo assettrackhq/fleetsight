@@ -44,7 +44,7 @@ export function Lightbox({
         type="button"
         onClick={onClose}
         aria-label={m.common_button_close()}
-        className="absolute top-4 right-4 grid size-9 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white"
+        className="absolute top-4 right-4 grid size-control pointer-coarse:size-11 place-items-center rounded-full text-white/80 hover:bg-white/10 hover:text-white"
       >
         <X className="size-5" />
       </button>
