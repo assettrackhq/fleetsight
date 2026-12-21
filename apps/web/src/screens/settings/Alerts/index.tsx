@@ -13,7 +13,7 @@ import { History, Plus, TriangleExclamationPoint } from '@/components/icons';
 import { Link, useGo, useMove } from '@/components/nav';
 import { buttonStyles } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { EmptyState, Skeleton } from '@/components/ui/feedback';
+import { EmptyState, FailedState, Skeleton } from '@/components/ui/feedback';
 import { SwitchTrack } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { ActionRow, SectionRows } from '@/components/ui/setting-rows';
@@ -257,9 +257,10 @@ export function AlertsSettings() {
 
   const draft = edit && (routeId === 'new' ? edit.id === null : edit.id === routeId) ? edit : null;
   if (!draft)
-    return (
+    return problem ? (
+      <FailedState title={m.common_error_unreachable()} error={problem} onRetry={reload} />
+    ) : (
       <div className="flex min-h-full flex-col gap-3">
-        <Problem error={problem} />
         <Skeleton className="h-64 w-full" />
       </div>
     );

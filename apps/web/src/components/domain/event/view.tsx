@@ -237,7 +237,7 @@ function Chips({
   names: string[];
 }) {
   const { event } = data;
-  const { data: people } = useLoad<People>('/users');
+  const { data: people, error: peopleError } = useLoad<People>('/users');
   const { send, busy, error } = useSend();
   const mayWrite = can(me, 'card.write');
   const state = CARD_META[event.reviewStatus];
@@ -268,7 +268,7 @@ function Chips({
   );
   return (
     <>
-      <Problem error={error} />
+      <Problem error={error ?? peopleError} />
       {mayWrite ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button

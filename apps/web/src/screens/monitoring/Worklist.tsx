@@ -7,7 +7,7 @@ import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { Check, Search, VehicleFront } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { EmptyState, FailedState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { SearchField } from '@/components/ui/field';
 import { MoreMenu } from '@/components/ui/menu';
 import { Panel } from '@/components/ui/panel';
@@ -67,6 +67,8 @@ export const unitsTitle = (status: string, cameras: number) =>
 
 export function Worklist({
   units,
+  error = null,
+  onRetry,
   chosen,
   onPick,
   picked,
@@ -77,6 +79,9 @@ export function Worklist({
   className,
 }: {
   units: Unit[] | null;
+  /** Why the units could not be loaded; the pane offers a retry instead of skeleton rows. */
+  error?: string | null;
+  onRetry?: () => void;
   chosen: string | null;
   onPick: (id: string) => void;
   /** Several units marked at once, such as those on the live wall. */
@@ -140,7 +145,13 @@ export function Worklist({
         </div>
       ) : null}
       <ScrollArea className="flex-1">
-        {!units || !found ? (
+        {error && !units ? (
+          <FailedState
+            title={m.common_error_unreachable()}
+            error={error}
+            onRetry={() => onRetry?.()}
+          />
+        ) : !units || !found ? (
           <Skeletons n={6} className={ROW_SKELETON} />
         ) : found.length === 0 ? (
           <EmptyState

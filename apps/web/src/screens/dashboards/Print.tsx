@@ -133,7 +133,7 @@ export function PrintScreen() {
           >
             <div className="mb-2 flex items-baseline justify-between">
               <div className="flex items-center gap-2">
-                <span className="grid size-5 place-items-center rounded bg-primary text-primary-foreground">
+                <span className="grid size-5 place-items-center rounded-(--radius-inner) bg-primary text-primary-foreground">
                   <Mark className="size-3" />
                 </span>
                 <span className="text-label font-semibold">{screen?.name ?? ''}</span>

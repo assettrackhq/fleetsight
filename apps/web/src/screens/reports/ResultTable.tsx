@@ -3,6 +3,7 @@
 
 import type { ReportResult, ReportTemplate } from '@/api';
 import { Loader2, Report } from '@/components/icons';
+import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { type Column, DataTable, type Order, sortRows } from '@/components/ui/table';
@@ -47,7 +48,7 @@ export function ReportGrid({
       const value = line.cells[column.key];
       if (value === undefined) return line.id === 'totals' ? '' : '—';
       const text = format(value, column.shape);
-      return alarming(column.key, value) ? <span className="text-danger">{text}</span> : text;
+      return alarming(column.key, value) ? <Badge tone="danger">{text}</Badge> : text;
     },
     sort: onSort ? (line) => line.cells[column.key] ?? null : undefined,
   }));

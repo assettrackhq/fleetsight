@@ -16,6 +16,7 @@ import { Share } from '@/charts/share';
 import { Field, Stack } from '@/charts/stacks';
 import { barRadius, beforePaint, Paint, useStyle } from '@/charts/style';
 import { Uptime } from '@/charts/uptime';
+import { Problem } from '@/components/ui/notice';
 import { measureLabel, num } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -155,7 +156,7 @@ function Body({ ran: asked, before }: { ran: RanWidget; before?: ReportResult })
   if (ran.error)
     return (
       <div className="flex h-full items-center">
-        <p className="text-label text-danger">{ran.error}</p>
+        <Problem error={ran.error} />
       </div>
     );
 

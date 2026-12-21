@@ -3,10 +3,8 @@ import { detailsColumn, timeColumn, unitColumn } from '@/components/domain/colum
 import { StoryActions } from '@/components/domain/media/actions';
 import { EventChip, StoryChips } from '@/components/domain/media/chips';
 import { length, storyIcon, storyTitle } from '@/components/domain/story-media';
-import { ClipStack } from '@/components/icons';
 import type { Column } from '@/components/ui/table';
 import { dayAt, seconds } from '@/format';
-import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
 /** The library as the shared table's columns: Time, Unit, Name, Details, then its actions. */
@@ -32,14 +30,7 @@ export function mediaColumns({
         const Icon = storyIcon(item);
         return (
           <span className="flex min-w-0 items-center gap-2">
-            {Icon ? (
-              <Icon
-                className={cn(
-                  'size-3.5 shrink-0',
-                  Icon === ClipStack ? 'text-accent' : 'text-muted-foreground',
-                )}
-              />
-            ) : null}
+            {Icon ? <Icon className="size-3.5 shrink-0 text-muted-foreground" /> : null}
             <span className="truncate">{storyTitle(item)}</span>
           </span>
         );

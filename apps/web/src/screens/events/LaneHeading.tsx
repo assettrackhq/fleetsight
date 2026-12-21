@@ -17,7 +17,7 @@ export function LaneHeading({
 }) {
   return (
     <h2 id={id} className={cn('flex items-center gap-2 font-semibold text-body', className)}>
-      <Dot tone={CARD_META[status].tone} className="size-2.5 rounded-[3px]" />
+      <Dot tone={CARD_META[status].tone} className="size-2.5 rounded-(--radius-inner)" />
       <span>
         {CARD_META[status].label}{' '}
         <span className="tabular-nums ms-1 font-normal text-muted-foreground">{count}</span>

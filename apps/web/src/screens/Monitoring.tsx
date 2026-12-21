@@ -11,6 +11,7 @@ import { useRecordings } from '@/components/domain/recording';
 import { setPicked, toggled, usePicked } from '@/components/domain/timeline';
 import { Beacon, History, MapIcon, Radio } from '@/components/icons';
 import { PageHeader, Sheet } from '@/components/layout/Page';
+import { Dot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Problem } from '@/components/ui/notice';
 import { Segmented } from '@/components/ui/tabs';
@@ -142,7 +143,7 @@ export function Monitoring({ me }: { me: Me }) {
                 label: m.common_badge_live(),
                 // Something is being recorded: the tab says so from anywhere on the page.
                 icon: recording ? (
-                  <span className="size-2 animate-pulse rounded-full bg-danger" />
+                  <Dot tone="danger" className="size-2 animate-pulse" />
                 ) : (
                   <Radio className="size-3.5" />
                 ),
@@ -203,6 +204,8 @@ export function Monitoring({ me }: { me: Me }) {
                     menu={stateMenu}
                     health={status === CAMERAS}
                     units={units ? shown : null}
+                    error={unitsError}
+                    onRetry={reloadUnits}
                     chosen={unitId}
                     onPick={select}
                   />

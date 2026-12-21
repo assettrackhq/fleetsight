@@ -27,7 +27,7 @@ import { Page } from '@/components/layout/Page';
 import { SplitView } from '@/components/layout/SplitView';
 import { useGo } from '@/components/nav';
 import { Button } from '@/components/ui/button';
-import { EmptyState, Skeletons } from '@/components/ui/feedback';
+import { EmptyState, FailedState, Skeletons } from '@/components/ui/feedback';
 import { deleteItem, duplicateItem, GearMenu, type MenuItem } from '@/components/ui/menu';
 import { Confirm } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
@@ -82,9 +82,13 @@ function ReportBody({
 }) {
   const fresh = id === 'new';
   const navigate = useGo();
-  const { templates, error: failed, run, create, update, remove } = store;
+  const { templates, error: failed, reload: reloadTemplates, run, create, update, remove } = store;
   const kept = templates?.find((one) => one.id === id);
-  const { data: catalog } = useLoad<FieldCatalog>('/reports/fields');
+  const {
+    data: catalog,
+    error: catalogError,
+    reload: reloadCatalog,
+  } = useLoad<FieldCatalog>('/reports/fields');
   const { data: units } = useLoad<Units>('/vehicles');
   const { groups } = useUnitGroups();
   const { send, busy, error } = useSend();
@@ -261,9 +265,20 @@ function ReportBody({
           )}
         </div>
       </div>
-      <Problem error={error ?? runError ?? failed} />
+      <Problem error={error ?? runError ?? failed ?? catalogError} />
       {!spec ? (
-        <Skeletons n={6} className="h-8 w-full" />
+        error || runError || failed || catalogError ? (
+          <FailedState
+            title={m.common_error_unreachable()}
+            error={error ?? runError ?? failed ?? catalogError}
+            onRetry={() => {
+              reloadCatalog();
+              reloadTemplates();
+            }}
+          />
+        ) : (
+          <Skeletons n={6} className="h-8 w-full" />
+        )
       ) : (
         <div className="min-h-0 flex-1">
           <SplitView

@@ -206,11 +206,18 @@ export function PeopleSettings() {
               }))}
               onText={(text) => set('q', text)}
             />
-            <PeopleCard users={shown} me={me} open={open} onOpen={(id) => show(id, null)} />
+            <PeopleCard
+              users={shown}
+              me={me}
+              open={open}
+              failed={loadError}
+              onOpen={(id) => show(id, null)}
+            />
           </div>
           <InvitationsCard
             invites={data?.invites}
             open={openInvite}
+            failed={loadError}
             onOpen={(id) => show(null, id)}
           />
         </div>

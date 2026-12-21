@@ -162,15 +162,16 @@ export function Playback({
         <span className="tabular-nums shrink-0 text-label text-muted-foreground">
           {clockExact(new Date(t).toISOString())}
         </span>
-        <button
-          type="button"
+        <Button
+          variant="ghost"
+          size="sm"
           onClick={() => setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? '1')}
           title={m.common_term_speed()}
           aria-label={m.common_term_speed()}
-          className="tabular-nums h-control shrink-0 rounded-md px-1.5 text-label font-semibold hover:bg-muted"
+          className="tabular-nums shrink-0"
         >
           {m.common_select_rate({ rate })}
-        </button>
+        </Button>
       </div>
       <Problem error={error} />
     </div>

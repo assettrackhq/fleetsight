@@ -25,6 +25,7 @@ apps/server/src/
   infra/      ids, signatures, TOTP, the audit log
   cli/        `fleetsight` — seed, keys, the stdio MCP server
 apps/web/src/ React + Vite console: screens/, components/, domain/, api/, stories/
+apps/web/DESIGN.md  what a console screen may look like; read it before changing one
 apps/web/messages/  every text the console shows, one en.json per module; see "Text in the console"
 packages/contract/  Apache-2.0: every shape, every route, every MCP tool; openapi.json is generated
 packages/sdk/       Apache-2.0: the reviewer's loop as typed methods over the contract

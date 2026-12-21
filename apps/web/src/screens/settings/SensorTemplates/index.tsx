@@ -11,7 +11,7 @@ import { FindBar } from '@/components/domain/FindBar';
 import { Gauge, Plus } from '@/components/icons';
 import { useMove } from '@/components/nav';
 import { Card } from '@/components/ui/card';
-import { EmptyState, Skeleton } from '@/components/ui/feedback';
+import { EmptyState, FailedState, Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { ActionRow, SectionRows } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
@@ -172,9 +172,10 @@ export function SensorTemplatesSettings() {
     );
 
   if (!template)
-    return (
+    return problem ? (
+      <FailedState title={m.common_error_unreachable()} error={problem} onRetry={reload} />
+    ) : (
       <div className="flex min-h-full flex-col gap-3">
-        <Problem error={problem} />
         <Skeleton className="h-64 w-full" />
       </div>
     );

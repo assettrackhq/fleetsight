@@ -5,6 +5,7 @@ import type { AlertAction } from '@fleetsight/contract';
 import type { People, Role } from '@/api';
 import { type UnitsPick, unitsLabel } from '@/components/domain/UnitsField';
 import { Users } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { LazyDayCalendar } from '@/components/ui/field/calendar-lazy';
 import { MenuRow, Options, SwitchRow, TextEdit } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
@@ -272,16 +273,17 @@ export function DayRow({
             }}
           />
           {value ? (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={() => {
                 onChange(null);
                 close();
               }}
-              className="mt-1 w-full rounded-md py-1.5 text-label text-muted-foreground hover:bg-muted"
+              className="mt-1 w-full"
             >
               {m.common_button_clear()}
-            </button>
+            </Button>
           ) : null}
         </>
       )}

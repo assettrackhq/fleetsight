@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHead } from '@/components/ui/card';
 import { CopyMark, useCopy } from '@/components/ui/copy';
+import { EmptyState } from '@/components/ui/feedback';
 import { Input, Row, Select } from '@/components/ui/field';
 import { Problem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
@@ -304,8 +305,9 @@ export function SharedLinksSection<T extends Given>({
         />
         <DataTable
           rows={items ?? undefined}
-          loading={!items}
+          loading={!items && !fetchError}
           columns={columns}
+          empty={title ? undefined : <EmptyState title={m.parts_empty_no_links()} />}
           after={<LoadMore key={links.length} onMore={more} done={links.length >= total} />}
         />
       </Card>

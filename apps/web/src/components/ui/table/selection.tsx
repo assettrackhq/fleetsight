@@ -2,6 +2,7 @@
 // out. Escape clears the pick when nothing else holds the keys.
 import { type ReactNode, useEffect, useRef } from 'react';
 import { X } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { keysFree } from '@/lib/keys';
 import { m } from '@/paraglide/messages.js';
 
@@ -38,15 +39,16 @@ export function SelectionBar({
         {m.common_text_selected({ count })}
       </span>
       {children}
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         onClick={onClear}
         aria-label={m.common_tip_clear_selection()}
         title={m.common_tip_clear_selection()}
-        className="ml-1 grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+        className="ml-1"
       >
         <X className="size-4" />
-      </button>
+      </Button>
     </div>
   );
 }

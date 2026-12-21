@@ -258,7 +258,7 @@ export function Thumbnail({ tiles }: { tiles: TemplateTile[] }) {
       {tiles.map((one, index) => (
         <div
           key={`${one.x}-${one.y}`}
-          className="overflow-hidden rounded-[3px] bg-card p-0.5 ring-1 ring-border/60"
+          className="overflow-hidden rounded-(--radius-inner) bg-card p-0.5 ring-1 ring-border/60"
           style={{
             gridColumn: `${one.x + 1} / span ${one.w}`,
             gridRow: `${one.y + 1} / span ${one.h}`,

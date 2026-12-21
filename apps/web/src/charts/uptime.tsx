@@ -22,12 +22,12 @@ import { type ChartStyle, hatchCss, useStyle } from './style';
 import { type Camera, type Cell as CellOf, cameras, type Health } from './uptime-model';
 
 const CELL = {
-  ok: 'oklch(0.62 0.14 150)',
-  gap: 'oklch(0.75 0.15 62)',
-  off: 'oklch(0.6 0.2 27)',
+  ok: 'var(--success)',
+  gap: 'var(--warning)',
+  off: 'var(--danger)',
 };
 const CELL_SHAPE: Record<ChartStyle, string> = {
-  plain: 'rounded-[2px]',
+  plain: 'rounded-(--radius-inner)',
   hatch: 'rounded-none',
 };
 
@@ -109,7 +109,7 @@ export function Uptime({ result, field }: { result: ReportResult; field?: string
             if (group.length === 0) return null;
             return (
               <div key={health}>
-                <div className="flex h-8 items-center gap-2 border-b border-border bg-muted px-3 text-caption font-medium text-muted-foreground">
+                <div className="flex h-row items-center gap-2 border-b border-border bg-muted px-3 text-caption font-medium text-muted-foreground">
                   {META[health].label()}
                   <span className="tabular-nums">{group.length}</span>
                 </div>
@@ -158,7 +158,7 @@ function Row({
             : meta.label()}
         </Badge>
       </span>
-      <span className="flex h-[18px] gap-0.5">
+      <span className="flex h-4.5 gap-0.5">
         {row.cells.map((cell, at) => (
           <span
             key={days[at]}
@@ -191,7 +191,7 @@ function Row({
 function Legend() {
   const item = (state: keyof typeof CELL, label: string) => (
     <li key={state} className="flex items-center gap-1.5">
-      <span className="size-2.5 rounded-[2px]" style={{ background: CELL[state] }} />
+      <span className="size-2.5 rounded-(--radius-inner)" style={{ background: CELL[state] }} />
       {label}
     </li>
   );

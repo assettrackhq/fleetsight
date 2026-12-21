@@ -69,9 +69,10 @@ export const cancellable = (status: SdRequest['status']) =>
 /** Whether both halves of the list have answered, with rows or with an error. */
 export const tableReady = (
   queue: SdRequest[] | null,
+  queueError: string | null,
   library: { media: Media[] } | null,
   libraryError: string | null,
-) => queue !== null && (library !== null || libraryError !== null);
+) => (queue !== null || queueError !== null) && (library !== null || libraryError !== null);
 
 /** Every request, or one unit's, newest first; a row opens the footage or the story it made. */
 export function RequestsTable({
@@ -89,7 +90,7 @@ export function RequestsTable({
   const {
     items: queue,
     total,
-    error,
+    error: queueError,
     more,
     reload,
   } = useInfinite<SdRequest>(
@@ -228,10 +229,10 @@ export function RequestsTable({
     },
   ];
 
-  const ready = tableReady(queue, library, libraryError);
+  const ready = tableReady(queue, queueError, library, libraryError);
   return (
     <>
-      <Problem error={error ?? libraryError ?? failed} />
+      <Problem error={queueError ?? libraryError ?? failed} />
       <Card className={cn('overflow-hidden p-0', fill && 'flex min-h-0 flex-1 flex-col')}>
         <DataTable
           height={fill ? 'min-h-0 flex-1' : undefined}

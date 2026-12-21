@@ -80,7 +80,7 @@ export function IconRow({
                 aria-label={ICON_NAME[icon]()}
                 title={ICON_NAME[icon]()}
                 aria-pressed={icon === value}
-                className={cn(PICK, 'size-9')}
+                className={cn(PICK, 'size-row')}
                 onClick={() => {
                   onChange(icon);
                   close();
@@ -115,7 +115,7 @@ export function ToneSwatches({
           aria-label={TONE_NAME[tone]()}
           title={TONE_NAME[tone]()}
           aria-pressed={tone === value}
-          className={cn(PICK, 'size-8')}
+          className={cn(PICK, 'size-control')}
           onClick={() => onChange(tone)}
         >
           <span

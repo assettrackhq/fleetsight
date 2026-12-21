@@ -21,6 +21,8 @@ import {
   $getRoot,
   $getSelection,
   $isRangeSelection,
+  $setSelection,
+  type BaseSelection,
   COMMAND_PRIORITY_HIGH,
   FORMAT_TEXT_COMMAND,
   KEY_ENTER_COMMAND,
@@ -30,6 +32,8 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Bold, Italic, Link2, List, ListOrdered, Quote, Strikethrough } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { FILL } from '@/components/ui/field/shared';
+import { Input } from '@/components/ui/field/text';
+import { Modal } from '@/components/ui/modal';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { MARKDOWN, NODES, THEME } from './config';
@@ -89,6 +93,9 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
   const [editor] = useLexicalComposerContext();
   const [empty, setEmpty] = useState(true);
   const [on, setOn] = useState<Record<string, boolean>>({});
+  const [linking, setLinking] = useState(false);
+  const [url, setUrl] = useState('');
+  const marked = useRef<BaseSelection | null>(null);
   const latest = useRef({ busy, onPost });
   const refocus = useRef(false);
   latest.current = { busy, onPost };
@@ -162,9 +169,21 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
       $setBlocksType(sel, () => (inQuote ? $createParagraphNode() : $createQuoteNode()));
     });
   };
+  // The dialog's field takes focus, and the editor forgets its selection with it: the text to link
+  // is kept here and put back before the link is made.
   const link = () => {
-    const url = window.prompt(m.parts_dialog_link_address());
-    if (url) editor.dispatchCommand(TOGGLE_LINK_COMMAND, url);
+    marked.current = editor.getEditorState().read(() => $getSelection()?.clone() ?? null);
+    setUrl('');
+    setLinking(true);
+  };
+  const saveLink = () => {
+    const value = url.trim();
+    setLinking(false);
+    if (!value || !marked.current) return;
+    const kept = marked.current;
+    editor.update(() => $setSelection(kept.clone()));
+    editor.dispatchCommand(TOGGLE_LINK_COMMAND, value);
+    editor.focus();
   };
 
   return (
@@ -203,6 +222,34 @@ function Bar({ busy, onPost }: { busy: boolean; onPost: (markdown: string) => Pr
           {m.parts_button_comment()}
         </Button>
       </span>
+      <Modal
+        open={linking}
+        onClose={() => setLinking(false)}
+        title={m.parts_dialog_link_address()}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setLinking(false)}>
+              {m.common_button_cancel()}
+            </Button>
+            <Button variant="primary" onClick={saveLink}>
+              {m.common_button_save()}
+            </Button>
+          </>
+        }
+      >
+        <Input
+          aria-label={m.parts_dialog_link_address()}
+          type="url"
+          data-autofocus
+          value={url}
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            saveLink();
+          }}
+        />
+      </Modal>
     </div>
   );
 }

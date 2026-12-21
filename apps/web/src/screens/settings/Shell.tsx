@@ -25,6 +25,10 @@ import { Layer } from '@/components/ui/field/shared';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
+// Wide enough for the two columns, short enough to leave the console visible.
+const DIALOG_HEIGHT = 'h-[min(720px,92dvh)]';
+const DIALOG_WIDTH = 'w-[min(1040px,94vw)]';
+
 export interface SettingsContext {
   me: Me;
 }
@@ -123,7 +127,11 @@ function Dialog({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 m-auto flex h-[min(720px,92dvh)] w-[min(1040px,94vw)] max-w-none flex-col overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-pop max-lg:h-dvh max-lg:w-full max-lg:rounded-none max-lg:border-0"
+      className={cn(
+        'fixed inset-0 m-auto flex max-w-none flex-col overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-pop max-lg:h-dvh max-lg:w-full max-lg:rounded-none max-lg:border-0',
+        DIALOG_HEIGHT,
+        DIALOG_WIDTH,
+      )}
     >
       <Layer.Provider value={node}>
         <header className="flex h-head shrink-0 items-center gap-2 border-b border-border pr-2 pl-4">
@@ -137,7 +145,7 @@ function Dialog({
             <nav
               className={cn(
                 'overflow-y-auto p-2',
-                phone ? 'w-full' : 'w-[230px] shrink-0 border-r border-border',
+                phone ? 'w-full' : 'w-57.5 shrink-0 border-r border-border',
               )}
             >
               <SearchField

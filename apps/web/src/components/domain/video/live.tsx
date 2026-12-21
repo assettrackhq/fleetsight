@@ -8,6 +8,7 @@ import { footage, type Rec } from '@/components/domain/recording';
 import { LiveTile } from '@/components/domain/tiles';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';
 import { Video } from '@/components/icons';
+import { Badge, Dot } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usableChannels } from '@/domain/channels';
 import { cn } from '@/lib/cn';
@@ -89,9 +90,9 @@ export function UnitLive({
             </>
           ) : null}
           {unit.connected ? null : (
-            <span className="shrink-0 text-label font-medium text-danger">
+            <Badge tone="danger" className="shrink-0">
               {m.common_badge_offline()}
-            </span>
+            </Badge>
           )}
           {usableChannels(unit).map((c) => {
             const on = channels.includes(c.n);
@@ -110,7 +111,7 @@ export function UnitLive({
                 className={cn(
                   'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border px-2 text-label @max-[24rem]:px-1.5 transition-colors disabled:opacity-50 pointer-coarse:h-11',
                   recorded
-                    ? 'border-danger/40 bg-danger/10 text-danger'
+                    ? 'border-border text-foreground'
                     : picked
                       ? 'border-accent/40 bg-accent/10 text-accent'
                       : 'border-border text-muted-foreground hover:text-foreground',
@@ -118,7 +119,7 @@ export function UnitLive({
               >
                 {/* Still: the timer beside them already pulses. */}
                 {recorded ? (
-                  <span className="size-2 rounded-full bg-danger" />
+                  <Dot tone="danger" className="size-2" />
                 ) : (
                   <Video className="size-3.5" />
                 )}

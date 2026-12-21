@@ -86,7 +86,7 @@ export function Sidebar({
         'transition-[width] duration-200 ease-out',
         // The rail is the logo with the same 12px either side it has when the menu is open, so its
         // centre, 26px in, is the line every icon, the search glyph and the avatar sit on.
-        collapsed ? 'w-[52px]' : 'w-[220px]',
+        collapsed ? 'w-13' : 'w-55',
       )}
     >
       {collapsed ? (
@@ -135,7 +135,7 @@ export function Sidebar({
 
       {collapsed || !card || inSettings ? null : (
         <div className="px-3 pb-3">
-          <div className="rounded-lg border border-border bg-gradient-to-br from-accent/12 to-chart-2/12 p-3">
+          <div className="rounded-lg border border-border bg-subtle p-3">
             <p className="text-body font-medium">{card.title}</p>
             <Link
               to={card.to}

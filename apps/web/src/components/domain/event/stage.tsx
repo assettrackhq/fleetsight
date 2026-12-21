@@ -124,7 +124,7 @@ function Control({
       onClick={onClick}
       title={label}
       aria-label={label}
-      className="grid size-8 shrink-0 place-items-center rounded-md hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
+      className="grid size-control pointer-coarse:size-11 shrink-0 place-items-center rounded-md hover:bg-white/15 focus-visible:outline-2 focus-visible:outline-white"
     >
       {children}
     </button>

@@ -99,7 +99,7 @@ export function FilesPage({ unmatched = false }: { unmatched?: boolean }) {
             download
             aria-label={m.tacho_button_download()}
             title={m.tacho_button_download()}
-            className="inline-grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-muted"
+            className="inline-grid size-control place-items-center rounded-md text-muted-foreground hover:bg-muted"
           >
             <Download className="size-4" />
           </a>

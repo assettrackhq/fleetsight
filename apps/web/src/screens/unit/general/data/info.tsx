@@ -23,6 +23,7 @@ import { MapPin } from '@/components/icons';
 import { useGo } from '@/components/nav';
 import { Dot } from '@/components/ui/badge';
 import { ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
+import { RetryProblem } from '@/components/ui/notice';
 import { type Column, DataTable } from '@/components/ui/table';
 import { CAMERA_META, reasonsText } from '@/domain/camera';
 import { SD_META, UNIT_META } from '@/domain/meta';
@@ -33,7 +34,6 @@ import { headingText, locatedUnits, marksFor, showsVin } from './info-helpers';
 import { Figures, Items } from './items';
 import { type BodyProps, type Config, type Item, picked, type Source } from './model';
 import { cameraText, useReach } from './reach';
-import { RetryProblem } from './retry-problem';
 import { useScopeUnits } from './scope';
 
 const NO_POINTS: TrackPoint[] = [];

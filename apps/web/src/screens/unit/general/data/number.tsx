@@ -10,6 +10,7 @@ import { labelKey, measureKey, plainNumber, sliced } from '@/charts/rows';
 import { periodText } from '@/components/domain/PeriodField';
 import { Delta } from '@/components/ui/badge';
 import { EmptyState, Skeleton } from '@/components/ui/feedback';
+import { Problem, RetryProblem } from '@/components/ui/notice';
 import { addDays, type Period } from '@/domain/period';
 import { runDays } from '@/domain/reports';
 import { measureLabel } from '@/format';
@@ -187,9 +188,9 @@ export function Headline({
   const now = use(widget, scope, period);
   const before = use(earlier ? widget : null, scope, earlier);
 
-  if (now.failed) return <p className="text-label text-muted-foreground">{now.failed}</p>;
+  if (now.failed) return <RetryProblem error={now.failed} className="px-2 py-1" />;
   if (!now.ran) return <Skeleton className="min-h-7 w-full" />;
-  if (now.ran.error) return <p className="text-label text-danger">{now.ran.error}</p>;
+  if (now.ran.error) return <Problem error={now.ran.error} />;
   const field = widget.view.field;
   const raw = cellOf(now.ran.answer, field);
   if (raw === undefined) return <EmptyState title={m.common_empty_nothing_in_period()} />;

@@ -29,7 +29,12 @@ export function Modal({
 
   useEffect(() => {
     if (!node) return;
-    if (open && !node.open) node.showModal();
+    if (open && !node.open) {
+      node.showModal();
+      // showModal hands focus to the first control, the close button; a field marked
+      // data-autofocus asks for it instead (React's autoFocus runs before the dialog opens).
+      node.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+    }
     if (!open && node.open) node.close();
   }, [open, node]);
 

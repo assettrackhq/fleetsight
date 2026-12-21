@@ -4,6 +4,7 @@
 
 import { readable } from '@/charts/cells';
 import { Skeleton } from '@/components/ui/feedback';
+import { RetryProblem } from '@/components/ui/notice';
 import { WidgetBody } from '../../../dashboards/views.tsx';
 import { START, shown, sumOf } from './custom-panel';
 import type { BodyProps } from './model';
@@ -25,7 +26,7 @@ export function ChartBody({
   const before = use(config.show === 'number' || !earlier ? null : widget, scope, earlier);
   if (config.show === 'number')
     return <NumberBody widget={widget} scope={scope} period={period} earlier={earlier} use={use} />;
-  if (now.failed) return <p className="text-label text-muted-foreground">{now.failed}</p>;
+  if (now.failed) return <RetryProblem error={now.failed} className="px-2 py-1" />;
   if (!now.ran) return <Skeleton className="h-full min-h-7 w-full" />;
   // The figure is the whole period's, asked ungrouped: a grouped answer's totals do not hold every
   // measure (an average of the buckets is not the period's average).
