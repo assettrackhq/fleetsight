@@ -17,6 +17,8 @@ export type {
   Role,
   Settings,
   SettingsPatch,
+  TrashItem,
+  TrashList,
   TwoFactorConfirmed,
   TwoFactorStart,
   User,
