@@ -9,7 +9,9 @@ import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { media as storage } from '../../ports/index.js';
 import { atomically, lockKey } from '../core/index.js';
+import { putInTrash } from '../trash/index.js';
 import { fixAt } from './fixAt.js';
+import './trash.js';
 
 export const LIVE_TYPE = 'live_recording';
 /** The id prefix of the recording a card pull's files gather under. */
@@ -107,8 +109,11 @@ async function writeEvent(row: Row) {
   return shown(made);
 }
 
-/** Throws a recording away: its clips that have arrived go now, rows and files both. */
-export async function discardRecording(row: Row) {
+/** Throws a recording away: its clips that have arrived go to the trash. */
+export async function discardRecording(
+  row: Row,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+) {
   await db
     .update(recording)
     .set({ discarded: true, endedAt: row.endedAt ?? new Date() })
@@ -117,9 +122,9 @@ export async function discardRecording(row: Row) {
     .select({ id: media.id, storageKey: media.storageKey })
     .from(media)
     .where(eq(media.recordingId, row.id));
+  // note: a story's parts are separate items in the trash, restored one by one; grouping them needs a story-level kind.
   for (const clip of clips) {
-    await removeStored(clip.storageKey);
-    await db.delete(media).where(eq(media.id, clip.id));
+    await putInTrash('media', clip.id, by);
   }
   return clips.length;
 }

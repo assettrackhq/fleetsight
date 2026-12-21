@@ -1,6 +1,7 @@
 // Alerts as a fleet keeps them, and the firings they leave. A save replaces the whole alert and acts
 // from the next batch on: nothing already stored fires because an alert changed.
 
+import './trash.js';
 import { isDeepStrictEqual } from 'node:util';
 import type { Alert, AlertCondition, AlertFilter, AlertFiring } from '@fleetsight/contract';
 import { asc, count, desc, eq, inArray, max, sql } from 'drizzle-orm';
@@ -17,6 +18,7 @@ import {
 } from '../../db/schema.js';
 import { newLowerId } from '../../infra/id.js';
 import type { Actor } from '../core/index.js';
+import { putInTrash } from '../trash/index.js';
 import { cancelOwed } from './act.js';
 import { endpointOf } from './endpoints.js';
 import { draftOf, type Refusal } from './validate.js';
@@ -146,16 +148,20 @@ export async function saveAlert(
 }
 
 /**
- * The alert that went; undefined when there was none. Its firings stay for retention to take, and
- * the actions they still owe are cancelled in the same transaction, so the job never sends one.
+ * The alert that went to the trash; undefined when there was none. Its firings stay for retention
+ * to take and point back at it on a restore, and the actions they still owe are cancelled in the
+ * same transaction, so the job never sends one; they stay cancelled after a restore.
  */
-export async function deleteAlert(id: string): Promise<Alert | undefined> {
+export async function deleteAlert(
+  id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+): Promise<Alert | undefined> {
   const found = await getAlert(id);
   if (!found) return undefined;
   await serially(() =>
-    db.transaction(async (tx) => {
+    db.transaction(async () => {
       await cancelOwed(firingsOf_(id));
-      await tx.delete(alert).where(eq(alert.id, id));
+      await putInTrash('alert', id, by);
       await dropEngine(id, true);
     }),
   );

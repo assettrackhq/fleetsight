@@ -18,7 +18,9 @@ import { dayIn } from '../../reports/day.js';
 import type { Actor } from '../core/index.js';
 import { scopeIds } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';
+import { putInTrash } from '../trash/index.js';
 import { reports, templateById } from './report.js';
+import './trash.js';
 
 export type { Definition, Parameters, RanWidget, View } from '../../reports/dashboard.js';
 
@@ -166,10 +168,14 @@ export async function updateDashboard(
   return updated ? read(updated) : { error: 'no such dashboard' };
 }
 
-export async function removeDashboard(id: string, viewer: string | null): Promise<boolean> {
+/// The dashboard and its shares go to the trash for `FS_TRASH_DAYS` days.
+export async function removeDashboard(
+  id: string,
+  viewer: string | null,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+): Promise<boolean> {
   if (!(await readableDashboard(id, viewer))) return false;
-  await db.delete(dashboard).where(eq(dashboard.id, id));
-  return true;
+  return (await putInTrash('dashboard', id, by)) !== null;
 }
 
 /// The same screen by its id. The console runs the definition it is holding, because a screen being

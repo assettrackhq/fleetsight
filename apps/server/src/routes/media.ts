@@ -17,7 +17,6 @@ import {
   mediaItemOf,
   nameStory,
   releaseClips,
-  removeStored,
   safe,
   searchMedia,
   storyComments,
@@ -228,9 +227,9 @@ clips.patch('/:id', may('card.write'), async (c) => {
 });
 
 clips.delete('/:id', may('media.delete'), async (c) => {
-  const gone = await dropMedia(c.req.param('id'));
+  const me = c.get('user')!;
+  const gone = await dropMedia(c.req.param('id'), { id: me.id, name: me.name });
   if (!gone) return c.json({ error: 'no such file' }, 404);
-  for (const row of gone) if (row.status !== 'gone') await removeStored(row.storageKey);
   await audited(c, 'media.delete', c.req.param('id'), { files: gone.length });
   return c.json({ deleted: gone.length });
 });

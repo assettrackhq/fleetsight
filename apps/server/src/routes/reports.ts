@@ -71,7 +71,9 @@ reports.patch('/saved/:id', may('report.save'), async (c) => {
 
 reports.delete('/saved/:id', may('report.save'), async (c) => {
   const id = c.req.param('id');
-  if (!(await deleteSavedReport(id))) return c.json({ error: 'no such report' }, 404);
+  const me = c.get('user');
+  if (!(await deleteSavedReport(id, { id: me?.id ?? null, name: me?.name ?? '' })))
+    return c.json({ error: 'no such report' }, 404);
   await audited(c, 'report.save', id, { report: 'deleted' });
   return c.json({ ok: true });
 });

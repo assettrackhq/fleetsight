@@ -5,13 +5,21 @@ import { PASSWORD_MIN } from '@fleetsight/contract';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { hashPassword } from '../auth/password.js';
 import { limits } from '../config/limits.js';
-import { changed, columns, db } from '../db/client.js';
+import { columns, db } from '../db/client.js';
 import { acrossOrgs, withOrg } from '../db/org.js';
 import { type Invite, invite, user } from '../db/schema.js';
 import { personByEmail, splitName } from '../domain/people/index.js';
+import { putInTrash, registerTrashKind } from '../domain/trash/index.js';
 import { newId } from '../infra/id.js';
 import { USED } from './link.js';
 import type { Role } from './rbac.js';
+
+registerTrashKind({
+  kind: 'invite',
+  table: 'invite',
+  action: 'users.write',
+  label: (row) => String(row.email),
+});
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
@@ -67,8 +75,11 @@ export async function outstandingInvites(): Promise<Invite[]> {
     .where(and(isNull(invite.acceptedAt), gt(invite.expiresAt, new Date())));
 }
 
-export async function withdrawInvite(id: string): Promise<boolean> {
-  return changed(await db.delete(invite).where(eq(invite.id, id))) > 0;
+export async function withdrawInvite(
+  id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+): Promise<boolean> {
+  return (await putInTrash('invite', id, by)) !== null;
 }
 
 /**

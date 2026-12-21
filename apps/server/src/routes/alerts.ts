@@ -83,7 +83,7 @@ alerts.put('/:id', may('alerts.write'), async (c) => {
 });
 
 alerts.delete('/:id', may('alerts.write'), async (c) => {
-  const gone = await deleteAlert(c.req.param('id'));
+  const gone = await deleteAlert(c.req.param('id'), byOf(c));
   if (!gone) return c.json(NONE, 404);
   await audited(c, 'alerts.delete', gone.id, { name: gone.name });
   return c.json({ ok: true });

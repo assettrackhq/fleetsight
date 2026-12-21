@@ -35,7 +35,8 @@ unitGroups.patch('/:id', may('settings.write'), async (c) => {
 });
 
 unitGroups.delete('/:id', may('settings.write'), async (c) => {
-  const gone = await deleteUnitGroup(c.req.param('id'));
+  const me = c.get('user')!;
+  const gone = await deleteUnitGroup(c.req.param('id'), { id: me.id, name: me.name });
   if (!gone) return c.json({ error: 'no such group' }, 404);
   if ('error' in gone) return c.json(gone, 409);
   await audited(c, 'unit-groups.delete', gone.id, { name: gone.name });

@@ -1,5 +1,6 @@
 // A unit's own row: finding, registering, changing and removing it, and the SIM usage and
 // unclaimed cameras read beside it. The list with live status is in units.ts.
+import './trash.js';
 import {
   type CameraFacts,
   type DeviceProtocol,
@@ -35,6 +36,7 @@ import {
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
 import { lockKey } from '../core/index.js';
+import { putInTrash } from '../trash/index.js';
 import type { Channel } from './channels.js';
 import { learnSensors } from './protocol.js';
 import { rekeyed } from './rekey.js';
@@ -196,8 +198,11 @@ export async function claimIdent(tx: Tx, input: NewUnit): Promise<Vehicle | null
  */
 export async function removeUnit(
   id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<(Vehicle & { cascade: Cascade }) | undefined> {
   const removed = await db.transaction(async (tx) => {
+    const row = (await tx.select(columns(vehicle)).from(vehicle).where(eq(vehicle.id, id)))[0];
+    if (!row) return undefined;
     const cascade: Cascade = {
       notes: (
         await tx.select({ begin: tripNote.begin }).from(tripNote).where(eq(tripNote.vehicleId, id))
@@ -212,10 +217,8 @@ export async function removeUnit(
         await tx.select({ id: sdRequest.id }).from(sdRequest).where(eq(sdRequest.vehicleId, id))
       ).length,
     };
-    const gone = (
-      await tx.delete(vehicle).where(eq(vehicle.id, id)).returning(columns(vehicle))
-    )[0];
-    return gone ? { ...gone, cascade } : undefined;
+    await putInTrash('vehicle', id, by);
+    return { ...row, cascade };
   });
   if (removed) forgetSpans(id);
   return removed;

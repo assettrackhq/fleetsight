@@ -121,7 +121,11 @@ drivers.patch('/:id/assignments/:assignmentId', may('drivers.write'), async (c) 
 drivers.delete('/:id/assignments/:assignmentId', may('drivers.write'), async (c) => {
   const id = c.req.param('id');
   const assignmentId = c.req.param('assignmentId');
-  const gone = await deleteAssignment(id, assignmentId);
+  const me = c.get('user');
+  const gone = await deleteAssignment(id, assignmentId, {
+    id: me?.id ?? null,
+    name: me?.name ?? '',
+  });
   if (!gone) return c.json({ error: 'no such assignment' }, 404);
   if (gone !== true) return c.json({ error: gone.error }, 400);
   await audited(c, 'drivers.assignment.delete', id, { assignment: assignmentId });

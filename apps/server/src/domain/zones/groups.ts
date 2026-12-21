@@ -1,5 +1,6 @@
 // Zone groups: named sets of zones, a zone in as many as it likes. Membership is a label only: it
 // changes no visit, so nothing is recomputed when it changes.
+import './trash.js';
 import type { ZoneGroup } from '@fleetsight/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { serially } from '../../adapters/engine/index.js';
@@ -7,6 +8,7 @@ import { limits } from '../../config/limits.js';
 import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import { zone, zoneGroup, zoneGroupZone } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { putInTrash } from '../trash/index.js';
 
 /** Every group by name, each with its zones by name. */
 export async function listZoneGroups(): Promise<ZoneGroup[]> {
@@ -141,6 +143,7 @@ export async function updateZoneGroup(
 /// The group gone, with each alert it was taken out of in the same transaction.
 export async function deleteZoneGroup(
   id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<(ZoneGroup & { forgotten: { id: string; enabled: boolean }[] }) | undefined> {
   const found = await getZoneGroup(id);
   if (!found) return undefined;
@@ -148,8 +151,8 @@ export async function deleteZoneGroup(
   const { forgetZone } = await import('../alerts/index.js');
   /// In the engine's line: stripping an alert switched off drops engine state a turn would write.
   const forgotten = await serially(() =>
-    db.transaction(async (tx) => {
-      await tx.delete(zoneGroup).where(eq(zoneGroup.id, id));
+    db.transaction(async () => {
+      await putInTrash('zone_group', id, by);
       return await forgetZone({ groupId: id });
     }),
   );

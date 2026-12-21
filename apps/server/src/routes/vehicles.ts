@@ -107,11 +107,13 @@ vehicles.post('/import', may('settings.write'), async (c) => {
 });
 
 /**
- * The unit goes; its events and clips stay, unclaimed again, and its positions stay by ident. The
- * notes and comments written on its trips go with it, and so do the card pulls asked of it.
+ * The unit and what hangs on it go to the trash for `FS_TRASH_DAYS` days; its events and clips
+ * stay, unclaimed again, and its positions stay by ident. The notes and comments written on its
+ * trips go with it, and so do the card pulls asked of it.
  */
 vehicles.delete('/:id', may('settings.write'), async (c) => {
-  const gone = await removeUnit(c.req.param('id'));
+  const me = c.get('user')!;
+  const gone = await removeUnit(c.req.param('id'), { id: me.id, name: me.name });
   if (!gone) return c.json({ error: 'no such vehicle' }, 404);
   await audited(c, 'settings.write', gone.id, {
     unit: 'removed',

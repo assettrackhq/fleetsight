@@ -10,7 +10,9 @@ import { columns, db, rowsOf } from '../../db/client.js';
 import { driver, driverAssignment, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { atomically, lockKey } from '../core/index.js';
+import { putInTrash } from '../trash/index.js';
 import { instantField, type Refusal, refused } from './input.js';
+import './trash.js';
 
 /// Rank of an assignment's source in the order of trust, lowest first.
 export const sourceRank = sql`array_position(array[${sql.join(
@@ -217,16 +219,18 @@ export async function updateAssignment(
   });
 }
 
-/** True when the manual assignment went, a refusal for any other source, undefined when there is none. */
+/** True when the manual assignment goes to the trash for `FS_TRASH_DAYS` days, a refusal for any
+ * other source, undefined when there is none. */
 export async function deleteAssignment(
   driverId: string,
   id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<true | Refusal | undefined> {
   const row = await manualOf(driverId, id);
   if (!row) return undefined;
   if (row.source !== 'manual')
     return { error: `an assignment from ${row.source} is not removed by hand` };
-  await db.delete(driverAssignment).where(eq(driverAssignment.id, id));
+  await putInTrash('driver_assignment', id, by);
   return true;
 }
 

@@ -81,7 +81,7 @@ export const ALERT_WRITES: Record<string, ToolShape> = {
     input: { alertId: z.string().describe('The alert, from `list_alerts`.') },
     run: async (input, caller) => {
       const id = String(input.alertId ?? '');
-      const gone = await deleteAlert(id);
+      const gone = await deleteAlert(id, actorOf(caller));
       if (!gone) return noAlert(id, true);
       await audited(caller, 'alerts.delete', gone.id, { name: gone.name });
       return ok(`${gone.name} is gone; its firings stay, and what they still owed is cancelled.`, {

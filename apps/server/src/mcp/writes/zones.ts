@@ -1,7 +1,7 @@
 import { zoneShape } from '@fleetsight/contract';
 import { z } from 'zod';
 import { createZone, deleteZone, replaceZone } from '../../domain/zones/index.js';
-import { audited } from '../caller.js';
+import { actorOf, audited } from '../caller.js';
 import { noZone } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
@@ -63,7 +63,7 @@ export const ZONE_WRITES: Record<string, ToolShape> = {
     input: { zoneId: z.string().describe('The zone, from `list_zones`.') },
     run: async (input, caller) => {
       const id = String(input.zoneId ?? '');
-      const gone = await deleteZone(id);
+      const gone = await deleteZone(id, actorOf(caller));
       if (!gone) return noZone(id, true);
       await audited(caller, 'zones.delete', gone.id, { name: gone.name });
       for (const one of gone.forgotten)

@@ -75,7 +75,7 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
     },
     run: async (input, caller) => {
       const id = String(input.reportId ?? '');
-      if (!(await deleteSavedReport(id))) {
+      if (!(await deleteSavedReport(id, actorOf(caller)))) {
         return fail(
           'not_found',
           `no saved report with id ${id}`,

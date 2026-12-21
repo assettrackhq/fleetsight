@@ -1,9 +1,10 @@
 // Zones: places the fleet names. A save replaces the whole zone, and every save or delete has the
 // units it covered or covers now recomputed, so their visits match the zones as they are drawn.
+import './trash.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { type Unit, type Zone, zoneBody } from '@fleetsight/contract';
-import { and, eq, inArray, ne, sql } from 'drizzle-orm';
+import { eq, inArray, ne, sql } from 'drizzle-orm';
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import {
@@ -16,17 +17,11 @@ import {
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
-import {
-  interval,
-  unitGroup,
-  unitGroupMember,
-  vehicle,
-  type ZoneRow,
-  zone,
-} from '../../db/schema.js';
+import { unitGroup, unitGroupMember, vehicle, type ZoneRow, zone } from '../../db/schema.js';
+import { putInTrash } from '../trash/index.js';
 import { setZoneGroups, zoneGroupIds, zoneGroupsOf } from './groups.js';
 import { type Stored, shapeOf, toStored } from './shape.js';
-import { openVisits, VISIT_TYPE } from './visits.js';
+import { openVisits } from './visits.js';
 
 type Refusal = { error: string };
 
@@ -257,9 +252,14 @@ export async function replaceZone(id: string, body: unknown): Promise<Zone | Ref
 /// Each alert a deleted zone or zone group was taken out of, and whether it is still on.
 export type Forgotten = { id: string; enabled: boolean }[];
 
-/** The zone that went, with every visit recorded for it; undefined when there was none. */
+/**
+ * The zone that went to the trash, with every visit recorded for it; undefined when there was none.
+ * Alerts that named the zone keep the edit `forgetZone` made; a restore does not put the zone back
+ * into them.
+ */
 export async function deleteZone(
   id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<(Zone & { forgotten: Forgotten }) | undefined> {
   const found = await getZone(id);
   if (!found) return undefined;
@@ -267,12 +267,8 @@ export async function deleteZone(
   const { forgetZone } = await import('../alerts/index.js');
   /// In the engine's line: stripping an alert switched off drops engine state a turn would write.
   const forgotten = await serially(() =>
-    db.transaction(async (tx) => {
-      await tx.delete(zone).where(eq(zone.id, id));
-      /// The recompute keeps what lies before the install's retention, so those visits go here.
-      await tx
-        .delete(interval)
-        .where(and(eq(interval.type, VISIT_TYPE), eq(interval.partitionKey, id)));
+    db.transaction(async () => {
+      await putInTrash('zone', id, by);
       return await forgetZone({ zoneId: id });
     }),
   );
@@ -280,6 +276,12 @@ export async function deleteZone(
   /// gone, so the units it covered are recomputed too.
   await recompute(found.unitGroups);
   return { ...found, forgotten };
+}
+
+/** Recomputes the units the restored zone covers, so open visits pick up again. */
+export async function recomputeRestoredZone(id: string): Promise<void> {
+  const found = await getZone(id);
+  if (found) await recompute(found.unitGroups);
 }
 
 /** The zones each unit is inside now, by name, from its open visits; see `openVisits`. */

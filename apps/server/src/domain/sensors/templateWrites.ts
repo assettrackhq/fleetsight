@@ -17,6 +17,7 @@ import { db, type Tx, violatedUnique } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';
 import { sensor, sensorTemplate, sensorTemplateEntry, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { putInTrash } from '../trash/index.js';
 import { afterSensors, type SetChange } from './channels.js';
 import { readsOf } from './compile.js';
 import { defOf, firstIssue, type Refusal } from './rows.js';
@@ -29,6 +30,7 @@ import {
   oneEntry,
 } from './templateCheck.js';
 import { type TemplateOf, templateSensorsOf } from './templates.js';
+import './trash.js';
 
 const unitsOn = async (q: typeof db | Tx, ids: string[]) => {
   if (ids.length === 0) return new Map<string, number>();
@@ -208,12 +210,16 @@ export async function renameTemplate(
   );
 }
 
-/** The template that went; refused while a unit follows it. */
-export async function deleteTemplate(id: string): Promise<TemplateOf | Refusal | null> {
+/** The template and its entries go to the trash for `FS_TRASH_DAYS` days; refused while a unit
+ * follows it. */
+export async function deleteTemplate(
+  id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+): Promise<TemplateOf | Refusal | null> {
   return await onTemplate(id, async (tx, t) => {
     const n = (await unitsOn(tx, [id])).get(id) ?? 0;
     if (n > 0) return { error: `${t.name}: units follow this template` };
-    await tx.delete(sensorTemplate).where(oneTemplate(id));
+    await putInTrash('sensor_template', id, by);
     return t;
   });
 }
@@ -271,10 +277,12 @@ export async function changeEntry(
   return changed;
 }
 
-/** The entry that went, or why it cannot: a unit's own sensor may read it. */
+/** The entry that went to the trash for `FS_TRASH_DAYS` days, or why it cannot: a unit's own
+ * sensor may read it. */
 export async function deleteEntry(
   id: string,
   entryId: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<SensorTemplateEntry | Refusal | null> {
   const changes: SetChange[] = [];
   const result = await onTemplate(id, async (tx, t) => {
@@ -283,7 +291,7 @@ export async function deleteEntry(
     const entries = t.entries.filter((e) => e !== gone);
     const checked = await checkTemplate(tx, { ...t, entries }, t);
     if (!Array.isArray(checked)) return checked;
-    await tx.delete(sensorTemplateEntry).where(oneEntry(id, entryId));
+    await putInTrash('sensor_template_entry', entryId, by);
     changes.push(...checked);
     return gone;
   });

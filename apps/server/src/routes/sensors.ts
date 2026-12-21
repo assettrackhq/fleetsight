@@ -118,7 +118,11 @@ sensors.patch('/:id/sensors/config/:sensorId', may('sensors.write'), async (c) =
 
 sensors.delete('/:id/sensors/config/:sensorId', may('sensors.write'), async (c) => {
   const id = c.req.param('id');
-  const gone = await deleteSensor(id, c.req.param('sensorId'));
+  const me = c.get('user');
+  const gone = await deleteSensor(id, c.req.param('sensorId'), {
+    id: me?.id ?? null,
+    name: me?.name ?? '',
+  });
   if (!gone) return c.json(NO_SENSOR, 404);
   if ('error' in gone) return c.json({ error: gone.error }, 400);
   await audited(c, 'sensors.write', id, { op: 'delete', sensorId: gone.id, name: gone.name });
