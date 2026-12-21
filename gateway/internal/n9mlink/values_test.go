@@ -13,9 +13,10 @@ import (
 )
 
 type capturedLog struct {
-	level slog.Level
-	msg   string
-	ident string
+	level   slog.Level
+	msg     string
+	ident   string
+	channel int
 }
 
 type logCapture struct {
@@ -28,8 +29,11 @@ func (c *logCapture) Enabled(context.Context, slog.Level) bool { return true }
 func (c *logCapture) Handle(_ context.Context, r slog.Record) error {
 	rec := capturedLog{level: r.Level, msg: r.Message}
 	r.Attrs(func(a slog.Attr) bool {
-		if a.Key == "ident" {
+		switch a.Key {
+		case "ident":
 			rec.ident = a.Value.String()
+		case "channel":
+			rec.channel = int(a.Value.Int64())
 		}
 		return true
 	})

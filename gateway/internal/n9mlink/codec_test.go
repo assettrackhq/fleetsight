@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -174,10 +175,8 @@ func TestFeedFrameDetectsH264AfterNonKeySlice(t *testing.T) {
 	if _, err := media.Write(nonKey); err != nil {
 		t.Fatal(err)
 	}
-	// A non-key picture whose bytes could look like an H.265 parameter set is also
-	// ignored: detection waits for a key picture.
-	pseudoParam := n9mMediaPictureFrame(t, false, []byte{0, 0, 0, 1, 0x40, 0x01, 0, 0, 0, 1, 0x42, 0x01})
-	if _, err := media.Write(pseudoParam); err != nil {
+	// A second non-key slice without a parameter set also leaves detection unknown.
+	if _, err := media.Write(n9mMediaPictureFrame(t, false, []byte{0, 0, 0, 1, 0x42, 0x9a, 0x00, 0x00})); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := media.Write(n9mKeyPicture(t)); err != nil {
@@ -188,6 +187,115 @@ func TestFeedFrameDetectsH264AfterNonKeySlice(t *testing.T) {
 		defer r.srv.liveMu.Unlock()
 		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
 		return sess != nil && sess.codec == stream.CodecH264
+	})
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+// A recorder sends SPS/PPS in a 3dc non-key picture ahead of an IDR-only 2dc key
+// picture. The non-key picture settles the codec but is not fed; the key picture then
+// opens the writer without carrying a parameter set of its own.
+func TestFeedFrameUsesNonKeyParameterSetAndFeedsIdrOnlyKey(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	_, _, name := startAnsweredLive(t, r)
+	media := openMediaConnection(t, r.addr, name)
+
+	paramSet := []byte{
+		0, 0, 0, 1, 0x67, 0x42, 0x00, 0x1f,
+		0, 0, 0, 1, 0x68, 0xce, 0x3c, 0x80,
+	}
+	if _, err := media.Write(n9mMediaPictureFrame(t, false, paramSet)); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the H.264 codec from the non-key parameter set", func() bool {
+		r.srv.liveMu.Lock()
+		defer r.srv.liveMu.Unlock()
+		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
+		return sess != nil && sess.codec == stream.CodecH264
+	})
+	r.srv.liveMu.Lock()
+	sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
+	pictures := int64(-1)
+	if sess != nil {
+		pictures = sess.clock.Pictures()
+	}
+	r.srv.liveMu.Unlock()
+	if pictures != 0 {
+		t.Fatalf("non-key picture before the codec was known advanced the clock to picture %d", pictures)
+	}
+
+	idr := append([]byte{0, 0, 0, 1, 0x65, 0x88}, []byte("idr-only")...)
+	if _, err := media.Write(n9mMediaPictureFrame(t, true, idr)); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the IDR-only key picture to open the live writer", func() bool {
+		return r.streams.Streaming(liveIdent, 1)
+	})
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+// A key picture that never has a parameter set still opens the writer: the codec
+// falls back to H.264 and one INFO line names the recorder and its channel.
+func TestFeedFrameFallsBackToH264WithoutParameterSet(t *testing.T) {
+	capture := &logCapture{}
+	old := slog.Default()
+	slog.SetDefault(slog.New(capture))
+	t.Cleanup(func() { slog.SetDefault(old) })
+
+	r := newLiveRig(t, time.Hour, nil)
+	_, _, name := startAnsweredLive(t, r)
+	media := openMediaConnection(t, r.addr, name)
+
+	idr := n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65, 0x88}, []byte("idr-only")...))
+	for i := 0; i < 2; i++ {
+		if _, err := media.Write(idr); err != nil {
+			t.Fatal(err)
+		}
+	}
+	eventually(t, "the fallback key pictures to open the live writer", func() bool {
+		r.srv.liveMu.Lock()
+		defer r.srv.liveMu.Unlock()
+		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
+		return sess != nil && sess.clock.Pictures() >= 2 && r.streams.Streaming(liveIdent, 1)
+	})
+	r.srv.liveMu.Lock()
+	sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
+	codec := uint8(0)
+	if sess != nil {
+		codec = sess.codec
+	}
+	r.srv.liveMu.Unlock()
+	if codec != stream.CodecH264 {
+		t.Fatalf("session codec = %d, want H.264", codec)
+	}
+	logs := capture.matching("n9m live codec unknown; falling back to H.264")
+	if len(logs) != 1 {
+		t.Fatalf("fallback log lines: %+v", logs)
+	}
+	if logs[0].level != slog.LevelInfo || logs[0].ident != liveIdent || logs[0].channel != 1 {
+		t.Fatalf("fallback log line: %+v", logs[0])
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+// The synthetic H.265 capture still settles as H.265 and reaches the live writer.
+func TestFeedFrameKeepsH265SyntheticStream(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	_, _, name := startAnsweredLive(t, r)
+	media := openMediaConnection(t, r.addr, name)
+	if _, err := media.Write(syntheticHevcCapture(t)); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the H.265 codec and live writer", func() bool {
+		r.srv.liveMu.Lock()
+		defer r.srv.liveMu.Unlock()
+		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
+		return sess != nil && sess.codec == stream.CodecH265 && r.streams.Streaming(liveIdent, 1)
 	})
 	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
