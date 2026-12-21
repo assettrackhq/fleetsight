@@ -52,6 +52,12 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     may: 'settings.write',
     group: GROUP_ORGANIZATION,
   },
+  {
+    to: '/settings/trash',
+    label: m.settings_nav_trash(),
+    note: m.settings_nav_trash_note(),
+    group: GROUP_ORGANIZATION,
+  },
   ...FLEET_PAGES.map((p) => ({
     to: `/settings/${p.path}`,
     label: p.label,

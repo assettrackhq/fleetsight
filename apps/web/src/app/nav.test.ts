@@ -94,6 +94,7 @@ describe('SETTINGS_SECTIONS', () => {
       'Users',
       'Access',
       'Email',
+      'Trash',
     ]);
     expect(rows.filter((r) => r.group === 'Templates').map((r) => r.label)).toEqual([
       'Sensors',
@@ -135,6 +136,7 @@ describe('SETTINGS_SECTIONS', () => {
       false,
       false,
       false,
+      false,
       true,
       false,
       false,
@@ -173,7 +175,7 @@ describe('SETTINGS_SECTIONS', () => {
     const organization = nav.SETTINGS_SECTIONS.filter((s) => s.group === billing?.group).map(
       (s) => s.label,
     );
-    expect(organization).toEqual(['General', 'Users', 'Access', 'Email', 'Billing']);
+    expect(organization).toEqual(['General', 'Users', 'Access', 'Email', 'Trash', 'Billing']);
     vi.doUnmock('@/app/extensions');
   });
 });
