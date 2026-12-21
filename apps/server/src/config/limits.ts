@@ -157,6 +157,13 @@ export const limits = {
     receiptHours: num('FS_RECEIPT_HOURS', 48),
   },
 
+  trash: {
+    /// How long a deleted record can be restored before the sweep drops it for good.
+    days: num('FS_TRASH_DAYS', 30),
+    /// The most items one trash listing returns.
+    listMax: 500,
+  },
+
   audit: {
     /// A player fetches a clip in ranges and a card loads every camera's file, so looking at one
     /// thing is one row per person per this window, not one per request.

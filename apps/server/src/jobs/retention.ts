@@ -8,6 +8,7 @@ import { dropDeviceLogBefore } from '../domain/fleet/index.js';
 import { dropPositionsBefore, dropSetAside } from '../domain/ingest/index.js';
 import { expireClips } from '../domain/media/index.js';
 import { dropAuditBefore, readSettings } from '../domain/settings/index.js';
+import { purgeTrash } from '../domain/trash/index.js';
 import { log } from '../infra/log.js';
 import type { Job } from '../ports/index.js';
 
@@ -20,6 +21,7 @@ export interface Swept {
   batches: number;
   deviceLog: number;
   firings: number;
+  trash: number;
 }
 
 const before = (now: Date, ms: number) => new Date(now.getTime() - ms);
@@ -41,6 +43,7 @@ export async function sweep(now = new Date()): Promise<Swept> {
     batches: await past(dropSetAside),
     deviceLog: await past(dropDeviceLogBefore),
     firings: await past(dropFiringsBefore),
+    trash: await purgeTrash(now),
   };
 }
 

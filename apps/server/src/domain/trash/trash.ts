@@ -1,0 +1,203 @@
+// A deleted record kept whole until it is restored or its days are up: any registered kind of
+// record is snapshotted with the rows that hang on it, then deleted, and can come back with the
+// same ids.
+import { desc, eq, inArray, lt, sql } from 'drizzle-orm';
+import type { Action } from '../../access/rbac.js';
+import { limits } from '../../config/limits.js';
+import { DAY_MS } from '../../config/time.js';
+import { db, rowsOf } from '../../db/client.js';
+import { acrossOrgs } from '../../db/org.js';
+import { trash } from '../../db/schema.js';
+import { newId } from '../../infra/id.js';
+
+export type TrashRows = Record<string, Record<string, unknown>[]>;
+
+export interface TrashKind {
+  /// What the trash calls it, e.g. 'vehicle'.
+  kind: string;
+  /// The table the record lives in; its primary key is the text column `id`.
+  table: string;
+  /// What a person must hold to see it in the trash and restore it.
+  action: Action;
+  /// Rows that hang on the record and come back with it, in insert order; `column` holds the record's id.
+  children?: { table: string; column: string }[];
+  /// The name the trash lists it under.
+  label: (row: Record<string, unknown>) => string;
+  /// Runs after the rows are back, outside the transaction.
+  restored?: (id: string, rows: TrashRows) => Promise<void>;
+  /// Runs before a snapshot is dropped for good: what lives outside the database, such as files.
+  purged?: (rows: TrashRows) => Promise<void>;
+}
+
+export interface TrashItem {
+  id: string;
+  kind: string;
+  recordId: string;
+  label: string;
+  deletedBy: string | null;
+  deletedByName: string;
+  deletedAt: Date;
+  purgeAfter: Date;
+}
+
+const kinds = new Map<string, TrashKind>();
+
+export function registerTrashKind(spec: TrashKind): void {
+  kinds.set(spec.kind, spec);
+}
+
+export function trashKind(kind: string): TrashKind | undefined {
+  return kinds.get(kind);
+}
+
+const toItem = (row: typeof trash.$inferSelect): TrashItem => ({
+  id: row.id,
+  kind: row.kind,
+  recordId: row.recordId,
+  label: row.label,
+  deletedBy: row.deletedBy,
+  deletedByName: row.deletedByName,
+  deletedAt: row.deletedAt,
+  purgeAfter: row.purgeAfter,
+});
+
+function conflictOf(error: unknown): string | null {
+  for (
+    let one = error;
+    typeof one === 'object' && one !== null;
+    one = (one as { cause?: unknown }).cause
+  ) {
+    const e = one as { code?: unknown; constraint?: unknown };
+    if (e.code === '23505' || e.code === '23503')
+      return typeof e.constraint === 'string' ? e.constraint : String(e.code);
+  }
+  return null;
+}
+
+export async function putInTrash(
+  kind: string,
+  id: string,
+  by: { id: string | null; name: string },
+): Promise<TrashItem | null> {
+  const spec = kinds.get(kind);
+  if (!spec) throw new Error(`unknown trash kind ${kind}`);
+  return await db.transaction(async (tx) => {
+    const [root] = await rowsOf<{ row: Record<string, unknown> }>(
+      sql`select to_jsonb(t) as row from ${sql.identifier(spec.table)} t where t.id = ${id} for update`,
+    );
+    if (!root) return null;
+    const rows: TrashRows = { [spec.table]: [root.row] };
+    for (const child of spec.children ?? []) {
+      const found = await rowsOf<{ row: Record<string, unknown> }>(
+        sql`select to_jsonb(t) as row from ${sql.identifier(child.table)} t where ${sql.identifier(child.column)} = ${id}`,
+      );
+      rows[child.table] = found.map((entry) => entry.row);
+    }
+    const now = new Date();
+    const purgeAfter = new Date(now.getTime() + limits.trash.days * DAY_MS);
+    const [inserted] = await tx
+      .insert(trash)
+      .values({
+        id: newId(),
+        kind,
+        recordId: id,
+        label: spec.label(root.row),
+        rows,
+        deletedBy: by.id,
+        deletedByName: by.name,
+        deletedAt: now,
+        purgeAfter,
+      })
+      .returning();
+    for (const child of [...(spec.children ?? [])].reverse()) {
+      await tx.execute(
+        sql`delete from ${sql.identifier(child.table)} where ${sql.identifier(child.column)} = ${id}`,
+      );
+    }
+    await tx.execute(sql`delete from ${sql.identifier(spec.table)} where id = ${id}`);
+    return inserted ? toItem(inserted) : null;
+  });
+}
+
+export async function restoreFromTrash(
+  trashId: string,
+): Promise<{ item: TrashItem } | { conflict: string } | null> {
+  const [found] = await db.select().from(trash).where(eq(trash.id, trashId));
+  if (!found) return null;
+  const spec = kinds.get(found.kind);
+  // jsonb does not keep key order: root and children come back in the kind's own table order.
+  const ordered = spec ? [spec.table, ...(spec.children ?? []).map((child) => child.table)] : [];
+  const tables = [
+    ...ordered.filter((table) => (found.rows[table]?.length ?? 0) > 0),
+    ...Object.keys(found.rows).filter((table) => !ordered.includes(table)),
+  ];
+  try {
+    await db.transaction(async (tx) => {
+      for (const table of tables) {
+        for (const row of found.rows[table] ?? []) {
+          // note: a column added after the snapshot comes back null, not its default; a restore across such a migration needs the default filled in.
+          await tx.execute(
+            sql`insert into ${sql.identifier(table)} select * from jsonb_populate_record(null::${sql.identifier(table)}, ${JSON.stringify(row)}::jsonb)`,
+          );
+        }
+      }
+      await tx.delete(trash).where(eq(trash.id, trashId));
+    });
+  } catch (err) {
+    const conflict = conflictOf(err);
+    if (conflict !== null) return { conflict };
+    throw err;
+  }
+  await spec?.restored?.(found.recordId, found.rows);
+  return { item: toItem(found) };
+}
+
+export async function trashItemOf(trashId: string): Promise<TrashItem | null> {
+  const [found] = await db.select().from(trash).where(eq(trash.id, trashId));
+  return found ? toItem(found) : null;
+}
+
+export async function trashOf(): Promise<TrashItem[]> {
+  const rows = await db
+    .select()
+    .from(trash)
+    .orderBy(desc(trash.deletedAt))
+    .limit(limits.trash.listMax);
+  return rows.map(toItem);
+}
+
+export async function dropFromTrash(trashId: string): Promise<boolean> {
+  const [found] = await db.select().from(trash).where(eq(trash.id, trashId));
+  if (!found) return false;
+  const spec = kinds.get(found.kind);
+  await spec?.purged?.(found.rows);
+  const dropped = await db.delete(trash).where(eq(trash.id, trashId)).returning({ id: trash.id });
+  return dropped.length > 0;
+}
+
+export async function purgeTrash(now = new Date()): Promise<number> {
+  return await acrossOrgs(async () => {
+    let total = 0;
+    for (;;) {
+      const due = await db
+        .select()
+        .from(trash)
+        .where(lt(trash.purgeAfter, now))
+        .limit(limits.retention.batch);
+      if (due.length === 0) break;
+      for (const row of due) {
+        const spec = kinds.get(row.kind);
+        await spec?.purged?.(row.rows);
+      }
+      await db.delete(trash).where(
+        inArray(
+          trash.id,
+          due.map((row) => row.id),
+        ),
+      );
+      total += due.length;
+      if (due.length < limits.retention.batch) break;
+    }
+    return total;
+  });
+}

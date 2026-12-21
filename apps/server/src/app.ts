@@ -43,6 +43,7 @@ import { sharePublic, shares } from './routes/shares.js';
 import { stream } from './routes/stream.js';
 import { tacho } from './routes/tacho.js';
 import { tachoSync } from './routes/tachoSync.js';
+import { trash } from './routes/trash.js';
 import { passes, trips } from './routes/trips.js';
 import { unitGroups } from './routes/unitGroups.js';
 import { unitViewsRoute } from './routes/unitViews.js';
@@ -190,6 +191,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/zone-groups', zoneGroups);
   app.route('/v1/alerts', alerts);
   app.route('/v1/webhooks', webhooks);
+  app.route('/v1/trash', trash);
   app.route('/v1/firings', firings);
   app.route('/v1/users', users);
   app.route('/v1/keys', keys);

@@ -5539,6 +5539,12 @@
     },
     "status": 200
   },
+  "/v1/trash": {
+    "body": {
+      "items": []
+    },
+    "status": 200
+  },
   "/v1/unit-groups": {
     "body": {
       "groups": [

@@ -10,6 +10,7 @@ import {
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
+import { currentOrg } from '../org.js';
 import { user } from './access.js';
 import { byOrg, orgId, type Row, stamp } from './shared.js';
 
@@ -73,7 +74,8 @@ export const layout = pgTable(
 export const audit = pgTable(
   'audit',
   {
-    orgId: orgId(),
+    /// No foreign key, so the log outlives an organisation that is purged.
+    orgId: text('org_id').notNull().$defaultFn(currentOrg),
     id: text('id').primaryKey(),
     at: stamp('at').notNull().defaultNow(),
     /// Null when nobody was signed in: a share link is opened by a stranger, and that is
@@ -94,6 +96,32 @@ export const audit = pgTable(
     byOrg('audit', t),
   ],
 );
+
+/// A deleted record kept whole until it is restored or its days are up: the row and the rows that
+/// hang on it, as they were, so a restore puts back the same ids.
+export const trash = pgTable(
+  'trash',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    recordId: text('record_id').notNull(),
+    label: text('label').notNull().default(''),
+    /// Table name to rows (`to_jsonb` of each), the record's own table first.
+    rows: jsonb('rows').$type<Record<string, Record<string, unknown>[]>>().notNull(),
+    /// No foreign key: the person may be gone before the record is.
+    deletedBy: text('deleted_by'),
+    deletedByName: text('deleted_by_name').notNull().default(''),
+    deletedAt: stamp('deleted_at').notNull().defaultNow(),
+    purgeAfter: stamp('purge_after').notNull(),
+  },
+  (t) => [
+    byOrg('trash', t),
+    index('trash_purge').on(t.purgeAfter),
+    index('trash_record').on(t.kind, t.recordId),
+  ],
+);
+export type TrashRow = typeof trash.$inferSelect;
 
 /**
  * What a camera's SIM has moved, per UTC day and organisation. Keyed by ident and not by vehicle:
