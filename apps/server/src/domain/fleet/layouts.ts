@@ -5,7 +5,15 @@ import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { layout } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { putInTrash, registerTrashKind } from '../trash/index.js';
 import { isChannelNumber } from './channels.js';
+
+registerTrashKind({
+  kind: 'layout',
+  table: 'layout',
+  action: 'video.watch',
+  label: (row) => String(row.name),
+});
 
 type Tile = { id: string; vehicleId: string; channel: number; span: 1 | 2 };
 export type StoredTile = Omit<Tile, 'id'>;
@@ -72,12 +80,18 @@ export async function saveLayout(
   return read(row);
 }
 
-export async function removeLayout(userId: string, id: string): Promise<boolean> {
-  const row = (
+/// The layout goes to the trash for `FS_TRASH_DAYS` days; false when it is not this person's.
+export async function removeLayout(
+  userId: string,
+  id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+): Promise<boolean> {
+  const found = (
     await db
-      .delete(layout)
+      .select({ id: layout.id })
+      .from(layout)
       .where(and(eq(layout.id, id), eq(layout.userId, userId)))
-      .returning(columns(layout))
-  )[0]!;
-  return row !== undefined;
+  )[0];
+  if (!found) return false;
+  return (await putInTrash('layout', id, by)) !== null;
 }

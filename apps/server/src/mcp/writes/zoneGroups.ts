@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { createZoneGroup, deleteZoneGroup, updateZoneGroup } from '../../domain/zones/index.js';
-import { audited } from '../caller.js';
+import { actorOf, audited } from '../caller.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
 import { idempotencyKey, once } from './shared.js';
@@ -60,7 +60,7 @@ export const ZONE_GROUP_WRITES: Record<string, ToolShape> = {
     },
     run: async (input, caller) => {
       const id = String(input.groupId ?? '');
-      const gone = await deleteZoneGroup(id);
+      const gone = await deleteZoneGroup(id, actorOf(caller));
       if (!gone) {
         return fail(
           'not_found',

@@ -34,7 +34,8 @@ zoneGroups.patch('/:id', may('zones.write'), async (c) => {
 });
 
 zoneGroups.delete('/:id', may('zones.write'), async (c) => {
-  const gone = await deleteZoneGroup(c.req.param('id'));
+  const me = c.get('user')!;
+  const gone = await deleteZoneGroup(c.req.param('id'), { id: me.id, name: me.name });
   if (!gone) return c.json({ error: 'no such zone group' }, 404);
   await audited(c, 'zone-groups.delete', gone.id, { name: gone.name });
   for (const one of gone.forgotten)

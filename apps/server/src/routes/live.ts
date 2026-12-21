@@ -129,6 +129,7 @@ live.post('/:vehicleId/recordings', may('video.record'), async (c) => {
 
 /** The last camera went off; the clips are kept in the library unless asked otherwise. */
 live.post('/:vehicleId/recordings/:id/:what', may('video.record'), async (c) => {
+  const me = c.get('user')!;
   const row = await findRecording(c.req.param('vehicleId'), c.req.param('id'));
   if (!row) return c.json({ error: 'no such recording' }, 404);
   if (row.discarded) return c.json({ error: 'that recording was discarded' }, 409);
@@ -143,7 +144,7 @@ live.post('/:vehicleId/recordings/:id/:what', may('video.record'), async (c) => 
       ? await endRecording(row)
       : what === 'event'
         ? await saveAsEvent(row)
-        : { removed: await discardRecording(row) };
+        : { removed: await discardRecording(row, { id: me.id, name: me.name }) };
   await audited(c, 'live.record', row.vehicleId ?? '', { recording: row.id, what });
   return c.json(done, what === 'event' ? 201 : 200);
 });

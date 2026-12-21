@@ -7,7 +7,9 @@ import { event, type Media, media, shareLink, vehicle } from '../../db/schema.js
 import { dayOf, daySpan } from '../../reports/day.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';
+import { putInTrash } from '../trash/index.js';
 import { storyFiles, storyKey, storyKind, storyStarts } from './stories.js';
+import './trash.js';
 
 const KINDS = ['clip', 'photo', 'audio', 'other'] as const;
 const SOURCES = ['event', 'live', 'sd'] as const;
@@ -255,17 +257,18 @@ export async function heldTotals(now = new Date()) {
 
 /**
  * Takes an item out of the library: the row and, for a recording, every camera's part with it.
- * Returns what was removed so the caller can delete the files; `null` when there is no such item.
+ * The rows go to the trash and their files stay until it drops them; `null` when there is no such
+ * item.
  */
-export async function dropMedia(id: string): Promise<Media[] | null> {
+export async function dropMedia(
+  id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+): Promise<Media[] | null> {
   const rows = await storyFiles(id);
   if (rows.length === 0) return null;
-  await db.delete(media).where(
-    inArray(
-      media.id,
-      rows.map((r) => r.id),
-    ),
-  );
+  await db.transaction(async () => {
+    for (const row of rows) await putInTrash('media', row.id, by);
+  });
   return rows;
 }
 

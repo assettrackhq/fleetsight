@@ -15,10 +15,12 @@ import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
 import { sensor, sensorTemplate, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { putInTrash } from '../trash/index.js';
 import { afterSensors, type SetChange } from './channels.js';
 import { withDefaults } from './defaults.js';
 import { defOf, firstIssue, onUnit, type Refusal, type Row, refusalOf, rowOf } from './rows.js';
 import { templateSensorsOf } from './templates.js';
+import './trash.js';
 
 /**
  * Every sensor of each of these units: its template's first, in template order, then its own in
@@ -158,20 +160,22 @@ export async function changeSensor(
   return changed;
 }
 
-/** The sensor that went; null when there is no such unit or sensor. */
+/** The sensor that went to the trash for `FS_TRASH_DAYS` days; null when there is no such unit or
+ * sensor. */
 export async function deleteSensor(
   vehicleId: string,
   sensorId: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<SensorDef | Refusal | null> {
   const changes: SetChange[] = [];
-  const gone = await onUnit(vehicleId, async (tx, { rows, fromTemplate }) => {
+  const gone = await onUnit(vehicleId, async (_tx, { rows, fromTemplate }) => {
     const row = rows.find((r) => r.id === sensorId);
     if (!row) return null;
     if (row.type === 'system') return FIXED;
     const after = [...fromTemplate, ...rows.filter((r) => r.id !== sensorId).map(defOf)];
     const refused = refusalOf(after);
     if (refused) return refused;
-    await tx.delete(sensor).where(one(vehicleId, sensorId));
+    await putInTrash('sensor', sensorId, by);
     changes.push({ vehicleId, before: [...fromTemplate, ...rows.map(defOf)], after });
     return defOf(row);
   });

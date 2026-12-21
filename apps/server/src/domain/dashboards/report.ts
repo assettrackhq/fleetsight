@@ -17,6 +17,8 @@ import { AGGS, type Answer, GRANULARITIES, OPS } from '../../reports/spec.js';
 import { type Actor, addressesAt } from '../core/index.js';
 import { scopeIds } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';
+import { putInTrash } from '../trash/index.js';
+import './trash.js';
 
 export type { Memo } from '../../reports/engine/index.js';
 export type { Column, ReportSpec, Row } from '../../reports/spec.js';
@@ -219,13 +221,16 @@ export async function updateReport(
   return (await getSavedReport(id)) ?? missing;
 }
 
-export async function deleteSavedReport(id: string): Promise<boolean> {
+/// The saved report goes to the trash for `FS_TRASH_DAYS` days.
+export async function deleteSavedReport(
+  id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
+): Promise<boolean> {
   const found = (
     await db.select({ id: savedReport.id }).from(savedReport).where(eq(savedReport.id, id))
   )[0];
   if (!found) return false;
-  await db.delete(savedReport).where(eq(savedReport.id, id));
-  return true;
+  return (await putInTrash('saved_report', id, by)) !== null;
 }
 
 export const sortedJson = (value: unknown): string =>

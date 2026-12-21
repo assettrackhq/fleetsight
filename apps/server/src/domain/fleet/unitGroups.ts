@@ -1,11 +1,13 @@
 // Unit groups: named sets of units, a unit in as many as it likes. A scope names groups by id and
 // is read as their members on the day, so a saved screen follows a group as it changes.
+import './trash.js';
 import type { UnitGroup } from '@fleetsight/contract';
 import { asc, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db, type Tx, violatedUnique } from '../../db/client.js';
 import { unitGroup, unitGroupMember, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
+import { putInTrash } from '../trash/index.js';
 import { regroupZones, strikeGroup } from '../zones/index.js';
 
 export type { UnitGroup };
@@ -177,12 +179,13 @@ export async function updateUnitGroup(
 /** The group that went, a refusal, or undefined when there was none. Its units stay. */
 export async function deleteUnitGroup(
   id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<UnitGroup | { error: string } | undefined> {
   const found = await getUnitGroup(id);
   if (!found) return undefined;
   const after = await db.transaction(async (tx) => {
     const struck = await strikeGroup(tx, id, found.unitIds);
-    if (typeof struck === 'function') await tx.delete(unitGroup).where(eq(unitGroup.id, id));
+    if (typeof struck === 'function') await putInTrash('unit_group', id, by);
     return struck;
   });
   if (typeof after !== 'function') return after;

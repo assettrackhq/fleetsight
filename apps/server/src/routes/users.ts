@@ -151,7 +151,9 @@ users.post('/invites/:id/link', may('users.write'), async (c) => {
 
 users.delete('/invites/:id', may('users.write'), async (c) => {
   const id = c.req.param('id');
-  if (!(await withdrawInvite(id))) return c.json({ error: 'no such invitation' }, 404);
+  const me = c.get('user');
+  if (!(await withdrawInvite(id, { id: me?.id ?? null, name: me?.name ?? '' })))
+    return c.json({ error: 'no such invitation' }, 404);
   await audited(c, 'users.invite.withdraw', id);
   return c.json({ ok: true });
 });
@@ -169,8 +171,9 @@ users.patch('/:id', may('users.write'), async (c) => {
 
 users.delete('/:id', may('users.write'), async (c) => {
   const id = c.req.param('id');
-  if (c.get('user')?.id === id) return c.json({ error: 'you cannot remove yourself' }, 409);
-  const done = await removePerson(id);
+  const me = c.get('user');
+  if (me?.id === id) return c.json({ error: 'you cannot remove yourself' }, 409);
+  const done = await removePerson(id, { id: me?.id ?? null, name: me?.name ?? '' });
   if (done === 'missing') return c.json({ error: 'no such person' }, 404);
   if (done === 'last_owner') return c.json({ error: 'the last owner keeps the keys' }, 409);
   await audited(c, 'users.remove', id);

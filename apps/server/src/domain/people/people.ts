@@ -1,5 +1,6 @@
 // The people who can sign in. The last owner cannot be demoted or removed: that would lock
 // everybody out of Settings.
+import './trash.js';
 import {
   type Appearance,
   appearance,
@@ -16,6 +17,7 @@ import { acrossOrgs } from '../../db/org.js';
 import { type ApiKey, type User, user } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { isZone } from '../../reports/day.js';
+import { putInTrash } from '../trash/index.js';
 import { fullName, splitName } from './names.js';
 
 export const listPeople = async (): Promise<User[]> =>
@@ -149,10 +151,14 @@ export async function setProfile(id: string, firstName: string, lastName: string
   )[0]!;
 }
 
-/** The keys it revokes come back, so the caller can audit each one: a key ends here without a
- *  revoke of its own. */
+/**
+ * The person goes to the trash and their keys are revoked first, so a restore brings them back
+ * without those keys: they stay revoked. Sessions, password resets and push subscriptions go with
+ * the person and do not come back; a restored person signs in again.
+ */
 export const removePerson = (
   id: string,
+  by: { id: string | null; name: string } = { id: null, name: '' },
 ): Promise<{ revoked: ApiKey[] } | 'missing' | 'last_owner'> =>
   db.transaction(async () => {
     const owners = await lockOwners();
@@ -160,6 +166,6 @@ export const removePerson = (
     if (!found) return 'missing' as const;
     if (found.role === 'owner' && owners === 1) return 'last_owner' as const;
     const revoked = await revokeKeysOf(id);
-    await db.delete(user).where(eq(user.id, id));
+    await putInTrash('person', id, by);
     return { revoked };
   });

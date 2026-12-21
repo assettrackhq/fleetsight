@@ -17,7 +17,7 @@ import {
   unitPatchOf,
   unitsLocked,
 } from '../../domain/fleet/index.js';
-import { audited } from '../caller.js';
+import { actorOf, audited } from '../caller.js';
 import { noUnit } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
 import { fail, ok } from '../wire.js';
@@ -224,7 +224,7 @@ export const UNIT_WRITES: Record<string, ToolShape> = {
     },
     run: async (input, caller) => {
       const id = String(input.unitId ?? '');
-      const gone = await removeUnit(id);
+      const gone = await removeUnit(id, actorOf(caller));
       if (!gone) {
         return noUnit(id, true);
       }

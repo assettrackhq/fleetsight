@@ -29,7 +29,7 @@ layouts.post('/', signedIn, async (c) => {
 layouts.delete('/:id', signedIn, async (c) => {
   const me = c.get('user');
   if (!me) return c.json({ error: 'sign in' }, 401);
-  if (!(await removeLayout(me.id, c.req.param('id'))))
+  if (!(await removeLayout(me.id, c.req.param('id'), { id: me.id, name: me.name })))
     return c.json({ error: 'no such layout' }, 404);
   await audited(c, 'layout.delete', c.req.param('id'));
   return c.json({ ok: true });

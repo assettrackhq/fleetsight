@@ -1,7 +1,14 @@
 // Corners of serving and discarding media: names a camera chose, archives that must not end
 // early or escape their folder, deletes that meet a disk that refuses, and pulls with no gateway.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, truncateSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  truncateSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { eq } from 'drizzle-orm';
@@ -165,18 +172,18 @@ it('refuses an entry name that climbs out of the archive folder', async () => {
   expect(Buffer.concat(chunks).includes(Buffer.from('../'))).toBe(false);
 });
 
-it('writes the audit row and removes the rest when one file refuses to go', async () => {
+it('writes the audit row and leaves the files on disk for the trash', async () => {
   await clip('d1', { storyKey: 'doomed' });
   await clip('d2', { storyKey: 'doomed', channel: 2 });
-  const remove = vi.spyOn(ports.media(), 'remove').mockImplementationOnce(async () => {
-    throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
-  });
+  const remove = vi.spyOn(ports.media(), 'remove');
 
   const res = await app.request('/media/d1', { method: 'DELETE' });
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ deleted: 2 });
-  expect(remove).toHaveBeenCalledTimes(2);
+  expect(remove).not.toHaveBeenCalled();
   remove.mockRestore();
+  expect(existsSync(join(store, 'd1.mp4'))).toBe(true);
+  expect(existsSync(join(store, 'd2.mp4'))).toBe(true);
   const rows = await db.select().from(audit).where(eq(audit.action, 'media.delete'));
   expect(rows).toHaveLength(1);
   expect(await db.select().from(media).where(eq(media.storyKey, 'doomed'))).toHaveLength(0);

@@ -211,7 +211,8 @@ dashboards.patch('/:id', may('report.save'), async (c) => {
 
 dashboards.delete('/:id', may('report.save'), async (c) => {
   const id = c.req.param('id');
-  if (!(await removeDashboard(id, viewerOf(c)))) {
+  const me = c.get('user');
+  if (!(await removeDashboard(id, viewerOf(c), { id: me?.id ?? null, name: me?.name ?? '' }))) {
     return c.json({ error: 'no such dashboard' }, 404);
   }
   await audited(c, 'report.save', id, { dashboard: 'deleted' });

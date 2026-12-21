@@ -6,7 +6,7 @@ import type { Action } from '../../access/rbac.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
 import { db, rowsOf } from '../../db/client.js';
-import { acrossOrgs } from '../../db/org.js';
+import { acrossOrgs, currentOrg } from '../../db/org.js';
 import { trash } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 
@@ -21,6 +21,9 @@ export interface TrashKind {
   action: Action;
   /// Rows that hang on the record and come back with it, in insert order; `column` holds the record's id.
   children?: { table: string; column: string }[];
+  /// Rows of other tables that point at the record and stay when it goes (their foreign key sets null);
+  /// a restore points them back. Their primary key is the text column `id`.
+  links?: { table: string; column: string }[];
   /// The name the trash lists it under.
   label: (row: Record<string, unknown>) => string;
   /// Runs after the rows are back, outside the transaction.
@@ -39,6 +42,16 @@ export interface TrashItem {
   deletedAt: Date;
   purgeAfter: Date;
 }
+
+/// A table by its name, `schema.table` or a table of public. The schema is always written: the type
+/// cast of a restore would read `interval` as Postgres's own type, not the table.
+const tableOf = (name: string) => {
+  const [schema, table] = name.includes('.') ? name.split('.', 2) : ['public', name];
+  return sql`${sql.identifier(schema as string)}.${sql.identifier(table as string)}`;
+};
+
+/// The row is the organisation's, for a table aliased `t` that may or may not carry `org_id`.
+const mine = (org: string) => sql`coalesce(to_jsonb(t)->>'org_id', ${org}) = ${org}`;
 
 const kinds = new Map<string, TrashKind>();
 
@@ -82,16 +95,26 @@ export async function putInTrash(
   const spec = kinds.get(kind);
   if (!spec) throw new Error(`unknown trash kind ${kind}`);
   return await db.transaction(async (tx) => {
+    const org = currentOrg();
+    // An id is unique within its organisation only, and a call across organisations sees them all.
     const [root] = await rowsOf<{ row: Record<string, unknown> }>(
-      sql`select to_jsonb(t) as row from ${sql.identifier(spec.table)} t where t.id = ${id} for update`,
+      sql`select to_jsonb(t) as row from ${tableOf(spec.table)} t
+        where t.id = ${id} and ${mine(org)} for update`,
     );
     if (!root) return null;
     const rows: TrashRows = { [spec.table]: [root.row] };
     for (const child of spec.children ?? []) {
       const found = await rowsOf<{ row: Record<string, unknown> }>(
-        sql`select to_jsonb(t) as row from ${sql.identifier(child.table)} t where ${sql.identifier(child.column)} = ${id}`,
+        sql`select to_jsonb(t) as row from ${tableOf(child.table)} t where ${sql.identifier(child.column)} = ${id} and ${mine(org)}`,
       );
       rows[child.table] = found.map((entry) => entry.row);
+    }
+    for (const link of spec.links ?? []) {
+      const found = await rowsOf<{ id: string }>(
+        sql`select id from ${tableOf(link.table)} t where ${sql.identifier(link.column)} = ${id} and ${mine(org)}`,
+      );
+      if (found.length > 0)
+        rows[`link:${link.table}.${link.column}`] = found.map((entry) => ({ id: entry.id }));
     }
     const now = new Date();
     const purgeAfter = new Date(now.getTime() + limits.trash.days * DAY_MS);
@@ -101,6 +124,7 @@ export async function putInTrash(
         id: newId(),
         kind,
         recordId: id,
+        orgId: org,
         label: spec.label(root.row),
         rows,
         deletedBy: by.id,
@@ -111,10 +135,10 @@ export async function putInTrash(
       .returning();
     for (const child of [...(spec.children ?? [])].reverse()) {
       await tx.execute(
-        sql`delete from ${sql.identifier(child.table)} where ${sql.identifier(child.column)} = ${id}`,
+        sql`delete from ${tableOf(child.table)} t where ${sql.identifier(child.column)} = ${id} and ${mine(org)}`,
       );
     }
-    await tx.execute(sql`delete from ${sql.identifier(spec.table)} where id = ${id}`);
+    await tx.execute(sql`delete from ${tableOf(spec.table)} t where t.id = ${id} and ${mine(org)}`);
     return inserted ? toItem(inserted) : null;
   });
 }
@@ -129,17 +153,42 @@ export async function restoreFromTrash(
   const ordered = spec ? [spec.table, ...(spec.children ?? []).map((child) => child.table)] : [];
   const tables = [
     ...ordered.filter((table) => (found.rows[table]?.length ?? 0) > 0),
-    ...Object.keys(found.rows).filter((table) => !ordered.includes(table)),
+    ...Object.keys(found.rows).filter(
+      (table) => !ordered.includes(table) && !table.startsWith('link:'),
+    ),
   ];
+  const childColumns = new Map((spec?.children ?? []).map((child) => [child.table, child.column]));
   try {
     await db.transaction(async (tx) => {
       for (const table of tables) {
+        const childColumn = childColumns.get(table);
+        // A trigger on the record's own insert may seed children (a unit's default sensors): the
+        // snapshot's rows replace them.
+        if (childColumn !== undefined && table !== spec?.table)
+          await tx.execute(
+            sql`delete from ${tableOf(table)} t where ${sql.identifier(childColumn)} = ${found.recordId} and ${mine(found.orgId)}`,
+          );
         for (const row of found.rows[table] ?? []) {
           // note: a column added after the snapshot comes back null, not its default; a restore across such a migration needs the default filled in.
           await tx.execute(
-            sql`insert into ${sql.identifier(table)} select * from jsonb_populate_record(null::${sql.identifier(table)}, ${JSON.stringify(row)}::jsonb)`,
+            sql`insert into ${tableOf(table)} select * from jsonb_populate_record(null::${tableOf(table)}, ${JSON.stringify(row)}::jsonb)`,
           );
         }
+      }
+      for (const link of spec?.links ?? []) {
+        const ids = (found.rows[`link:${link.table}.${link.column}`] ?? [])
+          .map((row) => row.id)
+          .filter((id): id is string => typeof id === 'string');
+        if (ids.length === 0) continue;
+        const list = sql.join(
+          ids.map((one) => sql`${one}`),
+          sql`, `,
+        );
+        await tx.execute(
+          sql`update ${tableOf(link.table)} t set ${sql.identifier(link.column)} = ${found.recordId}
+            where t.id = any(array[${list}]::text[])
+              and ${sql.identifier(link.column)} is null and ${mine(found.orgId)}`,
+        );
       }
       await tx.delete(trash).where(eq(trash.id, trashId));
     });

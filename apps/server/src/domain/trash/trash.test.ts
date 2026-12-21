@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const { eq, sql } = await import('drizzle-orm');
 const { db, rowsOf } = await import('../../db/client.js');
-const { layout, trash, user } = await import('../../db/schema.js');
+const { layout, trash, user, vehicle, event } = await import('../../db/schema.js');
 const { limits } = await import('../../config/limits.js');
 const { DAY_MS } = await import('../../config/time.js');
 const { purgeTrash, putInTrash, registerTrashKind, restoreFromTrash, trashOf } = await import(
@@ -23,6 +23,13 @@ registerTrashKind({
   label: (row) => String(row.name),
   restored,
   purged,
+});
+registerTrashKind({
+  kind: 'linked_vehicle',
+  table: 'vehicle',
+  action: 'settings.write',
+  label: (row) => String(row.name),
+  links: [{ table: 'event', column: 'vehicle_id' }],
 });
 
 beforeEach(async () => {
@@ -92,4 +99,24 @@ it('purges a snapshot whose days are up and calls purged', async () => {
 it('returns null for a missing record and throws for an unregistered kind', async () => {
   expect(await putInTrash('layout', 'nope', by)).toBeNull();
   await expect(putInTrash('nothing', 'nope', by)).rejects.toThrow('unknown trash kind nothing');
+});
+
+it('points linked rows back at the record on restore', async () => {
+  await db.insert(vehicle).values({ id: 'linked-v', ident: 'linked-v', name: 'Linked Van' });
+  await db.insert(event).values({
+    id: 'linked-e',
+    key: 'linked-e',
+    ident: 'linked-v',
+    vehicleId: 'linked-v',
+    type: 'sos',
+    occurredAt: new Date(),
+    receivedAt: new Date(),
+  });
+  const item = await putInTrash('linked_vehicle', 'linked-v', by);
+  expect((await db.select().from(event).where(eq(event.id, 'linked-e')))[0]?.vehicleId).toBeNull();
+  const answer = await restoreFromTrash(item!.id);
+  expect(answer && 'item' in answer).toBe(true);
+  expect((await db.select().from(event).where(eq(event.id, 'linked-e')))[0]?.vehicleId).toBe(
+    'linked-v',
+  );
 });

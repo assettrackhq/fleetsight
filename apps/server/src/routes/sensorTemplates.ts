@@ -46,7 +46,8 @@ sensorTemplates.patch('/:id', may('sensors.write'), async (c) => {
 
 sensorTemplates.delete('/:id', may('sensors.write'), async (c) => {
   const id = c.req.param('id');
-  const gone = await deleteTemplate(id);
+  const me = c.get('user');
+  const gone = await deleteTemplate(id, { id: me?.id ?? null, name: me?.name ?? '' });
   if (!gone) return c.json(NO_TEMPLATE, 404);
   if ('error' in gone) return c.json({ error: gone.error }, 400);
   await audited(c, 'sensors.write', id, { op: 'template.delete', name: gone.name });
@@ -90,7 +91,11 @@ sensorTemplates.patch('/:id/entries/:entryId', may('sensors.write'), async (c) =
 
 sensorTemplates.delete('/:id/entries/:entryId', may('sensors.write'), async (c) => {
   const id = c.req.param('id');
-  const gone = await deleteEntry(id, c.req.param('entryId'));
+  const me = c.get('user');
+  const gone = await deleteEntry(id, c.req.param('entryId'), {
+    id: me?.id ?? null,
+    name: me?.name ?? '',
+  });
   if (!gone) return c.json(NO_ENTRY, 404);
   if ('error' in gone) return c.json({ error: gone.error }, 400);
   await audited(c, 'sensors.write', id, { op: 'entry.delete', entryId: gone.id, name: gone.name });
