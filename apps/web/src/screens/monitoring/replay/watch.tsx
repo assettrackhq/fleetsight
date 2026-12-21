@@ -4,7 +4,7 @@
 // card channel at a time and ignores an order for a second, so turning a camera on switches to it; a
 // Streamax N9M recorder plays several card channels together, so its chips add and remove tiles.
 
-import type { RefObject } from 'react';
+import { type RefObject, useRef } from 'react';
 import type { Unit } from '@/api';
 import {
   addChannel,
@@ -39,6 +39,35 @@ export const toggleCardChannel = (unit: Unit, channels: number[], n: number): nu
 };
 
 /**
+ * The playback after a camera chip: on an N9M the whole set starts again together from the second
+ * the lane is at, so a new lower camera cannot report an older time; a JT/T camera keeps its start.
+ */
+export const nextCardWatch = (
+  unit: Unit,
+  watch: Watch | null,
+  at: number,
+  channels: number[],
+): Watch | null =>
+  channels.length === 0
+    ? null
+    : {
+        unitId: unit.id,
+        at: playsCardChannelsTogether(unit) ? at : (watch?.at ?? at),
+        channels,
+      };
+
+/** Whether two card playbacks are the same one: same unit, moment and cameras. */
+export const sameCardWatch = (a: Watch | null, b: Watch | null): boolean =>
+  a?.unitId === b?.unitId && a?.at === b?.at && a?.channels.join(',') === b?.channels.join(',');
+
+/** The least loaded moment across the playing cameras, from where the card started. */
+export const leastLoaded = (
+  channels: number[],
+  loaded: Record<number, number>,
+  from: number,
+): number => (channels.length === 0 ? from : Math.min(...channels.map((n) => loaded[n] ?? from)));
+
+/**
  * Moves every card's picture under `root` to the moment, each by the moment its own card starts at;
  * with `slack`, only a playing picture that has strayed further than that, so the cameras stay in
  * step without the first one being sought on every frame.
@@ -64,7 +93,7 @@ export function CardLive({
 }: {
   /** Where the tiles are, so the lane can seek them. */
   box: RefObject<HTMLDivElement | null>;
-  /** The first camera's moment on screen and how far it has loaded, as times of day in ms. */
+  /** The first camera's moment on screen and how far the least loaded camera has loaded, as times of day in ms. */
   onTime: (played: number, loaded: number) => void;
   unit: Unit;
   /** What plays now, if anything. */
@@ -78,6 +107,16 @@ export function CardLive({
   const rec = (mayRecord && recs.find((r) => r.unitId === unit.id && r.endedAt === null)) || null;
   const ended = recs.find((r) => r.unitId === unit.id && r.endedAt !== null) ?? null;
   const channels = watch?.channels ?? [];
+  // Each camera's loaded moment and the first camera's played moment, for this playback.
+  const loaded = useRef<Record<number, number>>({});
+  const played = useRef<number | null>(null);
+  const scope = watch ? `${watch.unitId}|${watch.at}|${watch.channels.join(',')}` : '';
+  const seen = useRef(scope);
+  if (seen.current !== scope) {
+    seen.current = scope;
+    loaded.current = {};
+    played.current = null;
+  }
 
   // As Live's wall does: for someone who may record, a camera turned on is a camera recorded. On a
   // unit that plays cards together the other cameras stay on; on one that plays a channel at a
@@ -87,7 +126,7 @@ export function CardLive({
     const next = toggleCardChannel(unit, channels, n);
     // Marked before the recording arms it, or arming would order the camera live over its card.
     if (!on) fromCard(unit.id, n, 'asked');
-    onWatch(next.length > 0 ? { unitId: unit.id, at: watch?.at ?? at, channels: next } : null);
+    onWatch(nextCardWatch(unit, watch, at, next));
     if (!mayRecord) return;
     // The new channel joins before the old leaves, so a recording moves over instead of stopping.
     if (!on) {
@@ -110,10 +149,16 @@ export function CardLive({
         from={watch ? new Date(watch.at).toISOString() : undefined}
         onCamera={onCamera}
         pair
-        onTime={(n, played, loaded) => {
-          if (n !== channels[0]) return;
-          onTime(played, loaded);
-          seekCards(box.current, played, STEP_MS);
+        onTime={(n, nowPlayed, nowLoaded) => {
+          loaded.current[n] = nowLoaded;
+          const least = leastLoaded(channels, loaded.current, watch?.at ?? 0);
+          if (n === channels[0]) {
+            played.current = nowPlayed;
+            onTime(nowPlayed, least);
+            seekCards(box.current, nowPlayed, STEP_MS);
+          } else if (played.current !== null) {
+            onTime(played.current, least);
+          }
         }}
       />
     </div>
