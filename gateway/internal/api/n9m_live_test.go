@@ -473,8 +473,8 @@ func TestN9MCameraTwoStreamFeedsChannelTwo(t *testing.T) {
 }
 
 // The API's sub flag selects the recorder's STREAMTYPE, defaulting to main like
-// the JT/T 1078 path, and asking for the other stream on the same channel restarts
-// the session with the new type.
+// the JT/T 1078 path, and a main order displaces a running sub session with the new
+// type. A sub order within mainHold only refreshes main and is covered in n9mlink.
 func TestN9MLiveStreamTypeAndSwitch(t *testing.T) {
 	r := newN9MRig(t)
 	rec := dialN9MControl(t, r)
@@ -513,10 +513,8 @@ func TestN9MLiveStreamTypeAndSwitch(t *testing.T) {
 		}
 	}
 
-	start(`{"channel":1}`, 1)
 	start(`{"channel":1,"sub":true}`, 0)
 	start(`{"channel":1,"sub":false}`, 1)
-	start(`{"channel":1,"sub":true}`, 0)
 	if code, body, err := postN9MLive(t, r.api, `{"channel":1,"stop":true}`); err != nil || code != http.StatusOK {
 		t.Fatalf("stop answered %d %v: %v", code, body, err)
 	}

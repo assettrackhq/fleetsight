@@ -27,6 +27,11 @@ const liveSlotFreeWait = time.Second
 // matching the camera-side idle drop the console's 25 s keepalive is sized for.
 const liveIdleWait = 45 * time.Second
 
+// mainHold keeps a channel on the main stream while any main order arrived within it.
+// Viewers' keepalives arrive every few seconds, and one stream per channel serves all
+// viewers, so a sub viewer must not flip the channel back and forth with a main viewer.
+const mainHold = 15 * time.Second
+
 // defaultCommandWait is how long a live request waits for the device's answer when
 // Options did not say.
 const defaultCommandWait = 5 * time.Second
@@ -95,12 +100,13 @@ type liveSession struct {
 	cancel context.CancelFunc
 
 	// The fields below are guarded by Server.liveMu.
-	stopped     bool
-	loopStarted bool
-	streamName  string
-	media       net.Conn
-	clock       annexb.Clock
-	lastOrder   time.Time
+	stopped       bool
+	loopStarted   bool
+	streamName    string
+	media         net.Conn
+	clock         annexb.Clock
+	lastOrder     time.Time
+	lastMainOrder time.Time
 
 	// keyFrames wakes the live loop when a key picture arrives, and mediaGone when
 	// the current media socket closes; both are buffered and coalesce.
@@ -120,8 +126,9 @@ type liveSession struct {
 
 // Live starts or stops live video for one channel of an N9M recorder. A start for a
 // channel already live on the same stream refreshes that session; a request for the
-// other stream restarts it with the new STREAMTYPE. Channels are independent, so
-// another channel's session is untouched. Stopping closes that channel's media
+// other stream restarts it with the new STREAMTYPE, except that a sub order within
+// mainHold of a main order only refreshes the main session. Channels are independent,
+// so another channel's session is untouched. Stopping closes that channel's media
 // socket: the protocol has no live stop command.
 func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sub, stop bool) error {
 	if stop {
@@ -139,21 +146,42 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sub
 	s.liveMu.Lock()
 	key := liveKey{ident: ident, channel: channel}
 	old := s.liveSessions[key]
-	if old != nil && !old.stopped && old.sub == sub {
-		old.audio = audio
-		old.lastOrder = time.Now()
-		s.liveMu.Unlock()
-		return nil
+	now := s.opts.Now()
+	lastMainOrder := time.Time{}
+	if old != nil {
+		lastMainOrder = old.lastMainOrder
+	}
+	if old != nil && !old.stopped {
+		if old.sub == sub {
+			old.audio = audio
+			old.lastOrder = now
+			if !sub {
+				old.lastMainOrder = now
+			}
+			s.liveMu.Unlock()
+			return nil
+		}
+		if !old.sub && sub && now.Sub(old.lastMainOrder) < mainHold {
+			old.audio = audio
+			old.lastOrder = now
+			s.liveMu.Unlock()
+			return nil
+		}
 	}
 	s.liveMu.Unlock()
+	hadMedia := false
 	if old != nil {
-		s.stopSessionLocked(old)
+		// One fMP4 output cannot change resolution, so a real stream switch restarts the writer.
+		hadMedia = s.stopSessionLocked(old)
+	}
+	if !sub {
+		lastMainOrder = now
 	}
 
 	sessCtx, cancel := context.WithCancel(context.Background())
 	sess := &liveSession{
 		liveKey: key, audio: audio, sub: sub,
-		ctx: sessCtx, cancel: cancel, lastOrder: time.Now(),
+		ctx: sessCtx, cancel: cancel, lastOrder: now, lastMainOrder: lastMainOrder,
 		keyFrames: make(chan struct{}, 1), mediaGone: make(chan struct{}, 1),
 		loopDone: make(chan struct{}), stoppedDone: make(chan struct{}),
 	}
@@ -164,6 +192,14 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sub
 	s.liveSessions[key] = sess
 	s.liveMu.Unlock()
 
+	if hadMedia {
+		// The old media socket just closed; give the recorder the same slot-free
+		// wait a re-request gets before sending the new session's first order.
+		if err := liveWait(ctx, sess, liveSlotFreeWait); err != nil {
+			s.stopSessionLocked(sess)
+			return err
+		}
+	}
 	if err := s.requestLive(ctx, sess); err != nil {
 		s.stopSessionLocked(sess)
 		return err
@@ -213,7 +249,7 @@ func (s *Server) runLive(sess *liveSession) {
 		s.liveMu.Lock()
 		last := sess.lastOrder
 		s.liveMu.Unlock()
-		wait := time.Until(last.Add(idleFor))
+		wait := last.Add(idleFor).Sub(s.opts.Now())
 		if wait < 0 {
 			wait = 0
 		}
@@ -256,7 +292,7 @@ func (s *Server) runLive(sess *liveSession) {
 				s.liveMu.Lock()
 				last := sess.lastOrder
 				s.liveMu.Unlock()
-				if time.Since(last) >= idleFor {
+				if s.opts.Now().Sub(last) >= idleFor {
 					go s.expireLive(sess, last, idleFor)
 					return
 				}
@@ -313,7 +349,7 @@ func (s *Server) expireLive(sess *liveSession, seen time.Time, idleFor time.Dura
 	defer lock.Unlock()
 	s.liveMu.Lock()
 	expired := !sess.stopped && s.liveSessions[sess.liveKey] == sess &&
-		sess.lastOrder.Equal(seen) && time.Since(seen) >= idleFor
+		sess.lastOrder.Equal(seen) && s.opts.Now().Sub(seen) >= idleFor
 	s.liveMu.Unlock()
 	if expired {
 		s.stopSessionLocked(sess)
@@ -651,9 +687,9 @@ func (s *Server) stopSession(sess *liveSession) {
 	s.stopSessionLocked(sess)
 }
 
-func (s *Server) stopSessionLocked(sess *liveSession) {
+func (s *Server) stopSessionLocked(sess *liveSession) bool {
 	if sess == nil {
-		return
+		return false
 	}
 	s.liveMu.Lock()
 	if sess.stopped {
@@ -662,10 +698,11 @@ func (s *Server) stopSessionLocked(sess *liveSession) {
 		if done != nil {
 			<-done
 		}
-		return
+		return false
 	}
 	sess.stopped = true
 	media := sess.media
+	hadMedia := media != nil
 	sess.media = nil
 	if s.liveSessions[sess.liveKey] == sess {
 		delete(s.liveSessions, sess.liveKey)
@@ -692,6 +729,7 @@ func (s *Server) stopSessionLocked(sess *liveSession) {
 	}
 	sess.feedMu.Unlock()
 	close(sess.stoppedDone)
+	return hadMedia
 }
 
 func (s *Server) stopAllLive() {
