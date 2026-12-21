@@ -167,7 +167,7 @@ func TestN9MSdListRefusesWindowOverMaxDays(t *testing.T) {
 	rec.setOffset(t, 0)
 
 	code, body, err := callN9MPath(t, r.api, "/sd/list",
-		`{"channel":0,"from":"2026-12-01T00:00:00Z","to":"2027-01-02T00:00:00Z"}`)
+		`{"channel":0,"from":"2026-12-01T00:00:00Z","to":"2026-12-08T00:00:00Z"}`)
 	if err != nil || code != http.StatusBadRequest {
 		t.Fatalf("sd/list over max days answered %d %s: %v, want 400", code, body, err)
 	}

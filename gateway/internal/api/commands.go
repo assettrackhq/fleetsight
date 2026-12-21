@@ -139,9 +139,18 @@ func cardWindowDays(from, to time.Time) int {
 	return int((span+24*time.Hour-1)/(24*time.Hour)) + 1
 }
 
+// maxCardWaitDays caps the card operation budget at four CommandWaits: the console
+// window spans three or four recorder days, and a longer window must not hold
+// identLock past the API's write timeout or the server's gateway deadline.
+const maxCardWaitDays = 4
+
 // cardWait is the time budget for an N9M card operation over a window.
 func (o Options) cardWait(from, to time.Time) time.Duration {
-	return o.CommandWait * time.Duration(cardWindowDays(from, to))
+	days := cardWindowDays(from, to)
+	if days > maxCardWaitDays {
+		days = maxCardWaitDays
+	}
+	return o.CommandWait * time.Duration(days)
 }
 
 // n9mLiveFail turns an N9M live order failure into the same refusal a JT/T 808 order

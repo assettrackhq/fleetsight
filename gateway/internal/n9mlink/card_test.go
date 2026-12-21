@@ -377,19 +377,81 @@ func TestN9MListCardSplitsRecorderDaysAndDropsMidnightDuplicate(t *testing.T) {
 	}
 }
 
+func TestMergeCardClipsKeepsDistinctFilesAndDropsExactRepeats(t *testing.T) {
+	from := time.Date(2026, 12, 21, 23, 0, 0, 0, time.UTC)
+	to := from.Add(time.Hour)
+	main := CardClip{Channel: 1, From: from, To: to, Stream: 1, SizeBytes: 100, ID: "main"}
+	sub := CardClip{Channel: 1, From: from, To: to, Stream: 2, SizeBytes: 50, ID: "sub"}
+	shorter := CardClip{Channel: 1, From: from, To: to.Add(-time.Minute), Stream: 1, SizeBytes: 100, ID: "short"}
+
+	got := mergeCardClips([]CardClip{main, sub, shorter, main})
+	if len(got) != 3 {
+		t.Fatalf("mergeCardClips kept %d clips %+v, want 3 distinct files", len(got), got)
+	}
+	counts := map[string]int{}
+	for _, clip := range got {
+		counts[clip.ID]++
+	}
+	for _, id := range []string{"main", "sub", "short"} {
+		if counts[id] != 1 {
+			t.Fatalf("clip %s appeared %d times in %+v", id, counts[id], got)
+		}
+	}
+}
+
 func TestN9MListCardRefusesWindowOverMaxDays(t *testing.T) {
 	r := newCardRig(t, time.UTC)
 	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 180)
 
+	// Dec 1 through Dec 8 local is an eight-day window, one past maxCardDays.
 	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-	to := from.Add(time.Duration(maxCardDays+1) * 24 * time.Hour)
+	to := from.Add(7 * 24 * time.Hour)
 	if _, err := r.srv.ListCard(context.Background(), liveIdent, 0, from, to); !errors.Is(err, ErrCardWindowTooLong) {
-		t.Fatalf("ListCard over %d days returned %v, want ErrCardWindowTooLong", maxCardDays, err)
+		t.Fatalf("ListCard over 8 days returned %v, want ErrCardWindowTooLong", err)
 	}
 	_ = control.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	if payload, err := frames.Next(); err == nil {
 		t.Fatalf("an over-long card window sent %s", payload)
+	}
+}
+
+func TestN9MListCardCancelledContextStopsBeforeNextDay(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 0)
+
+	from := time.Date(2026, 12, 21, 0, 30, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 23, 20, 30, 0, 0, time.UTC)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	type result struct {
+		clips []CardClip
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		clips, err := r.srv.ListCard(ctx, liveIdent, 0, from, to)
+		done <- result{clips, err}
+	}()
+
+	req := readJSON(t, frames)
+	if req["OPERATION"] != "QUERYFILELIST" {
+		t.Fatalf("first order %v, want QUERYFILELIST", req)
+	}
+	cancel()
+
+	select {
+	case got := <-done:
+		if !errors.Is(got.err, context.Canceled) {
+			t.Fatalf("cancelled ListCard returned %v, want context.Canceled", got.err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("cancelled ListCard did not return")
+	}
+	_ = control.SetReadDeadline(time.Now().Add(150 * time.Millisecond))
+	if payload, err := frames.Next(); err == nil {
+		t.Fatalf("a cancelled card listing asked for the next day: %s", payload)
 	}
 }
 

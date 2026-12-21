@@ -51,9 +51,11 @@ var ErrNoRecording = errors.New("n9m: no recording for that window")
 
 // maxCardDays bounds how many recorder-local days one card listing may ask about.
 // The recorder answers QUERYFILELIST only when STARTTIME and ENDTIME fall on the same
-// local day, so a listing is split into one order per day; 31 days covers a month and
-// keeps one request from holding the recorder's control link for an unbounded time.
-const maxCardDays = 31
+// local day, so a listing is split into one order per day. The console asks for a day
+// padded a day either side, three or four recorder-local days, so seven covers that
+// with room to spare while keeping one listing from holding the control link through
+// a long series of round trips.
+const maxCardDays = 7
 
 // ErrCardWindowTooLong means the requested window spans more recorder-local days than
 // one listing may ask for.
@@ -174,6 +176,9 @@ func (s *Server) queryFileList(ctx context.Context, ident string, channel int, f
 	}
 	var all []CardClip
 	for _, day := range days {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		clips, err := s.queryFileListDay(ctx, ident, ln, channel, loc, day.from, day.to)
 		if err != nil {
 			return nil, err
@@ -245,17 +250,27 @@ func (s *Server) queryFileListDay(ctx context.Context, ident string, ln *link, c
 	return parseFileListPages(pages, loc, channel)
 }
 
-// mergeCardClips drops a file listed on two days because it runs past midnight (the
-// same channel and start) and sorts the result in time order.
+// mergeCardClips drops exact repeats of one file listed on two days because it runs
+// past midnight, keeping distinct files that only share a channel and start (main and
+// sub streams, or two segments starting together), and sorts the result in time order.
 func mergeCardClips(clips []CardClip) []CardClip {
 	type key struct {
 		channel int
 		from    time.Time
+		to      time.Time
+		stream  int
+		size    int64
 	}
 	seen := make(map[key]struct{}, len(clips))
 	out := make([]CardClip, 0, len(clips))
 	for _, clip := range clips {
-		k := key{channel: clip.Channel, from: clip.From.UTC()}
+		k := key{
+			channel: clip.Channel,
+			from:    clip.From.UTC(),
+			to:      clip.To.UTC(),
+			stream:  clip.Stream,
+			size:    clip.SizeBytes,
+		}
 		if _, ok := seen[k]; ok {
 			continue
 		}
