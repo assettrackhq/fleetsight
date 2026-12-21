@@ -72,7 +72,7 @@ func newRawRig(t *testing.T, allow *admit.Allowlist, now func() time.Time) *rawR
 }
 
 func TestN9MRawCapturesInSameSecondGetDifferentFiles(t *testing.T) {
-	fixed := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	fixed := time.Date(2099, 12, 21, 12, 0, 0, 0, time.UTC)
 	r := newRawRig(t, nil, func() time.Time { return fixed })
 	_, _ = connectLiveRecorder(t, r.addr, liveIdent, "s1")
 
