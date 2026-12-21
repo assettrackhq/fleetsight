@@ -57,7 +57,7 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
 			return
 		}
-		ctxPlay, cancelPlay := context.WithTimeout(r.Context(), o.CommandWait)
+		ctxPlay, cancelPlay := context.WithTimeout(r.Context(), o.cardWait(in.At, in.At.Add(time.Second)))
 		_, err := o.N9MCard.Playback(ctxPlay, ident, in.Channel, in.At, in.At.Add(time.Second))
 		cancelPlay()
 		if err != nil {
