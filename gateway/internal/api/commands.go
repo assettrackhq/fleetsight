@@ -133,7 +133,7 @@ func n9mLiveFail(w http.ResponseWriter, ident string, err error) {
 	switch {
 	case errors.Is(err, n9mlink.ErrNotConnected):
 		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeNotConnected, Ident: ident})
-	case errors.Is(err, n9mlink.ErrBusy):
+	case errors.Is(err, n9mlink.ErrBusy), errors.Is(err, n9mlink.ErrRawBusy):
 		refuse(w, http.StatusConflict, refusal{Error: err.Error(), Code: CodeBusy, Ident: ident})
 	case errors.Is(err, n9mlink.ErrRefused):
 		refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeRefused, Ident: ident})

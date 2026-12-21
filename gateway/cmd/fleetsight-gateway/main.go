@@ -251,7 +251,7 @@ func main() {
 			Decoder: dec, Sink: out, Raw: raw, Allow: allow, Meter: traffic,
 			MaxConns: cfg.MaxConns, MaxConnsPerIP: cfg.MaxConnsPerIP, PreAuthTimeout: cfg.PreAuthTimeout,
 			SessionIdle: cfg.SessionIdle, ActivityReport: cfg.ActivityReport, Sessions: sessions,
-			Live: streams, CommandWait: cfg.CommandWait,
+			Live: streams, CommandWait: cfg.CommandWait, MediaDir: cfg.MediaDir,
 		})
 		go func() {
 			if err := n9ms.Run(); err != nil {
@@ -282,8 +282,10 @@ func main() {
 	}
 
 	var n9mLive api.N9MLive
+	var n9mRaw api.N9MRaw
 	if n9ms != nil {
 		n9mLive = n9ms
+		n9mRaw = n9ms
 	}
 	srv := newAPIServer(cfg, api.Handler(api.Options{
 		Token: cfg.GatewayToken, Server: cameras, Sink: out,
@@ -293,7 +295,7 @@ func main() {
 		AttachHost: cfg.PublicHost, AttachPort: cfg.AttachPort,
 		FTPHost: cfg.FTPPublicHost, FTPPort: cfg.FTPPublicPort,
 		FTPUser: cfg.FTPUser, FTPPass: cfg.FTPPass,
-		Pulls: pulls, Live: streams, N9MLive: n9mLive, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
+		Pulls: pulls, Live: streams, N9MLive: n9mLive, N9MRaw: n9mRaw, Loc: cfg.DeviceTZ, Clocks: clocks, Raw: raw,
 		CommandWait: cfg.CommandWait, FrameWait: cfg.FrameWait,
 	}))
 	go func() {

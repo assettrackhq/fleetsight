@@ -20,6 +20,7 @@ import (
 	"github.com/assettrackhq/fleetsight/gateway/internal/device"
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
+	"github.com/assettrackhq/fleetsight/gateway/internal/n9mlink"
 	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
 	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
 	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
@@ -74,6 +75,8 @@ type Options struct {
 	// N9MLive is the N9M listener's live control. An N9M recorder has no JT/T 808
 	// session to carry 0x9101, so its live orders go on the link that holds it.
 	N9MLive N9MLive
+	// N9MRaw sends one raw diagnostic command over that same N9M link.
+	N9MRaw N9MRaw
 	// Raw is what this build could not read. On the first day of a new camera it is the
 	// most interesting screen there is.
 	Raw *rawlog.Log
@@ -96,8 +99,18 @@ type N9MLive interface {
 	Live(ctx context.Context, ident string, channel int, audio, stop bool) error
 }
 
+// N9MRaw is the diagnostic side of the N9M listener.
+type N9MRaw interface {
+	Raw(ctx context.Context, ident, module, operation string, parameter json.RawMessage, wait, capture time.Duration) (n9mlink.RawResult, error)
+}
+
 func Handler(o Options) http.Handler {
 	o.framing = new(sync.Map)
+	if o.N9MRaw == nil {
+		if raw, ok := o.N9MLive.(N9MRaw); ok {
+			o.N9MRaw = raw
+		}
+	}
 	if o.CommandWait <= 0 {
 		o.CommandWait = DefaultCommandWait
 	}
@@ -147,6 +160,7 @@ func Handler(o Options) http.Handler {
 	mux.HandleFunc("POST /v1/devices/{ident}/message", o.message)
 	mux.HandleFunc("POST /v1/devices/{ident}/ptz", o.ptz)
 	mux.HandleFunc("POST /v1/devices/{ident}/command", o.command)
+	mux.HandleFunc("POST /v1/devices/{ident}/n9m", o.n9mRaw)
 
 	return auth(o.Token, mux)
 }

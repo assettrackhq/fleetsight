@@ -40,6 +40,7 @@ type n9mRig struct {
 	n9mAddr   string
 	mediaAddr string
 	liveDir   string
+	mediaDir  string
 	streams   *live.Server
 	sessions  *session.Book
 }
@@ -85,10 +86,11 @@ func newN9MRig(t *testing.T) *n9mRig {
 	if err != nil {
 		t.Fatal(err)
 	}
+	mediaDir := t.TempDir()
 	n9mSrv := n9mlink.New(n9mlink.Options{
 		MediaAddr: n9mMediaAddr, Decoder: dec, Sink: out, Raw: raw, Allow: allow,
 		PreAuthTimeout: 2 * time.Second, SessionIdle: time.Minute, ActivityReport: time.Minute,
-		Sessions: sessions, Live: streams, CommandWait: 8 * time.Second,
+		Sessions: sessions, Live: streams, CommandWait: 8 * time.Second, MediaDir: mediaDir,
 	})
 	go func() { _ = n9mSrv.Serve(n9mPort) }()
 	t.Cleanup(func() { _ = n9mSrv.Close() })
@@ -96,14 +98,14 @@ func newN9MRig(t *testing.T) *n9mRig {
 	cameras := ingest.New(ingest.Options{Decoder: dec, Sink: out, Allow: allow, Sessions: sessions})
 	t.Cleanup(func() { _ = cameras.Close() })
 	control := httptest.NewServer(api.Handler(api.Options{
-		Token: n9mToken, Server: cameras, Sink: out, Live: streams, N9MLive: n9mSrv,
+		Token: n9mToken, Server: cameras, Sink: out, Live: streams, N9MLive: n9mSrv, N9MRaw: n9mSrv,
 		CommandWait: 8 * time.Second, Loc: time.UTC,
 	}))
 	t.Cleanup(control.Close)
 
 	return &n9mRig{
 		api: control.URL, n9mAddr: n9mPort.Addr().String(), mediaAddr: n9mMediaAddr,
-		liveDir: liveDir, streams: streams, sessions: sessions,
+		liveDir: liveDir, mediaDir: mediaDir, streams: streams, sessions: sessions,
 	}
 }
 

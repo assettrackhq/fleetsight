@@ -58,6 +58,9 @@ type link struct {
 	modemOfflineLogged bool
 	// satellites is the latest GPS.PLANNET telemetry reported, when it carried one.
 	satellites *int
+	// rawMu guards rawWait, the one raw diagnostic command waiting for an answer.
+	rawMu   sync.Mutex
+	rawWait *rawTap
 }
 
 func (s *Server) serveConn(c net.Conn) {
@@ -171,6 +174,7 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), payload)
 		return nil
 	}
+	ln.tap(m.Raw())
 	switch m.Kind() {
 	case n9m.KindCommandResult:
 		res, err := m.Result()
