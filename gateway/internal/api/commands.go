@@ -12,6 +12,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/jsatl"
+	"github.com/assettrackhq/n9m"
 
 	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
 	"github.com/assettrackhq/fleetsight/gateway/internal/live"
@@ -127,6 +128,22 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// cardWindowDays is how many recorder-local days an N9M card window can touch. The
+// recorder's zone is not known to the API, so a UTC window can span one extra local
+// day; each day is one QUERYFILELIST round trip, so CommandWait is allowed per day.
+func cardWindowDays(from, to time.Time) int {
+	span := to.Sub(from)
+	if span <= 0 {
+		return 1
+	}
+	return int((span+24*time.Hour-1)/(24*time.Hour)) + 1
+}
+
+// cardWait is the time budget for an N9M card operation over a window.
+func (o Options) cardWait(from, to time.Time) time.Duration {
+	return o.CommandWait * time.Duration(cardWindowDays(from, to))
+}
+
 // n9mLiveFail turns an N9M live order failure into the same refusal a JT/T 808 order
 // gives: not connected, the recorder's own refusal, silence, or a broken link.
 func n9mLiveFail(w http.ResponseWriter, ident string, err error) {
@@ -139,6 +156,8 @@ func n9mLiveFail(w http.ResponseWriter, ident string, err error) {
 		refuse(w, http.StatusBadGateway, refusal{Error: err.Error(), Code: CodeRefused, Ident: ident})
 	case errors.Is(err, n9mlink.ErrNoRecording):
 		refuse(w, http.StatusNotFound, refusal{Error: err.Error(), Code: CodeNotFound, Ident: ident})
+	case errors.Is(err, n9mlink.ErrCardWindowTooLong), errors.Is(err, n9m.ErrCommand):
+		refuse(w, http.StatusBadRequest, refusal{Error: err.Error(), Code: CodeInvalid, Ident: ident})
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		refuse(w, http.StatusGatewayTimeout, refusal{Error: err.Error(), Code: CodeNoAnswer, Ident: ident})
 	default:
@@ -260,7 +279,7 @@ func (o Options) playback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if n9m {
-		ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
+		ctx, cancel := context.WithTimeout(r.Context(), o.cardWait(in.From, in.To))
 		_, err := o.N9MCard.Playback(ctx, ident, in.Channel, in.From, in.To)
 		cancel()
 		if err != nil {
@@ -349,7 +368,7 @@ func (o Options) listCard(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
 			return
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
+		ctx, cancel := context.WithTimeout(r.Context(), o.cardWait(in.From, in.To))
 		clips, err := o.N9MCard.ListCard(ctx, ident, in.Channel, in.From, in.To)
 		cancel()
 		if err != nil {
@@ -441,7 +460,7 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 				o.Live.EndPull(ident, in.Channel, in.RequestID)
 			}
 		}
-		ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
+		ctx, cancel := context.WithTimeout(r.Context(), o.cardWait(in.From, in.To))
 		_, err := o.N9MCard.Playback(ctx, ident, in.Channel, in.From, in.To)
 		cancel()
 		if err != nil {

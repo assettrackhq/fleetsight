@@ -150,13 +150,26 @@ func paramOf(t *testing.T, m map[string]any) map[string]any {
 }
 
 func fileListAnswer(session string, serial any, records ...string) string {
+	n := len(records)
+	zeros := make([]string, n)
+	ones := make([]string, n)
+	sizes := make([]string, n)
+	stamps := make([]string, n)
+	for i := range n {
+		zeros[i] = "0"
+		ones[i] = "1"
+		sizes[i] = "123"
+		stamps[i] = "200"
+	}
 	return fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"%s","RESPONSE":{`+
 		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
 		`"RECORD":[%s],"RECORDCHANNEL":[%s],"RECORDID":[%s],"RECORDSIZE":[%s],`+
-		`"FILETYPE":[1],"LOCK":[0],"AT":[0],"STAMPID":[200],"STREAMTYPE":[1],`+
+		`"FILETYPE":[%s],"LOCK":[%s],"AT":[%s],"STAMPID":[%s],"STREAMTYPE":[%s],`+
 		`"LASTRECORD":1,"SENDFILECOUNT":1,"SENDTIME":1}}`,
-		session, serial, quoteCSV(records), strings.Repeat("0,", len(records))[:max(0, 2*len(records)-1)],
-		quoteCSV(records), strings.Repeat("123,", len(records))[:max(0, 4*len(records)-1)])
+		session, serial, quoteCSV(records), strings.Join(zeros, ","),
+		quoteCSV(records), strings.Join(sizes, ","), strings.Join(ones, ","),
+		strings.Join(zeros, ","), strings.Join(zeros, ","), strings.Join(stamps, ","),
+		strings.Join(ones, ","))
 }
 
 func quoteCSV(items []string) string {
@@ -165,6 +178,53 @@ func quoteCSV(items []string) string {
 		q[i] = fmt.Sprintf("%q", s)
 	}
 	return strings.Join(q, ",")
+}
+
+// answerCardFileList reads one QUERYFILELIST order and answers like the recorder:
+// only a window whose STARTTIME and ENDTIME fall on the same recorder-local day
+// returns the fixture records overlapping that window; a cross-day window answers
+// empty, as the recorder does.
+func answerCardFileList(t *testing.T, control net.Conn, frames *n9m.FrameReader,
+	session string, loc *time.Location, records []string) map[string]any {
+	t.Helper()
+	req := readJSON(t, frames)
+	if req["MODULE"] != "STORM" || req["OPERATION"] != "QUERYFILELIST" || req["SESSION"] != session {
+		t.Fatalf("file list order %v", req)
+	}
+	p := paramOf(t, req)
+	start, _ := p["STARTTIME"].(string)
+	end, _ := p["ENDTIME"].(string)
+	var reply []string
+	if len(start) == 14 && len(end) == 14 && start[:8] == end[:8] {
+		qFrom, err := n9m.ParseTime(start, loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		qTo, err := n9m.ParseTime(end, loc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, span := range records {
+			parts := strings.Split(span, "-")
+			if len(parts) != 2 {
+				t.Fatalf("fixture record %q is not start-end", span)
+			}
+			rFrom, err := n9m.ParseTime(parts[0], loc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rTo, err := n9m.ParseTime(parts[1], loc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rTo.Before(qFrom) || rFrom.After(qTo) {
+				continue
+			}
+			reply = append(reply, span)
+		}
+	}
+	sendJSON(t, control, fileListAnswer(session, p["SERIAL"], reply...))
+	return req
 }
 
 func TestN9MListCardMapsFileListToClipsInUtc(t *testing.T) {
@@ -254,6 +314,82 @@ func TestN9MListCardMapsFileListToClipsInUtc(t *testing.T) {
 	got = <-done
 	if got.err != nil || len(got.clips) != 1 || got.clips[0].Channel != 2 || got.clips[0].SizeBytes != 20 {
 		t.Fatalf("channel 2 ListCard: %+v, %v", got.clips, got.err)
+	}
+}
+
+func TestN9MListCardSplitsRecorderDaysAndDropsMidnightDuplicate(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 180)
+	loc := time.FixedZone("recorder", 3*3600)
+
+	records := []string{
+		"20261221010000-20261221011000", // day 1
+		"20261221235950-20261222000010", // runs past midnight, listed on days 1 and 2
+		"20261222020000-20261222030000", // day 2
+		"20261223040000-20261223050000", // day 3
+	}
+	from := time.Date(2026, 12, 20, 21, 30, 0, 0, time.UTC) // Dec 21 00:30 local
+	to := time.Date(2026, 12, 23, 20, 30, 0, 0, time.UTC)   // Dec 23 23:30 local
+	type result struct {
+		clips []CardClip
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		clips, err := r.srv.ListCard(context.Background(), liveIdent, 0, from, to)
+		done <- result{clips, err}
+	}()
+
+	wantWindows := []struct{ start, end string }{
+		{"20261221003000", "20261221235959"},
+		{"20261222000000", "20261222235959"},
+		{"20261223000000", "20261223233000"},
+	}
+	for _, want := range wantWindows {
+		req := answerCardFileList(t, control, frames, "s1", loc, records)
+		p := paramOf(t, req)
+		if p["STARTTIME"] != want.start || p["ENDTIME"] != want.end {
+			t.Fatalf("day order window %v..%v, want %s..%s", p["STARTTIME"], p["ENDTIME"], want.start, want.end)
+		}
+	}
+
+	got := <-done
+	if got.err != nil {
+		t.Fatalf("ListCard: %v", got.err)
+	}
+	if len(got.clips) != len(records) {
+		t.Fatalf("clips %+v, want %d unique clips", got.clips, len(records))
+	}
+	counts := map[string]int{}
+	for _, clip := range got.clips {
+		counts[clip.ID]++
+	}
+	for _, span := range records {
+		if counts[span] != 1 {
+			t.Fatalf("clip %s appeared %d times in %+v", span, counts[span], got.clips)
+		}
+	}
+	for i := 1; i < len(got.clips); i++ {
+		if got.clips[i].From.Before(got.clips[i-1].From) {
+			t.Fatalf("clips out of order: %+v", got.clips)
+		}
+	}
+}
+
+func TestN9MListCardRefusesWindowOverMaxDays(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 180)
+
+	from := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	to := from.Add(time.Duration(maxCardDays+1) * 24 * time.Hour)
+	if _, err := r.srv.ListCard(context.Background(), liveIdent, 0, from, to); !errors.Is(err, ErrCardWindowTooLong) {
+		t.Fatalf("ListCard over %d days returned %v, want ErrCardWindowTooLong", maxCardDays, err)
+	}
+	_ = control.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
+	if payload, err := frames.Next(); err == nil {
+		t.Fatalf("an over-long card window sent %s", payload)
 	}
 }
 

@@ -49,6 +49,16 @@ type CalendarDay struct {
 // ErrNoRecording means the card has no recording for the requested channel and window.
 var ErrNoRecording = errors.New("n9m: no recording for that window")
 
+// maxCardDays bounds how many recorder-local days one card listing may ask about.
+// The recorder answers QUERYFILELIST only when STARTTIME and ENDTIME fall on the same
+// local day, so a listing is split into one order per day; 31 days covers a month and
+// keeps one request from holding the recorder's control link for an unbounded time.
+const maxCardDays = 31
+
+// ErrCardWindowTooLong means the requested window spans more recorder-local days than
+// one listing may ask for.
+var ErrCardWindowTooLong = errors.New("n9m: card window spans too many days")
+
 // ErrClockUnknown means the recorder has not reported its clock offset (TIMEP.OFS)
 // yet, so card times cannot be converted to or from its clock without guessing. It
 // wraps ErrBusy so callers that already refuse a not-ready recorder as busy do too.
@@ -142,8 +152,11 @@ func stormFailure(operation string, m *n9m.Message) error {
 	return nil
 }
 
-// queryFileList asks STORM for the recordings in a window. Caller holds identLock and
-// gets the link again inside so a reconnect cannot leave the answer sent on a dead one.
+// queryFileList asks STORM for the recordings in a window. The recorder answers only
+// when both ends are on the same recorder-local day, so the window is split into local
+// days, each day is asked with the existing paging, and the answers are merged.
+// Caller holds identLock and gets the link again inside so a reconnect cannot leave
+// the answer sent on a dead one.
 func (s *Server) queryFileList(ctx context.Context, ident string, channel int, from, to time.Time) ([]CardClip, error) {
 	s.liveMu.Lock()
 	ln := s.links[ident]
@@ -155,6 +168,62 @@ func (s *Server) queryFileList(ctx context.Context, ident string, channel int, f
 	if err != nil {
 		return nil, err
 	}
+	days, err := splitCardDays(from, to, loc)
+	if err != nil {
+		return nil, err
+	}
+	var all []CardClip
+	for _, day := range days {
+		clips, err := s.queryFileListDay(ctx, ident, ln, channel, loc, day.from, day.to)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, clips...)
+	}
+	return mergeCardClips(all), nil
+}
+
+// cardDay is one recorder-local day clipped to the requested window.
+type cardDay struct {
+	from time.Time
+	to   time.Time
+}
+
+// splitCardDays splits [from, to] into recorder-local days in order. Each day's
+// window is 00:00:00..23:59:59 local clipped to [from, to], because the recorder
+// writes whole seconds and answers only same-day windows.
+func splitCardDays(from, to time.Time, loc *time.Location) ([]cardDay, error) {
+	if from.IsZero() || to.IsZero() || to.Before(from) {
+		return nil, fmt.Errorf("%w: invalid card window", n9m.ErrCommand)
+	}
+	localFrom, localTo := from.In(loc), to.In(loc)
+	day := time.Date(localFrom.Year(), localFrom.Month(), localFrom.Day(), 0, 0, 0, 0, loc)
+	lastDay := time.Date(localTo.Year(), localTo.Month(), localTo.Day(), 0, 0, 0, 0, loc)
+	var days []cardDay
+	for !day.After(lastDay) {
+		if len(days) >= maxCardDays {
+			return nil, fmt.Errorf("%w: at most %d days", ErrCardWindowTooLong, maxCardDays)
+		}
+		next := day.AddDate(0, 0, 1)
+		start := from
+		if day.After(start) {
+			start = day
+		}
+		end := to
+		dayEnd := next.Add(-time.Second)
+		if dayEnd.Before(end) {
+			end = dayEnd
+		}
+		days = append(days, cardDay{from: start, to: end})
+		day = next
+	}
+	return days, nil
+}
+
+// queryFileListDay sends one QUERYFILELIST for one recorder-local day, keeping the
+// existing paging for that day.
+func (s *Server) queryFileListDay(ctx context.Context, ident string, ln *link, channel int,
+	loc *time.Location, from, to time.Time) ([]CardClip, error) {
 	serial := ln.nextSerial()
 	payload, err := n9m.QueryFileList(ln.session, serial, stormChannelMask(channel),
 		n9m.FormatTime(from.In(loc)), n9m.FormatTime(to.In(loc)))
@@ -174,6 +243,32 @@ func (s *Server) queryFileList(ctx context.Context, ident string, channel int, f
 		return nil, err
 	}
 	return parseFileListPages(pages, loc, channel)
+}
+
+// mergeCardClips drops a file listed on two days because it runs past midnight (the
+// same channel and start) and sorts the result in time order.
+func mergeCardClips(clips []CardClip) []CardClip {
+	type key struct {
+		channel int
+		from    time.Time
+	}
+	seen := make(map[key]struct{}, len(clips))
+	out := make([]CardClip, 0, len(clips))
+	for _, clip := range clips {
+		k := key{channel: clip.Channel, from: clip.From.UTC()}
+		if _, ok := seen[k]; ok {
+			continue
+		}
+		seen[k] = struct{}{}
+		out = append(out, clip)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].From.Equal(out[j].From) {
+			return out[i].To.Before(out[j].To)
+		}
+		return out[i].From.Before(out[j].From)
+	})
+	return out
 }
 
 func parseFileListPages(pages []*n9m.Message, loc *time.Location, wantChannel int) ([]CardClip, error) {
