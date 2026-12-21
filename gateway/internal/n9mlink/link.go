@@ -44,10 +44,11 @@ type link struct {
 	// instead of waiting for a command timeout on a socket that is gone.
 	done     chan struct{}
 	doneOnce sync.Once
-	// fpsMu guards fps, the configured frame rate of each channel, from the answer
-	// to GetChannelConfig. Zero means unknown and the live clock uses its default.
+	// fpsMu guards fps, the configured frame rate of each channel per stream, from
+	// the answer to CONFIGMODEL GET. Zero means unknown and the live clock uses its
+	// default.
 	fpsMu sync.RWMutex
-	fps   map[int]float64
+	fps   map[int]channelFPS
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
@@ -138,7 +139,11 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 	s.conns.Name(addr, ident)
 	// Ask for the configured frame rates before any live session can use them: the
 	// media channel carries no timestamps, so its clock is reconstructed from FPS.
-	if err := ln.writeJSON(n9m.GetChannelConfig(m.Session)); err != nil {
+	config, err := channelConfigRequest(m.Session)
+	if err != nil {
+		return nil, err
+	}
+	if err := ln.writeJSON(config); err != nil {
 		return nil, err
 	}
 	// The link is known before the session book says the recorder is online, so an
@@ -185,13 +190,13 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		ln.resolve(m.Operation, res)
 		return nil
 	case n9m.KindChannelConfig:
-		channels, err := m.ChannelConfig()
+		main, sub, err := parseChannelFPS(m)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
 		}
-		ln.setFPS(channels)
-		s.applyFPS(ln.ident, channels)
+		ln.setFPS(main, sub)
+		s.applyFPS(ln.ident, main, sub)
 		return nil
 	case n9m.KindKeepalive:
 		return ln.writeJSON(n9m.AckKeepalive(m.Session))
@@ -314,26 +319,4 @@ func (ln *link) write(b []byte) error {
 
 func (ln *link) close() {
 	ln.doneOnce.Do(func() { close(ln.done) })
-}
-
-func (ln *link) setFPS(channels []n9m.Channel) {
-	ln.fpsMu.Lock()
-	defer ln.fpsMu.Unlock()
-	if len(channels) == 0 {
-		return
-	}
-	if ln.fps == nil {
-		ln.fps = map[int]float64{}
-	}
-	for _, ch := range channels {
-		if ch.Number > 0 {
-			ln.fps[ch.Number] = ch.FPS
-		}
-	}
-}
-
-func (ln *link) fpsFor(channel int) float64 {
-	ln.fpsMu.RLock()
-	defer ln.fpsMu.RUnlock()
-	return ln.fps[channel]
 }

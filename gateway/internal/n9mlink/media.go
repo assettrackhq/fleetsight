@@ -173,7 +173,7 @@ func (s *Server) feedFrame(sess *liveSession, c net.Conn, ident string, channel 
 	}
 	if sess.clock.FPS <= 0 {
 		if ln := s.links[sess.ident]; ln != nil {
-			if fps := ln.fpsFor(sess.channel); fps > 0 {
+			if fps := ln.fpsForStream(sess.channel, sess.sub); fps > 0 {
 				sess.clock.FPS = fps
 			}
 		}

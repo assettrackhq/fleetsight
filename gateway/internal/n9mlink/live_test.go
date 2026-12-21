@@ -750,6 +750,154 @@ func TestN9MMediaForOfflineRecorderIsRejected(t *testing.T) {
 	}
 }
 
+func TestN9MChannelConfigRequestsMainAndSub(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	control, frames := dial(t, r.addr)
+	sendJSON(t, control, `{"MODULE":"CERTIFICATE","OPERATION":"CONNECT","PARAMETER":{"DSNO":"00E4006A50","CHANNEL":4,"PRO":"1.0.6"},"SESSION":"s1"}`)
+	if ack := readJSON(t, frames); ack["OPERATION"] != "CONNECT" {
+		t.Fatalf("connect ack %v", ack)
+	}
+	config := readJSON(t, frames)
+	if config["MODULE"] != "CONFIGMODEL" || config["OPERATION"] != "GET" {
+		t.Fatalf("channel config request %v", config)
+	}
+	p, _ := config["PARAMETER"].(map[string]any)
+	mdvr, _ := p["MDVR"].(map[string]any)
+	if mdvr["MAIN"] != "?" || mdvr["AR"] != "?" {
+		t.Fatalf("channel config request %v, want both MAIN and AR placeholders", config)
+	}
+}
+
+// Real MAIN entries repeat LCN 1 for several cameras, so rates must follow the
+// channel's position in the array; sub rates come from AR.VEC, and a switch between
+// streams takes the new stream's rate.
+func TestN9MLiveClockFollowsRequestedStreamFPS(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	clock := &movingClock{at: time.Now()}
+	r.srv.opts.Now = clock.now
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendJSON(t, control, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25},{"LCN":1,"FR":25}],"AR":{"VEC":[{"LCN":1,"FR":10},{"LCN":2,"FR":15}]}}},"SESSION":"s1"}`)
+
+	eventually(t, "the channel config answer", func() bool {
+		r.srv.liveMu.Lock()
+		ln := r.srv.links[liveIdent]
+		r.srv.liveMu.Unlock()
+		return ln != nil &&
+			ln.fpsForStream(1, false) == 25 &&
+			ln.fpsForStream(2, false) == 25 &&
+			ln.fpsForStream(1, true) == 10 &&
+			ln.fpsForStream(2, true) == 15
+	})
+
+	startLiveStream(t, r, control, frames, false)
+	clockFPS := func() float64 {
+		r.srv.liveMu.Lock()
+		defer r.srv.liveMu.Unlock()
+		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
+		if sess == nil {
+			return 0
+		}
+		return sess.clock.FPS
+	}
+	if fps := clockFPS(); fps != 25 {
+		t.Fatalf("main clock uses %v fps, want 25", fps)
+	}
+
+	clock.advance(mainHold + time.Second)
+	startLiveStream(t, r, control, frames, true)
+	if fps := clockFPS(); fps != 10 {
+		t.Fatalf("sub clock uses %v fps, want 10", fps)
+	}
+
+	startLiveStream(t, r, control, frames, false)
+	if fps := clockFPS(); fps != 25 {
+		t.Fatalf("main clock after switch uses %v fps, want 25", fps)
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+func TestN9MConfigAnswerUpdatesSessionForItsStream(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	startLiveStream(t, r, control, frames, true)
+
+	sendJSON(t, control, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25}],"AR":{"VEC":[{"LCN":1,"FR":10}]}}},"SESSION":"s1"}`)
+	eventually(t, "the sub session to take the sub rate", func() bool {
+		r.srv.liveMu.Lock()
+		defer r.srv.liveMu.Unlock()
+		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
+		return sess != nil && sess.clock.FPS == 10
+	})
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+func TestN9MSubFPSFallsBackToMainWhenUnknown(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendJSON(t, control, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25}]}},"SESSION":"s1"}`)
+	eventually(t, "the channel config answer", func() bool {
+		r.srv.liveMu.Lock()
+		ln := r.srv.links[liveIdent]
+		r.srv.liveMu.Unlock()
+		return ln != nil && ln.fpsForStream(1, false) == 25
+	})
+	startLiveStream(t, r, control, frames, true)
+	r.srv.liveMu.Lock()
+	sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
+	fps := 0.0
+	if sess != nil {
+		fps = sess.clock.FPS
+	}
+	r.srv.liveMu.Unlock()
+	if fps != 25 {
+		t.Fatalf("sub clock uses %v fps when AR.VEC is unknown, want the main rate 25", fps)
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
+// The console keepalives a stream every 25 s, so the main hold must outlast that:
+// a sub keepalive arriving 25 s after a main order must not flip the channel.
+func TestN9MLiveMainHoldOutlastsConsoleKeepalive(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	clock := &movingClock{at: time.Now()}
+	r.srv.opts.Now = clock.now
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	startLiveStream(t, r, control, frames, false)
+
+	r.srv.liveMu.Lock()
+	original := r.srv.liveSessions[liveKey{liveIdent, 1}]
+	r.srv.liveMu.Unlock()
+	for i := 0; i < 3; i++ {
+		clock.advance(25 * time.Second)
+		if err := r.srv.Live(context.Background(), liveIdent, 1, false, true, false); err != nil {
+			t.Fatalf("sub keepalive %d: %v", i, err)
+		}
+		r.srv.liveMu.Lock()
+		current := r.srv.liveSessions[liveKey{liveIdent, 1}]
+		r.srv.liveMu.Unlock()
+		if current != original || current.sub {
+			t.Fatalf("sub keepalive %d restarted the main session after the 25 s keepalive interval", i)
+		}
+		clock.advance(25 * time.Second)
+		if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, false); err != nil {
+			t.Fatalf("main keepalive %d: %v", i, err)
+		}
+	}
+	_ = control.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if payload, err := frames.Next(); err == nil {
+		t.Fatalf("the recorder received %s while viewers kept the main stream alive", payload)
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
 func TestN9MLiveClockUsesConfiguredChannelFPS(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
