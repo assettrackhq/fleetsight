@@ -89,6 +89,7 @@ type liveKey struct {
 type liveSession struct {
 	liveKey
 	audio bool
+	sub   bool
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -118,10 +119,11 @@ type liveSession struct {
 }
 
 // Live starts or stops live video for one channel of an N9M recorder. A start for a
-// channel already live refreshes that session; channels are independent, so another
-// channel's session is untouched. Stopping closes that channel's media socket: the
-// protocol has no live stop command.
-func (s *Server) Live(ctx context.Context, ident string, channel int, audio, stop bool) error {
+// channel already live on the same stream refreshes that session; a request for the
+// other stream restarts it with the new STREAMTYPE. Channels are independent, so
+// another channel's session is untouched. Stopping closes that channel's media
+// socket: the protocol has no live stop command.
+func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sub, stop bool) error {
 	if stop {
 		s.stopLive(ident, channel)
 		return nil
@@ -137,7 +139,7 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 	s.liveMu.Lock()
 	key := liveKey{ident: ident, channel: channel}
 	old := s.liveSessions[key]
-	if old != nil && !old.stopped {
+	if old != nil && !old.stopped && old.sub == sub {
 		old.audio = audio
 		old.lastOrder = time.Now()
 		s.liveMu.Unlock()
@@ -150,7 +152,7 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sto
 
 	sessCtx, cancel := context.WithCancel(context.Background())
 	sess := &liveSession{
-		liveKey: key, audio: audio,
+		liveKey: key, audio: audio, sub: sub,
 		ctx: sessCtx, cancel: cancel, lastOrder: time.Now(),
 		keyFrames: make(chan struct{}, 1), mediaGone: make(chan struct{}, 1),
 		loopDone: make(chan struct{}), stoppedDone: make(chan struct{}),
@@ -412,12 +414,17 @@ func (s *Server) requestLiveOnce(ctx context.Context, sess *liveSession) error {
 		s.dropPending(name, sess)
 		return liveDoneError(ctx, sess, err)
 	}
+	stream := n9m.StreamMain
+	if sess.sub {
+		stream = n9m.StreamSub
+	}
 	payload, err := n9m.RequestLive(n9m.LiveRequest{
 		Session:    link.session,
 		Channel:    sess.channel,
 		Audio:      sess.audio,
 		IPAndPort:  s.opts.MediaAddr,
 		StreamName: name,
+		Stream:     stream,
 	})
 	if err != nil {
 		s.dropPending(name, sess)

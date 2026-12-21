@@ -114,7 +114,7 @@ func (s *Server) detachMedia(sess *liveSession, c net.Conn) {
 
 func (s *Server) readMedia(req *liveRequest, c net.Conn, r io.Reader) {
 	sess := req.session
-	media := n9m.NewMediaReader(skipNonPictureFrames(r))
+	media := n9m.NewMediaReader(r)
 	for {
 		deadline := time.Time{}
 		if s.opts.SessionIdle > 0 {

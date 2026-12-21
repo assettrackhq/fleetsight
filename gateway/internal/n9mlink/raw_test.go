@@ -166,7 +166,7 @@ func TestN9MRawBlocksLiveUntilRawWaitEnds(t *testing.T) {
 	}
 
 	liveDone := make(chan error, 1)
-	go func() { liveDone <- r.srv.Live(context.Background(), liveIdent, 1, false, false) }()
+	go func() { liveDone <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
 
 	next := make(chan map[string]any, 1)
 	readErr := make(chan error, 1)
@@ -207,7 +207,7 @@ func TestN9MRawBlocksLiveUntilRawWaitEnds(t *testing.T) {
 	if err := <-liveDone; err != nil {
 		t.Fatalf("Live: %v", err)
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }

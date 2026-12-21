@@ -110,7 +110,7 @@ func answerLiveRequest(t *testing.T, control net.Conn, sessionID string, code in
 func startPendingLive(t *testing.T, r *liveRig, control net.Conn, frames *n9m.FrameReader, sessionID string) (name string, done <-chan error) {
 	t.Helper()
 	finished := make(chan error, 1)
-	go func() { finished <- r.srv.Live(context.Background(), liveIdent, 1, false, false) }()
+	go func() { finished <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
 	req := readJSON(t, frames)
 	if req["OPERATION"] != "REQUESTALIVEVIDEO" {
 		t.Fatalf("live request %v", req)
@@ -163,7 +163,7 @@ func startAnsweredLive(t *testing.T, r *liveRig) (net.Conn, *n9m.FrameReader, st
 	t.Helper()
 	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
 	done := make(chan error, 1)
-	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false) }()
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
 	first := readJSON(t, frames)
 	if first["OPERATION"] != "REQUESTALIVEVIDEO" {
 		t.Fatalf("first order %v", first)
@@ -194,7 +194,7 @@ func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
 	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
 
 	done := make(chan error, 1)
-	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false) }()
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
 
 	first := readJSON(t, frames)
 	if first["OPERATION"] != "REQUESTALIVEVIDEO" {
@@ -259,13 +259,64 @@ func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
 	if took := time.Since(end.at); took < 900*time.Millisecond {
 		t.Fatalf("the re-request came %s after the old socket closed, without giving the slot a second to free", took)
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
 
 // Key pictures keep resetting the wait, so one media connection stays in use even far
 // past the no-key timeout.
+func TestN9MLiveStreamChangeRestartsWithNewStreamType(t *testing.T) {
+	r := newLiveRig(t, time.Hour, nil)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+
+	done := make(chan error, 1)
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
+	first := readJSON(t, frames)
+	if first["OPERATION"] != "REQUESTALIVEVIDEO" {
+		t.Fatalf("first order %v", first)
+	}
+	p1, _ := first["PARAMETER"].(map[string]any)
+	if p1["STREAMTYPE"] != float64(1) {
+		t.Fatalf("main request sent STREAMTYPE %v, want 1", p1["STREAMTYPE"])
+	}
+	name1, _ := p1["STREAMNAME"].(string)
+	answerLiveRequest(t, control, "s1", 0, "")
+	if err := <-done; err != nil {
+		t.Fatalf("Live main: %v", err)
+	}
+	media := openMediaConnection(t, r.addr, name1)
+	if _, err := media.Write(n9mKeyPicture(t)); err != nil {
+		t.Fatal(err)
+	}
+
+	switched := make(chan error, 1)
+	go func() { switched <- r.srv.Live(context.Background(), liveIdent, 1, false, true, false) }()
+	second := readJSON(t, frames)
+	if second["OPERATION"] != "REQUESTALIVEVIDEO" {
+		t.Fatalf("switch order %v", second)
+	}
+	p2, _ := second["PARAMETER"].(map[string]any)
+	if p2["STREAMTYPE"] != float64(0) {
+		t.Fatalf("sub request sent STREAMTYPE %v, want 0", p2["STREAMTYPE"])
+	}
+	name2, _ := p2["STREAMNAME"].(string)
+	if name2 == "" || name2 == name1 {
+		t.Fatalf("switch reused stream name %q", name2)
+	}
+	answerLiveRequest(t, control, "s1", 0, "")
+	if err := <-switched; err != nil {
+		t.Fatalf("Live sub: %v", err)
+	}
+	_ = media.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := media.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the old stream's media socket stayed open after the stream change: %v", err)
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true, true); err != nil {
+		t.Fatalf("stop: %v", err)
+	}
+}
+
 func TestN9MLiveKeepsOneConnectionWhileKeyPicturesArrive(t *testing.T) {
 	r := newLiveRig(t, 100*time.Millisecond, nil)
 	control, frames, name := startAnsweredLive(t, r)
@@ -286,7 +337,7 @@ func TestN9MLiveKeepsOneConnectionWhileKeyPicturesArrive(t *testing.T) {
 			t.Fatalf("control read after key pictures failed with %v, want a timeout with no re-request", err)
 		}
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -311,7 +362,7 @@ func TestN9MLiveReRequestsAfterMediaSocketCloses(t *testing.T) {
 	if name2 == "" || name2 == name1 {
 		t.Fatalf("re-request stream name %q, want a fresh name other than %q", name2, name1)
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -321,7 +372,7 @@ func TestN9MLiveStopStopsReRequests(t *testing.T) {
 	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
 
 	done := make(chan error, 1)
-	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false) }()
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
 	first := readJSON(t, frames)
 	if first["OPERATION"] != "REQUESTALIVEVIDEO" {
 		t.Fatalf("first order %v", first)
@@ -334,7 +385,7 @@ func TestN9MLiveStopStopsReRequests(t *testing.T) {
 	if second["OPERATION"] != "REQUESTALIVEVIDEO" {
 		t.Fatalf("re-request %v", second)
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 
@@ -380,7 +431,7 @@ func TestN9MReRequestStopsAfterThreeConsecutiveFailures(t *testing.T) {
 	r := newLiveRig(t, 50*time.Millisecond, nil)
 	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
 	done := make(chan error, 1)
-	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false) }()
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
 	first := readJSON(t, frames)
 	if first["OPERATION"] != "REQUESTALIVEVIDEO" {
 		t.Fatalf("first order %v", first)
@@ -440,7 +491,7 @@ func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
 	})
 
 	done := make(chan error, 1)
-	go func() { done <- r.srv.Live(context.Background(), liveIdent, 2, false, false) }()
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 2, false, false, false) }()
 	req := readJSON(t, frames)
 	if req["OPERATION"] != "REQUESTALIVEVIDEO" {
 		t.Fatalf("second channel request after idle end %v", req)
@@ -449,7 +500,7 @@ func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("second channel after idle end: %v", err)
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 2, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 2, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -471,7 +522,7 @@ func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
 	until := time.Now().Add(750 * time.Millisecond)
 	for time.Now().Before(until) {
 		time.Sleep(50 * time.Millisecond)
-		if err := r.srv.Live(context.Background(), liveIdent, 1, false, false); err != nil {
+		if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, false); err != nil {
 			t.Fatalf("keepalive: %v", err)
 		}
 	}
@@ -484,7 +535,7 @@ func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
 	if session == nil {
 		t.Fatal("keepalives ended the session")
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 	if r.streams.Streaming(liveIdent, 1) {
@@ -515,7 +566,7 @@ func TestN9MMediaForDisallowedIdentIsRejected(t *testing.T) {
 		t.Fatal("the allowlist never dropped the recorder")
 	}
 	assertMediaRejected(t, r, name, "s1")
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -529,7 +580,7 @@ func TestN9MMediaForOfflineRecorderIsRejected(t *testing.T) {
 	r.srv.liveMu.Unlock()
 
 	assertMediaRejected(t, r, name, "s1")
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -546,7 +597,7 @@ func TestN9MLiveClockUsesConfiguredChannelFPS(t *testing.T) {
 		return ln != nil && ln.fpsFor(1) == 25
 	})
 	done := make(chan error, 1)
-	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false) }()
+	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
 	req := readJSON(t, frames)
 	if req["OPERATION"] != "REQUESTALIVEVIDEO" {
 		t.Fatalf("live request %v", req)
@@ -565,7 +616,7 @@ func TestN9MLiveClockUsesConfiguredChannelFPS(t *testing.T) {
 	if fps != 25 {
 		t.Fatalf("live clock uses %v fps, want the configured 25", fps)
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -577,7 +628,7 @@ func TestN9MMediaWithWrongSessionIsRejected(t *testing.T) {
 	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
 	name, _ := startPendingLive(t, r, control, frames, "s1")
 	assertMediaRejected(t, r, name, "other-session")
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 	if !strings.HasPrefix(name, "1_"+liveIdent+"_1_") {
