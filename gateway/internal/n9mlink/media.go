@@ -21,6 +21,9 @@ func (s *Server) media(c net.Conn, br *bufio.Reader, m *n9m.Message) {
 	}
 	req, ok := s.claimStream(name, m.Session)
 	if !ok {
+		if probe, ok := s.claimCapture(name, m.Session); ok {
+			s.captureMedia(c, br, m, name, probe)
+		}
 		return
 	}
 	old, ok := s.attachMedia(req.session, c)

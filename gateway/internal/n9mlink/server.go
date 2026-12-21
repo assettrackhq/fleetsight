@@ -46,6 +46,9 @@ type Options struct {
 	// CommandWait is how long a live order waits for the recorder's answer on the
 	// control connection. Zero uses the API's default.
 	CommandWait time.Duration
+	// MediaDir is the directory media is stored under; raw captures go in its
+	// n9m-probe subfolder.
+	MediaDir string
 }
 
 type Server struct {
@@ -59,11 +62,12 @@ type Server struct {
 
 	// liveMu guards the control links and the live sessions their recorders asked
 	// for; listener mu above only guards the socket.
-	liveMu         sync.Mutex
-	links          map[string]*link
-	liveSessions   map[liveKey]*liveSession
-	pendingStreams map[string]*liveRequest
-	identLocks     map[string]*sync.Mutex
+	liveMu          sync.Mutex
+	links           map[string]*link
+	liveSessions    map[liveKey]*liveSession
+	pendingStreams  map[string]*liveRequest
+	pendingCaptures map[string]*captureRequest
+	identLocks      map[string]*sync.Mutex
 	// liveEvery is how long a live session waits for a key picture before it
 	// re-requests the stream.
 	liveEvery time.Duration
@@ -85,12 +89,16 @@ func New(o Options) *Server {
 	if o.CommandWait <= 0 {
 		o.CommandWait = defaultCommandWait
 	}
+	if o.MediaDir == "" {
+		o.MediaDir = "./media"
+	}
 	s := &Server{
 		opts: o, conns: o.Meter.Conns(),
 		gate:  admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
 		links: map[string]*link{}, liveSessions: map[liveKey]*liveSession{},
-		pendingStreams: map[string]*liveRequest{}, identLocks: map[string]*sync.Mutex{},
-		liveEvery: liveKeyWait, liveIdle: liveIdleWait, commandWait: o.CommandWait,
+		pendingStreams: map[string]*liveRequest{}, pendingCaptures: map[string]*captureRequest{},
+		identLocks: map[string]*sync.Mutex{},
+		liveEvery:  liveKeyWait, liveIdle: liveIdleWait, commandWait: o.CommandWait,
 	}
 	s.door = o.Sessions.Door("n9m", s.gate.Closing)
 	return s
