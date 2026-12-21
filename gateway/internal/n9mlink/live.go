@@ -106,6 +106,11 @@ type liveSession struct {
 	keyFrames chan struct{}
 	mediaGone chan struct{}
 
+	// codec is the codec of the session's stream, detected from its first parameter
+	// set or settled as H.264 when a key picture arrives without one, and kept
+	// across media re-requests; zero until known. Guarded by feedMu.
+	codec uint8
+
 	// feedMu orders feeding the last frame before stopping the writer on this channel.
 	feedMu      sync.Mutex
 	loopDone    chan struct{}

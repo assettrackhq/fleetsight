@@ -177,6 +177,16 @@ func startAnsweredLive(t *testing.T, r *liveRig) (net.Conn, *n9m.FrameReader, st
 	return control, frames, name
 }
 
+// n9mKeyPicture is one H.264 key picture with its parameter sets, framed like a
+// recorder's media connection. Detection needs the SPS before the writer can open.
+func n9mKeyPicture(t *testing.T) []byte {
+	return n9mMediaPictureFrame(t, true, append([]byte{
+		0, 0, 0, 1, 0x67, 0x42, 0x00, 0x1f,
+		0, 0, 0, 1, 0x68, 0xce, 0x3c, 0x80,
+		0, 0, 0, 1, 0x65,
+	}, []byte("key")...))
+}
+
 // A live session re-requests to get the next key frame, and the recorder's media
 // task slot gets the old socket closed and a second to free before the new order.
 func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
@@ -260,7 +270,7 @@ func TestN9MLiveKeepsOneConnectionWhileKeyPicturesArrive(t *testing.T) {
 	r := newLiveRig(t, 100*time.Millisecond, nil)
 	control, frames, name := startAnsweredLive(t, r)
 	media := openMediaConnection(t, r.addr, name)
-	key := n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65}, []byte("key")...))
+	key := n9mKeyPicture(t)
 	for i := 0; i < 8; i++ {
 		if _, err := media.Write(key); err != nil {
 			t.Fatal(err)
@@ -285,7 +295,7 @@ func TestN9MLiveReRequestsAfterMediaSocketCloses(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	control, frames, name1 := startAnsweredLive(t, r)
 	media := openMediaConnection(t, r.addr, name1)
-	if _, err := media.Write(n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65}, []byte("key")...))); err != nil {
+	if _, err := media.Write(n9mKeyPicture(t)); err != nil {
 		t.Fatal(err)
 	}
 	if err := media.Close(); err != nil {
@@ -409,7 +419,7 @@ func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
 	r.srv.liveIdle = 300 * time.Millisecond
 	control, frames, name := startAnsweredLive(t, r)
 	media := openMediaConnection(t, r.addr, name)
-	if _, err := media.Write(n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65}, []byte("key")...))); err != nil {
+	if _, err := media.Write(n9mKeyPicture(t)); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the live writer to open", func() bool {
@@ -451,7 +461,7 @@ func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
 	r.srv.liveIdle = 300 * time.Millisecond
 	_, _, name := startAnsweredLive(t, r)
 	media := openMediaConnection(t, r.addr, name)
-	if _, err := media.Write(n9mMediaPictureFrame(t, true, append([]byte{0, 0, 0, 1, 0x65}, []byte("key")...))); err != nil {
+	if _, err := media.Write(n9mKeyPicture(t)); err != nil {
 		t.Fatal(err)
 	}
 	eventually(t, "the live writer to open", func() bool {

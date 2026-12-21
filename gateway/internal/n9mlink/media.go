@@ -7,6 +7,7 @@ import (
 	"net"
 	"time"
 
+	"github.com/assettrackhq/jt808/stream"
 	"github.com/assettrackhq/n9m"
 )
 
@@ -113,7 +114,7 @@ func (s *Server) detachMedia(sess *liveSession, c net.Conn) {
 
 func (s *Server) readMedia(req *liveRequest, c net.Conn, r io.Reader) {
 	sess := req.session
-	media := n9m.NewMediaReader(r)
+	media := n9m.NewMediaReader(skipNonPictureFrames(r))
 	for {
 		deadline := time.Time{}
 		if s.opts.SessionIdle > 0 {
@@ -139,7 +140,12 @@ func signalLive(ch chan struct{}) {
 
 // feedFrame stamps one picture from the session's presentation clock and gives it to
 // the live writer. The session clock continues across re-requests, so a recording of a
-// watched stream has one timeline.
+// watched stream has one timeline. The codec is detected from the first picture while
+// it is unknown, non-key pictures included: detectCodec only accepts strict parameter
+// set headers, so a slice cannot be mistaken for one. A key picture arriving while the
+// codec is still unknown falls back to H.264 rather than dropping the stream, and it
+// always wakes the live loop and reaches Feed. Non-key pictures before the codec is
+// known are not fed.
 func (s *Server) feedFrame(sess *liveSession, c net.Conn, ident string, channel int, frame []byte, keyFrame bool) bool {
 	sess.feedMu.Lock()
 	defer sess.feedMu.Unlock()
@@ -147,6 +153,23 @@ func (s *Server) feedFrame(sess *liveSession, c net.Conn, ident string, channel 
 	if sess.stopped || sess.media != c {
 		s.liveMu.Unlock()
 		return false
+	}
+	codec := sess.codec
+	fallback := false
+	if codec == 0 {
+		if detected := detectCodec(frame); detected != 0 {
+			codec = detected
+			sess.codec = codec
+		}
+		if !keyFrame {
+			s.liveMu.Unlock()
+			return true
+		}
+		if codec == 0 {
+			codec = stream.CodecH264
+			sess.codec = codec
+			fallback = true
+		}
 	}
 	if sess.clock.FPS <= 0 {
 		if ln := s.links[sess.ident]; ln != nil {
@@ -157,10 +180,14 @@ func (s *Server) feedFrame(sess *liveSession, c net.Conn, ident string, channel 
 	}
 	at := uint64(sess.clock.Next() / time.Millisecond)
 	s.liveMu.Unlock()
+	if fallback {
+		slog.Info("n9m live codec unknown; falling back to H.264",
+			slog.String("ident", ident), slog.Int("channel", channel))
+	}
 	if keyFrame {
 		signalLive(sess.keyFrames)
 	}
-	if err := s.opts.Live.Feed(ident, channel, frame, keyFrame, at); err != nil {
+	if err := s.opts.Live.Feed(ident, channel, codec, frame, keyFrame, at); err != nil {
 		slog.Warn("n9m live feed", slog.String("ident", ident), slog.Int("channel", channel), slog.Any("err", err))
 	}
 	return true

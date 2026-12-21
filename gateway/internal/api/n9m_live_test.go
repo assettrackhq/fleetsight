@@ -3,6 +3,7 @@
 package api_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -250,6 +251,52 @@ func n9mFramedVideo(t *testing.T) []byte {
 	return out
 }
 
+// syntheticN9MHevcCapture builds the N9M H.265 framing without real camera bytes:
+// key pictures carry VPS/SPS/PPS/IDR, non-key pictures carry a TRAIL slice, and
+// fixed-size 0x00 '4' 'd' 'c' non-picture frames are interleaved.
+func syntheticN9MHevcCapture(t *testing.T) []byte {
+	t.Helper()
+	key := hevcNAL(0x40, "VPS")
+	key = append(key, hevcNAL(0x42, "SPS")...)
+	key = append(key, hevcNAL(0x44, "PPS")...)
+	key = append(key, hevcNAL(0x26, "IDR")...)
+	trail := hevcNAL(0x02, "TRAIL")
+
+	out := n9mMediaFrame(t, true, key)
+	out = append(out, n9mNonPictureFrame(t)...)
+	for i := 0; i < 22; i++ {
+		if i == 11 {
+			out = append(out, n9mMediaFrame(t, true, key)...)
+		} else {
+			out = append(out, n9mMediaFrame(t, false, trail)...)
+		}
+		out = append(out, n9mNonPictureFrame(t)...)
+	}
+	return out
+}
+
+func hevcNAL(header byte, filler string) []byte {
+	return append([]byte{0, 0, 0, 1, header, 0x01}, []byte(filler)...)
+}
+
+// n9mNonPictureFrame is the capture's fixed 224-byte 0x00 '4' 'd' 'c' payload: tag,
+// 24-bit LE length 168, metadata and 168 bytes of non-picture data, in a 0x0200
+// N9M frame.
+func n9mNonPictureFrame(t *testing.T) []byte {
+	t.Helper()
+	payload := make([]byte, 0, 224)
+	payload = append(payload, 0x00, '4', 'd', 'c')
+	payload = append(payload, 168, 0, 0)
+	payload = append(payload, bytes.Repeat([]byte{0x11}, 49)...)
+	payload = append(payload, bytes.Repeat([]byte{0x22}, 168)...)
+	frame, err := n9m.AppendFrame(nil, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame[1], frame[2] = 0x02, 0x00
+	return frame
+}
+
 func awaitPath(t *testing.T, path string) []byte {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -390,6 +437,33 @@ func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	stopN9MLiveAndCheckFed(t, r, media)
+}
+
+// The synthetic N9M H.265 capture's first key picture carries VPS/SPS/PPS/IDR and
+// the writer must be started with the HEVC demuxer and hvc1 fMP4 output.
+func TestN9MHevcLiveFeedsTheHevcWriter(t *testing.T) {
+	fixture := syntheticN9MHevcCapture(t)
+	r := newN9MRig(t)
+	media, _ := openN9MLiveMedia(t, r)
+	if _, err := media.Write(fixture); err != nil {
+		t.Fatal(err)
+	}
+	args := string(awaitPath(t, filepath.Join(r.liveDir, n9mIdent, "1", "args")))
+	for _, want := range []string{"-f hevc ", "-c:v copy", "-tag:v hvc1", "-hls_segment_type fmp4"} {
+		if !strings.Contains(args, want) {
+			t.Fatalf("ffmpeg args lack %q: %q", want, args)
+		}
+	}
+	if strings.Contains(args, "-f h264 ") {
+		t.Fatalf("the H.265 fixture chose the H.264 demuxer: %q", args)
+	}
+	fed := awaitPath(t, filepath.Join(r.liveDir, n9mIdent, "1", "fed.h264"))
+	if !bytes.Contains(fed, []byte{0, 0, 0, 1, 0x40, 0x01}) {
+		t.Fatalf("the writer was not fed the synthetic stream's VPS: % x", fed[:min(len(fed), 32)])
+	}
+	if code, body, err := postN9MLive(t, r.api, `{"channel":1,"stop":true}`); err != nil || code != http.StatusOK {
+		t.Fatalf("POST live stop answered %d %v: %v", code, body, err)
+	}
 }
 
 func TestN9MRawAnnexBLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
