@@ -42,6 +42,12 @@ const failureOf = (why: Error): Failure => ({
   fault: why instanceof ApiError ? why.fault : undefined,
 });
 
+/** A stream player gave up on its first start: say quiet, and restart a card (it has no keepalive). */
+export const streamGaveUp = (from?: string): { failure: Failure; restart: boolean } => ({
+  failure: { text: m.parts_text_not_answering(), fault: 'quiet' },
+  restart: from !== undefined,
+});
+
 /** Where a picture would be while there is none: the same box, whatever the reason. */
 function Slot({ fill, tone, children }: { fill: boolean; tone?: string; children: ReactNode }) {
   return (
@@ -106,6 +112,8 @@ export function LiveTile({
   const [sd, setSd] = useState(() => isSd(tile.vehicleId, tile.channel));
   // A card is ordered again from where its picture has got to, as far as the player knows.
   const [at, setAt] = useState(from);
+  // A card whose first start gave up is ordered again with a fresh player.
+  const [restarts, setRestarts] = useState(0);
   // A switch that outlives the picture must not order a stream nothing is left to stop.
   const active = useRef(!paused && !failed);
   active.current = !paused && !failed;
@@ -137,7 +145,7 @@ export function LiveTile({
         if (active.current) setFailed(failureOf(why));
       });
   };
-  useDialOut(tile, paused, setFailed, from, at);
+  useDialOut(tile, paused, setFailed, from, at, restarts);
   // The player is gone with the picture: state it held belongs to no stream now.
   useEffect(() => {
     if (!paused && !failed) return;
@@ -174,6 +182,12 @@ export function LiveTile({
             }}
             onHeld={setHeld}
             onBytes={setGot}
+            onFail={() => {
+              if (!active.current) return;
+              const next = streamGaveUp(from);
+              setFailed(next.failure);
+              if (next.restart) setRestarts((n) => n + 1);
+            }}
             fromStart={at !== undefined}
             onTime={
               at === undefined
@@ -257,10 +271,12 @@ function useDialOut(
   setFailed: (why: Failure | null) => void,
   from?: string,
   at?: string,
+  restarts = 0,
 ) {
   // The card's moment it is playing from now: a quality switch orders it again from further on.
   const now = useRef(at);
   now.current = at;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: restarts is the card's reload trigger
   useEffect(() => {
     if (paused) return;
     let live = true;
@@ -293,7 +309,7 @@ function useDialOut(
       window.clearInterval(beat);
       viewing(tile.vehicleId, tile.channel, -1);
     };
-  }, [tile.vehicleId, tile.channel, paused, setFailed, from]);
+  }, [tile.vehicleId, tile.channel, paused, setFailed, from, restarts]);
 }
 
 function TileState({
