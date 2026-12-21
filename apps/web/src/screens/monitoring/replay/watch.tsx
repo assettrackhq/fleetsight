@@ -1,8 +1,8 @@
 // The focused unit's cameras played off their card from a moment, in Live's own unit view: the same
 // camera chips, the same question before a recording starts, tiles with Live's SD and HD switch, and
-// Live's recording, which keeps the stream the card is already pushing. A camera plays back one
-// channel of its card at a time and ignores an order for a second, so turning a camera on here
-// switches to it rather than adding a tile.
+// Live's recording, which keeps the stream the card is already pushing. A JT/T 1078 camera plays one
+// card channel at a time and ignores an order for a second, so turning a camera on switches to it; a
+// Streamax N9M recorder plays several card channels together, so its chips add and remove tiles.
 
 import type { RefObject } from 'react';
 import type { Unit } from '@/api';
@@ -14,12 +14,29 @@ import {
   useRecordings,
 } from '@/components/domain/recording';
 import { UnitLive } from '@/components/domain/video/live';
+import { usableChannels } from '@/domain/channels';
 import { SECOND_MS } from '@/domain/time';
 
 export type Watch = { unitId: string; at: number; channels: number[] };
 
 /** Further apart than this, a camera is put back in step with the first one. */
 const STEP_MS = 1500;
+
+/** A Streamax N9M recorder plays several card channels at once; a JT/T 1078 camera plays one and ignores a second order. */
+export const playsCardChannelsTogether = (unit: Pick<Unit, 'protocol'>) => unit.protocol === 'n9m';
+
+/** The cameras a card playback starts with: every usable one on an N9M, else the first. */
+export const cardStartChannels = (unit: Unit): number[] => {
+  const usable = usableChannels(unit).map((c) => c.n);
+  return playsCardChannelsTogether(unit) ? usable : usable.slice(0, 1);
+};
+
+/** What a camera chip does: add or remove its tile on an N9M, else switch to it. */
+export const toggleCardChannel = (unit: Unit, channels: number[], n: number): number[] => {
+  const on = channels.includes(n);
+  if (!playsCardChannelsTogether(unit)) return on ? [] : [n];
+  return on ? channels.filter((x) => x !== n) : [...channels, n].sort((a, b) => a - b);
+};
 
 /**
  * Moves every card's picture under `root` to the moment, each by the moment its own card starts at;
@@ -62,20 +79,22 @@ export function CardLive({
   const ended = recs.find((r) => r.unitId === unit.id && r.endedAt !== null) ?? null;
   const channels = watch?.channels ?? [];
 
-  // As Live's wall does: for someone who may record, a camera turned on is a camera recorded. The
-  // camera on before goes off, and a recording running moves over with the picture.
+  // As Live's wall does: for someone who may record, a camera turned on is a camera recorded. On a
+  // unit that plays cards together the other cameras stay on; on one that plays a channel at a
+  // time the camera on before goes off and a recording running moves over with the picture.
   function onCamera(n: number) {
     const on = channels.includes(n);
+    const next = toggleCardChannel(unit, channels, n);
     // Marked before the recording arms it, or arming would order the camera live over its card.
     if (!on) fromCard(unit.id, n, 'asked');
-    onWatch(on ? null : { unitId: unit.id, at: watch?.at ?? at, channels: [n] });
+    onWatch(next.length > 0 ? { unitId: unit.id, at: watch?.at ?? at, channels: next } : null);
     if (!mayRecord) return;
     // The new channel joins before the old leaves, so a recording moves over instead of stopping.
     if (!on) {
       if (rec) addChannel(unit, n);
       else record(unit, [n]);
     }
-    for (const was of channels) dropChannel(unit.id, was);
+    for (const was of channels) if (!next.includes(was)) dropChannel(unit.id, was);
   }
 
   return (
