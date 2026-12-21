@@ -2,6 +2,7 @@ package n9mlink
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -139,6 +140,9 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sub
 	if s.opts.Live == nil {
 		return errors.New("n9m: no media server in this process")
 	}
+	// One media task slot serves one stream: a live start replaces a card playback on
+	// the same channel, its stop command sent before the live order can collide.
+	_ = s.StopPlayback(context.Background(), ident, channel)
 
 	lock := s.identLock(ident)
 	lock.Lock()
@@ -574,6 +578,19 @@ func liveWait(ctx context.Context, sess *liveSession, d time.Duration) error {
 	}
 }
 
+func playbackWait(ctx context.Context, sess *playbackSession, d time.Duration) error {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-sess.ctx.Done():
+		return context.Canceled
+	}
+}
+
 func (s *Server) identLock(ident string) *sync.Mutex {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
@@ -583,6 +600,89 @@ func (s *Server) identLock(ident string) *sync.Mutex {
 		s.identLocks[ident] = lock
 	}
 	return lock
+}
+
+// hasSTORMResponse reports whether m carries a STORM answer rather than a request or
+// an empty envelope. GETCALENDAR is not classified by the library, so both STORM
+// operations are recognised here by module and RESPONSE.
+func hasSTORMResponse(m *n9m.Message) bool {
+	if len(m.Response) == 0 || string(m.Response) == "null" {
+		return false
+	}
+	return m.Operation == n9m.OpQueryFileList || m.Operation == n9m.OpGetCalendar
+}
+
+// resolveStorm hands a STORM answer to the waiter holding its RESPONSE.SERIAL. It
+// reports whether anybody was waiting; an answer nobody asked for stays raw.
+func (ln *link) resolveStorm(m *n9m.Message) bool {
+	var res struct {
+		Serial *int `json:"SERIAL"`
+	}
+	if json.Unmarshal(m.Response, &res) != nil || res.Serial == nil {
+		return false
+	}
+	ln.waitMu.Lock()
+	ch := ln.stormWaiters[*res.Serial]
+	if ch != nil {
+		delete(ln.stormWaiters, *res.Serial)
+	}
+	ln.waitMu.Unlock()
+	if ch == nil {
+		return false
+	}
+	select {
+	case ch <- m:
+	default:
+	}
+	return true
+}
+
+// nextSerial returns the next STORM SERIAL for this link. The device echoes it in the
+// answer, which is the only way the parallel arrays of a file list are matched.
+func (ln *link) nextSerial() int {
+	ln.waitMu.Lock()
+	defer ln.waitMu.Unlock()
+	ln.serial++
+	if ln.serial <= 0 || ln.serial > 1<<30 {
+		ln.serial = 1
+	}
+	return ln.serial
+}
+
+// askStorm sends one STORM command and waits for the answer with the same SERIAL.
+func (ln *link) askStorm(ctx context.Context, serial int, payload []byte) (*n9m.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ch := make(chan *n9m.Message, 1)
+	ln.waitMu.Lock()
+	if ln.stormWaiters == nil {
+		ln.stormWaiters = map[int]chan *n9m.Message{}
+	}
+	if ln.stormWaiters[serial] != nil {
+		ln.waitMu.Unlock()
+		return nil, fmt.Errorf("n9m: STORM serial %d is already waiting for an answer", serial)
+	}
+	ln.stormWaiters[serial] = ch
+	ln.waitMu.Unlock()
+	defer func() {
+		ln.waitMu.Lock()
+		if ln.stormWaiters[serial] == ch {
+			delete(ln.stormWaiters, serial)
+		}
+		ln.waitMu.Unlock()
+	}()
+	if err := ln.writeJSON(payload); err != nil {
+		return nil, err
+	}
+	select {
+	case m := <-ch:
+		return m, nil
+	case <-ln.done:
+		return nil, errLinkClosed
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 }
 
 func (ln *link) resolve(operation string, res *n9m.Result) {

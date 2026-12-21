@@ -22,6 +22,10 @@ func (s *Server) media(c net.Conn, br *bufio.Reader, m *n9m.Message) {
 	}
 	req, ok := s.claimStream(name, m.Session)
 	if !ok {
+		if preq, ok := s.claimPlaybackStream(name, m.Session); ok {
+			s.servePlaybackMedia(preq, c, br, m)
+			return
+		}
 		if probe, ok := s.claimCapture(name, m.Session); ok {
 			s.captureMedia(c, br, m, name, probe)
 		}

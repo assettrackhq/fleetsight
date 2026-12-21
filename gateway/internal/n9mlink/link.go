@@ -37,9 +37,12 @@ type link struct {
 	// writeMu keeps acks and the control API's live orders from interleaving frames on
 	// the one socket; the device answers on the same link.
 	writeMu sync.Mutex
-	// waitMu guards waiters, the commands waiting for a RESPONSE on this link.
-	waitMu  sync.Mutex
-	waiters map[string]chan *n9m.Result
+	// waitMu guards waiters, the commands waiting for a RESPONSE on this link, and the
+	// STORM serials that tie a file list or calendar answer to its question.
+	waitMu       sync.Mutex
+	waiters      map[string]chan *n9m.Result
+	stormWaiters map[int]chan *n9m.Message
+	serial       int
 	// done closes when the control connection ends, so an outstanding ask returns
 	// instead of waiting for a command timeout on a socket that is gone.
 	done     chan struct{}
@@ -49,6 +52,12 @@ type link struct {
 	// default.
 	fpsMu sync.RWMutex
 	fps   map[int]channelFPS
+	// clockMu guards the recorder's clock offset in minutes east of UTC, from
+	// TIMEP.OFS. Card commands and playback carry recorder-clock times; positions and
+	// alarms stay on the decoder's clocks.
+	clockMu         sync.RWMutex
+	recorderOffset  int
+	recorderClockOK bool
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
@@ -187,6 +196,11 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		return nil
 	}
 	ln.tap(m.Raw())
+	if m.Module == n9m.ModuleStorm && hasSTORMResponse(m) {
+		if ln.resolveStorm(m) {
+			return nil
+		}
+	}
 	switch m.Kind() {
 	case n9m.KindCommandResult:
 		res, err := m.Result()
@@ -202,12 +216,16 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
 		}
-		if parsed.mainErr != nil || parsed.subErr != nil {
+		offset, offsetOK, offsetErr := parseChannelOffset(m)
+		if parsed.mainErr != nil || parsed.subErr != nil || offsetErr != nil {
 			if !ln.configDecodeLogged {
 				slog.Info("n9m ignoring undecodable channel config part",
-					slog.String("ident", ln.ident), slog.Any("err", errors.Join(parsed.mainErr, parsed.subErr)))
+					slog.String("ident", ln.ident), slog.Any("err", errors.Join(parsed.mainErr, parsed.subErr, offsetErr)))
 				ln.configDecodeLogged = true
 			}
+		}
+		if offsetOK {
+			ln.setRecorderOffset(offset)
 		}
 		ln.setFPS(parsed.main, parsed.sub)
 		s.applyFPS(ln.ident, parsed.main, parsed.sub)

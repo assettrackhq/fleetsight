@@ -75,6 +75,9 @@ type Options struct {
 	// N9MLive is the N9M listener's live control. An N9M recorder has no JT/T 808
 	// session to carry 0x9101, so its live orders go on the link that holds it.
 	N9MLive N9MLive
+	// N9MCard is the N9M listener's history, playback and pull side. When nil and
+	// N9MLive is the listener, it is taken from N9MLive.
+	N9MCard N9MCard
 	// N9MRaw sends one raw diagnostic command over that same N9M link.
 	N9MRaw N9MRaw
 	// Raw is what this build could not read. On the first day of a new camera it is the
@@ -99,6 +102,13 @@ type N9MLive interface {
 	Live(ctx context.Context, ident string, channel int, audio, sub, stop bool) error
 }
 
+// N9MCard is the N9M listener's history and playback side.
+type N9MCard interface {
+	Playback(ctx context.Context, ident string, channel int, from, to time.Time) (string, error)
+	StopPlayback(ctx context.Context, ident string, channel int) error
+	ListCard(ctx context.Context, ident string, channel int, from, to time.Time) ([]n9mlink.CardClip, error)
+}
+
 // N9MRaw is the diagnostic side of the N9M listener.
 type N9MRaw interface {
 	Raw(ctx context.Context, ident, module, operation string, parameter json.RawMessage, wait, capture time.Duration) (n9mlink.RawResult, error)
@@ -109,6 +119,11 @@ func Handler(o Options) http.Handler {
 	if o.N9MRaw == nil {
 		if raw, ok := o.N9MLive.(N9MRaw); ok {
 			o.N9MRaw = raw
+		}
+	}
+	if o.N9MCard == nil {
+		if card, ok := o.N9MLive.(N9MCard); ok {
+			o.N9MCard = card
 		}
 	}
 	if o.CommandWait <= 0 {

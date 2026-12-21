@@ -70,6 +70,7 @@ func newN9MRig(t *testing.T) *n9mRig {
 	liveDir := t.TempDir()
 	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
 	script := "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\n" +
+		"case \"$*\" in *mjpeg*) printf '\\377\\330\\377\\331'; exit 0;; esac\n" +
 		"dir=$(dirname \"$last\")\necho \"$@\" > \"$dir/args\"\n" +
 		"cat > \"$dir/fed.h264\"\ntouch \"$last\"\n"
 	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
