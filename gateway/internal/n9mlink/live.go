@@ -28,9 +28,10 @@ const liveSlotFreeWait = time.Second
 const liveIdleWait = 45 * time.Second
 
 // mainHold keeps a channel on the main stream while any main order arrived within it.
-// Viewers' keepalives arrive every few seconds, and one stream per channel serves all
-// viewers, so a sub viewer must not flip the channel back and forth with a main viewer.
-const mainHold = 15 * time.Second
+// It is the live idle window: longer than the console's 25 s keepalive, so a sub
+// keepalive from another viewer cannot flip an HD tile back and forth between main
+// and sub while its own main keepalive keeps arriving.
+const mainHold = liveIdleWait
 
 // defaultCommandWait is how long a live request waits for the device's answer when
 // Options did not say.
@@ -187,7 +188,7 @@ func (s *Server) Live(ctx context.Context, ident string, channel int, audio, sub
 	}
 	s.liveMu.Lock()
 	if ln := s.links[ident]; ln != nil {
-		sess.clock.FPS = ln.fpsFor(channel)
+		sess.clock.FPS = ln.fpsForStream(channel, sub)
 	}
 	s.liveSessions[key] = sess
 	s.liveMu.Unlock()
@@ -435,7 +436,7 @@ func (s *Server) requestLiveOnce(ctx context.Context, sess *liveSession) error {
 		return ErrNotConnected
 	}
 	if sess.clock.FPS <= 0 {
-		if fps := link.fpsFor(sess.channel); fps > 0 {
+		if fps := link.fpsForStream(sess.channel, sess.sub); fps > 0 {
 			sess.clock.FPS = fps
 		}
 	}
@@ -537,14 +538,25 @@ func liveDoneError(ctx context.Context, sess *liveSession, fallback error) error
 	return nil
 }
 
-// applyFPS puts the configured frame rate on a live session already waiting for it.
-func (s *Server) applyFPS(ident string, channels []n9m.Channel) {
+// applyFPS puts the configured frame rate for a session's stream on a live session
+// already waiting for it. A stream whose rate is unknown keeps what it had.
+func (s *Server) applyFPS(ident string, main, sub map[int]float64) {
 	s.liveMu.Lock()
 	defer s.liveMu.Unlock()
-	for _, ch := range channels {
-		sess := s.liveSessions[liveKey{ident: ident, channel: ch.Number}]
-		if sess != nil && !sess.stopped && ch.FPS > 0 {
-			sess.clock.FPS = ch.FPS
+	for key, sess := range s.liveSessions {
+		if key.ident != ident || sess.stopped {
+			continue
+		}
+		// Each answer carries one stream's rates; leave sessions on the other stream alone.
+		if sess.sub {
+			if len(sub) == 0 {
+				continue
+			}
+		} else if len(main) == 0 {
+			continue
+		}
+		if fps := channelFPSFor(main, sub, key.channel, sess.sub); fps > 0 {
+			sess.clock.FPS = fps
 		}
 	}
 }

@@ -44,10 +44,11 @@ type link struct {
 	// instead of waiting for a command timeout on a socket that is gone.
 	done     chan struct{}
 	doneOnce sync.Once
-	// fpsMu guards fps, the configured frame rate of each channel, from the answer
-	// to GetChannelConfig. Zero means unknown and the live clock uses its default.
+	// fpsMu guards fps, the configured frame rate of each channel per stream, from
+	// the answer to CONFIGMODEL GET. Zero means unknown and the live clock uses its
+	// default.
 	fpsMu sync.RWMutex
-	fps   map[int]float64
+	fps   map[int]channelFPS
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
@@ -56,6 +57,8 @@ type link struct {
 	params map[string]any
 	// modemOfflineLogged keeps a recorder's offline modem report to one INFO line per link.
 	modemOfflineLogged bool
+	// configDecodeLogged keeps a recorder's undecodable frame rate block to one line per link.
+	configDecodeLogged bool
 	// satellites is the latest GPS.PLANNET telemetry reported, when it carried one.
 	satellites *int
 	// rawMu guards rawWait, the one raw diagnostic command waiting for an answer.
@@ -141,6 +144,15 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 	if err := ln.writeJSON(n9m.GetChannelConfig(m.Session)); err != nil {
 		return nil, err
 	}
+	// AR is a second GET so a firmware that refuses the sub stream group cannot
+	// take the original MAIN+TIMEP+DOSD answer with it.
+	arConfig, err := channelARConfigRequest(m.Session)
+	if err != nil {
+		return nil, err
+	}
+	if err := ln.writeJSON(arConfig); err != nil {
+		return nil, err
+	}
 	// The link is known before the session book says the recorder is online, so an
 	// order that follows the online report has a control link to go out on.
 	s.addLink(ln)
@@ -185,13 +197,20 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		ln.resolve(m.Operation, res)
 		return nil
 	case n9m.KindChannelConfig:
-		channels, err := m.ChannelConfig()
+		parsed, err := parseChannelFPSResult(m)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
 		}
-		ln.setFPS(channels)
-		s.applyFPS(ln.ident, channels)
+		if parsed.mainErr != nil || parsed.subErr != nil {
+			if !ln.configDecodeLogged {
+				slog.Info("n9m ignoring undecodable channel config part",
+					slog.String("ident", ln.ident), slog.Any("err", errors.Join(parsed.mainErr, parsed.subErr)))
+				ln.configDecodeLogged = true
+			}
+		}
+		ln.setFPS(parsed.main, parsed.sub)
+		s.applyFPS(ln.ident, parsed.main, parsed.sub)
 		return nil
 	case n9m.KindKeepalive:
 		return ln.writeJSON(n9m.AckKeepalive(m.Session))
@@ -314,26 +333,4 @@ func (ln *link) write(b []byte) error {
 
 func (ln *link) close() {
 	ln.doneOnce.Do(func() { close(ln.done) })
-}
-
-func (ln *link) setFPS(channels []n9m.Channel) {
-	ln.fpsMu.Lock()
-	defer ln.fpsMu.Unlock()
-	if len(channels) == 0 {
-		return
-	}
-	if ln.fps == nil {
-		ln.fps = map[int]float64{}
-	}
-	for _, ch := range channels {
-		if ch.Number > 0 {
-			ln.fps[ch.Number] = ch.FPS
-		}
-	}
-}
-
-func (ln *link) fpsFor(channel int) float64 {
-	ln.fpsMu.RLock()
-	defer ln.fpsMu.RUnlock()
-	return ln.fps[channel]
 }
