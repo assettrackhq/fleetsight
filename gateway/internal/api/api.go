@@ -96,7 +96,7 @@ type Options struct {
 
 // N9MLive is the live side of the N9M listener.
 type N9MLive interface {
-	Live(ctx context.Context, ident string, channel int, audio, stop bool) error
+	Live(ctx context.Context, ident string, channel int, audio, sub, stop bool) error
 }
 
 // N9MRaw is the diagnostic side of the N9M listener.

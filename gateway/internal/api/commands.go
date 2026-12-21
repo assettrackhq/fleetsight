@@ -69,7 +69,7 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
-			err := o.N9MLive.Live(ctx, ident, channel, in.Audio, true)
+			err := o.N9MLive.Live(ctx, ident, channel, in.Audio, in.Sub, true)
 			cancel()
 			if err != nil {
 				n9mLiveFail(w, ident, err)
@@ -96,10 +96,10 @@ func (o Options) live(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
 			return
 		}
-		// N9M's RequestLive has a channel and no main/sub selection: the recorder
-		// streams the channel as it is configured.
+		// Like the JT/T 1078 order below, main is the default and sub asks for the
+		// lower-resolution stream.
 		ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
-		err := o.N9MLive.Live(ctx, ident, channel, in.Audio, false)
+		err := o.N9MLive.Live(ctx, ident, channel, in.Audio, in.Sub, false)
 		cancel()
 		if err != nil {
 			if in.Record && o.Live != nil {

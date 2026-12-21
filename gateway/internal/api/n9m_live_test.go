@@ -214,15 +214,20 @@ func n9mRawVideo() []byte {
 	return append(out, 0, 0, 0, 1)
 }
 
-// n9mMediaFrame wraps one picture in the 0x0200 frame the recorder sends on a framed
-// media connection: a 12-byte N9M header, then a payload with the key or non-key tag,
-// the picture length as 24-bit little-endian at bytes 4..6, filler metadata and the
-// Annex-B picture as its last N bytes.
+// n9mMediaFrame wraps one picture in the media frame the recorder sends on a framed
+// media connection: a 12-byte N9M header, then a payload with the 0-based camera
+// index and key or non-key tag, the picture length as 24-bit little-endian at bytes
+// 4..6, filler metadata and the Annex-B picture as its last N bytes.
 func n9mMediaFrame(t *testing.T, key bool, annex []byte) []byte {
 	t.Helper()
-	tag := []byte{0x00, '3', 'd', 'c'}
+	return n9mMediaFrameForCamera(t, 0, key, annex)
+}
+
+func n9mMediaFrameForCamera(t *testing.T, camera byte, key bool, annex []byte) []byte {
+	t.Helper()
+	tag := []byte{camera, '3', 'd', 'c'}
 	if key {
-		tag = []byte{0x00, '2', 'd', 'c'}
+		tag = []byte{camera, '2', 'd', 'c'}
 	}
 	metadata := make([]byte, 16)
 	n := len(annex)
@@ -235,7 +240,7 @@ func n9mMediaFrame(t *testing.T, key bool, annex []byte) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frame[1], frame[2] = 0x02, 0x00
+	frame[1], frame[2] = 0x02, camera
 	return frame
 }
 
@@ -362,8 +367,8 @@ func openN9MChannel(t *testing.T, r *n9mRig, rec *n9mControl, channel int) net.C
 	if err := json.Unmarshal(request.Parameter, &p); err != nil {
 		t.Fatal(err)
 	}
-	if p.Channel != n9m.ChannelMask(channel) || p.StreamType != 0 || p.IPAndPort != r.mediaAddr {
-		t.Fatalf("live request %+v, want channel %d, live stream type and media at %s", p, channel, r.mediaAddr)
+	if p.Channel != n9m.ChannelMask(channel) || p.StreamType != 1 || p.IPAndPort != r.mediaAddr {
+		t.Fatalf("live request %+v, want channel %d, main stream type and media at %s", p, channel, r.mediaAddr)
 	}
 	prefix := fmt.Sprintf("1_%s_%d_", n9mIdent, channel)
 	if !strings.HasPrefix(p.StreamName, prefix) || len(p.StreamName) != len(prefix)+6 {
@@ -441,6 +446,80 @@ func TestN9MLiveStreamsThroughTheSameHLSWriter(t *testing.T) {
 
 // The synthetic N9M H.265 capture's first key picture carries VPS/SPS/PPS/IDR and
 // the writer must be started with the HEVC demuxer and hvc1 fMP4 output.
+func TestN9MCameraTwoStreamFeedsChannelTwo(t *testing.T) {
+	r := newN9MRig(t)
+	rec := dialN9MControl(t, r)
+	media := openN9MChannel(t, r, rec, 2)
+
+	key := annexB(0x67, "SPS")
+	key = append(key, annexB(0x68, "PPS")...)
+	key = append(key, annexB(0x65, "CAM2-KEY")...)
+	var out []byte
+	out = append(out, n9mMediaFrameForCamera(t, 1, true, key)...)
+	for i := 1; i < 20; i++ {
+		out = append(out, n9mMediaFrameForCamera(t, 1, false, annexB(0x41, fmt.Sprintf("CAM2-P-%02d", i)))...)
+	}
+	if _, err := media.Write(out); err != nil {
+		t.Fatal(err)
+	}
+	fed := filepath.Join(r.liveDir, n9mIdent, "2", "fed.h264")
+	awaitContains(t, fed, "CAM2-KEY")
+	if !r.streams.Streaming(n9mIdent, 2) {
+		t.Fatal("camera 2's tagged stream did not reach the writer on channel 2")
+	}
+	if code, body, err := postN9MLive(t, r.api, `{"channel":2,"stop":true}`); err != nil || code != http.StatusOK {
+		t.Fatalf("stop channel 2 answered %d %v: %v", code, body, err)
+	}
+}
+
+// The API's sub flag selects the recorder's STREAMTYPE, defaulting to main like
+// the JT/T 1078 path, and a main order displaces a running sub session with the new
+// type. A sub order within mainHold only refreshes main and is covered in n9mlink.
+func TestN9MLiveStreamTypeAndSwitch(t *testing.T) {
+	r := newN9MRig(t)
+	rec := dialN9MControl(t, r)
+
+	start := func(body string, wantType int) {
+		t.Helper()
+		type answer struct {
+			code int
+			body map[string]any
+			err  error
+		}
+		done := make(chan answer, 1)
+		go func() {
+			code, out, err := postN9MLive(t, r.api, body)
+			done <- answer{code, out, err}
+		}()
+		request := rec.next(t)
+		if request.Operation != n9m.OpRequestAliveVideo {
+			t.Fatalf("%s sent %s, want %s", body, request.Operation, n9m.OpRequestAliveVideo)
+		}
+		var p struct {
+			StreamType int `json:"STREAMTYPE"`
+		}
+		if err := json.Unmarshal(request.Parameter, &p); err != nil {
+			t.Fatal(err)
+		}
+		if p.StreamType != wantType {
+			t.Fatalf("%s sent STREAMTYPE %d, want %d", body, p.StreamType, wantType)
+		}
+		writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+			`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTALIVEVIDEO","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":""},"SESSION":"%s"}`,
+			rec.session)))
+		got := <-done
+		if got.err != nil || got.code != http.StatusOK || got.body["command"] != "REQUESTALIVEVIDEO" {
+			t.Fatalf("%s answered %d %v: %v", body, got.code, got.body, got.err)
+		}
+	}
+
+	start(`{"channel":1,"sub":true}`, 0)
+	start(`{"channel":1,"sub":false}`, 1)
+	if code, body, err := postN9MLive(t, r.api, `{"channel":1,"stop":true}`); err != nil || code != http.StatusOK {
+		t.Fatalf("stop answered %d %v: %v", code, body, err)
+	}
+}
+
 func TestN9MHevcLiveFeedsTheHevcWriter(t *testing.T) {
 	fixture := syntheticN9MHevcCapture(t)
 	r := newN9MRig(t)

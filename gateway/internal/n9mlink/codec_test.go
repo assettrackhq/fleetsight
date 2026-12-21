@@ -65,7 +65,7 @@ func TestN9MHevcSyntheticKeyPicture(t *testing.T) {
 	if !bytes.Contains(raw, []byte{0x00, '4', 'd', 'c'}) {
 		t.Fatal("synthetic capture lacks 0x00 '4' 'd' 'c' non-picture frames")
 	}
-	mr := n9m.NewMediaReader(skipNonPictureFrames(bytes.NewReader(raw)))
+	mr := n9m.NewMediaReader(bytes.NewReader(raw))
 	keys, pictures := 0, 0
 	for {
 		pic, err := mr.Next()
@@ -188,7 +188,7 @@ func TestFeedFrameDetectsH264AfterNonKeySlice(t *testing.T) {
 		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
 		return sess != nil && sess.codec == stream.CodecH264
 	})
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -232,7 +232,7 @@ func TestFeedFrameUsesNonKeyParameterSetAndFeedsIdrOnlyKey(t *testing.T) {
 	eventually(t, "the IDR-only key picture to open the live writer", func() bool {
 		return r.streams.Streaming(liveIdent, 1)
 	})
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -278,7 +278,7 @@ func TestFeedFrameFallsBackToH264WithoutParameterSet(t *testing.T) {
 	if logs[0].level != slog.LevelInfo || logs[0].ident != liveIdent || logs[0].channel != 1 {
 		t.Fatalf("fallback log line: %+v", logs[0])
 	}
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }
@@ -297,7 +297,7 @@ func TestFeedFrameKeepsH265SyntheticStream(t *testing.T) {
 		sess := r.srv.liveSessions[liveKey{liveIdent, 1}]
 		return sess != nil && sess.codec == stream.CodecH265 && r.streams.Streaming(liveIdent, 1)
 	})
-	if err := r.srv.Live(context.Background(), liveIdent, 1, false, true); err != nil {
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
 	}
 }

@@ -4,5 +4,7 @@ github.com/assettrackhq/jt808 v0.4.2 h1:Wm0foDTkv7goqk9Fkk2Qty8XKp5ap+KGzbqFRFdV
 github.com/assettrackhq/jt808 v0.4.2/go.mod h1:aRiade9391sisvQsnURizFLfkzP0MFsxLGiTDEdHlkY=
 github.com/assettrackhq/n9m v0.5.0 h1:NJXtg5SBnr3ww5snJrnWJdusF5NZdI+gSOq9505f3mE=
 github.com/assettrackhq/n9m v0.5.0/go.mod h1:U/fsMFEK8YB3HWe9kWNtLyqOfIXO5xebGfWKC7GwO/4=
+github.com/assettrackhq/n9m v0.6.0 h1:s9Uu3FhkmwzTQFINOdodwQAJNvMJPpKRBhpc01Q1BGQ=
+github.com/assettrackhq/n9m v0.6.0/go.mod h1:U/fsMFEK8YB3HWe9kWNtLyqOfIXO5xebGfWKC7GwO/4=
 github.com/assettrackhq/teltonika v0.1.0 h1:18b3z2qA7Q6bl/6ATx1IPEePJBHy8fOqTcw0GJ7LDHA=
 github.com/assettrackhq/teltonika v0.1.0/go.mod h1:YLcIFrxvcK4/P8G6KnIDgk6LfYY20r5ZRHLV8dICe4M=
