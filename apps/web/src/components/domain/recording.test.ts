@@ -250,6 +250,72 @@ it('does not order a new picture for a switch nobody watches any more', async ()
   expect(isSd('v2', 1)).toBe(false);
 });
 
+it('sends an order with a body behind the keepalive in flight instead of sharing it', async () => {
+  let finishFirst: () => void = () => {};
+  post.mockImplementationOnce(
+    () =>
+      new Promise<void>((done) => {
+        finishFirst = done;
+      }),
+  );
+  post.mockResolvedValue({});
+  const keepalive = openStream('v10', 1);
+  await vi.advanceTimersByTimeAsync(0);
+  const card = openStream('v10', 1, { from: '2026-01-01T00:00:00.000Z', record: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(post).toHaveBeenCalledTimes(1);
+  finishFirst();
+  await settle(Promise.all([keepalive, card]));
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(post).toHaveBeenNthCalledWith(2, '/live/v10', {
+    channel: 1,
+    sub: true,
+    from: '2026-01-01T00:00:00.000Z',
+    record: true,
+  });
+});
+
+it('sends an order with a body queued behind a switch once the switch finishes', async () => {
+  post.mockResolvedValue({});
+  const switching = setQuality('v11', 1, false);
+  let answer: boolean | undefined;
+  const card = openStream('v11', 1, { record: true }).then((sent) => {
+    answer = sent;
+    return sent;
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(answer).toBeUndefined();
+  await vi.advanceTimersByTimeAsync(2100);
+  await expect(card).resolves.toBe(true);
+  await switching;
+  expect(post.mock.calls).toEqual([
+    ['/live/v11', { channel: 1, stop: true }],
+    ['/live/v11', { channel: 1, sub: false, record: false }],
+    ['/live/v11', { channel: 1, sub: false, record: true }],
+  ]);
+});
+
+it('includes a recording armed during the switch in the order it sends', async () => {
+  const unit = { id: 'v12', name: 'Van 12', channels: [] } as unknown as Parameters<
+    typeof record
+  >[0];
+  adoptLimits({ recordingLongestMinutes: 30 } as Parameters<typeof adoptLimits>[0]);
+  post.mockImplementation((path: string) =>
+    path === '/live/v12/recordings' ? Promise.resolve({ id: 'r12' }) : Promise.resolve({}),
+  );
+  const switching = setQuality('v12', 1, false);
+  record(unit, [1]);
+  await vi.advanceTimersByTimeAsync(2100);
+  await switching;
+  const starts = post.mock.calls.filter(
+    ([path, body]) => path === '/live/v12' && body && !body.stop && body.channel === 1,
+  );
+  expect(starts[0]![1]).toMatchObject({ channel: 1, sub: false, record: true });
+  const rec = runningFor('v12');
+  if (rec) stop(rec.key);
+  await vi.advanceTimersByTimeAsync(0);
+});
+
 describe('a recording ended before the server named it', () => {
   const unit = { id: 'v9', name: 'Van 9', channels: [] } as unknown as Parameters<typeof record>[0];
 

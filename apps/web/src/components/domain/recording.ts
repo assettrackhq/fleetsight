@@ -82,14 +82,16 @@ export async function setQuality(
   if (sd) hd.delete(k);
   else hd.add(k);
   // A card's stream has no beats to tell it is recorded; its restart arms the file again.
-  const held = card ? recorded(unitId, channel) : beats.has(k);
+  const wasHeld = card ? recorded(unitId, channel) : beats.has(k);
   // One fMP4 cannot change resolution, so the clip is closed and the same recording opens a new
   // clip once the new stream dials. The recording row stays running; nothing is stopped or discarded.
   await switchStream(unitId, channel, async (order) => {
-    if (held) await api.post(`/live/${unitId}/record`, { channel, stop: true }).catch(() => {});
+    if (wasHeld) await api.post(`/live/${unitId}/record`, { channel, stop: true }).catch(() => {});
     await api.post(`/live/${unitId}`, { channel, stop: true, from: card?.was }).catch(() => {});
     // shortcut: a fixed wait for the gateway to drop the old connection; ask it instead if it ever says when.
     await new Promise((done) => window.setTimeout(done, SWITCH_WAIT_MS));
+    // Read again after the wait: a recording armed during the switch must arm the new stream too.
+    const held = card ? recorded(unitId, channel) : beats.has(k);
     // A recording restarts with nobody watching; a picture nobody watches is not ordered again.
     if (!held && !watched()) return;
     await order(card ? { from: card.from, record: held } : { record: held });

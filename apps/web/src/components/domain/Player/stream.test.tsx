@@ -149,6 +149,37 @@ describe('startStream', () => {
     await until(() => hls.instances.length === 3);
     expect(onFail).not.toHaveBeenCalled();
   });
+
+  it('keeps retrying a fatal error after a playlist loaded without the start deadline', async () => {
+    hls.supported = true;
+    const video = fakeVideo();
+    const onFail = vi.fn();
+    startStream(video, '/live/index.m3u8', undefined, false, onFail);
+    await until(() => hls.instances.length === 1);
+    hls.instances[0]!.handlers.get('manifest')?.({}, {});
+    for (let i = 0; i < 25; i++) {
+      const current = hls.instances[hls.instances.length - 1]!;
+      current.handlers.get('error')?.({}, { fatal: true, type: 'network' });
+      await vi.advanceTimersByTimeAsync(RETRY_MS);
+      await until(() => hls.instances.length > i + 1);
+    }
+    expect(onFail).not.toHaveBeenCalled();
+    expect(hls.instances.length).toBe(26);
+  });
+
+  it('keeps retrying a native error after its first picture without the start deadline', async () => {
+    const video = fakeVideo();
+    const onFail = vi.fn();
+    startStream(video, '/live/index.m3u8', undefined, false, onFail);
+    await until(() => video.onerror !== null);
+    (video as unknown as { oncanplay?: (event: Event) => void }).oncanplay?.(new Event('canplay'));
+    for (let i = 0; i < 25; i++) {
+      video.onerror?.(new Event('error'));
+      await vi.advanceTimersByTimeAsync(RETRY_MS);
+    }
+    expect(video.play).toHaveBeenCalledTimes(26);
+    expect(onFail).not.toHaveBeenCalled();
+  });
 });
 
 describe('QualityButton', () => {

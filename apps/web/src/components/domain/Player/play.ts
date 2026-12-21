@@ -1,4 +1,4 @@
-// Plays one live or card playlist, retrying while the camera dials in and gives up with a word.
+// Plays one live or card playlist, retrying while the camera dials in and giving up on a stuck start.
 
 import { limits } from '@/app/limits';
 
@@ -20,6 +20,8 @@ export function startStream(
   let player: { destroy: () => void } | undefined;
   let loaded = 0;
   let failed = false;
+  // Whether any playlist has arrived: the give-up deadline covers only the first start.
+  let started = false;
   // Zero until a failure starts a retry window; cleared when the playlist arrives.
   let until = 0;
 
@@ -38,9 +40,16 @@ export function startStream(
     onFail?.();
   };
 
-  /** Try again after a missing playlist, for a bounded time, then say the stream did not start. */
+  /** Try again after a missing playlist: a bounded start before the first playlist, then forever. */
   const retryAfter = (again: () => void) => {
     if (gone || failed) return;
+    if (started) {
+      clearRetry();
+      retry = setTimeout(() => {
+        if (!gone && !failed) again();
+      }, RETRY_MS);
+      return;
+    }
     const now = Date.now();
     if (until === 0) until = now + START_TIMEOUT_MS;
     const left = until - now;
@@ -69,7 +78,7 @@ export function startStream(
       ...(fromStart
         ? { startPosition: 0, maxBufferLength: cardAhead, maxMaxBufferLength: cardAhead }
         : {}),
-      // The player retries the whole manifest itself below, with a deadline.
+      // The player retries the whole manifest itself below, with a deadline only before a playlist arrives.
       manifestLoadPolicy: {
         default: {
           maxTimeToFirstByteMs: Infinity,
@@ -100,6 +109,7 @@ export function startStream(
       onBytes?.(loaded);
     });
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      started = true;
       until = 0;
       clearRetry();
       void video.play().catch(() => {});
@@ -116,6 +126,7 @@ export function startStream(
     // Safari reports a missing playlist as a media error and then stops trying.
     video.onerror = () => retryAfter(playNative);
     video.oncanplay = () => {
+      started = true;
       until = 0;
       clearRetry();
     };

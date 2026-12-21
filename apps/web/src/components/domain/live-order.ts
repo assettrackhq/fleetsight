@@ -66,8 +66,8 @@ async function send(
  * Ask the camera to dial out. A terminal that did not answer (502) or has not dialled in yet (409)
  * is asked again at once: on a live camera the first order was refused and the fourth taken, and
  * waiting for the next keepalive instead leaves the tile reading Offline for a whole interval.
- * Concurrent calls for one stream share one order, and a switch suppresses keepalives while it
- * orders the new quality itself.
+ * Concurrent keepalives for one stream share one order, while an order with a body is its own
+ * behind it; a switch suppresses keepalives while it orders the new quality itself.
  */
 export function openStream(
   unitId: string,
@@ -75,26 +75,31 @@ export function openStream(
   body: { record?: boolean; from?: string } = {}, // `from`: the card from then, in the same playlist
 ): Promise<boolean> {
   const slot = slotOf(unitId, channel);
-  if (slot.switches > 0) return Promise.resolve(false);
-  if (slot.active) return slot.active;
+  const keepalive = Object.keys(body).length === 0;
+  // A switch holds keepalives; an order with a body waits for it and is then sent.
+  if (keepalive && slot.switches > 0) return Promise.resolve(false);
+  // Only keepalives share an order in flight; a named order is always its own.
+  if (keepalive && slot.active) return slot.active;
   const generation = slot.generation;
   const running = scheduled(slot, async () => {
-    if (slot.switches > 0 || slot.generation !== generation) return false;
+    if (keepalive && (slot.switches > 0 || slot.generation !== generation)) return false;
     await send(unitId, channel, body, generation);
     return true;
   });
-  slot.active = running;
-  const clear = () => {
-    if (slot.active === running) slot.active = null;
-  };
-  void running.then(clear, clear);
+  if (keepalive) {
+    slot.active = running;
+    const clear = () => {
+      if (slot.active === running) slot.active = null;
+    };
+    void running.then(clear, clear);
+  }
   return running;
 }
 
 /**
  * Run a quality switch as one serialized transaction. Any older order finishes (or is abandoned)
  * before the caller stops the stream, keepalives during the switch do nothing, and the caller's
- * one new order carries the quality chosen for the switch.
+ * one new order carries the quality chosen for the switch. An order with a body waits its turn.
  */
 export function switchStream<T>(
   unitId: string,
