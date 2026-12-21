@@ -14,11 +14,12 @@ import (
 )
 
 // allChannelsSTORM is the CHANNEL value the recorder answered with every channel for:
-// the proven capture asked both STORM commands with 31 and got every camera's records.
-const allChannelsSTORM = 31
+// 65535 is accepted and answers the same as 31, without limiting the answer to the
+// first five camera bits.
+const allChannelsSTORM = 65535
 
 // stormChannelMask turns the API's channel (0 means every camera) into the mask STORM
-// takes: 31 for all, as captured, and the live bitmask for one camera.
+// takes: 65535 for all and the live bitmask for one camera.
 func stormChannelMask(channel int) int {
 	if channel <= 0 {
 		return allChannelsSTORM
@@ -123,6 +124,7 @@ func (ln *link) recorderLocation() (*time.Location, error) {
 	if !ok {
 		return nil, ErrClockUnknown
 	}
+	// TIMEP DST fields are not applied: OFS is the whole recorder clock offset.
 	return time.FixedZone("recorder", offset*60), nil
 }
 
@@ -159,7 +161,7 @@ func (s *Server) queryFileList(ctx context.Context, ident string, channel int, f
 	if err != nil {
 		return nil, err
 	}
-	answer, err := ln.askStorm(ctx, serial, payload)
+	pages, err := ln.askStormPages(ctx, serial, payload)
 	if err != nil {
 		if errors.Is(err, errLinkClosed) {
 			s.liveMu.Lock()
@@ -171,10 +173,28 @@ func (s *Server) queryFileList(ctx context.Context, ident string, channel int, f
 		}
 		return nil, err
 	}
-	return parseFileList(answer, loc, channel)
+	return parseFileListPages(pages, loc, channel)
 }
 
-func parseFileList(m *n9m.Message, loc *time.Location, wantChannel int) ([]CardClip, error) {
+func parseFileListPages(pages []*n9m.Message, loc *time.Location, wantChannel int) ([]CardClip, error) {
+	var out []CardClip
+	for _, m := range pages {
+		clips, err := parseFileListPage(m, loc, wantChannel)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, clips...)
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].From.Equal(out[j].From) {
+			return out[i].To.Before(out[j].To)
+		}
+		return out[i].From.Before(out[j].From)
+	})
+	return out, nil
+}
+
+func parseFileListPage(m *n9m.Message, loc *time.Location, wantChannel int) ([]CardClip, error) {
 	if err := stormFailure(n9m.OpQueryFileList, m); err != nil {
 		return nil, err
 	}
@@ -231,12 +251,6 @@ func parseFileList(m *n9m.Message, loc *time.Location, wantChannel int) ([]CardC
 			ID:        r.RecordID[i],
 		})
 	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].From.Equal(out[j].From) {
-			return out[i].To.Before(out[j].To)
-		}
-		return out[i].From.Before(out[j].From)
-	})
 	return out, nil
 }
 

@@ -43,6 +43,7 @@ type n9mRig struct {
 	liveDir   string
 	mediaDir  string
 	streams   *live.Server
+	n9mSrv    *n9mlink.Server
 	sessions  *session.Book
 }
 
@@ -107,7 +108,7 @@ func newN9MRig(t *testing.T) *n9mRig {
 
 	return &n9mRig{
 		api: control.URL, n9mAddr: n9mPort.Addr().String(), mediaAddr: n9mMediaAddr,
-		liveDir: liveDir, mediaDir: mediaDir, streams: streams, sessions: sessions,
+		liveDir: liveDir, mediaDir: mediaDir, streams: streams, n9mSrv: n9mSrv, sessions: sessions,
 	}
 }
 

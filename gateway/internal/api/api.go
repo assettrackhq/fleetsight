@@ -106,6 +106,8 @@ type N9MLive interface {
 type N9MCard interface {
 	Playback(ctx context.Context, ident string, channel int, from, to time.Time) (string, error)
 	StopPlayback(ctx context.Context, ident string, channel int) error
+	PlaybackDone(ident string, channel int) <-chan struct{}
+	Busy(ident string, channel int) bool
 	ListCard(ctx context.Context, ident string, channel int, from, to time.Time) ([]n9mlink.CardClip, error)
 }
 

@@ -51,7 +51,7 @@ func newCardRig(t *testing.T, loc *time.Location) *liveRig {
 	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	streams := live.New(live.Options{Dir: dir, FFmpeg: ffmpeg, Linger: time.Millisecond})
+	streams := live.New(live.Options{Dir: dir, FFmpeg: ffmpeg, Linger: time.Minute})
 	t.Cleanup(func() { _ = streams.Close() })
 	allow := &admit.Allowlist{Fixed: []string{liveIdent}}
 	sessions := session.New(out, time.Minute, time.Now)
@@ -193,7 +193,7 @@ func TestN9MListCardMapsFileListToClipsInUtc(t *testing.T) {
 	if p["STARTTIME"] != "20261221150000" || p["ENDTIME"] != "20261221153000" {
 		t.Fatalf("window went out as %v to %v, want 15:00 to 15:30 device-local", p["STARTTIME"], p["ENDTIME"])
 	}
-	if p["CHANNEL"] != float64(31) || p["STREAMTYPE"] != float64(1) ||
+	if p["CHANNEL"] != float64(65535) || p["STREAMTYPE"] != float64(1) ||
 		p["FILETYPE"] != float64(65535) || p["RFSTORAGE"] != float64(0) {
 		t.Fatalf("file list parameter %v", p)
 	}
@@ -276,7 +276,7 @@ func TestN9MCalendarSendsOffsetAndReadsDays(t *testing.T) {
 		t.Fatalf("calendar order %v", req)
 	}
 	p := paramOf(t, req)
-	if p["CALENDARTYPE"] != float64(2) || p["CHANNEL"] != float64(31) ||
+	if p["CALENDARTYPE"] != float64(2) || p["CHANNEL"] != float64(65535) ||
 		p["TIMEZONEOFFSET"] != float64(180) || p["STREAMTYPE"] != float64(1) ||
 		p["FILETYPE"] != float64(65535) || p["RFSTORAGE"] != float64(0) || p["SERIAL"] == nil {
 		t.Fatalf("calendar parameter %v", p)
@@ -467,6 +467,387 @@ func TestN9MPlaybackTaskFullRetriesWithFreshStreamName(t *testing.T) {
 	stopReq := readJSON(t, frames)
 	if stopReq["OPERATION"] != "CONTROLREMOTEPLAYBACK" {
 		t.Fatalf("stop order %v", stopReq)
+	}
+	sendJSON(t, control, `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
+	if err := <-stopDone; err != nil {
+		t.Fatalf("StopPlayback: %v", err)
+	}
+}
+
+func TestN9MListCardCollectsPages(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 0)
+
+	from := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	to := time.Date(2026, 12, 21, 12, 30, 0, 0, time.UTC)
+	type result struct {
+		clips []CardClip
+		err   error
+	}
+	done := make(chan result, 1)
+	go func() {
+		clips, err := r.srv.ListCard(context.Background(), liveIdent, 0, from, to)
+		done <- result{clips, err}
+	}()
+	req := readJSON(t, frames)
+	serial := paramOf(t, req)["SERIAL"]
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+		`"RECORD":["20261221120500-20261221120510"],"RECORDCHANNEL":[0],`+
+		`"RECORDID":["0-0-1"],"RECORDSIZE":[10],"FILETYPE":[1],"LOCK":[0],`+
+		`"AT":[0],"STAMPID":[1],"STREAMTYPE":[1],"LASTRECORD":0,"SENDFILECOUNT":1,"SENDTIME":1}}`, serial))
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+		`"RECORD":["20261221120000-20261221120020"],"RECORDCHANNEL":[0],`+
+		`"RECORDID":["0-0-2"],"RECORDSIZE":[20],"FILETYPE":[1],"LOCK":[0],`+
+		`"AT":[0],"STAMPID":[2],"STREAMTYPE":[1],"LASTRECORD":1,"SENDFILECOUNT":1,"SENDTIME":2}}`, serial))
+	got := <-done
+	if got.err != nil || len(got.clips) != 2 {
+		t.Fatalf("paged ListCard: %+v, %v", got.clips, got.err)
+	}
+	if got.clips[0].From.UTC().Format("150405") != "120000" ||
+		got.clips[1].From.UTC().Format("150405") != "120500" {
+		t.Fatalf("paged clips out of order or missing: %+v", got.clips)
+	}
+
+	// A missing LASTRECORD is treated as the last page.
+	done = make(chan result, 1)
+	go func() {
+		clips, err := r.srv.ListCard(context.Background(), liveIdent, 0, from, to)
+		done <- result{clips, err}
+	}()
+	req = readJSON(t, frames)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+		`"RECORD":["20261221120100-20261221120110"],"RECORDCHANNEL":[0],`+
+		`"RECORDID":["0-0-3"],"RECORDSIZE":[30],"FILETYPE":[1],"LOCK":[0],`+
+		`"AT":[0],"STAMPID":[3],"STREAMTYPE":[1]}}`, paramOf(t, req)["SERIAL"]))
+	got = <-done
+	if got.err != nil || len(got.clips) != 1 || got.clips[0].SizeBytes != 30 {
+		t.Fatalf("ListCard without LASTRECORD: %+v, %v", got.clips, got.err)
+	}
+}
+
+func TestN9MPlaybackClipsSegmentToAskedWindow(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 0)
+
+	from := time.Date(2026, 12, 21, 15, 10, 30, 0, time.UTC)
+	to := time.Date(2026, 12, 21, 15, 10, 35, 0, time.UTC)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.srv.Playback(context.Background(), liveIdent, 1, from, to)
+		done <- err
+	}()
+	listReq := readJSON(t, frames)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+		`"RECORD":["20261221151024-20261221151300"],"RECORDCHANNEL":[0],`+
+		`"RECORDID":["0-0-58"],"RECORDSIZE":[1234],"FILETYPE":[1],"LOCK":[0],`+
+		`"AT":[0],"STAMPID":[1],"STREAMTYPE":[1],"LASTRECORD":1,"SENDFILECOUNT":1,"SENDTIME":1}}`,
+		paramOf(t, listReq)["SERIAL"]))
+	order := readJSON(t, frames)
+	p := paramOf(t, order)
+	if p["STARTTIME"] != "20261221151030" || p["ENDTIME"] != "20261221151035" {
+		t.Fatalf("playback asked %v..%v, want the clipped window 15:10:30..15:10:35", p["STARTTIME"], p["ENDTIME"])
+	}
+	name, _ := p["STREAMNAME"].(string)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, name))
+	if err := <-done; err != nil {
+		t.Fatalf("Playback: %v", err)
+	}
+	stopDone := make(chan error, 1)
+	go func() { stopDone <- r.srv.StopPlayback(context.Background(), liveIdent, 1) }()
+	stopReq := readJSON(t, frames)
+	if stopReq["OPERATION"] != "CONTROLREMOTEPLAYBACK" {
+		t.Fatalf("stop order %v", stopReq)
+	}
+	sendJSON(t, control, `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
+	if err := <-stopDone; err != nil {
+		t.Fatalf("StopPlayback: %v", err)
+	}
+}
+
+func TestN9MPlaybackConcurrentStartStopsOldSession(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 0)
+
+	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
+	to := time.Date(2026, 12, 21, 15, 10, 26, 0, time.UTC)
+	start := func() (string, error) {
+		done := make(chan struct {
+			name string
+			err  error
+		}, 1)
+		go func() {
+			name, err := r.srv.Playback(context.Background(), liveIdent, 1, from, to)
+			done <- struct {
+				name string
+				err  error
+			}{name, err}
+		}()
+		listReq := readJSON(t, frames)
+		if listReq["OPERATION"] != "QUERYFILELIST" {
+			return "", fmt.Errorf("first order %v, want QUERYFILELIST", listReq)
+		}
+		sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+			`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+			`"RECORD":["20261221151024-20261221151026"],"RECORDCHANNEL":[0],`+
+			`"RECORDID":["0-0-58"],"RECORDSIZE":[1234],"FILETYPE":[1],"LOCK":[0],`+
+			`"AT":[0],"STAMPID":[1],"STREAMTYPE":[1],"LASTRECORD":1,"SENDFILECOUNT":1,"SENDTIME":1}}`,
+			paramOf(t, listReq)["SERIAL"]))
+		order := readJSON(t, frames)
+		name, _ := paramOf(t, order)["STREAMNAME"].(string)
+		sendJSON(t, control, fmt.Sprintf(`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK",`+
+			`"SESSION":"s1","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, name))
+		got := <-done
+		return got.name, got.err
+	}
+	first, err := start()
+	if err != nil {
+		t.Fatalf("first Playback: %v", err)
+	}
+
+	secondDone := make(chan struct {
+		name string
+		err  error
+	}, 1)
+	go func() {
+		name, err := r.srv.Playback(context.Background(), liveIdent, 1, from, to)
+		secondDone <- struct {
+			name string
+			err  error
+		}{name, err}
+	}()
+	stopOld := readJSON(t, frames)
+	if stopOld["OPERATION"] != "CONTROLREMOTEPLAYBACK" {
+		t.Fatalf("second start sent %v before stopping the old stream", stopOld)
+	}
+	if sp := paramOf(t, stopOld); sp["STREAMNAME"] != first {
+		t.Fatalf("second start stopped %v, want %q", sp["STREAMNAME"], first)
+	}
+	sendJSON(t, control, `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
+	listReq := readJSON(t, frames)
+	if listReq["OPERATION"] != "QUERYFILELIST" {
+		t.Fatalf("second start after stop sent %v, want QUERYFILELIST", listReq)
+	}
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+		`"RECORD":["20261221151024-20261221151026"],"RECORDCHANNEL":[0],`+
+		`"RECORDID":["0-0-58"],"RECORDSIZE":[1234],"FILETYPE":[1],"LOCK":[0],`+
+		`"AT":[0],"STAMPID":[1],"STREAMTYPE":[1],"LASTRECORD":1,"SENDFILECOUNT":1,"SENDTIME":1}}`,
+		paramOf(t, listReq)["SERIAL"]))
+	order := readJSON(t, frames)
+	second, _ := paramOf(t, order)["STREAMNAME"].(string)
+	if second == "" || second == first {
+		t.Fatalf("second playback stream name %q, want a fresh name other than %q", second, first)
+	}
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, second))
+	got := <-secondDone
+	if got.err != nil || got.name != second {
+		t.Fatalf("second Playback: %q %v", got.name, got.err)
+	}
+	stopDone := make(chan error, 1)
+	go func() { stopDone <- r.srv.StopPlayback(context.Background(), liveIdent, 1) }()
+	stopReq := readJSON(t, frames)
+	if stopReq["OPERATION"] != "CONTROLREMOTEPLAYBACK" {
+		t.Fatalf("final stop order %v", stopReq)
+	}
+	sendJSON(t, control, `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
+	if err := <-stopDone; err != nil {
+		t.Fatalf("StopPlayback: %v", err)
+	}
+}
+
+func TestN9MPlaybackSlowDialStopsOldStreamBeforeRetry(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 0)
+
+	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
+	to := time.Date(2026, 12, 21, 15, 10, 26, 0, time.UTC)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.srv.Playback(context.Background(), liveIdent, 1, from, to)
+		done <- err
+	}()
+	listReq := readJSON(t, frames)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+		`"RECORD":["20261221151024-20261221151026"],"RECORDCHANNEL":[0],`+
+		`"RECORDID":["0-0-58"],"RECORDSIZE":[1234],"FILETYPE":[1],"LOCK":[0],`+
+		`"AT":[0],"STAMPID":[1],"STREAMTYPE":[1],"LASTRECORD":1,"SENDFILECOUNT":1,"SENDTIME":1}}`,
+		paramOf(t, listReq)["SERIAL"]))
+	first := readJSON(t, frames)
+	name1, _ := paramOf(t, first)["STREAMNAME"].(string)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, name1))
+	if err := <-done; err != nil {
+		t.Fatalf("Playback: %v", err)
+	}
+
+	// No media connection dials; after playbackDialWait the old order is stopped
+	// before the segment is ordered again under a new stream name.
+	stopOld := readJSON(t, frames)
+	if stopOld["OPERATION"] != "CONTROLREMOTEPLAYBACK" {
+		t.Fatalf("retry sent %v, want CONTROLREMOTEPLAYBACK for the withdrawn stream", stopOld)
+	}
+	if sp := paramOf(t, stopOld); sp["STREAMNAME"] != name1 {
+		t.Fatalf("retry stopped %v, want %q", sp["STREAMNAME"], name1)
+	}
+	sendJSON(t, control, `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
+	second := readJSON(t, frames)
+	if second["OPERATION"] != "REQUESTREMOTEPLAYBACK" {
+		t.Fatalf("retry sent %v, want REQUESTREMOTEPLAYBACK", second)
+	}
+	name2, _ := paramOf(t, second)["STREAMNAME"].(string)
+	if name2 == "" || name2 == name1 {
+		t.Fatalf("retry stream name %q, want a fresh name other than %q", name2, name1)
+	}
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, name2))
+	stopDone := make(chan error, 1)
+	go func() { stopDone <- r.srv.StopPlayback(context.Background(), liveIdent, 1) }()
+	stopReq := readJSON(t, frames)
+	if stopReq["OPERATION"] != "CONTROLREMOTEPLAYBACK" {
+		t.Fatalf("final stop order %v", stopReq)
+	}
+	sendJSON(t, control, `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)
+	if err := <-stopDone; err != nil {
+		t.Fatalf("StopPlayback: %v", err)
+	}
+}
+
+func TestN9MClaimPlaybackStreamKeepsPendingOnRefusal(t *testing.T) {
+	allow := &admit.Allowlist{Fixed: []string{liveIdent}}
+	srv := &Server{
+		links:            map[string]*link{liveIdent: {ident: liveIdent, session: "s1"}},
+		playbackSessions: map[playbackKey]*playbackSession{},
+		pendingPlaybacks: map[string]*playbackRequest{},
+		opts:             Options{Allow: allow},
+	}
+	sess := &playbackSession{ident: liveIdent, channel: 1, done: make(chan struct{})}
+	req := &playbackRequest{
+		ident: liveIdent, channel: 1, sessionID: "s1", session: sess,
+		streamName: "7_" + liveIdent + "_1_abcdef", done: make(chan struct{}),
+	}
+	sess.current = req
+	sess.streamName = req.streamName
+	srv.playbackSessions[playbackKey{liveIdent, 1}] = sess
+	srv.pendingPlaybacks[req.streamName] = req
+
+	if _, ok := srv.claimPlaybackStream(req.streamName, "wrong-session"); ok {
+		t.Fatal("claim with the wrong session succeeded")
+	}
+	if srv.pendingPlaybacks[req.streamName] != req {
+		t.Fatal("a refused claim removed the pending entry")
+	}
+	select {
+	case <-req.done:
+	default:
+		t.Fatal("a refused claim did not finish the request")
+	}
+	if _, ok := srv.claimPlaybackStream(req.streamName, "s1"); !ok {
+		t.Fatal("the valid claim was refused after an earlier refused claim")
+	}
+	if _, still := srv.pendingPlaybacks[req.streamName]; still {
+		t.Fatal("a successful claim left the pending entry")
+	}
+}
+
+func TestN9MPlaybackEndsWhenControlLinkCloses(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 0)
+
+	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
+	to := time.Date(2026, 12, 21, 15, 10, 26, 0, time.UTC)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.srv.Playback(context.Background(), liveIdent, 1, from, to)
+		done <- err
+	}()
+	listReq := readJSON(t, frames)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+		`"RECORD":["20261221151024-20261221151026"],"RECORDCHANNEL":[0],`+
+		`"RECORDID":["0-0-58"],"RECORDSIZE":[1234],"FILETYPE":[1],"LOCK":[0],`+
+		`"AT":[0],"STAMPID":[1],"STREAMTYPE":[1],"LASTRECORD":1,"SENDFILECOUNT":1,"SENDTIME":1}}`,
+		paramOf(t, listReq)["SERIAL"]))
+	order := readJSON(t, frames)
+	name, _ := paramOf(t, order)["STREAMNAME"].(string)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, name))
+	if err := <-done; err != nil {
+		t.Fatalf("Playback: %v", err)
+	}
+	media := openMediaConnection(t, r.addr, name)
+	playbackDone := r.srv.PlaybackDone(liveIdent, 1)
+	_ = control.Close()
+	select {
+	case <-playbackDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("closing the control link left the playback session running")
+	}
+	_ = media.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if _, err := media.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("the playback media socket stayed open after the control link closed: %v", err)
+	}
+}
+
+func TestN9MLiveStopLeavesCardPlaybackRunning(t *testing.T) {
+	r := newCardRig(t, time.UTC)
+	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	sendRecorderOffset(t, r, control, "s1", 0)
+
+	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
+	to := time.Date(2026, 12, 21, 15, 10, 26, 0, time.UTC)
+	done := make(chan error, 1)
+	go func() {
+		_, err := r.srv.Playback(context.Background(), liveIdent, 1, from, to)
+		done <- err
+	}()
+	listReq := readJSON(t, frames)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"STORM","OPERATION":"QUERYFILELIST","SESSION":"s1","RESPONSE":{`+
+		`"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","SERIAL":%v,`+
+		`"RECORD":["20261221151024-20261221151026"],"RECORDCHANNEL":[0],`+
+		`"RECORDID":["0-0-58"],"RECORDSIZE":[1234],"FILETYPE":[1],"LOCK":[0],`+
+		`"AT":[0],"STAMPID":[1],"STREAMTYPE":[1],"LASTRECORD":1,"SENDFILECOUNT":1,"SENDTIME":1}}`,
+		paramOf(t, listReq)["SERIAL"]))
+	order := readJSON(t, frames)
+	name, _ := paramOf(t, order)["STREAMNAME"].(string)
+	sendJSON(t, control, fmt.Sprintf(`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK",`+
+		`"SESSION":"s1","RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, name))
+	if err := <-done; err != nil {
+		t.Fatalf("Playback: %v", err)
+	}
+	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
+		t.Fatalf("Live stop: %v", err)
+	}
+	if !r.srv.Busy(liveIdent, 1) {
+		t.Fatal("stopping live also stopped the card playback")
+	}
+	_ = control.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if payload, err := frames.Next(); err == nil {
+		t.Fatalf("live stop sent %s while a card playback was running", payload)
+	}
+	_ = control.SetReadDeadline(time.Time{})
+	stopDone := make(chan error, 1)
+	go func() { stopDone <- r.srv.StopPlayback(context.Background(), liveIdent, 1) }()
+	stopReq := readJSON(t, frames)
+	if stopReq["OPERATION"] != "CONTROLREMOTEPLAYBACK" {
+		t.Fatalf("final stop order %v", stopReq)
 	}
 	sendJSON(t, control, `{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK",`+
 		`"SESSION":"s1","RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`)

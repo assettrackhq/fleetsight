@@ -37,6 +37,10 @@ func (o Options) frame(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusBadRequest, refusal{Error: "channel must be between 1 and 31 for an N9M recorder", Code: CodeInvalid})
 		return
 	}
+	if n9m && o.N9MCard != nil && o.N9MCard.Busy(ident, in.Channel) {
+		refuse(w, http.StatusConflict, refusal{Error: "live or playback is running on this channel", Code: CodeBusy, Ident: ident})
+		return
+	}
 	if o.pullHasChannel(w, ident, in.Channel) {
 		return
 	}

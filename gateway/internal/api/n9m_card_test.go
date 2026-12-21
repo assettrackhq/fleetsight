@@ -2,6 +2,7 @@ package api_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -136,7 +137,7 @@ func TestN9MSdListRouteUsesFileList(t *testing.T) {
 	if err := json.Unmarshal(req.Parameter, &p); err != nil {
 		t.Fatal(err)
 	}
-	if p["CHANNEL"] != float64(31) || p["STARTTIME"] != "20261221120000" || p["ENDTIME"] != "20261221123000" {
+	if p["CHANNEL"] != float64(65535) || p["STARTTIME"] != "20261221120000" || p["ENDTIME"] != "20261221123000" {
 		t.Fatalf("file list parameter %v", p)
 	}
 	writeN9MFrame(t, rec.conn, []byte(fileListReply(rec.session, p["SERIAL"],
@@ -295,6 +296,9 @@ func TestN9MFrameRouteTakesAKeyPicture(t *testing.T) {
 		StreamName string `json:"STREAMNAME"`
 	}
 	_ = json.Unmarshal(order.Parameter, &p)
+	if p.StartTime != "20261221151024" || p.EndTime != "20261221151025" {
+		t.Fatalf("frame asked %s..%s, want the one-second window at the moment", p.StartTime, p.EndTime)
+	}
 	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
 		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK","SESSION":"%s",`+
 			`"RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, rec.session, p.StreamName)))
@@ -323,3 +327,250 @@ func TestN9MFrameRouteTakesAKeyPicture(t *testing.T) {
 }
 
 var _ = time.Second
+
+func TestN9MFrameRefusesWhileLiveOrPlaybackRuns(t *testing.T) {
+	r := newN9MRig(t)
+	rec := dialN9MControl(t, r)
+	rec.setOffset(t, 0)
+
+	// Live running on the channel: /frame refuses 409 and sends no card order.
+	media := openN9MChannel(t, r, rec, 1)
+	key := annexB(0x67, "SPS")
+	key = append(key, annexB(0x68, "PPS")...)
+	key = append(key, annexB(0x65, "LIVE-KEY")...)
+	if _, err := media.Write(n9mMediaFrame(t, true, key)); err != nil {
+		t.Fatal(err)
+	}
+	code, body, err := callN9MPath(t, r.api, "/frame", `{"channel":1,"at":"2026-12-21T15:10:24Z"}`)
+	if err != nil || code != http.StatusConflict || decodeMap(t, body)["code"] != "busy" {
+		t.Fatalf("frame during live answered %d %s: %v, want 409 busy", code, body, err)
+	}
+	_ = rec.conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if payload, err := rec.frames.Next(); err == nil {
+		t.Fatalf("frame during live sent %s", payload)
+	}
+	_ = rec.conn.SetReadDeadline(time.Time{})
+	if code, body, err := postN9MLive(t, r.api, `{"channel":1,"stop":true}`); err != nil || code != http.StatusOK {
+		t.Fatalf("live stop answered %d %v: %v", code, body, err)
+	}
+
+	// Playback running on the channel: /frame refuses 409 without stopping it.
+	type answer struct {
+		code int
+		body []byte
+		err  error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		code, body, err := callN9MPath(t, r.api, "/playback",
+			`{"channel":1,"from":"2026-12-21T15:10:24Z","to":"2026-12-21T15:10:26Z"}`)
+		done <- answer{code, body, err}
+	}()
+	listReq := rec.next(t)
+	var lp map[string]any
+	_ = json.Unmarshal(listReq.Parameter, &lp)
+	writeN9MFrame(t, rec.conn, []byte(fileListReply(rec.session, lp["SERIAL"],
+		"20261221151024-20261221151300", "0", "1234")))
+	order := rec.next(t)
+	var p struct {
+		StreamName string `json:"STREAMNAME"`
+	}
+	_ = json.Unmarshal(order.Parameter, &p)
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK","SESSION":"%s",`+
+			`"RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, rec.session, p.StreamName)))
+	if got := <-done; got.err != nil || got.code != http.StatusOK {
+		t.Fatalf("playback answered %d %s: %v", got.code, got.body, got.err)
+	}
+
+	code, body, err = callN9MPath(t, r.api, "/frame", `{"channel":1,"at":"2026-12-21T15:10:25Z"}`)
+	if err != nil || code != http.StatusConflict || decodeMap(t, body)["code"] != "busy" {
+		t.Fatalf("frame during playback answered %d %s: %v, want 409 busy", code, body, err)
+	}
+	_ = rec.conn.SetReadDeadline(time.Now().Add(200 * time.Millisecond))
+	if payload, err := rec.frames.Next(); err == nil {
+		t.Fatalf("frame during playback sent %s", payload)
+	}
+	_ = rec.conn.SetReadDeadline(time.Time{})
+
+	stopDone := make(chan answer, 1)
+	go func() {
+		code, body, err := callN9MPath(t, r.api, "/playback/stop", `{"channel":1}`)
+		stopDone <- answer{code, body, err}
+	}()
+	stopReq := rec.next(t)
+	if stopReq.Operation != n9m.OpControlRemotePlayback {
+		t.Fatalf("stop order %s", stopReq.Operation)
+	}
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK","SESSION":"%s",`+
+			`"RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`, rec.session)))
+	if got := <-stopDone; got.err != nil || got.code != http.StatusOK {
+		t.Fatalf("stop answered %d %s: %v", got.code, got.body, got.err)
+	}
+}
+
+func TestN9MRecordedPlaybackStopsOldPlaybackBeforeArmingPull(t *testing.T) {
+	r := newN9MRig(t)
+	rec := dialN9MControl(t, r)
+	rec.setOffset(t, 0)
+
+	startPlayback := func(body string) (int, []byte, error) {
+		type answer struct {
+			code int
+			body []byte
+			err  error
+		}
+		done := make(chan answer, 1)
+		go func() {
+			code, body, err := callN9MPath(t, r.api, "/playback", body)
+			done <- answer{code, body, err}
+		}()
+		listReq := rec.next(t)
+		if listReq.Operation != n9m.OpQueryFileList {
+			return 0, nil, fmt.Errorf("first order %s, want QUERYFILELIST", listReq.Operation)
+		}
+		var lp map[string]any
+		_ = json.Unmarshal(listReq.Parameter, &lp)
+		writeN9MFrame(t, rec.conn, []byte(fileListReply(rec.session, lp["SERIAL"],
+			"20261221151024-20261221151026", "0", "1234")))
+		order := rec.next(t)
+		if order.Operation != n9m.OpRequestRemotePlayback {
+			return 0, nil, fmt.Errorf("second order %s, want REQUESTREMOTEPLAYBACK", order.Operation)
+		}
+		var p struct {
+			StreamName string `json:"STREAMNAME"`
+		}
+		_ = json.Unmarshal(order.Parameter, &p)
+		writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+			`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK","SESSION":"%s",`+
+				`"RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, rec.session, p.StreamName)))
+		got := <-done
+		return got.code, got.body, got.err
+	}
+	code, body, err := startPlayback(`{"channel":1,"from":"2026-12-21T15:10:24Z","to":"2026-12-21T15:10:26Z"}`)
+	if err != nil || code != http.StatusOK {
+		t.Fatalf("first playback answered %d %s: %v", code, body, err)
+	}
+
+	// The recorded playback stops the old session before it arms its own pull, so
+	// the old endPlayback cannot end the new recording.
+	type answer struct {
+		code int
+		body []byte
+		err  error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		code, body, err := callN9MPath(t, r.api, "/playback",
+			`{"channel":1,"from":"2026-12-21T15:10:24Z","to":"2026-12-21T15:10:26Z","record":true,"requestId":"req-2"}`)
+		done <- answer{code, body, err}
+	}()
+	stopOld := rec.next(t)
+	if stopOld.Operation != n9m.OpControlRemotePlayback {
+		t.Fatalf("recorded playback sent %s before stopping the old stream", stopOld.Operation)
+	}
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK","SESSION":"%s",`+
+			`"RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`, rec.session)))
+	listReq := rec.next(t)
+	if listReq.Operation != n9m.OpQueryFileList {
+		t.Fatalf("after stopping the old playback sent %s, want QUERYFILELIST", listReq.Operation)
+	}
+	var lp map[string]any
+	_ = json.Unmarshal(listReq.Parameter, &lp)
+	writeN9MFrame(t, rec.conn, []byte(fileListReply(rec.session, lp["SERIAL"],
+		"20261221151024-20261221151026", "0", "1234")))
+	order := rec.next(t)
+	var p struct {
+		StreamName string `json:"STREAMNAME"`
+	}
+	_ = json.Unmarshal(order.Parameter, &p)
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK","SESSION":"%s",`+
+			`"RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, rec.session, p.StreamName)))
+	if got := <-done; got.err != nil || got.code != http.StatusOK {
+		t.Fatalf("recorded playback answered %d %s: %v", got.code, got.body, got.err)
+	}
+
+	stopDone := make(chan error, 1)
+	go func() {
+		stopDone <- r.n9mSrv.StopPlayback(context.Background(), n9mIdent, 1)
+	}()
+	stopReq := rec.next(t)
+	if stopReq.Operation != n9m.OpControlRemotePlayback {
+		t.Fatalf("stop order %s", stopReq.Operation)
+	}
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK","SESSION":"%s",`+
+			`"RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`, rec.session)))
+	if err := <-stopDone; err != nil {
+		t.Fatalf("StopPlayback: %v", err)
+	}
+}
+
+func TestN9MPullEndsWithPlaybackSession(t *testing.T) {
+	r := newN9MRig(t)
+	rec := dialN9MControl(t, r)
+	rec.setOffset(t, 0)
+
+	type answer struct {
+		code int
+		body []byte
+		err  error
+	}
+	done := make(chan answer, 1)
+	go func() {
+		code, body, err := callN9MPath(t, r.api, "/sd/upload",
+			`{"channel":1,"from":"2026-12-21T15:10:24Z","to":"2026-12-21T15:10:26Z","requestId":"pull-1"}`)
+		done <- answer{code, body, err}
+	}()
+	listReq := rec.next(t)
+	if listReq.Operation != n9m.OpQueryFileList {
+		t.Fatalf("first order %s, want QUERYFILELIST", listReq.Operation)
+	}
+	var lp map[string]any
+	_ = json.Unmarshal(listReq.Parameter, &lp)
+	writeN9MFrame(t, rec.conn, []byte(fileListReply(rec.session, lp["SERIAL"],
+		"20261221151024-20261221151026", "0", "1234")))
+	order := rec.next(t)
+	if order.Operation != n9m.OpRequestRemotePlayback {
+		t.Fatalf("second order %s, want REQUESTREMOTEPLAYBACK", order.Operation)
+	}
+	var p struct {
+		StreamName string `json:"STREAMNAME"`
+	}
+	_ = json.Unmarshal(order.Parameter, &p)
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"REQUESTREMOTEPLAYBACK","SESSION":"%s",`+
+			`"RESPONSE":{"ERRORCODE":0,"ERRORCAUSE":"SUCCESS","STREAMNAME":%q}}`, rec.session, p.StreamName)))
+	if got := <-done; got.err != nil || got.code != http.StatusOK {
+		t.Fatalf("upload answered %d %s: %v", got.code, got.body, got.err)
+	}
+	if !r.streams.Pulling(n9mIdent, 1) {
+		t.Fatal("the pull was not armed")
+	}
+
+	// The pull ends with the playback session, not with the two-minute safety timer.
+	stopDone := make(chan error, 1)
+	go func() {
+		stopDone <- r.n9mSrv.StopPlayback(context.Background(), n9mIdent, 1)
+	}()
+	stopReq := rec.next(t)
+	if stopReq.Operation != n9m.OpControlRemotePlayback {
+		t.Fatalf("stop order %s", stopReq.Operation)
+	}
+	writeN9MFrame(t, rec.conn, []byte(fmt.Sprintf(
+		`{"MODULE":"MEDIASTREAMMODEL","OPERATION":"CONTROLREMOTEPLAYBACK","SESSION":"%s",`+
+			`"RESPONSE":{"ERRORCODE":40,"ERRORCAUSE":"NO TASK"}}`, rec.session)))
+	if err := <-stopDone; err != nil {
+		t.Fatalf("StopPlayback: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for r.streams.Pulling(n9mIdent, 1) {
+		if time.Now().After(deadline) {
+			t.Fatal("the pull stayed armed after its playback session ended")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

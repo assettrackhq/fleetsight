@@ -189,6 +189,10 @@ func (o Options) record(w http.ResponseWriter, r *http.Request) {
 // a few seconds after the order, and a modem stalls now and then.
 const playbackMargin = 45 * time.Second
 
+// n9mPullSafety is the safety cap on an N9M card pull. Playback itself ends the pull when
+// its session ends (endPlayback); this only bounds a session that never ends.
+const n9mPullSafety = 2 * time.Minute
+
 // playback streams what is on the card instead of uploading it.
 func (o Options) playback(w http.ResponseWriter, r *http.Request) {
 	var in struct {
@@ -213,6 +217,17 @@ func (o Options) playback(w http.ResponseWriter, r *http.Request) {
 	if o.pullHasChannel(w, ident, in.Channel) {
 		return
 	}
+	if n9m {
+		if o.N9MCard == nil {
+			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
+			return
+		}
+		// Stop an existing playback before arming the new pull: its endPlayback ends
+		// the channel's feed, which would otherwise end the recording armed here.
+		ctxStop, cancelStop := context.WithTimeout(r.Context(), o.CommandWait)
+		_ = o.N9MCard.StopPlayback(ctxStop, ident, in.Channel)
+		cancelStop()
+	}
 	if o.Live != nil {
 		o.Live.PlayingCard(ident, in.Channel, true)
 	}
@@ -222,8 +237,12 @@ func (o Options) playback(w http.ResponseWriter, r *http.Request) {
 		if in.RequestID != "" {
 			// Cameras keep streaming past the window, or never hang up at all: the recording
 			// ends when the window has played, with a margin for the camera dialling in.
+			margin := playbackMargin
+			if n9m {
+				margin = n9mPullSafety
+			}
 			channel, requestID := in.Channel, in.RequestID
-			cutoff = time.AfterFunc(in.To.Sub(in.From)+playbackMargin, func() {
+			cutoff = time.AfterFunc(in.To.Sub(in.From)+margin, func() {
 				o.Live.EndPull(ident, channel, requestID)
 			})
 		}
@@ -241,11 +260,6 @@ func (o Options) playback(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if n9m {
-		if o.N9MCard == nil {
-			undo()
-			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
-			return
-		}
 		ctx, cancel := context.WithTimeout(r.Context(), o.CommandWait)
 		_, err := o.N9MCard.Playback(ctx, ident, in.Channel, in.From, in.To)
 		cancel()
@@ -253,6 +267,15 @@ func (o Options) playback(w http.ResponseWriter, r *http.Request) {
 			undo()
 			n9mLiveFail(w, ident, err)
 			return
+		}
+		if cutoff != nil {
+			channel, requestID := in.Channel, in.RequestID
+			done := o.N9MCard.PlaybackDone(ident, channel)
+			go func() {
+				<-done
+				o.Live.EndPull(ident, channel, requestID)
+				cutoff.Stop()
+			}()
 		}
 		write(w, http.StatusOK, map[string]any{"ident": ident, "command": "REQUESTREMOTEPLAYBACK"})
 		return
@@ -392,13 +415,18 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 			refuse(w, http.StatusServiceUnavailable, refusal{Error: "no N9M listener in this process", Code: CodeUnavailable})
 			return
 		}
+		// Stop an existing playback before arming the new pull: its endPlayback ends
+		// the channel's feed, which would otherwise end the recording armed here.
+		ctxStop, cancelStop := context.WithTimeout(r.Context(), o.CommandWait)
+		_ = o.N9MCard.StopPlayback(ctxStop, ident, in.Channel)
+		cancelStop()
 		var cutoff *time.Timer
 		if o.Live != nil {
 			o.Live.PlayingCard(ident, in.Channel, true)
 			o.Live.ArmPull(ident, in.Channel, live.Arm{RequestID: in.RequestID, FootageAt: in.From})
 			if in.RequestID != "" {
 				channel, requestID := in.Channel, in.RequestID
-				cutoff = time.AfterFunc(in.To.Sub(in.From)+playbackMargin, func() {
+				cutoff = time.AfterFunc(in.To.Sub(in.From)+n9mPullSafety, func() {
 					o.Live.EndPull(ident, channel, requestID)
 				})
 			}
@@ -420,6 +448,15 @@ func (o Options) uploadFromCard(w http.ResponseWriter, r *http.Request) {
 			undo()
 			n9mLiveFail(w, ident, err)
 			return
+		}
+		if cutoff != nil {
+			channel, requestID := in.Channel, in.RequestID
+			done := o.N9MCard.PlaybackDone(ident, channel)
+			go func() {
+				<-done
+				o.Live.EndPull(ident, channel, requestID)
+				cutoff.Stop()
+			}()
 		}
 		write(w, http.StatusOK, map[string]any{"ident": ident, "command": "REQUESTREMOTEPLAYBACK"})
 		return

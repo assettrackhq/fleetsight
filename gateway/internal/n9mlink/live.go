@@ -613,7 +613,9 @@ func hasSTORMResponse(m *n9m.Message) bool {
 }
 
 // resolveStorm hands a STORM answer to the waiter holding its RESPONSE.SERIAL. It
-// reports whether anybody was waiting; an answer nobody asked for stays raw.
+// reports whether anybody was waiting; an answer nobody asked for stays raw. The
+// waiter stays registered until its caller removes it, so a paged file list receives
+// every answer carrying the same SERIAL.
 func (ln *link) resolveStorm(m *n9m.Message) bool {
 	var res struct {
 		Serial *int `json:"SERIAL"`
@@ -623,9 +625,6 @@ func (ln *link) resolveStorm(m *n9m.Message) bool {
 	}
 	ln.waitMu.Lock()
 	ch := ln.stormWaiters[*res.Serial]
-	if ch != nil {
-		delete(ln.stormWaiters, *res.Serial)
-	}
 	ln.waitMu.Unlock()
 	if ch == nil {
 		return false
@@ -649,29 +648,41 @@ func (ln *link) nextSerial() int {
 	return ln.serial
 }
 
+// stormPageQueue is enough buffered answers for pages already arriving while the
+// caller parses the previous one.
+const stormPageQueue = 32
+
+func (ln *link) registerStormWaiter(serial int, ch chan *n9m.Message) error {
+	ln.waitMu.Lock()
+	defer ln.waitMu.Unlock()
+	if ln.stormWaiters == nil {
+		ln.stormWaiters = map[int]chan *n9m.Message{}
+	}
+	if ln.stormWaiters[serial] != nil {
+		return fmt.Errorf("n9m: STORM serial %d is already waiting for an answer", serial)
+	}
+	ln.stormWaiters[serial] = ch
+	return nil
+}
+
+func (ln *link) unregisterStormWaiter(serial int, ch chan *n9m.Message) {
+	ln.waitMu.Lock()
+	if ln.stormWaiters[serial] == ch {
+		delete(ln.stormWaiters, serial)
+	}
+	ln.waitMu.Unlock()
+}
+
 // askStorm sends one STORM command and waits for the answer with the same SERIAL.
 func (ln *link) askStorm(ctx context.Context, serial int, payload []byte) (*n9m.Message, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	ch := make(chan *n9m.Message, 1)
-	ln.waitMu.Lock()
-	if ln.stormWaiters == nil {
-		ln.stormWaiters = map[int]chan *n9m.Message{}
+	if err := ln.registerStormWaiter(serial, ch); err != nil {
+		return nil, err
 	}
-	if ln.stormWaiters[serial] != nil {
-		ln.waitMu.Unlock()
-		return nil, fmt.Errorf("n9m: STORM serial %d is already waiting for an answer", serial)
-	}
-	ln.stormWaiters[serial] = ch
-	ln.waitMu.Unlock()
-	defer func() {
-		ln.waitMu.Lock()
-		if ln.stormWaiters[serial] == ch {
-			delete(ln.stormWaiters, serial)
-		}
-		ln.waitMu.Unlock()
-	}()
+	defer ln.unregisterStormWaiter(serial, ch)
 	if err := ln.writeJSON(payload); err != nil {
 		return nil, err
 	}
@@ -683,6 +694,46 @@ func (ln *link) askStorm(ctx context.Context, serial int, payload []byte) (*n9m.
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+}
+
+// askStormPages sends one STORM command and collects every answer for its SERIAL
+// until LASTRECORD says the list is complete; a missing LASTRECORD counts as last.
+func (ln *link) askStormPages(ctx context.Context, serial int, payload []byte) ([]*n9m.Message, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	ch := make(chan *n9m.Message, stormPageQueue)
+	if err := ln.registerStormWaiter(serial, ch); err != nil {
+		return nil, err
+	}
+	defer ln.unregisterStormWaiter(serial, ch)
+	if err := ln.writeJSON(payload); err != nil {
+		return nil, err
+	}
+	var pages []*n9m.Message
+	for {
+		select {
+		case m := <-ch:
+			pages = append(pages, m)
+			if stormPageLast(m) {
+				return pages, nil
+			}
+		case <-ln.done:
+			return nil, errLinkClosed
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func stormPageLast(m *n9m.Message) bool {
+	var res struct {
+		LastRecord *int `json:"LASTRECORD"`
+	}
+	if json.Unmarshal(m.Response, &res) != nil {
+		return true
+	}
+	return res.LastRecord == nil || *res.LastRecord != 0
 }
 
 func (ln *link) resolve(operation string, res *n9m.Result) {
@@ -766,9 +817,25 @@ func (s *Server) linkClosed(ln *link) {
 		}
 	}
 	s.liveMu.Unlock()
+	if current {
+		s.stopPlaybackForLink(ln.ident)
+	}
 	for _, sess := range sessions {
 		s.stopSession(sess)
 	}
+}
+
+// Busy reports whether a live or playback session is running on the channel.
+func (s *Server) Busy(ident string, channel int) bool {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	if sess := s.liveSessions[liveKey{ident, channel}]; sess != nil && !sess.stopped {
+		return true
+	}
+	if sess := s.playbackSessions[playbackKey{ident, channel}]; sess != nil && !sess.stopped {
+		return true
+	}
+	return false
 }
 
 func (s *Server) stopLive(ident string, channel int) {

@@ -32,7 +32,6 @@ type playbackKey struct {
 type playbackSegment struct {
 	Start  string
 	End    string
-	Skip   time.Duration
 	Length time.Duration
 }
 
@@ -45,6 +44,8 @@ type playbackRequest struct {
 	streamName string
 	done       chan struct{}
 	doneOnce   sync.Once
+	// claimed is set once a media connection passes every check, guarded by liveMu.
+	claimed bool
 }
 
 func (r *playbackRequest) finish() { r.doneOnce.Do(func() { close(r.done) }) }
@@ -85,12 +86,20 @@ func (s *Server) Playback(ctx context.Context, ident string, channel int, from, 
 	}
 	// A card playback replaces whatever was streaming on that channel: the recorder
 	// has one media task slot, so the live socket must be let go first.
-	_ = s.StopPlayback(ctx, ident, channel)
 	s.stopLive(ident, channel)
 
 	lock := s.identLock(ident)
 	lock.Lock()
 	defer lock.Unlock()
+
+	// Stop any playback already on the channel once the lock is held, before storing
+	// the new session, so two concurrent starts cannot orphan the first one.
+	s.liveMu.Lock()
+	old := s.playbackSessions[playbackKey{ident, channel}]
+	s.liveMu.Unlock()
+	if old != nil {
+		_ = s.stopPlaybackLocked(ctx, old)
+	}
 
 	clips, err := s.queryFileList(ctx, ident, channel, from, to)
 	if err != nil {
@@ -120,9 +129,8 @@ func (s *Server) Playback(ctx context.Context, ident string, channel int, from, 
 			continue
 		}
 		segments = append(segments, playbackSegment{
-			Start:  n9m.FormatTime(clip.From.In(loc)),
-			End:    n9m.FormatTime(clip.To.In(loc)),
-			Skip:   start.Sub(clip.From),
+			Start:  n9m.FormatTime(start.In(loc)),
+			End:    n9m.FormatTime(end.In(loc)),
 			Length: end.Sub(start),
 		})
 	}
@@ -146,6 +154,19 @@ func (s *Server) Playback(ctx context.Context, ident string, channel int, from, 
 	}
 	go s.runPlayback(sess, first, segments[1:])
 	return first.streamName, nil
+}
+
+// PlaybackDone returns a channel closed when the channel's current playback session
+// ends. When no playback is running it returns a closed channel.
+func (s *Server) PlaybackDone(ident string, channel int) <-chan struct{} {
+	s.liveMu.Lock()
+	defer s.liveMu.Unlock()
+	if sess := s.playbackSessions[playbackKey{ident, channel}]; sess != nil {
+		return sess.done
+	}
+	done := make(chan struct{})
+	close(done)
+	return done
 }
 
 // StopPlayback ends a card playback on a channel: it closes the media socket, closes
@@ -176,6 +197,35 @@ func (s *Server) StopPlayback(ctx context.Context, ident string, channel int) er
 		lock.Unlock()
 		if stopErr != nil && !errors.Is(stopErr, ErrNotConnected) {
 			slog.Warn("n9m playback stop", slog.String("ident", ident), slog.Int("channel", channel), slog.Any("err", stopErr))
+		}
+	}
+	select {
+	case <-sess.done:
+	case <-ctx.Done():
+	}
+	return stopErr
+}
+
+// stopPlaybackLocked ends one playback while the caller holds identLock. It takes the
+// session out of the maps, closes its media socket, tells the recorder to stop and
+// waits for the run loop to end so a following order starts on a quiet channel.
+func (s *Server) stopPlaybackLocked(ctx context.Context, sess *playbackSession) error {
+	s.liveMu.Lock()
+	streamName := sess.streamName
+	media := s.stopPlaybackSessionLocked(sess)
+	s.liveMu.Unlock()
+	sess.cancel()
+	if media != nil {
+		_ = media.Close()
+	}
+	var stopErr error
+	if streamName != "" {
+		stopCtx, cancel := context.WithTimeout(ctx, s.commandWait)
+		stopErr = s.stopPlaybackStream(stopCtx, sess.ident, sess.channel, streamName)
+		cancel()
+		if stopErr != nil && !errors.Is(stopErr, ErrNotConnected) {
+			slog.Warn("n9m playback stop", slog.String("ident", sess.ident),
+				slog.Int("channel", sess.channel), slog.Any("err", stopErr))
 		}
 	}
 	select {
@@ -228,15 +278,33 @@ func (s *Server) stopPlaybackStream(ctx context.Context, ident string, channel i
 	return nil
 }
 
+// lockIdent waits for the recorder's command lock while ctx is live, so a stopped
+// playback loop cannot block another order's teardown.
+func (s *Server) lockIdent(ctx context.Context, ident string) bool {
+	lock := s.identLock(ident)
+	for {
+		if lock.TryLock() {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-time.After(liveLockRetry):
+		}
+	}
+}
+
 // stopPlaybackStreamSerialised stops one stream without its caller already holding
 // identLock, as the normal segment end does.
-func (s *Server) stopPlaybackStreamSerialised(ident string, channel int, streamName string) {
+func (s *Server) stopPlaybackStreamSerialised(ctx context.Context, ident string, channel int, streamName string) {
+	if !s.lockIdent(ctx, ident) {
+		return
+	}
 	lock := s.identLock(ident)
-	lock.Lock()
 	defer lock.Unlock()
-	ctx, cancel := context.WithTimeout(context.Background(), s.commandWait)
+	stopCtx, cancel := context.WithTimeout(context.Background(), s.commandWait)
 	defer cancel()
-	if err := s.stopPlaybackStream(ctx, ident, channel, streamName); err != nil && !errors.Is(err, ErrNotConnected) {
+	if err := s.stopPlaybackStream(stopCtx, ident, channel, streamName); err != nil && !errors.Is(err, ErrNotConnected) {
 		slog.Warn("n9m playback stop", slog.String("ident", ident), slog.Int("channel", channel), slog.Any("err", err))
 	}
 }
@@ -408,15 +476,8 @@ func (s *Server) runPlayback(sess *playbackSession, req *playbackRequest, rest [
 			return
 		}
 		if req.streamName != "" {
-			s.liveMu.Lock()
-			if sess.streamName == req.streamName {
-				sess.streamName = ""
-			}
-			if sess.current == req {
-				sess.current = nil
-			}
-			s.liveMu.Unlock()
-			s.stopPlaybackStreamSerialised(sess.ident, sess.channel, req.streamName)
+			s.withdrawPlaybackRequest(req)
+			s.stopPlaybackStreamSerialised(sess.ctx, sess.ident, sess.channel, req.streamName)
 		}
 		if len(rest) == 0 {
 			break
@@ -424,8 +485,10 @@ func (s *Server) runPlayback(sess *playbackSession, req *playbackRequest, rest [
 		if err := playbackWait(sess.ctx, sess, liveSlotFreeWait); err != nil {
 			return
 		}
+		if !s.lockIdent(sess.ctx, sess.ident) {
+			return
+		}
 		lock := s.identLock(sess.ident)
-		lock.Lock()
 		if sess.ctx.Err() != nil {
 			lock.Unlock()
 			return
@@ -451,7 +514,8 @@ func (s *Server) runPlayback(sess *playbackSession, req *playbackRequest, rest [
 
 // waitPlaybackSegment waits for the current segment's media to be read, saying the
 // order again if the recorder has not dialled after playbackDialWait, as a parked
-// recorder needs.
+// recorder needs. Before ordering again it stops the withdrawn stream name so the
+// recorder's one media task slot is free for the retry.
 func (s *Server) waitPlaybackSegment(sess *playbackSession, req *playbackRequest) (*playbackRequest, error) {
 	for attempts := 1; ; attempts++ {
 		s.liveMu.Lock()
@@ -466,10 +530,20 @@ func (s *Server) waitPlaybackSegment(sess *playbackSession, req *playbackRequest
 			}
 		}
 		timer := time.NewTimer(playbackDialWait)
+		retry := false
 		select {
 		case <-req.done:
 			timer.Stop()
-			return req, nil
+			s.liveMu.Lock()
+			claimed := req.claimed
+			still := s.pendingPlaybacks[req.streamName] == req && !sess.stopped
+			s.liveMu.Unlock()
+			if claimed || !still {
+				return req, nil
+			}
+			// A refused claim finished this request while its pending entry stayed:
+			// treat it like a dial that never came and order the segment again.
+			retry = true
 		case <-sess.ctx.Done():
 			timer.Stop()
 			return req, sess.ctx.Err()
@@ -480,25 +554,37 @@ func (s *Server) waitPlaybackSegment(sess *playbackSession, req *playbackRequest
 			if !still {
 				continue
 			}
-			s.withdrawPlaybackRequest(req)
-			if attempts >= playbackTries {
-				return req, fmt.Errorf("n9m: recorder never dialled playback for %s", req.streamName)
-			}
-			lock := s.identLock(sess.ident)
-			lock.Lock()
-			if sess.ctx.Err() != nil {
-				lock.Unlock()
-				return req, sess.ctx.Err()
-			}
-			ctx, cancel := context.WithTimeout(sess.ctx, s.commandWait)
-			next, err := s.requestPlaybackSegment(ctx, sess, req.segment)
-			cancel()
-			lock.Unlock()
-			if err != nil {
-				return req, err
-			}
-			req = next
+			retry = true
 		}
+		if !retry {
+			continue
+		}
+		s.withdrawPlaybackRequest(req)
+		if attempts >= playbackTries {
+			return req, fmt.Errorf("n9m: recorder never dialled playback for %s", req.streamName)
+		}
+		if !s.lockIdent(sess.ctx, sess.ident) {
+			return req, sess.ctx.Err()
+		}
+		lock := s.identLock(sess.ident)
+		if sess.ctx.Err() != nil {
+			lock.Unlock()
+			return req, sess.ctx.Err()
+		}
+		stopCtx, cancelStop := context.WithTimeout(sess.ctx, s.commandWait)
+		if err := s.stopPlaybackStream(stopCtx, sess.ident, sess.channel, req.streamName); err != nil && !errors.Is(err, ErrNotConnected) {
+			slog.Warn("n9m playback stop", slog.String("ident", sess.ident),
+				slog.Int("channel", sess.channel), slog.Any("err", err))
+		}
+		cancelStop()
+		ctx, cancel := context.WithTimeout(sess.ctx, s.commandWait)
+		next, err := s.requestPlaybackSegment(ctx, sess, req.segment)
+		cancel()
+		lock.Unlock()
+		if err != nil {
+			return req, err
+		}
+		req = next
 	}
 }
 
@@ -510,17 +596,21 @@ func (s *Server) claimPlaybackStream(name, sessionID string) (*playbackRequest, 
 	if req == nil {
 		return nil, false
 	}
-	delete(s.pendingPlaybacks, name)
 	sess := req.session
 	if sess == nil || sess.stopped || s.playbackSessions[playbackKey{sess.ident, sess.channel}] != sess {
+		req.finish()
 		return nil, false
 	}
 	if req.ident != sess.ident || req.channel != sess.channel || req.sessionID != sessionID || sess.current != req {
+		req.finish()
 		return nil, false
 	}
 	if s.links[req.ident] == nil || !s.opts.Allow.AllowsN9M(req.ident) {
+		req.finish()
 		return nil, false
 	}
+	delete(s.pendingPlaybacks, name)
+	req.claimed = true
 	return req, true
 }
 
@@ -614,9 +704,6 @@ func (s *Server) readPlaybackMedia(req *playbackRequest, c net.Conn, r *bufio.Re
 		}
 		pos := time.Duration(float64(index) * float64(time.Second) / fps)
 		index++
-		if pos < seg.Skip {
-			continue
-		}
 		if !started {
 			if !pic.Key {
 				continue
