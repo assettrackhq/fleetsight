@@ -174,6 +174,9 @@ export function LiveTile({
             }}
             onHeld={setHeld}
             onBytes={setGot}
+            onFail={() => {
+              if (active.current) setFailed({ text: m.parts_text_not_answering(), fault: 'quiet' });
+            }}
             fromStart={at !== undefined}
             onTime={
               at === undefined

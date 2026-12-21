@@ -6,7 +6,7 @@ import { api, say, type Unit } from '@/api';
 import { limits } from '@/app/limits';
 import { MINUTE_MS } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
-import { hd, id, openStream } from './live-order';
+import { hd, id, openStream, switchStream } from './live-order';
 import { fresh, type Rec } from './recording-rec';
 
 export { isSd, openStream } from './live-order';
@@ -83,13 +83,17 @@ export async function setQuality(
   else hd.add(k);
   // A card's stream has no beats to tell it is recorded; its restart arms the file again.
   const held = card ? recorded(unitId, channel) : beats.has(k);
-  if (held) await api.post(`/live/${unitId}/record`, { channel, stop: true }).catch(() => {});
-  await api.post(`/live/${unitId}`, { channel, stop: true, from: card?.was }).catch(() => {});
-  // shortcut: a fixed wait for the gateway to drop the old connection; ask it instead if it ever says when.
-  await new Promise((done) => window.setTimeout(done, SWITCH_WAIT_MS));
-  // A recording restarts with nobody watching; a picture nobody watches is not ordered again.
-  if (!held && !watched()) return;
-  await openStream(unitId, channel, card ? { from: card.from, record: held } : { record: held });
+  // One fMP4 cannot change resolution, so the clip is closed and the same recording opens a new
+  // clip once the new stream dials. The recording row stays running; nothing is stopped or discarded.
+  await switchStream(unitId, channel, async (order) => {
+    if (held) await api.post(`/live/${unitId}/record`, { channel, stop: true }).catch(() => {});
+    await api.post(`/live/${unitId}`, { channel, stop: true, from: card?.was }).catch(() => {});
+    // shortcut: a fixed wait for the gateway to drop the old connection; ask it instead if it ever says when.
+    await new Promise((done) => window.setTimeout(done, SWITCH_WAIT_MS));
+    // A recording restarts with nobody watching; a picture nobody watches is not ordered again.
+    if (!held && !watched()) return;
+    await order(card ? { from: card.from, record: held } : { record: held });
+  });
 }
 const SWITCH_WAIT_MS = 2 * SECOND_MS;
 
@@ -204,13 +208,17 @@ function arm(unitId: string, channel: number) {
   const beat = window.setInterval(
     () =>
       void openStream(unitId, channel)
-        .then(order)
+        .then((sent) => {
+          if (sent) return order();
+        })
         .catch(() => {}),
     KEEPALIVE_MS,
   );
   beats.set(k, beat);
   void openStream(unitId, channel, { record: !streaming })
-    .then(order)
+    .then((sent) => {
+      if (sent) return order();
+    })
     .catch(() => {});
 }
 

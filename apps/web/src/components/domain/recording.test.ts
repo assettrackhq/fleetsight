@@ -158,6 +158,88 @@ describe('a running recording', () => {
   });
 });
 
+it('shares one order between concurrent keepalives for the same stream', async () => {
+  post.mockResolvedValue({});
+  const first = openStream('v4', 1);
+  const second = openStream('v4', 1);
+  await settle(Promise.all([first, second]));
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith('/live/v4', { channel: 1, sub: true });
+});
+
+it('sends one order with the new quality on a switch and later keepalives carry it', async () => {
+  post.mockResolvedValue({});
+  const switching = setQuality('v3', 1, false);
+  // A keepalive timer firing while the switch waits does not send a second order.
+  await expect(openStream('v3', 1)).resolves.toBe(false);
+  await vi.advanceTimersByTimeAsync(2100);
+  await switching;
+  expect(post).toHaveBeenCalledTimes(2);
+  expect(post).toHaveBeenNthCalledWith(1, '/live/v3', { channel: 1, stop: true });
+  expect(post).toHaveBeenNthCalledWith(2, '/live/v3', {
+    channel: 1,
+    sub: false,
+    record: false,
+  });
+  post.mockClear();
+  await settle(openStream('v3', 1));
+  expect(post).toHaveBeenCalledTimes(1);
+  expect(post).toHaveBeenCalledWith('/live/v3', { channel: 1, sub: false });
+});
+
+it('waits for an order already in flight before stopping the stream for a switch', async () => {
+  let finishOld: () => void = () => {};
+  post.mockImplementationOnce(
+    () =>
+      new Promise<void>((done) => {
+        finishOld = done;
+      }),
+  );
+  post.mockResolvedValue({});
+  const old = openStream('v5', 1);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(post).toHaveBeenCalledTimes(1);
+  const switching = setQuality('v5', 1, false);
+  await vi.advanceTimersByTimeAsync(0);
+  // The stop waits for the old order to settle instead of racing it.
+  expect(post).toHaveBeenCalledTimes(1);
+  finishOld();
+  await vi.advanceTimersByTimeAsync(2100);
+  await Promise.all([old, switching]);
+  expect(post.mock.calls.slice(0, 2)).toEqual([
+    ['/live/v5', { channel: 1, sub: true }],
+    ['/live/v5', { channel: 1, stop: true }],
+  ]);
+  expect(post).toHaveBeenLastCalledWith('/live/v5', { channel: 1, sub: false, record: false });
+});
+
+it('restarts a running recording as a new clip on a switch instead of discarding it', async () => {
+  const unit = { id: 'v8', name: 'Van 8', channels: [] } as unknown as Parameters<typeof record>[0];
+  adoptLimits({ recordingLongestMinutes: 30 } as Parameters<typeof adoptLimits>[0]);
+  post.mockImplementation((path: string) =>
+    path === '/live/v8/recordings' ? Promise.resolve({ id: 'r8' }) : Promise.resolve({}),
+  );
+  record(unit, [1]);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(runningFor('v8')).toBeDefined();
+  post.mockClear();
+  const switching = setQuality('v8', 1, false);
+  await vi.advanceTimersByTimeAsync(2100);
+  await switching;
+  const paths = post.mock.calls.map(([path]) => path);
+  expect(paths).not.toContain('/live/v8/recordings/r8/stop');
+  expect(paths).not.toContain('/live/v8/recordings/r8/discard');
+  const starts = post.mock.calls.filter(
+    ([path, body]) => path === '/live/v8' && body && !body.stop && body.channel === 1,
+  );
+  expect(starts).toHaveLength(1);
+  expect(starts[0]![1]).toMatchObject({ channel: 1, sub: false, record: true });
+  expect(runningFor('v8')?.endedAt).toBeNull();
+  const rec = runningFor('v8');
+  if (rec) stop(rec.key);
+  await vi.advanceTimersByTimeAsync(0);
+});
+
 it('does not order a new picture for a switch nobody watches any more', async () => {
   post.mockResolvedValue({});
   let watched = true;

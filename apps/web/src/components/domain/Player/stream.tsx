@@ -2,96 +2,14 @@
 // Live is the hard case: the playlist appears only once the camera has dialled in.
 
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
-import { limits } from '@/app/limits';
 import { Camera, Loader2, Maximize2, Pause, Play } from '@/components/icons';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { fullscreen, SHOWN_ON_HOVER, snap, TOOL, Tool } from '../chrome';
+import { startStream } from './play';
 
-/** A playlist that is not there yet is the camera still dialling, not a dead stream. */
-const RETRY_MS = 1500;
 /** How long a tool's word stays over the picture. */
 const SAY_MS = 1500;
-
-/** Plays `url` into `video`, retrying while the camera is still dialling in; returns the teardown. */
-export function startStream(
-  video: HTMLVideoElement,
-  url: string,
-  onBytes?: (bytes: number) => void,
-  fromStart = false,
-) {
-  let gone = false;
-  let retry: ReturnType<typeof setTimeout> | undefined;
-  let player: { destroy: () => void } | undefined;
-  let loaded = 0;
-
-  const play = () => {
-    video.src = url;
-    video.load();
-    void video.play().catch(() => {});
-  };
-
-  const startHls = async () => {
-    // The light build: no alternate audio, no subtitles, no DRM, and a third smaller.
-    const { default: Hls } = await import('hls.js/light');
-    if (gone) return;
-    if (!Hls.isSupported()) return playNative();
-    // A card order plays this long at most: all of it may be held ahead of the picture.
-    const cardAhead = limits().cardWatchMinutes * 60;
-    const hls = new Hls({
-      // Three segments behind the live edge: any closer and a late segment stalls it.
-      liveSyncDurationCount: 3,
-      // A card arrives faster than it plays: start at its first segment, never jump to the newest,
-      // and fetch as far ahead as it has come, so what is loaded can be seen and sought.
-      ...(fromStart
-        ? { startPosition: 0, maxBufferLength: cardAhead, maxMaxBufferLength: cardAhead }
-        : {}),
-      manifestLoadingMaxRetry: 30,
-      manifestLoadingRetryDelay: RETRY_MS,
-      manifestLoadingMaxRetryTimeout: RETRY_MS,
-    });
-    player = hls;
-    hls.on(Hls.Events.ERROR, (_event, data) => {
-      if (!data.fatal || gone) return;
-      // A fatal error on a live stream is usually the camera reconnecting.
-      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-      else {
-        clearTimeout(retry);
-        retry = setTimeout(() => void (gone || hls.loadSource(url)), RETRY_MS);
-      }
-    });
-    // Loading the source again here would parse it again, and never get to playing.
-    hls.on(Hls.Events.FRAG_LOADED, (_event, data) => {
-      loaded += data.frag.stats.loaded;
-      onBytes?.(loaded);
-    });
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      void video.play().catch(() => {});
-    });
-    hls.loadSource(url);
-    hls.attachMedia(video);
-  };
-
-  const playNative = () => {
-    play();
-    // Safari reports a missing playlist as a media error and then stops trying.
-    video.onerror = () => {
-      clearTimeout(retry);
-      if (!gone) retry = setTimeout(() => void (gone || play()), RETRY_MS);
-    };
-  };
-
-  // hls.js wherever the browser has MediaSource, native only where it has not (an iPhone before
-  // iOS 17.1). Chrome's own HLS player starts at the newest segment and leaps ahead when it falls
-  // behind, which skips a card's footage and ignores the settings here.
-  void startHls();
-
-  return () => {
-    gone = true;
-    clearTimeout(retry);
-    player?.destroy();
-  };
-}
 
 /** How far the picture has played and how much is loaded from its start, in seconds. */
 function timesOf(video: HTMLVideoElement) {
@@ -243,6 +161,7 @@ export function Stream({
   onLive,
   onHeld,
   onBytes,
+  onFail,
   fromStart = false,
   onTime,
 }: {
@@ -256,6 +175,8 @@ export function Stream({
   onHeld?: (held: boolean) => void;
   /** Told the bytes fetched so far, as each segment arrives. */
   onBytes?: (bytes: number) => void;
+  /** The playlist never came in time: the tile shows why instead of spinning. */
+  onFail?: () => void;
   muted?: boolean;
   /** Our controls over the picture: pause, screenshot, full screen, and `actions`. */
   controls?: boolean;
@@ -273,8 +194,8 @@ export function Stream({
   // What the camera actually sends: the only way to tell SD from HD on a small tile.
   const [size, setSize] = useState<string | null>(null);
   const [held, setHeldState] = useState(false);
-  const told = useRef({ onLive, onHeld });
-  told.current = { onLive, onHeld };
+  const told = useRef({ onLive, onHeld, onFail });
+  told.current = { onLive, onHeld, onFail };
   const setHeld = (yes: boolean) => {
     setHeldState(yes);
     onHeld?.(yes);
@@ -296,7 +217,7 @@ export function Stream({
     told.current.onHeld?.(false);
     told.current.onLive?.(false);
     setSize(null);
-    return startStream(video, url, onBytes, fromStart);
+    return startStream(video, url, onBytes, fromStart, () => told.current.onFail?.());
   }, [url, onBytes, fromStart]);
   const tell = (video: HTMLVideoElement) => {
     const now = timesOf(video);
