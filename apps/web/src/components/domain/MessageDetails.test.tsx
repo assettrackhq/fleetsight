@@ -112,4 +112,18 @@ describe('MessageDetails', () => {
     const out = renderToStaticMarkup(<MessageDetails unit={unit} at={at} />);
     expect(fact(out, 'Signal')).toBe('27');
   });
+
+  it('does not read a digital sensor keyed signal as Signal', () => {
+    load.data = {
+      messages: [{ ...message, sensors: { signal: 1 } }],
+      more: false,
+    };
+    load.sensors = {
+      sensors: [
+        { key: 'signal', label: 'Signal', type: 'customDigital' } as Sensors['sensors'][number],
+      ],
+    };
+    const out = renderToStaticMarkup(<MessageDetails unit={unit} at={at} />);
+    expect(fact(out, 'Signal')).toBe('—');
+  });
 });
