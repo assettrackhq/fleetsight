@@ -260,7 +260,7 @@ it('runs a saved report or a spec, and says why one will not run', async () => {
   expect((await row())?.lastRunAt).toBeInstanceOf(Date);
 
   /// And so is the pair of hints: a call that moves a timestamp is neither read-only nor repeatable.
-  expect(READS.run_report?.annotations.idempotentHint).toBe(false);
+  expect(WRITES.run_report?.annotations.idempotentHint).toBe(false);
 });
 
 it('renames a saved report or replaces its spec, and refuses an id it does not have', async () => {

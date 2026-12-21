@@ -1,7 +1,7 @@
 // The review queue: newest card first, grouped by day, filtered by where it stands. A page arrives
 // and is appended, page one replaces everything, and reaching the end of the list asks for more.
 // A long press on a card moves it without opening it. A chip narrows every state, to the cards the
-// signed-in person owns or to the severe ones, and the counts over the states follow it.
+// signed-in person owns or to the severe ones; counts follow severity, and Mine has none to show.
 import { Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, SectionList, View } from 'react-native';
@@ -46,7 +46,7 @@ export default function Events() {
   const { me } = useSession();
   const assignee = narrowed === 'mine' && me ? me.id : undefined;
   const severity = narrowed === 'high' ? String(LEVEL.high.floor) : undefined;
-  const counts = usePoll('/v1/events/counts', { query: { assignee, severity } });
+  const counts = usePoll('/v1/events/counts', { query: { severity }, skip: narrowed === 'mine' });
   const paging = usePaging(`${review}:${narrowed ?? ''}`);
   const load = usePoll('/v1/events', {
     query: {
@@ -66,7 +66,7 @@ export default function Events() {
   );
   const moved = useReview(reload);
   const choices = CARD_ORDER.map((status) => {
-    const n = status === 'done' ? 0 : counts.data?.[status];
+    const n = status === 'done' || narrowed === 'mine' ? 0 : counts.data?.[status];
     return { value: status, label: n ? `${SHORT[status]} ${n}` : SHORT[status] };
   });
   const narrows: { value: Narrow; label: string }[] = [

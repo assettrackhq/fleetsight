@@ -2,7 +2,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { useLoad, useSend } from '@/api/hooks';
-import type { MediaItem } from '@/api/schema';
+import type { MediaItem, MediaRow } from '@/api/schema';
 import { LIMITS } from '@/config/limits';
 import { mediaTitle } from '@/domain/meta';
 import { feel } from '@/lib/feel';
@@ -21,12 +21,26 @@ import {
   Missing,
   Page,
   Refusal,
+  Segments,
 } from '@/ui';
+
+const filesOf = (item: MediaItem): MediaRow[] => (item.parts?.length ? item.parts : [item]);
+const waiting = (item: MediaItem) => filesOf(item).some((file) => file.status === 'pending');
+const fileLabel = (file: MediaRow) => (file.channel === null ? 'File' : `Channel ${file.channel}`);
 
 /** The library item once it has loaded, so the name field starts from the title it holds. */
 function Item({ id, item }: { id: string; item: MediaItem }) {
+  const files = filesOf(item);
+  const shareable = files.filter((file) => file.status !== 'gone');
   const [name, setName] = useState(item.title ?? '');
   const [saved, setSaved] = useState(item.title ?? '');
+  const [shown, setShown] = useState(
+    (files.find((file) => file.status === 'ready') ?? files[0])?.id ?? id,
+  );
+  const chosen =
+    files.find((file) => file.id === shown) ??
+    files.find((file) => file.status === 'ready') ??
+    files[0];
   const rename = useSend('patch', '/v1/media/{id}');
   const drop = useSend('delete', '/v1/media/{id}');
   const link = useShareLink();
@@ -55,12 +69,22 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
   return (
     <Page>
       <Stack.Screen options={{ title }} />
-      <Inset>
-        {item.status !== 'ready' ? (
+      <Inset gap={SPACE.md}>
+        {!chosen ? null : chosen.status === 'pending' ? (
           <Empty icon="hourglass">The file is still on its way from the camera.</Empty>
+        ) : chosen.status === 'gone' ? (
+          <Empty icon="trash">This file is no longer on the install.</Empty>
         ) : (
-          <Clip mediaId={id} />
+          <Clip key={chosen.id} mediaId={chosen.id} kind={chosen.kind} />
         )}
+        {files.length > 1 ? (
+          <Segments
+            choices={files.map((file) => ({ value: file.id, label: fileLabel(file) }))}
+            chosen={chosen?.id ?? id}
+            onChoose={setShown}
+            label="Camera"
+          />
+        ) : null}
       </Inset>
       <Inset gap={SPACE.md}>
         <Field
@@ -80,12 +104,19 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
       </Inset>
       <Group>
         <ListRow title="Recorded" value={dateTime(item.startedAt)} chevron={false} />
-        <ListRow
-          title="Share a link"
-          icon="link"
-          iconTone="info"
-          onPress={() => link.share([id], name || title)}
-        />
+        {shareable.length > 0 ? (
+          <ListRow
+            title="Share a link"
+            icon="link"
+            iconTone="info"
+            onPress={() =>
+              link.share(
+                shareable.map((file) => file.id),
+                name || title,
+              )
+            }
+          />
+        ) : null}
         <ListRow
           title="Delete"
           icon="trash"
@@ -102,10 +133,10 @@ function Item({ id, item }: { id: string; item: MediaItem }) {
 
 export default function MediaScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  // A file still on its way is watched until it lands; a ready one is read once.
+  // A story still receiving a file is watched until it lands; a ready one is read once.
   const item = useLoad('/v1/media/{id}', {
     params: { id },
-    every: (held) => (held && held.status !== 'ready' ? LIMITS.pollMs : undefined),
+    every: (held) => (held && waiting(held) ? LIMITS.pollMs : undefined),
   });
   if (item.data) return <Item id={id} item={item.data} />;
   if (!item.error) return <Busy label="Finding the video…" />;

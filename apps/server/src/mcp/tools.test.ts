@@ -305,12 +305,33 @@ it('reads one card whole, and refuses an id nobody put on the board', async () =
   expect((gone.structuredContent as { hint?: string }).hint).toContain('list_events');
 });
 
-it("reads one unit's profile with its SIM, and refuses a plate in place of an id", async () => {
+it("reads one unit's whole profile with its SIM, and refuses a plate in place of an id", async () => {
   const answer = await HANDLERS.get_unit!.run({ unitId: 'a' }, NOBODY);
   const data = answer.structuredContent as {
-    unit: { id: string; name: string; plate: string };
+    unit: {
+      id: string;
+      name: string;
+      plate: string;
+      channels: { name: string; on: boolean }[];
+      trip: { own: string[]; ignitionSensor: boolean; settings: { detection: string } };
+    };
   };
-  expect(data.unit).toMatchObject({ id: 'a', name: 'Van A', plate: 'AA-01' });
+  expect(data.unit).toMatchObject({
+    id: 'a',
+    name: 'Van A',
+    plate: 'AA-01',
+    channels: [
+      { name: 'Channel 1', on: true },
+      { name: 'Channel 2', on: true },
+    ],
+    trip: { own: [], ignitionSensor: true, settings: { detection: 'ignition' } },
+  });
+
+  const described = await HANDLERS.describe_schema!.run({ of: 'unit' }, NOBODY);
+  const shapes = described.structuredContent as {
+    shapes: { unit: { fields: Record<string, string> } };
+  };
+  expect(Object.keys(shapes.shapes.unit.fields).sort()).toEqual(Object.keys(data.unit).sort());
 
   /// The one mistake worth refusing by name: a model that read a plate off a report and sent it
   /// as an id would otherwise get an empty answer and believe it.

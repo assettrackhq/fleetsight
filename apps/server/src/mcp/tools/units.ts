@@ -1,14 +1,12 @@
 import { limits } from '../../config/limits.js';
 import { type ReportSpec, runSpec } from '../../domain/dashboards/index.js';
 import {
-  findUnit,
   listUnitGroups,
   listUnits,
   nearestUnits,
   readDeviceLog,
   unitAnswer,
   usageByDay,
-  vehicleAnswer,
 } from '../../domain/fleet/index.js';
 import { tripsOfDay, tripThread } from '../../domain/ingest/index.js';
 import { installZone, readSettings } from '../../domain/settings/index.js';
@@ -139,14 +137,14 @@ export const UNIT_READS: Record<string, ToolShape> = {
     annotations: READ,
     run: async (input) => {
       const id = String(input.unitId ?? '');
-      const unit = await findUnit(id);
+      const unit = (await listUnits([id]))[0];
       if (!unit) {
         return noUnit(id);
       }
       return ok(
         `${unit.name}${unit.plate ? ` (${unit.plate})` : ''}, ${unit.cameraChannels === null ? 'no camera' : `${unit.cameraChannels} channel${unit.cameraChannels === 1 ? '' : 's'}`}.`,
         {
-          unit: vehicleAnswer(unit),
+          unit: unitAnswer(unit),
           dataByDay: await usageByDay(unit.ident),
         },
       );

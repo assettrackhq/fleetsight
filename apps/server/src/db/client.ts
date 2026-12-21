@@ -8,6 +8,7 @@ import {
   type ExtractTablesWithRelations,
   getTableColumns,
   type SQL,
+  sql,
   type Table,
 } from 'drizzle-orm';
 import { drizzle as overPg } from 'drizzle-orm/node-postgres';
@@ -200,7 +201,19 @@ export function detached<T>(work: () => Promise<T>): Promise<T> {
   return transactionOf.exit(work);
 }
 
-export const rawQuery: Raw = (text, params) => deps().database.raw(text, params);
+export const rawQuery: Raw = async (text, params = []) => {
+  const tx = transactionOf.getStore();
+  if (!tx) return deps().database.raw(text, params);
+  /// A raw query inside a transaction has to run on that transaction's connection: the pool or
+  /// PGlite would otherwise wait for the transaction that is waiting for this query.
+  const query = sql.join(
+    text
+      .split(/\$(\d+)/)
+      .map((part, i) => (i % 2 === 0 ? sql.raw(part) : sql`${params[Number(part) - 1] ?? null}`)),
+  );
+  const result = (await tx.execute(query)) as { rows: Record<string, unknown>[] };
+  return { rows: result.rows };
+};
 
 /// The rows of a query written in SQL: both drivers answer `execute` with `{ rows }`.
 export async function rowsOf<T>(query: SQL): Promise<T[]> {

@@ -50,11 +50,21 @@ function parameters(route: Route): Json[] {
     out.push({ name: name[1], in: 'path', required: true, schema: { type: 'string' } });
 
   if (route.query) {
-    const shape = z.toJSONSchema(route.query, { target: 'draft-2020-12', io: 'input' }) as {
-      properties?: Record<string, Json>;
+    const emitted = z.toJSONSchema(route.query, {
+      target: 'draft-2020-12',
+      io: 'input',
+    }) as Json & {
+      $defs?: Record<string, Json>;
     };
-    for (const [name, schema] of Object.entries(shape.properties ?? {}))
-      out.push({ name, in: 'query', required: false, schema });
+    /// A named query schema arrives as a root `$ref` into its own `$defs`; its properties are the
+    /// parameters, not the reference. A schema without an id is already the object itself.
+    const named = typeof emitted.$ref === 'string' ? /^#\/\$defs\/(.+)$/.exec(emitted.$ref) : null;
+    const name = named?.[1];
+    const shape = (name ? emitted.$defs?.[name] : undefined) ?? emitted;
+    const fields = shape as { properties?: Record<string, Json>; required?: string[] };
+    const required = new Set(fields.required ?? []);
+    for (const [name, schema] of Object.entries(fields.properties ?? {}))
+      out.push({ name, in: 'query', required: required.has(name), schema });
   }
 
   return out;

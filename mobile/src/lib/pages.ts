@@ -49,14 +49,14 @@ export function usePaging(filter: string) {
  * over from page one, and `next` for the end of the list. `load` is the read made with the page
  * from `usePaging`; `alsoReload` re-reads whatever else the screen shows beside the list.
  */
-export function usePaged<L extends Pullable & { data: Paging | null }, T>(
+export function usePaged<L extends Pullable & { data: Paging | null; pending: boolean }, T>(
   paging: ReturnType<typeof usePaging>,
   load: L,
   rowsOf: (answer: NonNullable<L['data']>) => T[],
   keyOf: (row: T) => string,
   alsoReload?: () => void,
 ) {
-  const { data } = load;
+  const data = load.pending ? null : load.data;
   const { rows, more } = useAppended(data, data ? rowsOf(data) : undefined, keyOf, paging.filter);
 
   // The poll only re-reads the page it is on, so a row that arrived at the top would never show
@@ -71,7 +71,7 @@ export function usePaged<L extends Pullable & { data: Paging | null }, T>(
   // Only once the page asked for has landed: the list can report its end again before that, and a
   // second step would skip a page.
   const next = () => {
-    if (more && data?.page === paging.page) paging.advance();
+    if (more && !load.pending && data?.page === paging.page) paging.advance();
   };
 
   return { rows, more, pulling, pull, reload, next };
