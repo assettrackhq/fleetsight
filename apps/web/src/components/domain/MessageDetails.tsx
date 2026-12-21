@@ -54,7 +54,7 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   const signalKey = defs
     ? signalSensorOf(defs.sensors.map((s) => ({ id: s.key, name: s.label, type: s.type })))?.id
     : undefined;
-  const signal = msg.sensors[signalKey ?? 'signal'];
+  const signal = signalKey === undefined ? undefined : msg.sensors[signalKey];
 
   return (
     <>
