@@ -175,12 +175,12 @@ live.get('/:vehicleId/:channel/:file', signedIn, async (c) => {
   if (!(await stat(abs).catch(() => null)))
     return c.json({ error: 'the camera has not started yet' }, 404);
 
-  const playlist = file.endsWith('.m3u8');
   return new Response(webStream(createReadStream(abs)), {
     headers: {
       'content-type': TYPE[file.split('.').pop() ?? ''] ?? 'application/octet-stream',
-      // A playlist changes every segment; a segment never changes and is deleted soon after.
-      'cache-control': playlist ? 'no-store' : 'max-age=10',
+      // Never cached: the names are reused when a stream restarts (a new init.mp4 and segments
+      // from seg-00000), and a CDN may lengthen any max-age past what the browser holds.
+      'cache-control': 'no-store',
     },
   });
 });

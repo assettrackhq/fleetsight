@@ -57,6 +57,12 @@ it('serves the fMP4 playlist, init segment and media segments with their own typ
   expect(await typeOf('seg-00001.m4s')).toBe('200 video/iso.segment');
   expect(await typeOf('old.ts')).toBe('200 video/mp2t');
 
+  // Names are reused when a stream restarts, so no file may be cached.
+  for (const file of ['index.m3u8', 'init.mp4', 'seg-00001.m4s']) {
+    const res = await app.request(`/v1/1/${file}`);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+  }
+
   expect((await app.request('/v1/1/notes.txt')).status).toBe(400);
   expect((await app.request('/v1/1/seg-00099.m4s')).status).toBe(404);
 });
