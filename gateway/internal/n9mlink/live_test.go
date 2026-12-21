@@ -82,7 +82,7 @@ func newLiveRig(t *testing.T, every time.Duration, allow *admit.Allowlist) *live
 }
 
 // connectLiveRecorder opens the control link, reads the CONNECT acknowledgement and
-// the CONFIGMODEL GET the gateway sends on connect.
+// the two CONFIGMODEL GETs the gateway sends on connect: MAIN+TIMEP+DOSD, then AR.
 func connectLiveRecorder(t *testing.T, addr, ident, sessionID string) (net.Conn, *n9m.FrameReader) {
 	t.Helper()
 	control, frames := dial(t, addr)
@@ -95,6 +95,20 @@ func connectLiveRecorder(t *testing.T, addr, ident, sessionID string) (net.Conn,
 	config := readJSON(t, frames)
 	if config["MODULE"] != "CONFIGMODEL" || config["OPERATION"] != "GET" || config["SESSION"] != sessionID {
 		t.Fatalf("channel config request %v", config)
+	}
+	p, _ := config["PARAMETER"].(map[string]any)
+	mdvr, _ := p["MDVR"].(map[string]any)
+	if mdvr["TIMEP"] != "?" || mdvr["MAIN"] != "?" || mdvr["DOSD"] != "?" || len(mdvr) != 3 {
+		t.Fatalf("main channel config request %v, want the original TIMEP+MAIN+DOSD placeholders", config)
+	}
+	arConfig := readJSON(t, frames)
+	if arConfig["MODULE"] != "CONFIGMODEL" || arConfig["OPERATION"] != "GET" || arConfig["SESSION"] != sessionID {
+		t.Fatalf("AR config request %v", arConfig)
+	}
+	p, _ = arConfig["PARAMETER"].(map[string]any)
+	mdvr, _ = p["MDVR"].(map[string]any)
+	if mdvr["AR"] != "?" || len(mdvr) != 1 {
+		t.Fatalf("AR config request %v, want a separate AR placeholder", arConfig)
 	}
 	return control, frames
 }
@@ -763,8 +777,17 @@ func TestN9MChannelConfigRequestsMainAndSub(t *testing.T) {
 	}
 	p, _ := config["PARAMETER"].(map[string]any)
 	mdvr, _ := p["MDVR"].(map[string]any)
-	if mdvr["MAIN"] != "?" || mdvr["AR"] != "?" {
-		t.Fatalf("channel config request %v, want both MAIN and AR placeholders", config)
+	if mdvr["TIMEP"] != "?" || mdvr["MAIN"] != "?" || mdvr["DOSD"] != "?" || len(mdvr) != 3 {
+		t.Fatalf("channel config request %v, want the original TIMEP+MAIN+DOSD placeholders", config)
+	}
+	arConfig := readJSON(t, frames)
+	if arConfig["MODULE"] != "CONFIGMODEL" || arConfig["OPERATION"] != "GET" {
+		t.Fatalf("AR config request %v", arConfig)
+	}
+	p, _ = arConfig["PARAMETER"].(map[string]any)
+	mdvr, _ = p["MDVR"].(map[string]any)
+	if mdvr["AR"] != "?" || len(mdvr) != 1 {
+		t.Fatalf("AR config request %v, want a separate AR placeholder", arConfig)
 	}
 }
 

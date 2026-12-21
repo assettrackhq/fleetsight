@@ -15,20 +15,17 @@ type channelFPS struct {
 	sub  float64
 }
 
-// channelConfigRequest asks for both the main and sub stream encoder parameters in
-// one CONFIGMODEL GET. The device fills the "?" placeholders in place, like the
-// library's GetChannelConfig, but also returns AR.VEC for the sub stream.
-func channelConfigRequest(session string) ([]byte, error) {
+// channelARConfigRequest asks for the sub stream encoder parameters in their own
+// CONFIGMODEL GET. AR goes separately from the MAIN+TIMEP+DOSD request so a firmware
+// that refuses the AR group cannot cost the main stream rates.
+func channelARConfigRequest(session string) ([]byte, error) {
 	type parameter struct {
 		MDVR struct {
-			TimeP string `json:"TIMEP"`
-			Main  string `json:"MAIN"`
-			AR    string `json:"AR"`
-			DOSD  string `json:"DOSD"`
+			AR string `json:"AR"`
 		} `json:"MDVR"`
 	}
 	var p parameter
-	p.MDVR.TimeP, p.MDVR.Main, p.MDVR.AR, p.MDVR.DOSD = "?", "?", "?", "?"
+	p.MDVR.AR = "?"
 	return json.Marshal(struct {
 		Module    string    `json:"MODULE"`
 		Operation string    `json:"OPERATION"`
@@ -42,26 +39,45 @@ func channelConfigRequest(session string) ([]byte, error) {
 	})
 }
 
+// parsedChannelFPS is one CONFIGMODEL GET answer split into its streams. A stream
+// whose array could not be decoded is ignored on its own, keeping any error so the
+// caller can log it without dropping the other stream.
+type parsedChannelFPS struct {
+	main, sub       map[int]float64
+	mainErr, subErr error
+}
+
 // parseChannelFPS reads the configured frame rates of both streams from a
-// CONFIGMODEL GET answer. The arrays are indexed by channel position (0 is channel
-// 1), not by LCN: the recorder reports LCN 1 for several MAIN entries, so using it
-// overwrites channel 1 with another camera's rate and leaves later channels unknown.
+// CONFIGMODEL GET answer. A stream whose array is undecodable is left nil.
 func parseChannelFPS(m *n9m.Message) (main, sub map[int]float64, err error) {
+	parsed, err := parseChannelFPSResult(m)
+	if err != nil {
+		return nil, nil, err
+	}
+	return parsed.main, parsed.sub, nil
+}
+
+// parseChannelFPSResult reads MAIN and the sub stream array independently. The
+// arrays are indexed by channel position (0 is channel 1), not by LCN: the recorder
+// reports LCN 1 for several MAIN entries, so using it overwrites channel 1 with
+// another camera's rate and leaves later channels unknown.
+func parseChannelFPSResult(m *n9m.Message) (parsedChannelFPS, error) {
+	var out parsedChannelFPS
 	if m.Module != n9m.ModuleConfig || m.Operation != n9m.OpGet {
-		return nil, nil, fmt.Errorf("n9m: %s/%s is not a configuration answer", m.Module, m.Operation)
+		return out, fmt.Errorf("n9m: %s/%s is not a configuration answer", m.Module, m.Operation)
 	}
 	if len(bytes.TrimSpace(m.Parameter)) == 0 {
-		return nil, nil, nil
+		return out, nil
 	}
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(m.Parameter, &top); err != nil {
-		return nil, nil, fmt.Errorf("n9m: decode configuration: %w", err)
+		return out, fmt.Errorf("n9m: decode configuration: %w", err)
 	}
 	mdvr := top
 	if raw := bytes.TrimSpace(top["MDVR"]); len(raw) > 0 && raw[0] == '{' {
 		var nested map[string]json.RawMessage
 		if err := json.Unmarshal(raw, &nested); err != nil {
-			return nil, nil, fmt.Errorf("n9m: decode configuration MDVR: %w", err)
+			return out, fmt.Errorf("n9m: decode configuration MDVR: %w", err)
 		}
 		mdvr = nested
 	}
@@ -70,43 +86,58 @@ func parseChannelFPS(m *n9m.Message) (main, sub map[int]float64, err error) {
 	if len(bytes.TrimSpace(mainRaw)) == 0 || bytes.TrimSpace(mainRaw)[0] != '[' {
 		mainRaw = top["MAIN"]
 	}
-	main, err = decodeRateArray(mainRaw)
-	if err != nil {
-		return nil, nil, fmt.Errorf("n9m: decode MAIN: %w", err)
+	out.main, out.mainErr = decodeRateArray(mainRaw)
+	if out.mainErr != nil {
+		out.main = nil
+		out.mainErr = fmt.Errorf("decode MAIN: %w", out.mainErr)
 	}
+	out.sub, out.subErr = decodeSubRates(mdvr, top)
+	return out, nil
+}
 
-	subRaw := mdvr["AR-VEC"]
-	if len(bytes.TrimSpace(subRaw)) == 0 {
-		subRaw = top["AR-VEC"]
+// decodeSubRates reads the sub stream array from an AR-VEC array or the VEC array
+// inside an AR group, at the MDVR level or the top level of PARAMETER.
+func decodeSubRates(mdvr, top map[string]json.RawMessage) (map[int]float64, error) {
+	candidates := []json.RawMessage{
+		mdvr["AR-VEC"], top["AR-VEC"],
+		mdvr["AR.VEC"], top["AR.VEC"],
+		mdvr["AR"], top["AR"],
 	}
-	sub, err = decodeRateArray(subRaw)
-	if err != nil {
-		return nil, nil, fmt.Errorf("n9m: decode AR-VEC: %w", err)
-	}
-	if len(sub) == 0 {
-		sub, err = decodeARVEC(subRaw)
+	var firstErr error
+	for _, raw := range candidates {
+		raw = bytes.TrimSpace(raw)
+		if len(raw) == 0 {
+			continue
+		}
+		var rates map[int]float64
+		var err error
+		switch raw[0] {
+		case '[':
+			rates, err = decodeRateArray(raw)
+		case '{':
+			rates, err = decodeARVEC(raw)
+		default:
+			continue
+		}
 		if err != nil {
-			return nil, nil, fmt.Errorf("n9m: decode AR-VEC: %w", err)
+			if firstErr == nil {
+				firstErr = fmt.Errorf("decode AR.VEC: %w", err)
+			}
+			continue
+		}
+		if len(rates) > 0 {
+			return rates, nil
 		}
 	}
-	if len(sub) == 0 {
-		arRaw := mdvr["AR"]
-		if len(bytes.TrimSpace(arRaw)) == 0 {
-			arRaw = top["AR"]
-		}
-		sub, err = decodeARVEC(arRaw)
-		if err != nil {
-			return nil, nil, fmt.Errorf("n9m: decode AR.VEC: %w", err)
-		}
-	}
-	return main, sub, nil
+	return nil, firstErr
 }
 
 // decodeRateArray decodes a MAIN or VEC array into rates keyed by channel. LCN is
-// used when the array's positive rates name distinct channels, which keeps sparse
-// answers from older firmware working; the real MAIN array repeats LCN 1 across
-// several cameras, so there the array position (0 is channel 1) is the channel.
-// A placeholder echo ("?") or null is not an answer and yields no rates.
+// used when every entry names a distinct positive channel, including entries with no
+// positive rate, which keeps sparse answers from older firmware working; the real
+// MAIN array repeats LCN 1 across several cameras, so there the array position
+// (0 is channel 1) is the channel. A placeholder echo ("?") or null is not an
+// answer and yields no rates.
 func decodeRateArray(raw json.RawMessage) (map[int]float64, error) {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 || raw[0] != '[' {
@@ -120,20 +151,21 @@ func decodeRateArray(raw json.RawMessage) (map[int]float64, error) {
 		return nil, err
 	}
 	byLCN := make(map[int]float64, len(entries))
+	seenLCN := make(map[int]struct{}, len(entries))
 	lcnUsable := true
 	for _, e := range entries {
-		if e.FR <= 0 {
-			continue
-		}
 		if e.LCN <= 0 {
 			lcnUsable = false
 			break
 		}
-		if _, dup := byLCN[e.LCN]; dup {
+		if _, dup := seenLCN[e.LCN]; dup {
 			lcnUsable = false
 			break
 		}
-		byLCN[e.LCN] = e.FR
+		seenLCN[e.LCN] = struct{}{}
+		if e.FR > 0 {
+			byLCN[e.LCN] = e.FR
+		}
 	}
 	if lcnUsable && len(byLCN) > 0 {
 		return byLCN, nil

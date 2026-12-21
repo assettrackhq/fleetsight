@@ -68,6 +68,9 @@ func connectTestRecorder(t *testing.T, addr string) (net.Conn, *n9m.FrameReader)
 	if config := readJSON(t, frames); config["OPERATION"] != "GET" {
 		t.Fatalf("channel config request %v", config)
 	}
+	if arConfig := readJSON(t, frames); arConfig["OPERATION"] != "GET" {
+		t.Fatalf("AR config request %v", arConfig)
+	}
 	return c, frames
 }
 

@@ -179,6 +179,9 @@ func TestRecorderSession(t *testing.T) {
 	if config := readJSON(t, frames); config["MODULE"] != "CONFIGMODEL" || config["OPERATION"] != "GET" || config["SESSION"] != "s1" {
 		t.Fatalf("channel config request: %v", config)
 	}
+	if arConfig := readJSON(t, frames); arConfig["MODULE"] != "CONFIGMODEL" || arConfig["OPERATION"] != "GET" || arConfig["SESSION"] != "s1" {
+		t.Fatalf("AR config request: %v", arConfig)
+	}
 
 	sendJSON(t, c, string(sample(t, "keepalive.json")))
 	ack = readJSON(t, frames)

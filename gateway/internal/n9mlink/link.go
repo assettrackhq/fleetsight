@@ -57,6 +57,8 @@ type link struct {
 	params map[string]any
 	// modemOfflineLogged keeps a recorder's offline modem report to one INFO line per link.
 	modemOfflineLogged bool
+	// configDecodeLogged keeps a recorder's undecodable frame rate block to one line per link.
+	configDecodeLogged bool
 	// satellites is the latest GPS.PLANNET telemetry reported, when it carried one.
 	satellites *int
 	// rawMu guards rawWait, the one raw diagnostic command waiting for an answer.
@@ -139,11 +141,16 @@ func (s *Server) register(c net.Conn, m *n9m.Message) (*link, error) {
 	s.conns.Name(addr, ident)
 	// Ask for the configured frame rates before any live session can use them: the
 	// media channel carries no timestamps, so its clock is reconstructed from FPS.
-	config, err := channelConfigRequest(m.Session)
+	if err := ln.writeJSON(n9m.GetChannelConfig(m.Session)); err != nil {
+		return nil, err
+	}
+	// AR is a second GET so a firmware that refuses the sub stream group cannot
+	// take the original MAIN+TIMEP+DOSD answer with it.
+	arConfig, err := channelARConfigRequest(m.Session)
 	if err != nil {
 		return nil, err
 	}
-	if err := ln.writeJSON(config); err != nil {
+	if err := ln.writeJSON(arConfig); err != nil {
 		return nil, err
 	}
 	// The link is known before the session book says the recorder is online, so an
@@ -190,13 +197,20 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		ln.resolve(m.Operation, res)
 		return nil
 	case n9m.KindChannelConfig:
-		main, sub, err := parseChannelFPS(m)
+		parsed, err := parseChannelFPSResult(m)
 		if err != nil {
 			s.opts.Raw.Note("unreadable", ln.ident, uint32(typ), m.Raw())
 			return nil
 		}
-		ln.setFPS(main, sub)
-		s.applyFPS(ln.ident, main, sub)
+		if parsed.mainErr != nil || parsed.subErr != nil {
+			if !ln.configDecodeLogged {
+				slog.Info("n9m ignoring undecodable channel config part",
+					slog.String("ident", ln.ident), slog.Any("err", errors.Join(parsed.mainErr, parsed.subErr)))
+				ln.configDecodeLogged = true
+			}
+		}
+		ln.setFPS(parsed.main, parsed.sub)
+		s.applyFPS(ln.ident, parsed.main, parsed.sub)
 		return nil
 	case n9m.KindKeepalive:
 		return ln.writeJSON(n9m.AckKeepalive(m.Session))

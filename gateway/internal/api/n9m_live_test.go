@@ -137,14 +137,16 @@ func dialN9MControl(t *testing.T, r *n9mRig) *n9mControl {
 	if err != nil || m.Operation != n9m.OpConnect {
 		t.Fatalf("connect answer %q: %v", payload, err)
 	}
-	payload, err = frames.Next()
-	if err != nil {
-		t.Fatal(err)
+	for range 2 {
+		payload, err = frames.Next()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m, err := n9m.Parse(payload); err != nil || m.Kind() != n9m.KindChannelConfig || m.Session != session {
+			t.Fatalf("channel config request %q: %v", payload, err)
+		}
 	}
-	if m, err := n9m.Parse(payload); err != nil || m.Kind() != n9m.KindChannelConfig || m.Session != session {
-		t.Fatalf("channel config request %q: %v", payload, err)
-	}
-	// The gateway writes both frames before it records the link, so reading them does not
+	// The gateway writes all three frames before it records the link, so reading them does not
 	// mean an order can go out yet; the session book saying online does, as on the platform.
 	for deadline := time.Now().Add(5 * time.Second); !r.sessions.Has("n9m", n9mIdent); {
 		if time.Now().After(deadline) {

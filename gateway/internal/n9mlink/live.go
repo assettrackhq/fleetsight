@@ -547,6 +547,14 @@ func (s *Server) applyFPS(ident string, main, sub map[int]float64) {
 		if key.ident != ident || sess.stopped {
 			continue
 		}
+		// Each answer carries one stream's rates; leave sessions on the other stream alone.
+		if sess.sub {
+			if len(sub) == 0 {
+				continue
+			}
+		} else if len(main) == 0 {
+			continue
+		}
 		if fps := channelFPSFor(main, sub, key.channel, sess.sub); fps > 0 {
 			sess.clock.FPS = fps
 		}
