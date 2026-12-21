@@ -2,10 +2,29 @@ import type { IngestMedia, IngestPosition } from '@fleetsight/contract';
 import { expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');
-const { sdRequest, vehicle } = await import('../../db/schema.js');
+const { calcState, sdRequest, vehicle } = await import('../../db/schema.js');
 const { fromCamera, offsetFrom, offsetOf, onCamera, toUtc } = await import('./clock.js');
 
-await db.insert(vehicle).values({ id: 'veh1', ident: 'cam-1', name: 'One' });
+await db
+  .insert(vehicle)
+  .values({ id: 'veh1', ident: 'cam-1', name: 'One', expectedProtocol: 'jt808' });
+await db.insert(vehicle).values({
+  id: 'veh-n9m',
+  ident: 'cam-n9m',
+  name: 'Recorder',
+  protocol: 'n9m',
+  expectedProtocol: 'jt808',
+});
+await db.insert(vehicle).values({
+  id: 'veh-n9m-expected',
+  ident: 'cam-n9m-expected',
+  name: 'Expected recorder',
+  expectedProtocol: 'n9m',
+});
+await db.insert(calcState).values([
+  { deviceKey: 'veh-n9m', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
+  { deviceKey: 'veh-n9m-expected', name: 'clock', state: { offsetMs: 3 * 3_600_000 } },
+]);
 await db.insert(sdRequest).values({
   id: 'p1',
   vehicleId: 'veh1',
@@ -99,4 +118,14 @@ it('asks for footage in the camera time and reads its answer back as UTC', async
   );
   expect((await fromCamera('veh1'))('2026-12-05T00:26:12.000Z')).toBe('2026-12-04T22:26:12.000Z');
   expect(await offsetOf('no-such-vehicle')).toBe(0);
+});
+
+it('leaves an n9m card in UTC even with a learned offset stored', async () => {
+  for (const id of ['veh-n9m', 'veh-n9m-expected']) {
+    expect(await offsetOf(id)).toBe(0);
+    expect(await onCamera(id, new Date('2026-12-04T22:26:12.000Z'))).toBe(
+      '2026-12-04T22:26:12.000Z',
+    );
+    expect((await fromCamera(id))('2026-12-05T00:26:12.000Z')).toBe('2026-12-05T00:26:12.000Z');
+  }
 });

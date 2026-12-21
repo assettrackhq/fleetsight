@@ -120,6 +120,13 @@ export async function toUtc(batch: IngestBatch): Promise<IngestBatch> {
 
 /** How far this vehicle's camera clock runs ahead of UTC; 0 until it has reported live. */
 export async function offsetOf(vehicleId: string): Promise<number> {
+  const [row] = await db
+    .select({ protocol: vehicle.protocol, expected: vehicle.expectedProtocol })
+    .from(vehicle)
+    .where(eq(vehicle.id, vehicleId));
+  /// The gateway converts N9M card times itself with the recorder's own zone, so its card
+  /// already speaks UTC; adding this install's learned offset would shift it a second time.
+  if ((row?.protocol ?? row?.expected) === 'n9m') return 0;
   return (await stored([vehicleId])).get(vehicleId) ?? 0;
 }
 
