@@ -62,12 +62,14 @@ type Server struct {
 
 	// liveMu guards the control links and the live sessions their recorders asked
 	// for; listener mu above only guards the socket.
-	liveMu          sync.Mutex
-	links           map[string]*link
-	liveSessions    map[liveKey]*liveSession
-	pendingStreams  map[string]*liveRequest
-	pendingCaptures map[string]*captureRequest
-	identLocks      map[string]*sync.Mutex
+	liveMu           sync.Mutex
+	links            map[string]*link
+	liveSessions     map[liveKey]*liveSession
+	pendingStreams   map[string]*liveRequest
+	playbackSessions map[playbackKey]*playbackSession
+	pendingPlaybacks map[string]*playbackRequest
+	pendingCaptures  map[string]*captureRequest
+	identLocks       map[string]*sync.Mutex
 	// liveEvery is how long a live session waits for a key picture before it
 	// re-requests the stream.
 	liveEvery time.Duration
@@ -96,9 +98,12 @@ func New(o Options) *Server {
 		opts: o, conns: o.Meter.Conns(),
 		gate:  admit.NewGate(o.PreAuthTimeout, o.MaxConns, o.MaxConnsPerIP, o.Now),
 		links: map[string]*link{}, liveSessions: map[liveKey]*liveSession{},
-		pendingStreams: map[string]*liveRequest{}, pendingCaptures: map[string]*captureRequest{},
-		identLocks: map[string]*sync.Mutex{},
-		liveEvery:  liveKeyWait, liveIdle: liveIdleWait, commandWait: o.CommandWait,
+		pendingStreams:   map[string]*liveRequest{},
+		playbackSessions: map[playbackKey]*playbackSession{},
+		pendingPlaybacks: map[string]*playbackRequest{},
+		pendingCaptures:  map[string]*captureRequest{},
+		identLocks:       map[string]*sync.Mutex{},
+		liveEvery:        liveKeyWait, liveIdle: liveIdleWait, commandWait: o.CommandWait,
 	}
 	s.door = o.Sessions.Door("n9m", s.gate.Closing)
 	return s
@@ -148,5 +153,6 @@ func (s *Server) Close() error {
 		slog.Warn("n9m links still running after the listener closed", slog.Duration("waited", admit.ShutWait))
 	}
 	s.stopAllLive()
+	s.stopAllPlayback()
 	return err
 }

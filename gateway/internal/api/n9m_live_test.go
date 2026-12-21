@@ -43,6 +43,7 @@ type n9mRig struct {
 	liveDir   string
 	mediaDir  string
 	streams   *live.Server
+	n9mSrv    *n9mlink.Server
 	sessions  *session.Book
 }
 
@@ -70,6 +71,7 @@ func newN9MRig(t *testing.T) *n9mRig {
 	liveDir := t.TempDir()
 	ffmpeg := filepath.Join(t.TempDir(), "ffmpeg")
 	script := "#!/bin/sh\nfor a in \"$@\"; do last=\"$a\"; done\n" +
+		"case \"$*\" in *mjpeg*) printf '\\377\\330\\377\\331'; exit 0;; esac\n" +
 		"dir=$(dirname \"$last\")\necho \"$@\" > \"$dir/args\"\n" +
 		"cat > \"$dir/fed.h264\"\ntouch \"$last\"\n"
 	if err := os.WriteFile(ffmpeg, []byte(script), 0o755); err != nil {
@@ -106,7 +108,7 @@ func newN9MRig(t *testing.T) *n9mRig {
 
 	return &n9mRig{
 		api: control.URL, n9mAddr: n9mPort.Addr().String(), mediaAddr: n9mMediaAddr,
-		liveDir: liveDir, mediaDir: mediaDir, streams: streams, sessions: sessions,
+		liveDir: liveDir, mediaDir: mediaDir, streams: streams, n9mSrv: n9mSrv, sessions: sessions,
 	}
 }
 
