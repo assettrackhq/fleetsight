@@ -1,22 +1,24 @@
+import { wallAt } from '@routly/contract';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { HOUR_MS, MINUTE_MS, SECOND_MS } from '@/domain/time';
+import { timeZone } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 const PARTS = [
-  { name: 'hours', tip: m.unit_tip_hours, ms: HOUR_MS, max: 23, of: (d: Date) => d.getHours() },
+  { name: 'hours', tip: m.unit_tip_hours, ms: HOUR_MS, max: 23, of: (d: Date) => d.getUTCHours() },
   {
     name: 'minutes',
     tip: m.unit_tip_minutes,
     ms: MINUTE_MS,
     max: 59,
-    of: (d: Date) => d.getMinutes(),
+    of: (d: Date) => d.getUTCMinutes(),
   },
   {
     name: 'seconds',
     tip: m.unit_tip_seconds,
     ms: SECOND_MS,
     max: 59,
-    of: (d: Date) => d.getSeconds(),
+    of: (d: Date) => d.getUTCSeconds(),
   },
 ] as const;
 
@@ -30,7 +32,8 @@ export function MomentField({
   value: number;
   onChange: (next: number) => void;
 }) {
-  const at = new Date(value);
+  // The reader's clock read as UTC, so the parts come off it with the UTC getters.
+  const at = new Date(wallAt(value, timeZone()));
   return (
     <span className="tabular-nums inline-flex items-center" title={label}>
       {PARTS.map((part, i) => (

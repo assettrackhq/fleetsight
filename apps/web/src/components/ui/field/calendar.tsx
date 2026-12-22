@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { type DateRange, DayPicker } from 'react-day-picker';
 import { CALENDAR } from './shared.js';
-import { formatDay } from './typed.js';
+import { calendarDayOf, formatDay } from './typed.js';
 
 const startOfMonth = (day: Date) => new Date(day.getFullYear(), day.getMonth(), 1);
 
@@ -42,7 +42,7 @@ function useFirstFocus() {
 export function DayCalendar({ picked, from, to, marked, onPick, onMonth }: DayCalendarProps) {
   const root = useFirstFocus();
   const [month, setMonth] = useState(() =>
-    monthBounds(from, to, picked ?? to ?? from ?? new Date()),
+    monthBounds(from, to, picked ?? to ?? from ?? calendarDayOf(new Date())),
   );
   const pickedKey = picked ? formatDay(picked) : '';
   const boundsKey = `${from ? formatDay(from) : ''}|${to ? formatDay(to) : ''}`;
@@ -63,6 +63,7 @@ export function DayCalendar({ picked, from, to, marked, onPick, onMonth }: DayCa
     <div ref={root}>
       <DayPicker
         mode="single"
+        today={calendarDayOf(new Date())}
         selected={picked}
         month={month}
         onMonthChange={(next) => {
@@ -98,16 +99,18 @@ export interface RangeCalendarProps {
 
 /** Two months, a range drafted across them. */
 export function RangeCalendar({ draft, month, onMonth, reach, onSelect }: RangeCalendarProps) {
+  const today = calendarDayOf(new Date());
   return (
     <DayPicker
       mode="range"
+      today={today}
       numberOfMonths={2}
       selected={draft}
       month={month}
       onMonthChange={onMonth}
-      endMonth={new Date()}
+      endMonth={today}
       weekStartsOn={1}
-      disabled={[{ after: new Date() }, ...reach]}
+      disabled={[{ after: today }, ...reach]}
       onSelect={(_, day) => onSelect(day)}
       classNames={{
         ...CALENDAR,

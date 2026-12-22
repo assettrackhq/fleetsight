@@ -7,16 +7,7 @@ import { m } from '@/paraglide/messages.js';
 import { LazyDayCalendar, preloadCalendar } from './calendar-lazy.js';
 import { Select } from './select.js';
 import { base, type Change, POPUP, useLayer } from './shared.js';
-import { formatDay } from './typed.js';
-
-/** "2026-12-02" as that calendar day here, not as midnight UTC (which is the day before in the west). */
-function parseDay(day: string | undefined): Date | undefined {
-  if (!day) return undefined;
-  const [y, m, d] = day.split('-').map(Number);
-  if (!y || !m || !d) return undefined;
-  const at = new Date(y, m - 1, d);
-  return at.getFullYear() === y && at.getMonth() === m - 1 && at.getDate() === d ? at : undefined;
-}
+import { calendarDay, formatDay } from './typed.js';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -62,9 +53,9 @@ export function DateField({
 }) {
   const layer = useLayer();
   const [open, setOpen] = useState(false);
-  const picked = parseDay(value);
-  const from = parseDay(min);
-  const to = parseDay(max);
+  const picked = calendarDay(value);
+  const from = calendarDay(min);
+  const to = calendarDay(max);
   const pick = (day: string) => {
     onChange({ currentTarget: { value: day } });
     setOpen(false);
@@ -84,7 +75,7 @@ export function DateField({
         )}
       >
         {icon ?? <CalendarDays className="size-3.5 shrink-0 text-muted-foreground" />}
-        {iconOnly ? null : <span className="truncate">{picked ? date(picked) : placeholder}</span>}
+        {iconOnly ? null : <span className="truncate">{picked ? date(value) : placeholder}</span>}
       </PopoverPrimitive.Trigger>
       <PopoverPrimitive.Portal container={layer}>
         <PopoverPrimitive.Content

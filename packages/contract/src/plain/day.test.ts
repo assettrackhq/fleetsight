@@ -1,6 +1,6 @@
-import { HOUR_MS } from '@routly/contract';
 import { expect, it } from 'vitest';
-import { dayIn, daySpan, isZone } from './day.js';
+import { dayIn, daySpan, instantOf, isZone, wallAt } from './day.js';
+import { HOUR_MS } from './units.js';
 
 it('starts a Warsaw day an hour before UTC midnight in winter and two in summer', () => {
   expect(new Date(daySpan('2026-01-15', 'Europe/Warsaw').start).toISOString()).toBe(
@@ -31,4 +31,18 @@ it('reads a UTC day as UTC midnight to midnight', () => {
 it('knows a zone from a name that is not one', () => {
   expect(isZone('Europe/Warsaw')).toBe(true);
   expect(isZone('Mars/Base')).toBe(false);
+});
+
+it('reads a wall clock back to its instant, on the days the clocks change too', () => {
+  const zone = 'Europe/Warsaw';
+  const instant = (wall: string) =>
+    new Date(instantOf(Date.parse(`${wall}:00.000Z`), zone)).toISOString().slice(0, 16);
+  expect(instant('2026-01-15T12:30')).toBe('2026-01-15T11:30');
+  expect(instant('2026-03-29T01:30')).toBe('2026-03-29T00:30');
+  expect(instant('2026-03-29T02:30')).toBe('2026-03-29T01:30');
+  expect(instant('2026-03-29T12:00')).toBe('2026-03-29T10:00');
+  expect(instant('2026-10-25T02:30')).toBe('2026-10-25T00:30');
+  expect(instant('2026-10-25T12:00')).toBe('2026-10-25T11:00');
+  const at = Date.parse('2026-07-15T08:09:10.123Z');
+  expect(instantOf(wallAt(at, 'America/New_York'), 'America/New_York')).toBe(at);
 });

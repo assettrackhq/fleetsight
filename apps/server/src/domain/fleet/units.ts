@@ -3,6 +3,8 @@
 import {
   type CameraHealth,
   cameraHealthOf,
+  dayIn,
+  daySpan,
   METRES_PER_KM,
   UNIT_STATUS,
   type UnitStatus,
@@ -32,7 +34,6 @@ import {
   type Vehicle,
   vehicle,
 } from '../../db/schema.js';
-import { dayIn, daySpan } from '../../reports/day.js';
 import { addressesAt } from '../core/index.js';
 import { zonesNow } from '../zones/index.js';
 import { channelsOf } from './channels.js';

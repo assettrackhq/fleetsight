@@ -1,8 +1,9 @@
 // What a tested alert's starts and ends would have come to, judged in memory by the rules
 // `writeFirings` applies to real ones, from an empty start: no firing before the window counts.
+
 import type { AlertEdge, TestFiring as WireFiring } from '@routly/contract';
+import { localAt } from '@routly/contract';
 import { DAY_MS, MINUTE_MS } from '../../config/time.js';
-import { localAt } from '../../reports/day.js';
 import type { Draft } from './validate.js';
 
 /// A start or an end the alert's trigger made, with what it measured; an end knows when its

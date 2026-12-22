@@ -23,6 +23,7 @@ import { FailedState } from './components/ui/feedback.tsx';
 import { Receipt } from './components/ui/notice';
 import { backgroundOf, isSettingsPath } from './lib/location.ts';
 import { m } from './paraglide/messages.js';
+import { adoptZones, forgetZones } from './readerZone.ts';
 
 /// Screens load as their own chunks: the map and the charts weigh a megabyte each, and
 /// only some routes want either, so neither belongs in the entry download. The downloads
@@ -87,6 +88,7 @@ function Console() {
         (user) => {
           adoptAppearance(user.appearance);
           adoptMeasurement(user.measurement, seen);
+          adoptZones(user);
           adoptNotifying(user.notifying);
           adoptLimits(user.limits);
           void resumePush().catch(() => {});
@@ -100,6 +102,7 @@ function Console() {
           if (failed instanceof ApiError && failed.status === 401) {
             forgetAppearanceRow();
             forgetMeasurement();
+            forgetZones();
             forgetNotifyingRow();
             setMe(null);
             setProblem(null);
@@ -156,6 +159,7 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
             () => {
               forgetAppearanceRow();
               forgetMeasurement();
+              forgetZones();
               forgetNotifyingRow();
               onSignedOut();
               brandChanged();
@@ -163,6 +167,7 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
             () => {
               forgetAppearanceRow();
               forgetMeasurement();
+              forgetZones();
               forgetNotifyingRow();
               onSignedOut();
               brandChanged();

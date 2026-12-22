@@ -6,11 +6,11 @@ import { MediaCard } from '@/components/domain/media/card';
 import { EmptyState, FailedState } from '@/components/ui/feedback';
 import { addDays, ofDay, type When } from '@/domain/period';
 import { todayYmd } from '@/domain/time';
-import { ago, day } from '@/format';
+import { ago, day, dayHeading } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { DayFeed, TIMELINE_DAYS } from './feed.js';
-import { dayHeading, PART_HEAD } from './parts.js';
+import { PART_HEAD } from './parts.js';
 
 const listeners = new Set<() => void>();
 
@@ -145,9 +145,7 @@ function MediaDay({
   return (
     <section ref={register} data-day={ymd}>
       <h3 className={cn(PART_HEAD, 'gap-2')}>
-        <span className="shrink-0">
-          {ymd === today ? m.common_badge_today() : dayHeading.format(new Date(`${ymd}T00:00:00`))}
-        </span>
+        <span className="shrink-0">{ymd === today ? m.common_badge_today() : dayHeading(ymd)}</span>
         {media.length ? (
           <span className="tabular-nums ml-auto font-normal text-muted-foreground">
             {[

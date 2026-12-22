@@ -39,12 +39,12 @@ const FILE_UNITS: Partial<Record<NonNullable<Column['shape']>, string>> = {
 /**
  * A column's heading. On screen only the figures that stay bare carry a unit: durations, sizes and
  * hours write theirs in each cell. A file holds the raw numbers, so its heading names the raw unit,
- * and the zone its times are written in.
+ * and the zone its times are written in and its days are cut in.
  */
 export function heading(column: Column, forFile = false): string {
-  const { shape, label } = column;
+  const { key, shape, label } = column;
   if (forFile) {
-    if (shape === 'stamp') return `${label} (${timeZone()})`;
+    if (shape === 'stamp' || key === 'day') return `${label} (${timeZone()})`;
     if (shape === 'km') return `${label} (${distanceUnit()})`;
     if (shape === 'kmh') return `${label} (${speedUnit()})`;
     const unit = shape && FILE_UNITS[shape];

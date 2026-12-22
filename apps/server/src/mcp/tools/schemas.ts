@@ -1,9 +1,8 @@
-import { alertBody } from '@routly/contract';
+import { alertBody, dayOf } from '@routly/contract';
 import { z } from 'zod';
 import { limits } from '../../config/limits.js';
 import { CARD_STATUS } from '../../domain/core/index.js';
 import { UNIT_STATUS } from '../../domain/fleet/index.js';
-import { dayOf } from '../../reports/day.js';
 import { LIMIT_HINT } from '../wire.js';
 
 /// Written by `page()` as an offset, and an offset a model made up is no cursor: digits, and few

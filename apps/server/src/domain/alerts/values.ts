@@ -1,6 +1,7 @@
 // The words an alert's templates are filled with, from what its firing measured.
 import {
   HOUR_S,
+  localAt,
   type Measurement,
   MINUTE_S,
   PLAIN_MEASUREMENT,
@@ -12,7 +13,6 @@ import { eq } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { db } from '../../db/client.js';
 import { type AlertFiringRow, vehicle } from '../../db/schema.js';
-import { localAt } from '../../reports/day.js';
 import { addressAt } from '../core/index.js';
 import { readSettings } from '../settings/index.js';
 

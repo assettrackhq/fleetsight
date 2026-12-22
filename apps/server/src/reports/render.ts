@@ -1,6 +1,7 @@
 // One finished report answer written three ways — the JSON a script reads, the CSV a
 // spreadsheet opens, the Markdown a person pastes — so the route and the CLI never drift.
 import {
+  localAt,
   type Measurement,
   PLAIN_MEASUREMENT,
   roundConverted,
@@ -8,7 +9,6 @@ import {
   toSpeed,
   UNIT_TEXT,
 } from '@routly/contract';
-import { localAt } from './day.js';
 import { type Answer, type Column, type Row, stamp } from './spec.js';
 
 export type Format = 'json' | 'csv' | 'md';

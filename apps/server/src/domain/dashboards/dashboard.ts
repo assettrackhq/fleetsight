@@ -1,5 +1,6 @@
 // A dashboard as this install keeps it: the saved screens in the database, who made them and who sees
 // them. What a definition is and how one is answered lives in reports/dashboard.ts.
+import { dayIn } from '@routly/contract';
 import { desc, eq } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
@@ -14,7 +15,6 @@ import {
   type RanWidget,
   readDefinition,
 } from '../../reports/dashboard.js';
-import { dayIn } from '../../reports/day.js';
 import type { Actor } from '../core/index.js';
 import { scopeIds } from '../fleet/index.js';
 import { installZone } from '../settings/index.js';

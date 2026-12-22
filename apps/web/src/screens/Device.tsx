@@ -15,6 +15,7 @@ import { RowGroup, TextRow, ValueRow } from '@/components/ui/setting-rows';
 import { at } from '@/format';
 import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';
+import { adoptZones } from '@/readerZone';
 import { SignIn } from './SignIn';
 
 /** `abcd efgh`, `ABCDEFGH` and `abcd-efgh` all become `ABCD-EFGH` as they are typed. */
@@ -33,6 +34,7 @@ export function DevicePage() {
   const refresh = useCallback(() => {
     api.get<Me>('/auth/me').then(
       (user) => {
+        adoptZones(user);
         setMe(user);
         setProblem(null);
         setAsked(true);

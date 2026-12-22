@@ -1,10 +1,10 @@
 // The board's events: the card, its filters and counts. The thread and a person's writes are in
 // eventThread.ts.
+import { dayOf, daySpan } from '@routly/contract';
 import { and, count, desc, eq, gte, inArray, isNull, like, lte, or, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
 import { type Event, event, place, vehicle } from '../../db/schema.js';
-import { dayOf, daySpan } from '../../reports/day.js';
 import { addressAt, CARD_STATUS, type CardStatus, type EventSearch } from '../core/index.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
 

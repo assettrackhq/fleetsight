@@ -1,8 +1,9 @@
 // The report compiler, with no storage in it: a spec is checked against the catalog it was built
 // with, its rows come from whatever sources the install plugs in, and the maths runs here.
+
+import { dayOf, daySpan } from '@routly/contract';
 import { z } from 'zod';
 import { type Catalog, catalogSchema } from '../catalog.js';
-import { dayOf, daySpan } from '../day.js';
 import type { Answer, ReportSpec, Row, Source } from '../spec.js';
 import { shapesOf } from './catalog.js';
 import { compare, idsIn, matches } from './pure.js';

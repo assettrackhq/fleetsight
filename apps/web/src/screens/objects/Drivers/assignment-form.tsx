@@ -15,8 +15,8 @@ import { Button } from '@/components/ui/button';
 import { Input, Row, Select } from '@/components/ui/field';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
+import { fromLocalInput, toLocalInput } from '@/domain/time';
 import { m } from '@/paraglide/messages.js';
-import { fromLocalInput, toLocalInput } from './look';
 
 export function AssignmentForm({
   path,

@@ -1,6 +1,8 @@
 // What the charts that draw their own svg share: the point under the pointer, a value scale and a
 // path through the values. Recharts draws the report views; these are for the timelines beside them.
+import { instantOf, wallAt } from '@routly/contract';
 import { DAY_MS, SECOND_MS } from '@/domain/time';
+import { timeZone } from '@/format';
 
 /** How much of the range is left free above and below a line read against its own values. */
 const HEADROOM = 0.08;
@@ -78,42 +80,21 @@ const STEPS_MS = [
 ].map((s) => s * SECOND_MS);
 
 /**
- * Times on a round local clock step inside the span, at most `count` of them, for the time axis.
+ * Times on a round step of the reader's clock inside the span, at most `count` of them, for the time axis.
  * Never on an edge, where a centred label would hang outside the plot.
  */
 export function timeTicks(from: number, to: number, count = 5): { at: number; step: number }[] {
   if (!(to > from) || !(count > 0)) return [];
   const span = to - from;
   const step = STEPS_MS.find((s) => span / s <= count) ?? Math.ceil(span / count / DAY_MS) * DAY_MS;
-  // Local fields read as a UTC timeline, so stepping it moves the local clock by `step` and a day
-  // stays a calendar day across a DST change rather than a fixed count of hours.
-  const wall = (d: Date) =>
-    Date.UTC(
-      d.getFullYear(),
-      d.getMonth(),
-      d.getDate(),
-      d.getHours(),
-      d.getMinutes(),
-      d.getSeconds(),
-      d.getMilliseconds(),
-    );
-  const local = (at: number) => {
-    const w = new Date(at);
-    return new Date(
-      w.getUTCFullYear(),
-      w.getUTCMonth(),
-      w.getUTCDate(),
-      w.getUTCHours(),
-      w.getUTCMinutes(),
-      w.getUTCSeconds(),
-      w.getUTCMilliseconds(),
-    ).getTime();
-  };
+  // Stepping the reader's wall clock keeps a day a calendar day across a DST change rather than a
+  // fixed count of hours.
+  const zone = timeZone();
   const out: { at: number; step: number }[] = [];
-  const end = wall(new Date(to));
-  let next = (Math.floor(wall(new Date(from)) / step) + 1) * step;
+  const end = wallAt(to, zone);
+  let next = (Math.floor(wallAt(from, zone) / step) + 1) * step;
   for (; next <= end; next += step) {
-    const at = local(next);
+    const at = instantOf(next, zone);
     if (at > from && at < to && at !== out.at(-1)?.at) out.push({ at, step });
   }
   return out;

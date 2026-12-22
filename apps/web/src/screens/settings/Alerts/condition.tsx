@@ -10,6 +10,7 @@ import {
   SENSOR_TESTS,
   SPEED_TESTS,
 } from '@routly/contract';
+import { OrganizationZone } from '@/components/domain/OrganizationZone';
 import {
   Activity,
   ArrowDownToLine,
@@ -264,22 +265,25 @@ export function ScheduleRows({
         look="editor"
       >
         {() => (
-          <div className="grid grid-cols-2 gap-2">
-            <Row label={m.common_term_from()}>
-              <TimeField
-                value={value.from}
-                onChange={(e) => onChange(withWindow(value, { from: e.currentTarget.value }))}
-              />
-            </Row>
-            <Row label={m.common_term_to()}>
-              <TimeField
-                value={shownEnd(value.to)}
-                onChange={(e) =>
-                  onChange(withWindow(value, { to: keptEnd(e.currentTarget.value) }))
-                }
-              />
-            </Row>
-          </div>
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <Row label={m.common_term_from()}>
+                <TimeField
+                  value={value.from}
+                  onChange={(e) => onChange(withWindow(value, { from: e.currentTarget.value }))}
+                />
+              </Row>
+              <Row label={m.common_term_to()}>
+                <TimeField
+                  value={shownEnd(value.to)}
+                  onChange={(e) =>
+                    onChange(withWindow(value, { to: keptEnd(e.currentTarget.value) }))
+                  }
+                />
+              </Row>
+            </div>
+            <OrganizationZone />
+          </>
         )}
       </MenuRow>
       <PickRow

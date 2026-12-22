@@ -4,6 +4,7 @@
 import { SECOND_MS, TIME_ZONE_HEADER } from '@routly/contract';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { m } from '@/paraglide/messages.js';
+import { BROWSER_ZONE } from '@/readerZone';
 import { pollWhileVisible } from './poll';
 import { say } from './receipt';
 import { answersOwn401, sessionLost } from './session';
@@ -20,10 +21,6 @@ export class ApiError extends Error {
     super(message);
   }
 }
-
-/// Read once, when the page loads: a laptop that changes zone keeps one zone until a reload, rather
-/// than asking for half a screen's days in each.
-const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/v1${path}`, {

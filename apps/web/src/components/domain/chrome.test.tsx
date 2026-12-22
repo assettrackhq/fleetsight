@@ -1,9 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { adoptZones, forgetZones } from '@/readerZone';
 import { Scrubber, snap } from './chrome';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+  forgetZones();
 });
 
 const scrubber = (max: number, marks: { at: number; label: string }[]) =>
@@ -36,31 +39,9 @@ describe('Scrubber', () => {
 });
 
 describe('snap', () => {
-  it('names the file with the local save time rather than UTC', () => {
-    class LocalDate extends Date {
-      constructor() {
-        super('2026-12-17T23:45:06.000Z');
-      }
-      getFullYear() {
-        return 2026;
-      }
-      getMonth() {
-        return 11;
-      }
-      getDate() {
-        return 18;
-      }
-      getHours() {
-        return 7;
-      }
-      getMinutes() {
-        return 45;
-      }
-      getSeconds() {
-        return 6;
-      }
-    }
-    vi.stubGlobal('Date', LocalDate);
+  it('names the file with the save time in the reader’s zone rather than UTC', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-17T23:45:06.000Z'), toFake: ['Date'] });
+    adoptZones({ readerTimezone: 'Asia/Singapore', organizationTimezone: null });
     const click = vi.fn();
     const link = { download: '', href: '', click };
     const drawImage = vi.fn();

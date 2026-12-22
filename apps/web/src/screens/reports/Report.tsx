@@ -34,7 +34,7 @@ import { Problem } from '@/components/ui/notice';
 import { type Period, type PresetKey, resolve } from '@/domain/period';
 import { useReportTemplates } from '@/domain/reports';
 import { useUnitGroups } from '@/domain/unitGroups';
-import { day } from '@/format';
+import { day, timeZone } from '@/format';
 import { writeLocal } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
 import { LAST_KEY, ReportList } from '../Reports';
@@ -252,6 +252,9 @@ function ReportBody({
           onSpan={(key, period) => setSpan({ key, period })}
           onUnits={setPick}
         />
+        <span className="text-label text-muted-foreground">
+          {m.reports_text_zone({ zone: timeZone() })}
+        </span>
         <div className="ml-auto flex items-center gap-2">
           {editing ? (
             <>
@@ -305,7 +308,8 @@ function ReportBody({
             {/* PDF is the browser's own printer, pointed at this box alone. */}
             <div data-print className="h-full overflow-y-auto">
               <h2 className="hidden pb-3 text-title font-semibold print:block">
-                {name} · {day(new Date(span.period.from))} – {day(new Date(span.period.to))}
+                {name} · {day(new Date(span.period.from))} – {day(new Date(span.period.to))} ·{' '}
+                {m.reports_text_zone({ zone: timeZone() })}
               </h2>
               <ResultTable
                 result={result}

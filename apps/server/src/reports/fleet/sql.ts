@@ -1,7 +1,14 @@
 // The fleet's sources over this install's Postgres tables, written as plain SQL through an executor
 // the install hands in, so nothing here opens a database or knows which driver runs it.
-import { cameraHealthOf, HOUR_MS, SECOND_MS, sensedCamera } from '@routly/contract';
-import { dayIn, daySpan, shiftDay } from '../day.js';
+import {
+  cameraHealthOf,
+  dayIn,
+  daySpan,
+  HOUR_MS,
+  SECOND_MS,
+  sensedCamera,
+  shiftDay,
+} from '@routly/contract';
 import { type Loader, type Raw, type Scope, type Unit, unitRows } from '../engine/index.js';
 import type { FleetSource } from './catalog.js';
 import { at, ms } from './epoch.js';

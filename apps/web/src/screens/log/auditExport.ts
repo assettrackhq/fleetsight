@@ -1,6 +1,8 @@
 // The audit as a spreadsheet, under the filters the page shows: what an owner hands an auditor.
 
 import { type AuditEntry, type AuditPage, api, say, sayWhile } from '@/api';
+import { todayYmd } from '@/domain/time';
+import { fileStampExact, timeZone } from '@/format';
 import { type Cell, save, toCsv } from '@/lib/csv';
 import { m } from '@/paraglide/messages.js';
 import { actionLabel, type Names, parseDetail, targetLabel } from './auditText';
@@ -37,14 +39,14 @@ export async function exportAudit(query: URLSearchParams, names: Names) {
   );
   const lines: Cell[][] = [
     [
-      m.common_term_time(),
+      `${m.common_term_time()} (${timeZone()})`,
       m.common_term_user(),
       m.settings_term_action(),
       m.settings_table_target(),
       m.common_term_details(),
     ],
     ...entries.map((e) => [
-      e.at,
+      fileStampExact(Date.parse(e.at)),
       e.actor,
       actionLabel(e.action),
       targetLabel(e, names),
@@ -53,6 +55,6 @@ export async function exportAudit(query: URLSearchParams, names: Names) {
         .join('; '),
     ]),
   ];
-  save(toCsv(lines), `audit-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
+  save(toCsv(lines), `audit-${todayYmd()}.csv`, 'text/csv');
   if (total > entries.length) say(m.settings_receipt_audit_export_cut({ count: entries.length }));
 }

@@ -26,7 +26,7 @@ const RETENTION = [
 /// No zone is named by an empty string.
 const UNSET = '';
 
-export function General() {
+export function General({ refresh }: { refresh: () => void }) {
   const me = useMe();
   const { data, error: loadError, reload } = useLoad<Settings>('/settings');
   const { send, error } = useSend();
@@ -44,6 +44,8 @@ export function General() {
     reload();
     /// The install's name is the brand's name too: the tab title reads it from /brand.
     if (saved !== undefined && patch.installName !== undefined) brandChanged();
+    /// The zone every screen writes its times in comes with the session.
+    if (saved !== undefined && patch.timezone !== undefined) refresh();
     return saved !== undefined;
   }
 

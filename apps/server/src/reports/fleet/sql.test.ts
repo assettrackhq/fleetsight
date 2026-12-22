@@ -1,5 +1,5 @@
+import { daySpan } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
-import { daySpan } from '../day.js';
 import type { Raw } from '../engine/index.js';
 import { fleetLoaders, type Query } from './sql.js';
 

@@ -16,6 +16,7 @@ import type { Tone } from '@/components/ui/tone';
 import { lastDays, MINUTE_MS } from '@/domain/time';
 import { date, dayAt, span } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { organizationZone } from '@/readerZone';
 
 type Infringement = TachoCompliance['infringements'][number];
 type Severity = Infringement['severity'];
@@ -34,7 +35,7 @@ export function ComplianceDialog({
   onClose: () => void;
 }) {
   // The default asks for the stretch one card download is due to cover.
-  const period = lastDays(TACHO_DUE_DAYS.driver);
+  const period = lastDays(TACHO_DUE_DAYS.driver, organizationZone());
   const [from, setFrom] = useState(period.from);
   const [to, setTo] = useState(period.to);
   const ready = from !== '' && to !== '' && from <= to;
@@ -44,7 +45,11 @@ export function ComplianceDialog({
   const { data, error } = useLoad<TachoCompliance>(path);
 
   const columns: Column<Infringement & { id: string }>[] = [
-    { key: 'start', header: m.tacho_table_started(), cell: (row) => dayAt(row.start) },
+    {
+      key: 'start',
+      header: m.tacho_table_started(),
+      cell: (row) => dayAt(row.start, organizationZone()),
+    },
     {
       key: 'severity',
       header: m.tacho_table_severity(),

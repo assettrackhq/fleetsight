@@ -1,6 +1,6 @@
 // Days as a calendar names them, and where one begins and ends in a time zone. Intl is the only
 // zone database here, so a zone means whatever the tzdata this runtime was built with says.
-import { DAY_MS, SECOND_MS } from '@routly/contract';
+import { DAY_MS, SECOND_MS } from './units.js';
 
 const SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -67,7 +67,7 @@ export function zoneNamed(raw: string | undefined): string | null {
 
 const WEEKDAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-export type Local = { day: string; hour: number; weekday: number; offset: number };
+type Local = { day: string; hour: number; weekday: number; offset: number };
 
 /** What a wall clock in `zone` reads at `ms`: the day, the hour, Sunday as 0, and its UTC offset. */
 export function localAt(ms: number, zone: string): Local {
@@ -111,3 +111,18 @@ export const daySpan = (day: string, zone: string): { start: number; end: number
   start: dayStart(day, zone),
   end: dayStart(shiftDay(day, 1), zone),
 });
+
+/** The wall clock in `zone` at `ms`, as the epoch millisecond UTC reads the same day and time at. */
+export const wallAt = (ms: number, zone: string): number => ms + localAt(ms, zone).offset;
+
+/**
+ * The instant a wall clock in `zone` reads `wall`, which is written as `wallAt` writes it. The offsets
+ * a day either side are the ones in force before and after any change near it. A time the clocks show
+ * twice is the first of the two; one they skip is as far past the change as it is past the gap's start.
+ */
+export function instantOf(wall: number, zone: string): number {
+  const before = wall - localAt(wall - DAY_MS, zone).offset;
+  const after = wall - localAt(wall + DAY_MS, zone).offset;
+  const fits = [before, after].filter((at) => wallAt(at, zone) === wall);
+  return fits.length > 0 ? Math.min(...fits) : before;
+}

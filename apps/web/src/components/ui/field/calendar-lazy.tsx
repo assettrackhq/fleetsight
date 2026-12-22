@@ -1,5 +1,6 @@
 import { type CSSProperties, lazy, Suspense } from 'react';
 import type { DayCalendarProps, RangeCalendarProps } from './calendar.js';
+import { calendarDayOf } from './typed.js';
 
 const load = () => import('./calendar.js');
 const Day = lazy(() => load().then((m) => ({ default: m.DayCalendar })));
@@ -67,7 +68,7 @@ const Hold = ({ month, months }: { month: Date; months: 1 | 2 }) => {
 };
 
 export function LazyDayCalendar(props: DayCalendarProps) {
-  const month = props.picked ?? props.to ?? props.from ?? new Date();
+  const month = props.picked ?? props.to ?? props.from ?? calendarDayOf(new Date());
   return (
     <Suspense fallback={<Hold month={month} months={1} />}>
       <Day {...props} />

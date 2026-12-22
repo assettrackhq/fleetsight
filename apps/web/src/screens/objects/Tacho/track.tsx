@@ -2,19 +2,22 @@
 
 import { useState } from 'react';
 import { api, type TachoUnit, type TachoUnitBody, type Units, useLoad, useSend } from '@/api';
+import { OrganizationZone } from '@/components/domain/OrganizationZone';
 import { Button } from '@/components/ui/button';
 import { Row, Select } from '@/components/ui/field';
 import { DateField } from '@/components/ui/field/date';
 import { Modal } from '@/components/ui/modal';
 import { Problem } from '@/components/ui/notice';
-import { date, day } from '@/format';
+import { todayYmd } from '@/domain/time';
+import { date } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { organizationZone } from '@/readerZone';
 
 export function TrackDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
   const { data: fleet, error: failed } = useLoad<Units>('/vehicles');
   const { send, busy, error } = useSend();
   const [vehicle, setVehicle] = useState('');
-  const [from, setFrom] = useState(day(new Date()));
+  const [from, setFrom] = useState(todayYmd(organizationZone()));
 
   const save = async () => {
     const done = await send(
@@ -58,6 +61,7 @@ export function TrackDialog({ onClose, onDone }: { onClose: () => void; onDone: 
         <Row label={m.tacho_field_tracked_from()} hint={m.tacho_tip_tracked_from()}>
           <DateField value={from} onChange={(e) => setFrom(e.currentTarget.value)} />
         </Row>
+        <OrganizationZone />
       </div>
     </Modal>
   );

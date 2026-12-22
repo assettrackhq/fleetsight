@@ -34,6 +34,7 @@
   "reports_term_zone_visits": "Zone visits",
   "reports_text_none_yet": "A report is a saved question about the fleet, such as trips, distance or events per unit, asked again for any period.",
   "reports_text_none_yet_ask": "Someone who may save reports adds the first one, and it shows here for everyone.",
+  "reports_text_zone": "Times in {zone}",
   "reports_text_rows": [
     {
       "declarations": [

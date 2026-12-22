@@ -1,11 +1,12 @@
 // The formatters every screen needs, built on Intl rather than a date library.
-// Everything is shown in the browser's own time zone, which is where the fleet is.
+// A moment is written in the reader's zone unless the caller names another.
 // One locale and one pattern for every date on every screen: "2 Dec 2026, 09:09".
 
 import {
   convertSensorValue,
   DAY_MS,
   DAY_S,
+  dayIn,
   fromDistance,
   fromSpeed,
   HOUR_S,
@@ -16,75 +17,105 @@ import {
   measurementUnits,
   PLAIN_MEASUREMENT,
   SECOND_MS,
+  shiftDay,
   toDistance,
   toSpeed,
   UNIT_TEXT,
+  wallAt,
 } from '@routly/contract';
 import { m } from '@/paraglide/messages.js';
+import { timeZone } from './readerZone';
+
+export { timeZone };
 
 export const LOCALE = 'en-GB';
 const DAY: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short', year: 'numeric' };
 const TIME: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
-const dayTime = new Intl.DateTimeFormat(LOCALE, { ...DAY, ...TIME });
-const hhmm = new Intl.DateTimeFormat(LOCALE, TIME);
 const SECOND: Intl.DateTimeFormatOptions = { ...TIME, second: '2-digit' };
-const hhmmss = new Intl.DateTimeFormat(LOCALE, SECOND);
-const stampExact = new Intl.DateTimeFormat(LOCALE, { ...DAY, ...SECOND });
-const dateOnly = new Intl.DateTimeFormat(LOCALE, DAY);
-const dayName = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', ...DAY });
-const weekDay = new Intl.DateTimeFormat(LOCALE, {
-  weekday: 'short',
-  day: 'numeric',
-  month: 'short',
-});
-const dayMonth = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
 
-/** The reader's time zone by name, "Europe/Warsaw". */
-export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-/** A moment as a file carries it, "2026-12-02 09:09" on the reader's clock. */
-export const fileStamp = (ms: number) => `${day(new Date(ms))} ${hhmm.format(ms)}`;
-
-/** A day on its own, "2 Dec 2026", from a Date or a "YYYY-MM-DD". */
-export function date(value: Date | string): string {
-  return dateOnly.format(typeof value === 'string' ? new Date(`${value}T00:00:00`) : value);
+/** A formatter for a pattern, one kept for each zone it is asked in. */
+function written(pattern: Intl.DateTimeFormatOptions) {
+  const made = new Map<string, Intl.DateTimeFormat>();
+  return (value: Date | number, zone = timeZone()): string => {
+    let format = made.get(zone);
+    if (!format) {
+      format = new Intl.DateTimeFormat(LOCALE, { ...pattern, timeZone: zone });
+      made.set(zone, format);
+    }
+    return format.format(value);
+  };
 }
 
+const dayTime = written({ ...DAY, ...TIME });
+const hhmm = written(TIME);
+const hhmmss = written(SECOND);
+const stampExact = written({ ...DAY, ...SECOND });
+const dateOnly = written(DAY);
+const dayName = written({ weekday: 'short', ...DAY });
+const weekDay = written({ weekday: 'short', day: 'numeric', month: 'short' });
+const weekdayOnly = written({ weekday: 'short' });
+const dayMonth = written({ day: 'numeric', month: 'short' });
+const monthYear = written({ month: 'long', year: 'numeric' });
+const shortMonth = written({ month: 'short', year: 'numeric' });
+
+/// A "YYYY-MM-DD" is a day of the calendar and no moment: it is written in UTC from its UTC midnight,
+/// which gives the same day in every zone.
+const midnight = (ymd: string) => Date.parse(`${ymd}T00:00:00.000Z`);
+
+/** A moment as a file carries it, "2026-12-02 09:09" on the reader's clock. */
+export const fileStamp = (ms: number) => fileStampExact(ms).slice(0, 16);
+
+/** The same with its seconds, "2026-12-02 09:09:31". */
+export const fileStampExact = (ms: number) =>
+  new Date(wallAt(ms, timeZone())).toISOString().slice(0, 19).replace('T', ' ');
+
+/** A day on its own, "2 Dec 2026", from a moment or a "YYYY-MM-DD". */
+export function date(value: Date | string): string {
+  return typeof value === 'string' ? dateOnly(midnight(value), 'UTC') : dateOnly(value);
+}
+
+/** "Wed 9 Dec", a "YYYY-MM-DD" where the year is plain. */
+export const dayHeading = (ymd: string): string => weekDay(midnight(ymd), 'UTC');
+
+/** "Wed" and "9 Dec", the two halves a strip of days writes apart. */
+export const weekdayOf = (ymd: string): string => weekdayOnly(midnight(ymd), 'UTC');
+export const dayMonthOf = (ymd: string): string => dayMonth(midnight(ymd), 'UTC');
+
 export function at(iso: string | null): string {
-  return iso ? dayTime.format(new Date(iso)) : '—';
+  return iso ? dayTime(new Date(iso)) : '—';
 }
 
 /** Time of day on its own: a timeline and a trip list already say which day it is. */
 export function clock(iso: string | null): string {
-  return iso ? hhmm.format(new Date(iso)) : '—';
+  return iso ? hhmm(new Date(iso)) : '—';
 }
 
 /// Seconds matter only where rows are seconds apart, which is the message table and its detail.
 export function clockExact(iso: string | null): string {
-  return iso ? hhmmss.format(new Date(iso)) : '—';
+  return iso ? hhmmss(new Date(iso)) : '—';
 }
 
 export function atExact(iso: string | null): string {
-  return iso ? stampExact.format(new Date(iso)) : '—';
+  return iso ? stampExact(new Date(iso)) : '—';
 }
 
 export function dayTitle(iso: string): string {
-  return dayName.format(new Date(iso));
+  return dayName(new Date(iso));
 }
 
 /** "Wed 9 Dec · 07:51:37": the moment under a chart's cursor, on any day of its window. */
 export function dayClock(iso: string): string {
-  return `${weekDay.format(new Date(iso))} · ${hhmmss.format(new Date(iso))}`;
+  return `${weekDay(new Date(iso))} · ${hhmmss(new Date(iso))}`;
 }
 
 /** "10 Dec, 10:23": a moment in a list grouped by month, whose heading already gives the year. */
-export function dayAt(iso: string | null): string {
-  return iso ? `${dayMonth.format(new Date(iso))}, ${hhmm.format(new Date(iso))}` : '—';
+export function dayAt(iso: string | null, zone = timeZone()): string {
+  return iso ? `${dayMonth(new Date(iso), zone)}, ${hhmm(new Date(iso), zone)}` : '—';
 }
 
 /** "3 Dec": a card's day, where the year is plain from the list it sits in. */
 export function dayShort(iso: string): string {
-  return dayMonth.format(new Date(iso));
+  return dayMonth(new Date(iso));
 }
 
 export function ago(iso: string | null): string {
@@ -228,34 +259,16 @@ export function label(type: string): string {
   return type.replace(/_/g, ' ');
 }
 
-/** YYYY-MM-DD in the browser's own day, which is the one a date picker shows. */
-export function day(date: Date): string {
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * MINUTE_MS);
-  return local.toISOString().slice(0, 10);
-}
-
-/** The two ends of a local day, as the instants a from/to query wants. */
-export function dayRange(ymd: string): { from: string; to: string } {
-  const begin = new Date(`${ymd}T00:00:00`);
-  const end = new Date(begin);
-  end.setDate(begin.getDate() + 1);
-  return { from: begin.toISOString(), to: new Date(end.getTime() - 1).toISOString() };
-}
-
-/** Minutes since midnight, which is what a day timeline positions things by. */
-export function minuteOfDay(iso: string): number {
-  const d = new Date(iso);
-  return d.getHours() * 60 + d.getMinutes();
-}
+/** YYYY-MM-DD, the day a moment falls on for the reader. */
+export const day = (moment: Date): string => dayIn(moment.getTime(), timeZone());
 
 const regions = new Intl.DisplayNames(LOCALE, { type: 'region' });
 /** "Netherlands" for `NL`; a code Intl has no name for stays as it is. */
 export const country = (code: string): string => regions.of(code) ?? code;
 
-const monthYear = new Intl.DateTimeFormat(LOCALE, { month: 'long', year: 'numeric' });
 /** The month a moment falls in, as a list's group heading: "December 2026". */
 export function month(iso: string): string {
-  return monthYear.format(new Date(iso));
+  return monthYear(new Date(iso));
 }
 
 /** A time of today as the clock, an earlier one with its day. */
@@ -263,7 +276,7 @@ export function stamp(iso: string): string {
   return day(new Date(iso)) === day(new Date()) ? clock(iso) : at(iso);
 }
 
-/** The ISO week a local day belongs to, Monday first, written as the report engine writes it. */
+/** The ISO week a day belongs to, Monday first, written as the report engine writes it. */
 export function isoWeek(ymd: string): string {
   const thursday = new Date(Date.parse(`${ymd}T00:00:00.000Z`));
   thursday.setUTCDate(thursday.getUTCDate() + 4 - (thursday.getUTCDay() || 7));
@@ -272,23 +285,21 @@ export function isoWeek(ymd: string): string {
   return `${thursday.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
 }
 
-const shortMonth = new Intl.DateTimeFormat(LOCALE, { month: 'short', year: 'numeric' });
-
 /**
  * A time bucket as the report engine names it, as a chart's axis reads it: "29 Nov" for a day,
  * "Week of 23 Nov" for an ISO week (its Monday), "Nov 2026" for a month. Anything else is as given.
  */
 export function bucket(value: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return dayShort(`${value}T00:00:00`);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return dayMonthOf(value);
   const week = /^(\d{4})-W(\d{2})$/.exec(value);
   if (week) {
     // The fourth of January is always in week one; its Monday starts the ISO year.
-    const jan4 = new Date(Number(week[1]), 0, 4);
-    const monday = new Date(jan4);
-    monday.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (Number(week[2]) - 1) * 7);
-    return m.labels_text_week_of({ day: dayMonth.format(monday) });
+    const jan4 = `${week[1]}-01-04`;
+    const weekday = (new Date(midnight(jan4)).getUTCDay() + 6) % 7;
+    const monday = shiftDay(jan4, (Number(week[2]) - 1) * 7 - weekday);
+    return m.labels_text_week_of({ day: dayMonthOf(monday) });
   }
-  if (/^\d{4}-\d{2}$/.test(value)) return shortMonth.format(new Date(`${value}-01T00:00:00`));
+  if (/^\d{4}-\d{2}$/.test(value)) return shortMonth(midnight(`${value}-01`), 'UTC');
   return value;
 }
 
