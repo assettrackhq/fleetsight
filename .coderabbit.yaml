@@ -1,4 +1,4 @@
-# CodeRabbit gives the approval the branch rule asks for.
+# CodeRabbit is the second opinion on a pull request; see docs/agents/factory.md.
 language: en-US
 reviews:
   auto_approvals:
