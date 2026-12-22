@@ -1,7 +1,13 @@
 // A new alert, the whole body Save sends, and the first part still missing from it. Nothing here
 // renders.
 
-import type { Alert, AlertAction, AlertBody, AlertFilter } from '@routly/contract';
+import {
+  ALERT_CLIP_SIDE_MAX_S,
+  type Alert,
+  type AlertAction,
+  type AlertBody,
+  type AlertFilter,
+} from '@routly/contract';
 import { m } from '@/paraglide/messages.js';
 import {
   conditionText,
@@ -109,7 +115,10 @@ function actionMissing(one: AlertAction): string | null {
     return recipientsOf(one.to) ? null : m.settings_text_alert_need_recipient();
   if (one.kind === 'video') {
     if (one.channels.length === 0) return m.settings_text_alert_need_channel();
-    return one.beforeS + one.afterS > 0 ? null : m.settings_text_alert_need_clip();
+    if (one.beforeS + one.afterS === 0) return m.settings_text_alert_need_clip();
+    if (one.beforeS > ALERT_CLIP_SIDE_MAX_S || one.afterS > ALERT_CLIP_SIDE_MAX_S)
+      return m.settings_text_alert_need_clip_side({ max: ALERT_CLIP_SIDE_MAX_S });
+    return null;
   }
   if (one.kind === 'image')
     return one.channels.length ? null : m.settings_text_alert_need_channel();

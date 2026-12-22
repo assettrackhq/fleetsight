@@ -116,6 +116,16 @@ describe('the media actions', () => {
     expect(body?.actions).toEqual([{ kind: 'webhook', url }]);
     expect(actionValue(actionOf('image'), [])).toBe('1');
   });
+
+  it('saves a clip of 30 seconds each side and refuses a longer one', () => {
+    const clip = (beforeS: number, afterS: number) =>
+      draft({
+        actions: [{ kind: 'video', channels: [1], beforeS, afterS, quality: 'sd', mode: 'now' }],
+      });
+    expect(missingOf(clip(30, 30))).toBeNull();
+    expect(missingOf(clip(31, 0))).toBe('Before and after are at most 30 seconds');
+    expect(missingOf(clip(0, 31))).toBe('Before and after are at most 30 seconds');
+  });
 });
 
 describe('a new alert', () => {

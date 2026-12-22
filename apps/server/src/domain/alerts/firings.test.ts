@@ -1,12 +1,15 @@
 // An alert's state trigger is an engine calculator on the units it covers, and its starts and ends
 // are firings: once per episode, live and in a recompute alike, late when the fixes come late.
-import type { AlertBody, IngestPosition } from '@routly/contract';
+import type { AlertAction, AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+const camera = vi.hoisted(() => ({ requestFootage: vi.fn(), frameAt: vi.fn() }));
+vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...camera }));
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, unitGroup, unitGroupMember, vehicle } = await import(
+const { alert, alertAction, alertFiring, unitGroup, unitGroupMember, user, vehicle } = await import(
   '../../db/schema.js'
 );
+const { runFirings } = await import('./act.js');
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { saveAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
@@ -49,6 +52,16 @@ async function send(positions: IngestPosition[], late = 0) {
   vi.setSystemTime(newest + 5_000 + late);
   await ingestBatch({ gateway: 't', sentAt: new Date().toISOString(), positions });
 }
+
+/// The messages arrive now for moments that happened hours ago.
+async function sendLate(positions: IngestPosition[], now: Date) {
+  vi.setSystemTime(now);
+  await ingestBatch({
+    gateway: 't',
+    sentAt: now.toISOString(),
+    positions: positions.map((p) => ({ ...p, receivedAt: now.toISOString() })),
+  });
+}
 const unit = async (id: string) =>
   await db.insert(vehicle).values({ id, ident: id, name: id, protocol: 'jt808' });
 
@@ -84,7 +97,11 @@ async function replayAll(id: string) {
   while ((await pendingReplays([id])).has(id)) await runReplays(new Date());
 }
 
-beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  camera.requestFootage.mockReset();
+  camera.frameAt.mockReset();
+});
 afterEach(() => vi.useRealTimers());
 
 it('fires once at the start and once at the end of speeding held longer than 30 s', async () => {
@@ -133,6 +150,190 @@ it('records a day of buffered fixes as late and runs nothing', async () => {
   const rows = await firings(id);
   expect(rows.map((f) => f.status)).toEqual(['late', 'late']);
   for (const one of rows) expect(await actionsOf(one.id)).toEqual([]);
+});
+
+it('pulls only a clip and still from a speed alert whose messages arrive three hours late', async () => {
+  await unit('latevan');
+  await db.insert(user).values({
+    id: 'late-watcher',
+    email: 'late-watcher@fleet.test',
+    passwordHash: '',
+  });
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 10,
+    afterS: 20,
+    quality: 'sd',
+    mode: 'now',
+  };
+  const image: AlertAction = { kind: 'image', channels: [1] };
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['latevan'], groupIds: [] },
+    edges: ['start'],
+    actions: [
+      TASK,
+      { kind: 'push', to: { userIds: ['late-watcher'], roles: [], groupPeople: false } },
+      { kind: 'popup', to: { userIds: ['late-watcher'], roles: [], groupPeople: false } },
+      {
+        kind: 'email',
+        to: { userIds: [], roles: [], groupPeople: false },
+        addresses: ['late@outside.test'],
+        subject: 's',
+        body: '',
+      },
+      { kind: 'webhook', url: 'https://hooks.example.com/late' },
+      video,
+      image,
+    ],
+  });
+  const now = at(3 * 3_600 + 200);
+  await sendLate(
+    fixes('latevan', 0, 100, (s) => (s <= 50 ? 100 : 40)),
+    now,
+  );
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'late'],
+  ]);
+  const actions = await actionsOf(rows[0]?.id ?? '');
+  expect(actions.map((a) => [a.index, a.kind, a.status])).toEqual([
+    [5, 'video', 'waiting'],
+    [6, 'image', 'waiting'],
+  ]);
+
+  camera.requestFootage.mockResolvedValue({ id: 'r-late' });
+  camera.frameAt.mockResolvedValue({ jpeg: Buffer.from('jpeg'), mediaId: 'm-late' });
+  await runFirings(now);
+  expect(camera.requestFootage).toHaveBeenCalledWith(
+    {
+      vehicleId: 'latevan',
+      channels: [1],
+      from: new Date(START - 10 * S).toISOString(),
+      to: new Date(START + 20 * S).toISOString(),
+      quality: 'sd',
+      mode: 'when_online',
+    },
+    { id: null, name: 'Test' },
+    null,
+  );
+  expect(camera.frameAt).toHaveBeenCalledWith('latevan', 1, at(0), null);
+  const done = await actionsOf(rows[0]?.id ?? '');
+  expect(done.map((a) => [a.kind, a.status])).toEqual([
+    ['video', 'done'],
+    ['image', 'done'],
+  ]);
+});
+
+it('pulls a clip for what a unit kept while away, after it was already live again', async () => {
+  await unit('backagain');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['backagain'], groupIds: [] },
+    edges: ['start'],
+    actions: [
+      TASK,
+      { kind: 'video', channels: [1], beforeS: 10, afterS: 20, quality: 'sd', mode: 'now' },
+    ],
+  });
+  const back = 3 * 3_600;
+  await sendLate(
+    fixes('backagain', back, back + 30, () => 40),
+    at(back + 40),
+  );
+  await sendLate(
+    fixes('backagain', 0, 100, (s) => (s <= 50 ? 100 : 40)),
+    at(back + 60),
+  );
+  while ((await pendingReplays(['backagain'])).has('backagain')) await runReplays(at(back + 90));
+  expect(await seen(id)).toEqual([['start', 0, 'late']]);
+  const [late] = await firings(id);
+  expect((await actionsOf(late?.id ?? '')).map((a) => [a.index, a.kind, a.status])).toEqual([
+    [1, 'video', 'waiting'],
+  ]);
+});
+
+it('pulls nothing for a recompute over old messages that arrived long ago', async () => {
+  await unit('oldnews');
+  await send(fixes('oldnews', 0, 100, (s) => (s <= 50 ? 100 : 40)));
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['oldnews'], groupIds: [] },
+    edges: ['start'],
+    actions: [
+      { kind: 'video', channels: [1], beforeS: 10, afterS: 20, quality: 'sd', mode: 'now' },
+      { kind: 'image', channels: [1] },
+    ],
+  });
+  vi.setSystemTime(at(3 * 3_600 + 200));
+  await replayAll('oldnews');
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, f.status])).toEqual([['start', 'late']]);
+  expect(await actionsOf(rows[0]?.id ?? '')).toEqual([]);
+});
+
+it('cools and caps late episodes that pull, counting only late ones that pulled', async () => {
+  await unit('latebatch');
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 10,
+    afterS: 20,
+    quality: 'sd',
+    mode: 'now',
+  };
+  const scope = { unitIds: ['latebatch'], groupIds: [] };
+  const trigger = { kind: 'speed', test: 'above', above: 90 } as const;
+  const cooled = await made({
+    trigger,
+    units: scope,
+    edges: ['start'],
+    timing: { cooldownMin: 10 },
+    actions: [video],
+  });
+  const capped = await made({
+    trigger,
+    units: scope,
+    edges: ['start'],
+    timing: { capPerDay: 2 },
+    actions: [video],
+  });
+  const starts = [0, 60, 120, 180, 240];
+  const fast = (s: number) => starts.some((e) => s >= e && s < e + 20);
+  const now = at(3 * 3_600 + 400);
+  await sendLate(
+    fixes('latebatch', 0, 300, (s) => (fast(s) ? 100 : 40)),
+    now,
+  );
+  const pulled = async (id: string) => {
+    let actions = 0;
+    for (const row of await firings(id)) actions += (await actionsOf(row.id)).length;
+    return {
+      statuses: (await firings(id)).map((f) => [f.edge, (f.at.getTime() - START) / S, f.status]),
+      actions,
+    };
+  };
+  expect(await pulled(cooled)).toEqual({
+    statuses: [
+      ['start', 0, 'late'],
+      ['start', 60, 'cooled'],
+      ['start', 120, 'cooled'],
+      ['start', 180, 'cooled'],
+      ['start', 240, 'cooled'],
+    ],
+    actions: 1,
+  });
+  expect(await pulled(capped)).toEqual({
+    statuses: [
+      ['start', 0, 'late'],
+      ['start', 60, 'late'],
+      ['start', 120, 'capped'],
+      ['start', 180, 'capped'],
+      ['start', 240, 'capped'],
+    ],
+    actions: 2,
+  });
 });
 
 it('keeps 91, 89, 91 one episode when a break under ignoreUnderS is ignored', async () => {

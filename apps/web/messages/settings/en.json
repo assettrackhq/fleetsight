@@ -540,6 +540,7 @@
   "settings_text_alert_need_bounds": "Fill in the test bounds",
   "settings_text_alert_need_channel": "Choose at least one channel",
   "settings_text_alert_need_clip": "Set seconds before or after",
+  "settings_text_alert_need_clip_side": "Before and after are at most {max} seconds",
   "settings_text_alert_need_dates": "Set the active dates in order",
   "settings_text_alert_need_event_type": "Choose at least one event type",
   "settings_text_alert_need_name": "Name is at most {max} characters",

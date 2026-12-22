@@ -154,6 +154,7 @@ function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment, zone?: string): Fir
       t: { id: idOf(moment), type: 'moment', vehicleId: moment.vehicleId, timestamp, data: {} },
       alertId: row.id,
       edge: 'start',
+      origin: { kind: 'event', eventId: moment.id },
       trigger: {
         eventId: moment.id,
         type: moment.type,

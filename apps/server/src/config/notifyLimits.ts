@@ -49,8 +49,9 @@ export const notifyLimits = {
   firings: {
     /// How old a start or an end may be when it reaches the alert and still be news. A unit that
     /// comes back with a day of buffered fixes would otherwise wake people for every episode in it:
-    /// past this a firing is recorded `late` and runs no action. An action still waiting when its
-    /// firing is older than this, as after the server was down, is skipped for the same reason.
+    /// past this a firing is recorded `late` and wakes nobody; only its clip and still are pulled,
+    /// and only when the message it was made from has just arrived. An action still waiting when its firing is older
+    /// than this, as after the server was down, is skipped unless it is a webhook, clip or still.
     latest: num('FS_ALERT_LATEST_MINUTES', 60) * MINUTE_MS,
     /// How often the job runs the actions firings wait on. A pop-up is read by somebody watching
     /// the console, and seconds late is still now; ingest never waits on it either way.
@@ -68,9 +69,6 @@ export const notifyLimits = {
     /// How long past the moment a clip or a still waits before it is asked of the camera. A camera
     /// writes its card in segments, and the seconds just recorded are not on it yet.
     pullMargin: num('FS_ALERT_PULL_MARGIN_SECONDS', 30) * SECOND_MS,
-    /// Clips and stills the alerts of one unit may pull in a local day. HD over cellular is paid by
-    /// the megabyte, and 20 covers a busy day of real events on one van.
-    pullsPerDay: num('FS_ALERT_PULLS_PER_DAY', 20),
     /// Days of one unit's history an alert is tested over at most. Protects the server: a test
     /// feeds every stored fix in the window through the engine while somebody waits, and a month
     /// is the window the trips list reads too. A longer ask is refused.

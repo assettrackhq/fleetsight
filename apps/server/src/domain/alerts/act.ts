@@ -11,6 +11,7 @@ import {
   lte,
   ne,
   notExists,
+  notInArray,
   or,
   type SQLWrapper,
   sql,
@@ -34,7 +35,8 @@ const due = (now: Date) =>
  * before its alert was switched off would otherwise still send. One whose firing waited past
  * `FS_ALERT_LATEST_MINUTES`, as after the server was down, is skipped: it is no longer news. A
  * webhook is exempt: its receiver keeps a record and the payload carries `at`, so an outage must
- * not drop what queued behind it.
+ * not drop what queued behind it. A clip and a still are exempt too: what they show is as
+ * good later.
  */
 async function settleUnwanted(now: Date): Promise<void> {
   const unheard = db
@@ -53,7 +55,7 @@ async function settleUnwanted(now: Date): Promise<void> {
     .where(
       and(
         eq(alertAction.status, 'waiting'),
-        ne(alertAction.kind, 'webhook'),
+        notInArray(alertAction.kind, ['webhook', 'video', 'image']),
         inArray(alertAction.firingId, stale),
       ),
     );

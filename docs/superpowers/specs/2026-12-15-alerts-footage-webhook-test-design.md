@@ -24,7 +24,8 @@ SMS, Telegram, message to the driver, mailed reports, per-alert webhook body tem
 
 ## Anti-goals
 
-- An alert that quietly runs up a cellular bill: every pull counts against a per-unit daily cap.
+- An alert whose clip reaches more than 30 s before or after its moment; a person's own footage
+  request keeps its five-minute longest pull.
 - A webhook that reaches the server's own network (SSRF), follows redirects, or leaks its URL to
   viewers.
 - A test that touches real state: no firing, action, interval or calc_state row is written.
@@ -68,8 +69,9 @@ SMS, Telegram, message to the driver, mailed reports, per-alert webhook body tem
 | `image`   | `channels: number[]` (min 1)                                                                                                              |
 | `webhook` | `url: string` (https)                                                                                                                     |
 
-Validation (`validate.ts`): `beforeS + afterS` > 0 and ≤ the longest pull (`limits.footage.longestPull`);
-a webhook URL parses, is `https:`, has no credentials, and its host is not a literal private,
+Validation (`validate.ts`): `beforeS + afterS` > 0, and neither `beforeS` nor `afterS` above
+`ALERT_CLIP_SIDE_MAX_S` (30 s, a contract constant, not a schema max, so an alert stored with more
+stays readable); a webhook URL parses, is `https:`, has no credentials, and its host is not a literal private,
 loopback, link-local or unique-local address nor `localhost`. Saving any webhook action while
 `FS_WEBHOOK_SECRET` is unset is refused ("set FS_WEBHOOK_SECRET on the server"). `actionError` and
 the normaliser branch on kinds that have no `to`.
@@ -113,12 +115,10 @@ answers `AlertTest { from, to, firings: TestFiring[], total, more }`. `TestFirin
 
 ### Pull cap
 
-`FS_ALERT_PULLS_PER_DAY` (default 20) per unit per local day, counting video and image actions that
-are done (a pull queued, a frame stored). Saving an alert with a video or image action also needs
-the caller to hold `sd.request`, in the route and in `save_alert`: a key that may not pull footage may
-not set up an alert that does. (My call.) Over it, the action is `skipped` with a reason.
-The reason for the value: HD over cellular is paid by the megabyte, and 20 covers a busy day of real
-events on one van.
+There is no per-unit daily cap: a video or image action runs whenever its firing calls for it.
+Saving an alert with a video or image action still needs the caller to hold `sd.request`, in the
+route and in `save_alert`: a key that may not pull footage may not set up an alert that does. (My
+call.)
 
 ### Webhook
 
