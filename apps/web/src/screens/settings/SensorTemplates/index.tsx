@@ -114,7 +114,7 @@ export function SensorTemplatesSettings() {
       <>
         <SectionHead />
         <Problem error={problem} />
-        <div className="grid gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <FindBar
             placeholder={m.settings_field_search_templates()}
             chips={typed ? [{ key: 'q', label: typed, onRemove: () => set('q', null) }] : []}
@@ -136,7 +136,7 @@ export function SensorTemplatesSettings() {
               }
             />
             {mayWrite ? (
-              <SectionRows className="">
+              <SectionRows className="grid-cols-[minmax(0,1fr)]">
                 <ActionRow
                   icon={Plus}
                   label={m.settings_button_new_template()}

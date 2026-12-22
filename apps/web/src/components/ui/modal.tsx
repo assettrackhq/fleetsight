@@ -2,6 +2,7 @@
 // Mounted only while open, so a form inside starts empty every time it is opened.
 
 import { type ReactNode, useEffect, useId, useState } from 'react';
+import { FlatHost } from '@/components/layout/ContentContext';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { Button, CloseButton } from './button';
@@ -74,7 +75,9 @@ export function Modal({
         <CloseButton onClose={onClose} />
       </div>
       <div className="max-h-[70vh] overflow-y-auto px-4 py-4">
-        <Layer.Provider value={node}>{children}</Layer.Provider>
+        <FlatHost.Provider value={false}>
+          <Layer.Provider value={node}>{children}</Layer.Provider>
+        </FlatHost.Provider>
       </div>
       {footer ? (
         <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">

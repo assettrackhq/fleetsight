@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
@@ -66,9 +67,21 @@ type link struct {
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
+	// lastFix is the last ordinary position that had a fix, as sent to the sink. An alarm
+	// without a fix of its own copies its place when it is not older than this.
+	lastFix contract.Position
 	// params are telemetry values waiting for the next position: telemetry carries no
 	// position, so its mapped fields are merged into the next one and cleared.
 	params map[string]any
+	// wholeAt is the newest whole-second position time on this link; wholeMs is the
+	// millisecond added to its latest position, and wholePrev is that position at the
+	// whole second without ReceivedAt, to recognise an exact repeat.
+	// shortcut: only the newest second is remembered, so seconds that arrive
+	// interleaved can still collide; upgrade: remember more seconds.
+	wholeSet  bool
+	wholeAt   time.Time
+	wholeMs   int
+	wholePrev contract.Position
 	// modemOfflineLogged keeps a recorder's offline modem report to one INFO line per link.
 	modemOfflineLogged bool
 	// configDecodeLogged keeps a recorder's undecodable frame rate block to one line per link.
@@ -295,9 +308,18 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		if e, ok := s.opts.Decoder.N9MAlarm(last, a); ok {
 			s.opts.Sink.Event(e)
 			s.door.Count(ln, ln.ident, 0, 1)
-		} else if a.Start {
+		} else if !s.opts.Decoder.N9MAlarmKnown(a) && a.Start {
 			s.opts.Raw.Note("alarm", ln.ident, uint32(a.Type)<<16|uint32(a.CmdType), m.Raw())
 		}
+		pos := s.opts.Decoder.N9MAlarmPosition(ln.ident, ln.lastFix, a)
+		for k, v := range s.opts.Decoder.N9MAlarmParams(a) {
+			pos.Params[k] = v
+		}
+		if ln.satellites != nil {
+			pos.Satellites = ln.satellites
+		}
+		s.opts.Sink.Position(pos)
+		s.door.Count(ln, ln.ident, 1, 0)
 	default:
 		s.opts.Raw.Note("message", ln.ident, uint32(typ), m.Raw())
 	}
@@ -334,9 +356,41 @@ func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
 	if ln.satellites != nil {
 		pos.Satellites = ln.satellites
 	}
+	ln.spaceWholeSecond(&pos)
 	s.opts.Sink.Position(pos)
 	s.door.Count(ln, ln.ident, 1, 0)
 	ln.last = f
+	if pos.Params["position.valid"] == true {
+		ln.lastFix = pos
+	}
+}
+
+// spaceWholeSecond gives each position in a whole second its own millisecond so the
+// server, which drops a repeated (ident, time), keeps them all. An exact repeat keeps
+// the previous position's time.
+func (ln *link) spaceWholeSecond(pos *contract.Position) {
+	if pos.OccurredAt.Nanosecond() != 0 {
+		return
+	}
+	base := pos.OccurredAt
+	prev := *pos
+	prev.ReceivedAt = time.Time{}
+	if ln.wholeSet && base.Equal(ln.wholeAt) {
+		if reflect.DeepEqual(prev, ln.wholePrev) {
+			pos.OccurredAt = base.Add(time.Duration(ln.wholeMs) * time.Millisecond)
+			return
+		}
+		if ln.wholeMs < 99 {
+			ln.wholeMs++
+		}
+		pos.OccurredAt = base.Add(time.Duration(ln.wholeMs) * time.Millisecond)
+		ln.wholePrev = prev
+		return
+	}
+	ln.wholeSet = true
+	ln.wholeAt = base
+	ln.wholeMs = 0
+	ln.wholePrev = prev
 }
 
 func (ln *link) configAnswered() {
