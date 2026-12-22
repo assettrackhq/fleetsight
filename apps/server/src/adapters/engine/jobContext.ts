@@ -234,8 +234,8 @@ export const storedFixes = {
 };
 
 /// A message stamped further ahead of its own receipt than a clock may run. Judged against the time
-/// it arrived, so it stays wrong once this server's clock passes its stamp.
-export const stampedInTime = sql`${telemetry.at} <= ${telemetry.receivedAt} + make_interval(secs => ${limits.units.fixAhead / 1000})`;
+/// it arrived, so it stays wrong once this server's clock passes its stamp. Older messages have no such time.
+export const stampedInTime = sql`(${telemetry.receivedAt} is null or ${telemetry.at} <= ${telemetry.receivedAt} + make_interval(secs => ${limits.units.fixAhead / 1000}))`;
 
 /// The heard thread's read: every stored message, with a fix or without, up to `until` when given.
 export const storedMessages = {

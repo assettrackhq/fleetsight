@@ -3,6 +3,7 @@
 
 import type { AlertRow } from '../../db/schema.js';
 import { alertSlug, isHeard } from './alerts.js';
+import { requestReplay } from './ask.js';
 import { tripsOf } from './context.js';
 import {
   DB_FEEDER,
@@ -11,7 +12,6 @@ import {
   feedVehicle,
   type Pending,
   pendingReplays,
-  requestReplay,
   runsOf,
   throughEngine,
 } from './feed.js';

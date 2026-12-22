@@ -134,6 +134,7 @@ async function step(
   const heardBehind =
     heard?.next !== undefined && next !== undefined && Date.parse(heard.next) < Date.parse(next);
   const order = heardBehind ? (['heard', 'placed'] as const) : (['placed', 'heard'] as const);
+  let placedDone = false;
   for (const thread of order) {
     if (thread === 'placed' && next !== undefined && !placedGone) {
       turn.thread = 'placed';
@@ -187,6 +188,8 @@ async function step(
         });
         return true;
       }
+      /// A held fix is read again once another confirms it, so its cursor stays.
+      placedDone = !held;
     }
 
     if (thread === 'heard' && hasHeard && heard && heard.next !== undefined && !heard.givenUp) {
@@ -244,8 +247,9 @@ async function step(
           await saved(vehicleId, {
             from: pending.from,
             ask: pending.ask,
-            next,
-            after,
+            /// With no fix left the placed cursor goes along: one left behind would send every late
+            /// message of a unit without places back to where the recompute began.
+            ...(placedDone ? { next: cursor, after: true } : { next, after }),
             held,
             prior: priorAt,
             reached: pending.reached,

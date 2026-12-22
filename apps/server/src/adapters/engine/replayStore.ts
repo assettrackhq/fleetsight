@@ -179,7 +179,8 @@ async function moreHeard(heard: HeardState, ident: string, now: Date): Promise<b
  * thread from its own cursor: heard alerts' intervals and states from the heard cursor, everything
  * else from the placed one. When the other thread still has chunks the row stays for it; otherwise
  * the row goes so the sweeper and the live feed take the unit again. A recompute that never began
- * has no cursor and keeps every interval. All of it and the row go in one transaction. The fixes stay stored, so a later ask recomputes them.
+ * has no cursor and keeps every interval. All of it and the row go in one transaction. The fixes
+ * stay stored, so a later ask recomputes them.
  */
 export async function failedTurn(
   vehicleId: string,
@@ -222,8 +223,9 @@ export async function failedTurn(
         : heardNow && heardIds.length > 0
           ? await moreHeard(heardNow, ident, now)
           : false;
-  const from =
-    (which === 'heard' ? (heardNow?.next ?? pending.next) : pending.next) ?? pending.began;
+  /// Without a cursor nothing was dropped for this ask, so no interval is: `began` is an earlier
+  /// ask's, and the intervals since are not written again.
+  const from = which === 'heard' ? (heardNow?.next ?? pending.next) : pending.next;
   const cut = from ? new Date(from) : null;
   await db.transaction(async (tx) => {
     if (cut) await dropThread(tx, vehicleId, cut, heardIds, which);

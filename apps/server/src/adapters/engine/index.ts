@@ -2,6 +2,7 @@
 // Import from here so callers never reach past the adapter's own modules.
 export * from './alerts.js';
 export * from './alertZones.js';
+export * from './ask.js';
 export * from './calculators.js';
 export * from './context.js';
 export * from './counter.js';
