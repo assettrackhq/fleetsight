@@ -195,8 +195,8 @@ a merge group adds.
 - **Review** leaves a trace on the pull request. One from outside is reviewed by the maintainer who
   merges it, since only maintainers can. A maintainer's own is reviewed by an agent before it
   merges, and that review is posted on the pull request (`/code-review --comment`), not kept in a
-  local session. The branch rule asks for no approval on purpose: the maintainers are admins who
-  may bypass it, so an approval rule would send every merge through `--admin`, past the queue.
+  local session. The branch rule asks for no approval: every agent
+  shares one account, which cannot approve its own pull request. How agents take an issue to a merge is in `docs/agents/factory.md`.
 - **Size:** past 1500 changed lines, files marked `linguist-generated` in `.gitattributes` aside,
   the `pull request` workflow warns. A change that splits into steps lands as steps.
 

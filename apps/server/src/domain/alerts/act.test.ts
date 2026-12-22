@@ -50,9 +50,10 @@ vi.mock('../../infra/outbound.js', async (real) => ({ ...(await real<object>()),
 const { ALERT_CLIP_SIDE_MAX_S, PLAIN_NOTIFYING } = await import('@routly/contract');
 const { asc, eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
+const { acrossOrgs, withOrg } = await import('../../db/org.js');
 const schema = await import('../../db/schema.js');
 const { alert, alertAction, alertFiring, audit, event, eventComment, pushSubscription } = schema;
-const { unitGroup, unitGroupMember, user, vehicle } = schema;
+const { organization, unitGroup, unitGroupMember, user, vehicle } = schema;
 const { limits } = await import('../../config/limits.js');
 const { signWebhook } = await import('../../infra/signature.js');
 const { updateSettings } = await import('../settings/index.js');
@@ -362,6 +363,41 @@ it('writes each letter recipient their own speed unit, and outside addresses km/
     );
     expect(byTo.get('olga@fleet.test')).toBe('Van 7 at 61 mph');
     expect(byTo.get('dispatch@outside.test')).toBe('Van 7 at 97 km/h');
+  } finally {
+    await db.update(user).set({ measurement: null }).where(eq(user.id, 'olga'));
+  }
+});
+
+it('reads the units of a typed address that belongs to a person here, case ignored', async () => {
+  const mph = { speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' } as const;
+  await db.update(user).set({ measurement: mph }).where(eq(user.id, 'olga'));
+  await acrossOrgs(() =>
+    db.insert(organization).values({ id: 'other', name: 'Other' }).onConflictDoNothing(),
+  );
+  await withOrg('other', () =>
+    db.insert(user).values({
+      ...person('dana', 'viewer'),
+      email: 'dana@other.test',
+      measurement: mph,
+    }),
+  );
+  try {
+    const mail: AlertAction = {
+      kind: 'email',
+      to: nobody,
+      addresses: ['OLGA@FLEET.TEST', 'dispatch@outside.test', 'dana@other.test'],
+      subject: '{unit} at {speed}',
+      body: '',
+    };
+    const id = await made([mail]);
+    await fired(id, { duration: 10, maxSpeed: 97.4 });
+    await runFirings(NOW);
+    const byTo = new Map(
+      sent.letters.flatMap((one) => one.to.map((address) => [address, one.subject] as const)),
+    );
+    expect(byTo.get('olga@fleet.test')).toBe('Van 7 at 61 mph');
+    expect(byTo.get('dispatch@outside.test')).toBe('Van 7 at 97 km/h');
+    expect(byTo.get('dana@other.test')).toBe('Van 7 at 97 km/h');
   } finally {
     await db.update(user).set({ measurement: null }).where(eq(user.id, 'olga'));
   }

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const put = vi.hoisted(() => vi.fn());
 vi.mock('@/api', () => ({ api: { put } }));
 
-import { dist, speed } from '@/format';
+import { currentMeasurement, dist, speed } from '@/format';
 import {
   adoptMeasurement,
   chooseMeasurement,
@@ -88,6 +88,29 @@ describe('the person’s measurement', () => {
     adoptMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }, seen);
     expect(speed(100)).toBe('62 mph');
     expect(dist(10)).toBe('10.0 km');
+  });
+
+  it('drops a waiting pick when another person is signed in before its save starts', async () => {
+    let finish!: () => void;
+    put.mockReturnValueOnce(
+      new Promise<void>((done) => {
+        finish = done;
+      }),
+    );
+    const first = chooseMeasurement({ speed: 'mph' });
+    const waiting = chooseMeasurement({ distance: 'mi' });
+    await vi.waitFor(() => expect(put).toHaveBeenCalledTimes(1));
+    forgetMeasurement();
+    const next = { speed: 'kmh', distance: 'km', volume: 'gal', temperature: 'c' } as const;
+    adoptMeasurement(next);
+    finish();
+    await first;
+    await expect(waiting).resolves.toBeUndefined();
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(currentMeasurement()).toEqual(next);
+    // Nothing of the dropped pick is left pending, so a later /auth/me still lands.
+    adoptMeasurement({ ...next, volume: 'l' });
+    expect(currentMeasurement().volume).toBe('l');
   });
 
   it('adopts the next person’s units after a sign-out, ignoring the old person’s answer', () => {
