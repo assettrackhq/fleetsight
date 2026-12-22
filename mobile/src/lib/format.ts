@@ -114,9 +114,9 @@ const unitKey = (unit: string): string =>
   unit
     .trim()
     .toLowerCase()
-    .replace(/\s*\/\s*/g, '/')
     .replace(/\s+/g, ' ')
-    .replace(/°\s+/g, '°');
+    .replace(/ ?\/ ?/g, '/')
+    .replace(/° ?/g, '°');
 
 export const time = (iso: string): string =>
   new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
