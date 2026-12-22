@@ -10,7 +10,7 @@ The boundary already holds, and nothing above the gateway learns which protocol 
 
 - **Names.** `docs/devices.md` keeps the one grammar: dotted, lowercase, no unit, no protocol
   in a mapped name. The protocol prefix appears only on a value nobody has mapped yet. The grammar
-  is the flespi one, so flespi's protocol pages serve as a reference for what a Teltonika IO is called.
+  follows the standard parameter names, which serve as a reference for what a Teltonika IO is called.
 - **Contract.** `contract.Batch` (positions, events, media, health, log) is protocol-neutral. A
   Teltonika record becomes a `Position` with `Params`, and an event IO becomes an `Event`, as an
   808 report does.
@@ -18,7 +18,7 @@ The boundary already holds, and nothing above the gateway learns which protocol 
   engine read names, never ids. A Teltonika unit gets ignition, mileage and signal without a server
   change once the gateway sends `engine.ignition.status`, `vehicle.mileage` and `gsm.signal.level`.
 - **Unknown devices.** The allowlist refuses an unknown ident and records the attempt, and the
-  console offers it under "knocking". Traccar drops it with a log line, and flespi buffers its
+  console offers it under "knocking". Traccar drops it with a log line, and other platforms buffer their
   data. We keep the knocking list: nothing is stored for a device nobody has claimed, and nobody
   has to read a log to find it.
 - **Late data.** The server already places a message at its own time (`paramWriter`, replay in
@@ -100,9 +100,9 @@ and a kind. The library's `ids.Lookup(model, id)` gives Teltonika's name, width 
 the model; the table here says what Routly calls the value. The defaults cover the FMB, FMC,
 FMM and FMU families, the ones Traccar matches with `FM[B-Z]...|MTB100|MSP500`.
 
-The names follow flespi's wherever flespi names the IO, because `docs/devices.md` already takes
-flespi's grammar. They differ in three ways, each for our grammar's sake: a thing a device has
-several of takes a number segment (`din.1`, where flespi sends one `din` bitmask), a value is
+The names follow the standard parameter names wherever a standard name exists, because `docs/devices.md` already takes
+the standard grammar. They differ in three ways, each for our grammar's sake: a thing a device has
+several of takes a number segment (`din.1`, where the standard sends one `din` bitmask), a value is
 converted to the unit the grammar names, and an enum keeps the device's number with a `.enum`
 name. Traccar's key is given so a capture tested against Traccar's decoder can be read here.
 
@@ -110,7 +110,7 @@ Scales are the wiki's (`teltonika-codec/src/avl-ids.json`) for FMB920, or for th
 that have the IO where FMB920 has not (Dallas temperatures, CAN). Traccar keys were read at commit
 `6b944efba86b`.
 
-| IO       | Wiki: name, raw unit                         | Traccar                             | flespi                                                           | Ours                              | Conversion                                                                                                                                    |
+| IO       | Wiki: name, raw unit                         | Traccar                             | Standard name                                                    | Ours                              | Conversion                                                                                                                                    |
 | -------- | -------------------------------------------- | ----------------------------------- | ---------------------------------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | fix      | satellites, latitude                         | `valid`                             | `position.valid`                                                 | `position.valid`                  | satellites > 0, latitude ≠ 0x7FFFFFFF, and IO 69 is not 2 (no fix), as Traccar reads it                                                       |
 | 239      | Ignition                                     | `ignition`                          | `engine.ignition.status`                                         | `engine.ignition.status`          | boolean                                                                                                                                       |
@@ -133,7 +133,7 @@ that have the IO where FMB920 has not (Dallas temperatures, CAN). Traccar keys w
 | 69       | GNSS Status: 0 off, 1 fix, 2 no fix, 3 sleep | `io69`, and `valid` false on 2 or 4 | `gnss.state.enum`                                                | `gnss.state.enum`                 | as sent                                                                                                                                       |
 | 181, 182 | GNSS PDOP, HDOP, ×0.1                        | `pdop`, `hdop`                      | `position.pdop`, `position.hdop`                                 | `position.pdop`, `position.hdop`  | ×0.1                                                                                                                                          |
 | 200      | Sleep Mode: 0 none … 4 ultra                 | `sleepMode`                         | `sleep.mode.enum`                                                | `sleep.mode.enum`                 | as sent                                                                                                                                       |
-| 72–75    | Dallas Temperature 1–4, ×0.1 °C              | `temp1` … `temp4`                   | `sensor.temperature`                                             | `sensor.temperature.1` … `.4`     | i32 ×0.1 → °C; flespi splits the sensor's error values off as `sensor.temperature.error.code`, and the codes come from a capture before we do |
+| 72–75    | Dallas Temperature 1–4, ×0.1 °C              | `temp1` … `temp4`                   | `sensor.temperature`                                             | `sensor.temperature.1` … `.4`     | i32 ×0.1 → °C; the standard splits the sensor's error values off as `sensor.temperature.error.code`, and the codes come from a capture before we do |
 | 25–28    | BLE Temperature #1–4, ×0.01 °C               | `bleTemp1` … `bleTemp4`             | `ble.sensor.temperature`                                         | `ble.sensor.temperature.1` … `.4` | ×0.01 → °C                                                                                                                                    |
 | 250      | Trip: 0 stop, 1 start                        | not read                            | `trip.status`                                                    | `trip.status`                     | boolean                                                                                                                                       |
 | 251      | Idling: 0 moving, 1 idling                   | alarm `idle`                        | `idle.status`                                                    | `idle.status`                     | boolean                                                                                                                                       |
@@ -149,7 +149,7 @@ that have the IO where FMB920 has not (Dallas temperatures, CAN). Traccar keys w
 - **The CAN rows (81–89)** hold on FMB and FMC; on the FM6 family (FMB64x, FMC640, FMM640) the
   same ids mean other things, and Traccar maps them only when the model is not FM6. The default
   names them; the `fmc6xx` profile leaves them as `teltonika.<id>` for the IO file to name.
-- **Unmapped IOs** go out as `teltonika.<id>`, decimal. flespi writes `custom.param.<id>` and
+- **Unmapped IOs** go out as `teltonika.<id>`, decimal. The standard writes `custom.param.<id>` and
   Traccar `io<id>`; ours keeps the protocol in the prefix as `jt808.0x…` does. A fixed-size value
   is a number. A variable-length value, from the NX part of Codec 8E, is hex.
 - **Profiles** work as the 808 ones do: per device through `FS_PROFILE_IDENTS` and
@@ -157,7 +157,7 @@ that have the IO where FMB920 has not (Dallas temperatures, CAN). Traccar keys w
   default. `fmc6xx` is for FMC640 and FMC650, where the CAN ids differ and GNSS status is IO 71
   (0 off, 1 no antenna, 2 no fix, 3 fix, 4 sleep, 5 overcurrent) instead of 69; only 3 is a fix.
 - **Model.** The model is not on the wire, so a profile is assigned by IMEI. Learning the model
-  from `getver`, as flespi does, is left out; see "Left out" below.
+  from `getver` is left out; see "Left out" below.
 - **IO file.** `FS_TELTONIKA_IO_FILE` takes extra rows as JSON (`id`, `name`, `as`), as
   `LoadDialect` does for 808, so an installer can name an IO configured in the Teltonika
   Configurator without a release. A row overrides the profile's row for that id, and a bad file,
@@ -165,7 +165,7 @@ that have the IO where FMB920 has not (Dallas temperatures, CAN). Traccar keys w
 - **Events.** A record whose event IO is set raises an event, with the type named from the existing
   catalog:
 
-| Record                                                    | Traccar                                            | flespi                                                                     | Event type                                                                                |
+| Record                                                    | Traccar                                            | Standard name                                                              | Event type                                                                                |
 | --------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | priority 2 (panic)                                        | no alarm                                           | —                                                                          | `sos`                                                                                     |
 | 247 Crash detection ≠ 0 (1 real, 2 and 3 a limited trace) | `accident`, FMB only                               | `crash.event`                                                              | `collision`, the value in `detail`                                                        |
@@ -185,7 +185,7 @@ that have the IO where FMB920 has not (Dallas temperatures, CAN). Traccar keys w
 
 ## Commands
 
-flespi's model, delivered through our own gateway. The gateway keeps no state about devices, so the
+The standard model, delivered through our own gateway. The gateway keeps no state about devices, so the
 queue lives on the server.
 
 - **One neutral call.** `POST /v1/devices/{ident}/command` with `{ name, properties }`. The names
@@ -198,7 +198,7 @@ queue lives on the server.
   `failed`, `expired`). It is delivered when the gateway reports `session.opened` for its ident, or
   at once if the ident is connected. Each command is an action in the contract, a `writeAudit` row
   and an MCP tool. The immobiliser (`output.set`) is its own action, held by a role.
-- **Later.** flespi's `condition`, such as "only when speed is 0", fits the row as an expression over
+- **Later.** The standard `condition`, such as "only when speed is 0", fits the row as an expression over
   the unit's last values. It waits for a customer who asks, since the console can already hold the
   button until the unit is stopped.
 
@@ -213,7 +213,7 @@ queue lives on the server.
 
 ## Video
 
-- **KeepCam and ProCam** speak JT/T 808 and 1078, which flespi lists as `teltonika-jt808`. They
+- **KeepCam and ProCam** speak JT/T 808 and 1078. They
   connect to the 808 listener as they are. The first step is to connect one and see whether it
   needs a profile.
 - **DualCam, ADAS and DSM on an FMx tracker** (not planned) speak Teltonika's camera protocol. The tracker is told
