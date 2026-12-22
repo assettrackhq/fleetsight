@@ -35,7 +35,7 @@ const MARCH = { from: '2026-03-02', to: '2026-03-03' };
 const answer = async (spec: unknown) => {
   const parsed = parseSpec(spec);
   if ('error' in parsed) throw new Error(parsed.error);
-  return await runSpec(parsed.spec);
+  return await runSpec(parsed.spec, 'UTC');
 };
 const refusal = (spec: unknown) => {
   const parsed = parseSpec(spec);

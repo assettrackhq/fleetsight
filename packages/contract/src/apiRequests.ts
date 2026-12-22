@@ -45,7 +45,7 @@ export type ApiRequestPage = z.infer<typeof apiRequestPage>;
 export const apiRequestsQuery = z.object({
   key: z.string().optional().describe("Only this key's requests, by its id."),
   result: z.enum(API_RESULTS).optional(),
-  from: z.string().optional().describe('A day or an instant; a day is read in the install zone.'),
+  from: z.string().optional().describe("A day or an instant; a day is read in the reader's zone."),
   to: z.string().optional().describe('As `from`, the day or instant included.'),
   page: z.coerce.number().int().optional(),
   pageSize: z.coerce.number().int().optional(),
@@ -57,6 +57,7 @@ export const API_REQUEST_ROUTES: Route[] = [
     path: '/v1/api-requests',
     summary: 'What API keys asked for, newest first.',
     action: 'audit.read',
+    readerZone: true,
     query: apiRequestsQuery,
     answers: { 200: apiRequestPage, 401: apiError, 403: apiError },
   },

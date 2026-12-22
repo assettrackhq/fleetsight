@@ -559,6 +559,8 @@
       },
       "name": "Olga Owner",
       "notifying": null,
+      "organizationTimezone": "Europe/Warsaw",
+      "readerTimezone": "Europe/Warsaw",
       "role": "owner",
       "twoFactor": false
     },
@@ -5383,6 +5385,7 @@
         ]
       },
       "timezone": "Europe/Warsaw",
+      "timezoneSet": true,
       "unitsLocked": false
     },
     "status": 200

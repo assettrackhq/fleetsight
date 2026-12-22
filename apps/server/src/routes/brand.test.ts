@@ -39,7 +39,9 @@ it('no longer writes a brand through settings', async () => {
   expect(await brand()).toEqual({ name: 'Routly Core', ...PLAIN_BRAND });
   expect((await readSettings()).brand).toEqual(PLAIN_BRAND);
   /// Nothing was written, so nothing is logged.
-  expect((await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 })).total).toBe(0);
+  expect((await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 }, 'UTC')).total).toBe(
+    0,
+  );
 });
 
 it('reads settings without a brand or a brand-setup flag', async () => {
@@ -63,7 +65,7 @@ it('answers a write with the stored settings and audits only what changed', asyn
   expect(saved).not.toHaveProperty('brand');
   expect(saved).not.toHaveProperty('unitsLocked');
   expect(saved.fleetName).toBe('North');
-  const { rows } = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 });
+  const { rows } = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 }, 'UTC');
   expect(rows[0]?.detail).toEqual({ fields: ['fleetName'] });
 
   const again = await app.request('/settings', {
@@ -72,6 +74,6 @@ it('answers a write with the stored settings and audits only what changed', asyn
     body: JSON.stringify({ fleetName: 'North', sharing: null }),
   });
   expect(again.status).toBe(200);
-  const after = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 10 });
+  const after = await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 10 }, 'UTC');
   expect(after.total).toBe(1);
 });

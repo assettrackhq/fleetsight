@@ -26,4 +26,20 @@ describe('GeneralForm', () => {
     expect(html).not.toContain('Camera connection');
     expect(html).not.toContain(String(settings.camera.jt808));
   });
+
+  it('says so while the organization has no time zone, and what then happens', () => {
+    const unset = renderToStaticMarkup(
+      <MemoryRouter>
+        <GeneralForm
+          data={{ ...settings, timezone: 'UTC', timezoneSet: false }}
+          mayWrite
+          keep={() => {}}
+        />
+      </MemoryRouter>,
+    );
+    expect(unset).toContain('Not set');
+    expect(unset).toContain('jobs run in UTC');
+    expect(html).not.toContain('Not set');
+    expect(html).not.toContain('jobs run in UTC');
+  });
 });

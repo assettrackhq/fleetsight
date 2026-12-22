@@ -18,7 +18,7 @@ export interface AuditFilter {
   target?: string;
   sort?: AuditSort;
   dir?: 'asc' | 'desc';
-  /// Days in the install's zone, `to` included; anything else means no bound.
+  /// Days in the zone the list is asked in, `to` included; anything else means no bound.
   from?: string;
   to?: string;
   page: number;
@@ -35,7 +35,7 @@ function order(sort: AuditSort, dir: 'asc' | 'desc') {
     : [by(SORTED[sort]), desc(audit.at), desc(audit.id)];
 }
 
-export async function listAudit(filter: AuditFilter) {
+export async function listAudit(filter: AuditFilter, zone: string) {
   const where: SQL[] = [];
   // `auth` matches auth.sign-in and friends; `media.share` matches its revoke too.
   const prefixes = filter.action
@@ -60,7 +60,7 @@ export async function listAudit(filter: AuditFilter) {
     );
     if (any) where.push(any);
   }
-  const { from, to } = await periodOf(filter.from, filter.to);
+  const { from, to } = periodOf(filter.from, filter.to, zone);
   if (from) where.push(gte(audit.at, from));
   if (to) where.push(lt(audit.at, to));
   const clause = where.length ? and(...where) : undefined;

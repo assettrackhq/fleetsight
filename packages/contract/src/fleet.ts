@@ -235,6 +235,7 @@ export const FLEET_ROUTES: Route[] = [
     path: '/v1/vehicles',
     summary: 'Every unit, vehicle and camera together as the console shows them.',
     action: null,
+    readerZone: true,
     answers: { 200: units, 401: apiError },
   },
   {
@@ -250,6 +251,7 @@ export const FLEET_ROUTES: Route[] = [
     path: '/v1/vehicles/{id}',
     summary: 'One unit, in the same shape as a row of the list.',
     action: null,
+    readerZone: true,
     answers: { 200: unit, 401: apiError, 404: apiError },
   },
   {

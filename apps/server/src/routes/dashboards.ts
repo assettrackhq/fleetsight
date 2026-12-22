@@ -37,6 +37,7 @@ import {
 } from '../domain/media/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { audited, bodyOf, may, pageOf, passwordAtLink, type Vars } from './kit.js';
+import { readerZone } from './readerZone.js';
 
 export const dashboards = new Hono<Vars>();
 
@@ -90,7 +91,7 @@ dashboards.post('/templates/:id', may('report.save'), async (c) => {
   const me = c.get('user');
   const row = await saveDashboard(
     typeof body.name === 'string' && body.name.trim() !== '' ? body.name : one.name,
-    await templateDefinition(one),
+    templateDefinition(one, await readerZone(c)),
     { id: me?.id ?? null, name: me?.name ?? '' },
     visibility,
   );
@@ -165,7 +166,7 @@ dashboards.post('/run', may('report.run'), async (c) => {
   >(c);
   const parsed = await parseDefinition(body.definition);
   if ('error' in parsed) return c.json({ error: parsed.error }, 400);
-  const ran = await runDefinition(parsed, body, body.widgetId);
+  const ran = await runDefinition(parsed, await readerZone(c), body, body.widgetId);
   if ('error' in ran) return c.json({ error: ran.error }, 400);
   return c.json(ran);
 });
@@ -174,7 +175,13 @@ dashboards.post('/run', may('report.run'), async (c) => {
 /// posting a widget at a time to /v1/reports/run and merging the window itself.
 dashboards.post('/:id/run', may('report.run'), async (c) => {
   const body = await bodyOf<Over & { widgetId?: string }>(c);
-  const ran = await runDashboard(c.req.param('id'), viewerOf(c), body, body.widgetId);
+  const ran = await runDashboard(
+    c.req.param('id'),
+    viewerOf(c),
+    await readerZone(c),
+    body,
+    body.widgetId,
+  );
   if ('error' in ran)
     return c.json({ error: ran.error }, ran.error === 'no such dashboard' ? 404 : 400);
   return c.json(ran);

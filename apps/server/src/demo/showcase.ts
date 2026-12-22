@@ -10,6 +10,7 @@ import {
   templateDefinition,
 } from '../domain/dashboards/index.js';
 import { listClipLinks, shareClip } from '../domain/media/index.js';
+import { installZone } from '../domain/settings/index.js';
 
 const TEMPLATE = 'safety-week';
 const SHARE_DAYS = 7;
@@ -18,7 +19,11 @@ export async function keepShowcase(by: User, vehicleIds: string[]): Promise<void
   const actor = { id: by.id, name: by.name };
   if ((await listDashboards(by.id)).length === 0) {
     const template = getTemplate(TEMPLATE)!;
-    const saved = await saveDashboard(template.name, await templateDefinition(template), actor);
+    const saved = await saveDashboard(
+      template.name,
+      templateDefinition(template, await installZone()),
+      actor,
+    );
     if ('error' in saved) throw new Error(`the demo dashboard: ${saved.error}`);
   }
   if ((await listClipLinks({ offset: 0, limit: 1 })).rows.length > 0) return;

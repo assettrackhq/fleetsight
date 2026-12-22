@@ -93,7 +93,7 @@ describe('runDefinition', () => {
       widgetRows: 100,
       longestName: 80,
       newId: () => 'id',
-      today: async () => '2026-03-02',
+      today: () => '2026-03-02',
       unitsOf: async () => undefined,
       templateOf: async () => undefined,
     });
@@ -115,9 +115,12 @@ describe('runDefinition', () => {
         },
       },
     });
-    const ran = await dashboards.runDefinition({
-      cards: [card('bad', 'trips'), card('good', 'units')] as never,
-    });
+    const ran = await dashboards.runDefinition(
+      {
+        cards: [card('bad', 'trips'), card('good', 'units')] as never,
+      },
+      'UTC',
+    );
     if ('error' in ran) throw new Error(ran.error);
     const [bad, good] = ran.widgets;
     expect(bad?.error).toBeTypeOf('string');
@@ -153,7 +156,7 @@ describe('runDefinition', () => {
         widgetRows,
         longestName: 80,
         newId: () => 'id',
-        today: async () => '2026-03-02',
+        today: () => '2026-03-02',
         unitsOf: async () => undefined,
         templateOf: async () => undefined,
       });
@@ -163,9 +166,12 @@ describe('runDefinition', () => {
         view: { kind: 'table' },
       };
       const config = { data: 'report', show: 'table', fields: [], only: {}, widget };
-      const ran = await dashboards.runDefinition({
-        cards: [{ key: 'all', x: 0, y: 0, w: 4, h: 3, config }] as never,
-      });
+      const ran = await dashboards.runDefinition(
+        {
+          cards: [{ key: 'all', x: 0, y: 0, w: 4, h: 3, config }] as never,
+        },
+        'UTC',
+      );
       if ('error' in ran) throw new Error(ran.error);
       return ran.widgets[0];
     };

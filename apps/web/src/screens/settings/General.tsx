@@ -23,6 +23,9 @@ const RETENTION = [
   { value: '365', label: m.settings_select_a_year() },
 ];
 
+/// No zone is named by an empty string.
+const UNSET = '';
+
 export function General() {
   const me = useMe();
   const { data, error: loadError, reload } = useLoad<Settings>('/settings');
@@ -62,7 +65,14 @@ export function GeneralForm({
   mayWrite: boolean;
   keep: (patch: SettingsPatch) => unknown;
 }) {
-  const zones = useMemo(() => zoneOptions(data.timezone), [data.timezone]);
+  /// Offered only while it is what stands: a zone once picked is changed, never taken back.
+  const zones = useMemo(
+    () => [
+      ...(data.timezoneSet ? [] : [{ value: UNSET, label: m.common_text_not_set() }]),
+      ...zoneOptions(data.timezone),
+    ],
+    [data.timezone, data.timezoneSet],
+  );
   // The server takes any number of days, so one outside the presets is offered as it stands.
   const kept = String(data.retentionDays);
   const retention = RETENTION.some((o) => o.value === kept)
@@ -70,6 +80,17 @@ export function GeneralForm({
     : [
         { value: kept, label: m.settings_select_retention_days({ count: data.retentionDays }) },
       ].concat(RETENTION);
+
+  const zoneRow = (
+    <PickRow
+      icon={Clock}
+      label={m.settings_field_time_zone()}
+      options={zones}
+      value={data.timezoneSet ? data.timezone : UNSET}
+      disabled={!mayWrite}
+      onChange={(timezone) => timezone !== UNSET && keep({ timezone })}
+    />
+  );
 
   return (
     <FormPage
@@ -96,14 +117,17 @@ export function GeneralForm({
           title: m.settings_panel_time_and_retention(),
           body: (
             <>
-              <PickRow
-                icon={Clock}
-                label={m.settings_field_time_zone()}
-                options={zones}
-                value={data.timezone}
-                disabled={!mayWrite}
-                onChange={(timezone) => keep({ timezone })}
-              />
+              {data.timezoneSet ? (
+                zoneRow
+              ) : (
+                /// The row draws its rule at its own foot, which would part it from its note.
+                <div className="*:after:hidden">
+                  {zoneRow}
+                  <p className="pb-2 pl-6.5 text-label text-muted-foreground">
+                    {m.settings_text_zone_not_set()}
+                  </p>
+                </div>
+              )}
               <PickRow
                 icon={Archive}
                 label={m.settings_field_keep_video_for()}

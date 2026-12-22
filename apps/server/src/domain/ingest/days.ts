@@ -4,7 +4,6 @@ import { and, count, eq, gte, lt } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { event, interval, media, telemetry } from '../../db/schema.js';
 import { daySpan, shiftDay } from '../../reports/day.js';
-import { installZone } from '../settings/index.js';
 import { identOf } from './sensors.js';
 
 export type DayCount = {
@@ -15,11 +14,15 @@ export type DayCount = {
   media: number;
 };
 
-/** Each day from `from` to `to`, both "YYYY-MM-DD" in the install's zone; `null` when no such unit. */
-export async function dayCounts(id: string, from: string, to: string): Promise<DayCount[] | null> {
+/** Each day from `from` to `to`, both "YYYY-MM-DD" in `zone`; `null` when no such unit. */
+export async function dayCounts(
+  id: string,
+  from: string,
+  to: string,
+  zone: string,
+): Promise<DayCount[] | null> {
   const ident = await identOf(id);
   if (!ident) return null;
-  const zone = await installZone();
   const out: DayCount[] = [];
   for (let day = from; day <= to; day = shiftDay(day, 1)) {
     const span = daySpan(day, zone);

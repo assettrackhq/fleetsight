@@ -40,6 +40,7 @@ import { failed } from '../infra/log.js';
 import { mailConfigured } from '../infra/mail.js';
 import { clearFailures, noteFailure } from '../infra/throttle.js';
 import { asPerson, audited, bodyOf, oneTry, signedIn, textOf, type Vars } from './kit.js';
+import { readerZones } from './readerZone.js';
 import { sendResetLetter } from './resetLetter.js';
 
 export const auth = new Hono<Vars>();
@@ -92,7 +93,7 @@ const lookOf = (saved: Record<string, unknown>): Appearance =>
     }),
   ) as Appearance;
 
-const asMe = (row: User) => ({
+const asMe = async (c: Context<Vars>, row: User) => ({
   id: row.id,
   email: row.email,
   name: row.name,
@@ -103,6 +104,7 @@ const asMe = (row: User) => ({
   appearance: row.appearance ? lookOf(row.appearance) : null,
   measurement: measurementOf(row.measurement),
   notifying: row.notifying ? notifyingOf(row.notifying) : null,
+  ...(await readerZones(c)),
   limits: {
     shareDefaultDays: limits.shares.defaultDays,
     shareMostDays: limits.shares.mostDays,
@@ -165,7 +167,7 @@ async function signIn(
       expires: expiresAt,
     });
     await markSeen(found.id);
-    return c.json(asMe(found));
+    return c.json(await asMe(c, found));
   });
 }
 
@@ -175,9 +177,9 @@ auth.post('/sign-out', async (c) => {
   return c.json({ ok: true });
 });
 
-auth.get('/me', signedIn, (c) => {
+auth.get('/me', signedIn, async (c) => {
   const acting = c.get('actingFor');
-  return c.json({ ...asMe(c.get('user')!), ...(acting ? { actingFor: acting } : {}) });
+  return c.json({ ...(await asMe(c, c.get('user')!)), ...(acting ? { actingFor: acting } : {}) });
 });
 
 /// Their own name, in two parts; nobody else's, so it needs no right.
@@ -188,7 +190,7 @@ auth.put('/profile', signedIn, async (c) => {
     return c.json({ error: 'a first and a last name, up to 100 characters each' }, 400);
   const saved = await setProfile(me.id, body.data.firstName, body.data.lastName);
   await audited(c, 'users.update', me.id, { fields: ['firstName', 'lastName'] });
-  return c.json(asMe(saved));
+  return c.json(await asMe(c, saved));
 });
 
 /// A look is kept for the person, not for the install: it needs no right, and the console applies

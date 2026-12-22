@@ -14,7 +14,7 @@ const tally = (state: string) =>
   sql<number>`coalesce(sum(case when ${event.reviewStatus} = ${state} then 1 else 0 end), 0)::int`;
 
 /// How many cards the board holds in each review state, over the same filters the board applies.
-async function cardTally(from: string, to: string) {
+async function cardTally(from: string, to: string, zone: string) {
   const row = (
     await db
       .select({
@@ -26,7 +26,7 @@ async function cardTally(from: string, to: string) {
       })
       .from(event)
       .leftJoin(vehicle, eq(vehicle.id, event.vehicleId))
-      .where(await cardFilters((key) => ({ from, to })[key as 'from' | 'to']))
+      .where(await cardFilters((key) => ({ from, to })[key as 'from' | 'to'], zone))
   )[0];
   return row ?? { new: 0, in_review: 0, action_needed: 0, done: 0, total: 0 };
 }
@@ -58,12 +58,13 @@ const drivingOf = (from: string, to: string): ReportSpec => ({
 
 /// The last `days` days in the install's zone, today included.
 export async function fleetDigest(days: number) {
-  const to = dayIn(Date.now(), await installZone());
+  const zone = await installZone();
+  const to = dayIn(Date.now(), zone);
   const from = shiftDay(to, -(days - 1));
-  const fleet = await listUnits();
+  const fleet = await listUnits(zone);
   const count = (status: string) => fleet.filter((unit) => unit.status === status).length;
   const driving: Record<string, string | number> =
-    (await runSpec(drivingOf(from, to))).rows[0] ?? {};
+    (await runSpec(drivingOf(from, to), zone)).rows[0] ?? {};
   return {
     window: { from, to, days },
     fleet: {
@@ -74,7 +75,7 @@ export async function fleetDigest(days: number) {
       offline: count('offline'),
     },
     attention: needsAttention(fleet),
-    cards: await cardTally(from, to),
+    cards: await cardTally(from, to, zone),
     driving,
   };
 }

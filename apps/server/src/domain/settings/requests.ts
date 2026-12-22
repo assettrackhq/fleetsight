@@ -25,18 +25,21 @@ export async function writeRequests(rows: RequestRow[]): Promise<void> {
   await db.insert(apiRequest).values(rows.map((row) => ({ ...row, id: newId(), at })));
 }
 
-export async function listRequests(filter: {
+export interface RequestFilter {
   key?: string;
   result?: ApiResult;
+  /// Days in the zone the list is asked in, `to` included, or instants.
   from?: string;
   to?: string;
   page: number;
   pageSize: number;
-}) {
+}
+
+export async function listRequests(filter: RequestFilter, zone: string) {
   const where: SQL[] = [];
   if (filter.key) where.push(eq(apiRequest.keyId, filter.key));
   if (filter.result) where.push(eq(apiRequest.result, filter.result));
-  const { from, to } = await periodOf(filter.from, filter.to);
+  const { from, to } = periodOf(filter.from, filter.to, zone);
   if (from) where.push(gte(apiRequest.at, from));
   if (to) where.push(lt(apiRequest.at, to));
   const clause = where.length ? and(...where) : undefined;

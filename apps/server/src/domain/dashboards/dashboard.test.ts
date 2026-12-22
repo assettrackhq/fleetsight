@@ -96,7 +96,7 @@ it('patches the parts that arrived and leaves the rest', async () => {
   expect(await updateDashboard(saved.id, null, { name: 'x' })).toEqual({
     error: 'no such dashboard',
   });
-  expect(await runDashboard(saved.id, null)).toEqual({ error: 'no such dashboard' });
+  expect(await runDashboard(saved.id, null, 'UTC')).toEqual({ error: 'no such dashboard' });
   expect(await runLinkedDashboard(saved.id)).toHaveProperty('name', 'After');
   expect(await removeDashboard(saved.id, ME.id)).toBe(true);
   expect(await getDashboard(saved.id)).toBeUndefined();
@@ -124,25 +124,25 @@ it('runs a card showing a template over the screen’s units and period, as the 
   );
   if ('error' in saved) throw new Error(saved.error);
 
-  const ran = await runDashboard(saved.id, null);
+  const ran = await runDashboard(saved.id, null, 'UTC');
   if ('error' in ran) throw new Error(ran.error);
   expect(ran.widgets[0]?.view).toEqual({ kind: 'table' });
   expect(ran.widgets[0]?.answer?.rows.map((row) => row.unit)).toEqual(['Van A']);
   expect(ran.widgets[0]?.answer?.columns.map((c) => c.key)).toEqual(['unit', 'plate']);
 
   /// The caller's scope replaces the screen's, as for any card.
-  const both = await runDashboard(saved.id, null, { unitIds: ['va', 'vb'] });
+  const both = await runDashboard(saved.id, null, 'UTC', { unitIds: ['va', 'vb'] });
   if ('error' in both) throw new Error(both.error);
   expect(both.widgets[0]?.answer?.rows.map((row) => row.unit)).toEqual(['Van A', 'Van B']);
 
   /// Editing the template is editing every card that shows it.
   await updateReport(kept.id, { spec: { source: 'units', columns: ['unit'] } });
-  const edited = await runDashboard(saved.id, null);
+  const edited = await runDashboard(saved.id, null, 'UTC');
   if ('error' in edited) throw new Error(edited.error);
   expect(edited.widgets[0]?.answer?.columns.map((c) => c.key)).toEqual(['unit']);
 
   await deleteSavedReport(kept.id);
-  const gone = await runDashboard(saved.id, null);
+  const gone = await runDashboard(saved.id, null, 'UTC');
   if ('error' in gone) throw new Error(gone.error);
   expect(gone.widgets[0]).toMatchObject({ id: 'rep', error: 'This report is gone.' });
 });
@@ -185,7 +185,7 @@ it('reads a screen stored before cards as cards, and keeps the stored row as it 
     (await listDashboards(null)).find((one) => one.id === 'old-1')?.definition.cards,
   ).toHaveLength(2);
 
-  const ran = await runDashboard('old-1', null, {}, 'a');
+  const ran = await runDashboard('old-1', null, 'UTC', {}, 'a');
   if ('error' in ran) throw new Error(ran.error);
   expect(ran.widgets[0]).toMatchObject({ id: 'a', view: { kind: 'line', field: 'events' } });
   expect(ran.widgets[0]?.layout).toEqual({ x: 6, y: 2, w: 6, h: 4 });
@@ -235,7 +235,7 @@ it('keeps cards of every kind, runs the ones a report answers, and leaves the re
   if ('error' in saved) throw new Error(saved.error);
   expect(saved.definition.parameters).toMatchObject({ groupBy: 'week', compare: 'previous' });
 
-  const ran = await runDashboard(saved.id, null);
+  const ran = await runDashboard(saved.id, null, 'UTC');
   if ('error' in ran) throw new Error(ran.error);
   expect(ran.widgets.map((one) => one.id)).toEqual(['km', 'note']);
   expect(ran.widgets[0]?.error).toBeUndefined();
@@ -243,7 +243,7 @@ it('keeps cards of every kind, runs the ones a report answers, and leaves the re
   /// The page's grouping: one point a week, not the whole window in one.
   expect(ran.widgets[0]?.answer?.columns.map((c) => c.key)).toContain('day');
   expect(ran.widgets[1]).toMatchObject({ view: { kind: 'text', text: 'Week one' } });
-  expect(await runDashboard(saved.id, null, {}, 'map')).toEqual({
+  expect(await runDashboard(saved.id, null, 'UTC', {}, 'map')).toEqual({
     error: 'no card map on this dashboard that a run answers',
   });
 

@@ -25,6 +25,7 @@ export const MEDIA_ROUTES: Route[] = [
     path: '/v1/media',
     summary: 'The library: a filtered page of files, newest first.',
     action: null,
+    readerZone: true,
     query: mediaQuery,
     answers: { 200: mediaPage, 401: apiError },
   },

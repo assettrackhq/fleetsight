@@ -29,6 +29,8 @@ export type Route = {
   /// The action a caller must hold, or null when it needs none: any signed-in person, or anybody at
   /// all on a route that reads no session, such as a share link's or the sign-in itself.
   action: string | null;
+  /// The answer depends on the reader's zone, so the route takes the header `TIME_ZONE_HEADER`.
+  readerZone?: true;
   query?: z.ZodObject;
   body?: z.ZodType;
   /// Absent means `json`: the ordinary case, and the one the drift check holds to the schemas.

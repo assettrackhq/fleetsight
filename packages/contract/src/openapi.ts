@@ -2,6 +2,7 @@
 // 2020-12, which is what zod emits, so no second description of anything is needed here.
 import { z } from 'zod';
 import pkg from '../package.json' with { type: 'json' };
+import { TIME_ZONE_HEADER } from './plain/timeZone.js';
 import { ROUTES, type Route } from './routes.js';
 
 type Json = Record<string, unknown>;
@@ -48,6 +49,16 @@ function parameters(route: Route): Json[] {
 
   for (const name of route.path.matchAll(/\{(\w+)\}/g))
     out.push({ name: name[1], in: 'path', required: true, schema: { type: 'string' } });
+
+  if (route.readerZone)
+    out.push({
+      name: TIME_ZONE_HEADER,
+      in: 'header',
+      required: false,
+      description:
+        "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+      schema: { type: 'string' },
+    });
 
   if (route.query) {
     const emitted = z.toJSONSchema(route.query, {

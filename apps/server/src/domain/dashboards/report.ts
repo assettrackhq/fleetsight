@@ -16,7 +16,6 @@ import { fleetLoaders, fleetUnits, type Query as Sql } from '../../reports/fleet
 import { AGGS, type Answer, GRANULARITIES, OPS } from '../../reports/spec.js';
 import { type Actor, addressesAt } from '../core/index.js';
 import { scopeIds } from '../fleet/index.js';
-import { installZone } from '../settings/index.js';
 import { putInTrash } from '../trash/index.js';
 import './trash.js';
 
@@ -34,7 +33,6 @@ export const reports = createReports({
   groupLevels: limits.dashboards.groupLevels,
   mostBuckets: limits.reports.mostBuckets,
   mostDays: limits.reports.mostDays,
-  zone: installZone,
 });
 
 export const { SOURCES, FIELDS, fieldOf, columnOf, parseSpec, runSpec, newMemo } = reports;
@@ -260,9 +258,13 @@ export function specFor(
 /**
  * A run: a saved template by `reportId`, or a `spec`, over `from`–`to` and the units of `unitIds`
  * and `groupIds`. The two shapes callers sent before templates still run, since they say the same
- * thing: a canned question, and a spec with its own window, at the top of the body.
+ * thing: a canned question, and a spec with its own window, at the top of the body. `zone` is where
+ * its days begin.
  */
-export async function runReport(input: unknown): Promise<ReportResult | { error: string }> {
+export async function runReport(
+  input: unknown,
+  zone: string,
+): Promise<ReportResult | { error: string }> {
   const body = asObject(input);
   const id = typeof body.reportId === 'string' ? body.reportId : null;
   const asked = id ? (await getSavedReport(id))?.spec : (body.spec ?? body);
@@ -275,7 +277,7 @@ export async function runReport(input: unknown): Promise<ReportResult | { error:
   const parsed = parseSpec(specFor(template, window, units));
   /// The window is the run's `from` and `to`, so a refusal names them as the caller sent them.
   if ('error' in parsed) return { error: parsed.error.replaceAll('window.', '') };
-  const result = await runSpec(parsed.spec);
+  const result = await runSpec(parsed.spec, zone);
   if (id) await db.update(savedReport).set({ lastRunAt: new Date() }).where(eq(savedReport.id, id));
   return result;
 }

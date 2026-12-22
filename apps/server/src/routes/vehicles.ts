@@ -27,14 +27,17 @@ import {
 } from '../domain/fleet/index.js';
 import { isRefusal, reachCamera } from '../domain/media/index.js';
 import { audited, bodyOf, may, pageOf, refused, signedIn, type Vars } from './kit.js';
+import { readerZone } from './readerZone.js';
 
 export const vehicles = new Hono<Vars>();
 
-vehicles.get('/', signedIn, async (c) => c.json({ vehicles: (await listUnits()).map(unitAnswer) }));
+vehicles.get('/', signedIn, async (c) =>
+  c.json({ vehicles: (await listUnits(await readerZone(c))).map(unitAnswer) }),
+);
 
 /** One unit, in the same shape as a row of the list: the unit page and the list never disagree. */
 vehicles.get('/:id', signedIn, async (c) => {
-  const unit = (await listUnits([c.req.param('id')]))[0];
+  const unit = (await listUnits(await readerZone(c), [c.req.param('id')]))[0];
   return unit ? c.json(unitAnswer(unit)) : c.json({ error: 'no such vehicle' }, 404);
 });
 
@@ -47,7 +50,8 @@ vehicles.get('/:id/vin', signedIn, async (c) => {
 
 /** The SIM's bytes per UTC day for the last 30 days, days with nothing sent as zero, plus totals. */
 vehicles.get('/:id/data', signedIn, async (c) => {
-  const unit = (await listUnits([c.req.param('id')]))[0];
+  /// Only the usage is read, which the gateway counts per UTC day whoever asks.
+  const unit = (await listUnits('UTC', [c.req.param('id')]))[0];
   if (!unit) return c.json({ error: 'no such vehicle' }, 404);
   return c.json({
     usage: await usageByDay(unit.ident),

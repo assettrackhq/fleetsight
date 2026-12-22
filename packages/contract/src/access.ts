@@ -56,6 +56,12 @@ export const me = answer({
   /// Null until this person has opened the screen: the console then shows the plain set, which is
   /// what the install behaves as.
   notifying: notifying.nullable(),
+  readerTimezone: z
+    .string()
+    .describe(
+      "The IANA zone this person's days are read in: the organization's, else the one the request names, else UTC.",
+    ),
+  organizationTimezone: z.string().nullable().describe('Null while the organization has set none.'),
   limits: installLimits,
   actingFor: actingFor.optional(),
 }).meta({ id: 'Me' });
@@ -139,6 +145,7 @@ export const AUTH_ROUTES: Route[] = [
     path: '/v1/auth/sign-in',
     summary: 'Open a session. On success the answer carries a cookie, not a token.',
     action: null,
+    readerZone: true,
     body: signInBody,
     answers: { 200: signInAnswer, 401: apiError, 429: apiError },
   },
@@ -154,6 +161,7 @@ export const AUTH_ROUTES: Route[] = [
     path: '/v1/auth/me',
     summary: 'Who the cookie belongs to.',
     action: null,
+    readerZone: true,
     answers: { 200: me, 401: apiError },
   },
   {
@@ -169,6 +177,7 @@ export const AUTH_ROUTES: Route[] = [
     path: '/v1/auth/profile',
     summary: 'Keep your own first and last name.',
     action: null,
+    readerZone: true,
     body: profileBody,
     answers: { 200: me, 400: apiError, 401: apiError },
   },

@@ -7,6 +7,7 @@ export let settings: Settings = {
   installName: 'Demo fleet · Miami',
   fleetName: 'Demo fleet',
   timezone: 'America/New_York',
+  timezoneSet: true,
   retentionDays: 30,
   camera: {
     host: 'fleet.example.com',
@@ -28,7 +29,7 @@ export let settings: Settings = {
 let unitViews: UnitView[] = [];
 
 export function setSettings(patch: Partial<Settings>): Settings {
-  settings = { ...settings, ...patch };
+  settings = { ...settings, ...patch, ...(patch.timezone ? { timezoneSet: true } : {}) };
   return settings;
 }
 

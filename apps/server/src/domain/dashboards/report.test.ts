@@ -40,7 +40,7 @@ const counted = (window: { from: string; to: string }) => ({
 const answer = async (spec: unknown, memo?: ReturnType<typeof newMemo>) => {
   const parsed = parseSpec(spec);
   if ('error' in parsed) throw new Error(parsed.error);
-  return await runSpec(parsed.spec, memo);
+  return await runSpec(parsed.spec, 'UTC', memo);
 };
 
 it('answers two widgets over one source from one dataset, and a different window from its own', async () => {

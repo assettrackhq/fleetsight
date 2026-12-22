@@ -18,6 +18,7 @@ import {
 } from '../domain/ingest/index.js';
 import { dayOf } from '../reports/day.js';
 import { audited, bodyOf, may, signedIn, type Vars, windowOf, withUnits } from './kit.js';
+import { readerZone } from './readerZone.js';
 
 export const trips = new Hono<Vars>();
 
@@ -35,7 +36,7 @@ trips.get('/:id/trips', signedIn, async (c) => {
   const day = dayOf(c.req.query('day'));
   if (!day) return c.json({ error: 'day must be YYYY-MM-DD, or from and to' }, 400);
 
-  const found = await tripsOfDay(c.req.param('id'), day.day, reading);
+  const found = await tripsOfDay(c.req.param('id'), day.day, await readerZone(c), reading);
   if (!found) return c.json({ error: 'no such vehicle' }, 404);
   return c.json({ trips: found });
 });
@@ -58,7 +59,7 @@ trips.get('/:id/days', signedIn, async (c) => {
   if (to.at - from.at > limits.days.longest) {
     return c.json({ error: `at most ${limits.days.longest / DAY_MS + 1} days at once` }, 400);
   }
-  const found = await dayCounts(c.req.param('id'), from.day, to.day);
+  const found = await dayCounts(c.req.param('id'), from.day, to.day, await readerZone(c));
   if (!found) return c.json({ error: 'no such vehicle' }, 404);
   return c.json({ days: found });
 });

@@ -105,7 +105,7 @@ it('says on a dry run what each row would do, and writes nothing', async () => {
 it('does what the dry run said: adds, hands over, groups, and audits each unit', async () => {
   const done = (await (await send(asOwner, { rows: ROWS })).json()) as Imported;
   expect(done.applied).toBe(true);
-  const added = (await listUnits()).find((u) => u.ident === 'cam-1');
+  const added = (await listUnits('UTC')).find((u) => u.ident === 'cam-1');
   expect(added).toMatchObject({
     name: 'KR 100',
     plate: 'KR 100',
@@ -115,7 +115,7 @@ it('does what the dry run said: adds, hands over, groups, and audits each unit',
   });
   expect(done.lines[0]?.unitId).toBe(added?.id);
   expect((await db.select().from(event))[0]?.vehicleId).toBe(added?.id);
-  expect((await listUnits()).find((u) => u.ident === 'cam-2')).toMatchObject({
+  expect((await listUnits('UTC')).find((u) => u.ident === 'cam-2')).toMatchObject({
     name: 'Van 2',
     cameraChannels: 4,
   });
@@ -137,7 +137,7 @@ it('changes nothing when the same list comes again, and only what a corrected on
     await send(asOwner, { rows: [{ ident: 'cam-1', plate: 'KR 101' }] })
   ).json()) as Imported;
   expect(fixed.lines[0]).toMatchObject({ outcome: 'update', changes: ['plate'] });
-  expect((await listUnits()).find((u) => u.ident === 'cam-1')).toMatchObject({
+  expect((await listUnits('UTC')).find((u) => u.ident === 'cam-1')).toMatchObject({
     name: 'KR 100',
     plate: 'KR 101',
   });

@@ -66,7 +66,7 @@ const query = async (text: string, params: unknown[]) =>
   (await rawQuery(text, params)).rows as Record<string, unknown>[];
 /// Every reader at once, which must agree: the board, the answer, attention and the report.
 async function camera(id: string) {
-  const [one] = await listUnits([id]);
+  const [one] = await listUnits('UTC', [id]);
   if (!one) throw new Error(`no unit ${id}`);
   const answer = unitAnswer(one);
   const [report] = await fleetUnits(query).list([id]);

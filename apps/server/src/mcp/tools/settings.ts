@@ -3,6 +3,7 @@ import { listSavedReports } from '../../domain/dashboards/index.js';
 import { listPeople } from '../../domain/people/index.js';
 import {
   eventTypes,
+  installZone,
   listAudit,
   readSettings,
   settingsForAgents,
@@ -94,14 +95,17 @@ export const SETTINGS_READS: Record<string, ToolShape> = {
       /// is: a page counted in 500s that the domain answers in 200s walks past rows.
       const limit = Math.min(asked.limit, limits.pages.audit.most);
       const offset = Math.floor(asked.offset / limit) * limit;
-      const found = await listAudit({
-        action: (input.action as string | undefined) ?? '',
-        q: (input.q as string | undefined) ?? '',
-        from: input.from as string | undefined,
-        to: input.to as string | undefined,
-        page: Math.floor(offset / limit) + 1,
-        pageSize: limit,
-      });
+      const found = await listAudit(
+        {
+          action: (input.action as string | undefined) ?? '',
+          q: (input.q as string | undefined) ?? '',
+          from: input.from as string | undefined,
+          to: input.to as string | undefined,
+          page: Math.floor(offset / limit) + 1,
+          pageSize: limit,
+        },
+        await installZone(),
+      );
       return ok(
         `${found.total} audit row${found.total === 1 ? '' : 's'} match, ${found.rows.length} on this page.`,
         page(

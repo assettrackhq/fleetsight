@@ -33,7 +33,7 @@ const { parseSpec, runSpec } = await import('./dashboards/report.js');
 const report = async (spec: unknown) => {
   const parsed = parseSpec(spec);
   if ('error' in parsed) throw new Error(parsed.error);
-  return (await runSpec(parsed.spec)).rows;
+  return (await runSpec(parsed.spec, 'UTC')).rows;
 };
 const MAY = { from: '2026-05-04', to: '2026-05-04' };
 

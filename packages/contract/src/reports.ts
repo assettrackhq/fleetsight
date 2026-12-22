@@ -238,6 +238,7 @@ export const REPORT_ROUTES: Route[] = [
     path: '/v1/reports/run',
     summary: 'Run a template over a window and units, as rows or the same answer as a file.',
     action: 'report.run',
+    readerZone: true,
     query: z.object({
       format: z.enum(['json', 'csv', 'md']).optional().describe('json by default.'),
     }),
