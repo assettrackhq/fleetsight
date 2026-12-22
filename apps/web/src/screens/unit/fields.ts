@@ -4,7 +4,8 @@
 import { hasAlarms } from '@routly/contract';
 import type { SensorSeries, Unit } from '@/api';
 import { readout } from '@/charts/trend';
-import { atExact, coord } from '@/format';
+import { convertSensor } from '@/domain/measure';
+import { atExact, coord, sensorUnit } from '@/format';
 import type { Cell } from '@/lib/csv';
 import { m } from '@/paraglide/messages.js';
 import type { Item } from './params';
@@ -74,16 +75,22 @@ export function fieldsOf(
       (item): Field => ({
         key: item.key,
         header: item.unit
-          ? m.unit_table_name_unit({ name: item.label, unit: item.unit })
+          ? m.unit_table_name_unit({ name: item.label, unit: sensorUnit(item.unit) })
           : item.label,
         label: item.label,
         group: item.param ? m.unit_term_parameters() : m.common_term_sensors(),
         text: item.text,
-        show: (p) =>
-          item.text
-            ? String(p.params[item.label] ?? '—')
-            : readout(p.values[item.key], '', steps.includes(item.key)),
-        raw: (p) => plain(item.param ? p.params[item.label] : p.values[item.key]),
+        show: (p) => {
+          if (item.text) return String(p.params[item.label] ?? '—');
+          const raw = p.values[item.key];
+          const shown = typeof raw === 'number' ? convertSensor(raw, item.unit).value : raw;
+          return readout(shown, '', steps.includes(item.key));
+        },
+        raw: (p) => {
+          if (item.param) return plain(p.params[item.label]);
+          const raw = p.values[item.key];
+          return typeof raw === 'number' ? convertSensor(raw, item.unit).value : plain(raw);
+        },
       }),
     ),
   ] satisfies Field[];

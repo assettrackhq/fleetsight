@@ -13,6 +13,7 @@ import { ApiError } from '@/api/client';
 import { SETTLE_MS } from '@/app/settle';
 import { TONE_DOT, TONE_TEXT } from '@/components/domain/sensors/look';
 import { EmptyState } from '@/components/ui/feedback';
+import { previewSensorText } from '@/domain/measure';
 import { atExact, clockExact } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -146,7 +147,7 @@ export function PreviewList({
   sensor,
   points,
 }: {
-  sensor: Pick<SensorBody, 'digital' | 'intervals'>;
+  sensor: Pick<SensorBody, 'digital' | 'intervals' | 'unit' | 'type'>;
   points: SensorPreview['points'];
 }) {
   if (points.length === 0) return <EmptyState title={m.common_empty_no_sensor_readings()} />;
@@ -154,6 +155,7 @@ export function PreviewList({
     <ol className="grid px-2 py-2">
       {[...points].reverse().map((p, i) => {
         const tone = toneOf(sensor, p.state);
+        const text = previewSensorText(p.value, sensor.unit ?? '', p.text, sensor.type);
         return (
           <li
             // Two messages may share a second, so the time alone is no key; the list is never reordered.
@@ -175,9 +177,9 @@ export function PreviewList({
                 'ml-auto min-w-0 truncate tabular-nums',
                 tone !== 'neutral' && TONE_TEXT[tone],
               )}
-              title={p.state === null ? undefined : p.text}
+              title={p.state === null ? undefined : text}
             >
-              {p.state ?? p.text}
+              {p.state ?? text}
             </span>
           </li>
         );

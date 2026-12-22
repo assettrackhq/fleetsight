@@ -5,6 +5,7 @@ import { SensorValue } from '@/components/domain/sensors/look';
 import { Fact } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
+import { sensorText } from '@/domain/measure';
 import { dist, hours } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
@@ -95,7 +96,7 @@ export function SensorFacts({ unit }: { unit: Unit }) {
             key={sensor.key}
             label={sensor.label}
             value={<SensorValue reading={sensor} />}
-            copy={sensor.state ?? sensor.value}
+            copy={sensor.state ?? sensorText(sensor.raw, sensor.unit, sensor.value, sensor.type)}
           />
         ))}
       </dl>

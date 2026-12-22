@@ -1,9 +1,12 @@
 import { SENSOR_ICONS, SENSOR_TONES } from '@routly/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setMeasurement } from '@/format';
 import { SENSOR_GLYPH, SensorValue, TONE_DOT, TONE_TEXT } from './look';
 
 const base = { key: 'k', label: 'Door', type: 'customDigital', unit: '', icon: 'door' } as const;
+
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
 
 describe('sensor look', () => {
   it('has a glyph for every icon and a class for every tone', () => {
@@ -48,6 +51,24 @@ describe('sensor look', () => {
     expect(plain).toContain('>42 °C<');
     expect(plain).toMatch(/title="[^"\n]+"/);
     expect(plain).not.toMatch(/title="42 °C/);
+  });
+
+  it('shows a Celsius sensor in Fahrenheit with its unit', () => {
+    setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'f' });
+    const out = renderToStaticMarkup(
+      <SensorValue
+        reading={{
+          ...base,
+          type: 'custom',
+          unit: '°C',
+          value: '20 °C',
+          at: null,
+          state: null,
+          raw: 20,
+        }}
+      />,
+    );
+    expect(out).toContain('>68 °F<');
   });
 
   it('exposes the hover text to assistive tech and keyboard focus', () => {

@@ -12,7 +12,7 @@ import { useLayer } from '@/components/ui/field/shared';
 import { MenuCheck } from '@/components/ui/menu';
 import { TIP_ABOVE } from '@/components/ui/tip';
 import { iso } from '@/domain/time';
-import { clockExact } from '@/format';
+import { clockExact, sensorUnit } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { lanesOf } from './lanes.js';
@@ -269,7 +269,9 @@ function AddSensor({
                     >
                       {s.label}
                       {s.unit ? (
-                        <span className="ml-auto text-caption text-muted-foreground">{s.unit}</span>
+                        <span className="ml-auto text-caption text-muted-foreground">
+                          {sensorUnit(s.unit)}
+                        </span>
                       ) : null}
                     </span>
                   }

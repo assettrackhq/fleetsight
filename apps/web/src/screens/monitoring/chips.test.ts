@@ -26,9 +26,40 @@ const unit = {
   ],
 } as Unit;
 const sensors = [
-  { key: 'satellites', label: 'Satellites', value: '11', at: null },
-  { key: 'ignition', label: 'Ignition', value: 'on', at: null, icon: 'key' },
-  { key: 's_t3mp', label: 'Freezer', value: '-21 °C', at: null, icon: 'snowflake', tone: 'blue' },
+  {
+    key: 'satellites',
+    label: 'Satellites',
+    value: '11',
+    at: null,
+    unit: '',
+    raw: 11,
+    type: 'system',
+    icon: 'signal',
+    state: null,
+  },
+  {
+    key: 'ignition',
+    label: 'Ignition',
+    value: 'on',
+    at: null,
+    icon: 'key',
+    unit: '',
+    raw: 1,
+    type: 'ignition',
+    state: null,
+  },
+  {
+    key: 's_t3mp',
+    label: 'Freezer',
+    value: '-21 °C',
+    at: null,
+    icon: 'snowflake',
+    tone: 'blue',
+    unit: '°C',
+    raw: -21,
+    type: 'custom',
+    state: null,
+  },
 ] as Sensor[];
 const trip = (begin: string, end: string, km: number, top: number) =>
   ({ begin, end, distanceKm: km, maxSpeedKmh: top }) as Trip;

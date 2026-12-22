@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setMeasurement } from '@/format';
 import { toCsv } from '@/lib/csv';
 import { csvLines, fieldsOf, inView, type Point } from './fields';
 import { PARAM } from './params';
@@ -36,10 +37,24 @@ describe('a message without a fix', () => {
   });
 });
 
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
+
 describe('the telemetry file', () => {
   it('writes Time, the device id and the picked columns in the table order', () => {
     const [head] = csvLines(fields, ['speed', 'lat', `${PARAM}driver`], []);
     expect(head).toEqual(['Time', 'Device ID', 'Latitude', 'Speed, km/h', 'driver']);
+  });
+
+  it('names the person’s unit in the header and writes its converted values', () => {
+    setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'f' });
+    const fields = fieldsOf(unit, items, ['ignition']);
+    const at = '2026-12-09T07:51:37.000Z';
+    const [head, row] = csvLines(fields, ['speed'], [point(at, { values: { speed: 100 } })]);
+    expect(head).toEqual(['Time', 'Device ID', 'Speed, mph']);
+    expect(row?.[2]).toBeCloseTo(62.137119, 5);
+    expect(fields.find((f) => f.key === 'speed')?.show(point(at, { values: { speed: 100 } }))).toBe(
+      '62.1',
+    );
   });
 
   it('writes raw values: plain numbers, on/off as 1/0, nothing as empty', () => {

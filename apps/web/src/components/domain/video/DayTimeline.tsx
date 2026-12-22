@@ -8,7 +8,7 @@ import { type Span, useWheelNav, zoomed } from '@/charts/zoom';
 import { Minus, Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { HOUR_MS, iso } from '@/domain/time';
-import { clockExact } from '@/format';
+import { clockExact, currentMeasurement, showSpeed } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import { percentOf, RangeFrame, useRangeDrag } from './selection';
@@ -76,8 +76,11 @@ type Mark = { at: number; label: string };
 const SPEED_W = 1000;
 const SPEED_H = 40;
 const SPEED_TOP = 4;
-/** Below this the lane reads as a flat line: a unit that crawled did not stand still. */
+/** Below this the lane reads as a flat line: a unit that crawled did not stand still, a round
+ *  value in either unit. */
 const SPEED_FLOOR_KMH = 30;
+const SPEED_FLOOR_MPH = 20;
+const speedFloor = () => (currentMeasurement().speed === 'mph' ? SPEED_FLOOR_MPH : SPEED_FLOOR_KMH);
 
 export function DayTimeline({
   view,
@@ -112,15 +115,17 @@ export function DayTimeline({
   const { left, wide } = percentOf(view);
   const { down, move, up, cancel } = useRangeDrag(box, view, selection, onSelection, longest);
 
-  const shown = (speed ?? []).filter((p) => p.at >= view.from && p.at <= view.to);
+  const shown = (speed ?? [])
+    .filter((p) => p.at >= view.from && p.at <= view.to)
+    .map((p) => ({ at: p.at, speed: showSpeed(p.kmh) }));
   /// A lane of a parked hour would otherwise scale its noise up to full height.
-  const top = Math.max(SPEED_FLOOR_KMH, ...shown.map((p) => p.kmh));
+  const top = Math.max(speedFloor(), ...shown.map((p) => p.speed));
   /// Speed is read from zero, not from its own low: a lane whose slowest minute sits on the floor
   /// says the unit stopped when it only slowed down.
   const line = linePath(
-    shown.map((p) => p.kmh),
+    shown.map((p) => p.speed),
     (i) => (((shown[i]?.at ?? view.from) - view.from) / width) * SPEED_W,
-    (kmh) => SPEED_H - (kmh / top) * (SPEED_H - SPEED_TOP),
+    (shown) => SPEED_H - (shown / top) * (SPEED_H - SPEED_TOP),
   );
   const ticks = Array.from({ length: 7 }, (_, i) => view.from + (width * i) / 6);
 

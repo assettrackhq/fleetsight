@@ -24,6 +24,7 @@ import {
   Timer,
   Watch,
 } from '@/components/icons';
+import { sensorText } from '@/domain/measure';
 import { coords, dist, hours, span, speed } from '@/format';
 import { commaList, writeLocal } from '@/lib/persist';
 import { m } from '@/paraglide/messages.js';
@@ -180,7 +181,9 @@ const sensorChip = (sensor: Named): Chip => {
     icon: sensor.icon ? sensorGlyph(sensor.icon) : undefined,
     read: (d) => {
       const reading = of(d);
-      return reading ? (reading.state ?? reading.value) : null;
+      return reading
+        ? (reading.state ?? sensorText(reading.raw, reading.unit, reading.value, reading.type))
+        : null;
     },
     tone: (d) => of(d)?.tone,
   };

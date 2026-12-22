@@ -7,8 +7,9 @@ import { Fact } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { PaneSection } from '@/components/ui/panel';
+import { sensorText } from '@/domain/measure';
 import { HOUR_S, MINUTE_S, SECOND_MS } from '@/domain/time';
-import { atExact, coords, dist, speed } from '@/format';
+import { atExact, coords, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 /** How long after the device wrote it the server had it, when that is worth saying. */
@@ -51,6 +52,7 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
   };
   const ignition = typed('ignition');
   const odometer = typed('mileage');
+  const odometerUnit = defs?.sensors.find((s) => s.type === 'mileage')?.unit ?? 'km';
   const signalKey = defs
     ? signalSensorOf(defs.sensors.map((s) => ({ id: s.key, name: s.label, type: s.type })))?.id
     : undefined;
@@ -93,7 +95,16 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
           <Fact label={m.common_term_signal()} value={String(signal ?? '—')} />
           <Fact
             label={m.common_term_odometer()}
-            value={odometer === undefined ? '—' : dist(Number(odometer))}
+            value={
+              odometer === undefined
+                ? '—'
+                : sensorText(
+                    Number(odometer),
+                    odometerUnit,
+                    `${odometer} ${odometerUnit}`,
+                    'mileage',
+                  )
+            }
           />
         </dl>
       </PaneSection>

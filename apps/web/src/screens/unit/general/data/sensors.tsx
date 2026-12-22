@@ -22,8 +22,9 @@ import { EmptyState, ROW_SKELETON, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { PickRow } from '@/components/ui/setting-rows';
 import { type Column, DataTable } from '@/components/ui/table';
+import { convertSensor, sensorText } from '@/domain/measure';
 import type { Period } from '@/domain/period';
-import { day, isoWeek } from '@/format';
+import { day, isoWeek, sensorUnit } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { seriesPath } from '../../series-days';
 import { ChartBody } from './custom';
@@ -106,14 +107,15 @@ export function sensorAnswer(series: SensorSeries, widget: Widget): ReportResult
   const all: number[] = [];
   const buckets = new Map<string, number[]>();
   for (const point of series.points) {
-    const value = sensor ? point.values[sensor.key] : undefined;
-    if (typeof value !== 'number') continue;
+    const raw = sensor ? point.values[sensor.key] : undefined;
+    if (typeof raw !== 'number') continue;
+    const value = sensor ? convertSensor(raw, sensor.unit).value : raw;
     all.push(value);
     if (!time) continue;
     const key = bucketOf(point.at, time);
     buckets.set(key, [...(buckets.get(key) ?? []), value]);
   }
-  const unit = agg === 'count' ? m.unit_term_readings() : (sensor?.unit ?? '');
+  const unit = agg === 'count' ? m.unit_term_readings() : sensor ? sensorUnit(sensor.unit) : '';
   const rows = [...buckets]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, values]) => ({ day: key, [valueKey]: measured(agg, values) }));
@@ -247,7 +249,7 @@ function ManyBody({ scope, config }: BodyProps) {
   if (!many)
     return error ? <Problem error={error} /> : <Skeletons n={3} className={ROW_SKELETON} />;
   const name = (id: string) => fleet?.vehicles.find((u) => u.id === id)?.name ?? id;
-  const value = (row: Latest, key: string) => row.sensors.find((s) => s.key === key)?.value;
+  const sensorOf = (row: Latest, key: string) => row.sensors.find((s) => s.key === key);
   const columns: Column<Latest & { id: string }>[] = [
     {
       key: 'unit',
@@ -258,8 +260,12 @@ function ManyBody({ scope, config }: BodyProps) {
     ...picked(fields, config.fields).map((f) => ({
       key: f.key,
       header: f.label,
-      cell: (r: Latest) => value(r, f.key) ?? '—',
-      sort: (r: Latest) => value(r, f.key) ?? null,
+      cell: (r: Latest) => {
+        const sensor = sensorOf(r, f.key);
+        if (!sensor) return '—';
+        return sensor.state ?? sensorText(sensor.raw, sensor.unit, sensor.value, sensor.type);
+      },
+      sort: (r: Latest) => sensorOf(r, f.key)?.raw ?? null,
     })),
   ];
   return (
