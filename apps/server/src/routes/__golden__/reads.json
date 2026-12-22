@@ -5346,30 +5346,13 @@
       "fleetName": "Wisła Kurier",
       "installName": "Routly Core",
       "letters": {
-        "digest": {
-          "button": true,
-          "enabled": true
-        },
-        "digestBody": "These came in on {fleet}:\n\n{events}",
-        "digestButton": "Open Events",
-        "digestHeading": "{count} events need looking at",
-        "digestSubject": "{fleet}: {count} events need looking at",
-        "line": "{time}  {unit}  {type}, {level}",
-        "more": "…and {count} more on the board.",
         "names": {},
         "sender": {
           "name": "",
           "replyTo": "",
           "signature": ""
         },
-        "single": {
-          "button": true,
-          "enabled": true
-        },
-        "singleBody": "Level: {level}.\nAt {time}, speed {speed}.",
-        "singleButton": "Open the event",
-        "singleHeading": "{type} on {unit}",
-        "singleSubject": "{fleet}: {type} on {unit}"
+        "singleButton": "Open the event"
       },
       "mail": {
         "configured": false,

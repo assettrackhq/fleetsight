@@ -31,12 +31,10 @@ export function letterBrand(install: { installName: string }): LetterBrand {
   };
 }
 
-export type Block = { text: string } | { rows: string[] };
-
 export interface Content {
   subject: string;
   heading: string;
-  blocks: Block[];
+  blocks: { text: string }[];
   button: { label: string; url: string } | null;
 }
 
@@ -63,7 +61,6 @@ const PALETTE = {
     text: '#3d4451',
     soft: '#7a8190',
     line: '#e7e9ee',
-    well: '#f7f8fa',
   },
   dark: {
     page: '#0b0c0f',
@@ -72,12 +69,10 @@ const PALETTE = {
     text: '#c4c8d0',
     soft: '#8b919d',
     line: '#272a31',
-    well: '#1a1c21',
   },
 } as const;
 
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif";
-const MONO = 'ui-monospace,SFMono-Regular,Menlo,Consolas,monospace';
 
 const esc = (text: string): string =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -114,7 +109,6 @@ function darkRules(): string {
   const rules = [
     ['.bg', `background:${d.page}`],
     ['.card', `background:${d.card};border-color:${d.line}`],
-    ['.well', `background:${d.well}`],
     ['.ink', `color:${d.ink}`],
     ['.text', `color:${d.text}`],
     ['.soft', `color:${d.soft}`],
@@ -141,9 +135,6 @@ function styleBlock(scheme: Options['scheme']): string {
 }
 
 function textOf(content: Content, sender: Dress, brand: LetterBrand): string {
-  const body = content.blocks.map((block) =>
-    'rows' in block ? block.rows.join('\n') : block.text,
-  );
   const links = [
     brand.support ? `Support: ${brand.support}` : '',
     brand.privacy ? `Privacy: ${brand.privacy}` : '',
@@ -151,7 +142,7 @@ function textOf(content: Content, sender: Dress, brand: LetterBrand): string {
   ].filter(Boolean);
   return [
     content.heading,
-    ...body,
+    ...content.blocks.map((block) => block.text),
     content.button ? `${content.button.label}: ${content.button.url}` : '',
     sender.signature.trim(),
     ['--', brand.name, ...links].join('\n'),
@@ -179,17 +170,6 @@ function buttonOf(label: string, url: string, color: string, mark: string): stri
 </td></tr></table>`;
 }
 
-/// One line of a list as columns where the template spaced them out: a time, a unit, the rest.
-function rowOf(row: string, first: boolean): string {
-  const cells = row.split(/ {2,}/).filter(Boolean);
-  const edge = first ? '' : `border-top:1px solid ${PALETTE.light.line};`;
-  const cell = (text: string, at: number) =>
-    at === 0 && cells.length > 1
-      ? `<td class="soft line" valign="top" style="${edge}padding:12px 0 12px 16px;white-space:nowrap;font-family:${MONO};font-size:12px;line-height:20px;color:${PALETTE.light.soft}">${linked(text)}</td>`
-      : `<td class="ink line" valign="top" colspan="${cells.length === 1 ? 3 : 1}" style="${edge}padding:12px 16px;font-family:${FONT};font-size:14px;line-height:20px;color:${PALETTE.light.ink}${at === 1 ? ';font-weight:600' : ''}">${linked(text)}</td>`;
-  return `<tr>${cells.map(cell).join('')}</tr>`;
-}
-
 /**
  * The finished letter: markup, the plain text sent beside it, and the subject. A sender's signature
  * and the brand are what every letter shares; the content is what this one says.
@@ -207,11 +187,7 @@ export function dress(
 
   const body = content.blocks
     .map((block) =>
-      'rows' in block
-        ? `<table ${mark('rows')}class="well line" role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;border-collapse:separate;background:${light.well};border:1px solid ${light.line};border-radius:12px">${block.rows
-            .map((row, at) => rowOf(row, at === 0))
-            .join('')}</table>`
-        : paragraphs(block.text, `${flow};color:${light.text}`, `class="text" ${mark('body')}`),
+      paragraphs(block.text, `${flow};color:${light.text}`, `class="text" ${mark('body')}`),
     )
     .join('');
 
@@ -247,7 +223,7 @@ export function dress(
 
   // The preview text a client shows after the subject, padded so the body does not leak into it.
   const preheader = content.blocks
-    .map((block) => ('text' in block ? block.text : ''))
+    .map((block) => block.text)
     .join(' ')
     .replace(/\s+/g, ' ')
     .slice(0, 110);

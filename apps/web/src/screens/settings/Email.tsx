@@ -1,46 +1,28 @@
-// Mail in one place: the groups of what each letter says on the left, the letter as a mail client
-// draws it on the right. The server writes letters with the same function from the same settings,
-// so the frame is the letter, and each edit is kept as it is made.
+// Mail in one place: what the letters share on the left, an alert's letter as a mail client draws it
+// on the right. The server dresses letters with the same function from the same settings, so the
+// frame is the letter, and each edit is kept as it is made. What an alert says is its own action's.
 
-import {
-  LETTER_FIELDS,
-  type LetterEvent,
-  type Letters,
-  letterBrand,
-  typeName,
-  writeLetter,
-} from '@routly/contract';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { dress, type Letters, letterBrand, typeName } from '@routly/contract';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, useLoad, useSend } from '@/api';
 import { Link2, Mail, Tag } from '@/components/icons';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
-import { RowSection, SwitchRow, TextRow, ValueRow } from '@/components/ui/setting-rows';
+import { RowSection, TextRow, ValueRow } from '@/components/ui/setting-rows';
 import { eventName } from '@/domain/meta';
 import { m } from '@/paraglide/messages.js';
-import { type Flash, type Kind, LetterPreview, type Scheme } from './letters/Preview';
-import { PREVIEW_MOST, samples } from './letters/samples';
+import { type Flash, LetterPreview, type Scheme } from './letters/Preview';
 import { serial } from './letters/serial';
 import { TemplateField } from './letters/template';
 import { SectionHead } from './SectionHead';
 import { useMe } from './Shell';
 
-type Text = Exclude<keyof Letters, 'single' | 'digest' | 'sender' | 'names'>;
-type Draft = Partial<Record<Text | 'senderName' | 'replyTo' | 'signature', string>>;
+type Draft = Partial<Record<'singleButton' | 'senderName' | 'replyTo' | 'signature', string>>;
 
 /// Which part of the letter each field changes, so the frame can light it.
-const PART: Record<string, string> = {
-  singleSubject: 'subject',
-  digestSubject: 'subject',
-  singleHeading: 'heading',
-  digestHeading: 'heading',
-  singleBody: 'body',
-  digestBody: 'body',
-  line: 'rows',
-  more: 'rows',
+const PART: Record<keyof Draft, string> = {
   singleButton: 'button',
-  digestButton: 'button',
   senderName: 'from',
   replyTo: 'from',
   signature: 'signature',
@@ -51,7 +33,7 @@ const PREVIEW_COLUMN =
   'grid-cols-[minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(0,1fr)_minmax(0,620px)]';
 const SENDER = { senderName: 'name', replyTo: 'replyTo', signature: 'signature' } as const;
 
-/// The letters block with one field set: a sender's field inside `sender`, a template at the top.
+/// The letters block with one field set: a sender's field inside `sender`, the button at the top.
 function ownKept(set: Letters, name: keyof Draft, value: string): Letters {
   if (name in SENDER)
     return { ...set, sender: { ...set.sender, [SENDER[name as keyof typeof SENDER]]: value } };
@@ -80,7 +62,8 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
   const me = useMe();
   const mayWrite = can(me, 'settings.write');
   const { send, error } = useSend();
-  const [kind, setKind] = useState<Kind>('single');
+  // The event the sample letter is about: the type renamed last, so its new name is in the frame.
+  const [type, setType] = useState('phone_use');
   const [scheme, setScheme] = useState<Scheme>('light');
   const [draft, setDraft] = useState<Draft>({});
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -96,7 +79,7 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
   const set = useMemo<Letters>(
     () => ({
       ...stored,
-      ...Object.fromEntries(Object.entries(draft).filter(([k]) => k in stored)),
+      singleButton: draft.singleButton ?? stored.singleButton,
       sender: {
         name: draft.senderName ?? stored.sender.name,
         replyTo: draft.replyTo ?? stored.sender.replyTo,
@@ -106,20 +89,25 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
     [stored, draft],
   );
 
-  const fleet = data.fleetName || data.installName;
   const link = data.mail.link;
   const letter = useMemo(() => {
-    const events: LetterEvent[] = samples(link);
-    return writeLetter(
-      set,
-      fleet,
-      kind === 'single' ? events.slice(0, 1) : events,
-      PREVIEW_MOST,
+    const subject = m.settings_text_sample_letter_subject({
+      type: typeName(type, set.names),
+      unit: m.settings_text_sample_unit(),
+    });
+    const label = set.singleButton.trim();
+    return dress(
+      {
+        subject,
+        heading: subject,
+        blocks: [{ text: m.settings_text_sample_letter_body() }],
+        button: link && label ? { label, url: `${link}/events` } : null,
+      },
+      set.sender,
       letterBrand({ installName: data.installName }),
-      link ? `${link}/events` : '',
       { scheme, parts: true },
     );
-  }, [set, data.installName, fleet, link, kind, scheme]);
+  }, [set, type, data.installName, link, scheme]);
 
   // The letters block is written whole, so two writes must not cross.
   const [queue] = useState(serial);
@@ -146,8 +134,6 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
   }
 
   function field(name: keyof Draft, label: string, rows?: number, blank?: boolean) {
-    const fields =
-      name in LETTER_FIELDS ? LETTER_FIELDS[name as Text & keyof typeof LETTER_FIELDS] : [];
     const value =
       name === 'senderName'
         ? data.letters.sender.name
@@ -155,19 +141,18 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
           ? data.letters.sender.replyTo
           : name === 'signature'
             ? data.letters.sender.signature
-            : data.letters[name as Text];
+            : data.letters.singleButton;
     return (
       <TemplateField
         key={name}
         label={label}
         value={value}
-        fields={fields}
         {...(rows ? { rows } : {})}
         {...(blank ? { blank } : {})}
         disabled={!mayWrite}
         onDraft={(next) => text(name, next)}
         onKeep={(next) => {
-          void keep((was) => ownKept(was, name, next), PART[name] ?? 'body').then((kept) => {
+          void keep((was) => ownKept(was, name, next), PART[name]).then((kept) => {
             if (!kept) return;
             // What was typed since stays.
             setDraft((was) => {
@@ -181,18 +166,15 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
     );
   }
 
-  function flip(which: Kind, patch: Partial<Letters['single']>) {
-    void keep((was) => ({ ...was, [which]: { ...was[which], ...patch } }), 'button');
-  }
-
   function rename(type: string, name: string) {
     const given = name.trim();
+    setType(type);
     void keep((was) => {
       const { [type]: _, ...rest } = was.names;
       // Typing the default name back is the same as clearing it, so nothing is stored for it.
       const own = given && given !== typeName(type);
       return { ...was, names: own ? { ...rest, [type]: given } : rest };
-    }, 'rows');
+    }, 'heading');
   }
 
   const from =
@@ -201,13 +183,6 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
       : data.mail.configured
         ? data.mail.from
         : m.settings_text_not_set_up();
-
-  const group = (which: Kind, title: string, rows: ReactNode) => (
-    // Focus anywhere in a group brings its letter into the frame.
-    <div onFocusCapture={() => setKind(which)}>
-      <RowSection title={title}>{rows}</RowSection>
-    </div>
-  );
 
   return (
     <>
@@ -232,56 +207,9 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
             {field('replyTo', m.settings_field_reply_to(), undefined, true)}
             {field('signature', m.settings_field_signature(), 3, true)}
           </RowSection>
-          {group(
-            'single',
-            m.settings_panel_letter_single(),
-            <>
-              <SwitchRow
-                icon={Mail}
-                label={m.settings_field_letter_enabled()}
-                checked={stored.single.enabled}
-                onChange={(enabled) => flip('single', { enabled })}
-                disabled={!mayWrite}
-              />
-              {field('singleSubject', m.settings_field_letter_subject())}
-              {field('singleHeading', m.settings_field_letter_heading())}
-              {field('singleBody', m.settings_field_letter_body(), 3)}
-              <SwitchRow
-                icon={Link2}
-                label={m.settings_field_letter_button_shown()}
-                checked={stored.single.button}
-                onChange={(button) => flip('single', { button })}
-                disabled={!mayWrite}
-              />
-              {field('singleButton', m.settings_field_letter_button())}
-            </>,
-          )}
-          {group(
-            'digest',
-            m.settings_panel_letter_digest(),
-            <>
-              <SwitchRow
-                icon={Mail}
-                label={m.settings_field_letter_enabled()}
-                checked={stored.digest.enabled}
-                onChange={(enabled) => flip('digest', { enabled })}
-                disabled={!mayWrite}
-              />
-              {field('digestSubject', m.settings_field_letter_subject())}
-              {field('digestHeading', m.settings_field_letter_heading())}
-              {field('digestBody', m.settings_field_letter_body(), 3)}
-              {field('line', m.settings_field_letter_line())}
-              {field('more', m.settings_field_letter_more())}
-              <SwitchRow
-                icon={Link2}
-                label={m.settings_field_letter_button_shown()}
-                checked={stored.digest.button}
-                onChange={(button) => flip('digest', { button })}
-                disabled={!mayWrite}
-              />
-              {field('digestButton', m.settings_field_letter_button())}
-            </>,
-          )}
+          <RowSection title={m.settings_panel_letter_alert()}>
+            {field('singleButton', m.settings_field_letter_button())}
+          </RowSection>
           <RowSection title={m.settings_panel_type_names()}>
             {data.eventTypes.map((type) => (
               <TextRow
@@ -298,15 +226,12 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
         </div>
         <div className="grid gap-2 @min-[64rem]:sticky @min-[64rem]:top-0">
           <LetterPreview
-            kind={kind}
-            onKind={setKind}
             scheme={scheme}
             onScheme={setScheme}
             html={letter.html}
             subject={letter.subject}
             from={from}
             replyTo={set.sender.replyTo.trim()}
-            off={!set[kind].enabled}
             flash={flash}
           />
         </div>
