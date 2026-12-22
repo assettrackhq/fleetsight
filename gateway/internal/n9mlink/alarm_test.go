@@ -24,52 +24,83 @@ func TestN9MAlarmPositionsCarryParamsAndDoNotStick(t *testing.T) {
 	addr, plat, raw := newRig(t)
 	c, _ := connectTestRecorder(t, addr)
 
-	// Pending inputs ride on the alarm's own position, as they would on any next position.
+	// Pending ignition and inputs wait past alarm and resent-alarm positions.
+	sendFrame(t, c, sample(t, "telemetry-01.json"))
 	sendFrame(t, c, sample(t, "io-status-info.json"))
 
 	const uuid = "3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"
 	pStart := `{"C":0,"H":0,"J":"151.209290","S":5500,"T":"20250218091650","V":0,"W":"-33.868820"}`
 	pEnd := `{"C":0,"H":0,"J":"151.220000","S":0,"T":"20250218092100","V":0,"W":"-33.900000"}`
-	sendJSON(t, c, syntheticAlarmFrame(0, 1, 1, uuid, 1739870205, pStart, ""))
+	startFrame := syntheticAlarmFrame(0, 1, 1, uuid, 1739870205, pStart, "")
+	sendJSON(t, c, startFrame)
+	sendJSON(t, c, startFrame)
 	sendJSON(t, c, syntheticAlarmFrame(0, 0, 1, uuid, 1739870460, pEnd, ""))
 
-	eventually(t, "the alarm start position", func() bool {
+	eventually(t, "the alarm start and resent start positions", func() bool {
+		n := 0
 		for _, p := range plat.positions() {
-			if p.Params["video.loss.alarm"] == true {
-				return p.Lat == -33.868820 && p.Lon == 151.209290 &&
+			if p.Params["video.loss.alarm"] == true && p.Params["event.uuid"] == uuid {
+				_, din := p.Params["din.1"]
+				_, ignition := p.Params["engine.ignition.status"]
+				if p.Lat == -33.868820 && p.Lon == 151.209290 &&
 					p.SpeedKmh == 55 &&
 					p.Params["alarm.type"] == float64(0) &&
-					p.Params["event.uuid"] == uuid &&
-					p.Params["din.1"] == float64(1) &&
-					p.OccurredAt.Equal(time.Date(2025, 2, 18, 9, 16, 50, 101_000_000, time.UTC))
+					p.Params["alarm.state.enum"] == float64(1) &&
+					!din && !ignition &&
+					p.OccurredAt.Equal(time.Date(2025, 2, 18, 9, 16, 50, 101_000_000, time.UTC)) {
+					n++
+				}
 			}
 		}
-		return false
+		return n == 2
 	})
 	eventually(t, "the alarm end position", func() bool {
 		for _, p := range plat.positions() {
 			if p.Params["video.loss.alarm"] == false && p.Params["event.uuid"] == uuid {
+				_, din := p.Params["din.1"]
+				_, ignition := p.Params["engine.ignition.status"]
 				return p.Lat == -33.900000 && p.Lon == 151.220000 &&
-					p.OccurredAt.Equal(time.Date(2025, 2, 18, 9, 21, 0, 101_000_000, time.UTC))
+					p.Params["alarm.state.enum"] == float64(0) &&
+					!din && !ignition &&
+					p.OccurredAt.Equal(time.Date(2025, 2, 18, 9, 21, 0, 551_000_000, time.UTC))
 			}
 		}
 		return false
 	})
 
-	// A plain position after the alarm carries neither the alarm's booleans nor the
-	// inputs already delivered on the alarm position.
+	// A plain position after the alarms carries the pending ignition and inputs, and no
+	// alarm parameters; the next plain position carries none of the pending values.
 	binary := binaryFrames(t)
 	if _, err := c.Write(binary[0]); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, "the plain position after the alarm", func() bool {
+	eventually(t, "the plain position after the alarms", func() bool {
 		for _, p := range plat.positions() {
 			if p.HeadingDeg == 99 {
 				_, loss := p.Params["video.loss.alarm"]
 				_, typ := p.Params["alarm.type"]
 				_, uuid := p.Params["event.uuid"]
-				_, input := p.Params["din.1"]
-				return !loss && !typ && !uuid && !input
+				_, state := p.Params["alarm.state.enum"]
+				return !loss && !typ && !uuid && !state &&
+					p.Params["engine.ignition.status"] == false &&
+					p.Params["din.1"] == float64(1) &&
+					p.Params["din.2"] == float64(1) &&
+					p.Params["din.3"] == float64(0)
+			}
+		}
+		return false
+	})
+	if _, err := c.Write(binary[1]); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the second plain position without the pending values", func() bool {
+		for _, p := range plat.positions() {
+			if p.HeadingDeg == 99 && p.Params["position.valid"] == true {
+				_, din := p.Params["din.1"]
+				_, ignition := p.Params["engine.ignition.status"]
+				if !din && !ignition && len(p.Params) == 1 {
+					return true
+				}
 			}
 		}
 		return false
@@ -97,13 +128,15 @@ func TestN9MAlarmWithoutPositionSitsAtLastFrame(t *testing.T) {
 	})
 
 	const uuid = "4f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5c"
-	sendJSON(t, c, syntheticAlarmFrame(2, 1, 1, uuid, 1739870205, "", ""))
-	eventually(t, "the alarm position at the last frame", func() bool {
+	// Four seconds before the fix, within the allowed minute.
+	sendJSON(t, c, syntheticAlarmFrame(2, 1, 1, uuid, 1797701625, "", ""))
+	eventually(t, "the alarm position at the last fix", func() bool {
 		for _, p := range plat.positions() {
 			if p.Params["motion.alarm"] == true {
 				return p.Lat == -33.868820 && p.Lon == 151.209290 &&
-					p.Params["position.valid"] == true &&
-					p.OccurredAt.Equal(time.Date(2025, 2, 18, 9, 16, 45, 101_000_000, time.UTC))
+					p.SpeedKmh == 0 && p.HeadingDeg == 99 && p.AltitudeM == 1209 &&
+					p.Params["position.valid"] == false &&
+					p.OccurredAt.Equal(time.Date(2026, 12, 19, 17, 33, 45, 101_000_000, time.UTC))
 			}
 		}
 		return false
@@ -119,9 +152,12 @@ func TestN9MAlarmUnknownKeepsRawNoteAndEmitsPosition(t *testing.T) {
 	eventually(t, "the unknown alarm position", func() bool {
 		for _, p := range plat.positions() {
 			if p.Params["event.uuid"] == uuid {
-				return len(p.Params) == 3 &&
+				return len(p.Params) == 4 &&
 					p.Params["alarm.type"] == float64(999) &&
-					p.Params["position.valid"] == false
+					p.Params["alarm.state.enum"] == float64(1) &&
+					p.Params["position.valid"] == false &&
+					p.Lat == 0 && p.Lon == 0 && p.SpeedKmh == 0 &&
+					p.HeadingDeg == 0 && p.AltitudeM == 0
 			}
 		}
 		return false
@@ -236,5 +272,108 @@ func TestN9MAlarmTimesDoNotCollide(t *testing.T) {
 			n++
 		}
 		return n == 2 && at.Equal(time.Date(2025, 2, 18, 9, 16, 50, 107_000_000, time.UTC))
+	})
+}
+
+func TestN9MAlarmKeepsLastFixAcrossPositionWithoutFix(t *testing.T) {
+	addr, plat, _ := newRig(t)
+	c, _ := connectTestRecorder(t, addr)
+
+	binary := binaryFrames(t)
+	if _, err := c.Write(binary[0]); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the last fix before the alarm", func() bool {
+		for _, p := range plat.positions() {
+			if p.HeadingDeg == 99 && p.Params["position.valid"] == true {
+				return true
+			}
+		}
+		return false
+	})
+
+	sendJSON(t, c, `{"MODULE":"DEVEMM","OPERATION":"UPDATEIOSTATUS","PARAMETER":{"ACC":{"A":1},"P":{"C":100,"H":50,"J":"20.000000","S":100,"T":"20261219173355","V":1,"W":"10.000000"}},"SESSION":"s1"}`)
+	eventually(t, "the ordinary position without a fix", func() bool {
+		for _, p := range plat.positions() {
+			if p.Lat == 10 && p.Lon == 20 && p.Params["position.valid"] == false {
+				return true
+			}
+		}
+		return false
+	})
+
+	const uuid = "af2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"
+	sendJSON(t, c, syntheticAlarmFrame(2, 1, 1, uuid, 1797701636, "", ""))
+	eventually(t, "the alarm position at the kept last fix", func() bool {
+		for _, p := range plat.positions() {
+			if p.Params["motion.alarm"] == true {
+				return p.Lat == -33.868820 && p.Lon == 151.209290 &&
+					p.SpeedKmh == 0 && p.HeadingDeg == 99 && p.AltitudeM == 1209 &&
+					p.Params["position.valid"] == false &&
+					p.OccurredAt.Equal(time.Date(2026, 12, 19, 17, 33, 56, 101_000_000, time.UTC))
+			}
+		}
+		return false
+	})
+}
+
+func TestN9MAlarmOlderThanLastFixHasNoPlace(t *testing.T) {
+	addr, plat, _ := newRig(t)
+	c, _ := connectTestRecorder(t, addr)
+
+	binary := binaryFrames(t)
+	if _, err := c.Write(binary[0]); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "the last fix before the old alarm", func() bool {
+		for _, p := range plat.positions() {
+			if p.HeadingDeg == 99 && p.Params["position.valid"] == true {
+				return true
+			}
+		}
+		return false
+	})
+
+	const uuid = "bf2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5c"
+	// More than a minute before the fix at 17:33:49.
+	sendJSON(t, c, syntheticAlarmFrame(2, 1, 1, uuid, 1797701400, "", ""))
+	eventually(t, "the old alarm without a place", func() bool {
+		for _, p := range plat.positions() {
+			if p.Params["motion.alarm"] == true && p.Params["event.uuid"] == uuid {
+				return p.Lat == 0 && p.Lon == 0 && p.SpeedKmh == 0 &&
+					p.HeadingDeg == 0 && p.AltitudeM == 0 &&
+					p.Params["position.valid"] == false &&
+					p.OccurredAt.Equal(time.Date(2026, 12, 19, 17, 30, 0, 101_000_000, time.UTC))
+			}
+		}
+		return false
+	})
+}
+
+func TestN9MAlarmStartSortsBeforeEndAtWrap(t *testing.T) {
+	addr, plat, _ := newRig(t)
+	c, _ := connectTestRecorder(t, addr)
+
+	const uuid = "cf2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5d"
+	p := `{"C":0,"H":0,"J":"151.209290","S":0,"T":"20250218091650","V":0,"W":"-33.868820"}`
+	sendJSON(t, c, syntheticAlarmFrame(0, 1, 899, uuid, 1739870205, p, ""))
+	sendJSON(t, c, syntheticAlarmFrame(0, 0, 900, uuid, 1739870205, p, ""))
+	eventually(t, "the start at .549 before the end at .550", func() bool {
+		var startAt, endAt time.Time
+		var haveStart, haveEnd bool
+		for _, pos := range plat.positions() {
+			if pos.Params["event.uuid"] != uuid {
+				continue
+			}
+			if pos.Params["video.loss.alarm"] == true {
+				startAt, haveStart = pos.OccurredAt, true
+			}
+			if pos.Params["video.loss.alarm"] == false {
+				endAt, haveEnd = pos.OccurredAt, true
+			}
+		}
+		return haveStart && haveEnd && startAt.Before(endAt) &&
+			startAt.Equal(time.Date(2025, 2, 18, 9, 16, 50, 549_000_000, time.UTC)) &&
+			endAt.Equal(time.Date(2025, 2, 18, 9, 16, 50, 550_000_000, time.UTC))
 	})
 }

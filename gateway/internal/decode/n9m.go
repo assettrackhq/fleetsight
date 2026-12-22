@@ -332,14 +332,15 @@ func (d *Decoder) N9MAlarmKnown(a *n9m.Alarm) bool {
 	return ok
 }
 
-// N9MAlarmParams maps an alarm to standard parameters: the type, UUID and optional
-// sub-type always, the alarm's boolean true on start (CMDTYPE 1) and false on end
-// (CMDTYPE 0) when the table names one, and the documented G-sensor and channel extras
-// when present. Other CMDTYPEs omit the boolean. Values stay as sent.
+// N9MAlarmParams maps an alarm to standard parameters: the type, UUID, CMDTYPE as
+// alarm.state.enum and optional sub-type always, the alarm's boolean true on start
+// (CMDTYPE 1) and false on end (CMDTYPE 0) when the table names one, and the documented
+// G-sensor extras when present. Other CMDTYPEs omit the boolean. Values stay as sent.
 func (d *Decoder) N9MAlarmParams(a *n9m.Alarm) map[string]any {
 	out := map[string]any{
-		"alarm.type": a.Type,
-		"event.uuid": a.UUID,
+		"alarm.type":       a.Type,
+		"event.uuid":       a.UUID,
+		"alarm.state.enum": a.CmdType,
 	}
 	if sub, ok := n9mExtraInt(a.Extra, "ST"); ok {
 		out["alarm.subtype"] = sub
@@ -363,42 +364,52 @@ func (d *Decoder) N9MAlarmParams(a *n9m.Alarm) map[string]any {
 			}
 		}
 	}
-	if mask, ok := n9mExtraInt(a.Extra, "CHANNEL"); ok {
-		out["video.channel.bitmask"] = mask
-	}
 	return out
 }
 
-// N9MAlarmPosition builds the position an alarm carries. With a position on the alarm it
-// is the same reader as an IOStatus position; without one it sits at the link's last frame
-// on the alarm's own clock.
-func (d *Decoder) N9MAlarmPosition(ident string, last Frame, a *n9m.Alarm) (contract.Position, Frame) {
-	var pos contract.Position
-	var f Frame
+// N9MAlarmPosition builds the position an alarm carries. A fix on the alarm places it
+// there; otherwise it copies the link's last fix when the alarm is not older than it, so
+// alarms arrive with a place without rewriting the unit's past track.
+func (d *Decoder) N9MAlarmPosition(ident string, lastFix contract.Position, a *n9m.Alarm) contract.Position {
+	now := d.Now()
+	var at time.Time
 	if a.Position != nil {
-		pos, f = d.N9MPosition(ident, a.Position, nil)
+		at = a.Position.Time.UTC()
 	} else {
-		now := d.Now()
-		at := d.n9mAlarmTime(ident, a)
-		if at.IsZero() {
-			at = now
-		}
-		f = last
-		f.Ident = ident
-		f.OccurredAt = at
-		f.ReceivedAt = now
-		pos = contract.Position{
-			Ident: ident, OccurredAt: at, ReceivedAt: now,
-			Lat: f.Lat, Lon: f.Lon, SpeedKmh: f.SpeedKmh,
-			Kind:   "live",
-			Params: map[string]any{"position.valid": f.Fix},
+		at = d.n9mAlarmTime(ident, a)
+	}
+	if at.IsZero() {
+		at = now
+	}
+	pos := contract.Position{
+		Ident: ident, OccurredAt: at, ReceivedAt: now,
+		Kind:   "live",
+		Params: map[string]any{},
+	}
+	if p := a.Position; p != nil && p.Valid {
+		pos.Lat, pos.Lon = p.Latitude, p.Longitude
+		pos.SpeedKmh = float64(p.Speed) / 100
+		pos.HeadingDeg = int(math.Round(float64(p.Heading) / 100))
+		pos.AltitudeM = p.Altitude
+		pos.Params["position.valid"] = true
+	} else {
+		pos.Params["position.valid"] = false
+		// The server feeds alerts only positions with a place, and a late alarm must not
+		// put the unit's current place into its past track.
+		if !lastFix.OccurredAt.IsZero() && !at.Before(lastFix.OccurredAt.Add(-time.Minute)) {
+			pos.Lat, pos.Lon = lastFix.Lat, lastFix.Lon
+			pos.SpeedKmh = lastFix.SpeedKmh
+			pos.HeadingDeg = lastFix.HeadingDeg
+			pos.AltitudeM = lastFix.AltitudeM
 		}
 	}
-	// N9M times are whole seconds and the server drops one repeating (ident, time), so CMDNO places an alarm in the 100..999 ms range, clear of ordinary positions (0..99 ms), and a resend keeps its time.
-	offset := time.Duration(a.CmdNo%900+100) * time.Millisecond
+	// N9M times are whole seconds and the server drops one repeating (ident, time), so CMDNO places an alarm in the 100..549 ms band, clear of ordinary positions (0..99 ms) and of ends (550..999 ms) whatever CMDNO wraps to; a resend keeps its time.
+	offset := time.Duration(a.CmdNo%450+100) * time.Millisecond
+	if a.CmdType == 0 {
+		offset = time.Duration(a.CmdNo%450+550) * time.Millisecond
+	}
 	pos.OccurredAt = pos.OccurredAt.Add(offset)
-	f.OccurredAt = f.OccurredAt.Add(offset)
-	return pos, f
+	return pos
 }
 
 func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {

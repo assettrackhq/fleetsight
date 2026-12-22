@@ -67,6 +67,9 @@ type link struct {
 	// last is the latest position the recorder reported, where an alarm without a valid
 	// position of its own is placed.
 	last decode.Frame
+	// lastFix is the last ordinary position that had a fix, as sent to the sink. An alarm
+	// without a fix of its own copies its place when it is not older than this.
+	lastFix contract.Position
 	// params are telemetry values waiting for the next position: telemetry carries no
 	// position, so its mapped fields are merged into the next one and cleared.
 	params map[string]any
@@ -308,11 +311,15 @@ func (s *Server) message(ln *link, typ n9m.FrameType, payload []byte) error {
 		} else if !s.opts.Decoder.N9MAlarmKnown(a) && a.Start {
 			s.opts.Raw.Note("alarm", ln.ident, uint32(a.Type)<<16|uint32(a.CmdType), m.Raw())
 		}
-		pos, f := s.opts.Decoder.N9MAlarmPosition(ln.ident, last, a)
+		pos := s.opts.Decoder.N9MAlarmPosition(ln.ident, ln.lastFix, a)
 		for k, v := range s.opts.Decoder.N9MAlarmParams(a) {
 			pos.Params[k] = v
 		}
-		s.position(ln, pos, f)
+		if ln.satellites != nil {
+			pos.Satellites = ln.satellites
+		}
+		s.opts.Sink.Position(pos)
+		s.door.Count(ln, ln.ident, 1, 0)
 	default:
 		s.opts.Raw.Note("message", ln.ident, uint32(typ), m.Raw())
 	}
@@ -353,6 +360,9 @@ func (s *Server) position(ln *link, pos contract.Position, f decode.Frame) {
 	s.opts.Sink.Position(pos)
 	s.door.Count(ln, ln.ident, 1, 0)
 	ln.last = f
+	if pos.Params["position.valid"] == true {
+		ln.lastFix = pos
+	}
 }
 
 // spaceWholeSecond gives each position in a whole second its own millisecond so the
