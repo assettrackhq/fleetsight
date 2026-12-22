@@ -16,6 +16,7 @@ export interface RequestRow {
   code: string | null;
   ms: number;
   ip: string;
+  country: string | null;
   userAgent: string;
 }
 

@@ -10,6 +10,7 @@ import { MINUTE_MS } from '../config/time.js';
 import { currentOrg, withOrg } from '../db/org.js';
 import { type RequestRow, writeRequests } from '../domain/settings/index.js';
 import { callerIp } from '../infra/audit.js';
+import { countryOf } from '../infra/geoip.js';
 import { failed } from '../infra/log.js';
 import { SERVED } from '../mcp/handlers.js';
 import { REFUSED_MARK, redact } from '../mcp/wire.js';
@@ -60,11 +61,13 @@ export async function logRequest(
     const who = whose(c);
     if (!who) return;
     const { dead, org, ...key } = who;
-    const ip = callerIp(c);
+    const sent = callerIp(c);
+    const ip = isIP(sent) ? sent : '';
     const shared = {
       ...key,
       ms: Math.round(performance.now() - started),
-      ip: isIP(ip) ? ip : '',
+      ip,
+      country: countryOf(ip),
       userAgent: clientText(c.req.header('user-agent') ?? ''),
     };
     const rows: RequestRow[] = [];

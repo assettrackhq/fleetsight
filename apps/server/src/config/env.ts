@@ -84,6 +84,10 @@ export const env = {
     process.env.FS_VIN_DECODER_URL ??
     (process.env.VITEST ? '' : 'https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues'),
 
+  /// A country database in MaxMind's format, on this machine: DB-IP Lite in the server image, or the
+  /// operator's own. Empty leaves the country of every API request unknown.
+  geoipDb: process.env.FS_GEOIP_DB ?? '',
+
   /// Seals third-party keys stored in the database (TachoSync's, so far). Any string of 32
   /// characters or more; empty means no such key can be stored. Changing it loses the stored keys.
   secretKey: process.env.FS_SECRET_KEY ?? '',

@@ -72,7 +72,7 @@ export function handlePeople(
         (!query.get('result') || row.result === query.get('result')) &&
         (!from || row.at >= from),
     );
-    return { ...page(kept, query, 'entries', 50), refusedPerMinute: 60 };
+    return { ...page(kept, query, 'entries', 50), refusedPerMinute: 60, countryAttribution: true };
   }
   if (root === 'audit') {
     const q = (query.get('q') ?? '').toLowerCase();
