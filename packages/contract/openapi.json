@@ -16517,19 +16517,6 @@
         "required": ["layouts"],
         "additionalProperties": false
       },
-      "LetterKind": {
-        "type": "object",
-        "properties": {
-          "enabled": {
-            "type": "boolean"
-          },
-          "button": {
-            "type": "boolean"
-          }
-        },
-        "required": ["enabled", "button"],
-        "additionalProperties": false
-      },
       "LetterSender": {
         "type": "object",
         "properties": {
@@ -16549,41 +16536,9 @@
       "Letters": {
         "type": "object",
         "properties": {
-          "singleSubject": {
-            "type": "string"
-          },
-          "singleHeading": {
-            "type": "string"
-          },
-          "singleBody": {
-            "type": "string"
-          },
           "singleButton": {
-            "type": "string"
-          },
-          "digestSubject": {
-            "type": "string"
-          },
-          "digestHeading": {
-            "type": "string"
-          },
-          "digestBody": {
-            "type": "string"
-          },
-          "line": {
-            "type": "string"
-          },
-          "more": {
-            "type": "string"
-          },
-          "digestButton": {
-            "type": "string"
-          },
-          "single": {
-            "$ref": "#/components/schemas/LetterKind"
-          },
-          "digest": {
-            "$ref": "#/components/schemas/LetterKind"
+            "type": "string",
+            "description": "The label of the button in an alert's letter."
           },
           "sender": {
             "$ref": "#/components/schemas/LetterSender"
@@ -16595,25 +16550,11 @@
             },
             "additionalProperties": {
               "type": "string"
-            }
+            },
+            "description": "An event type to its name in letters."
           }
         },
-        "required": [
-          "singleSubject",
-          "singleHeading",
-          "singleBody",
-          "singleButton",
-          "digestSubject",
-          "digestHeading",
-          "digestBody",
-          "line",
-          "more",
-          "digestButton",
-          "single",
-          "digest",
-          "sender",
-          "names"
-        ],
+        "required": ["singleButton", "sender", "names"],
         "additionalProperties": false
       },
       "LiveBody": {
