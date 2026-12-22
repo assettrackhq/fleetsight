@@ -67,6 +67,7 @@ export function chooseMeasurement(change: Partial<Measurement>): Promise<void> {
   const save = queue
     .catch(() => {})
     .then(async () => {
+      if (mine !== session) return;
       try {
         await api.put('/auth/measurement', next);
         if (mine !== session) return;

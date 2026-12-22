@@ -204,6 +204,8 @@ async function reached(to: To, scene: Scene, now: Date) {
   return {
     people: hearing.map((one) => ({ ...one, measurement: measurementOf(one.measurement) })),
     held,
+    /// Every person here by address, reached or not, for typed addresses.
+    byEmail: new Map(people.map((p) => [p.email.toLowerCase(), measurementOf(p.measurement)])),
   };
 }
 
@@ -213,7 +215,7 @@ async function email(
   result: Result,
   now: Date,
 ): Promise<Result> {
-  const { people, held } = await reached(action.to, scene, now);
+  const { people, held, byEmail } = await reached(action.to, scene, now);
   const to = [
     ...new Set(
       [...people.map((one) => one.email), ...(action.addresses ?? [])].map((a) => a.toLowerCase()),
@@ -222,9 +224,6 @@ async function email(
   const settings = await readSettings();
   const { letters } = settings;
   /// Each reader gets the speed in their own unit; an address that is nobody's gets the plain km/h.
-  const byEmail = new Map<string, Measurement>(
-    people.map((one) => [one.email.toLowerCase(), one.measurement]),
-  );
   const valuesBy = new Map<string, Awaited<ReturnType<typeof valuesOf>>>();
   const valuesFor = async (measurement: Measurement) => {
     const key = `${measurement.speed}|${measurement.distance}|${measurement.volume}|${measurement.temperature}`;
