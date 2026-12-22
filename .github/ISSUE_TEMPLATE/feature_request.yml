@@ -1,0 +1,53 @@
+name: Feature request
+description: One change in behaviour that one pull request can deliver
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One issue is one outcome. A larger feature is a parent issue with sub-issues; see "Issues" in AGENTS.md.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: Who cannot do what today, and how they get around it.
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: Behaviour
+      description: The smallest useful change, as a user or a client of the API sees it.
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this issue leaves out. Write "Nothing" if there is nothing to say.
+    validations:
+      required: true
+  - type: checkboxes
+    id: touches
+    attributes:
+      label: What it touches
+      options:
+        - label: The contract (`packages/contract`)
+        - label: The database (a migration, row level security)
+        - label: An MCP tool
+        - label: The console
+        - label: The mobile client
+        - label: The gateway
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: A checklist of results someone can observe.
+      placeholder: "- [ ] ..."
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: Design
+      description: For a parent issue only. The shape, the alternatives rejected and why.
