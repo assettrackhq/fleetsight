@@ -23,6 +23,7 @@ const { audit, organization, passwordReset, user } = await import('../db/schema.
 const { hashPassword } = await import('../auth/password.js');
 const { useEmailChange } = await import('../access/emailChange.js');
 const { makeReset } = await import('../access/reset.js');
+const { env } = await import('../config/env.js');
 const { limits } = await import('../config/limits.js');
 const { base32Decode, newTotpSecret } = await import('../infra/totp.js');
 const { deps } = await import('../ports/index.js');
@@ -70,6 +71,11 @@ const ask = (who: { cookie: string }, body: Record<string, unknown>) =>
   post('/v1/auth/email', { password: PASSWORD, ...body }, who.cookie);
 
 const confirm = (token: string, cookie = '') => post('/v1/auth/email/confirm', { token }, cookie);
+
+const mailsLinks = async (who: { cookie: string }) => {
+  const res = await app.request('/v1/auth/me', { headers: { cookie: who.cookie } });
+  return ((await res.json()) as { limits: { mailsLinks: boolean } }).limits.mailsLinks;
+};
 
 const lettersTo = (address: string) => mail.sent.filter((letter) => letter.to === address);
 
@@ -242,14 +248,25 @@ it('slows down a person who keeps asking', async () => {
 
 it('says so when the install sends no mail or the relay refuses the letter', async () => {
   const who = await person();
-  const mailsLinks = async () => {
-    const res = await app.request('/v1/auth/me', { headers: { cookie: who.cookie } });
-    return ((await res.json()) as { limits: { mailsLinks: boolean } }).limits.mailsLinks;
-  };
-  expect(await mailsLinks()).toBe(true);
+  expect(await mailsLinks(who)).toBe(true);
   mail.delivers = false;
   expect((await ask(who, { email: who.next })).status).toBe(502);
   mail.on = false;
   expect((await ask(who, { email: who.next })).status).toBe(503);
-  expect(await mailsLinks()).toBe(false);
+  expect(await mailsLinks(who)).toBe(false);
+});
+
+it('says so when the relay is set and the address of the console is not', async () => {
+  const who = await person();
+  const set = env as { consoleUrl: string };
+  const before = set.consoleUrl;
+  set.consoleUrl = '';
+  try {
+    expect((await ask(who, { email: who.next })).status).toBe(503);
+    expect(await mailsLinks(who)).toBe(false);
+    expect(lettersTo(who.next)).toEqual([]);
+  } finally {
+    set.consoleUrl = before;
+  }
+  expect(await mailsLinks(who)).toBe(true);
 });
