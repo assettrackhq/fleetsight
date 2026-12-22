@@ -1,6 +1,6 @@
 // The engine's job-side port onto this install's database: which units exist, their stored telemetry,
 // and the interval rows a recompute may remove.
-import { and, asc, desc, eq, gt, gte, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, lt, lte, ne, sql } from 'drizzle-orm';
 import type { JobContext, Silence, TelemetryRow } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import { changed, columns, db, rowsOf } from '../../db/client.js';
@@ -264,23 +264,51 @@ export const storedMessages = {
   },
 };
 
+/**
+ * The newest message per ident stamped in time, looking through at most `inTimeLookback` newest
+ * rows per ident in one statement. A unit whose newest rows are all ahead is absent.
+ */
+export async function lastMessagesInTime(idents: string[]): Promise<Map<string, Date>> {
+  if (idents.length === 0) return new Map();
+  const rows = await rowsOf<{ ident: string; at: Date | string }>(sql`
+    select i.ident, recent.at
+    from unnest(array[${sql.join(
+      idents.map((ident) => sql`${ident}`),
+      sql`, `,
+    )}]::text[]) as i(ident)
+    cross join lateral (
+      select h.at from (
+        select ${telemetry.at} as at, ${stampedInTime} as in_time
+        from ${telemetry}
+        where ${telemetry.ident} = i.ident
+        order by ${telemetry.at} desc
+        limit ${limits.units.inTimeLookback}
+      ) h
+      where h.in_time
+      order by h.at desc
+      limit 1
+    ) recent`);
+  return new Map(rows.map((row) => [row.ident, new Date(row.at)]));
+}
+
 /// The last message of any kind before a moment, or at it when `inclusive`.
 export async function lastMessageBefore(
   ident: string,
   at: Date,
   inclusive = false,
 ): Promise<Date | undefined> {
-  const [row] = await db
-    .select({ at: telemetry.at })
-    .from(telemetry)
-    .where(
-      and(
-        eq(telemetry.ident, ident),
-        inclusive ? lte(telemetry.at, at) : lt(telemetry.at, at),
-        stampedInTime,
-      ),
-    )
-    .orderBy(desc(telemetry.at))
-    .limit(1);
-  return row?.at;
+  const rows = await rowsOf<{ at: Date | string }>(sql`
+    select recent.at from (
+      select ${telemetry.at} as at, ${stampedInTime} as in_time
+      from ${telemetry}
+      where ${telemetry.ident} = ${ident}
+        ${inclusive ? sql`and ${telemetry.at} <= ${at}` : sql`and ${telemetry.at} < ${at}`}
+      order by ${telemetry.at} desc
+      limit ${limits.units.inTimeLookback}
+    ) recent
+    where recent.in_time
+    order by recent.at desc
+    limit 1`);
+  const row = rows[0];
+  return row?.at === undefined ? undefined : new Date(row.at);
 }

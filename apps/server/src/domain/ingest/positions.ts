@@ -52,11 +52,16 @@ export async function writePositions(
           order by ${telemetry.at} desc limit 1
         ) t on true
         left join lateral (
-          select at from ${telemetry}
-          where ${telemetry.ident} = i.ident and ${telemetry.at} <= ${new Date(newest)}
-            and ${stampedInTime}
-            ${floor ? sql`and ${telemetry.at} >= ${floor}` : sql``}
-          order by ${telemetry.at} desc limit 1
+          select recent.at from (
+            select ${telemetry.at} as at, ${stampedInTime} as in_time
+            from ${telemetry}
+            where ${telemetry.ident} = i.ident and ${telemetry.at} <= ${new Date(newest)}
+              ${floor ? sql`and ${telemetry.at} >= ${floor}` : sql``}
+            order by ${telemetry.at} desc
+            limit ${limits.units.inTimeLookback}
+          ) recent
+          where recent.in_time
+          order by recent.at desc limit 1
         ) a on true
         left join lateral (
           select at from ${telemetry} where ${telemetry.ident} = i.ident

@@ -10,12 +10,17 @@ import {
   type TrackedDevice,
 } from 'fleet-telematics-engine';
 import {
+  alertSlug,
+  alertsFor,
   gapMs,
+  isHeard,
   jobContext,
+  lastMessagesInTime,
   pendingReplays,
   runReplays,
   serially,
   TRIP_DEFAULTS,
+  threadFeeder,
   tripsOf,
 } from '../adapters/engine/index.js';
 import { limits } from '../config/limits.js';
@@ -32,7 +37,22 @@ import type { Job } from '../ports/index.js';
 async function sweepByGap(now: Date): Promise<SweepResult> {
   const all = await jobContext.devices.tracked();
   const ids = all.map((one) => one.deviceId);
-  const [pending, trips] = await Promise.all([pendingReplays(ids), tripsOf(ids)]);
+  const [pending, trips, covering] = await Promise.all([
+    pendingReplays(ids),
+    tripsOf(ids),
+    alertsFor(ids),
+  ]);
+  const heard = new Map<string, Set<string>>();
+  for (const [id, rows] of covering) {
+    const mine = rows.filter(isHeard);
+    if (mine.length > 0) heard.set(id, new Set(mine.map((row) => alertSlug(row.id))));
+  }
+  const inTime =
+    heard.size > 0
+      ? await lastMessagesInTime(
+          all.flatMap((one) => (heard.has(one.deviceId) && one.ident ? [one.ident] : [])),
+        )
+      : new Map<string, Date>();
   const byGap = new Map<number, TrackedDevice[]>();
   for (const one of all) {
     if (pending.has(one.deviceId)) continue;
@@ -41,11 +61,27 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
   }
   const total: SweepResult = { vehiclesChecked: 0, intervalsWritten: 0, transitions: [] };
   for (const [gap, devices] of byGap) {
-    const sweeper = new IntervalSweeper({
+    const sweepAt = new Date(now.getTime() - gap);
+    const recent = new Set<string>();
+    for (const one of devices) {
+      if (!heard.has(one.deviceId) || !one.ident) continue;
+      const last = inTime.get(one.ident);
+      if (last && last.getTime() > sweepAt.getTime()) recent.add(one.deviceId);
+    }
+    const context = {
       ...jobContext,
       devices: { ...jobContext.devices, tracked: async () => devices },
-    });
-    const done = await sweeper.sweep(new Date(now.getTime() - gap));
+    };
+    const sweeper = new IntervalSweeper(
+      recent.size === 0
+        ? context
+        : threadFeeder(
+            { context, dropPending: async () => {} },
+            (id, slug) => !(recent.has(id) && heard.get(id)?.has(slug)),
+            true,
+          ).context,
+    );
+    const done = await sweeper.sweep(sweepAt);
     total.vehiclesChecked += done.vehiclesChecked;
     total.intervalsWritten += done.intervalsWritten;
     total.transitions.push(...done.transitions);

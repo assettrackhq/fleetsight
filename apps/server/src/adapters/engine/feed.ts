@@ -51,7 +51,9 @@ export type HeardState = {
  * `began` is when a recompute dropped the unit's states, so the live feed leaves the unit to it even
  * after an ask rewrites the row. `live`/`liveFrom` are the placed thread's judged messages, `unheard`
  * the batches it did not feed at or before `live`, and `heard` the heard thread's own cursor and
- * pair. `givenUp` says that thread's failures ended it.
+ * pair. `givenUp` says that thread's failures ended it. `heardOnly` says the placed thread has
+ * nothing to do: only the heard thread is recomputed, so the placed thread keeps feeding live and
+ * `dropSince` drops only the heard alerts' intervals and states. A row without it is a full one.
  */
 export type Pending = {
   from: string;
@@ -68,6 +70,7 @@ export type Pending = {
   liveFrom?: string;
   unheard?: [string, string][];
   heard?: HeardState;
+  heardOnly?: boolean;
 };
 
 /// When a REPLAY row was last asked for or last had its turn: the order the next sweep takes them.
@@ -181,7 +184,7 @@ export const DB_FEEDER: Feeder = {
  * A unit may stand still inside a trip for longer than its gap, so the sweep goes at least that
  * long past the last fix before the silence: the gap ends the trip whatever the still time.
  */
-async function closeBefore(
+export async function closeBefore(
   vehicleId: string,
   ident: string,
   at: Date,

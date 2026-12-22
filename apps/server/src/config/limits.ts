@@ -61,6 +61,11 @@ export const limits = {
     /// A fix stamped further ahead of this server's clock is a receiver whose clock is wrong. It is
     /// stored as a bad fix: taken as the unit's latest, it would make every true fix after it late.
     fixAhead: num('FS_FIX_AHEAD_MINUTES', 5) * MINUTE_MS,
+    /// How many newest messages per unit the reads for the last message stamped in time look
+    /// through, protecting the ingest transaction and a recompute from walking a whole history
+    /// whose clock runs ahead: each unit costs at most this many rows of the (ident, at) index per
+    /// batch, and an in-time message older than them is not looked past, so the read answers none.
+    inTimeLookback: Math.max(1, Math.trunc(num('FS_IN_TIME_LOOKBACK', 50))),
     /// Stored messages a recompute holds in memory at once. A recompute walks every message the
     /// install keeps for the unit, a chunk at a time, so this bounds the heap, never the reach.
     replayChunk: Math.max(1, num('FS_REPLAY_CHUNK_MESSAGES', 5000)),

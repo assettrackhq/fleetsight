@@ -11,6 +11,7 @@ import {
   dropJumps,
   engineContext,
   type Fix,
+  feedHeard,
   feedVehicle,
   fixOf,
   gapMs,
@@ -83,12 +84,13 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
     const fixBefore = await lastFixBefore(unit.ident, after ? new Date(next.getTime() + 1) : next);
     const messages = unplaceJumps(read, fixBefore, gapMs(settings));
     const prior = priorAt ? { at: priorAt, lat: 0, lon: 0 } : undefined;
-    const made: Transition[] = await feedVehicle(
-      { ...entry, messages },
+    const made = await feedHeard(
+      entry,
+      messages,
+      [{ id: TEST_ALERT, trigger: draft.trigger }],
       prior,
       settings,
-      feeder,
-      false,
+      () => feeder,
     );
     for (const t of made) {
       const named = alertTransition(t.type);

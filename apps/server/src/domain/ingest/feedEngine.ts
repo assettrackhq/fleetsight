@@ -5,6 +5,7 @@ import {
   feed,
   heardMessage,
   isHeard,
+  lastSweepAt,
   type Pending,
   pendingReplays,
   requestReplay,
@@ -57,6 +58,7 @@ export async function feedEngine(
     const heardIds = ids.filter(hasHeardOf);
     const waiting = new Map<string, Pending>();
     const trips = new Map<string, TripSettings>();
+    const lastSweep = heardIds.length > 0 ? await lastSweepAt() : undefined;
     if (heardIds.length > 0) {
       const [foundWaiting, foundTrips] = await Promise.all([
         pendingReplays(heardIds),
@@ -66,6 +68,7 @@ export async function feedEngine(
       for (const [id, state] of foundTrips) trips.set(id, state);
     }
     const skipped = new Set<string>();
+    const heardHeld = new Set<string>();
     for (const id of heardIds) {
       const placedRaw = freshById.get(id);
       const heardRaw = heardById.get(id);
@@ -80,10 +83,14 @@ export async function feedEngine(
         written.heardBefore.get(ident),
         trips.get(id) ?? TRIP_DEFAULTS,
         now,
+        lastSweep,
       );
       if (decision.kind === 'replay') {
-        await requestReplay(id, decision.from, decision.notFed);
-        skipped.add(id);
+        await requestReplay(id, decision.from, decision.notFed, decision.threads === 'heard');
+        if (decision.threads === 'both') skipped.add(id);
+        else heardHeld.add(id);
+      } else if (decision.kind === 'feed' && !decision.heard) {
+        heardHeld.add(id);
       }
     }
     const messageKey = (m: VehicleMessages['messages'][number]) =>
@@ -123,6 +130,7 @@ export async function feedEngine(
       const heardKeys = new Set((heardById.get(entry.vehicleId)?.messages ?? []).map(messageKey));
       const placed = entry.messages.filter((m) => placedKeys.has(messageKey(m)));
       if (placed.length > 0) placedFeed.push({ ...entry, messages: placed });
+      if (heardHeld.has(entry.vehicleId)) continue;
       const heardMessages = entry.messages.filter((m) => heardKeys.has(messageKey(m)));
       if (heardMessages.length > 0)
         heardFeed.push({

@@ -37,9 +37,37 @@ export async function requestReplay(
   vehicleId: string,
   from: Date,
   notFed?: [Date, Date],
+  onlyHeard = false,
 ): Promise<void> {
   const waiting = (await pendingReplays([vehicleId])).get(vehicleId);
-  const unheard = notFed ? withUnheard(waiting, ...notFed) : waiting?.unheard;
+  const heardOnlyRow = onlyHeard && (!waiting || waiting.heardOnly);
+  const unheard = notFed && !heardOnlyRow ? withUnheard(waiting, ...notFed) : waiting?.unheard;
+  /// A full ask on a heard-only row turns it into a full row from the earlier of the two starts.
+  if (!onlyHeard && waiting?.heardOnly) {
+    const prior = Date.parse(waiting.from);
+    const start = new Date(
+      Math.min(from.getTime(), Number.isFinite(prior) ? prior : from.getTime()),
+    );
+    const heard = waiting.heard
+      ? {
+          reached: waiting.heard.reached,
+          failures: waiting.heard.failures,
+          live: waiting.heard.live,
+          liveFrom: waiting.heard.liveFrom,
+        }
+      : {};
+    const state: Pending = {
+      from: start.toISOString(),
+      ask: newId(),
+      ...(waiting.began ? { began: waiting.began } : {}),
+      live: waiting.live,
+      liveFrom: waiting.liveFrom,
+      unheard,
+      heard,
+    };
+    await writeReplay(vehicleId, state);
+    return;
+  }
   if (waiting && ahead(waiting, from)) {
     const resumed = { next: from.toISOString(), after: false, givenUp: false };
     const { heard } = waiting;
@@ -70,16 +98,30 @@ export async function requestReplay(
       }
     : undefined;
   const asked = { from: restartAt.toISOString(), ask: newId() };
-  const state: Pending = {
-    ...asked,
-    reached,
-    failures,
-    began,
-    live,
-    liveFrom,
-    ...(heard ? { heard } : {}),
-    unheard,
-  };
+  const state: Pending = heardOnlyRow
+    ? {
+        ...asked,
+        heardOnly: true,
+        ...(began ? { began } : {}),
+        live,
+        liveFrom,
+        unheard,
+        heard: heard ?? {},
+      }
+    : {
+        ...asked,
+        reached,
+        failures,
+        began,
+        live,
+        liveFrom,
+        ...(heard ? { heard } : {}),
+        unheard,
+      };
+  await writeReplay(vehicleId, state);
+}
+
+async function writeReplay(vehicleId: string, state: Pending): Promise<void> {
   await db
     .insert(calcState)
     .values({ deviceKey: vehicleId, name: REPLAY, state, updatedAt: turnedAt() })

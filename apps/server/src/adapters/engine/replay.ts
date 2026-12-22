@@ -20,12 +20,12 @@ import {
   REPLAY,
   serially,
 } from './feed.js';
-import { lastMessageBefore, storedFixes, storedMessages } from './jobContext.js';
+import { heardOnlyState, stepHeard } from './heardTurn.js';
+import { storedFixes } from './jobContext.js';
 import { heardPair, judgedOf } from './judged.js';
-import { heardRows } from './message.js';
-import { dropSince, failedTurn, reachBack, saved } from './replayStore.js';
+import { dropSince, dropThread, failedTurn, recomputeStart, saved } from './replayStore.js';
 import { forgetReplaySpans } from './spans.js';
-import { threadFeeder, unplaceJumps } from './thread.js';
+import { threadFeeder } from './thread.js';
 import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
 
 /**
@@ -51,7 +51,7 @@ async function step(
 ): Promise<boolean> {
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   turn.ask = pending?.ask;
-  turn.thread = undefined;
+  turn.thread = pending?.heardOnly ? 'heard' : undefined;
   const unit = (
     await db
       .select({ ident: vehicle.ident, trip: vehicle.trip })
@@ -66,19 +66,22 @@ async function step(
   const ident = unit.ident;
   const settings = tripSettingsOf(unit);
   const covering = await alertsFor([vehicleId]);
-  const heardSlugs = new Set(
-    (covering.get(vehicleId) ?? []).filter(isHeard).map((row) => alertSlug(row.id)),
-  );
-  const hasHeard = heardSlugs.size > 0;
+  const heardRowsOf = (covering.get(vehicleId) ?? []).filter(isHeard);
+  const hasHeard = heardRowsOf.length > 0;
+  const heardSlugs = heardRowsOf.map((row) => alertSlug(row.id));
+  const heardOnly = pending.heardOnly === true;
+  if (heardOnly && !hasHeard) {
+    await saved(vehicleId, null);
+    forgetReplaySpans(vehicleId);
+    return false;
+  }
   const placedFeeder = hasHeard
-    ? threadFeeder(DB_FEEDER, (_id, slug) => !heardSlugs.has(slug))
+    ? threadFeeder(DB_FEEDER, (_id, slug) => !heardRowsOf.some((row) => alertSlug(row.id) === slug))
     : DB_FEEDER;
-  const heardFeeder = threadFeeder(DB_FEEDER, (_id, slug) => heardSlugs.has(slug), true);
   const fixAt = async (at: string) => {
     const [stored] = rowsToMessages(await storedFixes.chunk(ident, new Date(at), false, 1));
     return stored && fixOf(stored);
   };
-
   let {
     next,
     after = false,
@@ -90,20 +93,42 @@ async function step(
   const { live, liveFrom, unheard } = pending;
   const wasBegun = next !== undefined;
   let heard: HeardState | undefined = hasHeard ? { ...heardPair(pending) } : undefined;
-  if (next === undefined) {
-    const asked = Date.parse(pending.from);
-    const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
-    const start = new Date(
-      Math.max((await reachBack(vehicleId, from, stillMs(settings))).getTime(), floor.getTime()),
+  if (heardOnly && heard?.next === undefined) {
+    const start = await recomputeStart(
+      vehicleId,
+      pending.from,
+      floor,
+      Math.max(stillMs(settings), gapMs(settings)),
+      heardSlugs,
     );
-    await db.transaction((tx) => dropSince(tx, vehicleId, start));
+    await db.transaction((tx) => dropThread(tx, vehicleId, start, heardSlugs, 'heard'));
+    began = start.toISOString();
+    heard = { ...(heard ?? {}), next: start.toISOString(), after: false, givenUp: false };
+    await saved(vehicleId, heardOnlyState(pending, { began, live, liveFrom, unheard, heard }));
+  } else if (!heardOnly && next === undefined) {
+    const still = Math.max(stillMs(settings), gapMs(settings));
+    const start = await recomputeStart(vehicleId, pending.from, floor, stillMs(settings));
+    const heardStart = hasHeard
+      ? new Date(
+          Math.min(
+            start.getTime(),
+            (await recomputeStart(vehicleId, pending.from, floor, still, heardSlugs)).getTime(),
+          ),
+        )
+      : start;
+    await db.transaction(async (tx) => {
+      await dropSince(tx, vehicleId, start);
+      if (heardStart.getTime() < start.getTime())
+        await dropThread(tx, vehicleId, heardStart, heardSlugs, 'heard');
+    });
     next = start.toISOString();
     priorAt = (await lastFixBefore(ident, start))?.at.toISOString() ?? null;
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
     const { ask, reached, failures } = pending;
     began = start.toISOString();
     placedGone = false;
-    if (hasHeard) heard = { ...(heard ?? {}), next, after: false, givenUp: false };
+    if (hasHeard)
+      heard = { ...(heard ?? {}), next: heardStart.toISOString(), after: false, givenUp: false };
     await saved(vehicleId, {
       from: pending.from,
       ask,
@@ -119,7 +144,7 @@ async function step(
       ...(heard ? { heard } : {}),
     });
   }
-  if (hasHeard && heard?.next === undefined) {
+  if (!heardOnly && hasHeard && heard?.next === undefined) {
     /// A row written before the heard cursor: it continues from the row's own cursor when the
     /// recompute had begun, otherwise both threads start from the start found above.
     heard = {
@@ -128,7 +153,6 @@ async function step(
       after: wasBegun ? (pending.after ?? false) : false,
     };
   }
-
   /// The thread that is behind goes first, so the two stay a chunk apart: a late message restarts
   /// both from the earlier cursor, and one left at the start would send the other back there.
   const heardBehind =
@@ -147,7 +171,6 @@ async function step(
           organizationId: vehicleId,
           messages: rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId })),
         };
-
         // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
         const { engineInputs } = await import('../../domain/ingest/index.js');
         const { fireTransitions } = await import('../../domain/alerts/index.js');
@@ -191,79 +214,32 @@ async function step(
       /// A held fix is read again once another confirms it, so its cursor stays.
       placedDone = !held;
     }
-
     if (thread === 'heard' && hasHeard && heard && heard.next !== undefined && !heard.givenUp) {
       turn.thread = 'heard';
-      const hfrom = new Date(heard.next);
-      const hafter = heard.after ?? false;
-      const clock = new Date(Math.max(now.getTime(), Date.now()));
-      const until = new Date(clock.getTime() + limits.units.fixAhead);
-      const rows = await storedMessages.chunk(
-        ident,
-        hfrom,
-        hafter,
-        limits.units.replayChunk,
-        until,
-      );
-      if (rows.length > 0) {
-        const entry = {
+      if (
+        await stepHeard({
           vehicleId,
-          organizationId: vehicleId,
-          messages: heardRows(rows).map((m) => ({ ...m, deviceId: vehicleId })),
-        };
-        const { engineInputs } = await import('../../domain/ingest/index.js');
-        const { fireTransitions } = await import('../../domain/alerts/index.js');
-        const read =
-          (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering, true))[0]
-            ?.messages ?? [];
-        const fixBefore = await lastFixBefore(
           ident,
-          hafter ? new Date(hfrom.getTime() + 1) : hfrom,
-        );
-        const messages = unplaceJumps(read, fixBefore, gapMs(settings));
-        const cursor = rows.at(-1)?.timestamp ?? heard.next;
-        const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
-        const previous = await lastMessageBefore(ident, hfrom, hafter);
-        const prior = previous ? { at: previous, lat: 0, lon: 0 } : undefined;
-        const nextHeard: HeardState = {
-          ...heard,
-          next: cursor,
-          after: true,
-          reached: further ? cursor : heard.reached,
-          failures: further ? undefined : heard.failures,
-        };
-        await db.transaction(async () => {
-          await fireTransitions(
-            await feedVehicle({ ...entry, messages }, prior, settings, heardFeeder, false),
-            now,
-            undefined,
-            judgedOf({
-              ...pending,
-              began,
-              live: heard.live,
-              liveFrom: heard.liveFrom,
-            }),
-          );
-          await saved(vehicleId, {
-            from: pending.from,
-            ask: pending.ask,
-            /// With no fix left the placed cursor goes along: one left behind would send every late
-            /// message of a unit without places back to where the recompute began.
-            ...(placedDone ? { next: cursor, after: true } : { next, after }),
-            held,
-            prior: priorAt,
-            reached: pending.reached,
-            failures: pending.failures,
-            began,
-            live,
-            liveFrom,
-            unheard,
-            ...(placedGone ? { givenUp: true } : {}),
-            heard: nextHeard,
-          });
-        });
+          settings,
+          covering,
+          heardRowsOf,
+          heardOnly,
+          now,
+          pending,
+          heard,
+          next,
+          after,
+          held,
+          priorAt,
+          placedDone,
+          placedGone,
+          began,
+          live,
+          liveFrom,
+          unheard,
+        })
+      )
         return true;
-      }
     }
   }
   await saved(vehicleId, null);

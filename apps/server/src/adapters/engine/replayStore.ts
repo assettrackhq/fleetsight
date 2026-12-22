@@ -26,8 +26,16 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
 /// closed so shortly before it that a fix at `at` would have kept it going: a trip a silence closed
-/// while the batches inside it were still on their way rejoins them.
-export async function reachBack(vehicleId: string, at: Date, still: number): Promise<Date> {
+/// while the batches inside it were still on their way rejoins them. With `heardIds`, only the heard
+/// alerts' intervals and states are read.
+export async function reachBack(
+  vehicleId: string,
+  at: Date,
+  still: number,
+  heardIds?: string[],
+): Promise<Date> {
+  if (heardIds?.length === 0) return at;
+  const heardStates = heardIds?.map((id) => `interval:${id}`);
   let from = at;
   for (;;) {
     const spans = (
@@ -38,6 +46,7 @@ export async function reachBack(vehicleId: string, at: Date, still: number): Pro
           and(
             eq(interval.vehicleId, vehicleId),
             ne(interval.type, MONITOR_TYPE),
+            heardIds ? inArray(interval.type, heardIds) : undefined,
             lt(interval.begin, from),
             gte(interval.end, new Date(from.getTime() - still)),
           ),
@@ -47,7 +56,11 @@ export async function reachBack(vehicleId: string, at: Date, still: number): Pro
     for (const row of await db
       .select(columns(calcState))
       .from(calcState)
-      .where(statesOf(vehicleId))) {
+      .where(
+        heardStates
+          ? and(statesOf(vehicleId), inArray(calcState.name, heardStates))
+          : statesOf(vehicleId),
+      )) {
       for (const part of Object.values(row.state as Partitioned)) {
         const began = part.openedAt ?? part.pendingSince;
         if (began) earliest = Math.min(earliest, Date.parse(began));
@@ -56,6 +69,22 @@ export async function reachBack(vehicleId: string, at: Date, still: number): Pro
     if (earliest >= from.getTime()) return from;
     from = new Date(earliest);
   }
+}
+
+/// The moment a recompute starts from `asked`, no earlier than `floor`: reaching back to what the
+/// thread still has open at the ask, or closed within `still` before it.
+export async function recomputeStart(
+  vehicleId: string,
+  asked: string,
+  floor: Date,
+  still: number,
+  heardIds?: string[],
+): Promise<Date> {
+  const parsed = Date.parse(asked);
+  const from = new Date(Math.max(Number.isNaN(parsed) ? 0 : parsed, floor.getTime()));
+  return new Date(
+    Math.max((await reachBack(vehicleId, from, still, heardIds)).getTime(), floor.getTime()),
+  );
 }
 
 /// Writes the row's state, or deletes the row when it is finished.
@@ -98,41 +127,43 @@ export async function dropSince(tx: Tx, vehicleId: string, start: Date | null): 
 
 /// Drops one thread's intervals from `cut` on and every state that belongs to it. Heard alerts own
 /// their own interval types and `interval:<slug>` states; everything else, memories included, is
-/// the placed thread's.
-async function dropThread(
+/// the placed thread's. A null cut drops no interval, only the thread's states.
+export async function dropThread(
   tx: Tx,
   vehicleId: string,
-  cut: Date,
+  cut: Date | null,
   heardIds: string[],
   thread: 'placed' | 'heard',
 ): Promise<void> {
   const heardStates = heardIds.map((id) => `interval:${id}`);
   if (thread === 'heard') {
     if (heardIds.length === 0) return;
-    await tx
-      .delete(interval)
-      .where(
-        and(
-          eq(interval.vehicleId, vehicleId),
-          inArray(interval.type, heardIds),
-          gte(interval.begin, cut),
-        ),
-      );
+    if (cut)
+      await tx
+        .delete(interval)
+        .where(
+          and(
+            eq(interval.vehicleId, vehicleId),
+            inArray(interval.type, heardIds),
+            gte(interval.begin, cut),
+          ),
+        );
     await tx
       .delete(calcState)
       .where(and(statesOf(vehicleId), inArray(calcState.name, heardStates)));
     return;
   }
-  await tx
-    .delete(interval)
-    .where(
-      and(
-        eq(interval.vehicleId, vehicleId),
-        ne(interval.type, MONITOR_TYPE),
-        heardIds.length > 0 ? notInArray(interval.type, heardIds) : undefined,
-        gte(interval.begin, cut),
-      ),
-    );
+  if (cut)
+    await tx
+      .delete(interval)
+      .where(
+        and(
+          eq(interval.vehicleId, vehicleId),
+          ne(interval.type, MONITOR_TYPE),
+          heardIds.length > 0 ? notInArray(interval.type, heardIds) : undefined,
+          gte(interval.begin, cut),
+        ),
+      );
   const placed =
     heardStates.length > 0
       ? and(statesOf(vehicleId), notInArray(calcState.name, heardStates))
@@ -187,12 +218,13 @@ export async function failedTurn(
   ask: string | undefined,
   err: unknown,
   now: Date,
-  thread: 'placed' | 'heard' = 'placed',
+  thread?: 'placed' | 'heard',
 ): Promise<void> {
   failed('recompute of a unit', err, { vehicleId });
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   if (!pending || pending.ask !== ask) return;
-  const which = thread === 'heard' ? 'heard' : 'placed';
+  const which =
+    thread === 'heard' || (thread === undefined && pending.heardOnly) ? 'heard' : 'placed';
   /// A begun row without a heard cursor has the heard thread at the row's own, whichever thread
   /// failed: dropping it here would end the row with messages unheard.
   const heardNow: HeardState | undefined =
@@ -228,7 +260,8 @@ export async function failedTurn(
   const from = which === 'heard' ? (heardNow?.next ?? pending.next) : pending.next;
   const cut = from ? new Date(from) : null;
   await db.transaction(async (tx) => {
-    if (cut) await dropThread(tx, vehicleId, cut, heardIds, which);
+    if (cut || (pending.heardOnly && which === 'heard'))
+      await dropThread(tx, vehicleId, cut, heardIds, which);
     else await dropSince(tx, vehicleId, null);
     if (otherActive) {
       const next: Pending =
