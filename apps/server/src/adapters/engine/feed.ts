@@ -86,8 +86,9 @@ const aheadOf = (
   return after ? at.getTime() > edge : at.getTime() >= edge;
 };
 
-/// Whether a moment is still ahead of both the placed and the heard cursors.
+/// Whether a moment is still ahead of both cursors; a given-up one reads nothing, so none is.
 const ahead = (pending: Pending, at: Date) =>
+  !(pending.givenUp || pending.heard?.givenUp) &&
   aheadOf(pending.next, pending.after, pending.from, at) &&
   aheadOf(
     pending.heard?.next ?? pending.next,

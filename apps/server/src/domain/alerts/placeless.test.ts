@@ -14,8 +14,18 @@ vi.mock('../ingest/seed.js', async (original) => {
 });
 
 const { db } = await import('../../db/client.js');
-const { alert, alertAction, alertFiring, calcState, interval, telemetry, user, vehicle, zone } =
-  await import('../../db/schema.js');
+const {
+  alert,
+  alertAction,
+  alertFiring,
+  calcState,
+  interval,
+  setting,
+  telemetry,
+  user,
+  vehicle,
+  zone,
+} = await import('../../db/schema.js');
 const { ingestBatch, apply } = await import('../ingest/ingest.js');
 const { engineInputs } = await import('../ingest/engineInputs.js');
 const { runSweeps } = await import('../../jobs/intervals.js');
@@ -294,8 +304,13 @@ it('keeps messages older than retention out of the heard thread and owed replays
     await updateSettings({ retentionDays: kept });
   }
 
-  await updateSettings({ retentionDays: 0 });
+  /// The settings screen refuses 0; a stored one still keeps everything.
+  await db
+    .insert(setting)
+    .values({ key: 'retentionDays', value: 0 })
+    .onConflictDoUpdate({ target: [setting.orgId, setting.key], set: { value: 0 } });
   try {
+    expect((await readSettings()).retentionDays).toBe(0);
     await unit('oldkept');
     await alarmSensor('oldkept');
     const id = await made({

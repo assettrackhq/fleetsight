@@ -192,10 +192,12 @@ export async function failedTurn(
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   if (!pending || pending.ask !== ask) return;
   const which = thread === 'heard' ? 'heard' : 'placed';
+  /// A begun row without a heard cursor has the heard thread at the row's own, whichever thread
+  /// failed: dropping it here would end the row with messages unheard.
   const heardNow: HeardState | undefined =
-    which === 'heard' && pending.heard?.next === undefined
-      ? { ...heardPair(pending), next: pending.next, after: pending.after ?? false }
-      : pending.heard;
+    pending.heard?.next !== undefined || (which === 'placed' && pending.next === undefined)
+      ? pending.heard
+      : { ...heardPair(pending), next: pending.next, after: pending.after ?? false };
   const failures = (which === 'heard' ? (heardNow?.failures ?? 0) : (pending.failures ?? 0)) + 1;
   if (failures < limits.units.replayMostFailures) {
     const next: Pending =
@@ -217,7 +219,7 @@ export async function failedTurn(
       ? false
       : which === 'heard'
         ? await morePlaced(pending, ident)
-        : heardNow
+        : heardNow && heardIds.length > 0
           ? await moreHeard(heardNow, ident, now)
           : false;
   const from =
@@ -233,7 +235,7 @@ export async function failedTurn(
               ...pending,
               heard: { ...(heardNow ?? {}), failures: undefined, givenUp: true },
             }
-          : { ...pending, failures: undefined, givenUp: true };
+          : { ...pending, heard: heardNow, failures: undefined, givenUp: true };
       await tx
         .update(calcState)
         .set({ state: next, updatedAt: turnedAt() })

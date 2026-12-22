@@ -22,7 +22,7 @@ const { inputsFor } = await import('../ingest/lookBack.js');
 const { limits } = await import('../../config/limits.js');
 const { saveAlert, testAlert } = await import('./index.js');
 const sensors = await import('../sensors/index.js');
-const { pendingReplays, requestReplay, runReplays } = await import(
+const { pendingReplays, requestReplay, runReplays, storedFixes, storedMessages } = await import(
   '../../adapters/engine/index.js'
 );
 const { alertsFor } = await import('../../adapters/engine/alerts.js');
@@ -324,4 +324,74 @@ it('writes the sensor columns of a fix whose unit goes to a recompute', async ()
     .from(telemetry)
     .where(and(eq(telemetry.ident, 'waitingcols'), eq(telemetry.at, at(0))));
   expect(row?.acc).toBe(true);
+});
+
+it('takes the heard thread up again when a message arrives after it was given up', async () => {
+  const alerted = await watched('revived', ['start']);
+  await send(
+    fixes(
+      'revived',
+      0,
+      100,
+      () => 50,
+      () => ({ 'io.alarm': false }),
+    ),
+  );
+  const id = await alerted();
+  const kept = { ...units };
+  try {
+    Object.assign(units, { replayChunk: 3, replayChunksPerSweep: 1, replayMostFailures: 1 });
+    await requestReplay('revived', new Date(0));
+    await runReplays(at(110));
+    const broken = vi
+      .spyOn(storedMessages, 'chunk')
+      .mockRejectedValueOnce(new Error('heard broke'));
+    await runReplays(at(110));
+    broken.mockRestore();
+    expect((await pendingReplays(['revived'])).get('revived')?.heard?.givenUp).toBe(true);
+    await send([placeless('revived', 200, { 'io.alarm': true })]);
+    units.replayChunksPerSweep = 100;
+    for (let n = 0; n < 50 && (await pendingReplays(['revived'])).has('revived'); n += 1)
+      await runReplays(at(210));
+  } finally {
+    Object.assign(units, kept);
+  }
+  expect(await seen(id)).toContainEqual(['start', 200, 'fired']);
+});
+
+it('keeps the heard thread of an older row whose placed thread is given up', async () => {
+  const alerted = await watched('oldfails', ['start']);
+  await send([
+    ...fixes(
+      'oldfails',
+      0,
+      40,
+      () => 50,
+      () => ({ 'io.alarm': false }),
+    ),
+    placeless('oldfails', 50, { 'io.alarm': true }),
+  ]);
+  const id = await alerted();
+  await db.insert(calcState).values({
+    deviceKey: 'oldfails',
+    name: 'replay',
+    state: {
+      from: at(0).toISOString(),
+      ask: 'old-ask',
+      next: at(0).toISOString(),
+      after: false,
+      prior: null,
+      began: at(0).toISOString(),
+    },
+  });
+  const most = units.replayMostFailures;
+  vi.spyOn(storedFixes, 'chunk').mockRejectedValueOnce(new Error('placed broke'));
+  try {
+    units.replayMostFailures = 1;
+    for (let n = 0; n < 20 && (await pendingReplays(['oldfails'])).has('oldfails'); n += 1)
+      await runReplays(at(100));
+  } finally {
+    units.replayMostFailures = most;
+  }
+  expect((await seen(id)).map(([edge, second]) => [edge, second])).toEqual([['start', 50]]);
 });
