@@ -1,13 +1,15 @@
 // What an answer grouped twice becomes, and what a form that needs a second level does without one.
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ReportResult } from '@/api';
+import { setMeasurement } from '@/format';
+import { inUserUnits } from './cells';
 import { BANDS_MOST, bandTone, pivoted, REST } from './pivot';
 
-const result = (
-  columns: { key: string; label: string; align?: 'right' }[],
-  rows: Record<string, unknown>[],
-): ReportResult => ({ columns, rows }) as unknown as ReportResult;
+const result = (columns: ReportResult['columns'], rows: Record<string, unknown>[]): ReportResult =>
+  ({ columns, rows }) as unknown as ReportResult;
+
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
 
 const matrix = (bands: number) =>
   result(
@@ -93,6 +95,24 @@ describe('pivoted', () => {
     /// The remainder holds what the kept bands left: the row still adds up to its total.
     expect(pivot?.cells[0]?.at(-1)).toBe(2 + 1);
     expect(pivot?.totals[0]).toBe(7 + 6 + 5 + 4 + 3 + 2 + 1);
+  });
+
+  it('rounds sums of converted cells so matrix figures do not print long floats', () => {
+    setMeasurement({ speed: 'kmh', distance: 'mi', volume: 'l', temperature: 'c' });
+    const answer = result(
+      [
+        { key: 'unit', label: 'Unit' },
+        { key: 'kind', label: 'Kind' },
+        { key: 'total', label: 'Distance', align: 'right', shape: 'km' },
+      ],
+      [
+        { unit: 'Van 1', kind: 'k0', total: 37.1 },
+        { unit: 'Van 1', kind: 'k0', total: 37.1 },
+      ],
+    );
+    const converted = inUserUnits(answer);
+    expect(converted.rows[0]?.total).toBe(23.05);
+    expect(pivoted(converted, 'total')?.cells[0]?.[0]).toBe(46.1);
   });
 
   it('leaves the remainder neutral rather than giving it a sixth hue', () => {

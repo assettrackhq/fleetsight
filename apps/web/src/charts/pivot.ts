@@ -1,10 +1,12 @@
 // An answer grouped twice read as a matrix: the first grouping down one side, the second across.
 // A spec may group on two levels already, so no form here asks the server for anything new.
 
+import { roundConverted } from '@routly/contract';
 import type { ReportResult } from '@/api';
 import { eventName } from '@/domain/meta';
 import { bucket } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { columnConverted } from './cells';
 import { chartValue, measureKey } from './rows';
 import { TONES } from './tones';
 
@@ -37,6 +39,7 @@ export function pivoted(result: ReportResult, field?: string): Pivot | null {
   const [down, across] = dims;
   if (!measure || !down || !across || result.rows.length === 0) return null;
 
+  const converted = columnConverted(result.columns.find((one) => one.key === measure));
   const labels: string[] = [];
   const sums = new Map<string, number>();
   const per = new Map<string, Map<string, number>>();
@@ -64,19 +67,24 @@ export function pivoted(result: ReportResult, field?: string): Pivot | null {
   const bands = ranked.length > kept.length ? [...shown, REST] : shown;
   const cells = labels.map((side) => {
     const line = per.get(side) ?? new Map<string, number>();
-    const row = kept.map((band) => line.get(band) ?? 0);
+    const row = kept.map((band) => roundConverted(line.get(band) ?? 0, converted));
     if (bands.length === kept.length) return row;
     const rest = [...line.entries()]
       .filter(([band]) => !kept.includes(band))
       .reduce((all, [, value]) => all + value, 0);
-    return [...row, rest];
+    return [...row, roundConverted(rest, converted)];
   });
 
   return {
     labels,
     bands,
     cells,
-    totals: cells.map((row) => row.reduce((a, b) => a + b, 0)),
+    totals: cells.map((row) =>
+      roundConverted(
+        row.reduce((a, b) => a + b, 0),
+        converted,
+      ),
+    ),
     measure,
   };
 }

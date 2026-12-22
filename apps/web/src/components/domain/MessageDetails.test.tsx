@@ -128,6 +128,24 @@ describe('MessageDetails', () => {
     );
   });
 
+  it('keeps an unknown sensor unit as the conversion returned it', () => {
+    const mileage = {
+      key: 'mileage',
+      label: 'Mileage',
+      type: 'mileage',
+      unit: 'furlongs',
+    } as Sensors['sensors'][number];
+    load.data = {
+      messages: [{ ...message, sensors: { mileage: 1234.567 } }],
+      more: false,
+    };
+    load.sensors = { sensors: [mileage] };
+    setMeasurement({ speed: 'kmh', distance: 'mi', volume: 'l', temperature: 'c' });
+    expect(fact(renderToStaticMarkup(<MessageDetails unit={unit} at={at} />), 'Odometer')).toBe(
+      '1234.6 furlongs',
+    );
+  });
+
   it('shows Signal under a template sensor key and name', () => {
     load.data = {
       messages: [{ ...message, sensors: { 't.signal.1': 27 } }],

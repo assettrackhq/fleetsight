@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { RanWidget } from '@/api';
+import type { RanWidget, ReportResult } from '@/api';
 import { setMeasurement } from '@/format';
 import { inUserUnits, readable } from './cells';
 
@@ -50,6 +50,20 @@ describe('readable', () => {
     expect(
       inUserUnits({ ...chart.answer!, rows: chart.answer!.rows }).rows[0]?.distanceKm,
     ).toBeCloseTo(100, 10);
+  });
+
+  it('rounds converted chart cells to two decimals and leaves metric cells alone', () => {
+    setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' });
+    const chart: ReportResult = {
+      columns: [{ key: 'distanceKm', label: 'Distance', align: 'right', shape: 'km' }],
+      rows: [{ distanceKm: 37.1 }],
+      totals: { distanceKm: 37.1 },
+      ranAt: '',
+    };
+    expect(inUserUnits(chart).rows[0]?.distanceKm).toBe(23.05);
+    expect(inUserUnits(chart).totals?.distanceKm).toBe(23.05);
+    setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' });
+    expect(inUserUnits(chart).rows[0]?.distanceKm).toBe(37.1);
   });
 
   it('is idempotent on text', () => {

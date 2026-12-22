@@ -8,6 +8,7 @@ import {
   adoptMeasurement,
   chooseMeasurement,
   forgetMeasurement,
+  measurementVersion,
   useMeasurement,
 } from './measurement';
 
@@ -53,5 +54,53 @@ describe('the person’s measurement', () => {
   it('does not send a write for a pick that changes nothing', async () => {
     await chooseMeasurement({ speed: 'kmh' });
     expect(put).not.toHaveBeenCalled();
+  });
+
+  it('ignores a stale /auth/me answer while a save is pending', async () => {
+    let finish!: () => void;
+    put.mockReturnValue(
+      new Promise<void>((done) => {
+        finish = done;
+      }),
+    );
+    const saving = chooseMeasurement({ speed: 'mph' });
+    // The answer starts after the pick, while the save is still on its way.
+    const seen = measurementVersion();
+    adoptMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }, seen);
+    expect(speed(100)).toBe('62 mph');
+    finish();
+    await saving;
+    expect(speed(100)).toBe('62 mph');
+  });
+
+  it('ignores an /auth/me answer that started before a save finished and arrives after it', async () => {
+    let finish!: () => void;
+    put.mockReturnValue(
+      new Promise<void>((done) => {
+        finish = done;
+      }),
+    );
+    const seen = measurementVersion();
+    const saving = chooseMeasurement({ speed: 'mph' });
+    finish();
+    await saving;
+    expect(speed(100)).toBe('62 mph');
+    adoptMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }, seen);
+    expect(speed(100)).toBe('62 mph');
+    expect(dist(10)).toBe('10.0 km');
+  });
+
+  it('adopts the next person’s units after a sign-out, ignoring the old person’s answer', () => {
+    adoptMeasurement(miles);
+    const oldSeen = measurementVersion();
+    forgetMeasurement();
+    const newSeen = measurementVersion();
+    adoptMeasurement({ speed: 'kmh', distance: 'km', volume: 'gal', temperature: 'c' }, newSeen);
+    expect(speed(100)).toBe('100 km/h');
+    expect(dist(10)).toBe('10.0 km');
+    // The old person's /auth/me answer arriving after the sign-in is stale.
+    adoptMeasurement(miles, oldSeen);
+    expect(speed(100)).toBe('100 km/h');
+    expect(dist(10)).toBe('10.0 km');
   });
 });

@@ -32,20 +32,19 @@ const listOf = (text: string): string[] =>
     .filter((part) => part !== '');
 
 type Unit = 'km' | 'kmh';
-const unitOf = (field: SpecField | undefined): Unit | null => {
-  const key = field?.key ?? '';
-  if (/Kmh$/.test(key)) return 'kmh';
-  if (/Km$/.test(key)) return 'km';
+const unitOfKey = (key: string | undefined): Unit | null => {
+  const name = key ?? '';
+  if (/Kmh$/.test(name)) return 'kmh';
+  if (/Km$/.test(name)) return 'km';
   return null;
 };
+const unitOf = (field: SpecField | undefined): Unit | null => unitOfKey(field?.key);
 
 const shownNumber = (unit: Unit, n: number) =>
   fieldNumber(unit === 'kmh' ? showSpeed(n) : showDistance(n));
 const storedNumber = (unit: Unit, n: number) => (unit === 'kmh' ? storeSpeed(n) : storeDistance(n));
 
-/// A stored filter value as the person reads it; a distance or speed comes out in their unit.
-export function shownConditionValue(field: SpecField | undefined, value: unknown): unknown {
-  const unit = unitOf(field);
+function shownWithUnit(unit: Unit | null, value: unknown): unknown {
   if (!unit) return value;
   if (typeof value === 'number') return shownNumber(unit, value);
   if (typeof value === 'string') {
@@ -65,6 +64,11 @@ export function shownConditionValue(field: SpecField | undefined, value: unknown
     });
   }
   return value;
+}
+
+/// A stored filter value as the person reads it; a distance or speed comes out in their unit.
+export function shownConditionValue(field: SpecField | undefined, value: unknown): unknown {
+  return shownWithUnit(unitOf(field), value);
 }
 
 /** While typing, the input's text stays raw; only a list is kept as the array the server needs. */
@@ -99,8 +103,10 @@ export function committedConditionValue(
 }
 
 /**
- * The value after picking a field or operator: a typed draft is committed in the new shape, while
- * an untouched row keeps its stored metric value and only reshapes between a single value and a list.
+ * The value after picking a field or operator: a typed draft is committed in the new shape, and
+ * an untouched row keeps its stored metric value when the unit stays the same, reshaping only
+ * between a single value and a list. When the unit differs or one side has none, the shown text is
+ * committed against the new field instead.
  */
 export function changedConditionValue(
   condition: SpecCondition,
@@ -109,6 +115,12 @@ export function changedConditionValue(
   draft: string | null,
 ): unknown {
   if (draft !== null) return committedConditionValue(field, op, draft);
+  const from = unitOfKey(condition.field);
+  const to = unitOf(field);
+  if (from !== to) {
+    const shown = conditionText(shownWithUnit(from, condition.value));
+    return committedConditionValue(field, op, shown);
+  }
   const value = condition.value;
   if (op === 'in') {
     if (Array.isArray(value)) return value;

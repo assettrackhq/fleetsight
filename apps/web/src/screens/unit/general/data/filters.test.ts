@@ -47,6 +47,19 @@ describe('a filter value', () => {
     expect(changedConditionValue(condition, speed, '>', '55')).toBeCloseTo(88.51392, 10);
   });
 
+  it('commits the shown text across fields whose units differ or where one has none', () => {
+    setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' });
+    const distance = field('num1', 'distanceKm');
+    const events = field('int', 'events');
+    const distanceCondition = { field: 'distanceKm', op: '>', value: 160.9344 };
+    expect(shownConditionValue(distance, distanceCondition.value)).toBe('100');
+    expect(changedConditionValue(distanceCondition, events, '>', null)).toBe(100);
+    const eventCondition = { field: 'events', op: '>', value: 100 };
+    const stored = changedConditionValue(eventCondition, distance, '>', null);
+    expect(stored).toBeCloseTo(160.9344, 10);
+    expect(shownConditionValue(distance, stored)).toBe('100');
+  });
+
   it('keeps the raw text while typing and parses a numeric field only on leaving it', () => {
     const numeric = field('num1');
     expect(typedConditionValue('>', '1.')).toBe('1.');

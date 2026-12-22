@@ -1,9 +1,20 @@
 // A figure or a table is read as text, so a count of minutes or kilometres is written the way the
 // rest of the console writes it. Charts are not given these: they read the same cells as numbers.
 
+import { roundConverted } from '@routly/contract';
 import type { RanWidget, ReportResult } from '@/api';
 import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
-import { at, dist, hours, showDistance, showSpeed, size, span, speed } from '@/format';
+import {
+  at,
+  currentMeasurement,
+  dist,
+  hours,
+  showDistance,
+  showSpeed,
+  size,
+  span,
+  speed,
+} from '@/format';
 
 type Column = ReportResult['columns'][number];
 type Writer = (n: number) => string;
@@ -46,8 +57,18 @@ const unitShapeOf = (column: Column): 'km' | 'kmh' | null => {
   return null;
 };
 
+/** Whether a distance or speed column was converted into the reader's unit. */
+export function columnConverted(column: ReportResult['columns'][number] | undefined): boolean {
+  const shape = column ? unitShapeOf(column) : null;
+  const measurement = currentMeasurement();
+  if (shape === 'km') return measurement.distance !== 'km';
+  if (shape === 'kmh') return measurement.speed !== 'kmh';
+  return false;
+}
+
 /** A numeric cell of a report answer in the reader's units, for charts before scales and ticks. */
 export function inUserUnits(result: ReportResult): ReportResult {
+  const measurement = currentMeasurement();
   const shapes = new Map(
     result.columns.flatMap((column) => {
       const shape = unitShapeOf(column);
@@ -60,7 +81,9 @@ export function inUserUnits(result: ReportResult): ReportResult {
       Object.entries(row).map(([key, cell]) => {
         const shape = shapes.get(key);
         if (shape === undefined || typeof cell !== 'number') return [key, cell];
-        return [key, shape === 'km' ? showDistance(cell) : showSpeed(cell)];
+        if (shape === 'km')
+          return [key, roundConverted(showDistance(cell), measurement.distance !== 'km')];
+        return [key, roundConverted(showSpeed(cell), measurement.speed !== 'kmh')];
       }),
     );
   return {

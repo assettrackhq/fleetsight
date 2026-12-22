@@ -1,13 +1,15 @@
 // A whole split into its parts, drawn the reader's way: a donut, or in Hatch a half dial. The
 // legend beside it is the same in every style.
 
+import { roundConverted } from '@routly/contract';
 import { useId } from 'react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import type { ReportResult } from '@/api';
 import { num } from '@/format';
 import { m } from '@/paraglide/messages.js';
+import { columnConverted } from './cells';
 import { Hint, Nothing } from './parts';
-import { SLICES_MOST, type Slice, sliced } from './rows';
+import { measureKey, SLICES_MOST, type Slice, sliced } from './rows';
 import { type ChartStyle, INK, Paint, paintUrl, useStyle } from './style';
 import { TONES } from './tones';
 
@@ -30,13 +32,22 @@ export function Share({ result, field }: { result: ReportResult; field?: string 
   const style = useStyle();
   const all = sliced(result, field).filter((one) => one.value > 0);
   if (all.length === 0) return <Nothing note={m.kit_empty_nothing_to_share()} />;
+  const measure = measureKey(result, field);
+  const converted = columnConverted(result.columns.find((one) => one.key === measure));
   /// Five slices and a remainder: a pie of twenty is a colour chart, not an answer.
   const head = all.slice(0, SLICES_MOST);
-  const rest = all.slice(SLICES_MOST).reduce((sum, one) => sum + one.value, 0);
+  const rest = roundConverted(
+    all.slice(SLICES_MOST).reduce((sum, one) => sum + one.value, 0),
+    converted,
+  );
   const slices =
     rest > 0 ? [...head, { label: m.kit_term_everything_else(), value: rest, shown: '' }] : head;
   const parts = keyed(slices);
-  const whole = slices.reduce((sum, one) => sum + one.value, 0) || 1;
+  const whole =
+    roundConverted(
+      slices.reduce((sum, one) => sum + one.value, 0),
+      converted,
+    ) || 1;
 
   return (
     <div className="flex h-full min-h-0 items-center gap-3">
