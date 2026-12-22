@@ -52,7 +52,7 @@ export const ALERT_FIELDS = [
   'link',
 ] as const;
 
-export type CameraUnit = Pick<Unit, 'id' | 'name' | 'channels'>;
+export type CameraUnit = Pick<Unit, 'id' | 'name' | 'plate' | 'model' | 'channels'>;
 
 export function ActionRows({
   action,
