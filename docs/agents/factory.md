@@ -5,14 +5,14 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
 
 ## Roles
 
-| Role           | Who                                                                                           | Does                                                 | Never                    |
-| -------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------ |
-| Dispatcher     | the Issue resolver bot                                                                        | finds issues, labels them, hands them over           | writes code, merges      |
-| Orchestrator   | the main session of this repository                                                           | starts workers in their own worktrees, queues merges | writes code, approves    |
-| Executor       | a worker                                                                                      | branch, commits, pull request, answers to findings   | approves, merges         |
-| Reviewer       | the Routly reviewer bot, a new chat for each pull request, on another model than the executor | reads, runs, comments                                | approves, merges, pushes |
-| Arbiter        | a separate worker                                                                             | decides what a review left open, within the issue    | widens the scope         |
-| Second opinion | CodeRabbit, when its rate limit allows                                                        | reviews and approves on GitHub                       | writes code              |
+| Role           | Who                                                                                       | Does                                                 | Never                    |
+| -------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------ |
+| Dispatcher     | the Issue resolver bot                                                                    | finds issues, labels them, hands them over           | writes code, merges      |
+| Orchestrator   | the main session of this repository                                                       | starts workers in their own worktrees, queues merges | writes code, approves    |
+| Executor       | a worker                                                                                  | branch, commits, pull request, answers to findings   | approves, merges         |
+| Reviewer       | the PR Reviewer bot, a new chat for each pull request, on another model than the executor | reads, runs, comments                                | approves, merges, pushes |
+| Arbiter        | a separate worker                                                                         | decides what a review left open, within the issue    | widens the scope         |
+| Second opinion | CodeRabbit, when its rate limit allows                                                    | reviews and approves on GitHub                       | writes code              |
 
 ## Intake
 
