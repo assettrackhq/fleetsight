@@ -22,7 +22,7 @@ const cardOf = (firing: AlertFiring): string | null => {
   return null;
 };
 
-/** What a fired alert's actions came to, worst first: a failure outweighs any number done. */
+/** What a firing's actions came to, worst first: a failure outweighs any number done. */
 function outcome(firing: AlertFiring) {
   const { actions } = firing;
   if (actions.some((a) => a.status === 'failed'))
@@ -49,11 +49,12 @@ function FiringRow({ firing }: { firing: AlertFiring }) {
       icon={state.icon}
       iconTone={state.tone}
       trailing={
-        firing.status === 'fired' ? (
-          outcome(firing)
-        ) : (
-          <Pill label={state.label} tone={state.tone} icon={state.icon} />
-        )
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm }}>
+          {firing.status === 'fired' ? null : (
+            <Pill label={state.label} tone={state.tone} icon={state.icon} />
+          )}
+          {firing.status === 'fired' || firing.actions.length > 0 ? outcome(firing) : null}
+        </View>
       }
       onPress={card ? go({ pathname: '/event/[id]', params: { id: card } }) : undefined}
       chevron={card !== null}

@@ -6,7 +6,7 @@ import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { alertAction, alertFiring, audit, sensor, unitGroup, user, vehicle } = await import(
+const { alert, alertAction, alertFiring, audit, sensor, unitGroup, user, vehicle } = await import(
   '../db/schema.js'
 );
 const { hashPassword } = await import('../auth/password.js');
@@ -252,8 +252,11 @@ it('refuses a video, image or webhook action that cannot run', async () => {
   expect(await refusal({ ...video })).toBe(
     'actions.0: a clip needs seconds before or after the moment',
   );
-  expect(await refusal({ ...video, beforeS: 200, afterS: 101 })).toBe(
-    'actions.0: 5 minutes at the most in one pull',
+  expect(await refusal({ ...video, beforeS: 31 })).toBe(
+    'actions.0: at most 30 seconds before and 30 seconds after',
+  );
+  expect(await refusal({ ...video, afterS: 31 })).toBe(
+    'actions.0: at most 30 seconds before and 30 seconds after',
   );
   expect(await refusal({ kind: 'image', channels: [17] })).toBe(
     'actions.0: a channel is a number from 1 to 16',
@@ -280,6 +283,39 @@ it('refuses a video, image or webhook action that cannot run', async () => {
   expect(made.status).toBe(201);
   const saved = (await made.json()) as { actions: { channels: number[] }[] };
   expect(saved.actions[0]?.channels).toEqual([1, 3]);
+});
+
+it('saves a clip of 30 s each side and still lists a stored clip with 200 s', async () => {
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 30,
+    afterS: 30,
+    quality: 'sd',
+    mode: 'now',
+  };
+  const ok = await call('POST', '/v1/alerts', asOwner, { ...speeding, actions: [video] });
+  expect(ok.status).toBe(201);
+  await db.insert(alert).values({
+    id: 'old-long-clip',
+    name: 'Old long clip',
+    enabled: true,
+    level: 'high',
+    units: { unitIds: [], groupIds: [] },
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    filters: [],
+    timing: { forAtLeastS: 0, ignoreUnderS: 0, cooldownMin: 0, capPerDay: null },
+    edges: ['start'],
+    actions: [{ ...video, beforeS: 200, afterS: 200 }],
+    createdByName: 'Old',
+  });
+  const listed = (await (await call('GET', '/v1/alerts', asOwner)).json()) as {
+    alerts: { id: string; actions: { beforeS: number; afterS: number }[] }[];
+  };
+  expect(listed.alerts.find((one) => one.id === 'old-long-clip')?.actions[0]).toMatchObject({
+    beforeS: 200,
+    afterS: 200,
+  });
 });
 
 it('lists firings newest first with each action in its order', async () => {

@@ -1,6 +1,6 @@
 // Moments fire as they are stored: an event received and a camera-health reason beginning or
 // clearing, each once, checked against the alert's filters at the moment's own time.
-import type { AlertBody, IngestBatch, IngestPosition } from '@routly/contract';
+import type { AlertAction, AlertBody, IngestBatch, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 /// Set to make the next firing of a camera moment throw, as a database gone away would.
@@ -19,10 +19,13 @@ vi.mock('./moments.js', async (original) => {
   };
 });
 
+const camera = vi.hoisted(() => ({ requestFootage: vi.fn(), frameAt: vi.fn() }));
+vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...camera }));
 const { db } = await import('../../db/client.js');
 const { alert, alertAction, alertFiring, event, vehicle, zone } = await import(
   '../../db/schema.js'
 );
+const { runFirings } = await import('./act.js');
 const { limits } = await import('../../config/limits.js');
 const { ingestBatch } = await import('../ingest/ingest.js');
 const { queueBatch } = await import('../ingest/index.js');
@@ -97,7 +100,11 @@ const seen = async (alertId: string) =>
   (await firings(alertId)).map((f) => [f.edge, (f.at.getTime() - START) / S, f.status]);
 const only = (id: string) => ({ unitIds: [id], groupIds: [] });
 
-beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  camera.requestFootage.mockReset();
+  camera.frameAt.mockReset();
+});
 afterEach(() => vi.useRealTimers());
 
 it('fires an event of a listed type once, keyed by its row, and a redelivery fires nothing', async () => {
@@ -304,6 +311,58 @@ it('records an event that arrives past the allowed delay as late, with no action
       .from(alertAction)
       .where(eq(alertAction.firingId, late?.id ?? '')),
   ).toEqual([]);
+});
+
+it('pulls only a clip and still from an event whose row just arrived late', async () => {
+  await unit('lateev');
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 5,
+    afterS: 10,
+    quality: 'hd',
+    mode: 'now',
+  };
+  const image: AlertAction = { kind: 'image', channels: [1] };
+  const id = await made({
+    trigger: { kind: 'event', types: ['fatigue'] },
+    units: only('lateev'),
+    actions: [TASK, video, image],
+  });
+  const now = at(3 * 3_600 + 100);
+  vi.setSystemTime(now);
+  await ingestBatch({
+    gateway: 't',
+    sentAt: now.toISOString(),
+    events: [{ ...alarm('lateev', 'late-e', 10), receivedAt: now.toISOString() }],
+  });
+  const [late] = await firings(id);
+  expect(late?.status).toBe('late');
+  const actions = await db
+    .select()
+    .from(alertAction)
+    .where(eq(alertAction.firingId, late?.id ?? ''));
+  expect(actions.map((a) => [a.kind, a.status])).toEqual([
+    ['video', 'waiting'],
+    ['image', 'waiting'],
+  ]);
+
+  camera.requestFootage.mockResolvedValue({ id: 'r-event' });
+  camera.frameAt.mockResolvedValue({ jpeg: Buffer.from('jpeg'), mediaId: 'm-event' });
+  await runFirings(now);
+  expect(camera.requestFootage).toHaveBeenCalledWith(
+    {
+      vehicleId: 'lateev',
+      channels: [1],
+      from: iso(5),
+      to: iso(20),
+      quality: 'hd',
+      mode: 'when_online',
+    },
+    { id: null, name: 'Test' },
+    null,
+  );
+  expect(camera.frameAt).toHaveBeenCalledWith('lateev', 1, at(10), null);
 });
 
 it('fires a lens covered from the notice once at its onset and once at its clearing', async () => {

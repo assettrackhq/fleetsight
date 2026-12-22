@@ -242,7 +242,7 @@ async function settle(owed: Owed): Promise<void> {
   for (const kind of owed.refresh) publish({ kind });
   for (const id of owed.learned ?? []) await requestReplay(id, new Date(0));
   for (const verdict of owed.verdicts) await failedOnCamera(verdict.requestId, verdict.result);
-  await fireMoments(owed.moments ?? [], new Date(), stateAt);
+  await fireMoments(owed.moments ?? [], new Date(), stateAt, undefined, false);
 }
 
 async function replay(owed: Owed): Promise<void> {
@@ -310,6 +310,10 @@ async function feedEngine(
       /// the same ids, so none is lost and none doubled.
       await fireTransitions(
         await feed(placedFeed, heardFeed, written.prior, written.heardBefore, covering, now),
+        undefined,
+        undefined,
+        undefined,
+        false,
       );
   } catch (err) {
     /// The positions are stored and the next sweep recomputes the units from them, so a failed run
@@ -331,7 +335,7 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
     await settle(written.owed);
     /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
     /// in its owed moments, and the repay fires them.
-    await fireMoments(await feedEngine(written, seq), new Date(), stateAt);
+    await fireMoments(await feedEngine(written, seq), new Date(), stateAt, undefined, false);
     return written;
   });
   const { positions, events, media, unknownIdents } = ingested;

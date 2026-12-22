@@ -154,6 +154,7 @@ function firingOf(row: Pick<AlertRow, 'id'>, moment: Moment, zone?: string): Fir
       t: { id: idOf(moment), type: 'moment', vehicleId: moment.vehicleId, timestamp, data: {} },
       alertId: row.id,
       edge: 'start',
+      origin: { kind: 'event', eventId: moment.id },
       trigger: {
         eventId: moment.id,
         type: moment.type,
@@ -272,8 +273,21 @@ export async function momentFirings(
 }
 
 /// Writes the firings the moments make, as `momentFirings` finds them; answers how many were new.
-export async function fireMoments(moments: Moment[], now: Date, stateAt: StateAt, only?: string[]) {
+/// `checkReceivedAt` is false for events ingest has just stored, true for old stored ones.
+export async function fireMoments(
+  moments: Moment[],
+  now: Date,
+  stateAt: StateAt,
+  only?: string[],
+  checkReceivedAt = true,
+) {
   if (moments.length === 0) return 0;
   const covering = await alertsFor([...new Set(moments.map((one) => one.vehicleId))]);
-  return await writeFirings(await momentFirings(covering, moments, stateAt, only), now);
+  return await writeFirings(
+    await momentFirings(covering, moments, stateAt, only),
+    now,
+    undefined,
+    undefined,
+    checkReceivedAt,
+  );
 }
