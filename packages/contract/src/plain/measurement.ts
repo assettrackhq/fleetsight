@@ -105,6 +105,15 @@ export const toTemperature = (celsius: number, temperature: Temperature): number
 export const fromTemperature = (value: number, temperature: Temperature): number =>
   temperature === 'f' ? ((value - 32) * 5) / 9 : value;
 
+/**
+ * A converted figure rounded to at most two decimals; a figure already in the reader's unit is
+ * passed through untouched, so metric output stays byte for byte what it is today. The conversion
+ * helpers above stay exact: this is only for a figure being shown.
+ */
+export function roundConverted(value: number, converted: boolean): number {
+  return converted ? Math.round(value * 100) / 100 || 0 : value;
+}
+
 type SensorKind =
   | { quantity: 'speed'; from: Speed }
   | { quantity: 'distance'; from: Distance }

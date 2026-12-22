@@ -1,6 +1,6 @@
 // Report specs and answers converted across the MCP boundary: field ids stay identifiers, filter
 // values and result cells move between the owner's units and the stored metric ones.
-import { type Measurement, toDistance, toSpeed, UNIT_TEXT } from '@routly/contract';
+import { type Measurement, roundConverted, toDistance, toSpeed, UNIT_TEXT } from '@routly/contract';
 import { FLEET_CATALOG } from '../reports/fleet/catalog.js';
 import {
   isObject,
@@ -113,12 +113,13 @@ export function reportOut(
         const shape = shapes.get(key);
         const outKey = renames.get(key) ?? key;
         if (!shape || typeof cell !== 'number') return [outKey, cell];
-        return [
-          outKey,
+        const converted =
+          shape === 'km' ? measurement.distance !== 'km' : measurement.speed !== 'kmh';
+        const shown =
           shape === 'km'
             ? toDistance(cell, measurement.distance)
-            : toSpeed(cell, measurement.speed),
-        ];
+            : toSpeed(cell, measurement.speed);
+        return [outKey, roundConverted(shown, converted)];
       }),
     );
   };

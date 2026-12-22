@@ -3,6 +3,7 @@
 import {
   type Measurement,
   PLAIN_MEASUREMENT,
+  roundConverted,
   toDistance,
   toSpeed,
   UNIT_TEXT,
@@ -55,12 +56,13 @@ function inUnits(answer: Answer, measurement: Measurement): Answer {
       Object.entries(one).map(([key, value]) => {
         const unit = units.get(key);
         if (unit === undefined || typeof value !== 'number') return [key, value];
-        return [
-          key,
+        const converted =
+          unit === 'km' ? measurement.distance !== 'km' : measurement.speed !== 'kmh';
+        const shown =
           unit === 'km'
             ? toDistance(value, measurement.distance)
-            : toSpeed(value, measurement.speed),
-        ];
+            : toSpeed(value, measurement.speed);
+        return [key, roundConverted(shown, converted)];
       }),
     );
   return {

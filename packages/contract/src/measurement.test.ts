@@ -13,6 +13,7 @@ import {
   measurementOf,
   PLAIN_MEASUREMENT,
   readMeasurementField,
+  roundConverted,
   sensorQuantity,
   toDistance,
   toSpeed,
@@ -75,6 +76,13 @@ describe('measurement', () => {
       volume: { l: 'L', gal: 'gal' },
       temperature: { c: '°C', f: '°F' },
     });
+  });
+
+  it('rounds a converted figure to at most two decimals and leaves an unconverted one alone', () => {
+    expect(roundConverted(37.1 / KM_PER_MILE, true)).toBe(23.05);
+    expect(roundConverted(68 / KM_PER_MILE, true)).toBe(42.25);
+    expect(roundConverted(37.1, false)).toBe(37.1);
+    expect(roundConverted(-0.001, true)).toBe(0);
   });
 
   it('converts a sensor reading and its unit text, leaving unknown or chosen units untouched', () => {

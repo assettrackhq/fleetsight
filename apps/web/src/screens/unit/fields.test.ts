@@ -51,7 +51,7 @@ describe('the telemetry file', () => {
     const at = '2026-12-09T07:51:37.000Z';
     const [head, row] = csvLines(fields, ['speed'], [point(at, { values: { speed: 100 } })]);
     expect(head).toEqual(['Time', 'Device ID', 'Speed, mph']);
-    expect(row?.[2]).toBeCloseTo(62.137119, 5);
+    expect(row?.[2]).toBe(62.14);
     expect(fields.find((f) => f.key === 'speed')?.show(point(at, { values: { speed: 100 } }))).toBe(
       '62.1',
     );

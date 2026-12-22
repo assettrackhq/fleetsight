@@ -147,12 +147,12 @@ it('reads a unit and a sensor reading in the owner units', async () => {
   expect(kmRow).toMatchObject({ odometer: 16.09344, position: { speed: 100 } });
   expect(kmRow).not.toHaveProperty('odometerKm');
   expect(miRow.odometer).toBeCloseTo(10, 10);
-  expect((miRow.position as { speed: number }).speed).toBeCloseTo(100 / KM_PER_MILE, 10);
+  expect((miRow.position as { speed: number }).speed).toBe(62.14);
   expect(data(mi).units).toEqual({ speed: 'mph', distance: 'mi' });
 
   const c = await call(await connect(keyFor('u-c', 'k-c')), 'read_sensors', { unitId: 'v1' });
   const cTemp = (data(c).readings as Record<string, unknown>[]).find((one) => one.key === 'temp');
-  expect(cTemp?.raw).toBeCloseTo(37.77777777777778, 10);
+  expect(cTemp?.raw).toBe(37.78);
   expect(cTemp).toMatchObject({ unit: '°C', value: '37.8 °C' });
   expect(data(c).units).toMatchObject({ speed: 'km/h', temperature: '°C' });
 
@@ -167,7 +167,7 @@ it('reads a unit and a sensor reading in the owner units', async () => {
     (one) => one.key === 'speed',
   );
   expect(miSpeed).toMatchObject({ unit: 'mph', value: '62 mph' });
-  expect(miSpeed?.raw).toBeCloseTo(100 / KM_PER_MILE, 10);
+  expect(miSpeed?.raw).toBe(62.14);
 });
 
 it('honours renamed fields in fields, dotted paths included', async () => {
@@ -204,6 +204,29 @@ it('honours renamed fields in fields, dotted paths included', async () => {
   const first = (data(near).rows as Record<string, unknown>[])[0]!;
   expect(Object.keys(first).sort()).toEqual(['distance', 'id']);
   expect(first.distance).toBe(0);
+});
+
+it('rounds converted trip figures to two decimals while metric answers stay unchanged', async () => {
+  await db.insert(interval).values({
+    id: 'i-2',
+    vehicleId: 'v1',
+    type: 'trip',
+    begin: new Date('2026-03-03T08:00:00.000Z'),
+    end: new Date('2026-03-03T09:00:00.000Z'),
+    metrics: { distance: 37.1, maxSpeed: 68 },
+  });
+  const mi = await connect(keyFor('u-mi', 'k-round'));
+  const km = await connect(keyFor('u-km', 'k-round-km'));
+  const day = { unitId: 'v1', day: '2026-03-03' };
+  const miAnswer = await call(mi, 'list_trips', day);
+  const miRow = (data(miAnswer).rows as Record<string, unknown>[])[0]!;
+  expect(miRow.distance).toBe(23.05);
+  expect(miRow.maxSpeed).toBe(42.25);
+
+  const kmAnswer = await call(km, 'list_trips', day);
+  const kmRow = (data(kmAnswer).rows as Record<string, unknown>[])[0]!;
+  expect(kmRow.distance).toBe(37.1);
+  expect(kmRow.maxSpeed).toBe(68);
 });
 
 it('saves an alert at 55 mph as 88.51392 km/h and reads it back at 55 mph', async () => {
@@ -269,7 +292,7 @@ it('converts report filters in and out, and converts report columns and cells', 
   const rows = data(ran).rows as { unit: string; distance: number }[];
   expect(rows).toHaveLength(1);
   expect(rows[0]?.unit).toBe('Van A');
-  expect(rows[0]?.distance).toBeCloseTo(10.004076195021078, 10);
+  expect(rows[0]?.distance).toBe(10);
   expect(data(ran).units).toEqual({ distance: 'mi' });
 
   const excluded = await call(mi, 'run_report', {
@@ -360,8 +383,29 @@ it('converts trip settings in and out and names range limits in the owner units'
   expect(refused.isError).toBe(true);
   const error = data(refused).error as string;
   expect(error).toContain('trip.moving');
-  expect(error).toContain('mph');
+  expect(error).toContain('from 0.622 to 31.068 mph');
   expect(error).not.toContain('Kmh');
+  const refusedLeast = await call(mi, 'update_unit', { unitId: 'v1', trip: { least: 100 } });
+  expect(refusedLeast.isError).toBe(true);
+  expect(data(refusedLeast).error).toContain('from 0 to 62.137 mi');
+
+  const km = await connect(keyFor('u-km', 'k-trip-km'));
+  await call(km, 'update_unit', { unitId: 'v1', trip: { moving: 5, least: 0.5 } });
+  const read = await call(mi, 'get_unit', { unitId: 'v1' });
+  const readSettings = (data(read).unit as { trip: { settings: Record<string, unknown> } }).trip
+    .settings;
+  expect(readSettings.moving).toBeCloseTo(5 / KM_PER_MILE, 12);
+  expect(readSettings.least).toBeCloseTo(0.5 / KM_PER_MILE, 12);
+  const saved = await call(mi, 'update_unit', {
+    unitId: 'v1',
+    trip: { moving: readSettings.moving, least: readSettings.least },
+  });
+  expect(saved.isError).toBeUndefined();
+  const after = (await db.select().from(vehicle)).find((row) => row.id === 'v1')?.trip as
+    | { movingKmh: number; leastKm: number }
+    | undefined;
+  expect(Math.abs((after?.movingKmh ?? 0) - 5)).toBeLessThan(1e-9);
+  expect(Math.abs((after?.leastKm ?? 0) - 0.5)).toBeLessThan(1e-9);
 });
 
 it('leaves sensor thresholds in the sensor own unit while converting speed bounds', async () => {
@@ -405,7 +449,7 @@ it('converts a dashboard widget answer too', async () => {
     }[]
   )[0]!;
   const rows = widget.answer?.rows as { distance: number }[] | undefined;
-  expect(rows?.[0]?.distance).toBeCloseTo(10.004076195021078, 10);
+  expect(rows?.[0]?.distance).toBe(10);
   expect(widget.answer?.columns[0]).toMatchObject({ key: 'distance', label: 'Distance (mi)' });
   expect(widget.answer?.units).toEqual({ distance: 'mi' });
   expect(data(ran).units).toEqual({ distance: 'mi' });
@@ -429,13 +473,10 @@ it('converts event speeds for list_events and get_event', async () => {
   const row = (data(listed).rows as { event: { position: { speed: number } } }[]).find(
     (one) => one.event && (one.event as { id?: string }).id === 'ev-speed',
   );
-  expect(row?.event.position.speed).toBeCloseTo(80 / KM_PER_MILE, 10);
+  expect(row?.event.position.speed).toBe(49.71);
   expect(data(listed).units).toEqual({ speed: 'mph' });
 
   const one = await call(mi, 'get_event', { eventId: 'ev-speed' });
-  expect((data(one).event as { position: { speed: number } }).position.speed).toBeCloseTo(
-    80 / KM_PER_MILE,
-    10,
-  );
+  expect((data(one).event as { position: { speed: number } }).position.speed).toBe(49.71);
   expect(data(one).units).toEqual({ speed: 'mph' });
 });

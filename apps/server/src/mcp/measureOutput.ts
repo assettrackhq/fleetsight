@@ -4,6 +4,7 @@
 import {
   type Measurement,
   measurementUnits,
+  roundConverted,
   TRIP_RANGES,
   toDistance,
   toSpeed,
@@ -71,7 +72,13 @@ export function answerFor(tool: string, answer: Answer, measurement: Measurement
               if (!isObject(row) || typeof row.distanceKm !== 'number') return row;
               const { distanceKm, ...rest } = row;
               note(seen, 'distance');
-              return { ...rest, distance: toDistance(distanceKm, measurement.distance) };
+              return {
+                ...rest,
+                distance: roundConverted(
+                  toDistance(distanceKm, measurement.distance),
+                  measurement.distance !== 'km',
+                ),
+              };
             }),
           }
         : data;
@@ -90,7 +97,13 @@ export function answerFor(tool: string, answer: Answer, measurement: Measurement
         note(seen, 'distance');
         out = {
           ...data,
-          driving: { ...driving, distance: toDistance(distanceKm, measurement.distance) },
+          driving: {
+            ...driving,
+            distance: roundConverted(
+              toDistance(distanceKm, measurement.distance),
+              measurement.distance !== 'km',
+            ),
+          },
         };
       } else out = data;
       break;
@@ -122,6 +135,7 @@ export function answerFor(tool: string, answer: Answer, measurement: Measurement
         out = seriesOut(data, measurement, seen) as Record<string, unknown>;
       } else out = data;
       break;
+    case 'get_idling':
     case 'run_report':
       out = reportOut(data, measurement, seen);
       break;
@@ -170,18 +184,19 @@ export function answerFor(tool: string, answer: Answer, measurement: Measurement
   return { ...answer, structuredContent: out };
 }
 
-const limitText = (value: number) => String(Math.round(value * 1000) / 1000);
+const limitMin = (value: number) => Math.ceil(value * 1000) / 1000;
+const limitMax = (value: number) => Math.floor(value * 1000) / 1000;
 
 function tripError(error: string, measurement: Measurement): string {
   if (/^trip\.movingKmh is a (?:whole )?number from [\d.]+ to [\d.]+$/.test(error)) {
     const min = toSpeed(TRIP_RANGES.movingKmh.min, measurement.speed);
     const max = toSpeed(TRIP_RANGES.movingKmh.max, measurement.speed);
-    return `trip.moving is a number from ${limitText(min)} to ${limitText(max)} ${UNIT_TEXT.speed[measurement.speed]}`;
+    return `trip.moving is a number from ${limitMin(min)} to ${limitMax(max)} ${UNIT_TEXT.speed[measurement.speed]}`;
   }
   if (/^trip\.leastKm is a (?:whole )?number from [\d.]+ to [\d.]+$/.test(error)) {
     const min = toDistance(TRIP_RANGES.leastKm.min, measurement.distance);
     const max = toDistance(TRIP_RANGES.leastKm.max, measurement.distance);
-    return `trip.least is a number from ${limitText(min)} to ${limitText(max)} ${UNIT_TEXT.distance[measurement.distance]}`;
+    return `trip.least is a number from ${limitMin(min)} to ${limitMax(max)} ${UNIT_TEXT.distance[measurement.distance]}`;
   }
   return error.replaceAll('trip.movingKmh', 'trip.moving').replaceAll('trip.leastKm', 'trip.least');
 }

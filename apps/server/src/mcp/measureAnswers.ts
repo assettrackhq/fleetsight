@@ -3,6 +3,7 @@
 import {
   convertSensorValue,
   type Measurement,
+  roundConverted,
   sensorQuantity,
   toDistance,
   toSpeed,
@@ -15,18 +16,27 @@ export function unitOut(unit: unknown, measurement: Measurement, seen: Seen): un
   if (isObject(out.position)) {
     const position = { ...out.position };
     if (typeof position.speed === 'number') {
-      position.speed = toSpeed(position.speed, measurement.speed);
+      position.speed = roundConverted(
+        toSpeed(position.speed, measurement.speed),
+        measurement.speed !== 'kmh',
+      );
       note(seen, 'speed');
     }
     out.position = position;
   }
   if (typeof out.odometerKm === 'number') {
-    out.odometer = toDistance(out.odometerKm, measurement.distance);
+    out.odometer = roundConverted(
+      toDistance(out.odometerKm, measurement.distance),
+      measurement.distance !== 'km',
+    );
     delete out.odometerKm;
     note(seen, 'distance');
   }
   if (typeof out.distanceTodayKm === 'number') {
-    out.distanceToday = toDistance(out.distanceTodayKm, measurement.distance);
+    out.distanceToday = roundConverted(
+      toDistance(out.distanceTodayKm, measurement.distance),
+      measurement.distance !== 'km',
+    );
     delete out.distanceTodayKm;
     note(seen, 'distance');
   }
@@ -62,7 +72,10 @@ export function eventCardOut(card: unknown, measurement: Measurement, seen: Seen
   if (isObject(event.position)) {
     const position = { ...event.position };
     if (typeof position.speed === 'number') {
-      position.speed = toSpeed(position.speed, measurement.speed);
+      position.speed = roundConverted(
+        toSpeed(position.speed, measurement.speed),
+        measurement.speed !== 'kmh',
+      );
       note(seen, 'speed');
     }
     event.position = position;
@@ -74,17 +87,26 @@ export function tripOut(trip: unknown, measurement: Measurement, seen: Seen): un
   if (!isObject(trip)) return trip;
   const out = { ...trip };
   if (typeof out.distanceKm === 'number') {
-    out.distance = toDistance(out.distanceKm, measurement.distance);
+    out.distance = roundConverted(
+      toDistance(out.distanceKm, measurement.distance),
+      measurement.distance !== 'km',
+    );
     delete out.distanceKm;
     note(seen, 'distance');
   }
   if (typeof out.maxSpeedKmh === 'number') {
-    out.maxSpeed = toSpeed(out.maxSpeedKmh, measurement.speed);
+    out.maxSpeed = roundConverted(
+      toSpeed(out.maxSpeedKmh, measurement.speed),
+      measurement.speed !== 'kmh',
+    );
     delete out.maxSpeedKmh;
     note(seen, 'speed');
   }
   if (typeof out.avgSpeedKmh === 'number') {
-    out.avgSpeed = toSpeed(out.avgSpeedKmh, measurement.speed);
+    out.avgSpeed = roundConverted(
+      toSpeed(out.avgSpeedKmh, measurement.speed),
+      measurement.speed !== 'kmh',
+    );
     delete out.avgSpeedKmh;
     note(seen, 'speed');
   }
@@ -119,15 +141,21 @@ function triggerOut(value: unknown, measurement: Measurement, seen: Seen): unkno
   if (!isObject(value)) return value;
   const out = { ...value };
   if (typeof out.speed === 'number') {
-    out.speed = toSpeed(out.speed, measurement.speed);
+    out.speed = roundConverted(toSpeed(out.speed, measurement.speed), measurement.speed !== 'kmh');
     note(seen, 'speed');
   }
   if (typeof out.maxSpeed === 'number') {
-    out.maxSpeed = toSpeed(out.maxSpeed, measurement.speed);
+    out.maxSpeed = roundConverted(
+      toSpeed(out.maxSpeed, measurement.speed),
+      measurement.speed !== 'kmh',
+    );
     note(seen, 'speed');
   }
   if (typeof out.distance === 'number') {
-    out.distance = toDistance(out.distance, measurement.distance);
+    out.distance = roundConverted(
+      toDistance(out.distance, measurement.distance),
+      measurement.distance !== 'km',
+    );
     note(seen, 'distance');
   }
   return out;
@@ -151,11 +179,13 @@ export function sensorOut(reading: unknown, measurement: Measurement, seen: Seen
     const quantity = sensorQuantity(out.unit);
     if (quantity) note(seen, quantity === 'flow' ? 'volume' : quantity);
     if (typeof out.raw === 'number') {
-      const converted = convertSensorValue(out.raw, out.unit, measurement);
-      if (converted.value !== out.raw || converted.unit !== out.unit) {
-        out.raw = converted.value;
+      const unit = out.unit;
+      const converted = convertSensorValue(out.raw, unit, measurement);
+      if (converted.unit !== unit) {
+        const shown = roundConverted(converted.value, true);
+        out.raw = shown;
         out.unit = converted.unit;
-        out.value = sensorText(converted.value, converted.unit, out.type);
+        out.value = sensorText(shown, converted.unit, out.type);
       }
     } else {
       const probe = convertSensorValue(0, out.unit, measurement);
@@ -215,7 +245,8 @@ export function seriesOut(value: unknown, measurement: Measurement, seen: Seen):
           Object.entries(point.values).map(([key, cell]) => {
             const unit = unitsByKey.get(key);
             if (typeof cell !== 'number' || unit === undefined) return [key, cell];
-            return [key, convertSensorValue(cell, unit, measurement).value];
+            const converted = convertSensorValue(cell, unit, measurement);
+            return [key, roundConverted(converted.value, converted.unit !== unit)];
           }),
         );
         return { ...point, values };

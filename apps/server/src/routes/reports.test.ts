@@ -708,7 +708,7 @@ it("exports csv and markdown in the signed-in person's units while json stays me
   const csv = await post('/reports/run?format=csv', query, miles);
   const lines = (await csv.text()).split('\r\n');
   expect(lines[0]).toBe('Unit,Trips,Distance (mi)');
-  expect(Number(lines[1]?.split(',')[2])).toBeCloseTo(12.4 / 1.609344, 10);
+  expect(Number(lines[1]?.split(',')[2])).toBeCloseTo(7.71, 10);
 
   const json = await run(query, miles);
   expect(json.columns.map((column) => column.label)).toEqual(['Unit', 'Trips', 'Distance']);

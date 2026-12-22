@@ -1,10 +1,12 @@
 // How a report's cells and headers read, from the shape the server gives each column. Values stay
 // raw in the result, so sorting and export see numbers; only what is drawn is formatted here.
 
+import { roundConverted } from '@routly/contract';
 import type { ReportResult } from '@/api';
 import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
 import {
   at,
+  currentMeasurement,
   dist,
   hours,
   num,
@@ -83,8 +85,13 @@ export function format(value: Cell, shape: Column['shape']): Cell {
 /// A file cell in the person's units for a distance or speed column, else the value as it stands.
 export function fileCell(column: Column, value: Cell): Cell {
   if (typeof value !== 'number') return value;
-  if (column.shape === 'km') return showDistance(value);
-  if (column.shape === 'kmh') return showSpeed(value);
+  const measurement = currentMeasurement();
+  if (column.shape === 'km') {
+    return roundConverted(showDistance(value), measurement.distance !== 'km');
+  }
+  if (column.shape === 'kmh') {
+    return roundConverted(showSpeed(value), measurement.speed !== 'kmh');
+  }
   return value;
 }
 

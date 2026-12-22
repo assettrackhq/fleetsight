@@ -1,7 +1,7 @@
 // What the message table and its file can hold of a message, as one list: the table draws `show`,
 // the file writes `raw`, so the two never disagree on which columns there are or their order.
 
-import { hasAlarms } from '@routly/contract';
+import { hasAlarms, roundConverted } from '@routly/contract';
 import type { SensorSeries, Unit } from '@/api';
 import { readout } from '@/charts/trend';
 import { convertSensor } from '@/domain/measure';
@@ -89,7 +89,9 @@ export function fieldsOf(
         raw: (p) => {
           if (item.param) return plain(p.params[item.label]);
           const raw = p.values[item.key];
-          return typeof raw === 'number' ? convertSensor(raw, item.unit).value : plain(raw);
+          if (typeof raw !== 'number') return plain(raw);
+          const converted = convertSensor(raw, item.unit);
+          return roundConverted(converted.value, converted.unit !== item.unit);
         },
       }),
     ),
