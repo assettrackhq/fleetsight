@@ -141,6 +141,21 @@ exists.
 - Comments say what the code cannot: an invariant, a required order, a workaround and its cause.
   No narration of changes, no issue numbers.
 
+## Issues
+
+- **One issue is one observable outcome** that one pull request delivers and its "Done when" list
+  proves. Aim under 500 changed lines, generated files aside. Two results that can merge and be
+  checked separately are two issues.
+- **A larger feature is a parent issue with sub-issues.** The parent holds the design: the shape,
+  the alternatives rejected and why. It holds no work of its own. Order between sub-issues is a
+  "blocked by" dependency, not a sentence in the text.
+- **Slice by behaviour, not by layer.** A sub-issue goes through the contract, the server and the
+  console as far as its behaviour needs and works on its own; "the schema for X" and "the screen
+  for X" as separate issues leave nothing to check until both land. The mobile client or the
+  gateway may follow in its own sub-issue when the behaviour is whole without it.
+- **A feature issue has the fields of `.github/ISSUE_TEMPLATE/feature_request.yml`**, also when it
+  is opened from the command line: Problem, Behaviour, Out of scope, What it touches, Done when.
+
 ## Commits and pull requests
 
 A commit message says what a reader cannot get back from the diff. `scripts/commit-msg.mjs` holds
