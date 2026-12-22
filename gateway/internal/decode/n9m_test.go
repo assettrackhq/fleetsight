@@ -496,7 +496,6 @@ func TestN9MAlarmTableNamesAreStandard(t *testing.T) {
 		"harsh.turn.left.event":             true,
 		"harsh.turn.right.event":            true,
 		"illegal.ignition.alarm":            true,
-		"low.speed.event":                   true,
 		"low.voltage.alarm":                 true,
 		"motion.alarm":                      true,
 		"overspeeding.event":                true,
@@ -726,7 +725,6 @@ func TestN9MAlarmParamsAType(t *testing.T) {
 	d := newDecoder()
 	for _, code := range []int{8, 51} {
 		for value, name := range map[int]string{
-			0: "low.speed.event",
 			1: "overspeeding.event",
 			3: "overspeeding.event",
 			4: "harsh.braking.event",
@@ -741,10 +739,24 @@ func TestN9MAlarmParamsAType(t *testing.T) {
 				t.Errorf("code %d ATYPE %d end: params: %+v", code, value, end)
 			}
 		}
-		other := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 1, `"ATYPE":2`)))
-		for name, v := range other {
-			if _, ok := v.(bool); ok && name != "speed.alarm.status" {
-				t.Errorf("code %d ATYPE 2 raised %s = %v", code, name, v)
+		for _, extra := range []string{`"ATYPE":0`, `"ATYPE":2`} {
+			other := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 1, extra)))
+			for name, v := range other {
+				if _, ok := v.(bool); ok && name != "speed.alarm.status" {
+					t.Errorf("code %d %s raised %s = %v", code, extra, name, v)
+				}
+			}
+		}
+	}
+}
+
+func TestN9MAlarmEndWithoutExtrasClearsWhatTheStartRaised(t *testing.T) {
+	d := newDecoder()
+	for code, e := range n9mAlarmExtraBooleans {
+		end := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 0, "")))
+		for _, name := range e.names {
+			if v, ok := end[name]; !ok || v != false {
+				t.Errorf("code %d end without extras: %s = %v (present %v), want false", code, name, v, ok)
 			}
 		}
 	}

@@ -28,7 +28,8 @@ const n9mDeviceFault = "device_fault"
 // n9mAlarmNames maps each Streamax N9M alarm to the standard parameter whose boolean is
 // true on start (CMDTYPE 1) and false on end (CMDTYPE 0). A code with no row, including a
 // type 56 with a missing or unlisted ST, raises alarm.event instead and is still left to
-// the raw journal. The codes other than 105, and the 1-based DSM ST numbering, are
+// the raw journal. Alarms sharing a name share its state: the end of one reads false while
+// another is open, and event.uuid tells them apart. The codes other than 105, and the 1-based DSM ST numbering, are
 // unconfirmed by a capture.
 var n9mAlarmNames = map[n9mAlarmKey]string{
 	{code: 0}:   "video.loss.alarm",                // video loss
@@ -80,9 +81,9 @@ var n9mAlarmNames = map[n9mAlarmKey]string{
 }
 
 // n9mATypeNames are the standard parameter names the ATYPE extra raises on codes 8 and 51.
-// The extra key names, and the mapping of their values, are unconfirmed by a capture.
+// The mapping of its values is unconfirmed by a capture. 0 is left out: a captured GPS fault
+// carries it too, so it may be a default rather than low speed.
 var n9mATypeNames = map[int]string{
-	0: "low.speed.event",
 	1: "overspeeding.event",
 	3: "overspeeding.event",
 	4: "harsh.braking.event",
@@ -392,7 +393,12 @@ func (d *Decoder) N9MAlarmParams(a *n9m.Alarm) map[string]any {
 		n9mAlarmBool(out, "alarm.event", a.CmdType)
 	}
 	if e, ok := n9mAlarmExtraBooleans[a.Type]; ok {
-		if v, ok := n9mExtraInt(a.Extra, e.key); ok {
+		if a.CmdType == 0 {
+			// A captured end leaves out extras its start carried, so an end clears every name.
+			for _, name := range e.names {
+				out[name] = false
+			}
+		} else if v, ok := n9mExtraInt(a.Extra, e.key); ok {
 			if name, ok := e.names[v]; ok {
 				n9mAlarmBool(out, name, a.CmdType)
 			}
