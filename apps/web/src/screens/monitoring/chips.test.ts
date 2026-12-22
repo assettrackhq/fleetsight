@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import type { Sensor, Trip, Unit } from '@/api';
 import { sensorGlyph } from '@/components/domain/sensors/look';
+import { setMeasurement } from '@/format';
 import { commaList } from '@/lib/persist';
 import {
   addSeparator,
@@ -68,6 +69,8 @@ const trips = [
   trip('2026-12-08T09:00:00Z', '2026-12-08T10:00:00Z', 40, 95),
 ];
 
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
+
 const read = (keys: string[], d: { trips?: Trip[] } = {}) =>
   chipsOf(keys, sensors).map((c) => c.read({ unit, sensors, ...d }));
 
@@ -90,6 +93,13 @@ it('formats each chip from the unit, its readings and its trips', () => {
     'on',
     'Depot, Yard',
   ]);
+});
+
+it('shows the unit, a trip and its top speed in the reader’s own units', () => {
+  setMeasurement({ speed: 'mph', distance: 'km', volume: 'l', temperature: 'f' });
+  expect(read(['speed', 'odometer'])).toEqual(['26 mph', '1234.6 km']);
+  expect(read(['trips_top_speed'], { trips })).toEqual(['59 mph']);
+  expect(read(['sensor:s_t3mp'])).toEqual(['-5.8 °F']);
 });
 
 it('leaves out what a unit does not have', () => {

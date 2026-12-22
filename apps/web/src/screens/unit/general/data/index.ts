@@ -93,7 +93,7 @@ export const PRESETS: Preset[] = [
     m.common_term_distance(),
     configOf('events', {
       show: 'number',
-      widget: sumOf(m.common_term_distance(), 'distanceKm', 'km'),
+      widget: sumOf(m.common_term_distance(), 'distanceKm', m.common_term_distance()),
     }),
   ),
   preset(

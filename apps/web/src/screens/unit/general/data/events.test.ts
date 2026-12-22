@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { EventRow } from '@/api';
+import { setMeasurement } from '@/format';
 import type { Leg } from '../../chronology/list';
 import { columnsOf, type Row, rowsOf } from './events';
 import type { Config } from './model';
@@ -13,6 +14,8 @@ const event = (id: string, at: string, reviewStatus: Event['reviewStatus'] = 'ne
 
 const trip = (id: string, begin: string, end: string, distanceKm = 1) =>
   ({ id, begin, end, distanceKm, maxSpeedKmh: 50, avgSpeedKmh: 40 }) as unknown as Trip;
+
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
 
 const config = (fields: string[]) =>
   ({ data: 'events', show: 'table', fields, only: {} }) as Config;
@@ -86,6 +89,23 @@ describe('the events table rows', () => {
     expect(sort?.(tripRow)).toBe(3_600_000);
     expect(sort?.(stopRow)).toBe(10_800_000);
     expect(sort?.(open)).toBeNull();
+  });
+
+  it('reads a trip’s distance and speeds in the person’s units', () => {
+    setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' });
+    const columns = columnsOf(config(['distance', 'maxSpeed', 'avgSpeed']), () => '—', ['trip']);
+    const row: Row = {
+      id: 't',
+      at: '2026-12-01T10:00:00.000Z',
+      kind: 'trip',
+      trip: trip('t', '2026-12-01T10:00:00.000Z', '2026-12-01T11:00:00.000Z', 10),
+    };
+    expect(columns.map((c) => [c.key, c.cell(row)])).toEqual([
+      ['begin', expect.any(String)],
+      ['distance', '6.2 mi'],
+      ['maxSpeed', '31 mph'],
+      ['avgSpeed', '25 mph'],
+    ]);
   });
 
   it('sorts a task status by the card order instead of the badge element', () => {

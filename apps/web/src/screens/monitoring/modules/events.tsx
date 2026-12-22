@@ -12,6 +12,7 @@ import { Problem } from '@/components/ui/notice';
 import { type Column, ColumnPicker, DataTable, useShownColumns } from '@/components/ui/table';
 import { CARD_META, eventName } from '@/domain/meta';
 import type { When } from '@/domain/period';
+import { speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { useAllEvents } from '../../unit/load.js';
 
@@ -154,7 +155,7 @@ const EVENT_COLUMNS: Column<EventLine>[] = [
     header: m.common_term_speed(),
     label: m.common_term_speed(),
     align: 'right',
-    cell: (r) => (r.event.position.speed === null ? '—' : Math.round(r.event.position.speed)),
+    cell: (r) => speed(r.event.position.speed),
   },
   {
     key: 'footage',
