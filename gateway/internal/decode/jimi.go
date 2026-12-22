@@ -53,8 +53,7 @@ func (jimiProfile) Read(d *Decoder, l *jt808.Location, res *Result, f Frame) {
 			d.note(jimi.AddExtended, raw, f)
 			return
 		}
-		res.Events = append(res.Events,
-			f.event(edgeKey(f, kind), kind, sourceJimi, baseSeverity[kind]))
+		res.Events = append(res.Events, f.event(edgeKey(f, kind), kind, sourceJimi))
 	}
 }
 

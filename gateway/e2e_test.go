@@ -77,7 +77,7 @@ func TestACameraAlarmReachesThePlatform(t *testing.T) {
 		t.Fatal("the alarm arrived without the position it happened at")
 	}
 	e := batch.Events[0]
-	if e.Ident != ident || e.Type != "fatigue" || e.Severity != 5 {
+	if e.Ident != ident || e.Type != "fatigue" {
 		t.Fatalf("event: %+v", e)
 	}
 	if e.Lat == nil || fmt.Sprintf("%.4f", *e.Lat) != "59.3293" {

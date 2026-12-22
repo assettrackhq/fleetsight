@@ -47,7 +47,7 @@ vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...ca
 const outbound = vi.hoisted(() => ({ postSigned: vi.fn() }));
 vi.mock('../../infra/outbound.js', async (real) => ({ ...(await real<object>()), ...outbound }));
 
-const { ALERT_CLIP_SIDE_MAX_S, PLAIN_NOTIFYING } = await import('@routly/contract');
+const { ALERT_CLIP_SIDE_MAX_S, LEVEL_FLOOR, PLAIN_NOTIFYING } = await import('@routly/contract');
 const { asc, eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const { acrossOrgs, withOrg } = await import('../../db/org.js');
@@ -200,8 +200,7 @@ it('puts the received event itself on the board at the alert level, audited as t
 
   const [card] = await db.select().from(event).where(eq(event.id, 'ev-1'));
   expect(card).toMatchObject({ onBoard: true, severity: 5, assigneeId: 'oscar' });
-  /// The camera's own number is kept beside the level that replaced it.
-  expect(card?.detail).toMatchObject({ cameraSeverity: 1 });
+  expect(card?.detail).toEqual({ byAlert: true });
   expect(card?.ingestedAt?.getTime()).toBe(NOW.getTime());
   const [one] = await actionsOf(firing);
   expect(one).toMatchObject({ status: 'done', tries: 1, result: { eventId: 'ev-1' } });
@@ -210,6 +209,35 @@ it('puts the received event itself on the board at the alert level, audited as t
   const [row] = await db.select().from(audit).where(eq(audit.target, 'ev-1'));
   expect(row).toMatchObject({ actorKind: 'alert', actorName: 'Speeding', action: 'card.write' });
   expect(shouts).toContainEqual({ kind: 'events' });
+});
+
+it('grades a card a person made by the first alert, and keeps the higher level after that', async () => {
+  await db.insert(event).values({
+    id: 'ev-carded',
+    key: 'cam-van:ev-carded',
+    ident: 'cam-van',
+    vehicleId: 'van',
+    type: 'fatigue',
+    severity: 5,
+    occurredAt: NOW,
+    receivedAt: NOW,
+    onBoard: true,
+    detail: { alarmLevel: 1 },
+  });
+  const trigger = { kind: 'event' as const, types: ['fatigue'] };
+  const task: AlertAction = { kind: 'task', assignee: null, note: '' };
+  const graded = async (level: AlertBody['level']) => {
+    await fired(await made([task], { level, trigger }), { eventId: 'ev-carded', type: 'fatigue' });
+    await runFirings(NOW);
+    const [card] = await db.select().from(event).where(eq(event.id, 'ev-carded'));
+    return card;
+  };
+  const first = await graded('medium');
+  expect(first).toMatchObject({ severity: LEVEL_FLOOR.medium, onBoard: true });
+  expect(LEVEL_FLOOR.medium).toBeLessThan(5);
+  expect(first?.detail).toEqual({ alarmLevel: 1, byAlert: true });
+  expect(await graded('low')).toMatchObject({ severity: LEVEL_FLOOR.medium });
+  expect(await graded('critical')).toMatchObject({ severity: LEVEL_FLOOR.critical });
 });
 
 /// A firing runs the action it recorded, so a person removed after it fired is still named there:
@@ -289,6 +317,7 @@ it('makes a card of type alert for a state trigger, keyed by its firing', async 
     severity: 7,
     assigneeId: null,
   });
+  expect(card?.detail).toMatchObject({ byAlert: true });
   const [row] = await db.select().from(audit).where(eq(audit.target, eventId));
   expect(row?.actorKind).toBe('alert');
 });

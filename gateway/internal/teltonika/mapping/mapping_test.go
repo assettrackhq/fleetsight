@@ -11,8 +11,6 @@ import (
 	"time"
 
 	"github.com/assettrackhq/teltonika"
-
-	"github.com/assettrackhq/routly/gateway/internal/decode"
 )
 
 const l0209 = "00000000000000678e01000001a2369cb79001174fd9450ce910170000000003000000f00010000600ef0100f00000150300450200010100715f0008004232280018000000430fe400440000000900570011000d0012fff40013ffd70002001019b7346301c100000000000000000100001a4b"
@@ -96,7 +94,7 @@ func TestEventRules(t *testing.T) {
 			eq(t, "type/source", [2]string{e.Type, e.Source}, [2]string{c.typ, c.source})
 			eq(t, "detail", e.Detail, c.detail)
 			eq(t, "key", e.Key, "id:"+c.typ+":"+strconv.FormatUint(ts, 10))
-			eq(t, "ident/severity", [2]any{e.Ident, e.Severity}, [2]any{"id", decode.Severity(c.typ)})
+			eq(t, "ident", e.Ident, "id")
 			eq(t, "times", [2]time.Time{e.OccurredAt, e.ReceivedAt}, [2]time.Time{pos.OccurredAt, received})
 			eq(t, "speed", e.SpeedKmh != nil && *e.SpeedKmh == float64(fixGPS.Speed), true)
 			eq(t, "lat/lon", e.Lat != nil && e.Lon != nil && *e.Lat == pos.Lat && *e.Lon == pos.Lon, true)

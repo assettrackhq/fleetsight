@@ -19,6 +19,7 @@ const addEvent = async (vehicleId: string, type: string, at: string, severity: n
     vehicleId,
     type,
     severity,
+    detail: { byAlert: true },
     occurredAt: new Date(at),
     receivedAt: new Date(at),
   });

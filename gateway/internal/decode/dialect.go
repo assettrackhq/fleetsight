@@ -31,12 +31,11 @@ type Frame struct {
 }
 
 // event starts a contract event from the frame, filling in what every event shares.
-func (f Frame) event(key, kind, source string, severity int) contract.Event {
+func (f Frame) event(key, kind, source string) contract.Event {
 	e := contract.Event{
 		Key:        key,
 		Ident:      f.Ident,
 		Type:       kind,
-		Severity:   severity,
 		OccurredAt: f.OccurredAt,
 		ReceivedAt: f.ReceivedAt,
 		SpeedKmh:   ptr(f.SpeedKmh),

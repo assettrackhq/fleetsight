@@ -66,7 +66,7 @@ them either: it is also what an alert of level `low` sets.
 ## The migration
 
 It is needed: stored rows and saved filters hold the old name. It changes data only, no table.
-Migration 0047 is taken by the request log (issue 220), so this one is generated after that merges.
+Migrations 0047 and 0048 are taken, so this one is 0049.
 
 It follows `apps/server/drizzle/0017_event_type_names.sql`: `SET LOCAL ROLE fs_system` first, `RESET ROLE`
 last, and where both names are held, one `lens_blocked` remains. It rewrites:
@@ -93,6 +93,10 @@ It also sets `detail.byAlert` on the stored records an alert graded, which are t
 One case is lost: an alarm a person carded before an alert graded it, whose firing retention has
 since deleted. Nothing on the record tells it from an ungraded one, so its severity reads as empty.
 A record that was on the board before alerts existed reads as empty too: no alert graded it.
+
+One number can stay too high: an alarm a person carded before an alert graded it, whose firing is
+still stored. It gets the mark, but its stored severity was the higher of the camera's number and
+the alert's level, and nothing on the record tells which one won. Reports count that number as is.
 
 If an install named both types in its letters, the `lens_blocked` name wins. Event keys, stored
 severities and the audit log are not touched. `alert.trigger_edited_at` is not moved, so history is

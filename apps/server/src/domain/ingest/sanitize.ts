@@ -1,6 +1,8 @@
 // A batch's rows held to the contract one at a time, so one wrong row costs itself and not the batch.
 import {
+  currentType,
   type IngestBatch,
+  type IngestEvent,
   ingestEvent,
   ingestHealth,
   ingestLogEntry,
@@ -44,6 +46,15 @@ function keep<R extends object>(
   return kept;
 }
 
+/// Here and not at the route, so a batch queued or set aside by an earlier release is read the same
+/// way. `byAlert` is the mark of an alert's own grading, which reports trust, so no gateway sets it.
+function asStored(e: IngestEvent): IngestEvent {
+  const type = currentType(e.type);
+  if (!e.detail) return { ...e, type };
+  const { byAlert: _byAlert, ...detail } = e.detail;
+  return { ...e, type, detail };
+}
+
 export function sanitize(batch: IngestBatch): IngestBatch {
   return {
     ...batch,
@@ -57,13 +68,9 @@ export function sanitize(batch: IngestBatch): IngestBatch {
         fitsInt4(p['position.altitude']) &&
         fitsInt4(p['position.satellites']),
     ),
-    events: keep(
-      'events',
-      batch.events,
-      ingestEvent,
-      ['occurredAt', 'receivedAt'],
-      (e) => fitsInt4(e.severity) && fitsInt4(e.channel),
-    ),
+    events: keep('events', batch.events, ingestEvent, ['occurredAt', 'receivedAt'], (e) =>
+      fitsInt4(e.channel),
+    )?.map(asStored),
     media: keep(
       'media',
       batch.media,

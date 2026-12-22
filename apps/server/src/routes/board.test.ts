@@ -100,7 +100,7 @@ it('stores every event off the board while no alert exists, and tells nobody', a
   const odd = alarm('anything_at_all', 0);
   const heard = await send([brake, odd]);
 
-  expect(await stored(brake.key)).toMatchObject({ onBoard: false, severity: 9, assigneeId: null });
+  expect(await stored(brake.key)).toMatchObject({ onBoard: false, severity: 0, assigneeId: null });
   expect(await stored(odd.key)).toMatchObject({ onBoard: false, severity: 0 });
   expect(heard).not.toContain('alarm');
   expect(await db.select().from(alertFiring)).toEqual([]);

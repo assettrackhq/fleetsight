@@ -83,6 +83,7 @@ export const FLEET_CATALOG = defineCatalog({
         status: { label: 'Review', kind: 'dimension', shape: 'text' },
         onBoard: { label: 'On board', kind: 'dimension', shape: 'text' },
         at: { label: 'Occurred', kind: 'measure', shape: 'stamp' },
+        /// The level an alert gave the event; empty for one no alert graded.
         severity: {
           label: 'Severity',
           kind: 'measure',

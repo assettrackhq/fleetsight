@@ -101,7 +101,6 @@ const EVENT_NAMES: Record<string, string> = {
   tow: m.labels_term_tow(),
   vibration: m.labels_term_vibration(),
   door: m.labels_term_door(),
-  camera_obstructed: m.labels_term_camera_obstructed(),
   power_cut: m.labels_term_power_cut(),
   low_battery: m.labels_term_low_battery(),
   low_power: m.labels_term_low_power(),

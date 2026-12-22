@@ -133,10 +133,13 @@ async function trips(query: Query, { ids, start, end, zone }: Scope): Promise<Ra
   return rows;
 }
 
+/// Severity is an alert's to give. A record no alert graded has none, rather than the 0 of its
+/// column, which a `low` alert sets too: footage, a recording and a card a person made are such.
 async function events(query: Query, { ids, start, end, zone }: Scope): Promise<Raw[]> {
   const rows = await query(
     `select vehicle_id as "unitId", type, review_status as status, on_board as "onBoard",
-        ${ms('occurred_at')} as at, severity, speed_kmh as "speedKmh"
+        ${ms('occurred_at')} as at, speed_kmh as "speedKmh",
+        case when detail @> '{"byAlert": true}' then severity end as severity
       from event where vehicle_id in (${marks(ids)}) and ${within('occurred_at', ids)}
       order by occurred_at`,
     [...ids, start, end],

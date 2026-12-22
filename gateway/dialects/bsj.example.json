@@ -14,7 +14,6 @@
     {
       "id": "0xe6",
       "type": "sos",
-      "severity": 5,
       "minLen": 1
     }
   ]
