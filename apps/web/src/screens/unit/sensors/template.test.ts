@@ -1,4 +1,4 @@
-import type { SensorTemplate } from '@fleetsight/contract';
+import type { SensorTemplate } from '@routly/contract';
 import { expect, it } from 'vitest';
 import { askedOf } from './template';
 

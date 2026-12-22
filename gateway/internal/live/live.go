@@ -19,8 +19,8 @@ import (
 
 	"github.com/assettrackhq/jt808/stream"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/meter"
 )
 
 type Options struct {

@@ -1,7 +1,7 @@
 // Every threshold an owner might want moved — how long a pull may wait, what counts as
 // moving, how many rows a page holds — in one table, each with its own FS_ variable.
 
-import { TRIP_RANGES } from '@fleetsight/contract';
+import { TRIP_RANGES } from '@routly/contract';
 import { accessLimits } from './accessLimits.js';
 import { num, within } from './env.js';
 import { gatewayLimits } from './gatewayLimits.js';
@@ -179,7 +179,7 @@ export const limits = {
     mcp: { size: num('FS_PAGE_MCP', 50), most: num('FS_PAGE_MCP_MOST', 500) },
   },
 
-  /// How often `fleetsight call` asks again when a read did not reach the server, and how long it
+  /// How often `routly call` asks again when a read did not reach the server, and how long it
   /// waits before the first retry; each wait doubles. A write is never sent twice.
   cli: { retries: num('FS_CLI_RETRIES', 2), backoff: num('FS_CLI_BACKOFF_MS', 500) },
 

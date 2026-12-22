@@ -81,7 +81,7 @@ export function buildDocument(): Json {
     };
     if (route.body) operation.requestBody = body(route.body);
     /// A key is not an alternative to the cookie here: it is served only at /v1/mcp.
-    if (route.action) operation['x-fleetsight-action'] = route.action;
+    if (route.action) operation['x-routly-action'] = route.action;
 
     paths[route.path] = { ...paths[route.path], [route.method]: operation };
   }
@@ -105,7 +105,7 @@ export function buildDocument(): Json {
   return {
     openapi: '3.1.0',
     info: {
-      title: 'FleetSight',
+      title: 'Routly',
       version: pkg.version,
       description:
         'Every HTTP route this install serves. A session is a cookie set by /v1/auth/sign-in; API keys ' +

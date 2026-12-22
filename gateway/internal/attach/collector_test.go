@@ -4,14 +4,14 @@ import (
 	"bytes"
 	"encoding/hex"
 	"errors"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 	"io"
 	"net"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 // capture is one whole upload from device 1001: file list, file header, three packets out

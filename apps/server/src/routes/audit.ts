@@ -1,7 +1,7 @@
 // The audit log as the console's Audit page reads it: paged, sorted, filtered by action
 // prefixes, an actor or a kind of actor, target ids, a free-text match and a date window. Owners only.
 
-import { AUDIT_ACTOR_KINDS, AUDIT_SORTS } from '@fleetsight/contract';
+import { AUDIT_ACTOR_KINDS, AUDIT_SORTS } from '@routly/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { listAudit } from '../domain/settings/index.js';

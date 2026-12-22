@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // closedByServer reports whether the server hangs up on c within wait.

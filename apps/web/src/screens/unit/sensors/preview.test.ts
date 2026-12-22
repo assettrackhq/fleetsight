@@ -1,4 +1,4 @@
-import type { SensorBody, SensorDef } from '@fleetsight/contract';
+import type { SensorBody, SensorDef } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '@/api/client';
 import {

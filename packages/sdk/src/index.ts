@@ -22,7 +22,7 @@ import {
   type SignIn,
   type SignInAnswer,
   signInAnswer,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import type { z } from 'zod';
 
 export type ClientOptions = {
@@ -45,14 +45,14 @@ export type CallOptions = { signal?: AbortSignal };
  * A refusal, carrying the status so a caller can tell "not signed in" from "not allowed" without
  * reading prose. Every route in the contract refuses in this one shape.
  */
-export class FleetSightError extends Error {
+export class RoutlyError extends Error {
   constructor(
     readonly status: number,
     message: string,
     readonly code?: string,
   ) {
     super(message);
-    this.name = 'FleetSightError';
+    this.name = 'RoutlyError';
   }
 }
 
@@ -127,7 +127,7 @@ export function createClient(options: ClientOptions = {}) {
     const body = json(await res.text());
     if (!res.ok) {
       const refusal = apiError.safeParse(body);
-      throw new FleetSightError(
+      throw new RoutlyError(
         res.status,
         refusal.success ? refusal.data.error : `${method} ${path} failed`,
         refusal.success ? refusal.data.code : undefined,
@@ -179,7 +179,7 @@ export function createClient(options: ClientOptions = {}) {
   };
 }
 
-export type FleetSightClient = ReturnType<typeof createClient>;
+export type RoutlyClient = ReturnType<typeof createClient>;
 export type {
   BoardCounts,
   Comment,
@@ -191,4 +191,4 @@ export type {
   Me,
   MediaRow,
   Role,
-} from '@fleetsight/contract';
+} from '@routly/contract';

@@ -1,10 +1,10 @@
-// Holds the MCP surface to @fleetsight/contract in every direction: a tool the contract names
+// Holds the MCP surface to @routly/contract in every direction: a tool the contract names
 // and nothing serves, a handler no row names, a write filed as a read, and a tool missing from the
 // skill document or miscounted in the README all fail here. `SERVED` drops a tool without a
 // handler silently, which is why the first test exists at all.
 
 import { readFileSync } from 'node:fs';
-import { MCP_TOOLS } from '@fleetsight/contract';
+import { MCP_TOOLS } from '@routly/contract';
 import { expect, it } from 'vitest';
 
 const { READS } = await import('./tools/index.js');
@@ -29,13 +29,13 @@ it('files each tool on the side that holds its handler', () => {
 
 /// `guard()` refuses any key an action outside `KEY_ACTIONS`, so a tool asking for one is served to nobody.
 it('asks only for actions a key may hold', async () => {
-  const { KEY_ACTIONS } = await import('@fleetsight/contract');
+  const { KEY_ACTIONS } = await import('@routly/contract');
   for (const tool of MCP_TOOLS)
     if (tool.action !== null) expect(KEY_ACTIONS, tool.name).toContain(tool.action);
 });
 
 it('shows every tool in the skill an agent installs', () => {
-  const skill = readFileSync('../../plugin/skills/fleetsight/SKILL.md', 'utf8');
+  const skill = readFileSync('../../plugin/skills/routly/SKILL.md', 'utf8');
   /// The first cell of the table is its own heading, `name`, and not a tool.
   const listed = [...skill.matchAll(/^\| (\w+)\s+\|/gm)].map((m) => m[1]!).slice(1);
   expect(named.filter((name) => !listed.includes(name)).sort()).toEqual([]);

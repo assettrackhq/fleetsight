@@ -2,7 +2,7 @@
 // from the report compiler over the fleet's own rows; here it is shaped from the spec
 // itself — the same columns, plausible numbers — so the console can be seen working.
 
-import { cardsOf, widgetOfCard } from '@fleetsight/contract';
+import { cardsOf, widgetOfCard } from '@routly/contract';
 import type {
   Dashboard,
   DashboardDefinition,

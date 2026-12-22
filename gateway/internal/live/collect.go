@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 )
 
 // Collector puts a recording where clips live and tells the platform about it.

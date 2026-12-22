@@ -118,6 +118,6 @@ everything the real call would have read. Rows are kept `FS_AUDIT_DAYS` (730 by 
 
 `delete_saved_report`, `delete_dashboard`, `remove_unit` and `delete_unit_group` take something
 away. Their annotations say `destructiveHint: true`, which a client shows its user before it runs
-them; the skill tells the model to ask first; and `fleetsight call` refuses them without `--force`
+them; the skill tells the model to ask first; and `routly call` refuses them without `--force`
 (see [cli.md](cli.md)). The server itself does not ask for confirmation: an agent that holds the
 action and sends the call has decided.

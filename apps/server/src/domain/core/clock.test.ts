@@ -1,4 +1,4 @@
-import type { IngestMedia, IngestPosition } from '@fleetsight/contract';
+import type { IngestMedia, IngestPosition } from '@routly/contract';
 import { expect, it } from 'vitest';
 
 const { db } = await import('../../db/client.js');

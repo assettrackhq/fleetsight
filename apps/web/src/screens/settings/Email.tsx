@@ -9,7 +9,7 @@ import {
   letterBrand,
   typeName,
   writeLetter,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { can } from '@/access';
 import { api, type Settings, useLoad, useSend } from '@/api';

@@ -1,6 +1,6 @@
-# @fleetsight/contract
+# @routly/contract
 
-What a FleetSight install answers, written once. The server answers from it, the console and the
+What a Routly install answers, written once. The server answers from it, the console and the
 SDK take their types from it, and `openapi.json` beside it is generated from it for the mobile
 client and anyone else's integration.
 
@@ -35,7 +35,7 @@ tables, the appearance values, constants and pure helpers. It imports no zod, an
 ## Using it
 
 ```ts
-import { eventPage, ROUTES } from '@fleetsight/contract';
+import { eventPage, ROUTES } from '@routly/contract';
 
 const page = eventPage.parse(await res.json());
 ```
@@ -48,4 +48,4 @@ The package exports TypeScript source, not a build: the workspace resolves it th
 1. Edit the schema and the route row in the area's file; a new area gets its own file and a line
    in `src/index.ts` and `src/routes.ts`.
 2. `pnpm openapi`, then `pnpm check --write` from the root so biome formats the generated file.
-3. `pnpm test` here, then `pnpm --filter @fleetsight/server test` for the drift checks.
+3. `pnpm test` here, then `pnpm --filter @routly/server test` for the drift checks.

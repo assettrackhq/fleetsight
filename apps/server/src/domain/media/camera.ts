@@ -1,6 +1,6 @@
 // An order to one camera through the gateway, and the ways it can be refused, said once for the
 // console's routes and the stills alike. Which HTTP status a refusal becomes is the route's choice.
-import type { CameraFault, Reach } from '@fleetsight/contract';
+import type { CameraFault, Reach } from '@routly/contract';
 import { limits } from '../../config/limits.js';
 import { askGateway, gatewayConfigured, gatewayRefusal, isFinal } from '../../infra/gateway.js';
 import { channelOn, findCamera, isChannelNumber } from '../fleet/index.js';

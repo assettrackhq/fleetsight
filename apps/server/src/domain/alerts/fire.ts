@@ -1,7 +1,7 @@
 // The engine's starts and ends of alert episodes as firings. A transition's id is the same however
 // often its fixes are fed again, so the firing key made from it is written once: a recompute or a
 // re-paid batch finds it there and fires nothing twice.
-import type { AlertEdge } from '@fleetsight/contract';
+import type { AlertEdge } from '@routly/contract';
 import {
   type AnyColumn,
   and,

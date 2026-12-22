@@ -14,7 +14,7 @@ const folder = fileURLToPath(new URL('../../drizzle', import.meta.url));
 
 /// A copy of the migrations folder that stops after the migration with index `last`.
 function upTo(last: number): string {
-  const dir = mkdtempSync(join(tmpdir(), 'fleetsight-migrations-'));
+  const dir = mkdtempSync(join(tmpdir(), 'routly-migrations-'));
   mkdirSync(join(dir, 'meta'));
   const journal = JSON.parse(readFileSync(join(folder, 'meta/_journal.json'), 'utf8')) as {
     entries: { idx: number; tag: string }[];

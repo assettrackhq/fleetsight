@@ -8,7 +8,7 @@ import {
   type SensorIcon,
   type SensorTone,
   type SensorWord,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { MenuRow, TextEdit } from '@/components/ui/setting-rows';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';

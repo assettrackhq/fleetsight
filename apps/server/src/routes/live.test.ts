@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
-const folder = mkdtempSync(join(tmpdir(), 'fleetsight-'));
+const folder = mkdtempSync(join(tmpdir(), 'routly-'));
 process.env.FS_LIVE_DIR = join(folder, 'live');
 
 const { db } = await import('../db/client.js');

@@ -1,5 +1,5 @@
 // A unit's commands: whether the device would hear one now, what may be sent, and what was.
-import { COMMAND_ACTION } from '@fleetsight/contract';
+import { COMMAND_ACTION } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import { can } from '@/access';
 import { type UnitCommands as List, type Me, type Unit, useLoad } from '@/api';

@@ -11,7 +11,7 @@ import {
   SINGLE_TYPES,
   TYPE_ICON,
   templateSensors,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { ownSensors, parametersOf, sensorConfigAnswer } from './sensors';
 
 const entry = (

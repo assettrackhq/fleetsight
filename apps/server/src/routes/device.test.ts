@@ -1,4 +1,4 @@
-// `fleetsight login` end to end through the real app: a terminal starts with no session, a person
+// `routly login` end to end through the real app: a terminal starts with no session, a person
 // decides in the console, and the poll that follows gets one key or the reason it gets none.
 import { and, eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
@@ -41,7 +41,7 @@ const post = (path: string, body?: unknown, cookie?: string) =>
 type Started = { deviceCode: string; userCode: string; verifyPath: string; interval: number };
 
 async function start(): Promise<Started> {
-  const res = await post('/v1/device', { client: 'fleetsight-cli on test' });
+  const res = await post('/v1/device', { client: 'routly-cli on test' });
   expect(res.status).toBe(201);
   return (await res.json()) as Started;
 }
@@ -60,7 +60,7 @@ it('hands the approved key to the first poll and to no other', async () => {
   const typed = started.userCode.replace('-', '').toLowerCase();
   const shown = await app.request(`/v1/device/${typed}`, { headers: { cookie: owner } });
   expect(shown.status).toBe(200);
-  expect(await shown.json()).toMatchObject({ client: 'fleetsight-cli on test', state: 'pending' });
+  expect(await shown.json()).toMatchObject({ client: 'routly-cli on test', state: 'pending' });
 
   expect((await approve(started.userCode)).status).toBe(200);
   const got = await poll(started.deviceCode);

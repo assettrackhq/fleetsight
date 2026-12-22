@@ -1,5 +1,5 @@
-import type { Units } from '@fleetsight/contract';
 import { expect, test } from '@playwright/test';
+import type { Units } from '@routly/contract';
 import { read } from './read.ts';
 
 test('monitoring lists the fleet and opens a unit', async ({ page }) => {

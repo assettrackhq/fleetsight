@@ -5,7 +5,7 @@ import {
   PULL_MODES,
   PULL_STATES,
   QUALITIES,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import {
   bigint,
   boolean,

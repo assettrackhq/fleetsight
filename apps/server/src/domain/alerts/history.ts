@@ -1,6 +1,6 @@
 // One alert, saved or a draft, run over one unit's stored history with its actions off: what would
 // have fired. Everything is read and kept in memory; no firing, action, interval or state is written.
-import type { AlertTest } from '@fleetsight/contract';
+import type { AlertTest } from '@routly/contract';
 import { and, asc, eq, gte, inArray, lt } from 'drizzle-orm';
 import { rowsToMessages } from 'fleet-telematics-engine';
 import {

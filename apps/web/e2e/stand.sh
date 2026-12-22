@@ -4,7 +4,7 @@
 set -eu
 web=$(cd "$(dirname "$0")/.." && pwd)
 server="$web/../server"
-dir=$(mktemp -d "${TMPDIR:-/tmp}/fleetsight-e2e-XXXXXX")
+dir=$(mktemp -d "${TMPDIR:-/tmp}/routly-e2e-XXXXXX")
 
 export FS_PORT="${E2E_PORT:-5199}"
 export FS_DATABASE_DIR="$dir/pg"

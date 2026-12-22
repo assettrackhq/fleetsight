@@ -11,7 +11,7 @@ applyStoredAppearance();
 adoptLimits(me.limits);
 
 // Every /v1 call is answered from the console's own demo fleet, so a component that loads data
-// renders it here as it does on demo.fleetsight.app.
+// renders it here as it does on demo.routly.app.
 const demo = import('../src/mock/demo').then(({ installDemo }) => installDemo());
 
 const preview: Preview = {

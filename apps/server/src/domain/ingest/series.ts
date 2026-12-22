@@ -7,7 +7,7 @@ import {
   type SensorDef,
   type SensorSeries,
   type SensorType,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { and, asc, desc, eq, gte, lte, type SQL, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';

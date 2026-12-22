@@ -8,7 +8,7 @@ export {
   MINUTE_MS,
   MINUTE_S,
   SECOND_MS,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 
 const STAMP = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
 

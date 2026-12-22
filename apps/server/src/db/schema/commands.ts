@@ -1,4 +1,4 @@
-import { COMMAND_NAMES, COMMAND_STATES } from '@fleetsight/contract';
+import { COMMAND_NAMES, COMMAND_STATES } from '@routly/contract';
 import { index, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import { user } from './access.js';
 import { vehicle } from './fleet.js';

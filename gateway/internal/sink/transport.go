@@ -17,7 +17,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 const retries = 5
@@ -144,8 +144,8 @@ func (s *Sink) send(ctx context.Context, body []byte) error {
 	req.Header.Set("User-Agent", userAgent)
 	if s.enc.mac != nil {
 		ts := strconv.FormatInt(s.opts.Now().Unix(), 10)
-		req.Header.Set("X-FleetSight-Timestamp", ts)
-		req.Header.Set("X-FleetSight-Signature", s.sign(ts, body))
+		req.Header.Set("X-Routly-Timestamp", ts)
+		req.Header.Set("X-Routly-Signature", s.sign(ts, body))
 	}
 
 	resp, err := s.opts.Client.Do(req)

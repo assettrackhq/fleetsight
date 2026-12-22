@@ -1,4 +1,4 @@
-import { type AlertAction, alertBody } from '@fleetsight/contract';
+import { type AlertAction, alertBody } from '@routly/contract';
 import { z } from 'zod';
 import { keyMay } from '../../access/apikey.js';
 import { deleteAlert, getAlert, pullsFootage, saveAlert } from '../../domain/alerts/index.js';

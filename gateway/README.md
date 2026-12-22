@@ -1,4 +1,4 @@
-# FleetSight gateway
+# Routly gateway
 
 The service cameras and trackers connect to. It takes telemetry, AI events and video from
 cameras over **JT/T 808, JT/T 1078 and T/JSATL12 (苏标)**, positions and IO from **Teltonika**
@@ -34,7 +34,7 @@ recorder ─TCP Howen──────────►   │
 ```bash
 FS_INGEST_URL=http://127.0.0.1:5181/v1/ingest FS_INGEST_SECRET=secret \
 FS_JT808_ADDR=127.0.0.1:8808 FS_ATTACH_ADDR=127.0.0.1:8809 FS_GATEWAY_TOKEN=token \
-go run ./cmd/fleetsight-gateway
+go run ./cmd/routly-gateway
 ```
 
 A simulated camera and a simulated Teltonika tracker, for working without hardware:

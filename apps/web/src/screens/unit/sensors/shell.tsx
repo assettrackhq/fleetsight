@@ -7,7 +7,7 @@ import {
   type SensorPatch,
   type SensorType,
   TYPE_ICON,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { type ReactNode, useState } from 'react';
 import { Tag } from '@/components/icons';
 import { Button } from '@/components/ui/button';

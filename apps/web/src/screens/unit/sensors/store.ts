@@ -2,7 +2,7 @@
 // replaces them only when no write waits behind it, and a refusal leaves the list stale until the
 // queue is idle, when it reloads what the server keeps.
 
-import type { SensorKind } from '@fleetsight/contract';
+import type { SensorKind } from '@routly/contract';
 import type { SensorQueue } from './api';
 
 type Item = { id: string; type: SensorKind };

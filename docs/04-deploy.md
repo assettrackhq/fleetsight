@@ -73,17 +73,17 @@ storage, no Redis, no queue.
 ## Install
 
 ```sh
-curl -fsSL https://get.fleetsight.app -o install.sh && sudo sh install.sh
+curl -fsSL https://get.routly.app -o install.sh && sudo sh install.sh
 ```
 
 It asks for the domain and an e-mail for the certificate (or reads `FS_DOMAIN` and `FS_ACME_EMAIL`),
-installs Docker, writes `/opt/fleetsight/.env` with generated secrets, starts four containers,
+installs Docker, writes `/opt/routly/.env` with generated secrets, starts four containers,
 and prints the `host:port` to type into the camera and the owner password, once.
 
 To put the fleet in a conversation, issue a key on the box and paste it into a client:
 
 ```sh
-docker compose exec server pnpm fleetsight key issue "Claude" --owner owner@example.com
+docker compose exec server pnpm routly key issue "Claude" --owner owner@example.com
 ```
 
 The token is printed once, on stdout alone, so it can be piped.
@@ -94,7 +94,7 @@ form: the machine comes up already serving.
 
 Run the same line again to upgrade: it keeps the `.env` and pulls the new images.
 
-The release that introduced the `fleetsight_app` login needs a fresh database volume: an existing
+The release that introduced the `routly_app` login needs a fresh database volume: an existing
 install keeps its old `.env` and volume, so the role is never created. Run `docker compose down -v`
 in the install directory, delete the `.env` and run the install line again. The data is not carried
 over.
@@ -164,19 +164,19 @@ finish for up to `FS_SHUTDOWN_GRACE_SECONDS`, and closes the database before it 
 ## Backup
 
 ```sh
-docker compose exec -T postgres pg_dump -U fleetsight -Fc fleetsight > fleetsight.dump
+docker compose exec -T postgres pg_dump -U routly -Fc routly > routly.dump
 docker compose cp server:/media ./media
 ```
 
 The first command dumps the database while the server keeps running; `pg_restore -l
-fleetsight.dump` lists what is in it. The second pulls the clips off the box. That is the whole
+routly.dump` lists what is in it. The second pulls the clips off the box. That is the whole
 procedure.
 
 Row-level security is forced on every table that carries an `org_id`, so `pg_dump` has to run as
-a superuser or a role with `BYPASSRLS`. The database has two logins: `fleetsight`, the superuser
-the image is created with (`FS_DB_PASSWORD`), which the command above uses, and `fleetsight_app`
+a superuser or a role with `BYPASSRLS`. The database has two logins: `routly`, the superuser
+the image is created with (`FS_DB_PASSWORD`), which the command above uses, and `routly_app`
 (`FS_DB_APP_PASSWORD`), which the server connects as. The server's login is not a superuser, so the
 policies hold it like anyone else; it owns the database and may create roles, which the migrations
 need. `postgres-init.sh` creates it the first time the volume is empty, so both passwords are set
-before the first `docker compose up`. Run as `fleetsight_app` the dump fails, and with
+before the first `docker compose up`. Run as `routly_app` the dump fails, and with
 `--enable-row-security` it succeeds with every table empty.

@@ -9,7 +9,7 @@ installs is in [`../../plugin/`](../../plugin/README.md).
 | ---------------------- | ----------------------------------------------------------------------------- |
 | [calls.md](calls.md)   | One tool call end to end: the transports, the key check, errors, paging       |
 | [writes.md](writes.md) | What a write promises: one transaction, `idempotencyKey`, `dryRun`, the audit |
-| [cli.md](cli.md)       | `fleetsight tools`, `schema` and `call`: output, exit codes, `--force`        |
+| [cli.md](cli.md)       | `routly tools`, `schema` and `call`: output, exit codes, `--force`            |
 | [trust.md](trust.md)   | Keys, the client name in the audit, what never leaves, no telemetry           |
 
 ## The shape of it
@@ -18,11 +18,11 @@ installs is in [`../../plugin/`](../../plugin/README.md).
 flowchart LR
   subgraph Clients
     A1[Claude Code, Codex, Cursor<br/>over HTTP]
-    A2[fleetsight call<br/>a shell or a script]
-    A3[fleetsight mcp<br/>stdio, on the box]
+    A2[routly call<br/>a shell or a script]
+    A3[routly mcp<br/>stdio, on the box]
   end
   A1 -- "POST /v1/mcp<br/>Bearer fsk_…" --> H[routes/mcp.ts]
-  A2 -- "POST /v1/mcp<br/>Bearer $FLEETSIGHT_KEY" --> H
+  A2 -- "POST /v1/mcp<br/>Bearer $ROUTLY_KEY" --> H
   A3 -- stdin / stdout --> F
   H --> F["createFleetMcpServer<br/>mcp/server.ts"]
   F --> G{guard}

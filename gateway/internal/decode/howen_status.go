@@ -7,7 +7,7 @@ import (
 
 	"github.com/assettrackhq/howen"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // HowenStatus reads one status frame. The position is nil when the frame carried no location

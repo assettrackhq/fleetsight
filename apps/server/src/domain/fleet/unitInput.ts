@@ -7,7 +7,7 @@ import {
   TRIP_RANGES,
   type TripNumber,
   type TripPatch,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { CHANNELS_MAX, parseChannels } from './channels.js';
 import {
   isUnitColor,

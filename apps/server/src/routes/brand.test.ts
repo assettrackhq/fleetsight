@@ -1,4 +1,4 @@
-import { PLAIN_BRAND } from '@fleetsight/contract';
+import { PLAIN_BRAND } from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
@@ -26,7 +26,7 @@ app.route('/settings', settings);
 const brand = async () => (await app.request('/brand')).json() as Promise<Record<string, unknown>>;
 
 it('answers the plain brand and the install name to anyone', async () => {
-  expect(await brand()).toEqual({ name: 'FleetSight Core', ...PLAIN_BRAND });
+  expect(await brand()).toEqual({ name: 'Routly Core', ...PLAIN_BRAND });
 });
 
 it('no longer writes a brand through settings', async () => {
@@ -36,7 +36,7 @@ it('no longer writes a brand through settings', async () => {
     body: JSON.stringify({ brand: { monogram: 'NW' }, brandSetUp: true }),
   });
   expect(res.status).toBe(200);
-  expect(await brand()).toEqual({ name: 'FleetSight Core', ...PLAIN_BRAND });
+  expect(await brand()).toEqual({ name: 'Routly Core', ...PLAIN_BRAND });
   expect((await readSettings()).brand).toEqual(PLAIN_BRAND);
   /// Nothing was written, so nothing is logged.
   expect((await listAudit({ action: 'settings.', q: '', page: 1, pageSize: 1 })).total).toBe(0);

@@ -1,4 +1,4 @@
-import { type Alert, alertBody } from '@fleetsight/contract';
+import { type Alert, alertBody } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
 import { linkOf } from '@/screens/log/Alerts';
 import {

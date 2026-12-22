@@ -7,7 +7,7 @@ import {
   type Level,
   levelOf,
   type SdState,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import type { CardStatus, MediaSource, Role, SdRequestStatus, UnitStatus } from '@/api';
 import type { Tone } from '@/components/ui/tone';
 import { m } from '@/paraglide/messages.js';
@@ -61,7 +61,7 @@ export const ROLE_META: Record<Role, Meta> = {
 };
 
 /** Owner first: the order every role picker lists them in. */
-export { ROLES } from '@fleetsight/contract';
+export { ROLES } from '@routly/contract';
 
 export const SD_META: Record<SdState, Meta> = {
   ok: { label: m.labels_badge_sd_ok(), tone: 'success' },

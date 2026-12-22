@@ -1,7 +1,7 @@
 // Commands to a unit over HTTP. Every role reads the history; sending needs the action the
 // command's name asks for, which for an output or a configuration change is more than unit.control.
 
-import { COMMAND_ACTION, unitCommandBody } from '@fleetsight/contract';
+import { COMMAND_ACTION, unitCommandBody } from '@routly/contract';
 import { Hono } from 'hono';
 import { can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';

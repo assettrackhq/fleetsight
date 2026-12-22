@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/assets/cover.jpg" alt="FleetSight: a van with a dash camera beside the console, its unit list and a map of vans in Warsaw: self-hosted GPS tracking and live dash-cam video for your fleet" width="100%">
+  <img src="docs/assets/cover.jpg" alt="Routly: a van with a dash camera beside the console, its unit list and a map of vans in Warsaw: self-hosted GPS tracking and live dash-cam video for your fleet" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/assettrackhq/fleetsight/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/assettrackhq/fleetsight/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/assettrackhq/routly/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/assettrackhq/routly/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Licence AGPL-3.0-or-later" src="https://img.shields.io/badge/licence-AGPL--3.0--or--later-3077DC?labelColor=141414"></a>
   <img alt="Node 26 or newer" src="https://img.shields.io/badge/node-%E2%89%A5%2026-eeeeee?labelColor=141414">
   <img alt="Self-hosted, single tenant" src="https://img.shields.io/badge/self--hosted-single%20tenant-eeeeee?labelColor=141414">
@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://fleetsight.app/open-source/">Website</a> ·
+  <a href="https://routly.app/open-source/">Website</a> ·
   <a href="docs/04-deploy.md">Deploying</a> ·
   <a href="docs/README.md">Docs</a> ·
   <a href="docs/02-architecture.md">Architecture</a> ·
@@ -21,9 +21,9 @@
 
 ---
 
-# FleetSight: self-hosted fleet tracking, dash-cam video and tachograph files
+# Routly: self-hosted fleet tracking, dash-cam video and tachograph files
 
-FleetSight is an open-source alternative to CMSv6: a self-hosted (AGPL-3.0) GPS tracking and video
+Routly is an open-source alternative to CMSv6: a self-hosted (AGPL-3.0) GPS tracking and video
 telematics server for MDVR dashcams that speak JT/T 808, JT/T 1078 and T/JSATL12, Howen recorders,
 and plain Teltonika GPS trackers. It also keeps a fleet's tachograph files: driver card and vehicle
 unit downloads, their due dates and the driving and rest times read out of them. One VM with 2 GB
@@ -32,7 +32,7 @@ reports and an MCP server of 52 tools. Devices connect to it directly, with no v
 between.
 
 Sizing, hosts, install steps and what the open edition leaves out, on one page:
-[fleetsight.app/open-source](https://fleetsight.app/open-source/).
+[routly.app/open-source](https://routly.app/open-source/).
 
 <p align="center">
   <img src="docs/assets/screen-map.png" alt="The Monitoring screen: twelve demo units across Poland on the map, with the unit list beside it showing where each one is" width="100%">
@@ -41,11 +41,11 @@ Sizing, hosts, install steps and what the open edition leaves out, on one page:
 ## Questions
 
 **Is there an open-source alternative to CMSv6?**
-FleetSight takes the same JT/T 808 and JT/T 1078 cameras CMSv6 manages, on a Linux VM you run,
+Routly takes the same JT/T 808 and JT/T 1078 cameras CMSv6 manages, on a Linux VM you run,
 under the AGPL. You get the map, alarm clips, live video, SD-card footage and reports from one
 Docker Compose install.
 
-**Which dash cameras work with FleetSight?**
+**Which dash cameras work with Routly?**
 Any MDVR or AI dash cam that reports over JT/T 808 and streams over JT/T 1078; ADAS and DMS alarms
 with attachments need T/JSATL12 (苏标). The gateway carries profiles for Streamax bus firmware and for
 Jimi, for the fields the standard leaves open, and takes Howen recorders on their own H-protocol;
@@ -75,7 +75,7 @@ the hosts that can run it.
 
 **How do I install it?**
 On a VM with a public IPv4 address and a domain pointed at it, run
-`curl -fsSL https://get.fleetsight.app -o install.sh && sudo sh install.sh`. It installs Docker,
+`curl -fsSL https://get.routly.app -o install.sh && sudo sh install.sh`. It installs Docker,
 starts four containers and prints the address for the cameras and the owner password. The host
 behind that URL is not up yet: until it is, use `deploy/compose.yaml` or
 [build from source](docs/05-develop.md).
@@ -91,7 +91,7 @@ secret per account. [docs/03-console.md](docs/03-console.md) has the details.
 
 **Can an AI agent read and act on the fleet?**
 Yes, over MCP, with fifty-two tools for units, events, trips, reports, footage and share links:
-`/v1/mcp` with an API key, or `fleetsight mcp` over stdio. A key holds an explicit subset of its role's actions,
+`/v1/mcp` with an API key, or `routly mcp` over stdio. A key holds an explicit subset of its role's actions,
 and cannot create keys, manage people or delete footage.
 
 **Is it ready?**

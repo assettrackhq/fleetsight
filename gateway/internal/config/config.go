@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/api"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ftp"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/api"
+	"github.com/assettrackhq/routly/gateway/internal/ftp"
+	"github.com/assettrackhq/routly/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/meter"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 type Config struct {
@@ -129,7 +129,7 @@ type Config struct {
 	// the same two ways as the allowlist and keyed by profile name:
 	//
 	//	FS_PROFILE_IDENTS=jimi=358001,358002;streamax-bus=2080229926
-	//	FS_PROFILE_FILE=jimi=/etc/fleetsight/jimi.txt;streamax-bus=/etc/fleetsight/bus.txt
+	//	FS_PROFILE_FILE=jimi=/etc/routly/jimi.txt;streamax-bus=/etc/routly/bus.txt
 	//
 	// A profile reads additions the standard leaves open, or reads an id JT/T 1078 has
 	// already spent as the vendor's own — which no byte on the wire tells apart, so
@@ -231,7 +231,7 @@ func Load() (Config, error) {
 		APIReadTimeout:    time.Duration(ev.int("FS_API_READ_TIMEOUT_SECONDS", 30)) * time.Second,
 		APIWriteTimeout:   time.Duration(ev.int("FS_API_WRITE_TIMEOUT_SECONDS", 120)) * time.Second,
 		HTTPIdleTimeout:   time.Duration(ev.int("FS_HTTP_IDLE_TIMEOUT_SECONDS", 120)) * time.Second,
-		FTPUser:           env("FS_FTP_USER", "fleetsight"),
+		FTPUser:           env("FS_FTP_USER", "routly"),
 		FTPPass:           os.Getenv("FS_FTP_PASS"),
 		FTPPassiveFrom:    ev.port("FS_FTP_PASSIVE_FROM", 0, true),
 		FTPPassiveTo:      ev.port("FS_FTP_PASSIVE_TO", 0, true),

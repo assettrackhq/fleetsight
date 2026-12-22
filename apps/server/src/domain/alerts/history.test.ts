@@ -1,7 +1,7 @@
 // An alert run over one unit's stored history: the engine, the events and the gaps between fixes
 // read in memory, cooldown and cap judged from an empty start, and nothing written.
 import { randomUUID } from 'node:crypto';
-import type { AlertBody, IngestBatch, IngestPosition } from '@fleetsight/contract';
+import type { AlertBody, IngestBatch, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');

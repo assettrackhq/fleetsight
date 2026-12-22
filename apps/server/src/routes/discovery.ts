@@ -15,7 +15,7 @@ const document = (origin: string) => ({
   resource: `${origin}/v1/mcp`,
   scopes_supported: [...KEY_ACTIONS],
   bearer_methods_supported: ['header'],
-  resource_name: 'FleetSight',
+  resource_name: 'Routly',
   resource_documentation: `${origin}/docs/agent-access`,
 });
 

@@ -1,4 +1,4 @@
-import { TYPE_ICON } from '@fleetsight/contract';
+import { TYPE_ICON } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
 import { addChoices, draftOf } from './add';
 

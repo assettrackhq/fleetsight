@@ -1,6 +1,6 @@
 // A body that is not the object a route expects — null, a list, a number, or the right keys with
 // the wrong types — is refused like an empty form and never reaches a 500.
-import { ROUTES } from '@fleetsight/contract';
+import { ROUTES } from '@routly/contract';
 import { expect, it, vi } from 'vitest';
 
 process.env.FS_CONSOLE_URL = 'https://fleet.example.com';

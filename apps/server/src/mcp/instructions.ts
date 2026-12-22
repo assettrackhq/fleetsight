@@ -6,7 +6,7 @@
  * rules before it has made a single call, with nothing to install beside it — which is the point of
  * carrying the skill on the server rather than shipping it separately.
  */
-export const INSTRUCTIONS = `# FleetSight
+export const INSTRUCTIONS = `# Routly
 
 A fleet of vehicles with dashcams. Every tool here reads or writes the same data the console shows,
 so a number you report is the number the owner sees on screen.

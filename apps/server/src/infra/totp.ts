@@ -88,7 +88,7 @@ export function totpStep(secret: string | null, code: string, now = Date.now()):
 }
 
 /** What goes into the otpauth line, which the console shows as text because it ships no QR. */
-export function otpauthUrl(secret: string, email: string, issuer = 'FleetSight'): string {
+export function otpauthUrl(secret: string, email: string, issuer = 'Routly'): string {
   const label = encodeURIComponent(`${issuer}:${email}`);
   const params = new URLSearchParams({
     secret,

@@ -15,7 +15,7 @@ export function handleMcp(
       endpoint: `https://${settings.camera.host}/v1/mcp`,
       snippet: `{
   "mcpServers": {
-    "fleetsight": {
+    "routly": {
       "url": "https://${settings.camera.host}/v1/mcp",
       "headers": { "authorization": "Bearer fsk_…" }
     }

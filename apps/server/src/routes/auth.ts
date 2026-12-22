@@ -7,7 +7,7 @@ import {
   PASSWORD_MIN,
   PLAIN_APPEARANCE,
   profileBody,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { type Context, Hono } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { useReset } from '../access/reset.js';

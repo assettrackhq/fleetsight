@@ -7,7 +7,7 @@ import {
   type PullStatus,
   QUALITIES,
   type Quality,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { and, count, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { limits } from '../../config/limits.js';

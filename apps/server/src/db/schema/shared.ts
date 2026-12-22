@@ -3,7 +3,7 @@ import { type AnyPgColumn, index, pgTable, text, timestamp } from 'drizzle-orm/p
 import { currentOrg } from '../org.js';
 
 /// The organisation an install that serves one runs as; the first migration creates it.
-export const ORG = 'fleetsight-core';
+export const ORG = 'routly-core';
 
 /// A row as the domain reads it: without org_id, which stays inside the database.
 export type Row<T extends Table> = Omit<T['$inferSelect'], 'orgId'>;

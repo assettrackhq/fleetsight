@@ -7,7 +7,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
+	"github.com/assettrackhq/routly/gateway/internal/rawlog"
 )
 
 func TestUnreadableMediaBodiesReachTheRawLog(t *testing.T) {

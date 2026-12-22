@@ -3,7 +3,7 @@
 import './trash.js';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { type Unit, type Zone, zoneBody } from '@fleetsight/contract';
+import { type Unit, type Zone, zoneBody } from '@routly/contract';
 import { eq, inArray, ne, sql } from 'drizzle-orm';
 import { isPointInGeofence } from 'fleet-telematics-engine';
 import type { z } from 'zod';

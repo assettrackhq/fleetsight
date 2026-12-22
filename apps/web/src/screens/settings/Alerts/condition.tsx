@@ -9,7 +9,7 @@ import {
   CAMERA_REASONS,
   SENSOR_TESTS,
   SPEED_TESTS,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import {
   Activity,
   ArrowDownToLine,

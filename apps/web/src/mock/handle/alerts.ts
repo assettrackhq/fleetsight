@@ -2,7 +2,7 @@
 // the server checks one; the demo keeps one speeding alert, as the server's demo does, so the
 // Firings tab has rows to show.
 
-import { type Alert, type AlertFiring, alertBody } from '@fleetsight/contract';
+import { type Alert, type AlertFiring, alertBody } from '@routly/contract';
 import { back, events, HOUR, MIN, pick, units } from '../fixtures';
 import type { Body } from './index.js';
 

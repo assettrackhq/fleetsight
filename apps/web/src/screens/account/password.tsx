@@ -1,4 +1,4 @@
-import { PASSWORD_MIN } from '@fleetsight/contract';
+import { PASSWORD_MIN } from '@routly/contract';
 import { useId, useState } from 'react';
 import { api, useSend } from '@/api';
 import { KeyRound, Lock } from '@/components/icons';

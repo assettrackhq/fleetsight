@@ -1,6 +1,6 @@
 // What the console says about a command: its name, its state, what it carried, and whether this
 // person may send it to this unit at all.
-import { COMMAND_ACTION, COMMAND_NAMES, COMMANDS_BY_PROTOCOL } from '@fleetsight/contract';
+import { COMMAND_ACTION, COMMAND_NAMES, COMMANDS_BY_PROTOCOL } from '@routly/contract';
 import { can } from '@/access';
 import type { CommandName, CommandState, Me, Unit, UnitCommand } from '@/api';
 import type { Meta } from '@/domain/meta';

@@ -8,8 +8,8 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/jsatl"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/clock"
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/clock"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // LocOf is the zone ident's clock runs in: the one it declared, or Loc.

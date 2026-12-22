@@ -1,6 +1,6 @@
 // The gateway's own HTTP API: the one place that knows its address, its token and how a refusal
 // from it reads. The cameras dial the gateway; this install only sends it commands.
-import type { CameraFault } from '@fleetsight/contract';
+import type { CameraFault } from '@routly/contract';
 import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 

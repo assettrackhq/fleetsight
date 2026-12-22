@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Contract first; after any change under `packages/contract/src`: `pnpm --filter @fleetsight/contract openapi`, then `pnpm check --write` (biome format) and `pnpm mobile-types`. The generated `openapi.json` is committed.
+- Contract first; after any change under `packages/contract/src`: `pnpm --filter @routly/contract openapi`, then `pnpm check --write` (biome format) and `pnpm mobile-types`. The generated `openapi.json` is committed.
 - No `.ts`/`.tsx` source file over 350 lines (`pnpm max-lines`). Tight files: `packages/contract/src/alerts.ts` (329), `domain/alerts/fire.ts` (311), `domain/alerts/store.ts` (292), web `Alerts/panel.tsx` (344), `Alerts/parts.tsx` (325), `Alerts/condition.tsx` (323). Where a file would go over, the plan names the new file.
 - `routes/*` and `mcp/*` import no `db/client.js` or `drizzle-orm`; domain modules are imported through their `index.ts`.
 - A new limit lives in `config/shapeLimits.ts` with an `FS_*` variable and a comment saying why: `FS_ALERT_ZONES`, default 1000, "zone ids and zone group ids, each list on its own", same reason as `FS_ALERT_UNITS`.
@@ -52,7 +52,7 @@
 | `apps/server/src/domain/alerts/moments.ts`, `domain/ingest/momentState.ts`                                   | zone filter at the fix                                                             |
 | `apps/server/src/domain/alerts/history.ts`, `judge.ts`                                                       | test over history with zones                                                       |
 | `apps/web/src/screens/settings/Alerts/*`                                                                     | trigger and filter rows, texts, columns                                            |
-| `plugin/skills/fleetsight/SKILL.md`, `apps/server/src/mcp/writes/alerts.ts`                                  | docs                                                                               |
+| `plugin/skills/routly/SKILL.md`, `apps/server/src/mcp/writes/alerts.ts`                                      | docs                                                                               |
 
 ---
 
@@ -134,7 +134,7 @@ In `mcp/alerts.test.ts`: `it('saves a zone alert through save_alert')`, expectin
 Run: `cd apps/server && npx vitest run src/routes/alerts.test.ts src/mcp/alerts.test.ts --no-file-parallelism`
 Expected: FAIL. The body is refused at parse (`trigger.kind: Invalid input`), and the delete leaves the alerts unchanged.
 
-- [ ] **Step 3: Add `zoneCondition` to the contract**, then regenerate: `pnpm --filter @fleetsight/contract openapi && pnpm check --write && pnpm mobile-types`.
+- [ ] **Step 3: Add `zoneCondition` to the contract**, then regenerate: `pnpm --filter @routly/contract openapi && pnpm check --write && pnpm mobile-types`.
 
 - [ ] **Step 4: Add `zones: num('FS_ALERT_ZONES', 1000)` to `shapeLimits.alertParts`** with the comment "Zone ids and zone group ids, each list on its own."
 
@@ -475,7 +475,7 @@ describe('a zone trigger', () => {
 
 - [ ] **Step 2: Run them to see them fail**
 
-Run: `pnpm --filter @fleetsight/web exec vitest run src/screens/settings/Alerts/model.test.ts`
+Run: `pnpm --filter @routly/web exec vitest run src/screens/settings/Alerts/model.test.ts`
 Expected: FAIL.
 
 - [ ] **Step 3: Model.**
@@ -501,7 +501,7 @@ Expected: FAIL.
 
 - [ ] **Step 7: Verify**
 
-Run: `pnpm check && pnpm -r type-check && pnpm max-lines && pnpm --filter @fleetsight/web exec vitest run && pnpm --filter @fleetsight/web build`
+Run: `pnpm check && pnpm -r type-check && pnpm max-lines && pnpm --filter @routly/web exec vitest run && pnpm --filter @routly/web build`
 Expected: all PASS.
 
 - [ ] **Step 8: Commit** with the subject "The alert panel picks zones for a trigger and a filter". The trailers end with `Checked:`.
@@ -512,7 +512,7 @@ Expected: all PASS.
 
 **Files:**
 
-- Modify: `plugin/skills/fleetsight/SKILL.md:58` (the `save_alert` row)
+- Modify: `plugin/skills/routly/SKILL.md:58` (the `save_alert` row)
 - Modify: `apps/server/src/mcp/writes/alerts.ts:68` (the `save_alert` describe sentence)
 - Modify: `apps/web/e2e/alerts.e2e.ts`
 
@@ -526,11 +526,11 @@ Expected: all PASS.
   - Run `cd apps/server && npx vitest run src/mcp/surface.test.ts --no-file-parallelism`. Expected: PASS.
 
 - [ ] **Step 2: End-to-end** (cheap: one test on the existing demo stand). In `alerts.e2e.ts`, write `test('a zone alert is made from the panel and reads inside its zone')`. It makes a zone through the API, opens Settings → Alerts, picks the Zone trigger and the zone, names the alert, and expects the row text `Inside <zone name>`. It then deletes the alert through the API.
-      Run: `pnpm --filter @fleetsight/web e2e -- alerts`. Expected: PASS.
+      Run: `pnpm --filter @routly/web e2e -- alerts`. Expected: PASS.
 
 - [ ] **Step 3: The whole suite**
 
-Run: `pnpm check && pnpm -r type-check && pnpm max-lines && pnpm mobile-types && pnpm -r test && pnpm --filter @fleetsight/web build`
+Run: `pnpm check && pnpm -r type-check && pnpm max-lines && pnpm mobile-types && pnpm -r test && pnpm --filter @routly/web build`
 Expected: all PASS; `git status` shows no change to `openapi.json` or the mobile types after the regeneration.
 
 - [ ] **Step 4: Commit** with the subject "The skill and the save_alert tool describe zone alerts". The trailers end with `Checked:`, naming every command in Step 3 and its result.

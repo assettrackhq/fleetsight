@@ -8,7 +8,7 @@ import {
   type Unit,
   type UnitColor,
   type UnitIcon,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { back, DAY, HOUR, MIN, unitGroups, units, withZones, ymd } from '../fixtures';
 import {
   messagesFor,

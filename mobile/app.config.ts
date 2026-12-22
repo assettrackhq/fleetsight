@@ -1,15 +1,15 @@
 // Everything an installer changes to rebrand or point the app at their own install.
 import type { ExpoConfig } from 'expo/config';
 
-const name = process.env.EXPO_PUBLIC_APP_NAME ?? 'FleetSight';
+const name = process.env.EXPO_PUBLIC_APP_NAME ?? 'Routly';
 
 const config: ExpoConfig = {
   name,
-  slug: 'fleetsight-mobile',
+  slug: 'routly-mobile',
   version: '0.1.0',
   orientation: 'portrait',
   icon: './assets/icon.png',
-  scheme: 'fleetsight',
+  scheme: 'routly',
   userInterfaceStyle: 'automatic',
   ios: {
     icon: {
@@ -17,7 +17,7 @@ const config: ExpoConfig = {
       dark: './assets/icon-dark.png',
       tinted: './assets/icon-tinted.png',
     },
-    bundleIdentifier: 'app.fleetsight.mobile',
+    bundleIdentifier: 'app.routly.mobile',
     supportsTablet: true,
     appleTeamId: process.env.EXPO_APPLE_TEAM_ID ?? 'V86687CW7Z',
     // The app only speaks HTTPS and keeps the session in the keychain: standard encryption.
@@ -26,11 +26,11 @@ const config: ExpoConfig = {
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
       NSLocationWhenInUseUsageDescription:
-        'FleetSight does not use your location. The map library it is built on requires this description.',
+        'Routly does not use your location. The map library it is built on requires this description.',
     },
   },
   android: {
-    package: 'app.fleetsight.mobile',
+    package: 'app.routly.mobile',
   },
   plugins: [
     'expo-router',

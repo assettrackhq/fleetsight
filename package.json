@@ -1,12 +1,12 @@
 {
-  "name": "fleetsight",
+  "name": "routly",
   "version": "0.2.2",
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "pnpm --parallel -r dev",
-    "build": "pnpm --filter @fleetsight/web build",
+    "build": "pnpm --filter @routly/web build",
     "type-check": "pnpm -r type-check",
     "lint": "biome lint .",
     "format": "biome format --write .",
@@ -16,7 +16,7 @@
     "mobile-types": "node mobile/scripts/contract-types.mjs mobile/src/api/schema.ts && node mobile/scripts/contract-types.mjs --check mobile/src/api/schema.ts",
     "commit-msg": "node scripts/commit-msg.mjs",
     "fix": "biome check --write .",
-    "seed": "pnpm --filter @fleetsight/server seed",
+    "seed": "pnpm --filter @routly/server seed",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
   "packageManager": "pnpm@12.27.0",

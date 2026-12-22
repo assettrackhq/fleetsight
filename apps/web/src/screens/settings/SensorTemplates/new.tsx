@@ -1,7 +1,7 @@
 // A template not made yet: its name, the unit whose own sensors it starts from, and its Sensors
 // group. The first kept name creates it, or picking a unit or adding a sensor after typing one.
 
-import type { SensorTemplate, SensorTemplateBody } from '@fleetsight/contract';
+import type { SensorTemplate, SensorTemplateBody } from '@routly/contract';
 import { type FocusEvent, useEffect, useRef, useState } from 'react';
 import { api, useSend } from '@/api';
 import { UnitVehicle } from '@/components/domain/vehicle-icon';

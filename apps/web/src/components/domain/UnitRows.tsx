@@ -5,7 +5,7 @@ import {
   UNIT_ICONS,
   UNIT_PROTOCOLS,
   type UnitProtocol,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Channel, Unit, UnitPatch } from '@/api';
 import {

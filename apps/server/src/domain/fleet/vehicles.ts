@@ -10,7 +10,7 @@ import {
   UNIT_ICONS,
   type UnitColor,
   type UnitIcon,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { and, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import {
   forgetSpans,

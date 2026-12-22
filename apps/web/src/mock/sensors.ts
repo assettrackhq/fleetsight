@@ -7,7 +7,7 @@ import {
   type SensorPreview,
   type SensorType,
   TYPE_ICON,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import type { Sensor, SensorSeries, Unit } from '@/api';
 import { units } from './fixtures';
 

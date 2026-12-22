@@ -1,6 +1,6 @@
 // The fix a message's `params` carry under a reserved key, read off it once, so intake, the clock and
 // the engine agree on what a message said. Every other parameter is the device's own, as sent.
-import type { IngestPosition } from '@fleetsight/contract';
+import type { IngestPosition } from '@routly/contract';
 
 /**
  * `valid` is the device's fix. The other three are the names a gateway gave values before

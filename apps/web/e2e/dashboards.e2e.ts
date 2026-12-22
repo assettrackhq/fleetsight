@@ -1,5 +1,5 @@
-import type { Dashboard } from '@fleetsight/contract';
 import { expect, test } from '@playwright/test';
+import type { Dashboard } from '@routly/contract';
 
 test('a dashboard is made from a template', async ({ page }) => {
   await page.goto('/dashboards/templates');

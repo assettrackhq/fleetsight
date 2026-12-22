@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 func samplePositions(n int) []contract.Position {

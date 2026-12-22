@@ -1,4 +1,4 @@
-module github.com/assettrackhq/fleetsight/gateway
+module github.com/assettrackhq/routly/gateway
 
 go 1.27.0
 

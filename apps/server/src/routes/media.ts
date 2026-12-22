@@ -1,7 +1,7 @@
 // The library's list and the bytes behind it, with Range so a browser can seek.
 // The app serves them rather than the web server because a clip is evidence, not a static asset.
 
-import { DAY_S } from '@fleetsight/contract';
+import { DAY_S } from '@routly/contract';
 import { type Context, Hono } from 'hono';
 import { can } from '../access/rbac.js';
 import type { Media } from '../db/schema.js';

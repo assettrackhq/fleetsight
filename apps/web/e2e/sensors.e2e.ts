@@ -1,7 +1,8 @@
 // A unit's sensors from the owner's side: made from a preset in Settings, read on General's data
 // card, moved to the top and deleted.
-import type { SensorDef, SensorDefs, SensorPreview, Units } from '@fleetsight/contract';
+
 import { expect, test } from '@playwright/test';
+import type { SensorDef, SensorDefs, SensorPreview, Units } from '@routly/contract';
 import { read } from './read.ts';
 
 // The demo fleet sends no analogue input; its signal level (item 0x30) is a number it does send.

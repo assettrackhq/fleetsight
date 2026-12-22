@@ -6,7 +6,7 @@ import { Approval, tooMany } from './Device';
 
 const request: DeviceRequest = {
   userCode: 'ABCD-EFGH',
-  client: 'fleetsight-cli',
+  client: 'routly-cli',
   ip: '10.0.0.4',
   state: 'pending',
   createdAt: '2026-12-17T10:00:00.000Z',

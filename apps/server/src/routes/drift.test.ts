@@ -5,7 +5,7 @@
 // the table and throws on drift, so a route whose answer parted ways with its description fails as
 // the request that made it.
 
-import { ROUTES, type Route } from '@fleetsight/contract';
+import { ROUTES, type Route } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';

@@ -1,4 +1,4 @@
-// The parts of `fleetsight call` that decide before anything is sent: which fields a flag may
+// The parts of `routly call` that decide before anything is sent: which fields a flag may
 // name, what a value means, which agent is driving and where the endpoint is.
 import { expect, it } from 'vitest';
 import { buildArgs, type InputSchema } from './fields.js';

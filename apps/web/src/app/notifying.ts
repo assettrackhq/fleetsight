@@ -2,13 +2,7 @@
 // server reads these to decide who gets a letter, so what it holds is the only answer, and until
 // `me` has arrived this console shows nobody anything.
 
-import {
-  type Heard,
-  hears,
-  type Mute,
-  type Notifying,
-  PLAIN_NOTIFYING,
-} from '@fleetsight/contract';
+import { type Heard, hears, type Mute, type Notifying, PLAIN_NOTIFYING } from '@routly/contract';
 import { useSyncExternalStore } from 'react';
 import { api } from '@/api';
 import { SETTLE_MS } from './settle';

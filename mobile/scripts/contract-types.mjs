@@ -185,7 +185,7 @@ function paths(spec) {
           `      params: ${paramsOf(op, 'path')};\n`,
           `      query: ${paramsOf(op, 'query')};\n`,
           `      body: ${bodyOf(op)};\n`,
-          `      action: ${op['x-fleetsight-action'] ? lit(op['x-fleetsight-action']) : 'null'};\n`,
+          `      action: ${op['x-routly-action'] ? lit(op['x-routly-action']) : 'null'};\n`,
           `      answers: ${answersOf(op)};\n`,
           '    };',
         ].join(''),

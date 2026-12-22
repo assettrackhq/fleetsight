@@ -1,7 +1,7 @@
 // One gateway batch applied to the database, then handed to the interval engine. Idempotent by
 // key, so a redelivered batch after a restart changes nothing.
 
-import type { IngestBatch } from '@fleetsight/contract';
+import type { IngestBatch } from '@routly/contract';
 import { eq, inArray } from 'drizzle-orm';
 import { feed, requestReplay, serially, toVehicleMessages } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';

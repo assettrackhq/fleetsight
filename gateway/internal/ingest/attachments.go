@@ -10,7 +10,7 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/jsatl"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
 )
 
 const (

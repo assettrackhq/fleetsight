@@ -1,5 +1,5 @@
 // The gateway's only endpoint: one signed batch in, queued for the engine.
-import type { IngestBatch } from '@fleetsight/contract';
+import type { IngestBatch } from '@routly/contract';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -49,14 +49,14 @@ ingest.post(
       ? { ok: true as const }
       : verify(
           env.ingestSecret,
-          c.req.header('x-fleetsight-timestamp'),
-          c.req.header('x-fleetsight-signature'),
+          c.req.header('x-routly-timestamp'),
+          c.req.header('x-routly-signature'),
           raw,
         );
     if (!ok.ok) return c.json({ error: ok.why }, 401);
     // One signature, one batch: the same signed bytes replayed inside the skew window are refused
     // rather than applied again on the strength of a signature that is still valid.
-    const signature = c.req.header('x-fleetsight-signature');
+    const signature = c.req.header('x-routly-signature');
     if (!unsigned && signature && !(await firstTime(signature)))
       return c.json({ error: 'signature already used' }, 401);
 

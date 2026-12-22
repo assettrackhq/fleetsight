@@ -1,4 +1,4 @@
-// The reviewer's shapes come from @fleetsight/contract, which the server's own drift test holds
+// The reviewer's shapes come from @routly/contract, which the server's own drift test holds
 // to the answers these routes give. The console names them the way its screens always have.
 export type {
   BoardCounts,
@@ -11,4 +11,4 @@ export type {
   RelatedEvent,
   TripRef,
   TripThread,
-} from '@fleetsight/contract';
+} from '@routly/contract';

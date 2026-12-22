@@ -1,6 +1,6 @@
 // The inputs the domain calls take, and the Actor they are told about.
 // Permissive where the handlers are permissive: a tighter field here would be a behaviour change.
-import { CARD_STATUS, type CardStatus } from '@fleetsight/contract';
+import { CARD_STATUS, type CardStatus } from '@routly/contract';
 import { z } from 'zod';
 
 /// Who is asking. A person today, an API key tomorrow, which is why the caller passes it in

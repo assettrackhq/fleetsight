@@ -6,7 +6,7 @@ Vendor additions that are a flat record (an addition number, a subtype byte, a l
 described in a JSON file rather than in code:
 
 ```bash
-FS_DIALECT_FILE=dialects/bsj.json ./fleetsight-gateway
+FS_DIALECT_FILE=dialects/bsj.json ./routly-gateway
 ```
 
 The format is in [`dialects/README.md`](../dialects/README.md). A code missing from the file stays
@@ -21,7 +21,7 @@ already assigns (Streamax), or nests subtypes and scaled values the JSON format 
 ```bash
 # one list per profile, separated by ;
 FS_PROFILE_IDENTS=jimi=358001,358002;streamax-bus=2080229926
-FS_PROFILE_FILE=jimi=/srv/fleetsight/jimi.txt;streamax-bus=/srv/fleetsight/buses.txt
+FS_PROFILE_FILE=jimi=/srv/routly/jimi.txt;streamax-bus=/srv/routly/buses.txt
 # every camera no list names
 FS_PROFILE_DEFAULT=jimi
 ```
@@ -70,7 +70,7 @@ has no type for (`0x0C05`, general alarm) go to the raw log.
 Jimi cameras send photos and clips as multipart HTTP posts, which a separate listener receives:
 
 ```bash
-FS_UPLOAD_ADDR=0.0.0.0:8810 FS_UPLOAD_MAX_MB=256 ./fleetsight-gateway
+FS_UPLOAD_ADDR=0.0.0.0:8810 FS_UPLOAD_MAX_MB=256 ./routly-gateway
 ```
 
 It accepts only cameras on the allowlist and answers `404` to any other number. Files are stored

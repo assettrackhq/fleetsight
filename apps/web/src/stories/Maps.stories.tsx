@@ -2,7 +2,7 @@
 // and the zone editor. maplibre
 // fills its box, so each story gives it a fixed height.
 
-import { UNIT_COLORS, UNIT_ICONS } from '@fleetsight/contract';
+import { UNIT_COLORS, UNIT_ICONS } from '@routly/contract';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useRef, useState } from 'react';
 import type { UnitColor } from '@/api';

@@ -3,7 +3,7 @@
 // passes through the browser maker's push service. It sits outside the bundle and cannot read the
 // console's messages, so its few words are English.
 
-const TAG = 'fleetsight-alarm';
+const TAG = 'routly-alarm';
 
 const words = (type) => {
   const plain = type.replace(/_/g, ' ');
@@ -19,7 +19,7 @@ async function show() {
   // A browser revokes the subscription of a worker that is woken and shows nothing, so a push with
   // no alarm behind it (one already read, or a session that ended) still says something.
   if (!alarm) {
-    return self.registration.showNotification('FleetSight', { body: 'A new alarm', tag: TAG });
+    return self.registration.showNotification('Routly', { body: 'A new alarm', tag: TAG });
   }
   return self.registration.showNotification(alarm.unit, {
     body: words(alarm.type),

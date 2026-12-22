@@ -5,7 +5,7 @@ package decode
 import (
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // Dialect handles what JT/T 808 and T/JSATL12 do not define. Nothing else in the gateway

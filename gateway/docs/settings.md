@@ -17,7 +17,7 @@ the log: batches then go unsigned.
 | `FS_ATTACH_ADDR` / `FS_ATTACH_PORT` | `0.0.0.0:8809` / `8809` | attachment listener, and the port told to the camera |
 | `FS_PUBLIC_HOST` | `127.0.0.1` | the host told to the camera in `0x9208`; behind NAT it differs from the listener |
 | `FS_API_ADDR` / `FS_GATEWAY_TOKEN` | `127.0.0.1:8080` / — | control API, and the bearer token every call to it carries |
-| `FS_INGEST_URL` / `FS_INGEST_SECRET` | — / — | where batches go and the signing secret (`X-FleetSight-Signature: sha256=…` over `timestamp.body`) |
+| `FS_INGEST_URL` / `FS_INGEST_SECRET` | — / — | where batches go and the signing secret (`X-Routly-Signature: sha256=…` over `timestamp.body`) |
 | `FS_MEDIA_DIR` | `./media` | local file store, `<ident>/<date>/<name>` |
 | `FS_S3_BUCKET` | — | empty keeps files on disk; set, files go to S3-compatible storage under the same key |
 | `FS_S3_ENDPOINT` / `FS_S3_REGION` | — / `eu-central-1` | storage endpoint without the bucket, e.g. `https://fsn1.your-objectstorage.com` |
@@ -32,7 +32,7 @@ the log: batches then go unsigned.
 | `FS_LIVE_SEGMENT_SECONDS`, `FS_LIVE_KEEP` | `1`, `6` | segment length and how many are kept |
 | `FS_FTP_ADDR` | `0.0.0.0:8821` | FTP receiver for card uploads |
 | `FS_FTP_PUBLIC_HOST` / `FS_FTP_PUBLIC_PORT` | — / `8821` | the FTP address told to the camera in `0x9206`; empty turns the receiver off |
-| `FS_FTP_USER` / `FS_FTP_PASS` | `fleetsight` / — | FTP login sent with the command; an empty password accepts anyone and warns at startup |
+| `FS_FTP_USER` / `FS_FTP_PASS` | `routly` / — | FTP login sent with the command; an empty password accepts anyone and warns at startup |
 | `FS_FTP_PASSIVE_FROM` / `FS_FTP_PASSIVE_TO` | `0` / `0` | passive data port range; behind NAT, the forwarded ports |
 | `FS_FTP_IDLE_MINUTES` / `FS_FTP_MAX_MB` | `30` / `1024` | an FTP control socket silent this long is closed; the largest file one transfer may carry |
 | `FS_DIALECT_FILE` | — | dialect files, comma-separated; see [`dialects/`](../dialects/) |

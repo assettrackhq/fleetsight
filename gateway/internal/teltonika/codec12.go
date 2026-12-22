@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/device"
 )
 
 // codec12 turns a neutral command into the text a Codec 12 command carries.

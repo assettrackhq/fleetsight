@@ -4,7 +4,7 @@
 // the first place adds more, and stays put as chips are added. Each change is saved as it is made,
 // so Done, or Escape, only leaves.
 
-import type { SensorTone } from '@fleetsight/contract';
+import type { SensorTone } from '@routly/contract';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { type Sensors, type Trips, type Unit, useLoad } from '@/api';

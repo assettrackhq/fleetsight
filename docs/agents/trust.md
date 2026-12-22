@@ -3,8 +3,8 @@
 ## A key is a person's, and acts as that person
 
 An agent never signs in with a password. It holds an API key a person made for themselves: in the
-console under Account → API keys, with `fleetsight key issue <name> --owner <email>` on the server,
-or through `fleetsight login`, which that person approves in the console. Every call the key makes
+console under Account → API keys, with `routly key issue <name> --owner <email>` on the server,
+or through `routly login`, which that person approves in the console. Every call the key makes
 is audited as the key, with its owner named in the row's `detail.owner`.
 
 ```mermaid
@@ -36,19 +36,19 @@ Why keys and not OAuth is argued in [../06-agent-access.md](../06-agent-access.m
 
 ### Where a client keeps its key
 
-| Client                  | Reads the key from                                                          |
-| ----------------------- | --------------------------------------------------------------------------- |
-| a plugin or `.mcp.json` | `${FLEETSIGHT_KEY}`, expanded by the client into the `Authorization` header |
-| `fleetsight call`       | `FLEETSIGHT_KEY`, then the file `fleetsight login` wrote; never a flag      |
-| `fleetsight mcp`        | `FLEETSIGHT_KEY`, or `--key fsk_…`; the flag is visible to `ps` on the box  |
+| Client                  | Reads the key from                                                      |
+| ----------------------- | ----------------------------------------------------------------------- |
+| a plugin or `.mcp.json` | `${ROUTLY_KEY}`, expanded by the client into the `Authorization` header |
+| `routly call`           | `ROUTLY_KEY`, then the file `routly login` wrote; never a flag          |
+| `routly mcp`            | `ROUTLY_KEY`, or `--key fsk_…`; the flag is visible to `ps` on the box  |
 
-`fleetsight login` keeps its key in `~/.config/fleetsight/credentials.json`, mode 0600, and not in
+`routly login` keeps its key in `~/.config/routly/credentials.json`, mode 0600, and not in
 the OS keychain, which headless servers and CI runners do not have; [cli.md](cli.md) has the
 reasoning and the order in which keys are tried.
 
 ### Approving a terminal
 
-A device-code login is phishable in one way: someone starts `fleetsight login` themselves and
+A device-code login is phishable in one way: someone starts `routly login` themselves and
 sends a person the link, hoping they approve it. The approval page guards against that by what it
 shows and says, not by a check:
 
@@ -70,7 +70,7 @@ client that sent it, in the row's `detail.client`.
 
 ```mermaid
 flowchart TD
-  H{transport} -- HTTP --> X{"X-FleetSight-Client header?"}
+  H{transport} -- HTTP --> X{"X-Routly-Client header?"}
   X -- yes --> N[its value]
   X -- no --> UA[User-Agent]
   H -- stdio / in process --> I["clientInfo from initialize<br/>name/version"]
@@ -82,7 +82,7 @@ flowchart TD
 
 HTTP has its own branch because the endpoint is stateless: the `initialize` that carried
 `clientInfo` was a different request, answered by a server that no longer exists. The CLI sends
-`X-FleetSight-Client: fleetsight-cli (<agent>)`, naming the agent harness it detected.
+`X-Routly-Client: routly-cli (<agent>)`, naming the agent harness it detected.
 
 The client name is what the client says it is. It tells an owner which integration made a call,
 so a misbehaving script can be found; it is not proof of anything. Access is decided by the key
@@ -91,7 +91,7 @@ alone, and the name is cleaned to printable ASCII so it cannot forge a line in a
 ### Reading it back
 
 ```sh
-fleetsight call list_audit --limit 20 | jq '.rows[] | {at, action, actorName, client: .detail.client, dryRun: .detail.dryRun}'
+routly call list_audit --limit 20 | jq '.rows[] | {at, action, actorName, client: .detail.client, dryRun: .detail.dryRun}'
 ```
 
 ## No telemetry
@@ -109,4 +109,4 @@ owner configures or can switch off, each with its `FS_*` variable:
 | a browser's push service  | a notification someone subscribed to        | not subscribing                 |
 | Sentry or GlitchTip       | a server failure, to the owner's own DSN    | `FS_SENTRY_DSN` empty (default) |
 
-The CLI talks to `FLEETSIGHT_URL` and nothing else.
+The CLI talks to `ROUTLY_URL` and nothing else.

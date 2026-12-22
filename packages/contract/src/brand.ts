@@ -36,7 +36,7 @@ export const brand = answer({
   supportUrl: link,
   privacyUrl: link,
   termsUrl: link,
-  poweredBy: z.boolean().describe('Whether "Powered by FleetSight" shows on the sign-in page.'),
+  poweredBy: z.boolean().describe('Whether "Powered by Routly" shows on the sign-in page.'),
 }).meta({ id: 'Brand' });
 export type Brand = z.infer<typeof brand>;
 

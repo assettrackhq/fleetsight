@@ -19,7 +19,7 @@
   "signin_text_forgot": "Enter the address you sign in with, and a link to choose a new password goes there.",
   "signin_text_letter_sent": "If {email} signs in here, a letter with a link is on its way. The link works once.",
   "signin_text_password_length": "At least {count} characters.",
-  "signin_text_product_name": "FleetSight Core",
+  "signin_text_product_name": "Routly Core",
   "signin_text_sign_in_now": "Sign in with your email and the new password.",
   "signin_tip_hide_password": "Hide password",
   "signin_tip_show_password": "Show password",

@@ -9,8 +9,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/api"
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/api"
+	"github.com/assettrackhq/routly/gateway/internal/device"
 )
 
 type fakeCommander struct {

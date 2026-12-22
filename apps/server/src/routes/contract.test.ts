@@ -1,4 +1,4 @@
-// Holds the reviewer's loop to @fleetsight/contract, status by status, named in the test: it
+// Holds the reviewer's loop to @routly/contract, status by status, named in the test: it
 // is where a change to the board is checked against its description by hand. Every other route is
 // held to the contract too, by the drift check in `routes/drift.ts`, which the whole suite runs
 // under; what this file adds is a refusal exercised on purpose rather than when a test happens to.
@@ -15,7 +15,7 @@ import {
   okAnswer,
   ROUTES,
   type Route,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 

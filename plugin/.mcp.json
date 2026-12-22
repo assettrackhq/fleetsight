@@ -1,9 +1,9 @@
 {
   "mcpServers": {
-    "fleetsight": {
+    "routly": {
       "type": "http",
-      "url": "${FLEETSIGHT_URL:-http://localhost:5181}/v1/mcp",
-      "headers": { "Authorization": "Bearer ${FLEETSIGHT_KEY}" }
+      "url": "${ROUTLY_URL:-http://localhost:5181}/v1/mcp",
+      "headers": { "Authorization": "Bearer ${ROUTLY_KEY}" }
     }
   }
 }

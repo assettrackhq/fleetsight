@@ -31,7 +31,7 @@ curl -s -X POST -H "Authorization: Bearer token" -H 'Content-Type: application/j
 | `/attachments` | `{"alarmNo":"…","terminalId":"…","time":"…","serial":1,"count":1}` | `0x9208` |
 | `/talk` | `{"channel":1}`, `{"channel":1,"listen":true}`, `{"stop":true}` | `0x9101` stream type 2 (two-way) or 3 (listen), `0x9102` command 4 |
 | `/photo` | `{"channel":1,"shots":1,"quality":5}` | `0x8801`; the answer's `mediaIds` are the files the camera sends next |
-| `/params` | `{"params":[{"id":1,"word":30},{"id":19,"text":"gw.fleetsight.app"}]}` | `0x8103`; the width comes from the body, as the standard's table defines it per parameter |
+| `/params` | `{"params":[{"id":1,"word":30},{"id":19,"text":"gw.routly.app"}]}` | `0x8103`; the width comes from the body, as the standard's table defines it per parameter |
 | `/params/query` | `{"ids":[1,19]}` or `{}` | `0x8106` or `0x8104`; the answer's `params` carry `id`, `hex` and a readable `number`/`text` |
 | `/reach` | none | `0x8106` for the heartbeat interval, one try within 5 s; always 200 with `{"state":"answered","rttMs":420,"heartbeatSeconds":60}`, `{"state":"silent"}` or `{"state":"not_connected"}` |
 | `/control` | `{"action":"reboot"}` | `0x8105`; `upgrade`, `connect`, `shutdown`, `reboot`, `factory`, `offline`, `radioOff` |
@@ -91,6 +91,6 @@ for the answer.
 | `custom` | `{"text":"getinfo"}` | — | the text as given |
 
 The answer is `{"text":"…","rttMs":420}`: what the device said back, as it said it (a JT/T 808
-parameter list as `0x0001:30;0x0013:gw.fleetsight.app`). A command the device does not take answers
+parameter list as `0x0001:30;0x0013:gw.routly.app`). A command the device does not take answers
 `409` with `code: "unsupported"`, a device not connected `409` with `not_connected`, a refusal `409`
 with `refused`, no answer in time `504` with `no_answer`, and properties that cannot be read `400`.

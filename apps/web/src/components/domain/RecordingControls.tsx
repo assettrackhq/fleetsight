@@ -1,7 +1,7 @@
 // What can be done with a recording: stop it while it runs, then save it to the library or
 // discard it; an event is made from the library. The same controls beside the cameras and in the sidebar.
 
-import { SECOND_MS } from '@fleetsight/contract';
+import { SECOND_MS } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import { Circle, Pause, Play, Square } from '@/components/icons';
 import { Button } from '@/components/ui/button';

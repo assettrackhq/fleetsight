@@ -1,7 +1,7 @@
 // Where a device dials: the install's host and the port of each protocol asked for. Shown on a unit
 // whose device has not been heard yet, and on the install's settings for every protocol.
 
-import { DEVICE_KINDS, type UnitProtocol } from '@fleetsight/contract';
+import { DEVICE_KINDS, type UnitProtocol } from '@routly/contract';
 import type { Settings } from '@/api';
 import { Network, Plug } from '@/components/icons';
 import { ValueRow } from '@/components/ui/setting-rows';

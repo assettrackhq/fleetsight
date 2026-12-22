@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 type key struct{ ident, day string }

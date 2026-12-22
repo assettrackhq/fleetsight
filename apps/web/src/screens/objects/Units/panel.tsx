@@ -1,7 +1,7 @@
 // One unit beside the list, as a group is: its name in the head, removing it and its own page under
 // the ⋯, every other setting a row kept the moment it changes.
 
-import { isDeviceProtocol } from '@fleetsight/contract';
+import { isDeviceProtocol } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import type { Settings, Unit, UnitPatch } from '@/api';
 import { UnitRows } from '@/components/domain/UnitRows';

@@ -24,11 +24,11 @@ export const accessLimits = {
     /// A key's last-used time is stamped at most this often: a busy agent would otherwise turn every
     /// call into a write to the same row.
     keyTouch: num('FS_KEY_TOUCH_SECONDS', 60) * SECOND_MS,
-    /// How long a code `fleetsight login` prints waits for a person to approve it, and how often
+    /// How long a code `routly login` prints waits for a person to approve it, and how often
     /// the terminal asks whether they have. Long enough to sign in to the console first.
     deviceLife: num('FS_DEVICE_MINUTES', 10) * MINUTE_MS,
     devicePoll: num('FS_DEVICE_POLL_SECONDS', 5) * SECOND_MS,
-    /// Sign-ins one address may start in a window: a person runs `fleetsight login` a few times,
+    /// Sign-ins one address may start in a window: a person runs `routly login` a few times,
     /// a script that floods the route fills the table and costs a sweep each time.
     deviceStarts: num('FS_DEVICE_STARTS', 10),
     deviceStartWindow: num('FS_DEVICE_START_WINDOW_MINUTES', 10) * MINUTE_MS,

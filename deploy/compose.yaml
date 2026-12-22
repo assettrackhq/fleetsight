@@ -3,7 +3,7 @@
 #
 # Both images are published from this repository; `docker compose up -d --build` builds the
 # server from a clone instead, and `gateway/Dockerfile` builds the gateway.
-name: fleetsight
+name: routly
 
 # One JSON line per request from the server; rotated so a quiet box does not fill its disk.
 x-logging: &logging
@@ -14,7 +14,7 @@ x-logging: &logging
 
 services:
   gateway:
-    image: ghcr.io/assettrackhq/fleetsight-gateway:${FS_GATEWAY_TAG:-latest}
+    image: ghcr.io/assettrackhq/routly-gateway:${FS_GATEWAY_TAG:-latest}
     restart: unless-stopped
     environment:
       FS_INGEST_URL: http://server:5181/v1/ingest
@@ -28,7 +28,7 @@ services:
       FS_N9M_ADDR: 0.0.0.0:8810
       FS_N9M_PUBLIC_PORT: ${FS_N9M_PORT:-8810}
       FS_FTP_PUBLIC_HOST: ${FS_PUBLIC_HOST}
-      FS_FTP_USER: ${FS_FTP_USER:-fleetsight}
+      FS_FTP_USER: ${FS_FTP_USER:-routly}
       FS_FTP_PASS: ${FS_FTP_PASS:?set the ftp password the camera is given}
       FS_FTP_PASSIVE_FROM: ${FS_FTP_PASSIVE_FROM:-8830}
       FS_FTP_PASSIVE_TO: ${FS_FTP_PASSIVE_TO:-8840}
@@ -53,26 +53,26 @@ services:
     image: postgres:17
     restart: unless-stopped
     environment:
-      POSTGRES_USER: fleetsight
+      POSTGRES_USER: routly
       # The superuser: administration and pg_dump. The server does not connect as it.
       POSTGRES_PASSWORD: ${FS_DB_PASSWORD:?set the database password}
       # The login the server connects as, created by postgres-init.sh on the first start.
       FS_DB_APP_PASSWORD: ${FS_DB_APP_PASSWORD:?set the password of the server's database role}
       # Byte order for text, as the embedded Postgres in development and tests sorts it.
       POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
-      POSTGRES_DB: fleetsight
+      POSTGRES_DB: routly
     volumes:
       - postgres:/var/lib/postgresql/data
       - ./postgres-init.sh:/docker-entrypoint-initdb.d/10-owner.sh:ro
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "fleetsight", "-d", "fleetsight"]
+      test: ["CMD", "pg_isready", "-U", "routly", "-d", "routly"]
       interval: 5s
       timeout: 3s
       retries: 10
     logging: *logging
 
   server:
-    image: ghcr.io/assettrackhq/fleetsight:${FS_TAG:-latest}
+    image: ghcr.io/assettrackhq/routly:${FS_TAG:-latest}
     build:
       context: ..
       dockerfile: apps/server/Dockerfile
@@ -91,7 +91,7 @@ services:
       # The superuser password stays out of the server's environment: env_file would pass it, and
       # with it a way past row-level security.
       FS_DB_PASSWORD: ""
-      FS_DATABASE_URL: postgres://fleetsight_app:${FS_DB_APP_PASSWORD}@postgres:5432/fleetsight
+      FS_DATABASE_URL: postgres://routly_app:${FS_DB_APP_PASSWORD}@postgres:5432/routly
       FS_MEDIA_DIR: /media
       # The gateway writes playlists under the media directory it shares with the server.
       FS_LIVE_DIR: /media/live

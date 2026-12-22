@@ -1,5 +1,5 @@
 // The words an alert's templates are filled with, from what its firing measured.
-import { HOUR_S, MINUTE_S, typeName } from '@fleetsight/contract';
+import { HOUR_S, MINUTE_S, typeName } from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { db } from '../../db/client.js';

@@ -17,7 +17,7 @@ RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
 
 FROM base AS deps
 # The trailing dots take the workspace packages the app imports, with their own dependencies.
-RUN pnpm install --filter @fleetsight/server... --frozen-lockfile
+RUN pnpm install --filter @routly/server... --frozen-lockfile
 
 # The console is static files, the same on every platform, so it builds on the runner's own:
 # under QEMU the arm64 vite build dies with an illegal instruction.
@@ -25,10 +25,10 @@ FROM --platform=$BUILDPLATFORM node:26-slim AS console
 WORKDIR /app
 COPY --from=manifests / ./
 RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
-RUN pnpm install --filter @fleetsight/web... --frozen-lockfile
+RUN pnpm install --filter @routly/web... --frozen-lockfile
 COPY packages/contract packages/contract
 COPY apps/web apps/web
-RUN pnpm --filter @fleetsight/web build
+RUN pnpm --filter @routly/web build
 
 FROM base
 # tsx runs the sources, so what the build stage installed is the runtime: there is nothing to emit.

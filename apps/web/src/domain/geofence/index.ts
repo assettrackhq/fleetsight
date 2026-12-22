@@ -2,7 +2,7 @@
 // every kind, a circle's centre and a line's route being the first part's outline, so a half-drawn
 // shape has somewhere to live before the contract's ZoneShape can describe it.
 
-import { unwrapped, wrapped } from '@fleetsight/contract';
+import { unwrapped, wrapped } from '@routly/contract';
 import type { ZoneShape } from '@/api';
 import { area, framed, inPlace, type Part, type Point } from './rings';
 

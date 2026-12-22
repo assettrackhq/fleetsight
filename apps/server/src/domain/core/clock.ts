@@ -2,7 +2,7 @@
 // with no zone on it. Each camera's offset is learned from its own live reports, so this install
 // stores and shows UTC and asks a camera for footage in the camera's own time.
 
-import type { IngestBatch } from '@fleetsight/contract';
+import type { IngestBatch } from '@routly/contract';
 import { and, eq, inArray } from 'drizzle-orm';
 import { HOUR_MS, MINUTE_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';

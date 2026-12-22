@@ -1,7 +1,7 @@
 // What the fixtures cannot hold flat: filtering, paging and the per-unit series.
 // Computed on every call, because a screen asks for a window, not for the whole table.
 
-import { hasAlarms } from '@fleetsight/contract';
+import { hasAlarms } from '@routly/contract';
 import type {
   Comment,
   DataUsage,

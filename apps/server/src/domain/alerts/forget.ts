@@ -1,6 +1,6 @@
 // What an alert keeps when something it names is removed: a person, a unit or group, a zone.
 
-import type { AlertCondition, AlertFilter } from '@fleetsight/contract';
+import type { AlertCondition, AlertFilter } from '@routly/contract';
 import { eq, sql } from 'drizzle-orm';
 import { serially } from '../../adapters/engine/index.js';
 import { columns, db } from '../../db/client.js';

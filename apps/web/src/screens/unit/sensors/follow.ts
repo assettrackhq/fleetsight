@@ -7,7 +7,7 @@ import {
   type SensorType,
   SINGLE_TYPES,
   templateSensors,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 
 const single = (s: Pick<SensorDef, 'type'>) => SINGLE_TYPES.includes(s.type as SensorType);
 

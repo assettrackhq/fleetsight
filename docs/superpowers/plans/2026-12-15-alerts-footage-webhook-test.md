@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Contract first (`packages/contract/src`), then `pnpm --filter @fleetsight/contract openapi` (commit `openapi.json`), then server, then console. No wire shape declared twice.
+- Contract first (`packages/contract/src`), then `pnpm --filter @routly/contract openapi` (commit `openapi.json`), then server, then console. No wire shape declared twice.
 - Domain modules are imported through their `index.ts`; no `.ts`/`.tsx` source file over 350 lines (`pnpm max-lines`). `config/limits.ts` is already at 347 lines: every new limit goes in `config/notifyLimits.ts`.
 - New limits, each with a comment saying why: `FS_ALERT_PULL_MARGIN_SECONDS` = 30, `FS_ALERT_PULLS_PER_DAY` = 20, `FS_WEBHOOK_DEADLINE_SECONDS` = 10, `FS_ALERT_TEST_DAYS` = 31, `FS_ALERT_TEST_MOST` = 500. New env `FS_WEBHOOK_SECRET` (`env.webhookSecret`, empty by default).
 - Every write by a person or key is audited (`audited`); the test is a read and is not audited. MCP errors via `fail(code, error, hint)`.
@@ -134,7 +134,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, signature and outbound 
 - Modify: `apps/server/src/domain/alerts/validate.ts:149-163` (`actionError`), `:250-252` (normaliser)
 - Modify: `apps/server/src/domain/alerts/deeds.ts:323-340` (`perform` cases, temporary)
 - Modify: `apps/web/src/screens/settings/Alerts/model.ts:55-60,118-123`, `parts.tsx:160-165,187-197`, `apps/web/messages/settings/en.json`
-- Modify: `plugin/skills/fleetsight/SKILL.md` (save_alert row: name the action kinds)
+- Modify: `plugin/skills/routly/SKILL.md` (save_alert row: name the action kinds)
 - Test: `apps/server/src/routes/alerts.test.ts` (extend "refuses an alert that names what is not there…"), `apps/web/src/screens/settings/Alerts/model.test.ts`
 
 **Interfaces:**
@@ -191,12 +191,12 @@ In `model.test.ts`: `bodyOf` of a draft whose only action is `actionOf('webhook'
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `cd apps/server && npx vitest run src/routes/alerts.test.ts --no-file-parallelism` and `pnpm --filter @fleetsight/web test -- model`
+Run: `cd apps/server && npx vitest run src/routes/alerts.test.ts --no-file-parallelism` and `pnpm --filter @routly/web test -- model`
 Expected: FAIL, the contract rejects `kind: 'video'` with a zod message.
 
 - [ ] **Step 3: Implement**
 
-Contract variants, then `pnpm --filter @fleetsight/contract openapi`, `pnpm check --write` (biome format), `pnpm mobile-types`. In `actionError`: return before the `missingOf(user, …)` line for the three kinds (they name no people); video: `beforeS + afterS > 0`, `* 1000 <= limits.footage.longestPull` (message shared with `requestFootage`'s), every channel `isChannelNumber`; image: channels the same; webhook: the order of checks above, URL via `new URL()`, host via `refusedHost(url.hostname)`. Normaliser: video/image channels deduplicated and sorted; webhook `url` stored as `new URL(url).href`. Web: entries, defaults and messages `settings_select_action_video`, `settings_select_action_image`, `settings_select_action_webhook`. SKILL.md save_alert row lists `actions` kinds `task, email, push, popup, video, image, webhook`.
+Contract variants, then `pnpm --filter @routly/contract openapi`, `pnpm check --write` (biome format), `pnpm mobile-types`. In `actionError`: return before the `missingOf(user, …)` line for the three kinds (they name no people); video: `beforeS + afterS > 0`, `* 1000 <= limits.footage.longestPull` (message shared with `requestFootage`'s), every channel `isChannelNumber`; image: channels the same; webhook: the order of checks above, URL via `new URL()`, host via `refusedHost(url.hostname)`. Normaliser: video/image channels deduplicated and sorted; webhook `url` stored as `new URL(url).href`. Web: entries, defaults and messages `settings_select_action_video`, `settings_select_action_image`, `settings_select_action_webhook`. SKILL.md save_alert row lists `actions` kinds `task, email, push, popup, video, image, webhook`.
 
 - [ ] **Step 4: Run to verify they pass**
 
@@ -367,7 +367,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts act and firings 
 - Produces:
   - `webhook(action: Extract<AlertAction,{kind:'webhook'}>, scene: Scene, delivery: string, now: Date): Promise<Result>` → `{ status }`.
   - `payloadOf(scene: Scene, delivery: string): Promise<WebhookPayload>` — exactly `{ version: 1, delivery, alert: { id, name, level }, firing: { id, at, edge, status }, unit: { id, name, plate }, trigger, values, card: { id, link } | null }`; `values` from `valuesOf(firing, card)`; `link` is `values.link ?? null`.
-- Headers: `content-type: application/json`, `x-fleetsight-timestamp: <unix s of now>`, `x-fleetsight-signature: sign(secret, ts, body)`.
+- Headers: `content-type: application/json`, `x-routly-timestamp: <unix s of now>`, `x-routly-signature: sign(secret, ts, body)`.
 - Outcomes: 2xx → `{ status }`; 408, 429, 5xx → `throw new Error(\`the endpoint answered ${status}\`)`(retried); other status (3xx included) →`Hopeless(\`the endpoint answered ${status}\`)`; `{ refused }`→`Hopeless(refused)`; empty secret → `Hopeless('set FS_WEBHOOK_SECRET on the server')`; thrown network/timeout → retried.
 - Claim rule (SQL in `runOne`'s `where`): when the row's kind is `webhook`, `notExists` an `alert_action` of kind `webhook`, status `waiting`, whose firing has the same `alert_id` and sorts before this one's firing by `(at, id)`.
 
@@ -379,7 +379,7 @@ it('posts the fixed payload signed with the secret, the delivery stable across r
   // both calls: same body; JSON.parse(body) toMatchObject({ version:1, delivery:'<firing>-a0',
   //   alert:{ id, name:'Speeding', level:'high' }, firing:{ id, edge:'start', status:'fired' },
   //   unit:{ id:'van', name:'Van 7', plate:'ABC 123' }, card:null })
-  // headers['x-fleetsight-signature'] === sign('test-secret', headers['x-fleetsight-timestamp'], body)
+  // headers['x-routly-signature'] === sign('test-secret', headers['x-routly-timestamp'], body)
   // after second run: status 'done', result { status: 204 }, tries 2
 it('fails at once on a 404, a redirect or a private address', …)
   // 404 → failed tries 1; 302 → failed; { refused:'the host resolves to a private address' } → failed, error says so
@@ -513,7 +513,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts, engine adapter 
 - Modify: `packages/contract/src/mcp.ts` (row after `delete_alert`, ~line 300)
 - Modify: `apps/server/src/routes/alerts.ts` (`alerts.post('/test', …)` before the `/:id` routes)
 - Modify: `apps/server/src/mcp/tools/schemas.ts:69-77`, `apps/server/src/mcp/tools/alerts.ts`, `apps/server/src/mcp/tools/index.ts:19-20`
-- Modify: `plugin/skills/fleetsight/SKILL.md` (tool row), `README.md:10,29,75` (50 → 51, "fifty" → "fifty-one"), `docs/01-scope.md:65` (testing is in; camera triggers excepted)
+- Modify: `plugin/skills/routly/SKILL.md` (tool row), `README.md:10,29,75` (50 → 51, "fifty" → "fifty-one"), `docs/01-scope.md:65` (testing is in; camera triggers excepted)
 - Test: `apps/server/src/routes/alerts.test.ts`, `apps/server/src/mcp/alerts.test.ts`
 
 **Interfaces:**
@@ -538,7 +538,7 @@ Checked: pnpm check, pnpm -r type-check, pnpm max-lines, alerts, engine adapter 
 Run: `cd apps/server && npx vitest run src/routes/alerts.test.ts src/mcp/alerts.test.ts --no-file-parallelism`
 Expected: FAIL, 404 on the route / no tool `test_alert`.
 
-- [ ] **Step 3: Implement** contract file, `pnpm --filter @fleetsight/contract openapi`, `pnpm check --write`, `pnpm mobile-types`, then route, tool, SKILL.md row (`| test_alert | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId`or`alert`, `unitId`, `days`) |`), README count in all three places, scope sentence.
+- [ ] **Step 3: Implement** contract file, `pnpm --filter @routly/contract openapi`, `pnpm check --write`, `pnpm mobile-types`, then route, tool, SKILL.md row (`| test_alert | what an alert, saved or a draft, would have fired on one unit over its last days, nothing written (`alertId`or`alert`, `unitId`, `days`) |`), README count in all three places, scope sentence.
 
 - [ ] **Step 4: Run to verify they pass**, plus `npx vitest run src/routes/surface.test.ts src/routes/drift.test.ts src/routes/contract.test.ts src/mcp/surface.test.ts --no-file-parallelism`; then `pnpm check && pnpm -r type-check && pnpm max-lines`.
 
@@ -571,7 +571,7 @@ Dispatch the `ux-ui` agent with this task and the spec's Console section. It reu
 
 **Interfaces:**
 
-- Consumes: `AlertTest`, `AlertTestBody`, `TestFiring`, `TEST_FIRING_STATUS` from `@fleetsight/contract`; `POST /v1/alerts/test`.
+- Consumes: `AlertTest`, `AlertTestBody`, `TestFiring`, `TEST_FIRING_STATUS` from `@routly/contract`; `POST /v1/alerts/test`.
 - Produces:
   - Video rows: Channels (the chosen unit's channel names when exactly one unit is chosen, else 1..n from the unit list's most channels), Before (s), After (s), Quality (SD/HD), When (now / when online). Image: Channels. Webhook: URL.
   - `linkOf(a: AlertFiring['actions'][number]): string | null` in `firings.tsx` — video with `result.eventId` → `/events/<id>`; video with `result.requestId` → `/video/requests`; image with `result.mediaIds[0]` → `/video/library` (the library item route the Library screen reads; use its existing query parameter if it has one).
@@ -586,13 +586,13 @@ Dispatch the `ux-ui` agent with this task and the spec's Console section. It reu
 
 - [ ] **Step 2: Run to verify they fail**
 
-Run: `pnpm --filter @fleetsight/web test -- model` — FAIL, `linkOf` not exported.
+Run: `pnpm --filter @routly/web test -- model` — FAIL, `linkOf` not exported.
 
 - [ ] **Step 3: Implement** (ux-ui agent). No helper sentences, no `" · "` joins, settings auto-apply.
 
 - [ ] **Step 4: Run to verify they pass**
 
-Run: `pnpm --filter @fleetsight/web test`, `pnpm --filter @fleetsight/web build`, `pnpm --filter @fleetsight/web e2e -- alerts`, then `pnpm check && pnpm -r type-check && pnpm max-lines`.
+Run: `pnpm --filter @routly/web test`, `pnpm --filter @routly/web build`, `pnpm --filter @routly/web e2e -- alerts`, then `pnpm check && pnpm -r type-check && pnpm max-lines`.
 
 - [ ] **Step 5: Commit**
 

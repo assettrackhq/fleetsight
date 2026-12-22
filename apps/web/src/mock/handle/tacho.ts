@@ -7,7 +7,7 @@ import {
   type TachoCompliance,
   type TachoDue,
   type TachoFile,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { drivers, units } from '../fixtures';
 import {
   cards,

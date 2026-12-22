@@ -1,5 +1,5 @@
 // The units closest to a point, by great-circle distance from their last fix.
-import { METRES_PER_KM } from '@fleetsight/contract';
+import { METRES_PER_KM } from '@routly/contract';
 import { haversineDistance } from 'fleet-telematics-engine';
 import { listStatuses, type UnitStatus } from './units.js';
 

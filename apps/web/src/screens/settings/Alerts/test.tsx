@@ -1,7 +1,7 @@
 // The alert as it stands in the editor, saved or not, run over one unit's last days: what it would
 // have fired, in the firings table's columns. Nothing is written.
 
-import type { AlertTest, AlertTestBody, TestFiring } from '@fleetsight/contract';
+import type { AlertTest, AlertTestBody, TestFiring } from '@routly/contract';
 import { useState } from 'react';
 import { api, useSend } from '@/api';
 import { CalendarDays, History, Play, VehicleFront } from '@/components/icons';

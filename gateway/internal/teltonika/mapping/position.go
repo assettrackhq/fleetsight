@@ -8,7 +8,7 @@ import (
 
 	"github.com/assettrackhq/teltonika"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // Map turns one record into the position it reports and the events it raises. kind is "live" or "batch".

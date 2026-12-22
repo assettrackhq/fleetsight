@@ -52,7 +52,7 @@ describe('totp', () => {
   it('writes an otpauth URL an app can read', () => {
     const url = new URL(otpauthUrl(SEED, 'ops@example.com'));
     expect(url.protocol).toBe('otpauth:');
-    expect(decodeURIComponent(url.pathname)).toBe('/FleetSight:ops@example.com');
+    expect(decodeURIComponent(url.pathname)).toBe('/Routly:ops@example.com');
     expect(url.searchParams.get('secret')).toBe(SEED);
     expect(url.searchParams.get('digits')).toBe('6');
     expect(url.searchParams.get('period')).toBe('30');

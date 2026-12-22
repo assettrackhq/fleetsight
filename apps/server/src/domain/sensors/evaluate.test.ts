@@ -1,4 +1,4 @@
-import { DIGITAL_TYPES, SENSOR_TYPES, type SensorDef } from '@fleetsight/contract';
+import { DIGITAL_TYPES, SENSOR_TYPES, type SensorDef } from '@routly/contract';
 import { describe, expect, it } from 'vitest';
 import { compileSet } from './compile.js';
 import { withDefaults } from './defaults.js';

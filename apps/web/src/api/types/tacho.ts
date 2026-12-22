@@ -1,5 +1,5 @@
 // The tachograph archive: the files kept, whose they are, and when the next download is due. The
-// shapes come from @fleetsight/contract.
+// shapes come from @routly/contract.
 export type {
   TachoAssignBody,
   TachoCompliance,
@@ -13,4 +13,4 @@ export type {
   TachoSyncState,
   TachoUnit,
   TachoUnitBody,
-} from '@fleetsight/contract';
+} from '@routly/contract';

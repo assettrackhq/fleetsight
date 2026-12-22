@@ -14,7 +14,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
+	"github.com/assettrackhq/routly/gateway/internal/ingest"
 )
 
 // TestEveryCodeIsInTheFixture holds the three lists to one: the Code constants declared in

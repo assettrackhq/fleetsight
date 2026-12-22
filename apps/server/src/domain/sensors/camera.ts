@@ -1,6 +1,6 @@
 // The card state a unit's Storage sensor reads, which its camera status takes over the camera's
 // own notices.
-import { SD_STATES, type SdState, type SensorDef } from '@fleetsight/contract';
+import { SD_STATES, type SdState, type SensorDef } from '@routly/contract';
 import { ON_OFF } from './defaults.js';
 import { readingOf, type SensorValue } from './evaluate.js';
 

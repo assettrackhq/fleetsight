@@ -6,7 +6,7 @@ import (
 
 	tserver "github.com/assettrackhq/teltonika/server"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 func (l *Listener) accept(imei string, addr net.Addr) bool {

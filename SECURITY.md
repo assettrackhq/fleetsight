@@ -28,4 +28,4 @@ configuration beside it, and the camera gateway in `gateway/`. The protocol libr
 Two things are known and deliberate, so they are not findings. The camera ports accept
 plain TCP, because JT/T 808 devices offer nothing else; keep them on a host you are willing
 to expose. The install script prints the owner password once and writes the generated
-secrets to `/opt/fleetsight/.env` — that file is the keys to the install.
+secrets to `/opt/routly/.env` — that file is the keys to the install.

@@ -1,7 +1,7 @@
 // What the sensor panel follows while a write is in flight: a create or detach moves it only from
 // the panel that began it, a rename shows what the server kept, and one delete or detach is sent at a time.
 
-import type { SensorBody } from '@fleetsight/contract';
+import type { SensorBody } from '@routly/contract';
 
 export type Open = { id: string } | { draft: SensorBody; n: number } | null;
 

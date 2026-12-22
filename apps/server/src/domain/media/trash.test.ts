@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, expect, it } from 'vitest';
 
-const store = mkdtempSync(join(tmpdir(), 'fleetsight-'));
+const store = mkdtempSync(join(tmpdir(), 'routly-'));
 const ports = await import('../../ports/index.js');
 const { diskMedia } = await import('../../ports/disk.js');
 ports.install({ ...ports.deps(), media: diskMedia(store) });

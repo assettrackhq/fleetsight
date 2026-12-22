@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ContractError, createClient, FleetSightError } from './index.js';
+import { ContractError, createClient, RoutlyError } from './index.js';
 
 type Call = { url: string; method: string; body: unknown };
 
@@ -37,7 +37,7 @@ describe('createClient', () => {
   it('turns a refusal into an error that carries the status', async () => {
     const { client } = stub({ error: 'not allowed: card.write' }, 403);
     const refused = client.comment('ev-1', 'hi');
-    await expect(refused).rejects.toBeInstanceOf(FleetSightError);
+    await expect(refused).rejects.toBeInstanceOf(RoutlyError);
     await expect(refused).rejects.toMatchObject({
       status: 403,
       message: 'not allowed: card.write',

@@ -1,4 +1,4 @@
-import { ASSIGNMENT_SOURCES, DRIVER_IDENT_KINDS, DRIVER_STATUS } from '@fleetsight/contract';
+import { ASSIGNMENT_SOURCES, DRIVER_IDENT_KINDS, DRIVER_STATUS } from '@routly/contract';
 import { sql } from 'drizzle-orm';
 import { date, index, pgTable, text, uniqueIndex } from 'drizzle-orm/pg-core';
 import { vehicle } from './fleet.js';

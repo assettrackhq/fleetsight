@@ -2,12 +2,7 @@
 // is checked and whether it has camera channels. And the line a unit shows when its device turned
 // out to speak another protocol than it was added as.
 
-import {
-  DEVICE_KINDS,
-  PROTOCOL_NAMES,
-  UNIT_PROTOCOLS,
-  type UnitProtocol,
-} from '@fleetsight/contract';
+import { DEVICE_KINDS, PROTOCOL_NAMES, UNIT_PROTOCOLS, type UnitProtocol } from '@routly/contract';
 import type { Unit } from '@/api';
 import { Satellite, Video } from '@/components/icons';
 import { ActionRow, RowGroup } from '@/components/ui/setting-rows';

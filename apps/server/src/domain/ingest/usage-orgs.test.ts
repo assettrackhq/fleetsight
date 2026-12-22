@@ -1,6 +1,6 @@
 // A camera's day of traffic is counted per organisation: the one it reported under before a move
 // keeps its row, and the one it moved to starts its own instead of failing the batch.
-import type { IngestBatch } from '@fleetsight/contract';
+import type { IngestBatch } from '@routly/contract';
 import { expect, it } from 'vitest';
 
 const ports = await import('../../ports/index.js');

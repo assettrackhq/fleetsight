@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 import type { Vars } from './kit.js';
 
-const store = mkdtempSync(join(tmpdir(), 'fleetsight-'));
+const store = mkdtempSync(join(tmpdir(), 'routly-'));
 const ports = await import('../ports/index.js');
 const { diskMedia } = await import('../ports/disk.js');
 ports.install({ ...ports.deps(), media: diskMedia(store) });

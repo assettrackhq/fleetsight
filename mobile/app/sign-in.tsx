@@ -66,7 +66,7 @@ export default function SignIn() {
         <View style={{ gap: SPACE.xs, marginBottom: SPACE.sm }}>
           <Icon name="car.2.fill" size={44} tone="accent" style={{ marginBottom: SPACE.md }} />
           <Txt face="large" heading>
-            FleetSight
+            Routly
           </Txt>
           <Txt face="subhead" tone="muted">
             Sign in to the install you review for.

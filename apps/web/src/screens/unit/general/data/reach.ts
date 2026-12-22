@@ -1,7 +1,7 @@
 // Reach: whether a connected camera answers now, asked once as the card showing it opens, and the
 // camera's line in words.
 
-import { SECOND_MS } from '@fleetsight/contract';
+import { SECOND_MS } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import { api, type Reach, type Unit } from '@/api';
 import { ago, num } from '@/format';

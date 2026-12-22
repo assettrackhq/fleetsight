@@ -1,7 +1,7 @@
 // An invitation is one link: mailed when a relay is set, handed over by whoever made it otherwise.
 // Only the token's hash is stored, so a copy of the database is not a pocketful of sign-ins.
 import { createHash, randomBytes } from 'node:crypto';
-import { PASSWORD_MIN } from '@fleetsight/contract';
+import { PASSWORD_MIN } from '@routly/contract';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 import { hashPassword } from '../auth/password.js';
 import { limits } from '../config/limits.js';

@@ -1,6 +1,6 @@
 // The demo's import: the same outcomes the server gives, matched by ident, without its transaction.
 // A unit it adds has not dialled in yet, so the commissioning table starts with everything waiting.
-import type { UnitImported, UnitImportLine, UnitImportRow } from '@fleetsight/contract';
+import type { UnitImported, UnitImportLine, UnitImportRow } from '@routly/contract';
 import { back, unit, unitGroups, units } from '../fixtures';
 
 export function importAnswer(body: Record<string, unknown>): UnitImported {

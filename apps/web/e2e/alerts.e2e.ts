@@ -2,8 +2,9 @@
 // a speeding run fed through the ingest a gateway posts to, its card on the board and its firing in
 // Log → Alerts with the way to the card, the same run found again by the panel's Test, then the
 // alert switched off from the table.
-import type { Alert, AlertFirings, Alerts, EventPage, Units, Zone } from '@fleetsight/contract';
+
 import { expect, test } from '@playwright/test';
+import type { Alert, AlertFirings, Alerts, EventPage, Units, Zone } from '@routly/contract';
 import { read } from './read.ts';
 
 // A name of its own, so the demo's alerts and a rerun on the same stand never meet this one.

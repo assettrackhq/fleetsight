@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/media"
 )
 
 // Options is everything the receiver needs; Files is the seam that keeps the handlers

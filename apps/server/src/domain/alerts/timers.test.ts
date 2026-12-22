@@ -1,6 +1,6 @@
 // What the server's clock closes and the schedule a fleet keeps: an end after silence, a unit gone
 // quiet and back, and a window read in the install's time zone.
-import type { AlertBody, IngestPosition } from '@fleetsight/contract';
+import type { AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');

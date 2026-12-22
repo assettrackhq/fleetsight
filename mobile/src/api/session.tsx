@@ -12,9 +12,9 @@ import {
 import { ApiError, call, holdCookie, send } from './client';
 import type { Me } from './schema';
 
-const INSTALL = 'fleetsight.install';
-const COOKIE = 'fleetsight.cookie';
-const PENDING = 'fleetsight.signout';
+const INSTALL = 'routly.install';
+const COOKIE = 'routly.cookie';
+const PENDING = 'routly.signout';
 const NAME = 'fs_session';
 
 /**
@@ -88,7 +88,7 @@ export const useSession = (): Session => {
 export const lastInstall = async (): Promise<string> => {
   const held =
     (await Store.getItemAsync(INSTALL).catch(() => null)) ??
-    process.env.EXPO_PUBLIC_FLEETSIGHT_URL ??
+    process.env.EXPO_PUBLIC_ROUTLY_URL ??
     '';
   if (!held) return '';
   try {

@@ -21,21 +21,21 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/terminal"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/api"
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ftp"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
-	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/api"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/ftp"
+	"github.com/assettrackhq/routly/gateway/internal/ingest"
+	"github.com/assettrackhq/routly/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/pull"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 const requestID = "sdr_e2e_1"
 
 // clip is what the camera "cuts off its card" — bytes with a shape, so a truncated upload
 // would be visible rather than merely shorter.
-var clip = bytes.Repeat([]byte("FLEETSIGHTMP4"), 4096)
+var clip = bytes.Repeat([]byte("ROUTLYMP4"), 4096)
 
 func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 	platform := newPlatform(t)
@@ -59,7 +59,7 @@ func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 	host, portText, _ := net.SplitHostPort(ftpAddr)
 	ftpPort, _ := strconv.Atoi(portText)
 	cards := ftp.New(ftp.Options{
-		Addr: ftpAddr, User: "fleetsight", Pass: "secret", PublicIP: host,
+		Addr: ftpAddr, User: "routly", Pass: "secret", PublicIP: host,
 		Stored: ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Stored,
 		Store:  ftp.Collector{Files: media.Keeper{Store: store, Sink: out}, Pulls: pulls}.Put,
 	})
@@ -79,7 +79,7 @@ func TestAWindowPulledOffTheCardBecomesAClip(t *testing.T) {
 
 	control := httptest.NewServer(api.Handler(api.Options{
 		Token: "test-token", Server: cameras, Sink: out, Pulls: pulls,
-		FTPHost: host, FTPPort: ftpPort, FTPUser: "fleetsight", FTPPass: "secret",
+		FTPHost: host, FTPPort: ftpPort, FTPUser: "routly", FTPPass: "secret",
 		Loc: time.UTC,
 	}))
 	defer control.Close()

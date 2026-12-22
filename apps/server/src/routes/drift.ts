@@ -2,7 +2,7 @@
 // for that status, so a route that adds, drops or retypes a field fails whichever test happened to
 // call it. It is switched on by FS_CONTRACT_CHECK, which only the suite sets: this is not a guard,
 // and an install must never pay for it.
-import { type Route, routeFor } from '@fleetsight/contract';
+import { type Route, routeFor } from '@routly/contract';
 import type { MiddlewareHandler } from 'hono';
 import { matchedRoutes } from 'hono/route';
 

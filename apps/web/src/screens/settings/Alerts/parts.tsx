@@ -6,7 +6,7 @@ import {
   type AlertAction,
   type AlertFilter,
   type Unit,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import type { ReactNode } from 'react';
 import type { People } from '@/api';
 import {

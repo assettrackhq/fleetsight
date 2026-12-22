@@ -1,7 +1,7 @@
 // The alert routes through buildApp(), so the drift check holds every answer to the contract: who
 // may read and write, what a refusal says, the audit row every write leaves, and the firings list.
 
-import type { AlertAction } from '@fleetsight/contract';
+import type { AlertAction } from '@routly/contract';
 import { expect, it } from 'vitest';
 import type { User } from '../db/schema.js';
 

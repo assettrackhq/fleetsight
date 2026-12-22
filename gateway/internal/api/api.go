@@ -16,14 +16,14 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
-	clockbook "github.com/assettrackhq/fleetsight/gateway/internal/clock"
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
-	"github.com/assettrackhq/fleetsight/gateway/internal/ingest"
-	"github.com/assettrackhq/fleetsight/gateway/internal/live"
-	"github.com/assettrackhq/fleetsight/gateway/internal/n9mlink"
-	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
-	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	clockbook "github.com/assettrackhq/routly/gateway/internal/clock"
+	"github.com/assettrackhq/routly/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/ingest"
+	"github.com/assettrackhq/routly/gateway/internal/live"
+	"github.com/assettrackhq/routly/gateway/internal/n9mlink"
+	"github.com/assettrackhq/routly/gateway/internal/pull"
+	"github.com/assettrackhq/routly/gateway/internal/rawlog"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 // DefaultCommandWait is how long a caller waits for a camera to answer. Longer than a round

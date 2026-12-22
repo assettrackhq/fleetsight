@@ -7,7 +7,7 @@ import {
   ingestMedia,
   ingestPosition,
   ingestUsage,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import type { z } from 'zod';
 import { log } from '../../infra/log.js';
 

@@ -1,6 +1,6 @@
 // The TachoSync link over HTTP. The API key comes in on a body and is never answered, logged or
 // put in an audit row; the audit names the company.
-import { tachoSyncCompaniesBody, tachoSyncLinkBody } from '@fleetsight/contract';
+import { tachoSyncCompaniesBody, tachoSyncLinkBody } from '@routly/contract';
 import { Hono } from 'hono';
 import { linkSync, syncCompanies, syncOnce, syncState, unlinkSync } from '../domain/tacho/index.js';
 import { audited, bodyOf, may, type Vars } from './kit.js';

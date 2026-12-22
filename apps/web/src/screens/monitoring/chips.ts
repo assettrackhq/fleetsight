@@ -1,7 +1,7 @@
 // The values a unit's card can show as label chips: every one a person may pick, how it
 // reads a unit, and the one set and order they picked, kept in this browser for every unit.
 
-import type { SensorIcon, SensorTone } from '@fleetsight/contract';
+import type { SensorIcon, SensorTone } from '@routly/contract';
 import { useState } from 'react';
 import type { Sensor, Trip, Unit } from '@/api';
 import { moveTo } from '@/components/domain/arrange';

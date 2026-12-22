@@ -1,5 +1,5 @@
 {
-  "name": "@fleetsight/server",
+  "name": "@routly/server",
   "version": "0.2.2",
   "private": true,
   "type": "module",
@@ -14,14 +14,14 @@
     "seed": "tsx src/cli/main.ts seed",
     "db:generate": "drizzle-kit generate",
     "backup": "tsx src/cli/main.ts backup",
-    "fleetsight": "tsx src/cli/main.ts",
+    "routly": "tsx src/cli/main.ts",
     "gen:mock": "tsx scripts/gen-mock-templates.ts",
     "gen:roads": "tsx scripts/gen-demo-roads.ts",
     "gen:clips": "sh scripts/gen-demo-clips.sh"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
-    "@fleetsight/contract": "workspace:*",
+    "@routly/contract": "workspace:*",
     "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@sentry/node": "^11.26.0",
@@ -44,6 +44,6 @@
     "vitest": "^5.1.2"
   },
   "bin": {
-    "fleetsight": "bin/fleetsight"
+    "routly": "bin/routly"
   }
 }

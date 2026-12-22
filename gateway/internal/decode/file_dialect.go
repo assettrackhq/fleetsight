@@ -9,7 +9,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // Rule says what one vendor addition carries. Either it always means one thing, or a byte

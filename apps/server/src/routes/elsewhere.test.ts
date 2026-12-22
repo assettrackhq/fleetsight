@@ -6,10 +6,10 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROUTES, type Route } from '@fleetsight/contract';
+import { ROUTES, type Route } from '@routly/contract';
 import { expect, it } from 'vitest';
 
-const store = mkdtempSync(join(tmpdir(), 'fleetsight-elsewhere-'));
+const store = mkdtempSync(join(tmpdir(), 'routly-elsewhere-'));
 const ports = await import('../ports/index.js');
 const { diskMedia } = await import('../ports/disk.js');
 ports.install({ ...ports.deps(), media: diskMedia(store) });

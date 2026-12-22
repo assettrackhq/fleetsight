@@ -1,5 +1,5 @@
 // Where each demo unit drives its round, by id. Imports nothing, because the roads generator
-// (`pnpm --filter @fleetsight/server gen:roads`) reads it too and routes a round of streets here.
+// (`pnpm --filter @routly/server gen:roads`) reads it too and routes a round of streets here.
 
 type Point = [lat: number, lon: number];
 

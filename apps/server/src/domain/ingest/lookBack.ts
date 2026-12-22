@@ -2,7 +2,7 @@
 // the one before up to `limits.sensors.lookBackPageMost`, one page held at a time, until every shown
 // sensor has a value or the unit's stored messages run out. There is no depth limit: a sensor reads
 // N/A only when no stored message ever gave it a valid value.
-import type { Sensor, SensorDef } from '@fleetsight/contract';
+import type { Sensor, SensorDef } from '@routly/contract';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';

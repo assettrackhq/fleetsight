@@ -1,7 +1,7 @@
 // The audit log read back: paged, newest first unless asked otherwise, filtered by action
 // prefixes, an actor or a kind of actor, target ids, a free-text match and a date window. Writing a row is `infra/audit.ts`.
 
-import type { AuditActorKind, AuditSort } from '@fleetsight/contract';
+import type { AuditActorKind, AuditSort } from '@routly/contract';
 import { and, asc, count, desc, eq, gte, ilike, inArray, lt, or, type SQL } from 'drizzle-orm';
 import { changed, columns, db } from '../../db/client.js';
 import { audit } from '../../db/schema.js';

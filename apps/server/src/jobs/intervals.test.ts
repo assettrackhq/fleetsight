@@ -35,7 +35,7 @@ beforeAll(async () => {
 describe('job context', () => {
   it('tracked returns only the vehicle that has an ident, with the tenant set', async () => {
     const tracked = await jobContext.devices.tracked();
-    expect(tracked).toEqual([{ deviceId: 'veh-1', tenantId: 'fleetsight-core', ident: 'ident-1' }]);
+    expect(tracked).toEqual([{ deviceId: 'veh-1', tenantId: 'routly-core', ident: 'ident-1' }]);
   });
 
   it('latestPositions gives the newest row per ident in the engine shape', async () => {

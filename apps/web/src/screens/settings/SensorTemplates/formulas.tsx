@@ -1,7 +1,7 @@
 // A template entry's formulas, one row each beside the name of the sensor it gives a unit: one
 // formula gives the entry's name, several give `<name> 1..n`. The owner keeps the rows as text.
 
-import type { SensorTemplateEntry, SensorTemplateEntryPatch } from '@fleetsight/contract';
+import type { SensorTemplateEntry, SensorTemplateEntryPatch } from '@routly/contract';
 import { useContext } from 'react';
 import { Sigma } from '@/components/icons';
 import { FlatHost } from '@/components/layout/ContentContext';

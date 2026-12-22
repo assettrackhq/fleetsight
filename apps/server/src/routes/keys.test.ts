@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 
-const store = mkdtempSync(join(tmpdir(), 'fleetsight-'));
+const store = mkdtempSync(join(tmpdir(), 'routly-'));
 const ports = await import('../ports/index.js');
 const { diskMedia } = await import('../ports/disk.js');
 ports.install({ ...ports.deps(), media: diskMedia(store) });
@@ -125,8 +125,8 @@ it('reads a key out of either header and leaves any other bearer alone', async (
   expect(header({ 'x-api-key': 'fsk_abc' })).toBe('fsk_abc');
   /// The session reader is what decides about any other bearer, so this has to answer null rather
   /// than hand the session layer a string it would then look up as a key.
-  expect(header({ authorization: 'Bearer not-a-fleetsight-key' })).toBeNull();
-  expect(header({ 'x-api-key': 'not-a-fleetsight-key' })).toBeNull();
+  expect(header({ authorization: 'Bearer not-a-routly-key' })).toBeNull();
+  expect(header({ 'x-api-key': 'not-a-routly-key' })).toBeNull();
   expect(header({})).toBeNull();
 });
 
@@ -253,7 +253,7 @@ it('asks a caller with no session, or a bearer that is no key, to sign in', asyn
 
   /// A bearer that is not a key is left for the session reader, so the answer is the plain one.
   const other = await app.request('/v1/vehicles', {
-    headers: { authorization: 'Bearer not-a-fleetsight-key' },
+    headers: { authorization: 'Bearer not-a-routly-key' },
   });
   expect((await answer(other)).error).toBe('sign in');
 });
@@ -334,9 +334,9 @@ it("names the client a key spoke through in the audit row, from the CLI's header
       .filter((row) => row.action === 'agent.get_settings' && row.keyId === made.id)
       .map((row) => row.client);
 
-  await callThrough({ 'x-fleetsight-client': 'fleetsight-cli/0.2.2 (codex)\u0007' });
+  await callThrough({ 'x-routly-client': 'routly-cli/0.2.2 (codex)\u0007' });
   await callThrough({ 'user-agent': 'claude-code/2.1' });
-  expect(await clients()).toEqual(['fleetsight-cli/0.2.2 (codex)', 'claude-code/2.1']);
+  expect(await clients()).toEqual(['routly-cli/0.2.2 (codex)', 'claude-code/2.1']);
 });
 
 it('stamps a key as used at most once a window, however often it is read', async () => {
@@ -399,10 +399,10 @@ it('builds the endpoint from the host asked for, and from nothing a caller can a
   });
   const safe = (await quoted.json()) as { endpoint: string; snippet: string };
   const parsed = JSON.parse(safe.snippet) as {
-    mcpServers: { fleetsight: { url: string; headers: Record<string, string> } };
+    mcpServers: { routly: { url: string; headers: Record<string, string> } };
   };
-  expect(parsed.mcpServers.fleetsight.url).toBe(safe.endpoint);
-  expect(Object.keys(parsed.mcpServers)).toEqual(['fleetsight']);
+  expect(parsed.mcpServers.routly.url).toBe(safe.endpoint);
+  expect(Object.keys(parsed.mcpServers)).toEqual(['routly']);
   expect(safe.endpoint).not.toContain('"');
   /// Unreachable through the proxy's own header, the scheme still follows it: it can pick http or
   /// https and cannot name a destination.

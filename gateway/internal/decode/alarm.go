@@ -8,7 +8,7 @@ import (
 
 	"github.com/assettrackhq/jt808"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
 // alarmNames keeps the raw alarm word readable in the platform's audit trail.

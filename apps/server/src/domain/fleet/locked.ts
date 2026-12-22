@@ -1,7 +1,7 @@
 // Whether this organisation's units are added by its provider. The provider writes the setting
 // straight to the database (enterprise does, for a client its integrator has not let add units); a
 // settings write cannot reach it, so the owner it locks out cannot lift it.
-import { UNITS_LOCKED } from '@fleetsight/contract';
+import { UNITS_LOCKED } from '@routly/contract';
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { currentOrg } from '../../db/org.js';

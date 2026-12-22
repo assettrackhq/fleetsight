@@ -10,7 +10,7 @@ import { usePushing } from './push';
 
 /// A notification per alarm, replacing the one before it: a camera unloading its card should leave
 /// one thing on screen, not thirty. The hub caps the alarms it says in a window for the same reason.
-const TAG = 'fleetsight-alarm';
+const TAG = 'routly-alarm';
 
 export function Alarms() {
   const want = useNotifying();

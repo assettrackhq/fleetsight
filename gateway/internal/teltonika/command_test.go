@@ -10,8 +10,8 @@ import (
 
 	tlt "github.com/assettrackhq/teltonika"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/device"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/device"
 )
 
 func TestABootCommandReachesTheTrackerAndItsReplyComesBack(t *testing.T) {

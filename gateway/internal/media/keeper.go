@@ -4,8 +4,8 @@ import (
 	"errors"
 	"io"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/meter"
 )
 
 // Publisher is the sink, narrowed to the one thing a file needs from it.

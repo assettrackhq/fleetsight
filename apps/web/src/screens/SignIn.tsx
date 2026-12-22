@@ -1,7 +1,7 @@
 // The front door, and the first screen anyone sees once the install script finishes.
 // Email, password, and a code after them if the account asks for one: no sign-up, no provider.
 // A forgotten password is asked for here and mended by the link in the letter, at /reset/<token>.
-import type { SignInAnswer } from '@fleetsight/contract';
+import type { SignInAnswer } from '@routly/contract';
 import { type FormEvent, useState } from 'react';
 import { ApiError, api } from '@/api';
 import { useBrand } from '@/app/brand';

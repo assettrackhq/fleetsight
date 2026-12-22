@@ -1,7 +1,7 @@
 // One gateway serves every organisation of the install, so a batch can speak of units of several:
 // the queue takes it as one row per organisation, each applied as that one's.
 
-import type { IngestBatch } from '@fleetsight/contract';
+import type { IngestBatch } from '@routly/contract';
 import { inArray } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { acrossOrgs } from '../../db/org.js';

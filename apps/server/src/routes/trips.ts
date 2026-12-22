@@ -1,5 +1,5 @@
 // A unit's trips, its track and day strip, and what people say of a trip: its purpose and notes.
-import { can } from '@fleetsight/contract';
+import { can } from '@routly/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { DAY_MS } from '../config/time.js';

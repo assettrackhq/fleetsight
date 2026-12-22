@@ -55,7 +55,7 @@ export function App() {
           <Route path="/reset/:token" element={<ChoosePassword kind="reset" />} />
           {/* A sheet to print carries no sidebar and no tabs, so it sits outside the frame too. */}
           <Route path="/dashboards/:id/print" element={<PrintScreen />} />
-          {/* Where `fleetsight login` points: a door of its own that asks for a session itself. */}
+          {/* Where `routly login` points: a door of its own that asks for a session itself. */}
           <Route path="/device" element={<Device />} />
           <Route path="*" element={<Console />} />
         </Routes>

@@ -8,7 +8,7 @@ import {
   type CameraReason,
   cameraHealthOf,
   MINUTES_PER_DAY,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { inArray } from 'drizzle-orm';
 import { compile } from 'fleet-telematics-engine';
 import { alertExpression, alertsFor, placeIds } from '../../adapters/engine/index.js';

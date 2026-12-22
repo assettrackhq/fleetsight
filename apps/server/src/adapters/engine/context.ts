@@ -40,7 +40,7 @@ import { zoneMembers } from './zones.js';
  * asks nothing by it: a batch fed to the engine names each unit as its own tenant instead (see
  * `toVehicleMessages`), because the engine asks for geofences by tenant and a zone covers units.
  */
-export const TENANT = 'fleetsight-core';
+export const TENANT = 'routly-core';
 
 /// Each unit's trip settings, defaults filled in; a unit not found is left out.
 export async function tripsOf(vehicleIds: string[]): Promise<Map<string, TripSettings>> {

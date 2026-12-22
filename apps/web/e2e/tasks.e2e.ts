@@ -1,5 +1,5 @@
-import type { EventDetails, EventPage } from '@fleetsight/contract';
 import { expect, test } from '@playwright/test';
+import type { EventDetails, EventPage } from '@routly/contract';
 import { read } from './read.ts';
 
 test('an event opens with its clip ready to play', async ({ page }) => {

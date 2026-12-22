@@ -105,7 +105,7 @@ it('runs work nobody asked for once in every organisation', async () => {
   await eachOrg(async () => {
     seen.push(currentOrg());
   });
-  expect(seen).toEqual(['acme', 'beta', 'fleetsight-core']);
+  expect(seen).toEqual(['acme', 'beta', 'routly-core']);
 });
 
 it('runs the other organisations when one fails, then reports the failure', async () => {
@@ -117,7 +117,7 @@ it('runs the other organisations when one fails, then reports the failure', asyn
       if (currentOrg() === 'acme') throw new Error('acme broke');
     }),
   ).rejects.toThrow('acme broke');
-  expect(seen).toEqual(['acme', 'beta', 'fleetsight-core']);
+  expect(seen).toEqual(['acme', 'beta', 'routly-core']);
 });
 
 it('keeps the names one organisation uses apart from the same names in another', async () => {
@@ -135,7 +135,7 @@ it('keeps the names one organisation uses apart from the same names in another',
       .from(setting)
       .where(eq(setting.key, 'installName')),
   );
-  expect(names.filter((r) => r.org !== 'fleetsight-core')).toEqual(
+  expect(names.filter((r) => r.org !== 'routly-core')).toEqual(
     expect.arrayContaining([
       { org: 'acme', value: 'acme' },
       { org: 'beta', value: 'beta' },

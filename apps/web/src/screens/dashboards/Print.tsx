@@ -2,7 +2,7 @@
 // every page. The PDF comes from the browser's own print engine — charts stay vector and
 // text stays selectable — so the console carries no PDF library to get a file out of this.
 
-import { GRID_COLUMNS } from '@fleetsight/contract';
+import { GRID_COLUMNS } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api, type Dashboard, type RanScreen, type RanWidget, useLoad, useSend } from '@/api';

@@ -1,4 +1,4 @@
-import { keyCeiling } from '@fleetsight/contract';
+import { keyCeiling } from '@routly/contract';
 import { keys, me, users } from '../fixtures';
 import type { Body } from './index.js';
 
@@ -30,7 +30,7 @@ export function handleAuth(
       ).join('');
       return {
         secret,
-        uri: `otpauth://totp/FleetSight:${me.email}?secret=${secret}&issuer=FleetSight`,
+        uri: `otpauth://totp/Routly:${me.email}?secret=${secret}&issuer=Routly`,
       };
     }
     if (one === '2fa' && two === 'confirm') {

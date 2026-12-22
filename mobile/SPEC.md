@@ -5,7 +5,7 @@ what it is; `ARCHITECTURE.md` says where code goes; `AGENTS.md` says how to beha
 
 ## 1. The product
 
-A phone client for one FleetSight Core install: where the fleet is now, what one vehicle has been
+A phone client for one Routly Core install: where the fleet is now, what one vehicle has been
 doing, what the cameras filed, and the clip of a moment somebody is asking about. Four tabs, each
 answering a question somebody asks while walking.
 
@@ -92,4 +92,4 @@ npx expo prebuild --platform ios && npx expo run:ios --device "Agent Slim"
 ```
 
 The repository's own gates must stay green too: `pnpm check`, `pnpm -r type-check`, `pnpm -r test`,
-`pnpm --filter @fleetsight/web build`.
+`pnpm --filter @routly/web build`.

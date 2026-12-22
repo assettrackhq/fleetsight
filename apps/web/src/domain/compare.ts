@@ -1,7 +1,7 @@
 // The period a unit's page sets beside its own: off, a named one (`compare=previous|week|month`),
 // or two days of its own (`compareFrom`, `compareTo`). Every chart card reads the same one.
 
-import { DAY_MS } from '@fleetsight/contract';
+import { DAY_MS } from '@routly/contract';
 import { day as ymdOf } from '@/format';
 import { useKeptSearchParams } from '@/lib/searchParams';
 import { m } from '@/paraglide/messages.js';

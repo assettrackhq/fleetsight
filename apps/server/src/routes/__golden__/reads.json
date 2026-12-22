@@ -6,7 +6,7 @@
       ],
       "resource": "http://localhost/v1/mcp",
       "resource_documentation": "http://localhost/docs/agent-access",
-      "resource_name": "FleetSight",
+      "resource_name": "Routly",
       "scopes_supported": [
         "card.write",
         "sd.request",
@@ -29,7 +29,7 @@
       ],
       "resource": "http://localhost/v1/mcp",
       "resource_documentation": "http://localhost/docs/agent-access",
-      "resource_name": "FleetSight",
+      "resource_name": "Routly",
       "scopes_supported": [
         "card.write",
         "sd.request",
@@ -557,7 +557,7 @@
       "logoDark": null,
       "mark": null,
       "monogram": "",
-      "name": "FleetSight Core",
+      "name": "Routly Core",
       "poweredBy": true,
       "privacyUrl": "",
       "shortName": "",
@@ -2459,7 +2459,7 @@
   },
   "/v1/device/{code}": {
     "body": {
-      "error": "no such code, or it has run out: start `fleetsight login` again"
+      "error": "no such code, or it has run out: start `routly login` again"
     },
     "status": 404
   },
@@ -5327,7 +5327,7 @@
         "footage_request"
       ],
       "fleetName": "Wisła Kurier",
-      "installName": "FleetSight Core",
+      "installName": "Routly Core",
       "letters": {
         "digest": {
           "button": true,

@@ -1,5 +1,5 @@
 // Moments cross the plain SQL here as epoch milliseconds, the number the engine counts in.
-import { SECOND_MS } from '@fleetsight/contract';
+import { SECOND_MS } from '@routly/contract';
 
 /** A timestamp column read out as epoch ms. */
 export const ms = (column: string) => `(extract(epoch from ${column}) * ${SECOND_MS})::float8`;

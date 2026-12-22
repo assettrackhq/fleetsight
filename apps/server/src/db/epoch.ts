@@ -1,5 +1,5 @@
 // A timestamp as epoch milliseconds inside SQL, for a subquery the column's own mapping cannot reach.
-import { SECOND_MS } from '@fleetsight/contract';
+import { SECOND_MS } from '@routly/contract';
 import { type SQL, type SQLWrapper, sql } from 'drizzle-orm';
 
 const MS = sql.raw(String(SECOND_MS));

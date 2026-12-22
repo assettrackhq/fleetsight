@@ -1,4 +1,4 @@
-// `fleetsight tools`, `schema` and `call`: the MCP tools of a running install, from a shell. It
+// `routly tools`, `schema` and `call`: the MCP tools of a running install, from a shell. It
 // speaks to /v1/mcp like any client, so it needs no database and holds no tool of its own.
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -46,12 +46,12 @@ async function connect(machine: boolean): Promise<Client> {
   const key = keyFor(installUrl());
   const headers: Record<string, string> = {
     /// What the audit row names the call as having come through.
-    'x-fleetsight-client': agent ? `fleetsight-cli (${agent})` : 'fleetsight-cli',
+    'x-routly-client': agent ? `routly-cli (${agent})` : 'routly-cli',
     ...(key ? { authorization: `Bearer ${key}` } : {}),
   };
   try {
     return await again(true, async () => {
-      const client = new Client({ name: 'fleetsight-cli', version: '0.2.2' });
+      const client = new Client({ name: 'routly-cli', version: '0.2.2' });
       await client.connect(
         new StreamableHTTPClientTransport(endpoint, { requestInit: { headers } }),
       );
@@ -63,7 +63,7 @@ async function connect(machine: boolean): Promise<Client> {
       {
         error: `could not reach ${endpoint.href}: ${err instanceof Error ? err.message : String(err)}`,
         code: 'unreachable',
-        hint: 'Set FLEETSIGHT_URL to the install, e.g. https://fleet.example.com, or run `fleetsight login --url …`, and check it answers.',
+        hint: 'Set ROUTLY_URL to the install, e.g. https://fleet.example.com, or run `routly login --url …`, and check it answers.',
       },
       EXIT.unreachable,
     );
@@ -85,7 +85,7 @@ async function toolsOf(client: Client, machine: boolean): Promise<Tool[]> {
       {
         error: `could not list the tools: ${err instanceof Error ? err.message : String(err)}`,
         code: 'unreachable',
-        hint: 'Check FLEETSIGHT_URL and that the install answers, then ask again.',
+        hint: 'Check ROUTLY_URL and that the install answers, then ask again.',
       },
       EXIT.unreachable,
     );
@@ -97,11 +97,10 @@ const writes = (tool: Tool) => tool.annotations?.readOnlyHint !== true;
 const destructive = (tool: Tool) => tool.annotations?.destructiveHint === true;
 
 async function find(client: Client, machine: boolean, name: string | undefined): Promise<Tool> {
-  if (!name) return usage(machine, 'which tool?', '`fleetsight tools` lists them.');
+  if (!name) return usage(machine, 'which tool?', '`routly tools` lists them.');
   const tool = (await toolsOf(client, machine)).find((one) => one.name === name);
   return (
-    tool ??
-    usage(machine, `no tool ${name}`, '`fleetsight tools` lists the tools this install serves.')
+    tool ?? usage(machine, `no tool ${name}`, '`routly tools` lists the tools this install serves.')
   );
 }
 
@@ -207,7 +206,7 @@ export async function call(words: string[], flags: Flags): Promise<void> {
         code: 'unreachable',
         hint: writes(tool)
           ? 'It may or may not have been applied. Send it again with the same idempotencyKey, which a write that did land answers as a replay.'
-          : 'Check FLEETSIGHT_URL and that the install answers, then ask again.',
+          : 'Check ROUTLY_URL and that the install answers, then ask again.',
       },
       EXIT.unreachable,
     ),

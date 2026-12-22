@@ -1,6 +1,6 @@
 // What the engine is fed and in what order: fixes cleaned of jumps, a silence that ends whatever was
 // open before it, and a recompute when a batch arrives after the fixes that followed it.
-import { METRES_PER_KM, SECOND_MS } from '@fleetsight/contract';
+import { METRES_PER_KM, SECOND_MS } from '@routly/contract';
 import { and, desc, eq, inArray, like, lt, ne, sql } from 'drizzle-orm';
 import {
   haversineDistance,

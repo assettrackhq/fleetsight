@@ -10,7 +10,7 @@ import {
   sensorOrder,
   sensorTemplateBody,
   sensorTemplatePatch,
-} from '@fleetsight/contract';
+} from '@routly/contract';
 import { and, asc, count, eq, inArray, ne, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db, type Tx, violatedUnique } from '../../db/client.js';

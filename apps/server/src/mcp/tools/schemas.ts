@@ -1,4 +1,4 @@
-import { alertBody } from '@fleetsight/contract';
+import { alertBody } from '@routly/contract';
 import { z } from 'zod';
 import { limits } from '../../config/limits.js';
 import { CARD_STATUS } from '../../domain/core/index.js';

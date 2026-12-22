@@ -1,12 +1,12 @@
 #!/bin/sh
 # One command on a fresh Debian or Ubuntu box: Docker, the compose file, secrets, TLS.
-# curl -fsSL https://get.fleetsight.app | sh -- and answer two questions.
+# curl -fsSL https://get.routly.app | sh -- and answer two questions.
 #
 # Run again to upgrade: it keeps the .env it wrote the first time and only pulls new images.
 set -eu
 
-DIR=${FS_DIR:-/opt/fleetsight}
-RAW=${FS_RAW:-https://raw.githubusercontent.com/assettrackhq/fleetsight/main/deploy}
+DIR=${FS_DIR:-/opt/routly}
+RAW=${FS_RAW:-https://raw.githubusercontent.com/assettrackhq/routly/main/deploy}
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -18,7 +18,7 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 ask() {
 	eval "current=\${$1:-}"
 	[ -n "$current" ] && return 0
-	[ -t 0 ] || die "$1 is not set. Run: $1=... FS_ACME_EMAIL=... sh -c \"\$(curl -fsSL https://get.fleetsight.app)\""
+	[ -t 0 ] || die "$1 is not set. Run: $1=... FS_ACME_EMAIL=... sh -c \"\$(curl -fsSL https://get.routly.app)\""
 	printf '%s: ' "$2"
 	read -r answer
 	[ -n "$answer" ] || die "$1 cannot be empty"
@@ -85,7 +85,7 @@ The console is at https://$FS_DOMAIN — the certificate takes a few seconds the
 What to type into a camera:
   server      $FS_PUBLIC_HOST
   port        ${FS_JT808_PORT:-8808} (a Teltonika tracker: ${FS_TELTONIKA_PORT:-5027})
-  ftp user    fleetsight
+  ftp user    routly
   ftp pass    $FS_FTP_PASS
 
 Add the camera's device number in Settings before it will be accepted.

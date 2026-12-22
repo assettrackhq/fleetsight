@@ -1,7 +1,7 @@
 // The stand's tachographs: three units on the download schedule, one in each state the due list
 // shows, and cards for the stand's first drivers, one of them running out. No files: a download from a
 // real tachograph would name another fleet's vehicles and drivers.
-import { TACHO_DUE_DAYS } from '@fleetsight/contract';
+import { TACHO_DUE_DAYS } from '@routly/contract';
 import { DAY_MS } from '../config/time.js';
 import { db } from '../db/client.js';
 import { tachoUnit } from '../db/schema.js';

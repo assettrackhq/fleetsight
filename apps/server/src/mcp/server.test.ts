@@ -478,18 +478,16 @@ it('addresses one unit and one card, and refuses both without a key', async () =
 
   const listed = await client.listResourceTemplates();
   expect(listed.resourceTemplates.map((one) => one.uriTemplate)).toEqual([
-    'fleetsight://unit/{id}',
-    'fleetsight://event/{id}',
+    'routly://unit/{id}',
+    'routly://event/{id}',
   ]);
 
-  expect(read(await client.readResource({ uri: 'fleetsight://unit/veh-1' })).name).toBe('Van');
-  expect(read(await client.readResource({ uri: 'fleetsight://event/r-1' })).vehicleName).toBe(
-    'Van',
-  );
-  expect(read(await client.readResource({ uri: 'fleetsight://unit/nope' })).code).toBe('not_found');
+  expect(read(await client.readResource({ uri: 'routly://unit/veh-1' })).name).toBe('Van');
+  expect(read(await client.readResource({ uri: 'routly://event/r-1' })).vehicleName).toBe('Van');
+  expect(read(await client.readResource({ uri: 'routly://unit/nope' })).code).toBe('not_found');
 
   const stranger = await connect(null);
-  const refused = await stranger.readResource({ uri: 'fleetsight://unit/veh-1' });
+  const refused = await stranger.readResource({ uri: 'routly://unit/veh-1' });
   expect(read(refused).code).toBe('no_key');
 });
 
@@ -545,8 +543,8 @@ it('audits an agent running a report as a write or reading dashboards like any o
 it("audits an agent's read of a resource, naming the key and the unit or card", async () => {
   const { audit } = await import('../db/schema.js');
   const client = await connect(keyFor('viewer'));
-  await client.readResource({ uri: 'fleetsight://unit/veh-1' });
-  await client.readResource({ uri: 'fleetsight://event/r-1' });
+  await client.readResource({ uri: 'routly://unit/veh-1' });
+  await client.readResource({ uri: 'routly://event/r-1' });
 
   const rows = await db.select().from(audit);
   const unit = rows.filter((row) => row.action === 'agent.resource.unit').at(-1);
@@ -559,7 +557,7 @@ it("audits an agent's read of a resource, naming the key and the unit or card", 
 it('leaves no resource row for a caller with no key', async () => {
   const { audit } = await import('../db/schema.js');
   const before = (await db.select().from(audit)).length;
-  await (await connect(null)).readResource({ uri: 'fleetsight://unit/veh-1' });
+  await (await connect(null)).readResource({ uri: 'routly://unit/veh-1' });
   expect((await db.select().from(audit)).length).toBe(before);
 });
 
@@ -604,7 +602,7 @@ it('turns a throw behind a resource into the same refusal, and keeps the cause i
   broken.units = true;
   try {
     const answer = await (await connect(keyFor('viewer'))).readResource({
-      uri: 'fleetsight://unit/veh-1',
+      uri: 'routly://unit/veh-1',
     });
     expect(read(answer).code).toBe('internal');
     expect(JSON.stringify(answer)).not.toContain('10.0.0.5');

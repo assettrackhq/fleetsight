@@ -1,5 +1,5 @@
 // The JT/T 808 listener: sessions, what the gateway remembers about a camera, and the way out to the platform.
-// Protocol plumbing is the jt808 library's; what belongs to FleetSight is which messages matter and what they mean.
+// Protocol plumbing is the jt808 library's; what belongs to Routly is which messages matter and what they mean.
 package ingest
 
 import (
@@ -11,15 +11,15 @@ import (
 	"github.com/assettrackhq/jt808"
 	"github.com/assettrackhq/jt808/server"
 
-	"github.com/assettrackhq/fleetsight/gateway/internal/admit"
-	"github.com/assettrackhq/fleetsight/gateway/internal/contract"
-	"github.com/assettrackhq/fleetsight/gateway/internal/decode"
-	"github.com/assettrackhq/fleetsight/gateway/internal/media"
-	"github.com/assettrackhq/fleetsight/gateway/internal/meter"
-	"github.com/assettrackhq/fleetsight/gateway/internal/pull"
-	"github.com/assettrackhq/fleetsight/gateway/internal/rawlog"
-	"github.com/assettrackhq/fleetsight/gateway/internal/session"
-	"github.com/assettrackhq/fleetsight/gateway/internal/sink"
+	"github.com/assettrackhq/routly/gateway/internal/admit"
+	"github.com/assettrackhq/routly/gateway/internal/contract"
+	"github.com/assettrackhq/routly/gateway/internal/decode"
+	"github.com/assettrackhq/routly/gateway/internal/media"
+	"github.com/assettrackhq/routly/gateway/internal/meter"
+	"github.com/assettrackhq/routly/gateway/internal/pull"
+	"github.com/assettrackhq/routly/gateway/internal/rawlog"
+	"github.com/assettrackhq/routly/gateway/internal/session"
+	"github.com/assettrackhq/routly/gateway/internal/sink"
 )
 
 type Options struct {

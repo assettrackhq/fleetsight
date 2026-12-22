@@ -1,6 +1,6 @@
 // What a unit's sensors read now: each shown sensor of the unit at its last valid value, with the
 // time of the message that gave it.
-import type { Sensor, SensorDef, SensorPreview } from '@fleetsight/contract';
+import type { Sensor, SensorDef, SensorPreview } from '@routly/contract';
 import { asc, count, eq, inArray } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';

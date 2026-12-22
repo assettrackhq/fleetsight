@@ -1,6 +1,6 @@
 // The outputs a device drives. Switching one can stop a vehicle, so the dialog makes the person type
 // the unit's name and says out loud when the vehicle is moving or will get the order later.
-import { OUTPUT_COUNT } from '@fleetsight/contract';
+import { OUTPUT_COUNT } from '@routly/contract';
 import { useId, useState } from 'react';
 import type { Me, Unit } from '@/api';
 import { Power, TriangleExclamationPoint } from '@/components/icons';

@@ -7,7 +7,7 @@
 // a notification is written from, because there is nobody to ask while the console is in another
 // tab. A shout belongs to the organisation it was published for and reaches only its listeners.
 
-import type { Shout } from '@fleetsight/contract';
+import type { Shout } from '@routly/contract';
 import { limits } from '../config/limits.js';
 import { currentOrg } from '../db/org.js';
 
