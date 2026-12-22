@@ -61,5 +61,12 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
 
 ## What the factory does not change
 
-`.github/`, `.coderabbit.yaml`, the branch ruleset, `AGENTS.md` and this file: an issue that needs
-one of them is blocked. It pushes no `v*` tag, so nothing it merges is released.
+An issue that needs one of these is blocked:
+
+- `.github/`, `.coderabbit.yaml`, the branch ruleset, `AGENTS.md` and this file;
+- what the CI gates are made of: `biome.json`, `mobile/biome.json`, `scripts/max-lines.sh`,
+  `scripts/commit-msg.mjs`, `scripts/doc-paths.mjs`, `mobile/scripts/contract-types.mjs` and the
+  `scripts` entries of every `package.json`.
+
+The factory pushes no `v*` tag, so a merge of its own releases nothing. The next tag anyone pushes
+includes what it merged, and the release workflow publishes those images.
