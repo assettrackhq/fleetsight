@@ -5,14 +5,14 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
 
 ## Roles
 
-| Role         | Who                                                                        | Does                                                 | Never                 |
-| ------------ | -------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------- |
-| Dispatcher   | the Issue resolver bot                                                     | finds issues, labels them, hands them over           | writes code, merges   |
-| Orchestrator | the main session of this repository                                        | starts workers in their own worktrees, queues merges | writes code, approves |
-| Executor     | a worker                                                                   | branch, commits, pull request, answers to findings   | approves, merges      |
-| Reviewer     | a fresh worker without the executor's context, another model when possible | reads, runs, comments                                | pushes to the branch  |
-| Arbiter      | a separate worker                                                          | decides what a review left open, within the issue    | widens the scope      |
-| Approver     | CodeRabbit                                                                 | reviews and approves on GitHub                       | writes code           |
+| Role           | Who                                                                                           | Does                                                 | Never                    |
+| -------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------ |
+| Dispatcher     | the Issue resolver bot                                                                        | finds issues, labels them, hands them over           | writes code, merges      |
+| Orchestrator   | the main session of this repository                                                           | starts workers in their own worktrees, queues merges | writes code, approves    |
+| Executor       | a worker                                                                                      | branch, commits, pull request, answers to findings   | approves, merges         |
+| Reviewer       | the Routly reviewer bot, a new chat for each pull request, on another model than the executor | reads, runs, comments                                | approves, merges, pushes |
+| Arbiter        | a separate worker                                                                             | decides what a review left open, within the issue    | widens the scope         |
+| Second opinion | CodeRabbit, when its rate limit allows                                                        | reviews and approves on GitHub                       | writes code              |
 
 ## Intake
 
@@ -38,8 +38,10 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
    in `gateway/`, secrets, migrations, dependencies, Docker or deployment.
 5. **Review.** The verdict is `accepted`, `revision_needed` or `human_decision_needed`, posted on
    the pull request against the head commit.
-6. **Merge** with `gh pr merge N --squash`, only with `accepted` on the head commit, CI green, the
-   approval given and every thread resolved. Never `--admin`.
+6. **Merge** with `gh pr merge N --squash`, only with the reviewer's `accepted` on the head commit,
+   CI green and every thread resolved. Never `--admin`. CodeRabbit is waited for 15 minutes; when its
+   rate limit keeps it from the head commit, the merge goes on without it. Changes it has requested
+   are fixed or answered first, and the reviewer's verdict does not override them.
 7. **After the merge** watch CI on `main`. If it breaks, open a revert with `Fixes:`.
 
 ## Review rules
