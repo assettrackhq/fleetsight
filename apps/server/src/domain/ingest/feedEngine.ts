@@ -48,7 +48,7 @@ export async function feedEngine(
   let sensed: Moment[] = [];
   try {
     /// Every message, a fix or not, may carry a reading the unit shows.
-    if (allHeard.length > 0) sensed = await keepReadings(allHeard, written.heardBefore, seq);
+    if (allHeard.length > 0) sensed = await keepReadings(allHeard, written.storedBefore, seq);
     if (heard.length === 0 && perVehicle.length === 0) return sensed;
     const freshById = new Map(perVehicle.map((entry) => [entry.vehicleId, entry]));
     const heardById = new Map(heard.map((entry) => [entry.vehicleId, entry]));

@@ -58,7 +58,7 @@ export interface Owed {
  */
 export type Ingested = Applied & {
   vehicleIdByIdent: Map<string, string>;
-  written: Pick<Written, 'fresh' | 'prior' | 'added' | 'heardBefore'>;
+  written: Pick<Written, 'fresh' | 'prior' | 'added' | 'heardBefore' | 'storedBefore'>;
   owed: Owed;
   covering: Map<string, AlertRow[]>;
   /// The oldest moment the install still keeps messages for, or null when it keeps all.
@@ -102,7 +102,13 @@ export async function apply(batch: IngestBatch, seq?: number): Promise<Ingested>
       media: 0,
       unknownIdents: [],
       vehicleIdByIdent: new Map(),
-      written: { fresh: [], prior: new Map(), added: [], heardBefore: new Map() },
+      written: {
+        fresh: [],
+        prior: new Map(),
+        added: [],
+        heardBefore: new Map(),
+        storedBefore: new Map(),
+      },
       owed: none,
       covering: new Map(),
       floor: null,

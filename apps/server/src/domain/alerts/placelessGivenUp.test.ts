@@ -165,3 +165,26 @@ it('hears stored messages that have no received time', async () => {
   await db.update(telemetry).set({ receivedAt: null }).where(eq(telemetry.ident, 'older'));
   expect(await storedMessages.chunk('older', at(0), false, 10)).toHaveLength(1);
 });
+
+it('keeps the newest reading of a unit whose clock runs ahead', async () => {
+  await db
+    .insert(vehicle)
+    .values({ id: 'ahead', ident: 'ahead', name: 'ahead', protocol: 'jt808' });
+  const reading = (second: number, came: number, km: number) => ({
+    ...message('ahead', second, false),
+    receivedAt: iso(came),
+    params: { 'position.valid': true, 'jt808.status': 0, 'jt808.0x01': km },
+  });
+  /// The stored message came ten minutes before its own stamp; an older one follows it late.
+  const odometer = async () =>
+    (await db.select().from(vehicle).where(eq(vehicle.id, 'ahead')))[0]?.mileageKm;
+  await send([reading(10, 10, 5000)], 10);
+  const first = await odometer();
+  expect(first).toBeGreaterThan(0);
+  await db
+    .update(telemetry)
+    .set({ receivedAt: at(-600) })
+    .where(eq(telemetry.ident, 'ahead'));
+  await send([reading(5, 20, 1000)], 20);
+  expect(await odometer()).toBe(first);
+});
