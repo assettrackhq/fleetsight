@@ -3,7 +3,7 @@
 
 import type { RanWidget, ReportResult } from '@/api';
 import { iso, MINUTE_MS, SECOND_MS, stampMs } from '@/domain/time';
-import { at, dist, hours, size, span, speed } from '@/format';
+import { at, dist, hours, showDistance, showSpeed, size, span, speed } from '@/format';
 
 type Column = ReportResult['columns'][number];
 type Writer = (n: number) => string;
@@ -38,6 +38,38 @@ const writerFor = (column: Column): Writer | undefined => {
   return found ? BY_SHAPE[found[1]] : undefined;
 };
 
+const unitShapeOf = (column: Column): 'km' | 'kmh' | null => {
+  if (column.shape === 'km' || column.shape === 'kmh') return column.shape;
+  if (column.shape) return null;
+  if (/Kmh$/.test(column.key)) return 'kmh';
+  if (/Km$/.test(column.key)) return 'km';
+  return null;
+};
+
+/** A numeric cell of a report answer in the reader's units, for charts before scales and ticks. */
+export function inUserUnits(result: ReportResult): ReportResult {
+  const shapes = new Map(
+    result.columns.flatMap((column) => {
+      const shape = unitShapeOf(column);
+      return shape ? [[column.key, shape] as const] : [];
+    }),
+  );
+  if (shapes.size === 0) return result;
+  const convert = (row: Record<string, string | number>) =>
+    Object.fromEntries(
+      Object.entries(row).map(([key, cell]) => {
+        const shape = shapes.get(key);
+        if (shape === undefined || typeof cell !== 'number') return [key, cell];
+        return [key, shape === 'km' ? showDistance(cell) : showSpeed(cell)];
+      }),
+    );
+  return {
+    ...result,
+    rows: result.rows.map(convert),
+    ...(result.totals ? { totals: convert(result.totals) } : {}),
+  };
+}
+
 /// A figure's instant is written here; a table's is written where it is drawn, so it sorts as time.
 const moment = (cell: string) => {
   const when = stampMs(cell);
@@ -47,7 +79,9 @@ const moment = (cell: string) => {
 /** The widget with its numeric cells written as text, and a figure's instants on the reader's clock. */
 export function readable(ran: RanWidget): RanWidget {
   const answer = ran.answer;
-  if (!answer || (ran.view.kind !== 'number' && ran.view.kind !== 'table')) return ran;
+  if (!answer) return ran;
+  if (ran.view.kind !== 'number' && ran.view.kind !== 'table')
+    return { ...ran, answer: inUserUnits(answer) };
   const writers = Object.fromEntries(
     answer.columns.flatMap((column) => {
       const write = writerFor(column);

@@ -2,7 +2,6 @@
 // units over the page's period, and beside it the same question over the period the page compares
 // it with.
 
-import { readable } from '@/charts/cells';
 import { Skeleton } from '@/components/ui/feedback';
 import { RetryProblem } from '@/components/ui/notice';
 import { WidgetBody } from '../../../dashboards/views.tsx';
@@ -35,7 +34,7 @@ export function ChartBody({
     view: { kind: 'number' as const, field: widget.view.field },
     ...(widget.query ? { query: { ...widget.query, groupBy: undefined, sort: undefined } } : {}),
   };
-  const body = <WidgetBody ran={readable(now.ran)} before={before.ran?.answer} />;
+  const body = <WidgetBody ran={now.ran} before={before.ran?.answer} />;
   /// A spark carries its own figure, lanes are spans with no measure to add up, and the uptime
   /// table counts its own cameras.
   if (['spark', 'lanes', 'uptime'].includes(widget.view.kind)) return body;

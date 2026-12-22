@@ -3,7 +3,7 @@ import type { ReportResult } from '@/api';
 import { stampMs } from '@/domain/time';
 import { fileStamp } from '@/format';
 import { save, toCsv } from '@/lib/csv';
-import { heading } from './cells';
+import { fileCell, heading } from './cells';
 
 const linesOf = (result: ReportResult): ReportResult['rows'] => {
   const totals = result.totals;
@@ -11,10 +11,11 @@ const linesOf = (result: ReportResult): ReportResult['rows'] => {
   return [...result.rows, totals];
 };
 
-/// Raw as the result has it, except an instant: a file keeps its sortable shape on the reader's clock.
+/// The result's cells in the reader's units, except an instant: a file keeps its sortable shape on
+/// the reader's clock.
 const filed = (column: ReportResult['columns'][number], value: string | number | undefined) => {
   const when = column.shape === 'stamp' ? stampMs(value) : null;
-  return when === null ? (value ?? '') : fileStamp(when);
+  return when === null ? fileCell(column, value ?? '') : fileStamp(when);
 };
 
 export function csv(result: ReportResult, name: string) {
