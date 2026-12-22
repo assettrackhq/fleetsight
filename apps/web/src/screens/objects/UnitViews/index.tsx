@@ -1,5 +1,5 @@
-// Objects → Units → Views: the tabs every unit's General shows, set up once for the fleet, read
-// here over a unit picked for the purpose.
+// Objects → Units → Views: every view of a unit's General, whichever units it is for, read here
+// over a unit picked for the purpose.
 
 import { useState } from 'react';
 import { type Me, type Units, useLoad } from '@/api';
@@ -18,10 +18,11 @@ export function UnitViewsSettings({ me }: { me: Me }) {
   const unit = units.vehicles.find((u) => u.id === unitId) ?? units.vehicles[0];
   if (!unit) return <EmptyState title={m.common_empty_no_units()} />;
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <Problem error={error} />
       <ViewsEditor
         unit={unit}
+        fleet={units.vehicles}
         me={me}
         when={when}
         picker={

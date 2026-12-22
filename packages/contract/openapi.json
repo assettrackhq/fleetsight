@@ -23395,6 +23395,10 @@
           "name": {
             "type": "string"
           },
+          "shownOn": {
+            "description": "The one group or the one unit whose page shows the view; every unit when absent.",
+            "$ref": "#/components/schemas/UnitViewTarget"
+          },
           "cards": {
             "type": "array",
             "items": {
@@ -23404,6 +23408,30 @@
         },
         "required": ["id", "name", "cards"],
         "additionalProperties": false
+      },
+      "UnitViewTarget": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "groupId": {
+                "type": "string"
+              }
+            },
+            "required": ["groupId"],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "unitId": {
+                "type": "string"
+              }
+            },
+            "required": ["unitId"],
+            "additionalProperties": false
+          }
+        ]
       },
       "UnitViews": {
         "type": "object",
