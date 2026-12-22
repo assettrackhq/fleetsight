@@ -115,4 +115,16 @@ describe('measurement', () => {
     expect(sensorQuantity('°C')).toBe('temperature');
     expect(sensorQuantity('gal/h')).toBe('flow');
   });
+
+  it('normalises odd spacing and does not resolve inherited property names', () => {
+    expect(convertSensorValue(100, 'km  /  h', IMPERIAL).unit).toBe('mph');
+    expect(convertSensorValue(100, 'km  /  h', IMPERIAL).value).toBeCloseTo(100 / KM_PER_MILE, 10);
+    expect(convertSensorValue(0, '°  C', IMPERIAL)).toEqual({ value: 32, unit: '°F' });
+    for (const unit of ['constructor', 'toString', '__proto__']) {
+      expect(convertSensorValue(7, unit, IMPERIAL)).toEqual({ value: 7, unit });
+      expect(sensorQuantity(unit)).toBeNull();
+    }
+    const spaces = ' '.repeat(100_000);
+    expect(convertSensorValue(7, spaces, IMPERIAL)).toEqual({ value: 7, unit: spaces });
+  });
 });

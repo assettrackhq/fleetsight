@@ -3,6 +3,7 @@
 import { type Measurement, roundConverted, toDistance, toSpeed, UNIT_TEXT } from '@routly/contract';
 import { FLEET_CATALOG } from '../reports/fleet/catalog.js';
 import {
+  filterNumber,
   isObject,
   note,
   type Quantity,
@@ -32,12 +33,15 @@ export function filterOut(
   ] as { unit?: 'km' | 'kmh' } | undefined;
   if (!def?.unit || value.value === undefined) return value;
   note(seen, def.unit === 'km' ? 'distance' : 'speed');
-  const convert = (one: unknown) =>
-    typeof one !== 'number'
-      ? one
-      : def.unit === 'km'
-        ? toDistance(one, measurement.distance)
-        : toSpeed(one, measurement.speed);
+  const convert = (one: unknown) => {
+    const parsed = filterNumber(one);
+    if (!parsed) return one;
+    const converted =
+      def.unit === 'km'
+        ? toDistance(parsed.value, measurement.distance)
+        : toSpeed(parsed.value, measurement.speed);
+    return parsed.string ? String(converted) : converted;
+  };
   return {
     ...value,
     value: Array.isArray(value.value) ? value.value.map(convert) : convert(value.value),

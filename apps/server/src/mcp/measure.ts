@@ -28,3 +28,13 @@ export const stripKm = (key: string) => (key.endsWith('Km') ? key.slice(0, -2) :
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/// A report filter value the engine reads as a number: a finite number, or a non-empty numeric
+/// string. The flag says which one it was, so a converted string stays a string.
+export function filterNumber(value: unknown): { value: number; string: boolean } | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return { value, string: false };
+  if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value))) {
+    return { value: Number(value), string: true };
+  }
+  return null;
+}

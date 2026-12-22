@@ -89,7 +89,7 @@ async function attempt(
         : spec.writes
           ? atomically(async () => await shape.run(converted, caller))
           : shape.run(converted, caller));
-      answer = answerFor(spec.name, raw, measurement);
+      answer = answerFor(spec.name, raw, measurement, asked);
     }
   } catch (err) {
     failed('mcp tool', err, context);

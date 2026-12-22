@@ -21,6 +21,7 @@ import {
   tripOut,
   unitOut,
 } from './measureAnswers.js';
+import { narrowAnswer } from './measureFields.js';
 import { reportOut, specOut } from './measureReport.js';
 import { type Answer, redact } from './wire.js';
 
@@ -43,8 +44,14 @@ function reportRowOut(
 }
 
 /// The answer a caller receives: metric fields converted to the owner's units, metric suffixes
-/// dropped from their names, and `units` naming each quantity the answer carries.
-export function answerFor(tool: string, answer: Answer, measurement: Measurement): Answer {
+/// dropped from their names, and `units` naming each quantity the answer carries. Rows convert
+/// whole, then `fields` narrows them, so converters still see their siblings.
+export function answerFor(
+  tool: string,
+  answer: Answer,
+  measurement: Measurement,
+  input?: Record<string, unknown>,
+): Answer {
   if (answer.isError) return refusalFor(tool, answer, measurement);
   const seen: Seen = new Set();
   const data = answer.structuredContent;
@@ -177,7 +184,12 @@ export function answerFor(tool: string, answer: Answer, measurement: Measurement
     default:
       out = data;
   }
-  if (seen.size > 0) {
+  const fields = Array.isArray(input?.fields)
+    ? input.fields.filter((field): field is string => typeof field === 'string')
+    : [];
+  if (fields.length > 0 && Array.isArray(out.rows)) {
+    out = narrowAnswer(tool, out, fields, measurement);
+  } else if (seen.size > 0) {
     const alertUnits = isObject(out.units) && ('unitIds' in out.units || 'groupIds' in out.units);
     if (!alertUnits) out = { ...out, units: unitSummary(seen, measurement) };
   }

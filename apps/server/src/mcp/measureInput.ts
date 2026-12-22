@@ -1,7 +1,7 @@
 // Owner-unit MCP inputs converted to the metric values the handlers and the domain expect.
 import { fromDistance, fromSpeed, type Measurement } from '@routly/contract';
 import { FLEET_CATALOG } from '../reports/fleet/catalog.js';
-import { isObject } from './measure.js';
+import { filterNumber, isObject } from './measure.js';
 
 function conditionIn(value: unknown, measurement: Measurement): unknown {
   if (!isObject(value)) return value;
@@ -40,12 +40,15 @@ function filterIn(value: unknown, measurement: Measurement, source: string): unk
     field as never
   ] as { unit?: 'km' | 'kmh' } | undefined;
   if (!unit?.unit || value.value === undefined) return value;
-  const convert = (one: unknown) =>
-    typeof one !== 'number'
-      ? one
-      : unit.unit === 'km'
-        ? fromDistance(one, measurement.distance)
-        : fromSpeed(one, measurement.speed);
+  const convert = (one: unknown) => {
+    const parsed = filterNumber(one);
+    if (!parsed) return one;
+    const converted =
+      unit.unit === 'km'
+        ? fromDistance(parsed.value, measurement.distance)
+        : fromSpeed(parsed.value, measurement.speed);
+    return parsed.string ? String(converted) : converted;
+  };
   return {
     ...value,
     value: Array.isArray(value.value) ? value.value.map(convert) : convert(value.value),
@@ -80,36 +83,16 @@ function definitionIn(value: unknown, measurement: Measurement): unknown {
   );
 }
 
-/// A field path as the caller reads it, with each renamed metric-suffixed segment mapped back to
-/// the stored domain field `pick` reads from.
-const STORED_FIELD: Record<string, string> = {
-  odometer: 'odometerKm',
-  distanceToday: 'distanceTodayKm',
-  moving: 'movingKmh',
-  least: 'leastKm',
-  distance: 'distanceKm',
-  maxSpeed: 'maxSpeedKmh',
-  avgSpeed: 'avgSpeedKmh',
-};
-
-const storedField = (field: unknown): unknown => {
-  if (typeof field !== 'string') return field;
-  return field
-    .split('.')
-    .map((part) => STORED_FIELD[part] ?? part)
-    .join('.');
-};
-
 /// The input a tool receives, with every owner-unit value converted to metric before the handler
-/// or the domain sees it.
+/// or the domain sees it. `fields` is held back for the boundary: rows convert whole so a converter
+/// still sees the siblings it needs, then the caller's fields narrow the converted rows.
 export function inputFor(
   tool: string,
   input: Record<string, unknown>,
   measurement: Measurement,
 ): Record<string, unknown> {
-  const asked = Array.isArray(input.fields)
-    ? { ...input, fields: input.fields.map(storedField) }
-    : input;
+  const asked = { ...input };
+  delete asked.fields;
   switch (tool) {
     case 'find_nearest_units': {
       if (typeof asked.within !== 'number') return asked;

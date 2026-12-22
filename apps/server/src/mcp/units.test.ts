@@ -6,9 +6,8 @@ import { expect, it } from 'vitest';
 import type { ApiKey } from '../db/schema.js';
 
 const { db } = await import('../db/client.js');
-const { alert, event, interval, savedReport, sensor, telemetry, user, vehicle } = await import(
-  '../db/schema.js'
-);
+const { alert, alertFiring, event, interval, savedReport, sensor, telemetry, user, vehicle } =
+  await import('../db/schema.js');
 const { keyCeiling } = await import('../access/apikey.js');
 const { createFleetMcpServer } = await import('./server.js');
 
@@ -185,6 +184,7 @@ it('honours renamed fields in fields, dotted paths included', async () => {
   ]);
   expect(unit).not.toHaveProperty('odometerKm');
   expect(unit).not.toHaveProperty('distanceTodayKm');
+  expect(data(units).units).toEqual({ speed: 'mph', distance: 'mi' });
 
   const trips = await call(mi, 'list_trips', {
     unitId: 'v1',
@@ -195,6 +195,7 @@ it('honours renamed fields in fields, dotted paths included', async () => {
   expect(Object.keys(trip).sort()).toEqual(['avgSpeed', 'distance', 'id', 'maxSpeed']);
   expect(trip.distance).toBeCloseTo(10, 10);
   expect(trip.maxSpeed).toBeCloseTo(55, 10);
+  expect(data(trips).units).toEqual({ speed: 'mph', distance: 'mi' });
 
   const near = await call(mi, 'find_nearest_units', {
     lat: 10,
@@ -204,6 +205,7 @@ it('honours renamed fields in fields, dotted paths included', async () => {
   const first = (data(near).rows as Record<string, unknown>[])[0]!;
   expect(Object.keys(first).sort()).toEqual(['distance', 'id']);
   expect(first.distance).toBe(0);
+  expect(data(near).units).toEqual({ distance: 'mi' });
 });
 
 it('rounds converted trip figures to two decimals while metric answers stay unchanged', async () => {
@@ -453,6 +455,91 @@ it('converts a dashboard widget answer too', async () => {
   expect(widget.answer?.columns[0]).toMatchObject({ key: 'distance', label: 'Distance (mi)' });
   expect(widget.answer?.units).toEqual({ distance: 'mi' });
   expect(data(ran).units).toEqual({ distance: 'mi' });
+});
+
+it('alert_firings narrows fields after conversion and keeps its units', async () => {
+  const mi = await connect(keyFor('u-mi', 'k-narrow'));
+  await db.insert(alertFiring).values({
+    id: 'f-max',
+    alertId: null,
+    alertName: 'Fast',
+    level: 'high',
+    vehicleId: 'v1',
+    unitName: 'Van A',
+    key: 'f-max',
+    at: new Date(NOW),
+    edge: 'start',
+    trigger: { maxSpeed: 88.51392, distance: 16.09344 },
+    status: 'fired',
+  });
+  const firings = await call(mi, 'alert_firings', {
+    fields: ['unitName', 'trigger.maxSpeed'],
+  });
+  expect((data(firings).rows as Record<string, unknown>[])[0]).toMatchObject({
+    unitName: 'Van A',
+    trigger: { maxSpeed: 55 },
+  });
+  expect(data(firings).units).toEqual({ speed: 'mph' });
+});
+
+it('list_alerts and list_saved_reports narrow fields after conversion, keeping units', async () => {
+  const mi = await connect(keyFor('u-mi', 'k-narrow-nested'));
+  const km = await connect(keyFor('u-km', 'k-narrow-km'));
+  const made = await call(km, 'save_alert', {
+    name: 'Ninety',
+    level: 'high',
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    actions: [{ kind: 'task', assignee: null, note: '' }],
+  });
+  expect(made.isError).toBeUndefined();
+  const alerts = await call(mi, 'list_alerts', { fields: ['id', 'trigger.above'] });
+  const alertRow = (data(alerts).rows as Record<string, unknown>[]).find(
+    (one) => one.id === data(made).id,
+  ) as { trigger: { above: number } } | undefined;
+  expect(alertRow?.trigger.above).toBeCloseTo(90 / KM_PER_MILE, 10);
+  expect(alertRow?.trigger.above).not.toBe(90);
+  expect(data(alerts).units).toEqual({ speed: 'mph' });
+
+  const saved = await call(mi, 'save_report', {
+    name: 'Narrow spec',
+    spec: {
+      source: 'trips',
+      filter: [{ field: 'distanceKm', op: '>', value: 10 }],
+    },
+  });
+  expect(saved.isError).toBeUndefined();
+  const listed = await call(mi, 'list_saved_reports', { fields: ['id', 'spec.filter'] });
+  const reportRow = (data(listed).rows as Record<string, unknown>[]).find(
+    (one) => one.id === data(saved).id,
+  ) as { spec: { filter: { value: number }[] } } | undefined;
+  expect(reportRow?.spec.filter[0]?.value).toBe(10);
+  expect(data(listed).units).toEqual({ distance: 'mi' });
+});
+
+it('converts numeric string filter values both ways and keeps them strings', async () => {
+  const mi = await connect(keyFor('u-mi', 'k-string-filter'));
+  const made = await call(mi, 'save_report', {
+    name: 'String filter',
+    spec: {
+      source: 'trips',
+      filter: [
+        { field: 'distanceKm', op: '>', value: '10' },
+        { field: 'distanceKm', op: 'in', value: ['20', 'not-a-number'] },
+        { field: 'maxSpeedKmh', op: '>', value: '50' },
+      ],
+    },
+  });
+  expect(made.isError).toBeUndefined();
+  const output = (data(made).spec as { filter: { value: unknown }[] }).filter;
+  expect(output.map((one) => one.value)).toEqual(['10', ['20', 'not-a-number'], '50']);
+
+  const stored = (await db.select().from(savedReport)).find((row) => row.name === 'String filter');
+  const storedFilter = (stored?.query as { filter: { value: unknown }[] } | undefined)?.filter;
+  expect(storedFilter?.map((one) => one.value)).toEqual([
+    String(10 * KM_PER_MILE),
+    [String(20 * KM_PER_MILE), 'not-a-number'],
+    String(50 * KM_PER_MILE),
+  ]);
 });
 
 it('converts event speeds for list_events and get_event', async () => {

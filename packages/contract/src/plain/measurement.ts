@@ -205,10 +205,10 @@ const sensorKindOf = (unit: string): SensorKind | undefined => {
   const normalized = unit
     .trim()
     .toLowerCase()
-    .replace(/\s*\/\s*/g, '/')
     .replace(/\s+/g, ' ')
-    .replace(/°\s+/g, '°');
-  return ALIASES[normalized];
+    .replace(/ ?\/ ?/g, '/')
+    .replace(/° ?/g, '°');
+  return Object.hasOwn(ALIASES, normalized) ? ALIASES[normalized] : undefined;
 };
 
 /// Which quantity a sensor's free-text unit names, or null when it is unknown or ambiguous.
