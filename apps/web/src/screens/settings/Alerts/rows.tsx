@@ -10,11 +10,31 @@ import { LazyDayCalendar } from '@/components/ui/field/calendar-lazy';
 import { MenuRow, Options, SwitchRow, TextEdit } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
 import { ROLE_META, ROLES } from '@/domain/meta';
-import { date } from '@/format';
-import { boundOf } from '@/lib/number';
+import { date, fieldNumber } from '@/format';
+import { numberOf } from '@/lib/number';
 import { m } from '@/paraglide/messages.js';
 
 type Named = { id: string; name: string };
+
+/**
+ * A typed number, undefined when the text is not a number and the saved bound stands. A bound
+ * stored in metric is converted back through `convert`; blank clears it.
+ */
+export function typedNumber(
+  text: string,
+  value: number | null,
+  convert?: { show: (value: number) => number; store: (value: number) => number },
+  signed = false,
+): number | null | undefined {
+  if (text.trim() === '') return null;
+  const typed = numberOf(text);
+  if (typed === null) return undefined;
+  const next = convert ? convert.store(typed) : typed;
+  if (next < 0 && !signed) return null;
+  // Text that reads as the same figure already stored changes nothing.
+  if (value !== null && Math.abs(next - value) < 1e-9) return undefined;
+  return next;
+}
 
 /** A whole number with its unit; empty reads as `none` and sends null. */
 export function NumberRow({
@@ -24,6 +44,7 @@ export function NumberRow({
   read,
   none = m.common_badge_none(),
   signed,
+  convert,
   onChange,
   disabled,
 }: {
@@ -34,10 +55,13 @@ export function NumberRow({
   none?: string;
   /** A sensor's bound may be below zero: a temperature, a tilt. */
   signed?: boolean;
+  /** A stored metric figure shown and typed in the person's units. */
+  convert?: { show: (value: number) => number; store: (value: number) => number };
   onChange: (next: number | null) => void;
   disabled?: boolean;
 }) {
-  const shown = value === null ? none : read ? read({ value: String(value) }) : String(value);
+  const display = (n: number) => (convert ? fieldNumber(convert.show(n)) : String(n));
+  const shown = value === null ? none : read ? read({ value: display(value) }) : display(value);
   return (
     <MenuRow
       icon={icon}
@@ -50,12 +74,12 @@ export function NumberRow({
       {(close) => (
         <TextEdit
           label={label}
-          value={value === null ? '' : String(value)}
+          value={value === null ? '' : display(value)}
           inputMode="decimal"
           close={close}
           onChange={(text) => {
-            const next = boundOf(text, value);
-            onChange(next === null || (next < 0 && !signed) ? null : next);
+            const next = typedNumber(text, value, convert, signed);
+            if (next !== undefined) onChange(next);
           }}
         />
       )}

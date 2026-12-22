@@ -15,7 +15,7 @@ import type {
 } from '@routly/contract';
 import { eventName } from '@/domain/meta';
 import { SECOND_MS } from '@/domain/time';
-import { LOCALE, span } from '@/format';
+import { num as formatNum, LOCALE, readingUnits, showSpeed, span } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 /** Everything Save sends, plus the id once it is kept. */
@@ -168,15 +168,27 @@ const num = (n: number | undefined) => (n === undefined ? '…' : String(n));
 /** "Speed above 90 km/h", "Ignition on", "Fuel between 10 and 20". */
 export function measuredText(c: Measured): string {
   const what = c.kind === 'speed' ? m.common_term_speed() : c.sensor || m.common_term_sensor();
-  const value = (n: number | undefined) =>
-    c.kind === 'speed' ? m.settings_text_kmh({ value: num(n) }) : num(n);
+  const speed = (n: number | undefined) =>
+    n === undefined
+      ? '…'
+      : m.settings_text_measure({ value: formatNum(showSpeed(n)), unit: readingUnits().speed });
+  const value = (n: number | undefined) => (c.kind === 'speed' ? speed(n) : num(n));
   switch (c.test) {
     case 'above':
       return m.settings_text_alert_above({ what, value: value(c.above) });
     case 'below':
       return m.settings_text_alert_below({ what, value: value(c.below) });
     case 'between':
-      return m.settings_text_alert_between({ what, low: num(c.above), high: value(c.below) });
+      return m.settings_text_alert_between({
+        what,
+        low:
+          c.kind === 'speed'
+            ? c.above === undefined
+              ? '…'
+              : formatNum(showSpeed(c.above))
+            : num(c.above),
+        high: value(c.below),
+      });
     case 'on':
       return m.settings_text_alert_on({ what });
     case 'off':

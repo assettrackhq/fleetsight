@@ -1,6 +1,7 @@
 import type { UnitTrip } from '@routly/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setMeasurement } from '@/format';
 import { TripRows, typedTrip } from './TripRows';
 
 const trip: UnitTrip = {
@@ -17,6 +18,8 @@ const trip: UnitTrip = {
   own: ['movingKmh'],
   ignitionSensor: true,
 };
+
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
 
 const html = (t: UnitTrip, mayWrite = true) =>
   renderToStaticMarkup(<TripRows trip={t} mayWrite={mayWrite} onUpdate={() => {}} />);
@@ -58,6 +61,26 @@ describe('TripRows', () => {
     for (const shown of ['3 km/h', '120 s', '60 s', '0.3 km', '300 s', '15 min'])
       expect(out).toContain(shown);
     expect(out).toContain('Ignition and speed');
+  });
+
+  it('reads and writes trip settings in the person’s units without shifting unchanged values', () => {
+    setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' });
+    const mph = { ...trip, settings: { ...trip.settings, movingKmh: 88.51392, leastKm: 16.09344 } };
+    const out = html(mph);
+    expect(out).toContain('55 mph');
+    expect(out).toContain('10 mi');
+    expect(typedTrip('movingKmh', '55', mph.settings)).toBeNull();
+    expect(typedTrip('leastKm', '10', mph.settings)).toBeNull();
+    const moving = typedTrip('movingKmh', '7', mph.settings);
+    expect(moving).toEqual({ trip: { movingKmh: 7 * 1.609344 } });
+    expect(typedTrip('leastKm', '12', mph.settings)).toEqual({ trip: { leastKm: 12 * 1.609344 } });
+    expect(typedTrip('movingKmh', '60', mph.settings)).toEqual({
+      refused: 'Minimum moving speed is a number from 0.63 mph to 31.06 mph.',
+    });
+    // A stored 3 km/h reads as its rounded miles-per-hour figure and stays 3.
+    const slow = { ...trip, settings: { ...trip.settings, movingKmh: 3 } };
+    expect(html(slow)).toContain('1.86 mph');
+    expect(typedTrip('movingKmh', '1.86', slow.settings)).toBeNull();
   });
 
   it('shows speed only and holds detection without an Ignition sensor', () => {

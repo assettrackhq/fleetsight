@@ -1,5 +1,6 @@
 import { type Alert, alertBody } from '@routly/contract';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setMeasurement } from '@/format';
 import { linkOf } from '@/screens/log/Alerts';
 import {
   blank,
@@ -31,6 +32,8 @@ import { actionValue } from './parts';
 
 const zero = { forAtLeastS: 0 };
 
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
+
 describe('conditionText', () => {
   it('reads a speed test with its unit and how long it must hold', () => {
     expect(conditionText({ kind: 'speed', test: 'above', above: 90 }, zero, ['start'])).toBe(
@@ -41,6 +44,29 @@ describe('conditionText', () => {
         'start',
       ]),
     ).toBe('Speed between 60 and 90 km/h longer than 30s');
+  });
+
+  it('reads speed bounds in the person’s speed unit while sensor bounds stay as stored', () => {
+    setMeasurement({ speed: 'mph', distance: 'km', volume: 'l', temperature: 'c' });
+    expect(conditionText({ kind: 'speed', test: 'above', above: 90 }, zero, ['start'])).toBe(
+      'Speed above 56 mph',
+    );
+    expect(
+      conditionText({ kind: 'speed', test: 'between', above: 60, below: 90 }, zero, ['start']),
+    ).toBe('Speed between 37 and 56 mph');
+    expect(
+      conditionText({ kind: 'sensor', sensor: 'Coolant', test: 'above', above: 90 }, zero, [
+        'start',
+      ]),
+    ).toBe('Coolant above 90');
+    expect(
+      conditionText({ kind: 'sensor', sensor: 'Coolant', test: 'above', above: 90 }, zero, [
+        'start',
+      ]),
+    ).not.toContain('mph');
+    expect(
+      bodyOf(draft({ trigger: { kind: 'speed', test: 'above', above: 90 } }))?.trigger,
+    ).toEqual({ kind: 'speed', test: 'above', above: 90 });
   });
 
   it('says which edge acts when it is not the start', () => {

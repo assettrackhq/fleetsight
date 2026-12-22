@@ -1,15 +1,38 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { SpecField } from '@/api';
-import { committedConditionValue, conditionText, typedConditionValue } from './filters';
+import { setMeasurement } from '@/format';
+import {
+  committedConditionValue,
+  conditionText,
+  filterSummary,
+  shownConditionValue,
+  typedConditionValue,
+} from './filters';
 
-const field = (shape: SpecField['shape']): SpecField => ({
-  key: 'x',
+const field = (shape: SpecField['shape'], key = 'x'): SpecField => ({
+  key,
   label: 'X',
   kind: shape === 'text' ? 'dimension' : 'measure',
   shape,
 });
 
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
+
 describe('a filter value', () => {
+  it('shows and stores a km/h or km filter in the person’s unit', () => {
+    setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' });
+    const speed = field('int', 'maxSpeedKmh');
+    const distance = field('num1', 'distanceKm');
+    expect(shownConditionValue(speed, 88.51392)).toBe('55');
+    expect(shownConditionValue(speed, 3)).toBe('1.86');
+    expect(committedConditionValue(speed, '>', '55')).toBeCloseTo(88.51392, 10);
+    expect(shownConditionValue(distance, 160.9344)).toBe('100');
+    expect(committedConditionValue(distance, '>', '100')).toBeCloseTo(160.9344, 10);
+    expect(filterSummary([{ field: 'maxSpeedKmh', op: '>', value: 88.51392 }], [speed])).toBe(
+      'X is above 55',
+    );
+  });
+
   it('keeps the raw text while typing and parses a numeric field only on leaving it', () => {
     const numeric = field('num1');
     expect(typedConditionValue('>', '1.')).toBe('1.');
