@@ -30,6 +30,7 @@ import {
   type Transition,
   threadFeeder,
   tripSettingsOf,
+  unplaceJumps,
 } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { DAY_MS, SECOND_MS } from '../../config/time.js';
@@ -77,8 +78,10 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
       organizationId: unit.id,
       messages: heardRows(inWindow).map((m) => ({ ...m, deviceId: unit.id })),
     };
-    const messages =
+    const read =
       (await engineInputs([entry], undefined, [draft], undefined, true))[0]?.messages ?? [];
+    const fixBefore = await lastFixBefore(unit.ident, after ? new Date(next.getTime() + 1) : next);
+    const messages = unplaceJumps(read, fixBefore, gapMs(settings));
     const prior = priorAt ? { at: priorAt, lat: 0, lon: 0 } : undefined;
     const made: Transition[] = await feedVehicle(
       { ...entry, messages },

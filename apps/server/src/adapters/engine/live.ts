@@ -17,7 +17,7 @@ import {
 } from './feed.js';
 import { type Fed, savePending } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
-import { threadFeeder } from './thread.js';
+import { threadFeeder, unplaceJumps } from './thread.js';
 import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
 /// Where a recompute must start when a thread's batch cannot go on top of its state: the batch is
@@ -170,14 +170,17 @@ export async function feed(
         made.push(...(await feedVehicle(placed, fixBefore, settings, placedFeeder)));
     }
     if (hasHeard && heard && heardMessages.length > 0 && newest && first) {
-      /// Only its time is read: the heard thread drops no jumps.
+      /// Only its time is read: jumps are judged against the last fix.
       const before = messageBefore && { at: messageBefore, lat: 0, lon: 0 };
-      const runs = runsOf(heardMessages, before, gap);
+      const messages = unplaceJumps(heardMessages, prior.get(first.ident ?? ''), gap);
+      const runs = runsOf(messages, before, gap);
       if (pending) pair.heard = [newest, first.timestamp];
       const [run] = runs;
       if (runs.length === 1 && run?.[0]?.ident) togetherHeard.push({ ...heard, messages: run });
       else if (runs.length > 1)
-        made.push(...(await feedVehicle(heard, before, settings, heardFeeder, false)));
+        made.push(
+          ...(await feedVehicle({ ...heard, messages }, before, settings, heardFeeder, false)),
+        );
     }
     if (pending && (pair.placed || pair.heard)) judged.push([vehicleId, pending, pair]);
   }

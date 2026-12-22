@@ -8,7 +8,6 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   alertsFor,
   changeKey,
-  isHeard,
   type Span,
   sensorKey,
   sensorRefs,
@@ -129,7 +128,6 @@ interface Unit {
   key: string;
   shape: string;
   from: Span | undefined;
-  heard: boolean;
 }
 
 const lastOf = (u: { entry: VehicleMessages }) => u.entry.messages.at(-1)?.timestamp as Date;
@@ -193,7 +191,6 @@ export async function engineInputs(
     const all = defs.get(entry.vehicleId) ?? [];
     const own = bare.get(entry.vehicleId);
     const asked = askedOf(all, sensorRefs(draft ?? alerts.get(entry.vehicleId) ?? []));
-    const heard = (draft ?? alerts.get(entry.vehicleId) ?? []).some(isHeard);
     const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
     const signal = signalSensorOf(all)?.id;
     const fed = [
@@ -217,7 +214,7 @@ export async function engineInputs(
       kept.after <= first.timestamp
         ? kept
         : undefined;
-    units.push({ entry, asked, ident: first.ident, set, key, shape, from, heard });
+    units.push({ entry, asked, ident: first.ident, set, key, shape, from });
   }
   /// What a memory has not seen is read forward from it a page at a time; a page that does not reach
   /// the span's end means it fell too far behind, and the span is read as a first one is.
@@ -237,11 +234,12 @@ export async function engineInputs(
   }
   const fresh = units.filter((u) => !u.from);
   const read = await windowRows(
-    fresh.map(({ entry, ident, set, heard }) => ({
+    fresh.map(({ entry, ident, set }) => ({
       ident,
       from: entry.messages[0]?.timestamp as Date,
       to: lastOf({ entry }),
-      fixed: !usesPrev(set) && !heard,
+      /// Rows without a fix are read only for an entry that feeds one.
+      fixed: !usesPrev(set) && entry.messages.every((m) => m.positionValid),
     })),
   );
   const rows = units.map((u) =>

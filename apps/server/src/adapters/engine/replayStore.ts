@@ -19,6 +19,7 @@ import {
   turnedAt,
 } from './feed.js';
 import { storedFixes, storedMessages } from './jobContext.js';
+import { heardPair } from './judged.js';
 import { forgetReplaySpans, forgetSpans } from './spans.js';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
@@ -101,7 +102,7 @@ export async function dropSince(tx: Tx, vehicleId: string, start: Date | null): 
 async function dropThread(
   tx: Tx,
   vehicleId: string,
-  cut: Date | null,
+  cut: Date,
   heardIds: string[],
   thread: 'placed' | 'heard',
 ): Promise<void> {
@@ -114,7 +115,7 @@ async function dropThread(
         and(
           eq(interval.vehicleId, vehicleId),
           inArray(interval.type, heardIds),
-          cut ? gte(interval.begin, cut) : undefined,
+          gte(interval.begin, cut),
         ),
       );
     await tx
@@ -129,7 +130,7 @@ async function dropThread(
         eq(interval.vehicleId, vehicleId),
         ne(interval.type, MONITOR_TYPE),
         heardIds.length > 0 ? notInArray(interval.type, heardIds) : undefined,
-        cut ? gte(interval.begin, cut) : undefined,
+        gte(interval.begin, cut),
       ),
     );
   const placed =
@@ -177,8 +178,8 @@ async function moreHeard(heard: HeardState, ident: string, now: Date): Promise<b
  * fault: that thread is given up, said in the unit's log and the server's. Giving up cuts only that
  * thread from its own cursor: heard alerts' intervals and states from the heard cursor, everything
  * else from the placed one. When the other thread still has chunks the row stays for it; otherwise
- * the row goes so the sweeper and the live feed take the unit again. All of it and the row go in one
- * transaction. The fixes stay stored, so a later ask recomputes them.
+ * the row goes so the sweeper and the live feed take the unit again. A recompute that never began
+ * has no cursor and keeps every interval. All of it and the row go in one transaction. The fixes stay stored, so a later ask recomputes them.
  */
 export async function failedTurn(
   vehicleId: string,
@@ -192,8 +193,8 @@ export async function failedTurn(
   if (!pending || pending.ask !== ask) return;
   const which = thread === 'heard' ? 'heard' : 'placed';
   const heardNow: HeardState | undefined =
-    which === 'heard'
-      ? (pending.heard ?? { next: pending.next, after: pending.after ?? false })
+    which === 'heard' && pending.heard?.next === undefined
+      ? { ...heardPair(pending), next: pending.next, after: pending.after ?? false }
       : pending.heard;
   const failures = (which === 'heard' ? (heardNow?.failures ?? 0) : (pending.failures ?? 0)) + 1;
   if (failures < limits.units.replayMostFailures) {
@@ -219,22 +220,12 @@ export async function failedTurn(
         : heardNow
           ? await moreHeard(heardNow, ident, now)
           : false;
-  const cut =
-    which === 'heard'
-      ? heardNow?.next
-        ? new Date(heardNow.next)
-        : pending.began
-          ? new Date(pending.began)
-          : pending.from
-            ? new Date(pending.from)
-            : null
-      : pending.next
-        ? new Date(pending.next)
-        : pending.began
-          ? new Date(pending.began)
-          : null;
+  const from =
+    (which === 'heard' ? (heardNow?.next ?? pending.next) : pending.next) ?? pending.began;
+  const cut = from ? new Date(from) : null;
   await db.transaction(async (tx) => {
-    await dropThread(tx, vehicleId, cut, heardIds, which);
+    if (cut) await dropThread(tx, vehicleId, cut, heardIds, which);
+    else await dropSince(tx, vehicleId, null);
     if (otherActive) {
       const next: Pending =
         which === 'heard'

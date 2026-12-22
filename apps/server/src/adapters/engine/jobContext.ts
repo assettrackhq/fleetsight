@@ -2,6 +2,7 @@
 // and the interval rows a recompute may remove.
 import { and, asc, desc, eq, gt, gte, lt, lte, ne, sql } from 'drizzle-orm';
 import type { JobContext, Silence, TelemetryRow } from 'fleet-telematics-engine';
+import { limits } from '../../config/limits.js';
 import { changed, columns, db, rowsOf } from '../../db/client.js';
 import type { Row } from '../../db/schema/shared.js';
 import { interval, telemetry, vehicle } from '../../db/schema.js';
@@ -232,6 +233,10 @@ export const storedFixes = {
   },
 };
 
+/// A message stamped further ahead of its own receipt than a clock may run. Judged against the time
+/// it arrived, so it stays wrong once this server's clock passes its stamp.
+export const stampedInTime = sql`${telemetry.at} <= ${telemetry.receivedAt} + make_interval(secs => ${limits.units.fixAhead / 1000})`;
+
 /// The heard thread's read: every stored message, with a fix or without, up to `until` when given.
 export const storedMessages = {
   async chunk(
@@ -250,6 +255,7 @@ export const storedMessages = {
             eq(telemetry.ident, ident),
             after ? gt(telemetry.at, from) : gte(telemetry.at, from),
             until ? lte(telemetry.at, until) : undefined,
+            stampedInTime,
           ),
         )
         .orderBy(asc(telemetry.at))
@@ -268,7 +274,11 @@ export async function lastMessageBefore(
     .select({ at: telemetry.at })
     .from(telemetry)
     .where(
-      and(eq(telemetry.ident, ident), inclusive ? lte(telemetry.at, at) : lt(telemetry.at, at)),
+      and(
+        eq(telemetry.ident, ident),
+        inclusive ? lte(telemetry.at, at) : lt(telemetry.at, at),
+        stampedInTime,
+      ),
     )
     .orderBy(desc(telemetry.at))
     .limit(1);

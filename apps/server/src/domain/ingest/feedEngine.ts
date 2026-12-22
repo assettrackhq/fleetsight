@@ -41,7 +41,8 @@ export async function feedEngine(
   if (allHeard.length === 0 && perVehicle.length === 0) return [];
   const heardPositions = written.added.filter((p) => {
     const stamp = Date.parse(p.timestamp);
-    return stamp <= now.getTime() + limits.units.fixAhead && (!floor || stamp >= floor.getTime());
+    const received = Math.min(Date.parse(p.receivedAt), now.getTime());
+    return stamp <= received + limits.units.fixAhead && (!floor || stamp >= floor.getTime());
   });
   const heard = toVehicleMessages(heardPositions, vehicleIdByIdent);
   let sensed: Moment[] = [];
@@ -89,8 +90,9 @@ export async function feedEngine(
       `${m.ident}\u0000${m.timestamp.getTime()}`;
     const inputs: VehicleMessages[] = [];
     for (const id of ids) {
-      if (skipped.has(id)) continue;
-      if (!hasHeardOf(id)) {
+      /// A unit bound for a recompute still has its fixes' sensor columns written now, read from
+      /// those fixes alone so an old message does not widen the read.
+      if (skipped.has(id) || !hasHeardOf(id)) {
         const entry = freshById.get(id);
         if (entry) inputs.push(entry);
         continue;
@@ -112,6 +114,7 @@ export async function feedEngine(
     const placedFeed: VehicleMessages[] = [];
     const heardFeed: VehicleMessages[] = [];
     for (const entry of read) {
+      if (skipped.has(entry.vehicleId)) continue;
       if (!hasHeardOf(entry.vehicleId)) {
         placedFeed.push(entry);
         continue;

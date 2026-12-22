@@ -4,9 +4,21 @@
 import type {
   AnalysisProfileKind,
   EngineGeofenceShape,
+  NormalizedMessage,
   ResolvedProfile,
 } from 'fleet-telematics-engine';
-import type { Feeder } from './feed.js';
+import { dropJumps, type Feeder, type Fix, fixOf } from './feed.js';
+import { heardMessage } from './message.js';
+
+/// The heard thread's messages: it hears every one, but a fix that jumps has no place to report.
+export function unplaceJumps(
+  messages: NormalizedMessage[],
+  prior: Fix | undefined,
+  gap: number,
+): NormalizedMessage[] {
+  const kept = new Set(dropJumps(messages, prior, gap));
+  return messages.map((m) => heardMessage(m, kept.has(m) || !fixOf(m)));
+}
 
 export type KeepSlug = (vehicleId: string, slug: string) => boolean;
 

@@ -3,6 +3,7 @@
 
 import type { IngestPosition } from '@routly/contract';
 import { sql } from 'drizzle-orm';
+import { stampedInTime } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
 import { telemetry, vehicle } from '../../db/schema.js';
 import { NAMED, namedOf, placeable } from '../core/index.js';
@@ -51,6 +52,7 @@ export async function writePositions(
         left join lateral (
           select at from ${telemetry}
           where ${telemetry.ident} = i.ident and ${telemetry.at} <= ${new Date(newest)}
+            and ${stampedInTime}
             ${floor ? sql`and ${telemetry.at} >= ${floor}` : sql``}
           order by ${telemetry.at} desc limit 1
         ) a on true`)) as unknown as {

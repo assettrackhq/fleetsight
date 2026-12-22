@@ -369,11 +369,10 @@ it('decides a heard unit goes to recompute before engineInputs and keeps placed 
     ],
     at(1010),
   );
-  expect(
-    engineInputsMock.mock.calls.filter((call) =>
-      call[0].some((entry) => entry.vehicleId === 'latecols'),
-    ),
-  ).toEqual([]);
+  const fed = engineInputsMock.mock.calls.flatMap((call) =>
+    call[0].filter((entry) => entry.vehicleId === 'latecols'),
+  );
+  expect(fed.map((entry) => entry.messages.map((m) => m.timestamp))).toEqual([[at(0)]]);
   for (let n = 0; n < 100 && (await pendingReplays(['latecols'])).has('latecols'); n += 1)
     await runSweeps(at(1020));
   const [row] = await db.select().from(telemetry).where(eq(telemetry.ident, 'latecols'));

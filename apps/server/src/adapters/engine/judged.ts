@@ -3,7 +3,7 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
-import { type Pending, REPLAY } from './feed.js';
+import { type HeardState, type Pending, REPLAY } from './feed.js';
 
 /// What a recompute reads of the row: the live feed judged every fix up to `to` but those in
 /// `unheard`, from `from` on, the first fix it judged while the row waited; a start acted on before
@@ -22,6 +22,11 @@ export const judgedOf = (pending: Pending): Judged | undefined =>
 /// Whether the live feed judged the fix at `at`.
 export const judgedAt = (judged: Judged, at: Date): boolean =>
   at <= judged.to && !judged.unheard.some(([a, b]) => at >= a && at <= b);
+
+/// The heard thread's pair. A row that holds none was written when the row's own pair covered every
+/// message the live feed judged.
+export const heardPair = ({ heard, live, liveFrom }: Pending): HeardState =>
+  heard ?? { live, liveFrom };
 
 /**
  * The row's `unheard` with a batch the live feed did not feed, from `first` to `last`, added when
@@ -68,7 +73,8 @@ function moved(
 /// live feed took for that thread, and each `liveFrom` set at the first it took.
 export async function savePending(fed: [string, Pending, Fed][]): Promise<void> {
   for (const [vehicleId, pending, pair] of fed) {
-    let state = pending;
+    /// Seeded before the placed pair moves on.
+    let state: Pending = { ...pending, heard: heardPair(pending) };
     let changed = false;
     if (pair.placed) {
       const placed = moved(state.live, state.liveFrom, pair.placed);

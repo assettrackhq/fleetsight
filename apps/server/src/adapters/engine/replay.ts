@@ -21,11 +21,11 @@ import {
   serially,
 } from './feed.js';
 import { lastMessageBefore, storedFixes, storedMessages } from './jobContext.js';
-import { judgedOf } from './judged.js';
+import { heardPair, judgedOf } from './judged.js';
 import { heardRows } from './message.js';
 import { dropSince, failedTurn, reachBack, saved } from './replayStore.js';
 import { forgetReplaySpans } from './spans.js';
-import { threadFeeder } from './thread.js';
+import { threadFeeder, unplaceJumps } from './thread.js';
 import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
 
 /**
@@ -89,8 +89,7 @@ async function step(
   } = pending;
   const { live, liveFrom, unheard } = pending;
   const wasBegun = next !== undefined;
-  let heard: HeardState | undefined = pending.heard ? { ...pending.heard } : undefined;
-  if (!hasHeard) heard = undefined;
+  let heard: HeardState | undefined = hasHeard ? { ...heardPair(pending) } : undefined;
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
@@ -211,9 +210,14 @@ async function step(
         };
         const { engineInputs } = await import('../../domain/ingest/index.js');
         const { fireTransitions } = await import('../../domain/alerts/index.js');
-        const messages =
+        const read =
           (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering, true))[0]
             ?.messages ?? [];
+        const fixBefore = await lastFixBefore(
+          ident,
+          hafter ? new Date(hfrom.getTime() + 1) : hfrom,
+        );
+        const messages = unplaceJumps(read, fixBefore, gapMs(settings));
         const cursor = rows.at(-1)?.timestamp ?? heard.next;
         const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
         const previous = await lastMessageBefore(ident, hfrom, hafter);
