@@ -147,6 +147,7 @@ export async function feed(
   heardBefore: Map<string, Date>,
   covering: Map<string, AlertRow[]>,
   now = new Date(),
+  heldHeard?: Map<string, [Date, Date]>,
 ): Promise<Transition[]> {
   const heardRowsById = new Map<string, HeardRow[]>();
   for (const [vehicleId, rows] of covering) {
@@ -216,6 +217,11 @@ export async function feed(
       else if (runs.length > 1)
         made.push(...(await feedVehicle(placed, fixBefore, settings, placedFeeder)));
     }
+    if (pending && decision.kind === 'feed' && !decision.heard && hasHeard) {
+      const skipped = heldHeard?.get(vehicleId);
+      if (skipped) pair.heardUnheard = skipped;
+      else if (first && newest) pair.heardUnheard = [first.timestamp, newest];
+    }
     if (sendHeard && hasHeard && heard && heardMessages.length > 0 && newest && first) {
       /// Only its time is read: jumps are judged against the last fix.
       const before = messageBefore && { at: messageBefore, lat: 0, lon: 0 };
@@ -242,7 +248,8 @@ export async function feed(
         )),
       );
     }
-    if (pending && (pair.placed || pair.heard)) judged.push([vehicleId, pending, pair]);
+    if (pending && (pair.placed || pair.heard || pair.heardUnheard))
+      judged.push([vehicleId, pending, pair]);
   }
   if (togetherPlaced.length > 0) made.push(...(await throughEngine(togetherPlaced, placedFeeder)));
   for (const batch of togetherHeard) {

@@ -3,7 +3,7 @@ import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { type Pending, pendingReplays, REPLAY, turnedAt } from './feed.js';
-import { savePendingState, withUnheard } from './judged.js';
+import { savePendingState, withHeardUnheard, withUnheard } from './judged.js';
 
 /// Whether a cursor at `next` (or `fallback` before it starts) still has a moment at `at` to read.
 const aheadOf = (
@@ -41,21 +41,24 @@ export async function requestReplay(
 ): Promise<void> {
   const waiting = (await pendingReplays([vehicleId])).get(vehicleId);
   const heardOnlyRow = onlyHeard && (!waiting || waiting.heardOnly);
-  const unheard = notFed && !heardOnlyRow ? withUnheard(waiting, ...notFed) : waiting?.unheard;
+  const unheard = notFed && !onlyHeard ? withUnheard(waiting, ...notFed) : waiting?.unheard;
+  const heardUnheard = notFed ? withHeardUnheard(waiting, ...notFed) : waiting?.heard?.unheard;
   /// A full ask on a heard-only row turns it into a full row from the earlier of the two starts.
   if (!onlyHeard && waiting?.heardOnly) {
     const prior = Date.parse(waiting.from);
+    const cursor = waiting.heard && !waiting.heard.givenUp ? waiting.heard.next : undefined;
+    const cursorAt = cursor !== undefined ? Date.parse(cursor) : Number.NaN;
     const start = new Date(
-      Math.min(from.getTime(), Number.isFinite(prior) ? prior : from.getTime()),
+      Math.min(
+        from.getTime(),
+        Number.isFinite(prior) ? prior : from.getTime(),
+        Number.isFinite(cursorAt) ? cursorAt : from.getTime(),
+      ),
     );
-    const heard = waiting.heard
-      ? {
-          reached: waiting.heard.reached,
-          failures: waiting.heard.failures,
-          live: waiting.heard.live,
-          liveFrom: waiting.heard.liveFrom,
-        }
-      : {};
+    const heard = {
+      ...(waiting.heard ?? { live: waiting.live, liveFrom: waiting.liveFrom }),
+      ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
+    };
     const state: Pending = {
       from: start.toISOString(),
       ask: newId(),
@@ -70,12 +73,24 @@ export async function requestReplay(
   }
   if (waiting && ahead(waiting, from)) {
     const resumed = { next: from.toISOString(), after: false, givenUp: false };
-    const { heard } = waiting;
-    if (unheard !== waiting.unheard || waiting.givenUp || heard?.givenUp)
+    const heard =
+      waiting.heard || heardUnheard !== undefined
+        ? {
+            ...(waiting.heard ?? { live: waiting.live, liveFrom: waiting.liveFrom }),
+            ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
+            ...(waiting.heard?.givenUp ? resumed : {}),
+          }
+        : undefined;
+    if (
+      unheard !== waiting.unheard ||
+      heardUnheard !== waiting.heard?.unheard ||
+      waiting.givenUp ||
+      waiting.heard?.givenUp
+    )
       await savePendingState(vehicleId, {
         ...waiting,
         ...(waiting.givenUp ? { ...resumed, held: false, prior: null } : {}),
-        ...(heard?.givenUp ? { heard: { ...heard, ...resumed } } : {}),
+        ...(heard ? { heard } : {}),
         unheard,
       });
     return;
@@ -95,8 +110,14 @@ export async function requestReplay(
         failures: waiting.heard.failures,
         live: waiting.heard.live,
         liveFrom: waiting.heard.liveFrom,
+        ...(heardUnheard !== undefined ? { unheard: heardUnheard } : {}),
       }
-    : undefined;
+    : heardUnheard !== undefined
+      ? {
+          ...(waiting ? { live: waiting.live, liveFrom: waiting.liveFrom } : {}),
+          unheard: heardUnheard,
+        }
+      : undefined;
   const asked = { from: restartAt.toISOString(), ask: newId() };
   const state: Pending = heardOnlyRow
     ? {

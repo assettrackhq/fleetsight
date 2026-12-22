@@ -51,11 +51,15 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
     heard.size > 0
       ? await lastMessagesInTime(
           all.flatMap((one) => (heard.has(one.deviceId) && one.ident ? [one.ident] : [])),
+          now,
         )
       : new Map<string, Date>();
   const byGap = new Map<number, TrackedDevice[]>();
+  const heardOnly = new Set<string>();
   for (const one of all) {
-    if (pending.has(one.deviceId)) continue;
+    const waiting = pending.get(one.deviceId);
+    if (waiting && !waiting.heardOnly) continue;
+    if (waiting?.heardOnly) heardOnly.add(one.deviceId);
     const gap = gapMs(trips.get(one.deviceId) ?? TRIP_DEFAULTS);
     byGap.set(gap, [...(byGap.get(gap) ?? []), one]);
   }
@@ -66,7 +70,8 @@ async function sweepByGap(now: Date): Promise<SweepResult> {
     for (const one of devices) {
       if (!heard.has(one.deviceId) || !one.ident) continue;
       const last = inTime.get(one.ident);
-      if (last && last.getTime() > sweepAt.getTime()) recent.add(one.deviceId);
+      if (heardOnly.has(one.deviceId) || (last && last.getTime() > sweepAt.getTime()))
+        recent.add(one.deviceId);
     }
     const context = {
       ...jobContext,

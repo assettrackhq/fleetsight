@@ -114,17 +114,7 @@ export async function stepHeard(turn: HeardTurn): Promise<boolean> {
       settings,
       (slugs) => threadFeeder(DB_FEEDER, (_id, slug) => slugs.has(slug), true),
     );
-    await fireTransitions(
-      heardFeeds,
-      now,
-      undefined,
-      judgedOf({
-        ...pending,
-        began,
-        live: heard.live,
-        liveFrom: heard.liveFrom,
-      }),
-    );
+    await fireTransitions(heardFeeds, now, undefined, judgedOf(pending, heard));
     await saved(
       vehicleId,
       heardOnly

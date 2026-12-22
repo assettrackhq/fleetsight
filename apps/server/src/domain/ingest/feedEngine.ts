@@ -69,6 +69,7 @@ export async function feedEngine(
     }
     const skipped = new Set<string>();
     const heardHeld = new Set<string>();
+    const heldHeard = new Map<string, [Date, Date]>();
     for (const id of heardIds) {
       const placedRaw = freshById.get(id);
       const heardRaw = heardById.get(id);
@@ -91,15 +92,20 @@ export async function feedEngine(
         else heardHeld.add(id);
       } else if (decision.kind === 'feed' && !decision.heard) {
         heardHeld.add(id);
+        const messages = heardRaw?.messages ?? placedRaw?.messages ?? [];
+        const first = messages[0];
+        const last = messages.at(-1);
+        if (first && last) heldHeard.set(id, [first.timestamp, last.timestamp]);
       }
     }
     const messageKey = (m: VehicleMessages['messages'][number]) =>
       `${m.ident}\u0000${m.timestamp.getTime()}`;
     const inputs: VehicleMessages[] = [];
     for (const id of ids) {
-      /// A unit bound for a recompute still has its fixes' sensor columns written now, read from
-      /// those fixes alone so an old message does not widen the read.
-      if (skipped.has(id) || !hasHeardOf(id)) {
+      /// A unit bound for a recompute, or whose heard thread is held while its placed one feeds
+      /// live, still has its fixes' sensor columns written now, read from those fixes alone so an
+      /// old message does not widen the read.
+      if (skipped.has(id) || heardHeld.has(id) || !hasHeardOf(id)) {
         const entry = freshById.get(id);
         if (entry) inputs.push(entry);
         continue;
@@ -142,7 +148,15 @@ export async function feedEngine(
       /// Inside the try: a firing not written is written by the recompute, whose transitions carry
       /// the same ids, so none is lost and none doubled.
       await fireTransitions(
-        await feed(placedFeed, heardFeed, written.prior, written.heardBefore, covering, now),
+        await feed(
+          placedFeed,
+          heardFeed,
+          written.prior,
+          written.heardBefore,
+          covering,
+          now,
+          heldHeard,
+        ),
         undefined,
         undefined,
         undefined,

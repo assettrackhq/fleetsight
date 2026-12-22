@@ -3,21 +3,27 @@
 import { and, eq } from 'drizzle-orm';
 import { db } from '../../db/client.js';
 import { calcState } from '../../db/schema.js';
-import { type HeardState, type Pending, REPLAY } from './feed.js';
+import { type HeardState, type Pending, REPLAY, type Unheard } from './feed.js';
 
 /// What a recompute reads of the row: the live feed judged every fix up to `to` but those in
 /// `unheard`, from `from` on, the first fix it judged while the row waited; a start acted on before
 /// that is none of the live feed's doing there (an orphan of an alert switched off mid-episode, say).
 export type Judged = { to: Date; from: Date | undefined; unheard: [Date, Date][] };
 
-export const judgedOf = (pending: Pending): Judged | undefined =>
-  pending.live
-    ? {
-        to: new Date(pending.live),
-        from: pending.liveFrom ? new Date(pending.liveFrom) : undefined,
-        unheard: (pending.unheard ?? []).map(([a, b]) => [new Date(a), new Date(b)]),
-      }
-    : undefined;
+export const judgedOf = (
+  pending: Pending,
+  heard?: Pick<HeardState, 'live' | 'liveFrom' | 'unheard'>,
+): Judged | undefined => {
+  const live = heard ? heard.live : pending.live;
+  if (!live) return undefined;
+  const liveFrom = heard ? heard.liveFrom : pending.liveFrom;
+  const unheard = heard ? (heard.unheard ?? pending.unheard) : pending.unheard;
+  return {
+    to: new Date(live),
+    from: liveFrom ? new Date(liveFrom) : undefined,
+    unheard: (unheard ?? []).map(([a, b]) => [new Date(a), new Date(b)]),
+  };
+};
 
 /// Whether the live feed judged the fix at `at`.
 export const judgedAt = (judged: Judged, at: Date): boolean =>
@@ -33,12 +39,12 @@ export const heardPair = ({ heard, live, liveFrom }: Pending): HeardState =>
  * it matters: at or before what the live feed judged, or before it judged anything while the row
  * waits. A batch newer than `live` is not judged by it anyway.
  */
-export function withUnheard(
+function addedUnheard(
   pending: Pending | undefined,
+  kept: Unheard | undefined,
   first: Date,
   last: Date,
-): Pending['unheard'] {
-  const kept = pending?.unheard;
+): Unheard | undefined {
   /// The newest either thread judged: a batch without a place may lie past the last fix and still
   /// before the last message heard.
   const judged = [pending?.live, pending?.heard?.live].flatMap((one) =>
@@ -49,10 +55,30 @@ export function withUnheard(
   return matters ? [...(kept ?? []), [first.toISOString(), last.toISOString()]] : kept;
 }
 
+export function withUnheard(
+  pending: Pending | undefined,
+  first: Date,
+  last: Date,
+): Pending['unheard'] {
+  return addedUnheard(pending, pending?.unheard, first, last);
+}
+
+/// The heard thread's own misses. A row written before it had a list kept them only on the row, so
+/// start from that list here and read it as the fallback in `judgedOf`.
+export function withHeardUnheard(
+  pending: Pending | undefined,
+  first: Date,
+  last: Date,
+): HeardState['unheard'] {
+  const kept = pending?.heard?.unheard ?? pending?.unheard;
+  return [...(kept ?? []), [first.toISOString(), last.toISOString()]];
+}
+
 /// Each thread's newest and first message the live feed judged, either absent when not fed.
 export type Fed = {
   placed?: [Date | undefined, Date | undefined];
   heard?: [Date | undefined, Date | undefined];
+  heardUnheard?: [Date, Date];
 };
 
 /// Moves a pair's `live` and `liveFrom` on to its newest message when it is later, as the live
@@ -87,6 +113,13 @@ export async function savePending(fed: [string, Pending, Fed][]): Promise<void> 
       const heard = moved(state.heard?.live, state.heard?.liveFrom, pair.heard);
       if (heard) {
         state = { ...state, heard: { ...(state.heard ?? {}), ...heard } };
+        changed = true;
+      }
+    }
+    if (pair.heardUnheard) {
+      const unheard = withHeardUnheard(state, ...pair.heardUnheard);
+      if (unheard !== state.heard?.unheard) {
+        state = { ...state, heard: { ...(state.heard ?? {}), unheard } };
         changed = true;
       }
     }

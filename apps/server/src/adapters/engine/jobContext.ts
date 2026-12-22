@@ -268,8 +268,9 @@ export const storedMessages = {
  * The newest message per ident stamped in time, looking through at most `inTimeLookback` newest
  * rows per ident in one statement. A unit whose newest rows are all ahead is absent.
  */
-export async function lastMessagesInTime(idents: string[]): Promise<Map<string, Date>> {
+export async function lastMessagesInTime(idents: string[], now: Date): Promise<Map<string, Date>> {
   if (idents.length === 0) return new Map();
+  const newest = new Date(now.getTime() + limits.units.fixAhead);
   const rows = await rowsOf<{ ident: string; at: Date | string }>(sql`
     select i.ident, recent.at
     from unnest(array[${sql.join(
@@ -280,7 +281,7 @@ export async function lastMessagesInTime(idents: string[]): Promise<Map<string, 
       select h.at from (
         select ${telemetry.at} as at, ${stampedInTime} as in_time
         from ${telemetry}
-        where ${telemetry.ident} = i.ident
+        where ${telemetry.ident} = i.ident and ${telemetry.at} <= ${newest}
         order by ${telemetry.at} desc
         limit ${limits.units.inTimeLookback}
       ) h

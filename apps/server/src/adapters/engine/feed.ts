@@ -28,6 +28,7 @@ export const MONITOR_TYPE = 'connectivity';
 /// A recompute waiting for the next sweep, one row per unit, beside the engine's own states.
 export const REPLAY = 'replay';
 /// The heard thread's own cursor in a REPLAY row (`thread.ts`), its fields read as the row's are.
+export type Unheard = [string, string][];
 export type HeardState = {
   next?: string;
   after?: boolean;
@@ -36,6 +37,7 @@ export type HeardState = {
   live?: string;
   liveFrom?: string;
   givenUp?: boolean;
+  unheard?: Unheard;
 };
 
 /**
@@ -68,7 +70,7 @@ export type Pending = {
   began?: string;
   live?: string;
   liveFrom?: string;
-  unheard?: [string, string][];
+  unheard?: Unheard;
   heard?: HeardState;
   heardOnly?: boolean;
 };
