@@ -1,6 +1,6 @@
 # A person's "By email" option gives way to alert email actions
 
-Issue: #277, left over from #46. Size: L. Needs a database migration. Nothing is implemented yet.
+Issue: #277, left over from #46. Size: L. Needs a database migration, in step 1.
 
 ## Why
 
@@ -19,23 +19,30 @@ on a screen.
 Alert email actions are the only mail about alarms, and nothing a person can set, send or have
 stored suggests otherwise.
 
-## Decisions for the maintainer
+## Decisions
 
-1. **The job behind the option goes with it.** Recommended: yes. Keeping it would mail every owner
-   and operator a digest with no way to stop it.
+The first four are settled in a comment on #277. The fifth was found while step 1 was written and is
+the executor's, open to the reviewer.
+
+1. **The job behind the option goes with it.** Keeping it would mail every owner and operator a
+   digest with no way to stop it.
 2. **Nobody's digest is converted.** `digest` is the default, so on an install with a relay every
-   owner and operator who never opened the screen gets this mail today. After the change, a card on
-   the board mails nobody unless its alert has an email action. Recommended: say so in the pull
-   request and the release notes, and convert nothing. Adding email actions to alerts by migration
-   would change what people wrote, and the install has no record of who wants which alert.
+   owner and operator who never opened the screen gets this mail before the change. After it, a card
+   on the board mails nobody unless its alert has an email action. The pull request and the release
+   notes say so. Adding email actions to alerts by migration would change what people wrote, and the
+   install has no record of who wants which alert.
 3. **The digest and single-letter templates go in a second pull request.** They stay in
-   Settings → Email after step 1 but only the preview uses them. Recommended: remove them in
-   step 2, right after step 1. The issue does not name them, so this needs a yes.
+   Settings → Email after step 1, but only the preview uses them.
 4. **A client built before the change is refused.** `PUT /v1/auth/notifying` takes a strict object,
    so a body that still has `mail` answers 400. That is a console tab left open over the upgrade
-   and a phone app not yet updated. Recommended: accept this. Ignoring one retired field would need
-   an exception to the strict contract. The phone shows a refusal and puts the old value back; the
-   open console tab drops the change without a message until it is reloaded.
+   and a phone app not yet updated. Ignoring one retired field would need an exception to the strict
+   contract. The phone shows a refusal and puts the old value back; the open console tab drops the
+   change without a message until it is reloaded.
+5. **Tachograph reminders go to every owner and operator.** `apps/server/src/jobs/tachoDue.ts` took
+   its readers from the same option and left out whoever chose None. The reminder is not about an
+   alarm and stays, one letter for each new due date, to everyone whose role may upload the files.
+   Somebody who chose None starts to get it. Keeping their choice would keep the stored value the
+   issue removes.
 
 ## Step 1: the option, its job and what is stored
 
@@ -51,11 +58,14 @@ stored suggests otherwise.
 - `FS_ALERT_SWEEP_MINUTES`, `FS_ALERT_OVERLAP_MINUTES` and `FS_ALERT_BATCH` go, also from
   `deploy/.env.example`. `FS_ALERT_FRESH_HOURS` and `FS_ALERT_HELD_HOURS` stay for push, with their
   comments rewritten.
+- `jobs/tachoDue.ts` picks its readers by role.
 
 **Migration.** One file:
 
 - as `fs_system`, `UPDATE "user" SET "notifying" = "notifying" - 'mail'` where the key is present.
   Without that role the update changes no row and reports nothing;
+- the same key leaves the snapshots of people in the trash. A restored person comes back as they
+  were stored, and the console sends the whole set back, so every later change would be refused;
 - after `RESET ROLE`, drop `user.alerted_up_to` and `user.critical_up_to`, which only this job used.
 
 The issue asks for the stored value to go, so the row is cleaned rather than masked.
@@ -101,19 +111,23 @@ Step 1:
 - [ ] `Notifying` in `openapi.json` has no `mail`, and `PUT /v1/auth/notifying` with one answers
       400, by a route test.
 - [ ] A migration test starts from a row with `mail`, a level, a mute and quiet hours, and finds
-      only `mail` gone. The two cursor columns no longer exist.
+      only `mail` gone, also from a person in the trash. The two cursor columns no longer exist.
 - [ ] A card made by an alert with no email action sends no mail, by a test in
       `jobs/firings.test.ts`.
 - [ ] The existing tests of an alert's email and push actions, filters, mutes and quiet hours pass.
+- [ ] A tachograph reminder reaches owners and operators and no viewer, by a test in
+      `jobs/tachoDue.test.ts`.
 - [ ] The mobile client type-checks and its account screen has no Mail group.
 
 Step 2:
 
-- [ ] Settings → Email offers only what an alert's letter uses, shown at both widths.
+- [ ] Settings → Email offers only what an alert's letter uses, shown at 1280px and 375px
+      before and after.
+- [ ] `TEMPLATE_KEYS`, `LETTER_FIELDS` and `DEFAULT_LETTERS` hold no retired key, and `writeLetter` and
+      its tests are gone.
 - [ ] `update_settings` and `PUT /v1/settings` refuse a retired template key by name.
 - [ ] An install that stored retired templates still answers `GET /v1/settings`, by a test.
 
 ## Order
 
-Step 1 adds a migration, and those run one at a time, so it waits for the one in progress and takes
-its number after that merges. Step 2 follows step 1.
+Step 1 carries migration 0048. Step 2 needs none and follows it.

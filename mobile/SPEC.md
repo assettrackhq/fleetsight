@@ -19,7 +19,7 @@ answering a question somebody asks while walking.
 | Event   | What happened: the footage per camera, the speed, the review, the export.   |
 | Find    | Who passed this place around this time, and the clip of it.                 |
 | Videos  | What was saved, what is still coming off an SD card, what is shared.        |
-| Account | Who is signed in, which mail they get, signing out.                         |
+| Account | Who is signed in, the lowest level that alerts them, signing out.           |
 
 A long press on a vehicle or an event opens its menu (live, route, find; or a review state), the
 way a long press does everywhere on iOS.

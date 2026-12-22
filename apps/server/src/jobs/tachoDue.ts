@@ -1,8 +1,8 @@
-// Tachograph download reminders: one letter a sweep to whoever takes the post, naming each unit
-// and driver whose download is soon or overdue and has had no reminder for that due date.
-import type { TachoDue } from '@routly/contract';
+// Tachograph download reminders: one letter a sweep to everyone who may upload the files, naming
+// each unit and driver whose download is soon or overdue and has had no reminder for that due date.
+import { can, type TachoDue } from '@routly/contract';
 import { limits } from '../config/limits.js';
-import { alertRecipients } from '../domain/events/index.js';
+import { listPeople } from '../domain/people/index.js';
 import { envelope, readSettings } from '../domain/settings/index.js';
 import { markReminded, unreminded } from '../domain/tacho/index.js';
 import { mailConfigured, sendMail } from '../infra/mail.js';
@@ -18,7 +18,7 @@ export async function remindOnce(now = new Date()): Promise<number> {
   if (!mailConfigured()) return 0;
   const due = await unreminded(now);
   if (due.length === 0) return 0;
-  const readers = await alertRecipients(['digest', 'urgent']);
+  const readers = (await listPeople()).filter((one) => can(one.role, 'tacho.upload'));
   if (readers.length === 0) return 0;
   const settings = await readSettings();
   const text = [

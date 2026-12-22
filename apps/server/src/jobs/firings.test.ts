@@ -1,5 +1,5 @@
-// A card an alert's task puts on the board is news to whoever asked for urgent letters, so the run
-// that made it writes them, without waiting for the letters' own sweep.
+// A card an alert's task puts on the board mails nobody: only the alert's own email action sends a
+// letter.
 import { expect, it, vi } from 'vitest';
 
 const letters = vi.hoisted(() => [] as { to: string[]; subject: string }[]);
@@ -11,24 +11,19 @@ vi.mock('../infra/mail.js', () => ({
   },
 }));
 
-const { PLAIN_NOTIFYING } = await import('@routly/contract');
 const { eq } = await import('drizzle-orm');
 const { db } = await import('../db/client.js');
 const { alert, alertAction, alertFiring, event, user, vehicle } = await import('../db/schema.js');
 const { saveAlert } = await import('../domain/alerts/index.js');
 const { firingsJob } = await import('./firings.js');
 
-it('writes the urgent letter for a card an alert made in the same run', async () => {
+it('sends no mail for a card from an alert with no email action', async () => {
   const now = new Date();
   await db.insert(vehicle).values({ id: 'van', ident: 'cam-van', name: 'Van 7' });
-  await db.insert(user).values({
-    id: 'una',
-    email: 'una@fleet.test',
-    role: 'operator',
-    passwordHash: '',
-    notifying: { ...PLAIN_NOTIFYING, mail: 'urgent', atLeast: 0 },
-    alertedUpTo: new Date(now.getTime() - 60_000),
-  });
+  await db.insert(user).values([
+    { id: 'una', email: 'una@fleet.test', role: 'operator', passwordHash: '' },
+    { id: 'olga', email: 'olga@fleet.test', role: 'owner', passwordHash: '' },
+  ]);
   const saved = await saveAlert(
     {
       name: 'Speeding',
@@ -65,5 +60,5 @@ it('writes the urgent letter for a card an alert made in the same run', async ()
   await firingsJob.run(new AbortController().signal);
 
   expect((await db.select().from(event)).map((card) => card.type)).toEqual(['alert']);
-  expect(letters.flatMap((letter) => letter.to)).toEqual(['una@fleet.test']);
+  expect(letters).toEqual([]);
 });

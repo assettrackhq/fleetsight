@@ -26,15 +26,9 @@ export const user = pgTable(
     /// The units this person reads speeds, distances, volumes and temperatures in; null until they
     /// save a choice, which reads as the plain metric set. Missing fields read as their defaults.
     measurement: jsonb('measurement').$type<Partial<Measurement>>(),
-    /// Where this person's alarms reach them; null until they saved a choice, which the sweep reads
-    /// as the plain set.
+    /// Where this person's alarms reach them; null until they saved a choice, which reads as
+    /// the plain set.
     notifying: jsonb('notifying').$type<Partial<Notifying>>(),
-    /// The letter cursor: every card stored up to here has been written to this person about, or
-    /// was not theirs to hear. Null is nobody has been written to yet.
-    alertedUpTo: stamp('alerted_up_to'),
-    /// Critical cards up to here already reached this person through their quiet hours, so the
-    /// letter that ends those hours leaves them out.
-    criticalUpTo: stamp('critical_up_to'),
     createdAt: stamp('created_at').notNull().defaultNow(),
     lastSeenAt: stamp('last_seen_at'),
   },

@@ -18,22 +18,14 @@ export const notifyLimits = {
     perAddressWindow: num('FS_MAIL_ADDRESS_WINDOW_MINUTES', 60) * MINUTE_MS,
   },
 
-  /// Which events are worth a letter, and how often the job looks.
+  /// Which alarms are still news, what one person may mute, and how long a letter's texts may be.
   alerts: {
-    sweepEvery: num('FS_ALERT_SWEEP_MINUTES', 5) * MINUTE_MS,
-    /// How far behind its cursor a sweep reads again. A card is stamped when its batch starts and
-    /// visible when the batch commits, so a slow batch can land behind a faster one that already
-    /// moved the cursor past it.
-    overlap: num('FS_ALERT_OVERLAP_MINUTES', 5) * MINUTE_MS,
     /// How old an alarm may be when it lands and still be news. A camera that uploads a week of its
-    /// card at once would otherwise mail a week of alarms.
+    /// card at once would otherwise show a week of alarms to a browser a push has woken.
     fresh: num('FS_ALERT_FRESH_HOURS', 6) * HOUR_MS,
-    /// The longest a letter waits: through quiet hours, or for a relay that is down. Past this the
-    /// card is on the board and the letter is no longer news.
+    /// The furthest back a woken browser is shown an alarm from, however long `push.latest` is
+    /// set. Past this the card is on the board and no longer news.
     held: num('FS_ALERT_HELD_HOURS', 24) * HOUR_MS,
-    /// One letter per sweep, listing at most this many cards: ten alarms in five minutes is one
-    /// thing to read, not ten.
-    batch: num('FS_ALERT_BATCH', 20),
     /// Things one person may have muted at once. Past this the screen is a second intake filter,
     /// and that one belongs in Events and alerts.
     mostMutes: num('FS_ALERT_MOST_MUTES', 100),

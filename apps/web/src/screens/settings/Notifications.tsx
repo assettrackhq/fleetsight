@@ -2,12 +2,12 @@
 // it is picked and there is no Save button. The install's alerts apply first — nothing no alert
 // carded reaches anybody, whatever is asked for here.
 
-import { EVENT_TYPES, LEVEL_FLOOR, LEVELS, type Post, type Settings } from '@routly/contract';
+import { EVENT_TYPES, LEVEL_FLOOR, LEVELS, type Settings } from '@routly/contract';
 import { useState } from 'react';
 import { useLoad } from '@/api';
 import { askToNotify, notifyPermission, setNotifying, useNotifying } from '@/app/notifying';
 import { pushSupported, startPush, stopPush, usePushing } from '@/app/push';
-import { Check, Layers, ListChecks, ListFilter, Mail, Monitor } from '@/components/icons';
+import { Check, Layers, ListChecks, ListFilter, Monitor } from '@/components/icons';
 import {
   ActionRow,
   PickManyRow,
@@ -21,12 +21,6 @@ import { useUnitGroups } from '@/domain/unitGroups';
 import { m } from '@/paraglide/messages.js';
 import { MutesSection } from './notifying/mutes';
 import { QuietRow } from './notifying/quiet';
-
-const POSTS = [
-  { value: 'off', label: m.common_badge_none() },
-  { value: 'digest', label: m.settings_select_digest() },
-  { value: 'urgent', label: m.settings_select_at_once() },
-];
 
 /// The named levels' floors. A bar saved between two floors before levels had names is shown as
 /// itself, so opening the screen never changes what somebody hears.
@@ -96,18 +90,6 @@ export function NotificationRows() {
           }
           onClick={() => desktop(true)}
         />
-      ) : null}
-      <PickRow
-        icon={Mail}
-        label={m.settings_field_by_email()}
-        options={POSTS}
-        value={want.mail}
-        onChange={(mail) => setNotifying({ mail: mail as Post })}
-      />
-      {settings && !settings.mail.configured && want.mail !== 'off' ? (
-        <p className="px-2 pb-2 text-label text-muted-foreground">
-          {m.settings_text_mail_not_set_up()}
-        </p>
       ) : null}
 
       <RowGroup title={m.settings_panel_what_reaches_you()}>

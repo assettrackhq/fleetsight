@@ -17526,10 +17526,6 @@
           "desktop": {
             "type": "boolean"
           },
-          "mail": {
-            "type": "string",
-            "enum": ["off", "digest", "urgent"]
-          },
           "atLeast": {
             "type": "integer",
             "minimum": 0,
@@ -17564,7 +17560,7 @@
             }
           }
         },
-        "required": ["desktop", "mail", "atLeast", "types", "groups", "quiet", "mutes"],
+        "required": ["desktop", "atLeast", "types", "groups", "quiet", "mutes"],
         "additionalProperties": false
       },
       "Ok": {

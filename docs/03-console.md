@@ -82,7 +82,7 @@ console greys its buttons out from and the server refuses by. Video is the sensi
 product, so a viewer watches and reads and takes no copy, an operator works the fleet, and only an
 owner hands out access or changes what the install is. People arrive by an invitation link with a
 code. Mail is optional: given an SMTP relay (`FS_SMTP_URL`, `FS_MAIL_FROM`), the install mails the
-invitation, a link to set a forgotten password, and a note about the events worth a look; without
+invitation, a link to set a forgotten password, and what an alert's email action says; without
 one the inviter hands the link over, a forgotten password is an owner's job, and events stay cards
 on Events. Two-step verification is a TOTP secret, turned on per account.
 

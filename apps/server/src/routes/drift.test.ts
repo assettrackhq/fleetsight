@@ -31,8 +31,6 @@ const owner: User = {
   appearance: null,
   measurement: null,
   notifying: null,
-  alertedUpTo: null,
-  criticalUpTo: null,
   createdAt: new Date(0),
   lastSeenAt: null,
 };
