@@ -29,7 +29,7 @@ const newToken = () => randomBytes(32).toString('base64url');
 export async function makeInvite(fields: {
   email: string;
   role: Role;
-  createdBy: string;
+  createdBy: string | null;
 }): Promise<{
   row: Invite;
   token: string;
