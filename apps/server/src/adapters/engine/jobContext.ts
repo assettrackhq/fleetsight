@@ -1,6 +1,6 @@
 // The engine's job-side port onto this install's database: which units exist, their stored telemetry,
 // and the interval rows a recompute may remove.
-import { and, asc, eq, gt, gte, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, lt, lte, ne, sql } from 'drizzle-orm';
 import type { JobContext, Silence, TelemetryRow } from 'fleet-telematics-engine';
 import { changed, columns, db, rowsOf } from '../../db/client.js';
 import type { Row } from '../../db/schema/shared.js';
@@ -231,3 +231,46 @@ export const storedFixes = {
     ).map(toRow);
   },
 };
+
+/// The heard thread's read: every stored message, with a fix or without, up to `until` when given.
+export const storedMessages = {
+  async chunk(
+    ident: string,
+    from: Date,
+    after: boolean,
+    most: number,
+    until?: Date,
+  ): Promise<TelemetryRow[]> {
+    return (
+      await db
+        .select(columns(telemetry))
+        .from(telemetry)
+        .where(
+          and(
+            eq(telemetry.ident, ident),
+            after ? gt(telemetry.at, from) : gte(telemetry.at, from),
+            until ? lte(telemetry.at, until) : undefined,
+          ),
+        )
+        .orderBy(asc(telemetry.at))
+        .limit(most)
+    ).map(toRow);
+  },
+};
+
+/// The last message of any kind before a moment, or at it when `inclusive`.
+export async function lastMessageBefore(
+  ident: string,
+  at: Date,
+  inclusive = false,
+): Promise<Date | undefined> {
+  const [row] = await db
+    .select({ at: telemetry.at })
+    .from(telemetry)
+    .where(
+      and(eq(telemetry.ident, ident), inclusive ? lte(telemetry.at, at) : lt(telemetry.at, at)),
+    )
+    .orderBy(desc(telemetry.at))
+    .limit(1);
+  return row?.at;
+}

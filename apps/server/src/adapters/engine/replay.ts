@@ -1,120 +1,48 @@
 // A recompute: a unit's intervals and engine states dropped from a moment on and its stored fixes
 // fed again, a chunk per turn of the engine's queue so every other unit's batches go between them.
-import { and, asc, eq, gte, inArray, lt, min, ne, or } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { type NormalizedMessage, rowsToMessages } from 'fleet-telematics-engine';
 import { limits } from '../../config/limits.js';
 import { DAY_MS } from '../../config/time.js';
-import { columns, db } from '../../db/client.js';
-import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
+import { db } from '../../db/client.js';
+import { calcState, vehicle } from '../../db/schema.js';
 import { readSettings } from '../../domain/settings/index.js';
-import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
+import { alertSlug, alertsFor, isHeard } from './alerts.js';
 import {
+  DB_FEEDER,
   dropJumps,
   feedVehicle,
   fixOf,
+  type HeardState,
   lastFixBefore,
-  MONITOR_TYPE,
-  type Partitioned,
-  type Pending,
   pendingReplays,
   REPLAY,
   serially,
-  statesOf,
-  turnedAt,
 } from './feed.js';
-import { storedFixes } from './jobContext.js';
+import { lastMessageBefore, storedFixes, storedMessages } from './jobContext.js';
 import { judgedOf } from './judged.js';
+import { heardRows } from './message.js';
+import { dropSince, failedTurn, reachBack, saved } from './replayStore.js';
 import { forgetSpans } from './spans.js';
+import { threadFeeder } from './thread.js';
 import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
-
-/// The earliest moment something the engine wrote or holds for the unit is still open at `at`, or
-/// closed so shortly before it that a fix at `at` would have kept it going: a trip a silence closed
-/// while the batches inside it were still on their way rejoins them.
-async function reachBack(vehicleId: string, at: Date, still: number): Promise<Date> {
-  let from = at;
-  for (;;) {
-    const spans = (
-      await db
-        .select({ begin: min(interval.begin) })
-        .from(interval)
-        .where(
-          and(
-            eq(interval.vehicleId, vehicleId),
-            ne(interval.type, MONITOR_TYPE),
-            lt(interval.begin, from),
-            gte(interval.end, new Date(from.getTime() - still)),
-          ),
-        )
-    )[0]?.begin;
-    let earliest = spans ? spans.getTime() : from.getTime();
-    for (const row of await db
-      .select(columns(calcState))
-      .from(calcState)
-      .where(statesOf(vehicleId))) {
-      for (const part of Object.values(row.state as Partitioned)) {
-        const began = part.openedAt ?? part.pendingSince;
-        if (began) earliest = Math.min(earliest, Date.parse(began));
-      }
-    }
-    if (earliest >= from.getTime()) return from;
-    from = new Date(earliest);
-  }
-}
-
-const saved = (vehicleId: string, state: Pending | null) =>
-  state
-    ? db
-        .update(calcState)
-        .set({ state, updatedAt: turnedAt() })
-        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)))
-    : db
-        .delete(calcState)
-        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
 
 /**
  * One chunk of a unit's recompute, and whether there is more. The first drops the intervals that
  * began since the start of whatever was still open at `from`, with every state the engine holds;
  * each feeds the next `replayChunk` stored fixes and leaves in the REPLAY row where the next begins.
  * The engine keeps its states in calc_state, so a chunk resumes from what the one before left there.
- * The recompute ends at a chunk that finds no fix: it runs up to the newest one stored, including
- * fixes that arrived while it ran, since `feed` leaves a unit with a REPLAY row to it.
+ * A turn feeds the placed thread when it has a chunk left, otherwise the heard thread; the row goes
+ * only once neither has anything left: it runs up to the newest message stored, including those that
+ * arrived while it ran, since `feed` leaves a unit with a REPLAY row to it.
  *
- * Between chunks the last kept fix is the next one's prior, and a fix still held back for a jump is
- * read again at the head of the next, so the chunks keep and cut exactly what one pass would.
+ * Between chunks the last kept fix is the next placed prior, and a fix still held back for a jump
+ * is read again at the head of the next, so the chunks keep and cut exactly what one pass would.
  *
  * Nothing before `floor` is touched: the fixes older than that may already be gone, and an interval
  * deleted for want of them could not be written again.
  */
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/// What the engine keeps per unit outside its intervals, by names it does not export. Both hold a
-/// moment, so a recompute that kept them would read every fix as older than what they remember.
-const ENGINE_MEMORIES = ['gps-harsh-fallback', 'geofence-memory'];
-
-/// The intervals that began at `start` or later and every state and memory the engine holds for the
-/// unit.
-async function dropSince(tx: Tx, vehicleId: string, start: Date | null): Promise<void> {
-  if (start)
-    await tx
-      .delete(interval)
-      .where(
-        and(
-          eq(interval.vehicleId, vehicleId),
-          ne(interval.type, MONITOR_TYPE),
-          gte(interval.begin, start),
-        ),
-      );
-  await tx
-    .delete(calcState)
-    .where(
-      or(
-        statesOf(vehicleId),
-        and(eq(calcState.deviceKey, vehicleId), inArray(calcState.name, ENGINE_MEMORIES)),
-      ),
-    );
-}
-
 async function step(
   vehicleId: string,
   floor: Date,
@@ -136,6 +64,15 @@ async function step(
   }
   const ident = unit.ident;
   const settings = tripSettingsOf(unit);
+  const covering = await alertsFor([vehicleId]);
+  const heardSlugs = new Set(
+    (covering.get(vehicleId) ?? []).filter(isHeard).map((row) => alertSlug(row.id)),
+  );
+  const hasHeard = heardSlugs.size > 0;
+  const placedFeeder = hasHeard
+    ? threadFeeder(DB_FEEDER, (_id, slug) => !heardSlugs.has(slug))
+    : DB_FEEDER;
+  const heardFeeder = threadFeeder(DB_FEEDER, (_id, slug) => heardSlugs.has(slug));
   const fixAt = async (at: string) => {
     const [stored] = rowsToMessages(await storedFixes.chunk(ident, new Date(at), false, 1));
     return stored && fixOf(stored);
@@ -143,6 +80,8 @@ async function step(
 
   let { next, after = false, held = false, prior: priorAt = null, began } = pending;
   const { live, liveFrom, unheard } = pending;
+  const wasBegun = next !== undefined;
+  let heard: HeardState | undefined = pending.heard ? { ...pending.heard } : undefined;
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
@@ -155,98 +94,146 @@ async function step(
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
     const { ask, reached, failures } = pending;
     began = start.toISOString();
-    await saved(vehicleId, {
-      ...{ from: pending.from, ask, next, prior: priorAt, reached, failures },
-      ...{ began, live, liveFrom, unheard },
-    });
-  }
-  const prior = priorAt ? await fixAt(priorAt) : undefined;
-  const most = limits.units.replayChunk + (held ? 1 : 0);
-  const rows = await storedFixes.chunk(ident, new Date(next), after, most);
-  /// A held fix nothing follows is dropped, as one pass drops it, and the recompute is done.
-  if (rows.length <= (held ? 1 : 0)) {
-    await saved(vehicleId, null);
-    forgetSpans(vehicleId, 'replay');
-    return false;
-  }
-  const entry = {
-    vehicleId,
-    organizationId: vehicleId,
-    messages: rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId })),
-  };
-
-  // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
-  const { engineInputs } = await import('../../domain/ingest/index.js');
-  const { fireTransitions } = await import('../../domain/alerts/index.js');
-  const messages = (await engineInputs([entry], pending.ask ?? pending.from))[0]?.messages ?? [];
-  const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
-  const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
-  const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
-  const carry = tail !== undefined && tail !== kept;
-  const cursor = carry ? tail.timestamp.toISOString() : (rows.at(-1)?.timestamp ?? next);
-  const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
-  /// The engine writes its states and intervals through `db`, so a chunk that fails part way leaves
-  /// nothing of itself and the row still points at its start: the next turn feeds it again. Its
-  /// firings go with it: one already written by the live feed or an earlier turn has its key.
-  await db.transaction(async () => {
-    await fireTransitions(
-      await feedVehicle({ ...entry, messages }, prior, settings),
-      now,
-      undefined,
-      judgedOf({ ...pending, began }),
-    );
+    if (hasHeard) heard = { ...(heard ?? {}), next, after: false };
     await saved(vehicleId, {
       from: pending.from,
-      ask: pending.ask,
-      next: cursor,
-      after: !carry,
-      held: carry,
-      prior: keptAt ?? priorAt,
-      reached: further ? cursor : pending.reached,
-      failures: further ? undefined : pending.failures,
+      ask,
+      next,
+      after: false,
+      prior: priorAt,
+      reached,
+      failures,
       began,
       live,
       liveFrom,
       unheard,
+      ...(heard ? { heard } : {}),
     });
-  });
-  return true;
-}
-
-/**
- * A unit's turn that failed, counted on the ask it ran for; one made since the turn began is left
- * alone. `replayMostFailures` failures with no chunk getting further is the data, not a passing
- * fault: the recompute is given up, said in the unit's log and the server's, and its row goes so the
- * sweeper and the live feed take the unit again. The chunk that failed starts at the row's `next`:
- * the intervals that began there or later go, every state the engine holds goes, and the trips the
- * chunks before it wrote stay. All of it and the row go in one transaction. The fixes stay
- * stored, so a later ask recomputes them.
- */
-async function failedTurn(vehicleId: string, ask: string | undefined, err: unknown, now: Date) {
-  failed('recompute of a unit', err, { vehicleId });
-  const pending = (await pendingReplays([vehicleId])).get(vehicleId);
-  if (!pending || pending.ask !== ask) return;
-  const failures = (pending.failures ?? 0) + 1;
-  if (failures < limits.units.replayMostFailures) {
-    await saved(vehicleId, { ...pending, failures });
-    return;
   }
-  const detail = (err instanceof Error ? err.message : String(err)).slice(
-    0,
-    limits.text.errorExcerpt,
-  );
-  const cut = pending.next;
-  await db.transaction(async (tx) => {
-    await dropSince(tx, vehicleId, cut ? new Date(cut) : null);
-    await tx
-      .delete(calcState)
-      .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
-    await tx
-      .insert(deviceLog)
-      .values({ id: newId(), vehicleId, at: now, event: 'recompute.failed', detail });
-  });
+  if (hasHeard && heard?.next === undefined) {
+    /// A row written before the heard cursor: it continues from the row's own cursor when the
+    /// recompute had begun, otherwise both threads start from the start found above.
+    heard = {
+      ...(heard ?? {}),
+      next: wasBegun ? (pending.next ?? next) : next,
+      after: wasBegun ? (pending.after ?? false) : false,
+    };
+  }
+
+  if (next !== undefined) {
+    const prior = priorAt ? await fixAt(priorAt) : undefined;
+    const most = limits.units.replayChunk + (held ? 1 : 0);
+    const rows = await storedFixes.chunk(ident, new Date(next), after, most);
+    if (rows.length > (held ? 1 : 0)) {
+      const entry = {
+        vehicleId,
+        organizationId: vehicleId,
+        messages: rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId })),
+      };
+
+      // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
+      const { engineInputs } = await import('../../domain/ingest/index.js');
+      const { fireTransitions } = await import('../../domain/alerts/index.js');
+      const messages =
+        (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering))[0]
+          ?.messages ?? [];
+      const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
+      const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
+      const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
+      const carry = tail !== undefined && tail !== kept;
+      const cursor = carry ? tail.timestamp.toISOString() : (rows.at(-1)?.timestamp ?? next);
+      const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
+      /// The engine writes its states and intervals through `db`, so a chunk that fails part way
+      /// leaves nothing of itself and the row still points at its start: the next turn feeds it
+      /// again. Its firings go with it: one already written by the live feed or an earlier turn has its key.
+      await db.transaction(async () => {
+        await fireTransitions(
+          await feedVehicle({ ...entry, messages }, prior, settings, placedFeeder),
+          now,
+          undefined,
+          judgedOf({ ...pending, began }),
+        );
+        await saved(vehicleId, {
+          from: pending.from,
+          ask: pending.ask,
+          next: cursor,
+          after: !carry,
+          held: carry,
+          prior: keptAt ?? priorAt,
+          reached: further ? cursor : pending.reached,
+          failures: further ? undefined : pending.failures,
+          began,
+          live,
+          liveFrom,
+          unheard,
+          ...(heard ? { heard } : {}),
+        });
+      });
+      return true;
+    }
+  }
+
+  if (hasHeard && heard && heard.next !== undefined) {
+    const hfrom = new Date(heard.next);
+    const hafter = heard.after ?? false;
+    const until = new Date(now.getTime() + limits.units.fixAhead);
+    const rows = await storedMessages.chunk(ident, hfrom, hafter, limits.units.replayChunk, until);
+    if (rows.length > 0) {
+      const entry = {
+        vehicleId,
+        organizationId: vehicleId,
+        messages: heardRows(rows).map((m) => ({ ...m, deviceId: vehicleId })),
+      };
+      const { engineInputs } = await import('../../domain/ingest/index.js');
+      const { fireTransitions } = await import('../../domain/alerts/index.js');
+      const messages =
+        (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering))[0]
+          ?.messages ?? [];
+      const cursor = rows.at(-1)?.timestamp ?? heard.next;
+      const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
+      const previous = await lastMessageBefore(ident, hfrom, hafter);
+      const prior = previous ? { at: previous, lat: 0, lon: 0 } : undefined;
+      const nextHeard: HeardState = {
+        ...heard,
+        next: cursor,
+        after: true,
+        reached: further ? cursor : heard.reached,
+      };
+      await db.transaction(async () => {
+        await fireTransitions(
+          await feedVehicle({ ...entry, messages }, prior, settings, heardFeeder, false),
+          now,
+          undefined,
+          judgedOf({
+            ...pending,
+            began,
+            live: heard.live,
+            liveFrom: heard.liveFrom,
+          }),
+        );
+        await saved(vehicleId, {
+          from: pending.from,
+          ask: pending.ask,
+          next,
+          after,
+          held,
+          prior: priorAt,
+          reached: pending.reached,
+          failures: further ? undefined : pending.failures,
+          began,
+          live,
+          liveFrom,
+          unheard,
+          heard: nextHeard,
+        });
+      });
+      return true;
+    }
+  }
+
+  await saved(vehicleId, null);
   forgetSpans(vehicleId, 'replay');
-  failed('recompute of a unit given up', err, { vehicleId, failures });
+  return false;
 }
 
 /// Every recompute the batches asked for, each reaching back as far as it asked, over every fix the

@@ -66,9 +66,10 @@ export function memoryFeeder(
       },
       intervals: { write: async () => {}, removeEngineWritten: async () => 0 },
     },
-    async dropPending(vehicleId) {
+    async dropPending(vehicleId, names) {
       for (const [name, state] of states.get(vehicleId) ?? []) {
         if (!name.startsWith('interval:') || name === MONITOR_STATE) continue;
+        if (names && !names.has(name)) continue;
         const open = Object.entries(state as Partitioned).filter(([, part]) => part.openedAt);
         states.get(vehicleId)?.set(name, Object.fromEntries(open));
       }

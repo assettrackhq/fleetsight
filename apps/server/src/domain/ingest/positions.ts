@@ -28,6 +28,7 @@ export interface Written {
 
 export async function writePositions(tx: Tx, positions: Part<'positions'>): Promise<Written> {
   const idents = [...new Set(positions.map((p) => p.ident))];
+  const newest = Date.now() + limits.units.fixAhead;
   /// A lateral `limit 1` per ident walks the (ident, at) key backwards; `distinct on` over the same
   /// idents sorts each unit's whole history first.
   const last = idents.length
@@ -44,7 +45,8 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
           order by ${telemetry.at} desc limit 1
         ) t on true
         left join lateral (
-          select at from ${telemetry} where ${telemetry.ident} = i.ident
+          select at from ${telemetry}
+          where ${telemetry.ident} = i.ident and ${telemetry.at} <= ${new Date(newest)}
           order by ${telemetry.at} desc limit 1
         ) a on true`)) as unknown as {
           rows: {
@@ -66,7 +68,6 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
     last.flatMap((row) => (row.heard_at === null ? [] : [[row.ident, new Date(row.heard_at)]])),
   );
 
-  const newest = Date.now() + limits.units.fixAhead;
   /// A position without a satellite fix is still where the device says it is: its fix is kept as a
   /// reading and decides nothing here, only garbage and a time ahead of this clock do.
   const rows = positions.map((p) => ({

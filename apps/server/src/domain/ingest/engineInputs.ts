@@ -8,6 +8,7 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import {
   alertsFor,
   changeKey,
+  isHeard,
   type Span,
   sensorKey,
   sensorRefs,
@@ -128,6 +129,7 @@ interface Unit {
   key: string;
   shape: string;
   from: Span | undefined;
+  heard: boolean;
 }
 
 const lastOf = (u: { entry: VehicleMessages }) => u.entry.messages.at(-1)?.timestamp as Date;
@@ -168,13 +170,18 @@ async function protocolIgnition(ids: string[]): Promise<Map<string, SensorDef>> 
 export async function engineInputs(
   entries: VehicleMessages[],
   ask?: string,
-  draft?: Pick<AlertRow, 'trigger'>[],
+  draft?: Pick<AlertRow, 'enabled' | 'trigger' | 'filters'>[],
+  covering?: Map<string, AlertRow[]>,
 ): Promise<VehicleMessages[]> {
   const thread = ask ?? 'live';
   const ids = entries.map((e) => e.vehicleId);
   const [defs, alerts] = await Promise.all([
     sensorsOf(ids),
-    draft ? new Map<string, AlertRow[]>() : alertsFor(ids),
+    draft
+      ? Promise.resolve(new Map<string, AlertRow[]>())
+      : covering
+        ? Promise.resolve(covering)
+        : alertsFor(ids),
   ]);
   const bare = await protocolIgnition(
     ids.filter((id) => !(defs.get(id) ?? []).some((d) => d.type === 'ignition')),
@@ -185,6 +192,7 @@ export async function engineInputs(
     const all = defs.get(entry.vehicleId) ?? [];
     const own = bare.get(entry.vehicleId);
     const asked = askedOf(all, sensorRefs(draft ?? alerts.get(entry.vehicleId) ?? []));
+    const heard = (draft ?? alerts.get(entry.vehicleId) ?? []).some(isHeard);
     const changes = new Map(asked.filter((a) => a.changed).map((a) => [a.def.id, changeOf(a.def)]));
     const signal = signalSensorOf(all)?.id;
     const fed = [
@@ -208,7 +216,7 @@ export async function engineInputs(
       kept.after <= first.timestamp
         ? kept
         : undefined;
-    units.push({ entry, asked, ident: first.ident, set, key, shape, from });
+    units.push({ entry, asked, ident: first.ident, set, key, shape, from, heard });
   }
   /// What a memory has not seen is read forward from it a page at a time; a page that does not reach
   /// the span's end means it fell too far behind, and the span is read as a first one is.
@@ -228,11 +236,11 @@ export async function engineInputs(
   }
   const fresh = units.filter((u) => !u.from);
   const read = await windowRows(
-    fresh.map(({ entry, ident, set }) => ({
+    fresh.map(({ entry, ident, set, heard }) => ({
       ident,
       from: entry.messages[0]?.timestamp as Date,
       to: lastOf({ entry }),
-      fixed: !usesPrev(set),
+      fixed: !usesPrev(set) && !heard,
     })),
   );
   const rows = units.map((u) =>
@@ -302,9 +310,9 @@ export async function engineInputs(
       }),
     };
   });
-  if (!draft)
-    await keepColumns(
-      out.filter((e) => {
+  if (!draft) {
+    const write = out
+      .filter((e) => {
         const set = units.find((u) => u.entry.vehicleId === e.vehicleId)?.set;
         return (
           set &&
@@ -313,8 +321,10 @@ export async function engineInputs(
             signalSensorOf(set.order) ||
             bare.has(e.vehicleId))
         );
-      }),
-      columnsOf,
-    );
+      })
+      .map((e) => ({ ...e, messages: e.messages.filter((m) => m.positionValid) }))
+      .filter((e) => e.messages.length > 0);
+    await keepColumns(write, columnsOf);
+  }
   return out;
 }

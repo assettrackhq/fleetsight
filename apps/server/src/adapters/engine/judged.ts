@@ -34,22 +34,68 @@ export function withUnheard(
   last: Date,
 ): Pending['unheard'] {
   const kept = pending?.unheard;
-  const matters = pending?.live
-    ? first.getTime() <= Date.parse(pending.live)
-    : pending?.began === undefined;
+  /// The newest either thread judged: a batch without a place may lie past the last fix and still
+  /// before the last message heard.
+  const judged = [pending?.live, pending?.heard?.live].flatMap((one) =>
+    one ? [Date.parse(one)] : [],
+  );
+  const matters =
+    judged.length > 0 ? first.getTime() <= Math.max(...judged) : pending?.began === undefined;
   return matters ? [...(kept ?? []), [first.toISOString(), last.toISOString()]] : kept;
 }
 
-/// Each row written as given, its `live` moved on to the newest fix the live feed took for its unit
-/// when one is given, and `liveFrom` set at the first it took.
-export async function savePending(fed: [string, Pending, Date?, Date?][]): Promise<void> {
-  for (const [vehicleId, pending, newest, first] of fed) {
-    if (newest && pending.live && Date.parse(pending.live) >= newest.getTime()) continue;
-    const live = newest ? newest.toISOString() : pending.live;
-    const liveFrom = pending.liveFrom ?? first?.toISOString();
+/// Each thread's newest and first message the live feed judged, either absent when not fed.
+export type Fed = {
+  placed?: [Date | undefined, Date | undefined];
+  heard?: [Date | undefined, Date | undefined];
+};
+
+/// Moves a pair's `live` and `liveFrom` on to its newest message when it is later, as the live
+/// feed judged it; undefined when there is nothing to move.
+function moved(
+  live: string | undefined,
+  liveFrom: string | undefined,
+  [newest, first]: [Date | undefined, Date | undefined],
+): { live?: string; liveFrom?: string } | undefined {
+  if (newest && live && Date.parse(live) >= newest.getTime()) return undefined;
+  return {
+    live: newest ? newest.toISOString() : live,
+    liveFrom: liveFrom ?? first?.toISOString(),
+  };
+}
+
+/// Each row written as given, its placed and heard cursors each moved to the newest message the
+/// live feed took for that thread, and each `liveFrom` set at the first it took.
+export async function savePending(fed: [string, Pending, Fed][]): Promise<void> {
+  for (const [vehicleId, pending, pair] of fed) {
+    let state = pending;
+    let changed = false;
+    if (pair.placed) {
+      const placed = moved(state.live, state.liveFrom, pair.placed);
+      if (placed) {
+        state = { ...state, ...placed };
+        changed = true;
+      }
+    }
+    if (pair.heard) {
+      const heard = moved(state.heard?.live, state.heard?.liveFrom, pair.heard);
+      if (heard) {
+        state = { ...state, heard: { ...(state.heard ?? {}), ...heard } };
+        changed = true;
+      }
+    }
+    if (!changed) continue;
     await db
       .update(calcState)
-      .set({ state: { ...pending, live, liveFrom } })
+      .set({ state })
       .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
   }
+}
+
+/// Writes a row's state whole, as when a late batch records more of what the live feed missed.
+export async function savePendingState(vehicleId: string, state: Pending): Promise<void> {
+  await db
+    .update(calcState)
+    .set({ state })
+    .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
 }

@@ -2,8 +2,13 @@
 // One field set here, once, so nothing downstream has to know which side a value came from.
 
 import type { IngestPosition } from '@routly/contract';
-import type { IntervalEngine, NormalizedMessage } from 'fleet-telematics-engine';
-import { placeable } from '../../domain/core/index.js';
+import {
+  type IntervalEngine,
+  type NormalizedMessage,
+  rowsToMessages,
+  type TelemetryRow,
+} from 'fleet-telematics-engine';
+import { placeable, placeableAt } from '../../domain/core/index.js';
 
 /**
  * The batch shape the engine's runner takes.
@@ -45,6 +50,24 @@ export function toMessage(position: IngestPosition, vehicleId: string): Normaliz
     mileage: null,
     rawData: { alarms: position.alarms ?? [] },
   };
+}
+
+/**
+ * A message in the heard thread: one without a place keeps none of where it was and is never
+ * placeable; one with a place is unchanged.
+ */
+export function heardMessage(message: NormalizedMessage, hasPlace: boolean): NormalizedMessage {
+  return hasPlace
+    ? message
+    : { ...message, lat: null, lon: null, speed: null, positionValid: false };
+}
+
+/// Stored rows as heard messages, a row without a place losing its coordinates and speed.
+export function heardRows(rows: TelemetryRow[]): NormalizedMessage[] {
+  return rowsToMessages(rows).map((message, i) => {
+    const row = rows[i];
+    return heardMessage(message, row ? placeableAt(row.lat, row.lon, row.speed) : false);
+  });
 }
 
 /**
