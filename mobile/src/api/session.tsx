@@ -7,10 +7,14 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
+import { AppState } from 'react-native';
 import { ApiError, call, holdCookie, send } from './client';
-import type { Me } from './schema';
+import type { Me, Measurement } from './schema';
+
+const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
 
 const INSTALL = 'routly.install';
 const COOKIE = 'routly.cookie';
@@ -58,6 +62,8 @@ export interface Session {
   /** The install this phone is pointed at, without a trailing slash. */
   base: string;
   me: Me | null;
+  /** The signed-in person's units; the plain metric set when nobody is signed in. */
+  measurement: Measurement;
   /** Why the install could not be asked who is signed in: set while `phase` is 'starting'. */
   trouble: string | null;
   /** Asks the install again after `trouble`. */
@@ -126,6 +132,27 @@ const retryPending = async (): Promise<void> => {
   await Store.deleteItemAsync(PENDING).catch(() => {});
 };
 
+/** Whether an answer says the same as the person already held, in any key order. */
+const same = (left: unknown, right: unknown): boolean => {
+  if (left === right) return true;
+  if (typeof left !== 'object' || typeof right !== 'object' || !left || !right) return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((item, at) => same(item, right[at]))
+    );
+  }
+  const one = left as Record<string, unknown>;
+  const two = right as Record<string, unknown>;
+  const keys = Object.keys(one);
+  return (
+    keys.length === Object.keys(two).length &&
+    keys.every((key) => Object.hasOwn(two, key) && same(one[key], two[key]))
+  );
+};
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>('starting');
   const [base, setBase] = useState('');
@@ -133,6 +160,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
+  // A refresh carries the session and amendment it started under; any change drops its answer.
+  const epoch = useRef(0);
+  const amended = useRef(0);
+  const refreshing = useRef<AbortController | null>(null);
 
   // Set before state so a request issued in the same commit already carries it.
   const keep = useCallback((fresh: string | null) => {
@@ -188,6 +219,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!('id' in read)) return 'code' as const;
       const fresh = cookieOf(answer);
       if (!fresh) throw new ApiError(0, 'The install signed you in but sent no session.');
+      epoch.current += 1;
+      refreshing.current?.abort();
+      refreshing.current = null;
       setBase(at);
       setMe(read);
       keep(fresh);
@@ -203,6 +237,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const forget = useCallback(async () => {
+    epoch.current += 1;
+    refreshing.current?.abort();
+    refreshing.current = null;
     setMe(null);
     keep(null);
     setPhase('out');
@@ -220,11 +257,49 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await forget();
   }, [base, cookie, forget]);
 
-  const amend = useCallback(
-    (change: Partial<Me>) => setMe((held) => (held ? { ...held, ...change } : held)),
-    [],
-  );
+  const amend = useCallback((change: Partial<Me>) => {
+    amended.current += 1;
+    setMe((held) => (held ? { ...held, ...change } : held));
+  }, []);
   const lost = useCallback(() => void forget(), [forget]);
+
+  const reread = useCallback(
+    async (at: string) => {
+      const origin = epoch.current;
+      const version = amended.current;
+      const mine = new AbortController();
+      refreshing.current = mine;
+      try {
+        const who = await call(at, 'get', '/v1/auth/me', { signal: mine.signal });
+        if (mine.signal.aborted) return;
+        setMe((held) => {
+          if (epoch.current !== origin || amended.current !== version) return held;
+          return held && same(held, who) ? held : who;
+        });
+      } catch (reason) {
+        if (mine.signal.aborted) return;
+        if (reason instanceof ApiError && reason.status === 401 && epoch.current === origin) lost();
+      } finally {
+        if (refreshing.current === mine) refreshing.current = null;
+      }
+    },
+    [lost],
+  );
+
+  useEffect(() => {
+    if (phase !== 'in' || !base) return;
+    let last = AppState.currentState;
+    const held = AppState.addEventListener('change', (next) => {
+      const returned = last === 'background' && next !== 'background';
+      last = next;
+      if (returned && !refreshing.current) void reread(base);
+    });
+    return () => {
+      held.remove();
+      refreshing.current?.abort();
+      refreshing.current = null;
+    };
+  }, [phase, base, reread]);
   // Held apart from the rest: the player's source is rebuilt when this object changes, and a clip
   // must not restart because `me` was amended.
   const headers = useMemo<Record<string, string>>(() => {
@@ -234,9 +309,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return held;
   }, [cookie]);
 
+  const measurement = me?.measurement ?? PLAIN;
   const value = useMemo<Session>(
-    () => ({ phase, base, me, trouble, retry, headers, signIn, signOut, amend, lost }),
-    [phase, base, me, trouble, retry, headers, signIn, signOut, amend, lost],
+    () => ({ phase, base, me, measurement, trouble, retry, headers, signIn, signOut, amend, lost }),
+    [phase, base, me, measurement, trouble, retry, headers, signIn, signOut, amend, lost],
   );
 
   return <Held.Provider value={value}>{children}</Held.Provider>;

@@ -5,13 +5,14 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { useLoad, useSend } from '@/api/hooks';
 import type { EventDetails, MediaRow } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { around } from '@/domain/find';
 import { CARD_STATUS, eventLabel, severityLabel } from '@/domain/meta';
 import { useReview } from '@/flows/review';
 import { useSpeedAround } from '@/flows/speed';
 import { feel } from '@/lib/feel';
-import { dateTime, kmh, time } from '@/lib/format';
+import { dateTime, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { Clip, PULL_LANDS, usePullClip, useShareLink } from '@/media';
 import { SPACE } from '@/theme';
@@ -80,6 +81,7 @@ function Speed({ vehicleId, at }: { vehicleId: string | null; at: string }) {
 }
 
 function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: () => void }) {
+  const { measurement: units } = useSession();
   const { event } = card;
   const clips = card.media.filter((row) => row.kind === 'clip' && row.status === 'ready');
   const seat =
@@ -140,7 +142,7 @@ function Opened({ id, card, reload }: { id: string; card: EventDetails; reload: 
           chevron={false}
         />
         {event.position.speed === null ? null : (
-          <ListRow title="Speed" value={kmh(event.position.speed)} chevron={false} />
+          <ListRow title="Speed" value={speed(event.position.speed, units)} chevron={false} />
         )}
         <ListRow title="Severity" value={severityLabel(event.severity)} chevron={false} />
         {event.address ? <ListRow title={event.address} lines={2} chevron={false} /> : null}

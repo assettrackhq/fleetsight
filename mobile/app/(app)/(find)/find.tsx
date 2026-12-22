@@ -5,12 +5,13 @@ import { useLocalSearchParams } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { useLoad } from '@/api/hooks';
-import type { Pass, Unit } from '@/api/schema';
+import type { Measurement, Pass, Unit } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { usableChannels } from '@/domain/channels';
 import { around } from '@/domain/find';
 import { placed } from '@/domain/meta';
-import { dayChoices, dayStamp, kmh, time } from '@/lib/format';
+import { dayChoices, dayStamp, shortDistance, speed, time } from '@/lib/format';
 import { PlaceMap } from '@/map';
 import { usePullClip } from '@/media';
 import { GUTTER, SPACE } from '@/theme';
@@ -29,10 +30,7 @@ import {
   unitTitle,
 } from '@/ui';
 
-const RADII = ['100', '250', '500', '1000'].map((m) => ({
-  value: m,
-  label: m === '1000' ? '1 km' : `${m} m`,
-}));
+const RADII = ['100', '250', '500', '1000'];
 const SPREADS = ['30', '60', '120'].map((min) => ({
   value: min,
   label: Number(min) < 60 ? `±${min} min` : `±${Number(min) / 60} h`,
@@ -52,7 +50,7 @@ const windowOf = (day: string, hour: string, spreadMin: string) => {
   };
 };
 
-function Passed({ unit, pass }: { unit: Unit; pass: Pass }) {
+function Passed({ unit, pass, units }: { unit: Unit; pass: Pass; units: Measurement }) {
   const clip = usePullClip();
   const { asked } = clip;
   const channels = usableChannels(unit).map((channel) => channel.n);
@@ -66,7 +64,7 @@ function Passed({ unit, pass }: { unit: Unit; pass: Pass }) {
   return (
     <ListRow
       title={unitTitle(unit)}
-      subtitle={`${time(pass.at)} · ${Math.round(pass.metres)} m · ${kmh(pass.position.speed)}`}
+      subtitle={`${time(pass.at)} · ${shortDistance(pass.metres, units)} · ${speed(pass.position.speed, units)}`}
       icon="car.fill"
       iconTone="info"
       chevron={false}
@@ -86,6 +84,7 @@ function Passed({ unit, pass }: { unit: Unit; pass: Pass }) {
 
 export default function Find() {
   const { unit: only } = useLocalSearchParams<{ unit?: string }>();
+  const { measurement } = useSession();
   const fleet = useLoad('/v1/vehicles');
   const units = useMemo(
     () => (fleet.data?.vehicles ?? []).filter((unit) => !only || unit.id === only),
@@ -110,6 +109,7 @@ export default function Find() {
     const unit = byId.get(pass.vehicleId);
     return unit ? [{ unit, pass }] : [];
   });
+  const radii = RADII.map((m) => ({ value: m, label: shortDistance(Number(m), measurement) }));
 
   const ready = place !== null && day !== null && hour !== null;
   const ask = () => {
@@ -137,7 +137,7 @@ export default function Find() {
         {place ? 'Tap elsewhere to move the place.' : 'Tap the map where it happened.'}
       </Txt>
       <Inset>
-        <Segments choices={RADII} chosen={radius} onChoose={setRadius} label="Radius" />
+        <Segments choices={radii} chosen={radius} onChoose={setRadius} label="Radius" />
       </Inset>
       <Chips choices={days} chosen={day} onChoose={setDay} label="Day" />
       <Chips choices={HOURS} chosen={hour} onChoose={setHour} label="Around" />
@@ -157,7 +157,9 @@ export default function Find() {
           {search.pending || fleet.error || search.error ? null : passed.length === 0 ? (
             <Empty icon="mappin.slash">Nobody came inside the ring in that window.</Empty>
           ) : (
-            passed.map(({ unit, pass }) => <Passed key={unit.id} unit={unit} pass={pass} />)
+            passed.map(({ unit, pass }) => (
+              <Passed key={unit.id} unit={unit} pass={pass} units={measurement} />
+            ))
           )}
         </Group>
       ) : null}

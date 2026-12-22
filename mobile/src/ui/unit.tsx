@@ -2,10 +2,10 @@
 // row is memoised: it redraws when its own unit changed and not when a neighbour did.
 import { memo } from 'react';
 import { View } from 'react-native';
-import type { Unit } from '@/api/schema';
+import type { Measurement, Unit } from '@/api/schema';
 import { cameraLine } from '@/domain/camera';
 import { UNIT_ORDER, UNIT_STATUS } from '@/domain/meta';
-import { duration, km, kmh, since } from '@/lib/format';
+import { distance, duration, since, speed } from '@/lib/format';
 import { SPACE, type Tone } from '@/theme';
 import { Txt } from './base';
 import { Icon } from './icon';
@@ -26,18 +26,18 @@ export const unitTitle = (unit: Unit): string =>
   unit.plate ? `${unit.name} · ${unit.plate}` : unit.name;
 
 /** What the unit is doing; `brief` leaves off the day's distance, for a tile half a row wide. */
-export const unitNow = (unit: Unit, brief = false): string =>
+export const unitNow = (unit: Unit, units: Measurement, brief = false): string =>
   [
     UNIT_STATUS[unit.status].label,
-    unit.status === 'moving' ? kmh(unit.position.speed) : since(unit.lastSeenAt),
-    brief ? null : `${km(unit.distanceTodayKm)} today`,
+    unit.status === 'moving' ? speed(unit.position.speed, units) : since(unit.lastSeenAt),
+    brief ? null : `${distance(unit.distanceTodayKm, units)} today`,
   ]
     .filter(Boolean)
     .join(' · ');
 
 /** The figure a row ends on: the speed while moving, how long otherwise. */
-const unitFigure = (unit: Unit): { text: string; tone: Tone } => {
-  if (unit.status === 'moving') return { text: kmh(unit.position.speed), tone: 'success' };
+const unitFigure = (unit: Unit, units: Measurement): { text: string; tone: Tone } => {
+  if (unit.status === 'moving') return { text: speed(unit.position.speed, units), tone: 'success' };
   if (unit.status === 'idle') return { text: duration(unit.stateMs), tone: 'warning' };
   if (unit.status === 'offline') return { text: since(unit.lastSeenAt), tone: 'quiet' };
   return { text: UNIT_STATUS.stopped.label, tone: 'info' };
@@ -45,20 +45,22 @@ const unitFigure = (unit: Unit): { text: string; tone: Tone } => {
 
 export const UnitRow = memo(function UnitRow({
   unit,
+  units,
   chosen = false,
   onPress,
 }: {
   unit: Unit;
+  units: Measurement;
   chosen?: boolean;
   onPress?: () => void;
 }) {
   const meta = UNIT_STATUS[unit.status];
-  const figure = unitFigure(unit);
+  const figure = unitFigure(unit, units);
   const reason = cameraLine(unit, since);
   return (
     <ListRow
       title={unitTitle(unit)}
-      subtitle={reason ?? unit.address ?? unitNow(unit)}
+      subtitle={reason ?? unit.address ?? unitNow(unit, units)}
       subtitleTone={reason ? 'warning' : undefined}
       selected={chosen}
       onPress={onPress}

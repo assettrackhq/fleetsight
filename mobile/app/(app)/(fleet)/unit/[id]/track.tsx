@@ -4,10 +4,11 @@ import { Stack, useLocalSearchParams } from 'expo-router';
 import { memo, useCallback, useMemo, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLoad } from '@/api/hooks';
-import type { Trip } from '@/api/schema';
+import type { Measurement, Trip } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { placed } from '@/domain/meta';
-import { dayChoices, dayStamp, duration, km, kmh, time } from '@/lib/format';
+import { dayChoices, dayStamp, distance, duration, speed, time } from '@/lib/format';
 import { TrackMap } from '@/map';
 import { GUTTER, SPACE } from '@/theme';
 import { Busy, Chips, Empty, Group, ListRow, Refusal, Txt } from '@/ui';
@@ -26,10 +27,12 @@ const windowOf = (day: string, trip: Trip | null): { from: string; to: string } 
 
 const TripRow = memo(function TripRow({
   trip,
+  units,
   chosen,
   onSelect,
 }: {
   trip: Trip;
+  units: Measurement;
   chosen: boolean;
   onSelect: (id: string) => void;
 }) {
@@ -45,10 +48,10 @@ const TripRow = memo(function TripRow({
       trailing={
         <View style={{ alignItems: 'flex-end' }}>
           <Txt face="subhead" tabular>
-            {km(trip.distanceKm)}
+            {distance(trip.distanceKm, units)}
           </Txt>
           <Txt face="caption" tone="muted" tabular>
-            {kmh(trip.maxSpeedKmh)} max
+            {speed(trip.maxSpeedKmh, units)} max
           </Txt>
         </View>
       }
@@ -61,6 +64,7 @@ const TripRow = memo(function TripRow({
 
 export default function Track() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { measurement: units } = useSession();
   const today = dayStamp(0);
   const [day, setDay] = useState(today);
   const [tripId, setTripId] = useState<string | null>(null);
@@ -123,11 +127,17 @@ export default function Track() {
               }
             >
               {list.map((trip) => (
-                <TripRow key={trip.id} trip={trip} chosen={trip.id === tripId} onSelect={toggle} />
+                <TripRow
+                  key={trip.id}
+                  trip={trip}
+                  units={units}
+                  chosen={trip.id === tripId}
+                  onSelect={toggle}
+                />
               ))}
             </Group>
             <Txt face="footnote" tone="muted" align="center" tabular>
-              {km(driven)} · {duration(idle)} idling
+              {distance(driven, units)} · {duration(idle)} idling
             </Txt>
           </>
         )}

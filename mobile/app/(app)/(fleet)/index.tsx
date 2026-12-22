@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useLoad, usePoll } from '@/api/hooks';
 import type { Unit } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { LIMITS } from '@/config/limits';
 import { fleetSections } from '@/domain/camera';
 import { UNIT_STATUS } from '@/domain/meta';
@@ -87,6 +88,7 @@ function Held({ unit, children }: { unit: Unit; children: ReactElement }) {
 
 export default function Fleet() {
   const { c } = useTheme();
+  const { measurement } = useSession();
   const tall = useWindowDimensions().height;
   const fleet = usePoll('/v1/vehicles');
   const zones = useLoad('/v1/zones');
@@ -209,7 +211,7 @@ export default function Fleet() {
                   >
                     <Glass radius={RADIUS.lg}>
                       <Held unit={picked}>
-                        <UnitRow unit={picked} />
+                        <UnitRow unit={picked} units={measurement} />
                       </Held>
                     </Glass>
                   </View>
@@ -238,7 +240,7 @@ export default function Fleet() {
           renderItem={({ item }) => (
             <View style={{ backgroundColor: c.card }}>
               <Held unit={item}>
-                <UnitRow unit={item} chosen={item.id === chosen} />
+                <UnitRow unit={item} units={measurement} chosen={item.id === chosen} />
               </Held>
             </View>
           )}
@@ -254,7 +256,7 @@ export default function Fleet() {
           renderItem={({ item }) => (
             <View style={{ flex: 1 / 2 }}>
               <Held unit={item}>
-                <UnitTile unit={item} live={live.has(item.id)} />
+                <UnitTile unit={item} units={measurement} live={live.has(item.id)} />
               </Held>
             </View>
           )}
