@@ -7,6 +7,7 @@ import { Card, CardHead, Fact } from '@/components/ui/card';
 import { MoreMenu } from '@/components/ui/menu';
 import { Panel, PaneSection } from '@/components/ui/panel';
 import { ScrollArea } from '@/components/ui/scroll';
+import { dist, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 const meta: Meta = { title: 'Kit/Panels' };
@@ -14,8 +15,8 @@ export default meta;
 
 const FACTS = [
   [m.common_term_plate(), 'ABC 123'],
-  [m.common_term_odometer(), '48 210 km'],
-  [m.common_term_speed(), '54 km/h'],
+  [m.common_term_odometer(), dist(48_210, 0)],
+  [m.common_term_speed(), speed(54)],
   [m.common_term_last_seen(), '2 min ago'],
   [m.common_term_satellites(), '11'],
   [m.common_term_altitude(), '38 m'],

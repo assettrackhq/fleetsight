@@ -14,6 +14,7 @@ import { Confirm, Modal } from '@/components/ui/modal';
 import { type Column, DataTable } from '@/components/ui/table';
 import { LineTabs, Segmented } from '@/components/ui/tabs';
 import type { Tone } from '@/components/ui/tone';
+import { dist, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 const TONES: Tone[] = ['neutral', 'info', 'success', 'warning', 'danger', 'accent'];
@@ -74,7 +75,7 @@ export const BadgesAndChips: Story = {
         <Delta value={0} />
       </Row>
       <Row title="InfoChip and ChipButton">
-        <InfoChip title={m.common_term_speed()}>54 km/h</InfoChip>
+        <InfoChip title={m.common_term_speed()}>{speed(54)}</InfoChip>
         <InfoChip title={m.common_term_status()} tone="success">
           {m.common_badge_live()}
         </InfoChip>
@@ -241,13 +242,13 @@ const COLUMNS: Column<Line>[] = [
     key: 'distance',
     header: m.common_term_distance(),
     align: 'right',
-    cell: (l) => `${l.distance} km`,
+    cell: (l) => dist(l.distance),
   },
   {
     key: 'speed',
     header: m.common_term_max_speed(),
     align: 'right',
-    cell: (l) => `${l.speed} km/h`,
+    cell: (l) => speed(l.speed),
   },
 ];
 export const Table: Story = {
