@@ -4,6 +4,7 @@
 package decode
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"strconv"
@@ -14,10 +15,67 @@ import (
 	"github.com/assettrackhq/routly/gateway/internal/contract"
 )
 
-// n9mAlarms names the alarm types the captures and standard labels agree on. Only 105 is
-// justified: "Truck GPS Alarm" is a GPS fault. Everything else is left to the raw journal
-// rather than guessed at.
-var n9mAlarms = map[int]string{105: "device_fault"}
+// n9mAlarmKey is a wire ALARMTYPE and, for the DSM family (56), its ST sub-type. Other
+// types ignore the sub-type and use zero.
+type n9mAlarmKey struct {
+	code int
+	sub  int
+}
+
+// n9mDeviceFault is the one event type N9M alarms raise.
+const n9mDeviceFault = "device_fault"
+
+// n9mAlarmNames maps each Streamax N9M alarm to the standard parameter whose boolean is
+// true on start (CMDTYPE 1) and false on end (CMDTYPE 0). Only names in the standard
+// dictionary appear here; a code with no fitting name is left to the raw journal.
+// The codes other than 105, and the 1-based DSM ST numbering, are unconfirmed by a
+// capture.
+var n9mAlarmNames = map[n9mAlarmKey]string{
+	{code: 0}:   "video.loss.alarm",                // video loss
+	{code: 1}:   "video.blind.alarm",               // camera covered / blind
+	{code: 2}:   "motion.alarm",                    // motion detection
+	{code: 3}:   "storage.media.malfunction",       // storage abnormal
+	{code: 7}:   "emergency.alarm",                 // emergency
+	{code: 8}:   "speed.alarm.status",              // speed
+	{code: 9}:   "low.voltage.alarm",               // low voltage
+	{code: 17}:  "geofence.alarm",                  // geofence entry/exit
+	{code: 18}:  "acc.alarm",                       // ACC
+	{code: 21}:  "gnss.antenna.disconnected.alarm", // GPS antenna
+	{code: 33}:  "fatigue.driving.alarm",           // fatigue
+	{code: 34}:  "overtime.parking.alarm",          // timeout parking
+	{code: 37}:  "illegal.ignition.alarm",          // illegal ignition
+	{code: 38}:  "shutdown.alarm",                  // illegal shutdown
+	{code: 39}:  "external.alarm.status",           // custom external input
+	{code: 46}:  "temperature.alarm",               // temperature abnormal
+	{code: 51}:  "speed.alarm.status",              // speed (second code)
+	{code: 54}:  "dsm.driver.phone.event",          // phone call
+	{code: 55}:  "gnss.failure.alarm",              // GPS fault
+	{code: 105}: "gnss.failure.alarm",              // Truck GPS Alarm / GPS fault
+	{code: 124}: "accelerometer.alarm.event",       // G-sensor abnormal
+
+	{code: 56, sub: 1}:  "dsm.fatigue.event",                 // DSM fatigue
+	{code: 56, sub: 2}:  "dsm.driver.missing.event",          // DSM no driver
+	{code: 56, sub: 3}:  "dsm.driver.phone.event",            // DSM phone call
+	{code: 56, sub: 4}:  "dsm.smoking.event",                 // DSM smoking
+	{code: 56, sub: 5}:  "dsm.distraction.event",             // DSM distraction
+	{code: 56, sub: 6}:  "adas.lane.departure.event",         // DSM/ADAS lane departure (LDW)
+	{code: 56, sub: 7}:  "adas.collision.warning.event",      // ADAS forward collision (FCW)
+	{code: 56, sub: 8}:  "adas.traffic.sign.violation.event", // ADAS speed sign violation
+	{code: 56, sub: 10}: "adas.distance.event",               // ADAS following too close
+	{code: 56, sub: 11}: "dsm.yawning.event",                 // DSM yawning
+	{code: 56, sub: 12}: "adas.pedestrian.event",             // ADAS pedestrian collision
+	{code: 56, sub: 15}: "adas.lane.departure.event",         // ADAS full-line lane change
+	{code: 56, sub: 16}: "dsm.driver.phone.event",            // DSM watching/playing with phone
+	{code: 56, sub: 17}: "dsm.seatbelt.event",                // DSM seat belt not fastened
+	{code: 56, sub: 18}: "dsm.driver.abnormal.event",         // DSM driver certification failure
+	{code: 56, sub: 19}: "adas.blindspot.event",              // ADAS blind spot right
+	{code: 56, sub: 20}: "adas.collision.warning.event",      // ADAS forward collision (virtual bumper)
+	{code: 56, sub: 21}: "dsm.driver.hands.event",            // DSM both hands off wheel
+	{code: 56, sub: 22}: "dsm.driver.hands.event",            // DSM one hand off wheel
+	{code: 56, sub: 23}: "dsm.driver.glasses.event",          // DSM glasses blocking
+	{code: 56, sub: 24}: "adas.blindspot.event",              // ADAS blind spot left
+	{code: 56, sub: 25}: "dsm.driver.abnormal.event",         // DSM passengers interfering with driver
+}
 
 // N9MHealth is what CONNECT tells the platform about the recorder itself.
 func (d *Decoder) N9MHealth(info *n9m.ConnectInfo) contract.Health {
@@ -228,17 +286,135 @@ func (d *Decoder) N9MTelemetry(m *n9m.Message) (map[string]any, *int, error) {
 	return out, satellites, nil
 }
 
+func n9mExtraNumber(extra map[string]json.RawMessage, key string) (json.Number, bool) {
+	raw, ok := extra[key]
+	if !ok {
+		return "", false
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return "", false
+	}
+	n, ok := v.(json.Number)
+	return n, ok
+}
+
+func n9mExtraInt(extra map[string]json.RawMessage, key string) (int, bool) {
+	n, ok := n9mExtraNumber(extra, key)
+	if !ok {
+		return 0, false
+	}
+	v, err := strconv.Atoi(n.String())
+	if err != nil {
+		return 0, false
+	}
+	return v, true
+}
+
+func n9mAlarmKeyOf(a *n9m.Alarm) (n9mAlarmKey, bool) {
+	key := n9mAlarmKey{code: a.Type}
+	sub, hasSub := n9mExtraInt(a.Extra, "ST")
+	if a.Type == 56 {
+		if !hasSub {
+			return key, false
+		}
+		key.sub = sub
+	}
+	_, ok := n9mAlarmNames[key]
+	return key, ok
+}
+
+// N9MAlarmKnown reports whether the alarm has a parameter row in the standard-name table.
+func (d *Decoder) N9MAlarmKnown(a *n9m.Alarm) bool {
+	_, ok := n9mAlarmKeyOf(a)
+	return ok
+}
+
+// N9MAlarmParams maps an alarm to standard parameters: the type, UUID and optional
+// sub-type always, the alarm's boolean true on start (CMDTYPE 1) and false on end
+// (CMDTYPE 0) when the table names one, and the documented G-sensor and channel extras
+// when present. Other CMDTYPEs omit the boolean. Values stay as sent.
+func (d *Decoder) N9MAlarmParams(a *n9m.Alarm) map[string]any {
+	out := map[string]any{
+		"alarm.type": a.Type,
+		"event.uuid": a.UUID,
+	}
+	if sub, ok := n9mExtraInt(a.Extra, "ST"); ok {
+		out["alarm.subtype"] = sub
+	}
+	if key, ok := n9mAlarmKeyOf(a); ok {
+		switch a.CmdType {
+		case 1:
+			out[n9mAlarmNames[key]] = true
+		case 0:
+			out[n9mAlarmNames[key]] = false
+		}
+	}
+	for extra, name := range map[string]string{
+		"ACC_X": "x.acceleration",
+		"ACC_Y": "y.acceleration",
+		"ACC_Z": "z.acceleration",
+	} {
+		if n, ok := n9mExtraNumber(a.Extra, extra); ok {
+			if v, err := n.Float64(); err == nil {
+				out[name] = v
+			}
+		}
+	}
+	if mask, ok := n9mExtraInt(a.Extra, "CHANNEL"); ok {
+		out["video.channel.bitmask"] = mask
+	}
+	return out
+}
+
+// N9MAlarmPosition builds the position an alarm carries. With a position on the alarm it
+// is the same reader as an IOStatus position; without one it sits at the link's last frame
+// on the alarm's own clock.
+func (d *Decoder) N9MAlarmPosition(ident string, last Frame, a *n9m.Alarm) (contract.Position, Frame) {
+	var pos contract.Position
+	var f Frame
+	if a.Position != nil {
+		pos, f = d.N9MPosition(ident, a.Position, nil)
+	} else {
+		now := d.Now()
+		at := d.n9mAlarmTime(ident, a)
+		if at.IsZero() {
+			at = now
+		}
+		f = last
+		f.Ident = ident
+		f.OccurredAt = at
+		f.ReceivedAt = now
+		pos = contract.Position{
+			Ident: ident, OccurredAt: at, ReceivedAt: now,
+			Lat: f.Lat, Lon: f.Lon, SpeedKmh: f.SpeedKmh,
+			Kind:   "live",
+			Params: map[string]any{"position.valid": f.Fix},
+		}
+	}
+	// N9M times are whole seconds and the server drops one repeating (ident, time), so CMDNO places an alarm in the 100..999 ms range, clear of ordinary positions (0..99 ms), and a resend keeps its time.
+	offset := time.Duration(a.CmdNo%900+100) * time.Millisecond
+	pos.OccurredAt = pos.OccurredAt.Add(offset)
+	f.OccurredAt = f.OccurredAt.Add(offset)
+	return pos, f
+}
+
+func (d *Decoder) n9mAlarmTime(ident string, a *n9m.Alarm) time.Time {
+	// CURRENTTIME is device-local wall clock: the capture's P.T 09:16:50 sits beside CURRENTTIME 09:16:45 read as UTC.
+	utc := a.Time.UTC()
+	return time.Date(utc.Year(), utc.Month(), utc.Day(), utc.Hour(), utc.Minute(), utc.Second(), utc.Nanosecond(), d.LocOf(ident)).UTC()
+}
+
 // N9MAlarm reads the start of an alarm into a contract event; the end returns false. The key
 // carries EVTUUID so a resent alarm dedupes. A valid position on the alarm places it there;
 // otherwise it stays at the link's last frame.
 func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
-	if !a.Start {
+	if !a.Start || a.Type != 105 {
 		return contract.Event{}, false
 	}
-	kind, ok := n9mAlarms[a.Type]
-	if !ok {
-		return contract.Event{}, false
-	}
+	kind := n9mDeviceFault
 	f.ReceivedAt = d.Now()
 	if p := a.Position; p != nil {
 		f.OccurredAt = p.Time.UTC()
@@ -249,9 +425,7 @@ func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
 			f.SpeedKmh = float64(p.Speed) / 100
 		}
 	} else {
-		// CURRENTTIME is device-local wall clock: the capture's P.T 09:16:50 sits beside CURRENTTIME 09:16:45 read as UTC.
-		utc := a.Time.UTC()
-		f.OccurredAt = time.Date(utc.Year(), utc.Month(), utc.Day(), utc.Hour(), utc.Minute(), utc.Second(), utc.Nanosecond(), d.LocOf(f.Ident)).UTC()
+		f.OccurredAt = d.n9mAlarmTime(f.Ident, a)
 	}
 	if f.OccurredAt.IsZero() {
 		f.OccurredAt = f.ReceivedAt
