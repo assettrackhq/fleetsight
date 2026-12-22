@@ -27,13 +27,13 @@ places:
 
 A key is **dead** when it is revoked, has no owner (both resolve as revoked) or has expired.
 
-| What arrives with a known key                                    | Rows                                  |
-| ---------------------------------------------------------------- | ------------------------------------- |
-| `tools/call`, `resources/read` with an `id`                      | one per message, batched or not       |
-| any other request (`initialize`, `ping`, `tools/list`, …)        | none, for a live and a dead key alike |
-| notifications, including a `tools/call` without an `id`          | none                                  |
-| an HTTP refusal (checks 1 to 5 below)                            | one, named by method and `/v1/mcp`    |
-| `GET` or `DELETE` not refused by the rate limit or a restriction | none                                  |
+| What arrives with a known key                             | Rows                                  |
+| --------------------------------------------------------- | ------------------------------------- |
+| `tools/call`, `resources/read` with an `id`               | one per message, batched or not       |
+| any other request (`initialize`, `ping`, `tools/list`, …) | none, for a live and a dead key alike |
+| notifications, including a `tools/call` without an `id`   | none                                  |
+| an HTTP refusal (checks 1 to 5 below)                     | one, named by method and `/v1/mcp`    |
+| `GET` or `DELETE` that no check refuses                   | none                                  |
 
 Nothing is written for an unknown token (it names no organisation), a key sent to another route (it
 is not read there) or `routly mcp` over stdio (not an API request).
@@ -41,26 +41,36 @@ is not read there) or `routly mcp` over stdio (not an API request).
 A handshake or list from a dead key answers as it does today, and those answers need no key: nothing
 is refused, so nothing is logged. Its calls and reads are refused and each leaves a row.
 
+A revoked key's `GET` answers 401 `sign in` before the transport, as today, and writes none unless
+the rate limit refuses it first.
+
 A row holds: time, key id, owner id and name as they were (empty when the key has no owner), tool
 or route, result, code, duration in ms, IP, user agent, and from step 2 the country. No arguments,
-bodies, answers, headers or tokens. A tool is stored by name, a resource as `resource.unit`,
-`resource.event` or `resource`, never by URI. The tool name and user agent are client text: they pass
-`redact` (`mcp/wire.ts`), so a pasted key is not stored, and are cut to printable ASCII and 120
-characters. An IP that `node:net` `isIP` rejects is stored empty. Messages of one batch share its
-duration.
+bodies, answers or headers other than the user agent. A tool is stored by name, a resource as
+`resource.unit`, `resource.event` or `resource`, never by URI. An IP that `node:net` `isIP` rejects
+is stored empty. Messages of one batch share its duration.
+
+The tool name and user agent are client text, converted in this order: delete every character that
+is not printable ASCII, then `redact` (`mcp/wire.ts`), then cut to 120 characters. Redacting after
+the deletion catches a key split by an invisible character. `redact` matches API keys (`fsk_`) only:
+another secret a client writes into these two fields, a session token included, is stored as sent.
+The server itself copies no cookie or token into a row.
 
 ### Order of refusals
 
 A request meets these in order. The first that refuses it answers, and no later one runs.
 
-| #   | Check                                                  | Answer                 | `code`                                       |
-| --- | ------------------------------------------------------ | ---------------------- | -------------------------------------------- |
-| 1   | rate limit, any known key                              | 429                    | `rate_limited`                               |
-| 2   | restrictions (step 3), live key only, every method     | 403 `{ error }`        | `address_not_allowed`, `country_not_allowed` |
-| 3   | `POST` body over `FS_API_BODY` (4 MiB)                 | 413, JSON-RPC `-32000` | `body_too_large`                             |
-| 4   | batch over `FS_API_BATCH` (50)                         | 400, JSON-RPC `-32600` | `batch_too_large`                            |
-| 5   | the transport's own: `Accept`, `Content-Type`, parsing | 406, 415, 400          | `bad_request`                                |
-| 6   | each message                                           | as today               | the table below                              |
+| #   | Check                                               | Answer                 | `code`                                       |
+| --- | --------------------------------------------------- | ---------------------- | -------------------------------------------- |
+| 1   | rate limit, any known key                           | 429                    | `rate_limited`                               |
+| 2   | restrictions (step 3), live key only, every method  | 403 `{ error }`        | `address_not_allowed`, `country_not_allowed` |
+| 3   | `POST` body over `FS_API_BODY` (4 MiB)              | 413, JSON-RPC `-32000` | `body_too_large`                             |
+| 4   | batch over `FS_API_BATCH` (50)                      | 400, JSON-RPC `-32600` | `batch_too_large`                            |
+| 5   | the transport's own refusal, `GET` and `DELETE` too | 406, 415, 400          | `bad_request`                                |
+| 6   | each message                                        | as today               | the table below                              |
+
+Check 5 covers `Accept`, `Content-Type`, the protocol version and parsing. A keyed `GET` without
+`Accept: text/event-stream` is answered 406 there and takes the HTTP refusal row.
 
 A dead key is never checked against restrictions: key state comes first, and such a key can do
 nothing they would protect. For a dead key every row from checks 3 to 6 has `code` `revoked` or
@@ -97,6 +107,9 @@ That mark is the one change to what a client gets from checks that exist today.
 - `FS_API_REFUSED_ROWS` (60): rows per key per minute among those with `revoked`, `expired`,
   `address_not_allowed`, `country_not_allowed` or `rate_limited`, counted with `state().count`. Rows
   past it are not written; the requests are still refused. The screen says so.
+- That count and the rate limit live in the `State` port, which is held in process memory today. Both
+  are per process and start again with it, so a restart or a second process admits another budget.
+  A store shared through the port makes them global without a change here.
 - A live key's other rows are bounded by the rate limit and the batch cap.
 - The `/v1/mcp` rows of the contract gain the statuses the route adds: 400 and 413 in step 1, 403 in
   step 3.
@@ -148,8 +161,8 @@ Each is under 1500 lines. Each adds a migration, so they run one at a time.
 
 The "IP Geolocation by DB-IP" link shows wherever a country is shown, when the loaded file's
 `database_type` names DB-IP. The log and key list answers say so in `countryAttribution`. With an
-operator's other `.mmdb` the
-link is hidden, and that file's licence terms are the operator's to meet.
+operator's other `.mmdb` the link is hidden, and that file's licence terms are the operator's to
+meet.
 
 ### Restrictions
 
@@ -203,7 +216,8 @@ Every step that changes the console (1, 2 and 3) has screenshots before and afte
   call and a resource read from each dead key write `revoked` or `expired`, also with bad arguments;
   an over-long batch from a revoked key is `revoked`; a batch of two refused calls writes two rows;
   a revoked key from two addresses shares one bucket and stops writing at the cap; a pasted key in a
-  tool name is not stored; filters by key, result and time; `rls.test.ts`; the retention test drops
+  tool name is not stored, also when a zero-width space splits it; an accepted `GET` writes nothing
+  and one without the event-stream `Accept` writes `bad_request`; filters by key, result and time; `rls.test.ts`; the retention test drops
   an old row and keeps a new one.
 - Step 2: a test with a small fixture database, one with none answering "unknown", one with a
   non-DB-IP fixture answering no attribution; the image build verifies the checksum.
@@ -219,10 +233,10 @@ Every step that changes the console (1, 2 and 3) has screenshots before and afte
 
 | Risk                                  | Answer                                                                       |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
-| Secrets or personal data in the log   | No arguments or headers; client text is redacted; addresses only in log rows |
+| Secrets or personal data in the log   | No arguments; API keys redacted from client text; addresses only in log rows |
 | Another organisation's rows           | `org_id`, forced row level security, the four parts of a policy              |
-| Log flooding                          | Batch and body caps, refused rows capped per key, no rows for unknown tokens |
+| Log flooding                          | Batch and body caps, refused rows capped per key and process                 |
 | Spoofed address passing a restriction | `callerIp` only; a wrong `FS_TRUSTED_PROXIES` breaks it, so the form says so |
 | Revoked key gaining context           | `deadKey` is not `key`; only the writer and the rate limit read it           |
-| Client text rendered in the console   | Cut to printable ASCII; React escapes it                                     |
+| Client text rendered in the console   | Printable ASCII only; React escapes it                                       |
 | New dependency                        | `maxmind` 5.1.1, MIT; DB-IP Lite data is CC BY 4.0                           |
