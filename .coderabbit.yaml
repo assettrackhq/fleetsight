@@ -1,6 +1,9 @@
 # CodeRabbit is the second opinion on a pull request; see docs/agents/factory.md.
 language: en-US
 reviews:
+  # Specs are reviewed by the factory's reviewer; the hourly allowance is kept for code.
+  path_filters:
+    - "!docs/superpowers/**"
   auto_approvals:
     enabled: true
     # Without this the author can approve their own pull request with a comment.

@@ -14,16 +14,21 @@
   "parts_button_make_link": "Make the link",
   "parts_button_one_more_minute": "+1 min",
   "parts_button_open_it": "Open it",
+  "parts_button_remove_pick": "Remove {name}",
   "parts_button_remove_point": "Remove point",
+  "parts_button_select_all_found": "Select all {count}",
   "parts_dialog_link_address": "Link address",
   "parts_dialog_remove_timer": "Remove timer?",
   "parts_empty_file_gone": "This file is no longer on disk.",
   "parts_empty_looked": "No one has looked yet",
   "parts_empty_message_gone": "That message is no longer kept",
   "parts_empty_no_links": "No links yet",
+  "parts_empty_no_units_match": "No units match",
   "parts_field_add_comment": "Add a comment",
   "parts_field_comment": "Comment",
   "parts_field_expires_on": "Expires on",
+  "parts_field_name_or_plate": "Name or plate",
+  "parts_field_unit_group": "Group",
   "parts_menu_map_buildings": "3D buildings",
   "parts_menu_map_plain": "Map",
   "parts_menu_map_roads": "Roads",
@@ -35,6 +40,8 @@
   "parts_receipt_screenshot_saved": "Screenshot saved.",
   "parts_receipt_switching_to_hd": "Switching to HD…",
   "parts_receipt_switching_to_sd": "Switching to SD…",
+  "parts_select_all_groups": "All groups",
+  "parts_select_all_models": "All models",
   "parts_select_icon_battery": "Battery",
   "parts_select_icon_camera_off": "Camera off",
   "parts_select_icon_card": "Card",
@@ -129,6 +136,21 @@
       "match": {
         "countPlural=one": "{count} unit",
         "countPlural=*": "{count} units"
+      }
+    }
+  ],
+  "parts_text_units_selected": [
+    {
+      "declarations": [
+        "input count",
+        "local countPlural = count: plural"
+      ],
+      "selectors": [
+        "countPlural"
+      ],
+      "match": {
+        "countPlural=one": "{count} unit selected",
+        "countPlural=*": "{count} units selected"
       }
     }
   ],

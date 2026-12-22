@@ -8,7 +8,6 @@ import { TONES } from '@/charts/tones';
 import { type Nav, type Span, useFollow } from '@/charts/zoom';
 import { TrackMap } from '@/components/domain/maps';
 import { PeriodField } from '@/components/domain/PeriodField';
-import { UnitsField } from '@/components/domain/UnitsField';
 import { PRESETS, resolve, UNIT_PRESETS, unitSpanOf } from '@/domain/period';
 import { iso } from '@/domain/time';
 import { usePlay } from '../../unit/chronology/player/play';
@@ -21,7 +20,7 @@ import { LanesPanel } from './lanes';
 import { useMapLayers } from './layers';
 import { mergedTimes, secondOf, union, useRested } from './math';
 import { FocusPane } from './pane';
-import { UnitActs } from './tools';
+import { ReplayUnits, UnitActs } from './tools';
 import { sameCardWatch, seekCards, type Watch } from './watch';
 
 const PICKS = UNIT_PRESETS.map((key) => ({
@@ -281,10 +280,10 @@ export function PlaybackView({
             />
           ) : (
             <>
-              <UnitsField
+              <ReplayUnits
                 units={units ?? []}
-                value={{ unitIds, groupIds: [] }}
-                onChange={(next) => url.set({ units: next.unitIds.join(',') || null }, true)}
+                unitIds={unitIds}
+                onChange={(next) => url.set({ units: next.join(',') || null }, true)}
               />
               <PeriodField
                 value={period}

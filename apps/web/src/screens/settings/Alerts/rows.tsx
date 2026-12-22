@@ -3,7 +3,13 @@
 
 import type { AlertAction } from '@routly/contract';
 import type { People, Role } from '@/api';
-import { type UnitsPick, unitsLabel } from '@/components/domain/UnitsField';
+import { UnitPicker } from '@/components/domain/UnitPicker';
+import {
+  type PickGroup,
+  type PickUnit,
+  type UnitsPick,
+  unitsLabel,
+} from '@/components/domain/unitPick';
 import { Users } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { LazyDayCalendar } from '@/components/ui/field/calendar-lazy';
@@ -13,8 +19,6 @@ import { ROLE_META, ROLES } from '@/domain/meta';
 import { date, fieldNumber } from '@/format';
 import { numberOf } from '@/lib/number';
 import { m } from '@/paraglide/messages.js';
-
-type Named = { id: string; name: string };
 
 /**
  * A typed number, undefined when the text is not a number and the saved bound stands. A bound
@@ -127,10 +131,6 @@ export function ManyRow<T extends string | number>({
   );
 }
 
-const ALL = '';
-const GROUP = 'group:';
-
-/** All units, groups, or units by name, in one list as the fleet-wide chip offers them. */
 export function UnitsRow({
   units,
   groups,
@@ -138,20 +138,12 @@ export function UnitsRow({
   onChange,
   disabled,
 }: {
-  units: Named[];
-  groups: Named[];
+  units: PickUnit[];
+  groups: PickGroup[];
   value: UnitsPick;
   onChange: (next: UnitsPick) => void;
   disabled?: boolean;
 }) {
-  const flip = (list: Named[], ids: string[], id: string) =>
-    list.filter((x) => (x.id === id ? !ids.includes(id) : ids.includes(x.id))).map((x) => x.id);
-  const none = value.unitIds.length === 0 && value.groupIds.length === 0;
-  const options = [
-    { value: ALL, label: m.common_select_all() },
-    ...groups.map((g) => ({ value: GROUP + g.id, label: g.name, group: m.common_term_groups() })),
-    ...units.map((u) => ({ value: u.id, label: u.name, group: m.common_term_units() })),
-  ];
   return (
     <MenuRow
       icon={Users}
@@ -159,27 +151,7 @@ export function UnitsRow({
       value={unitsLabel(units, groups, value)}
       disabled={disabled}
     >
-      {() => (
-        <Options
-          options={options}
-          on={(v) =>
-            v === ALL
-              ? none
-              : v.startsWith(GROUP)
-                ? value.groupIds.includes(v.slice(GROUP.length))
-                : value.unitIds.includes(v)
-          }
-          onPick={(v) => {
-            if (v === ALL) return onChange({ unitIds: [], groupIds: [] });
-            if (v.startsWith(GROUP))
-              return onChange({
-                ...value,
-                groupIds: flip(groups, value.groupIds, v.slice(GROUP.length)),
-              });
-            onChange({ ...value, unitIds: flip(units, value.unitIds, v) });
-          }}
-        />
-      )}
+      {() => <UnitPicker units={units} groups={groups} value={value} onChange={onChange} />}
     </MenuRow>
   );
 }
