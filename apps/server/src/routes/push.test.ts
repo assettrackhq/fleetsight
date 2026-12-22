@@ -30,8 +30,6 @@ const me: User = {
   appearance: null,
   measurement: null,
   notifying: { ...PLAIN_NOTIFYING, atLeast: 5 },
-  alertedUpTo: null,
-  criticalUpTo: null,
   createdAt: new Date(0),
   lastSeenAt: null,
 };

@@ -28,7 +28,7 @@ cameras, recorders, trackers ──▶ gateway (Go: JT/T 808 / 1078 / JSATL12, H
     this database)             live video)
                        │
                   db/ (Postgres + drizzle)
-                  jobs/ (interval sweeps, connectivity, SD queue, retention, notify, push,
+                  jobs/ (interval sweeps, connectivity, SD queue, retention, firings,
                          tachograph due dates, TachoSync import)
 ```
 
@@ -222,11 +222,13 @@ a small office box has no sender reputation. Without a relay nothing breaks: the
 invitation link by hand and an event stays a card on Events.
 
 `infra/mail.ts` is the only place that knows the relay. It never throws, so a relay that is down
-cannot fail the write that wanted to announce itself. It sends invitations, password-reset links
-and the letters of `jobs/notify.ts`: each person gets either a digest of what landed since their
-last letter or an urgent letter as an alarm arrives, in templates the owner writes. Every
-threshold (how often the job looks, how old an alarm may be and still be news, how long a letter
-may wait, how many cards one letter lists) is an `FS_ALERT_*` setting in `config/limits.ts`.
+cannot fail the write that wanted to announce itself. It sends invitations, password-reset links,
+tachograph reminders to every owner and operator, and the letters of alert email actions, which
+`jobs/firings.ts` runs: each action has its own recipients, subject and body, and a card on the board
+mails nobody without one. A person named by an action is left out when their own filters or mutes
+say so, or in their quiet hours, and that letter is not sent later. How old a firing may be and still
+be news, how often a letter is tried and how many go out in an hour are settings in
+`config/notifyLimits.ts`.
 
 Browser push is `jobs/push.ts`: the push itself carries nothing, and the browser asks the server what to show.
 

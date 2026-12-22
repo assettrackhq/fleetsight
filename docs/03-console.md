@@ -82,9 +82,10 @@ console greys its buttons out from and the server refuses by. Video is the sensi
 product, so a viewer watches and reads and takes no copy, an operator works the fleet, and only an
 owner hands out access or changes what the install is. People arrive by an invitation link with a
 code. Mail is optional: given an SMTP relay (`FS_SMTP_URL`, `FS_MAIL_FROM`), the install mails the
-invitation, a link to set a forgotten password, and a note about the events worth a look; without
-one the inviter hands the link over, a forgotten password is an owner's job, and events stay cards
-on Events. Two-step verification is a TOTP secret, turned on per account.
+invitation, a link to set a forgotten password, what an alert's email action says, and
+tachograph reminders to every owner and operator; without one the inviter hands the link over, a
+forgotten password is an owner's job, and events stay cards on Events. Two-step
+verification is a TOTP secret, turned on per account.
 
 Something that is not a browser gets an API key instead, and the same action table answers for it.
 `/v1/mcp` speaks MCP over such a key, with fifty-two tools: everything the console can answer

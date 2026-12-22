@@ -1,10 +1,9 @@
 // Where one person wants an alarm to reach them, and which alarms are worth it. Beside
 // `appearance` and for the same reason: it belongs to the reader, not to the install, so it is not
-// part of `/v1/settings` and rides on `me`. Unlike `appearance` the server does read inside it —
-// the letter the sweep writes picks its recipients from here.
+// part of `/v1/settings` and rides on `me`. Unlike `appearance` the server does read inside it:
+// an alert's email and push actions reach a person only through these choices.
 
 import { z } from 'zod';
-import { POSTS } from './plain/notifying.js';
 import { answer, isoDate } from './primitives.js';
 
 const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'a time of day as HH:MM');
@@ -12,13 +11,13 @@ const clock = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'a time of day as HH
 /**
  * Hours in which nothing reaches this person, read in their own zone rather than the install's: a
  * night is where the person sleeps. `from` after `to` runs over midnight; the same time is no quiet
- * at all. Letters held back go out as one when the hours end.
+ * at all. What an alert would have sent then is skipped, not kept for later.
  */
 export const quietHours = answer({
   from: clock,
   to: clock,
   zone: z.string(),
-  /// A critical alarm still comes through, once, and is not repeated in the morning's letter.
+  /// A critical alarm still comes through.
   letCritical: z.boolean(),
 }).meta({ id: 'QuietHours' });
 export type QuietHours = z.infer<typeof quietHours>;
@@ -38,7 +37,6 @@ export const notifying = answer({
   /// A notification from the browser itself, pushed to it even with no console tab open. The
   /// browser asks for the permission; this only says whether the person wants one at all.
   desktop: z.boolean(),
-  mail: z.enum(POSTS),
   /// Nothing milder than this reaches this person, however the install carded it.
   atLeast: z.number().int().min(0).max(10),
   /// Which event types this person is told about. Empty filters nothing.

@@ -1,25 +1,15 @@
 // What a person hears and when, decided from their own settings. No zod in here: the console
-// answers these before it has parsed anything, and the server sweeps with the same code.
+// answers these before it has parsed anything, and the server picks an alert's readers with the same code.
 
 import type { Mute, Notifying, QuietHours } from '../notifying.js';
 import { levelOf } from './alerting.js';
 
 /**
- * What the post does for one person. `digest` is the sweep's letter, one per pass about everything
- * that came in; `urgent` is a letter the moment an alarm lands, and replaces the digest rather than
- * adding to it — two letters about one alarm is the noise this screen exists to stop.
- */
-export const POSTS = ['off', 'digest', 'urgent'] as const;
-export type Post = (typeof POSTS)[number];
-
-/**
- * What somebody who has never opened the screen gets: the letter the install already sent them,
- * and a notification in the browser they are looking at. Nothing is asked of them to keep today's
- * behaviour.
+ * What somebody who has never opened the screen gets: a notification in the browser they are
+ * looking at, about everything on the board.
  */
 export const PLAIN_NOTIFYING: Notifying = {
   desktop: true,
-  mail: 'digest',
   atLeast: 0,
   types: [],
   groups: [],
@@ -58,8 +48,8 @@ export const liveMutes = (mutes: Mute[], now: Date): Mute[] =>
   mutes.filter((one) => live(one, now));
 
 /**
- * Whether this person wants this alarm at all, quiet hours aside: those decide when, not whether,
- * and a letter and a notification hold them differently.
+ * Whether this person wants this alarm at all, quiet hours aside: a critical alarm
+ * may break through those, so the caller asks about them separately.
  */
 export function hears(wants: Notifying, alarm: Heard, now: Date): boolean {
   if (alarm.severity < wants.atLeast) return false;

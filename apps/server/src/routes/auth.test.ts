@@ -37,8 +37,6 @@ const owner: User = {
   appearance: null,
   measurement: null,
   notifying: null,
-  alertedUpTo: null,
-  criticalUpTo: null,
   createdAt: new Date(0),
   lastSeenAt: null,
 };
@@ -154,7 +152,6 @@ it('keeps where somebody wants their alarms, and refuses a bar outside the scale
   const cookie = await signIn();
   const want: Notifying = {
     ...PLAIN_NOTIFYING,
-    mail: 'urgent',
     atLeast: 4,
     types: ['harsh_brake'],
   };
@@ -163,8 +160,8 @@ it('keeps where somebody wants their alarms, and refuses a bar outside the scale
   expect((await meOf(cookie)).notifying).toEqual(want);
 
   expect((await putNotifying(cookie, { ...PLAIN_NOTIFYING, atLeast: 11 })).status).toBe(400);
-  expect((await putNotifying(cookie, { ...PLAIN_NOTIFYING, mail: 'at once' })).status).toBe(400);
-  expect((await putNotifying(cookie, { mail: 'urgent' })).status).toBe(400);
+  expect((await putNotifying(cookie, { ...PLAIN_NOTIFYING, mail: 'digest' })).status).toBe(400);
+  expect((await putNotifying(cookie, { atLeast: 2 })).status).toBe(400);
   expect((await meOf(cookie)).notifying?.atLeast).toBe(4);
 });
 
