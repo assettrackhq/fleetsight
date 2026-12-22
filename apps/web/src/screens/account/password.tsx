@@ -52,7 +52,7 @@ export function PasswordDialog({ onClose }: { onClose: () => void }) {
     >
       <form
         id={formId}
-        className="grid gap-3"
+        className="grid grid-cols-[minmax(0,1fr)] gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy) void update();

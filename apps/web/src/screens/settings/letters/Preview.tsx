@@ -21,7 +21,8 @@ function light(doc: Document, part: string) {
   const el = doc.querySelector<HTMLElement>(`[data-part="${part}"]`);
   if (!el) return;
   el.style.transition = 'outline-color 0.2s';
-  el.style.outline = '2px solid #f59e0b';
+  const warning = getComputedStyle(document.documentElement).getPropertyValue('--warning').trim();
+  el.style.outline = `2px solid ${warning || 'currentColor'}`;
   el.style.outlineOffset = '3px';
   setTimeout(() => {
     el.style.outlineColor = 'transparent';
@@ -83,7 +84,7 @@ export function LetterPreview({
 
   const line = (part: string) =>
     cn(
-      'rounded px-1 transition-colors duration-200',
+      'rounded-sm px-1 transition-colors duration-200',
       lit === part && 'bg-warning/25 outline outline-warning',
     );
 
