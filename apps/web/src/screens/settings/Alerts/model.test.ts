@@ -1,4 +1,4 @@
-import { type Alert, alertBody } from '@routly/contract';
+import { ALERT_CLIP_SIDE_MAX_S, type Alert, alertBody } from '@routly/contract';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setMeasurement } from '@/format';
 import { linkOf } from '@/screens/log/Alerts';
@@ -212,6 +212,28 @@ describe('a stored alert', () => {
     const toggled = toggleBody(old);
     expect(toggled.enabled).toBe(false);
     expect(toggled.actions).toEqual(old.actions);
+    expect(alertBody.safeParse(toggled).success).toBe(true);
+  });
+
+  it('switches off a stored alert whose clip is longer than the side limit, clamping it', () => {
+    const long: Alert = {
+      ...old,
+      actions: [
+        { kind: 'video', channels: [1], beforeS: 200, afterS: 200, quality: 'sd', mode: 'now' },
+      ],
+    };
+    const toggled = toggleBody(long);
+    expect(toggled.enabled).toBe(false);
+    expect(toggled.actions).toEqual([
+      {
+        kind: 'video',
+        channels: [1],
+        beforeS: ALERT_CLIP_SIDE_MAX_S,
+        afterS: ALERT_CLIP_SIDE_MAX_S,
+        quality: 'sd',
+        mode: 'now',
+      },
+    ]);
     expect(alertBody.safeParse(toggled).success).toBe(true);
   });
 });

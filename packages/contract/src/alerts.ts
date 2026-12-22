@@ -18,7 +18,7 @@ export const SPEED_TESTS = ['above', 'below', 'between'] as const;
 export const SENSOR_TESTS = ['on', 'off', 'above', 'below', 'between', 'changed'] as const;
 
 /// What a firing came to when it was written: `fired` runs its actions; `late` runs only a clip or
-/// still made from a row that just arrived; the others record what would have fired and run none.
+/// still from a row that just reached the install; the others record what would have fired and run none.
 export const FIRING_STATUS = ['fired', 'late', 'cooled', 'capped'] as const;
 export const ALERT_ACTION_STATUS = ['waiting', 'done', 'failed', 'skipped', 'cancelled'] as const;
 export const ALERT_ACTION_KINDS = [

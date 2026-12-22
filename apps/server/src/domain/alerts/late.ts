@@ -1,7 +1,10 @@
-// Whether what a late firing was made from has just arrived: a clip or still is pulled only off an
-// engine transition's telemetry row or an event whose own row arrived within the latest window.
-// This keeps a recompute over old history (an edited sensor, a learned protocol) from pulling
-// footage for old episodes: its rows arrived long ago, even though it derives those episodes again.
+// Whether what a late firing was made from is fresh enough to pull a clip or still: the live ingest
+// path has just stored its rows, so they are fresh without asking. A recompute over old history (an
+// edited sensor, a learned protocol) checks the source row's `received_at`, the gateway's clock:
+// its rows arrived long ago, so it pulls nothing for old episodes. A held batch delivered now is
+// fresh on the live path; one that goes through a recompute still has its old `received_at` and
+// gets no clip. Event moments have other writers besides ingest, so their callers say which check
+// applies.
 import { and, gte, inArray, lte } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { db } from '../../db/client.js';
@@ -9,13 +12,15 @@ import type { AlertRow } from '../../db/schema.js';
 import { event, telemetry } from '../../db/schema.js';
 import type { Firing } from './fire.js';
 
-/// The late firings of this batch whose source row just arrived, read in one query per source table.
+/// The late firings of this batch allowed to pull footage: all of them on the live path, or those
+/// whose source row arrived within the latest window, read in one query per source table.
 export async function freshLate(
   firings: Firing[],
   alerts: Map<string, AlertRow>,
   units: Map<string, { ident: string }>,
   heardOf: (f: Firing) => Date,
   now: Date,
+  checkReceivedAt: boolean,
 ): Promise<Set<Firing>> {
   const needed = firings.filter((f) => {
     const row = alerts.get(f.alertId);
@@ -29,6 +34,7 @@ export async function freshLate(
       now.getTime() - heardOf(f).getTime() > limits.firings.latest
     );
   });
+  if (!checkReceivedAt) return new Set(needed);
   return await freshArrivals(
     needed,
     new Map([...units].map(([id, unit]) => [id, unit.ident])),
@@ -65,7 +71,8 @@ async function freshArrivals(
   }
   if (moments.length > 0) {
     /// By span, not one term per moment: a recompute may bring more moments than a query has
-    /// parameters. Only what just arrived comes back, so an old history answers nothing.
+    /// parameters. Only rows received within the latest window come back, so old history answers
+    /// nothing.
     const [first, last] = moments.reduce(
       ([low, high], at) => [Math.min(low, at), Math.max(high, at)],
       [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY],

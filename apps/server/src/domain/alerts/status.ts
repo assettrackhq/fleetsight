@@ -1,5 +1,6 @@
 // How a firing is judged when written: passed over, late, cooled, capped or fired, with the
-// cooldown and daily cap read against earlier episodes.
+// cooldown and daily cap read against earlier episodes. A live firing counts only fired ones; a
+// late one that pulls counts earlier fired and late ones that pulled too.
 import type { AlertEdge } from '@routly/contract';
 import {
   type AnyColumn,
@@ -26,6 +27,20 @@ import type { Firing } from './fire.js';
 import { judgedLive } from './rejudge.js';
 
 export const num = (v: unknown) => (typeof v === 'number' ? v : null);
+
+/// Whether the firing read has a clip or a still among its actions.
+const pulledMedia = () =>
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(alertAction)
+      .where(
+        and(
+          eq(alertAction.firingId, alertFiring.id),
+          inArray(alertAction.kind, ['video', 'image']),
+        ),
+      ),
+  );
 
 /// Firings of this alert, unit and edge up to `at`.
 const before = (row: AlertRow, f: Firing, edge: AlertEdge) =>
@@ -58,7 +73,12 @@ async function startOf(row: AlertRow, f: Firing) {
   const same = (pairs: NonNullable<Firing['pairs']>, trigger: AnyColumn) =>
     sql`${trigger} ->> 'reason' = ${pairs.reason} and ${trigger} -> 'channel' = ${JSON.stringify(pairs.channel)}::jsonb`;
   const [start] = await db
-    .select({ status: alertFiring.status, key: alertFiring.key, at: alertFiring.at })
+    .select({
+      status: alertFiring.status,
+      key: alertFiring.key,
+      at: alertFiring.at,
+      pulled: sql<boolean>`${pulledMedia()}`,
+    })
     .from(alertFiring)
     .where(
       f.pairs
@@ -95,13 +115,36 @@ const listens = (row: AlertRow, at: Date) =>
   (!row.activeFrom || at >= row.activeFrom) &&
   (!row.activeTo || at < row.activeTo);
 
+/// Whether an earlier late start that pulled is the same episode as this start: it lies after
+/// `f` and not after the episode's end, or the episode is still open when there is no end.
+async function pulledAhead(row: AlertRow, f: Firing, end: Date | undefined) {
+  const [hit] = await db
+    .select({ id: alertFiring.id })
+    .from(alertFiring)
+    .where(
+      and(
+        eq(alertFiring.alertId, row.id),
+        eq(alertFiring.vehicleId, f.t.vehicleId),
+        eq(alertFiring.edge, 'start'),
+        eq(alertFiring.status, 'late'),
+        gt(alertFiring.at, f.t.timestamp),
+        end ? lte(alertFiring.at, end) : undefined,
+        sameZone(f),
+        pulledMedia(),
+      ),
+    )
+    .limit(1);
+  return hit !== undefined;
+}
+
 /**
  * What a firing comes to, or null when it is passed over: an end whose start was passed over goes
  * too. `late` when `heard` is past `FS_ALERT_LATEST_MINUTES` before now, `cooled` inside the
  * cooldown of the unit's last episode of the same edge, `capped` once the unit's day has as many
- * episodes as the alert allows; `fired` otherwise. A late firing whose source row just arrived
- * pulls only its video and image actions, and is held to the same cooldown and cap, counting
- * earlier `fired` ones and late ones that pulled; one that pulls nothing returns early as before.
+ * episodes as the alert allows; `fired` otherwise. A late firing with fresh source pulls only its
+ * video and image actions; a live one cools and caps against only fired rows, while
+ * a late pull counts earlier fired rows and late ones that pulled too. One that pulls nothing
+ * returns early as before. A late start whose same episode already pulled later pulls nothing.
  * An episode counts by its start, or by its end when the alert acts on the end only, and an end
  * goes as its start went; for an inside zone trigger only those of the firing's own zone.
  */
@@ -113,6 +156,7 @@ export async function statusOf(
   zone: string,
   fresh: boolean,
   judged?: Judged,
+  episodeEnd?: Date,
 ) {
   const at = f.t.timestamp;
   const counted: AlertEdge = row.edges.includes('start') ? 'start' : 'end';
@@ -132,29 +176,15 @@ export async function statusOf(
   /// A recompute over fixes the live feed judged: what it finds again there is written, not acted.
   if (judged && (await judgedLive(row, f, start, judged))) return done('late');
   const old = now.getTime() - heard.getTime() > limits.firings.latest;
-  const pull = old && fresh;
+  const pull = old && fresh && (f.edge !== 'start' || !(await pulledAhead(row, f, episodeEnd)));
   if (old && !pull) return done('late');
   const fired = (edge: AlertEdge) =>
     and(
       before(row, f, edge),
       sameZone(f),
-      or(
-        eq(alertFiring.status, 'fired'),
-        and(
-          eq(alertFiring.status, 'late'),
-          exists(
-            db
-              .select({ one: sql`1` })
-              .from(alertAction)
-              .where(
-                and(
-                  eq(alertAction.firingId, alertFiring.id),
-                  inArray(alertAction.kind, ['video', 'image']),
-                ),
-              ),
-          ),
-        ),
-      ),
+      pull
+        ? or(eq(alertFiring.status, 'fired'), and(eq(alertFiring.status, 'late'), pulledMedia()))
+        : eq(alertFiring.status, 'fired'),
     );
   const finish = (status: 'fired' | 'cooled' | 'capped') =>
     pull && status === 'fired' ? done('late', true) : done(status);

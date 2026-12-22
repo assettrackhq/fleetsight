@@ -13,12 +13,14 @@ import { beganAt, type Firing } from './fire.js';
  * a start the live feed acted on as the row waited is still open is that episode found again. An
  * end acts only when it closes a start that was not passed over as judged and has no end since, so the live feed's open start is closed once
  * and a closed one is not closed again. A start the live feed acted on whose episode the recompute
- * puts earlier, or ends at a fix the live feed judged, stays open in the firings list.
+ * puts earlier, or ends at a fix the live feed judged, stays open in the firings list. An end of a
+ * late start that pulled nothing is passed over as that start was; one of a late start that pulled
+ * goes on to the other checks, so its clip is pulled too.
  */
 export async function judgedLive(
   row: Pick<AlertRow, 'id'>,
   f: Firing,
-  start: { status: string; at: Date } | undefined,
+  start: { status: string; at: Date; pulled: boolean } | undefined,
   judged: Judged,
 ): Promise<boolean> {
   const mine = (t: { alertId: AnyColumn; vehicleId: AnyColumn; trigger: AnyColumn }) =>
@@ -51,7 +53,7 @@ export async function judgedLive(
       .limit(1);
     return open !== undefined;
   }
-  if (start?.status === 'late') return true;
+  if (start?.status === 'late' && !start.pulled) return true;
   const since = start?.at ?? beganAt(f) ?? f.t.timestamp;
   const [ended] = await db
     .select({ id: alertFiring.id })

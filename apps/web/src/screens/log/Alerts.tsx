@@ -81,11 +81,10 @@ export function linkOf(a: AlertFiring['actions'][number]): string | null {
   return typeof media === 'string' ? `/video/library?open=${encodeURIComponent(media)}` : null;
 }
 
-function Result({ firing }: { firing: AlertFiring }) {
-  if (firing.status !== 'fired')
-    return <Badge tone="warning">{FIRING_NAME[firing.status]()}</Badge>;
+export function Result({ firing }: { firing: AlertFiring }) {
   return (
     <span className="inline-flex flex-wrap gap-1">
+      {firing.status !== 'fired' && <Badge tone="warning">{FIRING_NAME[firing.status]()}</Badge>}
       {firing.actions.map((a) => {
         const to = linkOf(a);
         const badge = (

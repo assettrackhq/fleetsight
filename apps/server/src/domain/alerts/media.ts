@@ -1,17 +1,19 @@
 // The clip and the still an alert pulls off the unit's card around its firing. Both go through the
 // same footage path a person's request does, onto the card an earlier task of the firing made.
-import type { AlertAction } from '@routly/contract';
+import { ALERT_CLIP_SIDE_MAX_S, type AlertAction } from '@routly/contract';
 import { limits } from '../../config/limits.js';
 import { SECOND_MS } from '../../config/time.js';
 import { frameAt, requestFootage } from '../media/index.js';
 import type { Scene } from './deeds.js';
 import { each, Hopeless, type Result } from './tries.js';
 
+/// A stored clip may predate the side limit; its wait and its pull clamp to it.
+const side = (seconds: number) => Math.min(seconds, ALERT_CLIP_SIDE_MAX_S) * SECOND_MS;
+
 /// When the camera has written the firing's moment, and its after-part, to its card: a pull or a
 /// still asked before then finds nothing there. Null for an action that need not wait.
 export function readyAt(action: AlertAction, at: Date): Date | null {
-  const after =
-    action.kind === 'video' ? action.afterS * SECOND_MS : action.kind === 'image' ? 0 : null;
+  const after = action.kind === 'video' ? side(action.afterS) : action.kind === 'image' ? 0 : null;
   return after === null ? null : new Date(at.getTime() + after + limits.firings.pullMargin);
 }
 
@@ -32,8 +34,8 @@ export async function video(
     {
       vehicleId: await unitOf(scene),
       channels: action.channels,
-      from: new Date(at - action.beforeS * SECOND_MS).toISOString(),
-      to: new Date(at + action.afterS * SECOND_MS).toISOString(),
+      from: new Date(at - side(action.beforeS)).toISOString(),
+      to: new Date(at + side(action.afterS)).toISOString(),
       quality: action.quality,
       /// A late clip asks for the camera when it is next online: `now` gives up after minutes.
       mode: firing.status === 'late' ? 'when_online' : action.mode,

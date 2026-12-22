@@ -193,5 +193,16 @@ export function bodyFrom(d: Draft, places: Places = new Map()): AlertBody {
 
 /** A stored alert with its switch flipped, as the list's switch sends it. */
 export function toggleBody(alert: Alert): AlertBody {
-  return bodyFrom({ ...draftOf(alert), enabled: !alert.enabled });
+  const draft = draftOf(alert);
+  /// A clip stored before the side limit is clamped so the whole body still saves.
+  const actions = draft.actions.map((one) =>
+    one.kind === 'video'
+      ? {
+          ...one,
+          beforeS: Math.min(one.beforeS, ALERT_CLIP_SIDE_MAX_S),
+          afterS: Math.min(one.afterS, ALERT_CLIP_SIDE_MAX_S),
+        }
+      : one,
+  );
+  return bodyFrom({ ...draft, enabled: !alert.enabled, actions });
 }

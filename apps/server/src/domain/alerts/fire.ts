@@ -92,13 +92,16 @@ async function bridging(mine: Firing[]): Promise<(f: Firing) => number> {
  * the episode's last moment. `closedSince` says the server's clock closed these, in a sweep that
  * looked back to then: a moment before it was found by this sweep, not heard when it happened, and
  * a server that was down finds days-old ones late. `judged` says a recompute made these over fixes
- * the live feed judged while it waited (`judgedLive`).
+ * the live feed judged while it waited (`judgedLive`). `checkReceivedAt` says the source rows are
+ * old history whose own arrival decides freshness, as a recompute reads them; the live ingest path
+ * passes false for rows it has just stored.
  */
 export async function fireTransitions(
   transitions: Transition[],
   now = new Date(),
   closedSince?: Date,
   judged?: Judged,
+  checkReceivedAt = true,
 ): Promise<number> {
   const quiet = transitions.filter((t) => SILENCE.test(t.type));
   const listening =
@@ -112,7 +115,7 @@ export async function fireTransitions(
       .filter((row: AlertRow) => row.trigger.kind === 'connection')
       .map((row: AlertRow) => ({ t, alertId: row.id, edge }));
   });
-  return await writeFirings(mine, now, closedSince, judged);
+  return await writeFirings(mine, now, closedSince, judged, checkReceivedAt);
 }
 
 /**
@@ -124,6 +127,7 @@ export async function writeFirings(
   now: Date,
   closedSince?: Date,
   judged?: Judged,
+  checkReceivedAt = true,
 ): Promise<number> {
   const sorted = [...firings].sort((a, b) => a.t.timestamp.getTime() - b.t.timestamp.getTime());
   if (sorted.length === 0) return 0;
@@ -150,7 +154,20 @@ export async function writeFirings(
         closedSince?.getTime() ?? 0,
       ),
     );
-  const fresh = await freshLate(mine, byId, unitsById, heardOf, now);
+  const fresh = await freshLate(mine, byId, unitsById, heardOf, now, checkReceivedAt);
+  /// Each start's end in this batch, so a later late start already pulling the same episode is
+  /// not pulled again; an open episode has none.
+  const spot = (f: Firing) => `${f.alertId}\u0000${f.t.vehicleId}\u0000${f.place?.zoneId ?? ''}`;
+  const nextEnd = new Map<string, Date>();
+  const episodeEnds = new Map<Firing, Date>();
+  for (const g of [...mine].reverse()) {
+    const key = spot(g);
+    if (g.edge === 'end') nextEnd.set(key, g.t.timestamp);
+    else {
+      const end = nextEnd.get(key);
+      if (end && end.getTime() >= g.t.timestamp.getTime()) episodeEnds.set(g, end);
+    }
+  }
   let written = 0;
   for (const f of mine) {
     const row = byId.get(f.alertId);
@@ -159,7 +176,16 @@ export async function writeFirings(
     if (!row?.enabled || unitName === undefined || !row.edges.includes(f.edge)) continue;
     if (row.activeTo && at >= row.activeTo) continue;
     const heard = heardOf(f);
-    const outcome = await statusOf(row, f, heard, now, zone, fresh.has(f), judged);
+    const outcome = await statusOf(
+      row,
+      f,
+      heard,
+      now,
+      zone,
+      fresh.has(f),
+      judged,
+      episodeEnds.get(f),
+    );
     if (!outcome) continue;
     const { status, start, pull } = outcome;
     /// A camera end takes the key and the onset of the start it pairs with.

@@ -336,6 +336,144 @@ it('cools and caps late episodes that pull, counting only late ones that pulled'
   });
 });
 
+it('counts live firings against only fired rows, though late pulls used the day cap', async () => {
+  await unit('mixedcap');
+  await db.insert(user).values({
+    id: 'mixed-watcher',
+    email: 'mixed-watcher@fleet.test',
+    passwordHash: '',
+  });
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 10,
+    afterS: 20,
+    quality: 'sd',
+    mode: 'now',
+  };
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['mixedcap'], groupIds: [] },
+    edges: ['start'],
+    timing: { capPerDay: 2 },
+    actions: [
+      video,
+      { kind: 'push', to: { userIds: ['mixed-watcher'], roles: [], groupPeople: false } },
+    ],
+  });
+  const base = 3 * 3_600;
+  const fast = (s: number) => [0, 60].some((e) => s >= e && s < e + 20);
+  await sendLate(
+    fixes('mixedcap', 0, 130, (s) => (fast(s) ? 100 : 40)),
+    at(base + 300),
+  );
+  expect((await seen(id)).map(([, , status]) => status)).toEqual(['late', 'late']);
+  await send(fixes('mixedcap', base + 400, base + 460, (s) => (s < base + 440 ? 100 : 40)));
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'late'],
+    ['start', 60, 'late'],
+    ['start', base + 400, 'fired'],
+  ]);
+  expect((await actionsOf(rows[2]?.id ?? '')).map((a) => a.kind)).toEqual(['video', 'push']);
+});
+
+it('pulls once when a second upload brings the earlier fixes of a late episode', async () => {
+  await unit('bufferparts');
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 10,
+    afterS: 20,
+    quality: 'sd',
+    mode: 'now',
+  };
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['bufferparts'], groupIds: [] },
+    edges: ['start'],
+    actions: [video],
+  });
+  const now = at(3 * 3_600 + 400);
+  await sendLate(
+    fixes('bufferparts', 100, 300, (s) => (s < 200 ? 100 : 40)),
+    now,
+  );
+  const first = await firings(id);
+  expect(first.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 100, 'late'],
+  ]);
+  expect((await actionsOf(first[0]?.id ?? '')).map((a) => a.kind)).toEqual(['video']);
+
+  await sendLate(
+    fixes('bufferparts', 0, 90, () => 100),
+    now,
+  );
+  while ((await pendingReplays(['bufferparts'])).has('bufferparts')) await runReplays(now);
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'late'],
+    ['start', 100, 'late'],
+  ]);
+  expect(await actionsOf(rows[0]?.id ?? '')).toEqual([]);
+  expect((await actionsOf(rows[1]?.id ?? '')).map((a) => a.kind)).toEqual(['video']);
+});
+
+it('lets an earlier late episode pull when a separate later episode already pulled', async () => {
+  await unit('separate');
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 10,
+    afterS: 20,
+    quality: 'sd',
+    mode: 'now',
+  };
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['separate'], groupIds: [] },
+    edges: ['start'],
+    actions: [video],
+  });
+  const now = at(3 * 3_600 + 400);
+  await sendLate(
+    fixes('separate', 500, 700, (s) => (s < 600 ? 100 : 40)),
+    now,
+  );
+  await sendLate(
+    fixes('separate', 0, 200, (s) => (s < 100 ? 100 : 40)),
+    now,
+  );
+  while ((await pendingReplays(['separate'])).has('separate')) await runReplays(now);
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'late'],
+    ['start', 500, 'late'],
+  ]);
+  for (const row of rows) expect((await actionsOf(row.id)).map((a) => a.kind)).toEqual(['video']);
+});
+
+it('pulls a clip from a held batch whose receivedAt is two hours old when it arrives now', async () => {
+  await unit('heldbatch');
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    units: { unitIds: ['heldbatch'], groupIds: [] },
+    edges: ['start'],
+    actions: [
+      { kind: 'video', channels: [1], beforeS: 10, afterS: 20, quality: 'sd', mode: 'now' },
+    ],
+  });
+  await send(
+    fixes('heldbatch', 0, 100, (s) => (s <= 50 ? 100 : 40)),
+    2 * 3_600 * S,
+  );
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'late'],
+  ]);
+  expect((await actionsOf(rows[0]?.id ?? '')).map((a) => a.kind)).toEqual(['video']);
+});
+
 it('keeps 91, 89, 91 one episode when a break under ignoreUnderS is ignored', async () => {
   await unit('wobble');
   const speed = (s: number) => (s <= 60 ? 91 : s <= 80 ? 89 : s <= 150 ? 91 : 50);

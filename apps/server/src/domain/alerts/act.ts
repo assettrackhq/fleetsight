@@ -196,21 +196,32 @@ async function runOne(id: string, now: Date): Promise<boolean> {
 }
 
 /**
- * Runs every action that is due, oldest firing first and each firing's in their order; answers how
- * many tries were made. A failed try waits twice as long as the one before, up to
+ * Runs every action that is due, live firings before late ones, oldest firing first and each
+ * firing's actions in their order; answers how many tries were made. Once a run has lasted
+ * `FS_FIRINGS_EVERY_SECONDS` it stops starting late actions, so the next tick takes new live ones
+ * first. A failed try waits twice as long as the one before, up to
  * `FS_FIRINGS_LONGEST_WAIT_MINUTES`, and after `FS_FIRINGS_TRIES` (`FS_WEBHOOK_TRIES` for a webhook)
  * the action is recorded failed.
  */
 export async function runFirings(now = new Date()): Promise<number> {
   await settleUnwanted(now);
   const ids = await db
-    .select({ id: alertAction.id })
+    .select({ id: alertAction.id, status: alertFiring.status })
     .from(alertAction)
     .innerJoin(alertFiring, eq(alertFiring.id, alertAction.firingId))
     .where(due(now))
-    .orderBy(asc(alertFiring.at), asc(alertFiring.id), asc(alertAction.index));
+    .orderBy(
+      sql`${alertFiring.status} = 'late'`,
+      asc(alertFiring.at),
+      asc(alertFiring.id),
+      asc(alertAction.index),
+    );
+  const started = Date.now();
   let ran = 0;
-  for (const { id } of ids) if (await runOne(id, now)) ran += 1;
+  for (const { id, status } of ids) {
+    if (status === 'late' && Date.now() - started >= limits.firings.every) break;
+    if (await runOne(id, now)) ran += 1;
+  }
   return ran;
 }
 

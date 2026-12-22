@@ -50,7 +50,7 @@ export const notifyLimits = {
     /// How old a start or an end may be when it reaches the alert and still be news. A unit that
     /// comes back with a day of buffered fixes would otherwise wake people for every episode in it:
     /// past this a firing is recorded `late` and wakes nobody; only its clip and still are pulled,
-    /// and only when the message it was made from has just arrived. An action still waiting when its firing is older
+    /// and only when the message it was made from has just reached the install. An action still waiting when its firing is older
     /// than this, as after the server was down, is skipped unless it is a webhook, clip or still.
     latest: num('FS_ALERT_LATEST_MINUTES', 60) * MINUTE_MS,
     /// How often the job runs the actions firings wait on. A pop-up is read by somebody watching
