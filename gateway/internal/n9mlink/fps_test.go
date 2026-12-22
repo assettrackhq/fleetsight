@@ -91,7 +91,7 @@ func TestN9MUndecodableSubConfigKeepsMainAndLogsOnce(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(old) })
 
 	r := newLiveRig(t, time.Hour, nil)
-	control, _ := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, _ := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	bad := `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25}],"AR":{"VEC":[{"LCN":1,"FR":"10"}]}}},"SESSION":"s1"}`
 	sendJSON(t, control, bad)
 	sendJSON(t, control, bad)
@@ -122,7 +122,7 @@ func TestN9MUndecodableSubConfigKeepsMainAndLogsOnce(t *testing.T) {
 
 func TestN9MConfigAnswersUpdateOnlyTheirStream(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	linkFPS := func() (float64, float64) {
 		r.srv.liveMu.Lock()
 		ln := r.srv.links[liveIdent]

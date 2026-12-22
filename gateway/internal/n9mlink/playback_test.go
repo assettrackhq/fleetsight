@@ -9,7 +9,7 @@ import (
 
 func TestN9MPlaybackWindowCrossesRecorderMidnight(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 180)
 	loc := time.FixedZone("recorder", 3*3600)
 

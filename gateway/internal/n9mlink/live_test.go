@@ -32,11 +32,12 @@ const (
 )
 
 type liveRig struct {
-	srv     *Server
-	addr    string
-	streams *live.Server
-	dir     string
-	allow   *admit.Allowlist
+	srv      *Server
+	addr     string
+	streams  *live.Server
+	dir      string
+	allow    *admit.Allowlist
+	sessions *session.Book
 }
 
 func newLiveRig(t *testing.T, every time.Duration, allow *admit.Allowlist) *liveRig {
@@ -78,12 +79,12 @@ func newLiveRig(t *testing.T, every time.Duration, allow *admit.Allowlist) *live
 	}
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return &liveRig{srv: srv, addr: l.Addr().String(), streams: streams, dir: dir, allow: allow}
+	return &liveRig{srv: srv, addr: l.Addr().String(), streams: streams, dir: dir, allow: allow, sessions: sessions}
 }
 
 // connectLiveRecorder opens the control link, reads the CONNECT acknowledgement and
 // the two CONFIGMODEL GETs the gateway sends on connect: MAIN+TIMEP+DOSD, then AR.
-func connectLiveRecorder(t *testing.T, addr, ident, sessionID string) (net.Conn, *n9m.FrameReader) {
+func connectLiveRecorder(t *testing.T, addr string, sessions *session.Book, ident, sessionID string) (net.Conn, *n9m.FrameReader) {
 	t.Helper()
 	control, frames := dial(t, addr)
 	sendJSON(t, control, fmt.Sprintf(
@@ -110,6 +111,12 @@ func connectLiveRecorder(t *testing.T, addr, ident, sessionID string) (net.Conn,
 	if mdvr["AR"] != "?" || len(mdvr) != 1 {
 		t.Fatalf("AR config request %v, want a separate AR placeholder", arConfig)
 	}
+	// The gateway writes all three frames before it records the link, so reading them
+	// does not mean an order can go out yet; the session book saying online does, as on
+	// the platform.
+	eventually(t, "the recorder to come online", func() bool {
+		return sessions.Has("n9m", strings.ToUpper(ident))
+	})
 	return control, frames
 }
 
@@ -176,7 +183,7 @@ func openMediaConnection(t *testing.T, addr, name string) net.Conn {
 
 func startAnsweredLive(t *testing.T, r *liveRig) (net.Conn, *n9m.FrameReader, string) {
 	t.Helper()
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	name := startLiveStream(t, r, control, frames, false)
 	return control, frames, name
 }
@@ -239,7 +246,7 @@ func n9mKeyPicture(t *testing.T) []byte {
 // task slot gets the old socket closed and a second to free before the new order.
 func TestN9MLiveReRequestClosesOldMediaAndWaitsForTheSlot(t *testing.T) {
 	r := newLiveRig(t, 200*time.Millisecond, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
 	done := make(chan error, 1)
 	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
@@ -318,7 +325,7 @@ func TestN9MLiveStreamChangeRestartsWithNewStreamType(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	clock := &movingClock{at: time.Now()}
 	r.srv.opts.Now = clock.now
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
 	done := make(chan error, 1)
 	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
@@ -397,7 +404,7 @@ func TestN9MLiveMainStreamHoldsWhileViewersKeepAlive(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	clock := &movingClock{at: time.Now()}
 	r.srv.opts.Now = clock.now
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	startLiveStream(t, r, control, frames, false)
 
 	r.srv.liveMu.Lock()
@@ -450,7 +457,7 @@ func TestN9MLiveSubOrderAfterMainHoldRestartsOnSub(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	clock := &movingClock{at: time.Now()}
 	r.srv.opts.Now = clock.now
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	name1 := startLiveStream(t, r, control, frames, false)
 
 	clock.advance(mainHold + time.Second)
@@ -474,7 +481,7 @@ func TestN9MLiveMainOrderDisplacesSubImmediately(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	clock := &movingClock{at: time.Now()}
 	r.srv.opts.Now = clock.now
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	name1 := startLiveStream(t, r, control, frames, true)
 
 	clock.advance(time.Second)
@@ -548,7 +555,7 @@ func TestN9MLiveReRequestsAfterMediaSocketCloses(t *testing.T) {
 
 func TestN9MLiveStopStopsReRequests(t *testing.T) {
 	r := newLiveRig(t, 100*time.Millisecond, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
 	done := make(chan error, 1)
 	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
@@ -588,7 +595,7 @@ func assertMediaRejected(t *testing.T, r *liveRig, name, sessionID string) {
 	defer media.Close()
 	sendJSON(t, media, fmt.Sprintf(
 		`{"MODULE":"CERTIFICATE","OPERATION":"CREATESTREAM","PARAMETER":{"STREAMNAME":"%s"},"SESSION":"%s"}`, name, sessionID))
-	_ = media.SetReadDeadline(time.Now().Add(time.Second))
+	_ = media.SetReadDeadline(time.Now().Add(5 * time.Second))
 	if _, err := media.Read(make([]byte, 1)); err == nil {
 		t.Fatal("a refused media connection was answered")
 	} else {
@@ -608,7 +615,7 @@ func assertMediaRejected(t *testing.T, r *liveRig, name, sessionID string) {
 // Three failed re-requests in a row end the loop instead of retrying and logging forever.
 func TestN9MReRequestStopsAfterThreeConsecutiveFailures(t *testing.T) {
 	r := newLiveRig(t, 50*time.Millisecond, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	done := make(chan error, 1)
 	go func() { done <- r.srv.Live(context.Background(), liveIdent, 1, false, false, false) }()
 	first := readJSON(t, frames)
@@ -688,7 +695,10 @@ func TestN9MLiveEndsAfterIdleWindowWithoutKeepalive(t *testing.T) {
 // past the idle window.
 func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
-	r.srv.liveIdle = 300 * time.Millisecond
+	const idleFor = 25 * time.Millisecond
+	r.srv.liveIdle = idleFor
+	clock := &movingClock{at: time.Now()}
+	r.srv.opts.Now = clock.now
 	_, _, name := startAnsweredLive(t, r)
 	media := openMediaConnection(t, r.addr, name)
 	if _, err := media.Write(n9mKeyPicture(t)); err != nil {
@@ -697,22 +707,38 @@ func TestN9MLiveKeepalivesKeepSessionPastIdleWindow(t *testing.T) {
 	eventually(t, "the live writer to open", func() bool {
 		return r.streams.Streaming(liveIdent, 1)
 	})
+	r.srv.liveMu.Lock()
+	original := r.srv.liveSessions[liveKey{liveIdent, 1}]
+	r.srv.liveMu.Unlock()
+	if original == nil {
+		t.Fatal("live start left no session")
+	}
 
-	until := time.Now().Add(750 * time.Millisecond)
-	for time.Now().Before(until) {
-		time.Sleep(50 * time.Millisecond)
+	// Advance injected time by less than one idle window per keepalive while real
+	// time crosses several windows, so the idle timer fires between keepalives.
+	const (
+		step   = 5 * time.Millisecond
+		rounds = 30
+	)
+	start := clock.now()
+	for i := 0; i < rounds; i++ {
+		time.Sleep(step)
+		clock.advance(step)
 		if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, false); err != nil {
-			t.Fatalf("keepalive: %v", err)
+			t.Fatalf("keepalive %d: %v", i, err)
 		}
 	}
-	if !r.streams.Streaming(liveIdent, 1) {
-		t.Fatal("keepalives ended the writer")
+	if elapsed := clock.now().Sub(start); elapsed <= idleFor {
+		t.Fatalf("keepalives covered %s of injected time, want past the %s idle window", elapsed, idleFor)
 	}
 	r.srv.liveMu.Lock()
 	session := r.srv.liveSessions[liveKey{liveIdent, 1}]
 	r.srv.liveMu.Unlock()
-	if session == nil {
-		t.Fatal("keepalives ended the session")
+	if session != original {
+		t.Fatal("keepalives ended or restarted the session")
+	}
+	if !r.streams.Streaming(liveIdent, 1) {
+		t.Fatal("keepalives ended the writer")
 	}
 	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {
 		t.Fatalf("stop: %v", err)
@@ -729,7 +755,7 @@ func TestN9MMediaForDisallowedIdentIsRejected(t *testing.T) {
 	}
 	allow := &admit.Allowlist{Path: path}
 	r := newLiveRig(t, time.Hour, allow)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	name, _ := startPendingLive(t, r, control, frames, "s1")
 
 	if err := os.WriteFile(path, []byte("0000000000\n"), 0o600); err != nil {
@@ -752,7 +778,7 @@ func TestN9MMediaForDisallowedIdentIsRejected(t *testing.T) {
 
 func TestN9MMediaForOfflineRecorderIsRejected(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	name, _ := startPendingLive(t, r, control, frames, "s1")
 	r.srv.liveMu.Lock()
 	delete(r.srv.links, liveIdent)
@@ -798,7 +824,7 @@ func TestN9MLiveClockFollowsRequestedStreamFPS(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	clock := &movingClock{at: time.Now()}
 	r.srv.opts.Now = clock.now
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendJSON(t, control, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25},{"LCN":1,"FR":25}],"AR":{"VEC":[{"LCN":1,"FR":10},{"LCN":2,"FR":15}]}}},"SESSION":"s1"}`)
 
 	eventually(t, "the channel config answer", func() bool {
@@ -843,7 +869,7 @@ func TestN9MLiveClockFollowsRequestedStreamFPS(t *testing.T) {
 
 func TestN9MConfigAnswerUpdatesSessionForItsStream(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	startLiveStream(t, r, control, frames, true)
 
 	sendJSON(t, control, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25}],"AR":{"VEC":[{"LCN":1,"FR":10}]}}},"SESSION":"s1"}`)
@@ -860,7 +886,7 @@ func TestN9MConfigAnswerUpdatesSessionForItsStream(t *testing.T) {
 
 func TestN9MSubFPSFallsBackToMainWhenUnknown(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendJSON(t, control, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25}]}},"SESSION":"s1"}`)
 	eventually(t, "the channel config answer", func() bool {
 		r.srv.liveMu.Lock()
@@ -890,7 +916,7 @@ func TestN9MLiveMainHoldOutlastsConsoleKeepalive(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
 	clock := &movingClock{at: time.Now()}
 	r.srv.opts.Now = clock.now
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	startLiveStream(t, r, control, frames, false)
 
 	r.srv.liveMu.Lock()
@@ -923,7 +949,7 @@ func TestN9MLiveMainHoldOutlastsConsoleKeepalive(t *testing.T) {
 
 func TestN9MLiveClockUsesConfiguredChannelFPS(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendJSON(t, control, `{"MODULE":"CONFIGMODEL","OPERATION":"GET","PARAMETER":{"MDVR":{"MAIN":[{"LCN":1,"FR":25}]}},"SESSION":"s1"}`)
 
 	eventually(t, "the channel config answer", func() bool {
@@ -961,7 +987,7 @@ func TestN9MLiveClockUsesConfiguredChannelFPS(t *testing.T) {
 // a string that looks like one.
 func TestN9MMediaWithWrongSessionIsRejected(t *testing.T) {
 	r := newLiveRig(t, time.Hour, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	name, _ := startPendingLive(t, r, control, frames, "s1")
 	assertMediaRejected(t, r, name, "other-session")
 	if err := r.srv.Live(context.Background(), liveIdent, 1, false, false, true); err != nil {

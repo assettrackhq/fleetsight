@@ -68,7 +68,7 @@ func newCardRig(t *testing.T, loc *time.Location) *liveRig {
 	srv.liveEvery = time.Hour
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return &liveRig{srv: srv, addr: l.Addr().String(), streams: streams, dir: dir, allow: allow}
+	return &liveRig{srv: srv, addr: l.Addr().String(), streams: streams, dir: dir, allow: allow, sessions: sessions}
 }
 
 func sendRecorderOffset(t *testing.T, r *liveRig, control net.Conn, session string, minutes int) {
@@ -115,13 +115,13 @@ func TestParseChannelOffsetReadsTimePOFS(t *testing.T) {
 
 func TestN9MConfigAnswerStoresRecorderClockOffset(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, _ := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, _ := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 180)
 }
 
 func TestN9MCardRequestBeforeOffsetKnownIsRefused(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	from := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 	to := time.Date(2026, 12, 21, 12, 30, 0, 0, time.UTC)
 
@@ -231,7 +231,7 @@ func TestN9MListCardMapsFileListToClipsInUtc(t *testing.T) {
 	// Decoder.Loc is deliberately not UTC+3: card times follow the recorder's OFS,
 	// not the decoder's local zone.
 	r := newCardRig(t, time.FixedZone("UTC-5", -5*3600))
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 180)
 
 	from := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
@@ -319,7 +319,7 @@ func TestN9MListCardMapsFileListToClipsInUtc(t *testing.T) {
 
 func TestN9MListCardSplitsRecorderDaysAndDropsMidnightDuplicate(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 180)
 	loc := time.FixedZone("recorder", 3*3600)
 
@@ -401,7 +401,7 @@ func TestMergeCardClipsKeepsDistinctFilesAndDropsExactRepeats(t *testing.T) {
 
 func TestN9MListCardRefusesWindowOverMaxDays(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 180)
 
 	// Dec 1 through Dec 8 local is an eight-day window, one past maxCardDays.
@@ -418,7 +418,7 @@ func TestN9MListCardRefusesWindowOverMaxDays(t *testing.T) {
 
 func TestN9MListCardCancelledContextStopsBeforeNextDay(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 
 	from := time.Date(2026, 12, 21, 0, 30, 0, 0, time.UTC)
@@ -457,7 +457,7 @@ func TestN9MListCardCancelledContextStopsBeforeNextDay(t *testing.T) {
 
 func TestN9MCalendarSendsOffsetAndReadsDays(t *testing.T) {
 	r := newCardRig(t, time.FixedZone("UTC-5", -5*3600))
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 180)
 
 	type result struct {
@@ -506,7 +506,7 @@ func TestN9MCalendarSendsOffsetAndReadsDays(t *testing.T) {
 
 func TestN9MPlaybackUsesFileBoundariesAndFramedMedia(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 
 	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
@@ -630,7 +630,7 @@ func TestN9MPlaybackUsesFileBoundariesAndFramedMedia(t *testing.T) {
 
 func TestN9MPlaybackTaskFullRetriesWithFreshStreamName(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
 	to := time.Date(2026, 12, 21, 15, 10, 26, 0, time.UTC)
@@ -675,7 +675,7 @@ func TestN9MPlaybackTaskFullRetriesWithFreshStreamName(t *testing.T) {
 
 func TestN9MListCardCollectsPages(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 
 	from := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
@@ -730,7 +730,7 @@ func TestN9MListCardCollectsPages(t *testing.T) {
 
 func TestN9MPlaybackClipsSegmentToAskedWindow(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 
 	from := time.Date(2026, 12, 21, 15, 10, 30, 0, time.UTC)
@@ -773,7 +773,7 @@ func TestN9MPlaybackClipsSegmentToAskedWindow(t *testing.T) {
 
 func TestN9MPlaybackConcurrentStartStopsOldSession(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 
 	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
@@ -868,7 +868,7 @@ func TestN9MPlaybackConcurrentStartStopsOldSession(t *testing.T) {
 
 func TestN9MPlaybackSlowDialStopsOldStreamBeforeRetry(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 
 	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
@@ -966,7 +966,7 @@ func TestN9MClaimPlaybackStreamKeepsPendingOnRefusal(t *testing.T) {
 
 func TestN9MPlaybackEndsWhenControlLinkCloses(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 
 	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
@@ -1006,7 +1006,7 @@ func TestN9MPlaybackEndsWhenControlLinkCloses(t *testing.T) {
 
 func TestN9MLiveStopLeavesCardPlaybackRunning(t *testing.T) {
 	r := newCardRig(t, time.UTC)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 	sendRecorderOffset(t, r, control, "s1", 0)
 
 	from := time.Date(2026, 12, 21, 15, 10, 24, 0, time.UTC)
