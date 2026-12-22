@@ -18,12 +18,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
     note: m.shell_nav_account_note(),
     group: GROUP_YOU,
   },
-  {
-    to: '/settings/measurement',
-    label: m.settings_nav_measurement(),
-    group: GROUP_YOU,
-    disabled: true,
-  },
+  { to: '/settings/measurement', label: m.settings_nav_measurement(), group: GROUP_YOU },
   { to: '/settings/appearance', label: m.common_term_appearance(), group: GROUP_YOU },
   { to: '/settings/notifications', label: m.common_term_notifications(), group: GROUP_YOU },
   {

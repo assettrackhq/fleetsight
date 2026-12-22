@@ -16,7 +16,12 @@ import { PeopleSettings } from './People';
 import { SectionHead } from './SectionHead';
 import { SensorTemplatesSettings } from './SensorTemplates';
 import { SettingsModal } from './Shell.tsx';
-import { AccountSection, AppearanceSection, NotificationsSection } from './sections';
+import {
+  AccountSection,
+  AppearanceSection,
+  MeasurementSection,
+  NotificationsSection,
+} from './sections';
 import { TrashSettings } from './Trash';
 
 const FLEET_SCREENS = FLEET_PAGES.map((p) => ({ ...p, Screen: lazy(p.screen) }));
@@ -41,6 +46,7 @@ export function SettingsRoutes({ me, refresh }: { me: Me; refresh: () => void })
           }
         />
         <Route path="account" element={<AccountSection me={me} refresh={refresh} />} />
+        <Route path="measurement" element={<MeasurementSection />} />
         <Route path="appearance" element={<AppearanceSection />} />
         <Route path="notifications" element={<NotificationsSection />} />
         <Route path="general" element={<General />} />

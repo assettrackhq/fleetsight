@@ -1,4 +1,4 @@
-import { keyCeiling } from '@routly/contract';
+import { keyCeiling, measurementOf } from '@routly/contract';
 import { keys, me, users } from '../fixtures';
 import type { Body } from './index.js';
 
@@ -13,6 +13,10 @@ export function handleAuth(
 ): unknown {
   if (root === 'auth') {
     if (one === 'me') return me;
+    if (one === 'measurement' && method === 'PUT') {
+      me.measurement = measurementOf(body);
+      return { ok: true };
+    }
     if (one === 'profile' && method === 'PUT') {
       const firstName = String(body.firstName ?? '').trim();
       const lastName = String(body.lastName ?? '').trim();

@@ -1,3 +1,4 @@
+import { PLAIN_MEASUREMENT } from '@routly/contract';
 import type { Invite, Me, User } from '@/api';
 
 import { back, DAY, HOUR, MIN } from './time.js';
@@ -11,6 +12,7 @@ export const me: Me = {
   role: 'owner',
   twoFactor: true,
   appearance: null,
+  measurement: { ...PLAIN_MEASUREMENT },
   notifying: null,
   limits: {
     shareDefaultDays: 7,

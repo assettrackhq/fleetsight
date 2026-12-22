@@ -9,7 +9,7 @@ import {
   measureLabel,
   num,
   seconds,
-  setDistanceUnit,
+  setMeasurement,
   setThousands,
   size,
   span,
@@ -17,7 +17,7 @@ import {
 } from './format';
 
 afterEach(() => {
-  setDistanceUnit('km');
+  setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' });
   setThousands('none');
 });
 
@@ -29,10 +29,12 @@ it('writes a position to five places', () => {
   expect(coords(52.2297, -21.01223456)).toBe('52.22970, -21.01223');
 });
 
-it('follows the install distance setting', () => {
+it('follows the person’s distance and speed independently', () => {
   expect([dist(10), speed(100)]).toEqual(['10.0 km', '100 km/h']);
-  setDistanceUnit('mi');
-  expect([dist(10), speed(100)]).toEqual(['6.2 mi', '62 mph']);
+  setMeasurement({ speed: 'mph', distance: 'km', volume: 'l', temperature: 'c' });
+  expect([dist(10), speed(100)]).toEqual(['10.0 km', '62 mph']);
+  setMeasurement({ speed: 'kmh', distance: 'mi', volume: 'l', temperature: 'c' });
+  expect([dist(10), speed(100)]).toEqual(['6.2 mi', '100 km/h']);
 });
 
 describe('ago', () => {

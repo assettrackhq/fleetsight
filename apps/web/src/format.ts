@@ -2,7 +2,24 @@
 // Everything is shown in the browser's own time zone, which is where the fleet is.
 // One locale and one pattern for every date on every screen: "2 Dec 2026, 09:09".
 
-import { DAY_MS, DAY_S, HOUR_S, MINUTE_MS, MINUTE_S, SECOND_MS } from '@routly/contract';
+import {
+  convertSensorValue,
+  DAY_MS,
+  DAY_S,
+  fromDistance,
+  fromSpeed,
+  HOUR_S,
+  type Measurement,
+  MINUTE_MS,
+  MINUTE_S,
+  measurementOf,
+  measurementUnits,
+  PLAIN_MEASUREMENT,
+  SECOND_MS,
+  toDistance,
+  toSpeed,
+  UNIT_TEXT,
+} from '@routly/contract';
 import { m } from '@/paraglide/messages.js';
 
 export const LOCALE = 'en-GB';
@@ -128,12 +145,28 @@ export function span(ms: number): string {
   return hours % 24 === 0 ? `${days}d` : `${days}d ${hours % 24}h`;
 }
 
-/// The install's distance setting. The shell sets it from `/settings` before any screen renders, so
-/// a formatter reads it instead of every call site threading it through.
-let distanceUnit: 'km' | 'mi' = 'km';
-export function setDistanceUnit(unit: 'km' | 'mi') {
-  distanceUnit = unit;
+/// The units the signed-in person reads in. The shell sets them from `me` before any screen
+/// renders, so a formatter reads them instead of every call site threading them through.
+let reading: Measurement = PLAIN_MEASUREMENT;
+export function setMeasurement(next: Measurement) {
+  reading = measurementOf(next);
 }
+export const currentMeasurement = (): Measurement => reading;
+
+/// The display text of every quantity in the signed-in person's units.
+export const readingUnits = () => measurementUnits(reading);
+
+/// A stored value in the person's unit, and a typed value back to the stored metric one.
+export const showSpeed = (kmh: number) => toSpeed(kmh, reading.speed);
+export const storeSpeed = (shown: number) => fromSpeed(shown, reading.speed);
+export const showDistance = (km: number) => toDistance(km, reading.distance);
+export const storeDistance = (shown: number) => fromDistance(shown, reading.distance);
+
+/// A converted figure as a form field shows it: at most two decimals, no trailing zeros.
+export const fieldNumber = (value: number) => String(Math.round(value * 100) / 100 || 0);
+
+/// A sensor's unit as the person reads it; a unit this measurement does not know stays as it is.
+export const sensorUnit = (unit: string) => convertSensorValue(0, unit, reading).unit;
 
 /// The reader's thousands separator, from their look. The decimal mark is a point in every mode.
 const SEPARATORS = { none: '', space: '\u00a0', comma: ',' } as const;
@@ -157,11 +190,9 @@ export function num(value: number, digits: 0 | 1 | 2 = 0): string {
   return (grouped[digits] as Intl.NumberFormat).format(rounded).replace(/,/g, separator);
 }
 
-const MILES_PER_KM = 0.621371;
-
-/** Distance in the install's own unit: the engine always answers in kilometres. */
+/** Distance in the reader's unit: the engine always answers in kilometres. */
 export function dist(km: number, digits: 0 | 1 = 1): string {
-  return distanceUnit === 'mi' ? `${num(km * MILES_PER_KM, digits)} mi` : `${num(km, digits)} km`;
+  return `${num(toDistance(km, reading.distance), digits)} ${UNIT_TEXT.distance[reading.distance]}`;
 }
 
 /** One coordinate to the 5 places (about a metre) the console shows a position in. */
@@ -177,7 +208,7 @@ export const spotOf = (position: { latitude: number | null; longitude: number | 
 
 export function speed(kmh: number | null): string {
   if (kmh === null) return '—';
-  return distanceUnit === 'mi' ? `${num(kmh * MILES_PER_KM)} mph` : `${num(kmh)} km/h`;
+  return `${num(toSpeed(kmh, reading.speed))} ${UNIT_TEXT.speed[reading.speed]}`;
 }
 
 /** The first letters of a name, for the circle that stands in for a face. */
@@ -262,8 +293,8 @@ export function bucket(value: string): string {
  * else the column's own label in lower case, so a figure reads "133.5 km" or "157 events".
  */
 export function measureLabel(key: string | undefined, label: string): string {
-  if (key && /Kmh$/.test(key)) return 'km/h';
-  if (key && /Km$/.test(key)) return 'km';
+  if (key && /Kmh$/.test(key)) return UNIT_TEXT.speed[reading.speed];
+  if (key && /Km$/.test(key)) return UNIT_TEXT.distance[reading.distance];
   if (key && /Hours$/.test(key)) return 'h';
   if (label === label.toUpperCase()) return label;
   return label.charAt(0).toLowerCase() + label.slice(1);

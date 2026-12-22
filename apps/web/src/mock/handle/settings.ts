@@ -7,7 +7,6 @@ export let settings: Settings = {
   installName: 'Demo fleet · Miami',
   fleetName: 'Demo fleet',
   timezone: 'America/New_York',
-  distance: 'mi',
   retentionDays: 30,
   camera: {
     host: 'fleet.example.com',

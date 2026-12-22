@@ -25,6 +25,7 @@ const owner: Me = {
   role: 'owner',
   twoFactor: false,
   appearance: null,
+  measurement: me.measurement,
   notifying: null,
   limits: me.limits,
 };
@@ -101,10 +102,7 @@ describe('SETTINGS_SECTIONS', () => {
       'Alerts',
       'Commands',
     ]);
-    expect(SETTINGS_SECTIONS.filter((s) => s.disabled).map((s) => s.label)).toEqual([
-      'Measurement',
-      'Commands',
-    ]);
+    expect(SETTINGS_SECTIONS.filter((s) => s.disabled).map((s) => s.label)).toEqual(['Commands']);
   });
 
   it('gates Access, Email and Alerts as their pages were gated', () => {
@@ -278,7 +276,7 @@ describe('screenName', () => {
   });
 
   it('names a disabled or unknown settings address as Account', () => {
-    expect(screenName('/settings/measurement')).toBe('Account');
+    expect(screenName('/settings/commands')).toBe('Account');
     expect(screenName('/settings/nowhere')).toBe('Account');
   });
 

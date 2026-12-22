@@ -11,9 +11,10 @@ describe('GeneralForm', () => {
     </MemoryRouter>,
   );
 
-  it('names the organization and its units and time in one centred column', () => {
-    for (const text of ['Organization', 'Name', 'Units and time', 'Time zone', 'Distance'])
+  it('names the organization, time and retention in one centred column, with no distance setting', () => {
+    for (const text of ['Organization', 'Name', 'Time and retention', 'Time zone'])
       expect(html).toContain(text);
+    expect(html).not.toContain('Distance');
     expect(html).toContain('Keep video for');
     expect(html).toContain(settings.installName);
     expect(html).toMatch(/<input[^>]*value="Demo fleet/);
