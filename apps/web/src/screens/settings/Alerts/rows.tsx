@@ -224,8 +224,8 @@ export function RecipientRows({
 }
 
 /**
- * A day of the organization's the alert starts or stops on. `end` keeps the instant the day after begins, so the day
- * picked is the last one it acts on.
+ * A day of the organization's the alert starts or stops on. `end` keeps the instant the day after
+ * begins, so the day picked is the last one it acts on.
  */
 export function DayRow({
   icon,

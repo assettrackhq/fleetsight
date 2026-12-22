@@ -80,8 +80,8 @@ const STEPS_MS = [
 ].map((s) => s * SECOND_MS);
 
 /**
- * Times on a round step of the reader's clock inside the span, at most `count` of them, for the time axis.
- * Never on an edge, where a centred label would hang outside the plot.
+ * Times on a round step of the reader's clock inside the span, at most `count` of them, for the time
+ * axis. Never on an edge, where a centred label would hang outside the plot.
  */
 export function timeTicks(from: number, to: number, count = 5): { at: number; step: number }[] {
   if (!(to > from) || !(count > 0)) return [];
