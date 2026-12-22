@@ -3,7 +3,7 @@ import type { ApiRequest } from '@/api';
 import { timeColumn } from '@/components/domain/columns';
 import { Badge } from '@/components/ui/badge';
 import type { Column } from '@/components/ui/table';
-import { at } from '@/format';
+import { at, country } from '@/format';
 import { m } from '@/paraglide/messages.js';
 
 export const resultLabel = (result: string): string =>
@@ -17,6 +17,9 @@ const TONE = { ok: 'success', refused: 'warning', error: 'danger' } as const sat
   ApiResult,
   string
 >;
+
+const countryLabel = (row: ApiRequest): string =>
+  row.country ? country(row.country) : m.settings_text_api_country_unknown();
 
 export function apiRequestColumns(onKey: (keyId: string) => void): Column<ApiRequest>[] {
   const key = (row: ApiRequest) => (
@@ -62,6 +65,7 @@ export function apiRequestColumns(onKey: (keyId: string) => void): Column<ApiReq
           <span className="text-caption tabular-nums text-muted-foreground md:hidden">
             {row.ip}
           </span>
+          <span className="text-caption text-muted-foreground md:hidden">{countryLabel(row)}</span>
         </div>
       ),
     },
@@ -96,6 +100,7 @@ export function apiRequestColumns(onKey: (keyId: string) => void): Column<ApiReq
       cell: (row) => (
         <div className="flex max-w-56 flex-col">
           <span className="tabular-nums">{row.ip}</span>
+          <span className="text-caption">{countryLabel(row)}</span>
           <span className="truncate text-caption" title={row.userAgent}>
             {row.userAgent}
           </span>

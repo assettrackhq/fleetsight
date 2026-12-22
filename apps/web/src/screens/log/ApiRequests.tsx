@@ -92,6 +92,16 @@ export function ApiRequests() {
         {data ? (
           <p className="border-t border-border px-4 py-3 text-caption text-muted-foreground">
             {m.settings_tip_api_capped({ count: data.refusedPerMinute })}
+            {data.countryAttribution ? (
+              <a
+                href="https://db-ip.com"
+                target="_blank"
+                rel="noreferrer"
+                className="mt-1 block w-fit text-accent hover:underline"
+              >
+                {m.settings_text_api_country_credit()}
+              </a>
+            ) : null}
           </p>
         ) : null}
         <Pager

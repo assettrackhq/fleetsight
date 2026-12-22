@@ -24,6 +24,10 @@ export const apiRequest = answer({
   code: z.string().nullable().describe('Why it was not `ok`; null exactly when it was.'),
   ms: z.number().int().describe('How long the request took; the messages of one batch share it.'),
   ip: z.string().describe('Empty when no readable address came with the request.'),
+  country: z
+    .string()
+    .nullable()
+    .describe('ISO 3166 alpha-2, from a database on the server; null when unknown.'),
   userAgent: z.string(),
 }).meta({ id: 'ApiRequest' });
 export type ApiRequest = z.infer<typeof apiRequest>;
@@ -39,6 +43,9 @@ export const apiRequestPage = answer({
     .describe(
       'Rows kept per key per minute for a dead key and for rate limit refusals; past it none are.',
     ),
+  countryAttribution: z
+    .boolean()
+    .describe('Whether the countries come from DB-IP, whose licence asks for a visible link.'),
 }).meta({ id: 'ApiRequestPage' });
 export type ApiRequestPage = z.infer<typeof apiRequestPage>;
 

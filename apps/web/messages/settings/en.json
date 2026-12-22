@@ -691,6 +691,8 @@
   "settings_table_api_result": "Result",
   "settings_term_api_key": "Key",
   "settings_term_api_result": "Result",
+  "settings_text_api_country_credit": "IP Geolocation by DB-IP",
+  "settings_text_api_country_unknown": "Unknown country",
   "settings_text_api_ms": "{ms} ms",
   "settings_tip_api_capped": "One key writes at most {count} refusals a minute for being revoked, expired or too fast; the rest are not listed."
 }

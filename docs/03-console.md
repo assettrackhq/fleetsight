@@ -101,5 +101,6 @@ VS Code, and in Claude Code the repository installs as a plugin, skills and slas
 [06-agent-access.md](06-agent-access.md) says why keys carry an action set rather than OAuth.
 
 Log → API requests lists what each API key asked of `/v1/mcp`: every tool call, resource read and
-refused request, with its result, duration, address and user agent, never its arguments. Owners
-read it, and it is kept as long as the install's retention.
+refused request, with its result, duration, address, country and user agent, never its arguments.
+Owners read it, and it is kept as long as the install's retention. The country is read from a file
+on the server and is "Unknown country" without one; [04-deploy.md](04-deploy.md) says which file.

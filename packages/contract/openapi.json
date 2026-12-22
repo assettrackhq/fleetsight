@@ -13951,6 +13951,10 @@
             "type": "string",
             "description": "Empty when no readable address came with the request."
           },
+          "country": {
+            "description": "ISO 3166 alpha-2, from a database on the server; null when unknown.",
+            "type": ["string", "null"]
+          },
           "userAgent": {
             "type": "string"
           }
@@ -13967,6 +13971,7 @@
           "code",
           "ms",
           "ip",
+          "country",
           "userAgent"
         ],
         "additionalProperties": false
@@ -14000,9 +14005,20 @@
             "minimum": -9007199254740991,
             "maximum": 9007199254740991,
             "description": "Rows kept per key per minute for a dead key and for rate limit refusals; past it none are."
+          },
+          "countryAttribution": {
+            "type": "boolean",
+            "description": "Whether the countries come from DB-IP, whose licence asks for a visible link."
           }
         },
-        "required": ["entries", "total", "page", "pageSize", "refusedPerMinute"],
+        "required": [
+          "entries",
+          "total",
+          "page",
+          "pageSize",
+          "refusedPerMinute",
+          "countryAttribution"
+        ],
         "additionalProperties": false
       },
       "Appearance": {

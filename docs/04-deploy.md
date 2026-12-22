@@ -137,6 +137,18 @@ that many proxies from the right of `X-Forwarded-For`; the entries left of it ar
 client wrote. A server run without compose and reached directly leaves it at 0, and the socket's
 peer is the caller; one behind a load balancer and Caddy sets 2.
 
+## The country database
+
+Log → API requests names the country of each address. The server reads it from the `.mmdb` file
+`FS_GEOIP_DB` points at when it starts, and sends no address anywhere. The server image carries
+[DB-IP Lite Country](https://db-ip.com/db/download/ip-to-country-lite) (CC BY 4.0), pinned by month
+and checksum in `apps/server/Dockerfile`, and the console shows the link its licence asks for.
+
+To use another file in MaxMind's format, mount it into the server container and set `FS_GEOIP_DB` to
+its path there; the link is hidden unless the file is DB-IP's, and its licence is yours to meet. A
+server run without the image has no file until the variable is set. With no file, or one that cannot
+be read, every country is unknown. A row keeps the country it was written with.
+
 ## Health and logs
 
 `GET /health` runs a query rather than reading a flag, and answers 503 only when the database does

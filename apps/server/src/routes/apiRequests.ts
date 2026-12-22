@@ -4,6 +4,7 @@ import { API_RESULTS } from '@routly/contract';
 import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { listRequests } from '../domain/settings/index.js';
+import { countriesNeedCredit } from '../infra/geoip.js';
 import { may, pageOf, type Vars } from './kit.js';
 import { readerZone } from './readerZone.js';
 
@@ -33,11 +34,13 @@ apiRequests.get('/', may('audit.read'), async (c) => {
       code: row.code,
       ms: row.ms,
       ip: row.ip,
+      country: row.country,
       userAgent: row.userAgent,
     })),
     total,
     page,
     pageSize,
     refusedPerMinute: limits.api.refusedRows,
+    countryAttribution: countriesNeedCredit(),
   });
 });

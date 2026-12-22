@@ -23,6 +23,8 @@ const { createApiKey, revokeApiKey } = await import('../access/apikey.js');
 const { hashPassword } = await import('../auth/password.js');
 const { buildApp } = await import('../app.js');
 const { deps } = await import('../ports/index.js');
+const { openCountries } = await import('../infra/geoip.js');
+const { countryFile } = await import('../infra/geoip.fixture.js');
 
 const app = buildApp(deps());
 /// The table is read-only to the code that runs; a test narrows it for one case.
@@ -100,10 +102,15 @@ const hello = message('initialize', {
 });
 
 type Entry = Record<string, unknown>;
-async function page(query = ''): Promise<{ entries: Entry[]; total: number }> {
+interface Page {
+  entries: Entry[];
+  total: number;
+  countryAttribution: boolean;
+}
+async function page(query = ''): Promise<Page> {
   const res = await app.request(`/v1/api-requests${query}`, { headers: { cookie } });
   expect(res.status).toBe(200);
-  return (await res.json()) as { entries: Entry[]; total: number };
+  return (await res.json()) as Page;
 }
 const rows = async (query = '') => (await page(query)).entries;
 const said = async () => (await rows()).map((r) => [r.name, r.result, r.code]).sort();
@@ -206,6 +213,61 @@ describe('a live key', () => {
     await post(call(`fsk_${'a'.repeat(20)}`, {}, 1));
     await post(call(`fsk_\u200b${'b'.repeat(20)}`, {}, 1));
     expect((await rows()).map((r) => r.name)).toEqual(['fsk_…', 'fsk_…']);
+  });
+});
+
+describe('the country of an address', () => {
+  const was = edge.trustedProxies;
+  beforeEach(() => {
+    edge.trustedProxies = 1;
+  });
+  afterEach(async () => {
+    edge.trustedProxies = was;
+    await openCountries('');
+  });
+
+  const from = (ip: string) => post(call('list_units'), { 'x-forwarded-for': ip });
+  const seen = async () => {
+    const { entries, countryAttribution } = await page();
+    return { countries: entries.map((r) => [r.ip, r.country]).sort(), countryAttribution };
+  };
+
+  it('is read from the database for IPv4 and IPv6, with credit to DB-IP', async () => {
+    await openCountries(
+      countryFile('DBIP-Country-Lite', { '203.0.113.7': 'NL', '2001:db8:0:0:0:0:0:1': 'BY' }),
+    );
+    await from('203.0.113.7');
+    await from('2001:db8::1');
+    await from('198.51.100.1');
+    await from('junk');
+    expect(await seen()).toEqual({
+      countries: [
+        ['', null],
+        ['198.51.100.1', null],
+        ['2001:db8::1', 'BY'],
+        ['203.0.113.7', 'NL'],
+      ],
+      countryAttribution: true,
+    });
+  });
+
+  it('gives no credit when the database is not from DB-IP', async () => {
+    await openCountries(countryFile('GeoLite2-Country', { '203.0.113.7': 'NL' }));
+    await from('203.0.113.7');
+    expect(await seen()).toEqual({ countries: [['203.0.113.7', 'NL']], countryAttribution: false });
+  });
+
+  it.each(['', '/no/such/file.mmdb'])('is unknown with the database at "%s"', async (path) => {
+    await openCountries(path);
+    await from('203.0.113.7');
+    expect(await seen()).toEqual({ countries: [['203.0.113.7', null]], countryAttribution: false });
+  });
+
+  it('is kept on the row of a refused key', async () => {
+    await openCountries(countryFile('DBIP-Country-Lite', { '203.0.113.7': 'NL' }));
+    await revokeApiKey(keyId);
+    await from('203.0.113.7');
+    expect(await rows()).toMatchObject([{ code: 'revoked', country: 'NL' }]);
   });
 });
 
