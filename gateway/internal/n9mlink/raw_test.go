@@ -21,10 +21,11 @@ import (
 )
 
 type rawRig struct {
-	srv     *Server
-	addr    string
-	media   string
-	streams *live.Server
+	srv      *Server
+	addr     string
+	media    string
+	streams  *live.Server
+	sessions *session.Book
 }
 
 func newRawRig(t *testing.T, allow *admit.Allowlist, now func() time.Time) *rawRig {
@@ -68,13 +69,13 @@ func newRawRig(t *testing.T, allow *admit.Allowlist, now func() time.Time) *rawR
 	srv.liveEvery = time.Hour
 	go func() { _ = srv.Serve(l) }()
 	t.Cleanup(func() { _ = srv.Close() })
-	return &rawRig{srv: srv, addr: l.Addr().String(), media: media, streams: streams}
+	return &rawRig{srv: srv, addr: l.Addr().String(), media: media, streams: streams, sessions: sessions}
 }
 
 func TestN9MRawCapturesInSameSecondGetDifferentFiles(t *testing.T) {
 	fixed := time.Date(2099, 12, 21, 12, 0, 0, 0, time.UTC)
 	r := newRawRig(t, nil, func() time.Time { return fixed })
-	_, _ = connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	_, _ = connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
 	first, err := r.srv.Raw(context.Background(), liveIdent, "STORM", "QUERYFILELIST",
 		json.RawMessage(`{"STREAMNAME":"probe-a"}`), 0, time.Minute)
@@ -105,7 +106,7 @@ func TestN9MRawCapturesInSameSecondGetDifferentFiles(t *testing.T) {
 
 func TestN9MRawCapturePathStaysInsideProbeDir(t *testing.T) {
 	r := newRawRig(t, &admit.Allowlist{Fixed: []string{"n9m:../../X"}}, nil)
-	_, _ = connectLiveRecorder(t, r.addr, "../../X", "s1")
+	_, _ = connectLiveRecorder(t, r.addr, r.sessions, "../../X", "s1")
 
 	res, err := r.srv.Raw(context.Background(), "../../X", "STORM", "../EVIL",
 		json.RawMessage(`{"STREAMNAME":"probe-traversal"}`), 0, time.Minute)
@@ -131,7 +132,7 @@ func TestN9MRawCapturePathStaysInsideProbeDir(t *testing.T) {
 
 func TestN9MRawUnclaimedCaptureFileIsRemovedOnExpiry(t *testing.T) {
 	r := newRawRig(t, nil, nil)
-	_, _ = connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	_, _ = connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
 	res, err := r.srv.Raw(context.Background(), liveIdent, "STORM", "QUERYFILELIST",
 		json.RawMessage(`{"STREAMNAME":"probe-expire"}`), 0, 50*time.Millisecond)
@@ -149,7 +150,7 @@ func TestN9MRawUnclaimedCaptureFileIsRemovedOnExpiry(t *testing.T) {
 
 func TestN9MRawBlocksLiveUntilRawWaitEnds(t *testing.T) {
 	r := newRawRig(t, nil, nil)
-	control, frames := connectLiveRecorder(t, r.addr, liveIdent, "s1")
+	control, frames := connectLiveRecorder(t, r.addr, r.sessions, liveIdent, "s1")
 
 	type outcome struct {
 		res RawResult
