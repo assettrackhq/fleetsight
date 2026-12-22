@@ -17,8 +17,8 @@ export type AlertEdge = (typeof ALERT_EDGES)[number];
 export const SPEED_TESTS = ['above', 'below', 'between'] as const;
 export const SENSOR_TESTS = ['on', 'off', 'above', 'below', 'between', 'changed'] as const;
 
-/// What a firing came to when it was written: `fired` runs its actions; the others record what
-/// would have fired and run none.
+/// What a firing came to when it was written: `fired` runs its actions; `late` runs only a clip or
+/// still from a row that just reached the install; the others record what would have fired and run none.
 export const FIRING_STATUS = ['fired', 'late', 'cooled', 'capped'] as const;
 export const ALERT_ACTION_STATUS = ['waiting', 'done', 'failed', 'skipped', 'cancelled'] as const;
 export const ALERT_ACTION_KINDS = [
@@ -36,6 +36,9 @@ export const ALERT_SENSOR_MAX = 80;
 export const ALERT_SUBJECT_MAX = 200;
 export const ALERT_TEMPLATE_MAX = 2000;
 export const ALERT_URL_MAX = 2000;
+
+/// How far either side of its moment an alert's clip may reach; stored alerts with more stay readable.
+export const ALERT_CLIP_SIDE_MAX_S = 30;
 
 const kmh = z.number().min(0).describe("km/h over HTTP; the key owner's speed unit over MCP.");
 

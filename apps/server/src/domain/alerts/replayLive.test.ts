@@ -1,7 +1,7 @@
 // Live fixes fed while a unit's recompute waits are judged once: the recompute writes what it
 // derives again for them without acting, and a recompute under way still holds the unit.
 import { randomUUID } from 'node:crypto';
-import type { AlertBody, IngestPosition } from '@routly/contract';
+import type { AlertAction, AlertBody, IngestPosition } from '@routly/contract';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const { db } = await import('../../db/client.js');
@@ -231,6 +231,50 @@ it('acts on a held-back episode though an old start never got its end', async ()
     ['start', -3600, 'fired'],
     ['start', 450, 'fired'],
   ]);
+});
+
+it('pulls both edges of a late episode whose fixes arrive while the recompute waits', async () => {
+  await unit('edges');
+  const video: AlertAction = {
+    kind: 'video',
+    channels: [1],
+    beforeS: 5,
+    afterS: 10,
+    quality: 'sd',
+    mode: 'now',
+  };
+  const id = await made({
+    trigger: { kind: 'speed', test: 'above', above: 90 },
+    timing: { forAtLeastS: 0, ignoreUnderS: 0 },
+    units: { unitIds: ['edges'], groupIds: [] },
+    edges: ['start', 'end'],
+    actions: [video],
+  });
+  const base = 3 * 3_600;
+  await send(fixes('edges', base + 200, base + 250, () => 40));
+  const now = at(base + 300);
+  vi.setSystemTime(now);
+  await ingestBatch({
+    gateway: 't',
+    sentAt: now.toISOString(),
+    positions: fixes('edges', 0, 100, (s) => (s <= 50 ? 100 : 40)).map((p) => ({
+      ...p,
+      receivedAt: now.toISOString(),
+    })),
+  });
+  await send(fixes('edges', base + 310, base + 350, () => 40));
+  vi.setSystemTime(at(base + 360));
+  await finish('edges');
+
+  const rows = await firings(id);
+  expect(rows.map((f) => [f.edge, (f.at.getTime() - START) / S, f.status])).toEqual([
+    ['start', 0, 'late'],
+    ['end', 50, 'late'],
+  ]);
+  for (const row of rows) {
+    const actions = await db.select().from(alertAction).where(eq(alertAction.firingId, row.id));
+    expect(actions.map((a) => [a.kind, a.status])).toEqual([['video', 'waiting']]);
+  }
 });
 
 it('marks the live feed judged up to the last fix it kept, not a jump it dropped', async () => {

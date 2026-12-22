@@ -1,6 +1,7 @@
 // An alert body as the row it would save, or the first thing wrong with it as a sentence. Every
 // reference it makes (a unit, a group, a person, a sensor) must exist when it is saved.
 import {
+  ALERT_CLIP_SIDE_MAX_S,
   type AlertAction,
   type AlertBody,
   type AlertCondition,
@@ -16,7 +17,6 @@ import { compile } from 'fleet-telematics-engine';
 import type { z } from 'zod';
 import { alertExpression } from '../../adapters/engine/index.js';
 import { limits } from '../../config/limits.js';
-import { MINUTE_MS, SECOND_MS } from '../../config/time.js';
 import { db } from '../../db/client.js';
 import { type AlertRow, unitGroup, user, vehicle, zone, zoneGroup } from '../../db/schema.js';
 import { refusedHost } from '../../infra/outbound.js';
@@ -174,10 +174,10 @@ function mediaError(where: string, one: AlertAction): string | undefined {
     if (!one.channels.every(isChannelNumber))
       return `${where}: a channel is a number from 1 to ${CHANNELS_MAX}`;
     if (one.kind === 'image') return undefined;
-    const span = (one.beforeS + one.afterS) * SECOND_MS;
-    if (span === 0) return `${where}: a clip needs seconds before or after the moment`;
-    if (span > limits.footage.longestPull)
-      return `${where}: ${limits.footage.longestPull / MINUTE_MS} minutes at the most in one pull`;
+    if (one.beforeS + one.afterS === 0)
+      return `${where}: a clip needs seconds before or after the moment`;
+    if (one.beforeS > ALERT_CLIP_SIDE_MAX_S || one.afterS > ALERT_CLIP_SIDE_MAX_S)
+      return `${where}: at most ${ALERT_CLIP_SIDE_MAX_S} seconds before and ${ALERT_CLIP_SIDE_MAX_S} seconds after`;
     return undefined;
   }
   if (one.kind !== 'webhook') return undefined;

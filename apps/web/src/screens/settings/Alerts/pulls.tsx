@@ -1,7 +1,7 @@
 // The rows of the actions that reach past the console: a clip or a still pulled off the card around
 // the firing, and a webhook.
 
-import type { AlertAction, Channel } from '@routly/contract';
+import { ALERT_CLIP_SIDE_MAX_S, type AlertAction, type Channel } from '@routly/contract';
 import { ArrowLeft, ArrowRight, Camera, Clock, Film, Link2 } from '@/components/icons';
 import { PickManyRow, PickRow, TextRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
@@ -61,7 +61,7 @@ export function PullRows({
         label={m.settings_field_before()}
         value={action.beforeS}
         read={m.settings_text_seconds}
-        onChange={(n) => set({ beforeS: Math.round(n ?? 0) })}
+        onChange={(n) => set({ beforeS: Math.min(Math.round(n ?? 0), ALERT_CLIP_SIDE_MAX_S) })}
         disabled={disabled}
       />
       <NumberRow
@@ -69,7 +69,7 @@ export function PullRows({
         label={m.settings_field_after()}
         value={action.afterS}
         read={m.settings_text_seconds}
-        onChange={(n) => set({ afterS: Math.round(n ?? 0) })}
+        onChange={(n) => set({ afterS: Math.min(Math.round(n ?? 0), ALERT_CLIP_SIDE_MAX_S) })}
         disabled={disabled}
       />
       <PickRow

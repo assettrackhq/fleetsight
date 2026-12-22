@@ -47,7 +47,7 @@ vi.mock('../media/index.js', async (real) => ({ ...(await real<object>()), ...ca
 const outbound = vi.hoisted(() => ({ postSigned: vi.fn() }));
 vi.mock('../../infra/outbound.js', async (real) => ({ ...(await real<object>()), ...outbound }));
 
-const { PLAIN_NOTIFYING } = await import('@routly/contract');
+const { ALERT_CLIP_SIDE_MAX_S, PLAIN_NOTIFYING } = await import('@routly/contract');
 const { asc, eq } = await import('drizzle-orm');
 const { db } = await import('../../db/client.js');
 const schema = await import('../../db/schema.js');
@@ -122,6 +122,7 @@ async function fired(
   trigger: Record<string, unknown> = {},
   createdAt = NOW,
   at = new Date(NOW.getTime() - 60_000),
+  status: 'fired' | 'late' = 'fired',
 ) {
   const [row] = await db.select().from(alert).where(eq(alert.id, alertId));
   if (!row) throw new Error('no alert');
@@ -138,7 +139,7 @@ async function fired(
     at,
     edge: 'start',
     trigger: { lat: 59.3, lon: 18.1, ...trigger },
-    status: 'fired',
+    status,
     createdAt,
   });
   await db.insert(alertAction).values(
@@ -680,6 +681,74 @@ const VIDEO: AlertAction = {
 };
 const TASK: AlertAction = { kind: 'task', assignee: null, note: '' };
 
+it('clamps a stored clip longer than the side limit for its wait and its pull', async () => {
+  camera.requestFootage.mockResolvedValue({ id: 'r-clamp' });
+  const id = await made([VIDEO]);
+  await db
+    .update(alert)
+    .set({ actions: [{ ...VIDEO, beforeS: 200, afterS: 200 }] })
+    .where(eq(alert.id, id));
+  const at = later(-60_000);
+  const firing = await fired(id, {}, NOW, at);
+  const [action] = await actionsOf(firing);
+  expect(action?.retryAt?.getTime()).toBe(
+    at.getTime() + ALERT_CLIP_SIDE_MAX_S * 1000 + limits.firings.pullMargin,
+  );
+
+  await runFirings(NOW);
+  expect(camera.requestFootage).toHaveBeenCalledWith(
+    {
+      vehicleId: 'van',
+      channels: [1, 2],
+      from: new Date(at.getTime() - ALERT_CLIP_SIDE_MAX_S * 1000).toISOString(),
+      to: new Date(at.getTime() + ALERT_CLIP_SIDE_MAX_S * 1000).toISOString(),
+      quality: 'hd',
+      mode: 'when_online',
+    },
+    { id: null, name: 'Speeding' },
+    null,
+  );
+});
+
+it('runs late actions after live ones and stops starting them once the run is a tick old', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+  try {
+    const id = await made([{ kind: 'image', channels: [1] }]);
+    const liveAt = later(-60_000);
+    const lateAt = later(-3 * 3_600_000);
+    const live = await fired(id, {}, NOW, liveAt);
+    const late = await fired(id, {}, NOW, lateAt, 'late');
+    camera.frameAt.mockImplementation(async (_vehicle, _channel, at) => {
+      if (at.getTime() === liveAt.getTime())
+        vi.setSystemTime(new Date(Date.now() + limits.firings.every));
+      return { jpeg: Buffer.from('jpeg'), mediaId: `m-${at.getTime()}` };
+    });
+
+    await runFirings(NOW);
+    expect(camera.frameAt.mock.calls.map((call) => [call[2].getTime()])).toEqual([
+      [liveAt.getTime()],
+    ]);
+    expect((await actionsOf(live))[0]?.status).toBe('done');
+    expect(await actionsOf(late)).toMatchObject([{ status: 'waiting', tries: 0 }]);
+
+    camera.frameAt.mockReset();
+    camera.frameAt.mockResolvedValue({ jpeg: Buffer.from('jpeg'), mediaId: 'm-2' });
+    const now = new Date(Date.now());
+    const nextAt = new Date(NOW.getTime() - 30_000);
+    const next = await fired(id, {}, now, nextAt);
+    await runFirings(now);
+    expect(camera.frameAt.mock.calls.map((call) => [call[2].getTime()])).toEqual([
+      [nextAt.getTime()],
+      [lateAt.getTime()],
+    ]);
+    expect((await actionsOf(next))[0]?.status).toBe('done');
+    expect((await actionsOf(late))[0]?.status).toBe('done');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('pulls the clip around the firing once its after-part is on the card, onto the card a task made', async () => {
   camera.requestFootage.mockImplementation(async (_body, _actor, eventId) => ({
     id: 'r-1',
@@ -779,24 +848,15 @@ it('fails a still whose channel is switched off, without more tries', async () =
   });
 });
 
-it("skips a pull past the unit's pulls a day, saying so", async () => {
-  camera.requestFootage.mockResolvedValue({ id: 'r-cap' });
+it("pulls every clip a unit's day asks for, with no daily cap", async () => {
+  camera.requestFootage.mockImplementation(async () => ({ id: 'r-day' }));
   const id = await made([VIDEO]);
-  const first = await fired(id, {}, NOW, later(-60_000));
-  const cap = limits.firings.pullsPerDay;
-  (limits.firings as { pullsPerDay: number }).pullsPerDay = 1;
-  try {
-    await runFirings(NOW);
-    expect((await actionsOf(first))[0]?.status).not.toBe('waiting');
-    const second = await fired(id, {}, NOW, later(-60_000));
-    await runFirings(NOW);
-    expect((await actionsOf(second))[0]).toMatchObject({
-      status: 'skipped',
-      error: 'past 1 pulls a day for this unit, set by FS_ALERT_PULLS_PER_DAY',
-    });
-  } finally {
-    (limits.firings as { pullsPerDay: number }).pullsPerDay = cap;
-  }
+  const firings: string[] = [];
+  for (let i = 0; i < 21; i += 1) firings.push(await fired(id, {}, NOW, later(-60_000)));
+  await runFirings(NOW);
+  expect(camera.requestFootage).toHaveBeenCalledTimes(21);
+  for (const firing of firings)
+    expect((await actionsOf(firing))[0]).toMatchObject({ status: 'done' });
 });
 
 const HOOK: AlertAction = { kind: 'webhook', url: 'https://hooks.example.com/fleet' };
@@ -921,6 +981,16 @@ it('keeps a webhook waiting past the latest a firing is news, where other action
   const [popup, hook] = await actionsOf(firing);
   expect(popup).toMatchObject({ status: 'skipped', error: 'no longer news' });
   expect(hook).toMatchObject({ status: 'waiting', tries: 1 });
+});
+
+it('keeps a video waiting past the latest a firing is news, where a push is skipped', async () => {
+  camera.requestFootage.mockRejectedValue(new Error('the card did not answer'));
+  const id = await made([{ kind: 'push', to: { ...nobody, userIds: ['olga'] } }, VIDEO]);
+  const firing = await fired(id, {}, new Date(NOW.getTime() - limits.firings.latest - 60_000));
+  await runFirings(NOW);
+  const [push, video] = await actionsOf(firing);
+  expect(push).toMatchObject({ status: 'skipped', error: 'no longer news' });
+  expect(video).toMatchObject({ status: 'waiting', tries: 1 });
 });
 
 it('signs with the old secret beside the new one while a roll keeps it, then with the new alone', async () => {

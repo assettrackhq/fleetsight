@@ -204,7 +204,7 @@ async function settle(owed: Owed): Promise<void> {
   for (const kind of owed.refresh) publish({ kind });
   for (const id of owed.learned ?? []) await requestReplay(id, new Date(0));
   for (const verdict of owed.verdicts) await failedOnCamera(verdict.requestId, verdict.result);
-  await fireMoments(owed.moments ?? [], new Date(), stateAt);
+  await fireMoments(owed.moments ?? [], new Date(), stateAt, undefined, false);
 }
 
 async function replay(owed: Owed): Promise<void> {
@@ -231,7 +231,7 @@ async function feedEngine(
     const read = await engineInputs(perVehicle);
     /// Inside the try: a firing not written is written by the recompute, whose transitions carry
     /// the same ids, so none is lost and none doubled.
-    await fireTransitions(await feed(read, written.prior));
+    await fireTransitions(await feed(read, written.prior), undefined, undefined, undefined, false);
   } catch (err) {
     /// The positions are stored and the next sweep recomputes the units from them, so a failed run
     /// must not answer the gateway with an error and have it resend a batch it delivered correctly.
@@ -252,7 +252,7 @@ export async function ingestBatch(sent: IngestBatch, seq?: number): Promise<Appl
     await settle(written.owed);
     /// Outside the engine's try: a failure here fails the batch, whose queue row then holds these
     /// in its owed moments, and the repay fires them.
-    await fireMoments(await feedEngine(written, seq), new Date(), stateAt);
+    await fireMoments(await feedEngine(written, seq), new Date(), stateAt, undefined, false);
     return written;
   });
   const { positions, events, media, unknownIdents } = ingested;

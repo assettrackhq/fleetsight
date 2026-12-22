@@ -75,7 +75,19 @@ const firings: AlertFiring[] = Array.from({ length: 24 }, (_, i) => {
               updatedAt: at,
             },
           ]
-        : [],
+        : status === 'late'
+          ? [
+              {
+                index: 0,
+                kind: 'video',
+                status: 'waiting',
+                tries: 0,
+                result: null,
+                error: null,
+                updatedAt: at,
+              },
+            ]
+          : [],
   };
 });
 

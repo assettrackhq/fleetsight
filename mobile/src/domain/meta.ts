@@ -141,7 +141,7 @@ export const placed = (unit: Unit): boolean =>
   Number.isFinite(unit.position.longitude) &&
   (unit.position.latitude !== 0 || unit.position.longitude !== 0);
 
-// Only a firing that ran its actions is coloured; the others record what would have fired.
+// A fired firing is coloured; the others are quiet, even a late one that pulled only its media.
 export const FIRING_STATUS: Record<AlertFiring['status'], Meta> = {
   fired: { label: 'Fired', tone: 'warning', icon: 'bell.fill' },
   late: { label: 'Arrived late', tone: 'quiet', icon: 'clock.badge.exclamationmark' },
