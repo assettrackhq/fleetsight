@@ -45,8 +45,9 @@ is aborted so its parts are not billed. A `complete` that answers `200` with an 
 counts as a failure.
 
 To move an existing install from its local disk to a bucket, follow the switch procedure in
-[object storage](../../docs/04-deploy.md#object-storage): copy the media folder without live video
-or probe captures before and again right after the switch.
+[object storage](../../docs/04-deploy.md#object-storage): it copies the media folder, stops the
+services for the final `--delete` sync, then checks an old and a new clip before clearing the old
+files from disk.
 
 ## Recording a live session
 

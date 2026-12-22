@@ -4,6 +4,7 @@
 import { DAY_S } from '@routly/contract';
 import { type Context, Hono } from 'hono';
 import { can } from '../access/rbac.js';
+import { limits } from '../config/limits.js';
 import type { Media } from '../db/schema.js';
 import { lineOf } from '../domain/core/index.js';
 import {
@@ -22,6 +23,7 @@ import {
   storyComments,
   storyIndex,
 } from '../domain/media/index.js';
+import { mapLimit } from '../infra/mapLimit.js';
 import { parseRange } from '../infra/range.js';
 import { webStream } from '../infra/webStream.js';
 import { contentDisposition, zipFits, zipResponse } from '../infra/zip.js';
@@ -117,8 +119,11 @@ export async function sendFile(c: Context, row: Media, download: boolean): Promi
   const status = range.kind === 'part' ? 206 : 200;
 
   const disposition = contentDisposition(asFile ? 'attachment' : 'inline', row.fileName);
-  // An empty file has no byte to start a read stream at.
-  const body = size === 0 ? null : webStream(storage().open(row.storageKey, { start, end }));
+  // An empty file has no byte to start a read stream at, and HEAD opens no file at all.
+  const body =
+    c.req.method === 'HEAD' || size === 0
+      ? null
+      : webStream(storage().open(row.storageKey, { start, end }));
   return new Response(body, {
     status,
     headers: {
@@ -157,8 +162,11 @@ clips.get('/:id/package', may('media.download'), async (c) => {
   if (!found) return c.json({ error: 'no such file' }, 404);
   /// A row whose file is gone from the disk would end the archive early, after the 200 went out.
   const present: { line: (typeof found.lines)[number]; size: number }[] = [];
-  for (const line of found.lines) {
-    const size = storage().holds(line.storageKey) ? await storage().size(line.storageKey) : null;
+  const sizes = await mapLimit(found.lines, limits.media.sizeAtOnce, async (line) =>
+    storage().holds(line.storageKey) ? await storage().size(line.storageKey) : null,
+  );
+  for (const [index, line] of found.lines.entries()) {
+    const size = sizes[index] ?? null;
     if (size !== null) present.push({ line, size });
   }
   const lines = present.map((p) => p.line);
@@ -181,10 +189,12 @@ clips.get('/:id/package', may('media.download'), async (c) => {
     [
       { name: 'index.csv', data: indexCsvBytes },
       { name: 'index.json', data: indexJson },
-      ...lines.map((l) => ({
-        name: l.file,
-        data: storage().open(l.storageKey) as AsyncIterable<Uint8Array>,
-      })),
+      ...(c.req.method === 'HEAD'
+        ? []
+        : lines.map((l) => ({
+            name: l.file,
+            data: storage().open(l.storageKey) as AsyncIterable<Uint8Array>,
+          }))),
     ],
     `${name}.zip`,
   );

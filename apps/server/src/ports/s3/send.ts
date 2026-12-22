@@ -7,6 +7,8 @@ import { EMPTY_SHA256, escapeKey, sha256Hex, signS3 } from './sign.js';
 const MAX_ATTEMPTS = 3;
 const RETRY_STATUS = new Set([429, 500, 503]);
 const DEFAULT_REGION = 'eu-central-1';
+/// The slowest link a PUT's body is assumed to travel over when sizing its timeout.
+const UPLOAD_BYTES_PER_SECOND = 128 * 1024;
 
 export interface S3Options {
   endpoint: string;
@@ -87,6 +89,8 @@ export function createS3Client(options: S3Options): S3Client {
     if (method === 'GET' || method === 'HEAD') extra['accept-encoding'] = 'identity';
     Object.assign(extra, options.headers ?? {});
     const external = options.signal;
+    const uploadMs = body ? Math.ceil((body.byteLength / UPLOAD_BYTES_PER_SECOND) * 1000) : 0;
+    const timeoutMs = headerTimeoutMs + uploadMs;
     let last: Error | undefined;
 
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
@@ -97,7 +101,7 @@ export function createS3Client(options: S3Options): S3Client {
       const timer = setTimeout(() => {
         timedOut = true;
         abort.abort();
-      }, headerTimeoutMs);
+      }, timeoutMs);
       timer.unref?.();
       const onAbort = () => abort.abort(external?.reason);
       if (external?.aborted) abort.abort(external.reason);

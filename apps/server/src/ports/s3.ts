@@ -16,6 +16,10 @@ export function s3Media(options: S3Options): Media {
   const fail = async (method: string, key: string, res: Response): Promise<never> => {
     throw client.statusError(method, key, res.status, await responseCode(res));
   };
+  const missingObject = async (method: string, key: string, res: Response): Promise<void> => {
+    const code = await responseCode(res);
+    if (code !== 'NoSuchKey') throw client.statusError(method, key, res.status, code);
+  };
   const wrong = (res: Response) => res.status < 200 || res.status >= 300;
   const cancel = async (res: Response) => {
     await res.body?.cancel().catch(() => {});
@@ -27,9 +31,18 @@ export function s3Media(options: S3Options): Media {
       if (!holdsKey(key)) return null;
       const res = await client.send('HEAD', key);
       if (res.status === 404) {
-        // HEAD carries no error body to tell a missing bucket from a missing object, so 404 is null.
         await cancel(res);
-        return null;
+        const probe = await client.send('GET', key, { headers: { range: 'bytes=0-0' } });
+        if (probe.status >= 200 && probe.status < 300) {
+          await cancel(probe);
+          throw new Error(client.clean(`s3: HEAD ${key}: 404 but a ranged GET found the object`));
+        }
+        if (probe.status === 404) {
+          await missingObject('GET', key, probe);
+          return null;
+        }
+        if (wrong(probe)) await fail('GET', key, probe);
+        throw new Error(client.clean(`s3: HEAD ${key}: 404, probe answered ${probe.status}`));
       }
       if (wrong(res)) await fail('HEAD', key, res);
       const raw = res.headers.get('content-length');
@@ -43,8 +56,7 @@ export function s3Media(options: S3Options): Media {
       if (!holdsKey(key)) return null;
       const res = await client.send('GET', key);
       if (res.status === 404) {
-        const code = await responseCode(res);
-        if (code === 'NoSuchBucket') throw client.statusError('GET', key, res.status, code);
+        await missingObject('GET', key, res);
         return null;
       }
       if (wrong(res)) await fail('GET', key, res);
@@ -64,8 +76,7 @@ export function s3Media(options: S3Options): Media {
       if (!holdsKey(key)) return;
       const res = await client.send('DELETE', key);
       if (res.status === 404) {
-        const code = await responseCode(res);
-        if (code === 'NoSuchBucket') throw client.statusError('DELETE', key, res.status, code);
+        await missingObject('DELETE', key, res);
         return;
       }
       if (wrong(res)) await fail('DELETE', key, res);

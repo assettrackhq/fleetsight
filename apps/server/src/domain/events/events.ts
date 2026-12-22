@@ -131,6 +131,12 @@ export async function findCard(id: string): Promise<CardRow | undefined> {
   )[0];
 }
 
+/// Whether any event record has this id, whether or not it is on the board.
+export async function eventExists(id: string): Promise<boolean> {
+  const [row] = await db.select({ id: event.id }).from(event).where(eq(event.id, id));
+  return row !== undefined;
+}
+
 /**
  * The console's card: the event plus the things it shows that the event row does not carry.
  * The contract's `EventCard` is this once JSON has turned the dates into strings; the two are held

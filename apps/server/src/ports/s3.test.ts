@@ -25,6 +25,7 @@ interface Failure {
   status: number;
   code?: string;
   message?: string;
+  html?: string;
   stall?: boolean;
 }
 
@@ -43,6 +44,8 @@ interface FakeS3 {
   serve200ForRange: Set<string>;
   stall: Set<string>;
   breakBody: Set<string>;
+  slowPut: Map<string, number>;
+  slowHead: Map<string, number>;
   redirects: Map<string, string>;
   close: () => Promise<void>;
 }
@@ -62,6 +65,8 @@ async function fakeS3(): Promise<FakeS3> {
     serve200ForRange: new Set(),
     stall: new Set(),
     breakBody: new Set(),
+    slowPut: new Map(),
+    slowHead: new Map(),
     redirects: new Map(),
     close: async () => {},
   };
@@ -136,6 +141,11 @@ async function fakeS3(): Promise<FakeS3> {
 
     const failure = state.fail({ method, key, n });
     if (failure) {
+      if (failure.html !== undefined) {
+        res.writeHead(failure.status, { 'content-type': 'text/html' });
+        res.end(failure.html);
+        return;
+      }
       if (failure.stall) {
         res.writeHead(failure.status, { 'content-type': 'application/xml' });
         res.write(xml(failure.code ?? 'InternalError', failure.message ?? ''));
@@ -157,6 +167,11 @@ async function fakeS3(): Promise<FakeS3> {
     }
 
     if (method === 'PUT') {
+      const delay = state.slowPut.get(key);
+      if (delay !== undefined) {
+        await new Promise((done) => setTimeout(done, delay));
+        if (res.destroyed) return;
+      }
       objects.set(key, body);
       res.writeHead(200, { etag: '"one"' });
       res.end();
@@ -178,6 +193,11 @@ async function fakeS3(): Promise<FakeS3> {
         res.writeHead(404);
         res.end();
         return;
+      }
+      const delay = state.slowHead.get(key);
+      if (delay !== undefined) {
+        await new Promise((done) => setTimeout(done, delay));
+        if (res.destroyed) return;
       }
       res.writeHead(200, { 'content-length': String(object.length) });
       res.end();
@@ -347,7 +367,33 @@ it('refuses keys the disk store refuses and keys ending in a slash', async () =>
   });
 });
 
-it('throws on a missing bucket for read and remove, while a missing object stays success', async () => {
+it('gives a PUT extra time by its size and keeps bodyless requests at the header timeout', async () => {
+  const server = await fakeS3();
+  const media = s3Media({
+    endpoint: server.url,
+    bucket: BUCKET,
+    region: REGION,
+    key: KEY_ID,
+    secret: SECRET,
+    backoffMs: 1,
+    headerTimeoutMs: 25,
+  });
+  try {
+    server.slowPut.set('slow-upload.bin', 80);
+    // 16 KiB at 128 KiB/s adds 125 ms to the 25 ms header timeout.
+    await expect(
+      media.write('slow-upload.bin', Buffer.alloc(16 * 1024, 1)),
+    ).resolves.toBeUndefined();
+    expect(server.objects.get('slow-upload.bin')?.length).toBe(16 * 1024);
+    server.objects.set('slow-head.bin', Buffer.from('x'));
+    server.slowHead.set('slow-head.bin', 80);
+    await expect(media.size('slow-head.bin')).rejects.toThrow(/timed out/);
+  } finally {
+    await server.close();
+  }
+});
+
+it('throws on a missing bucket and on a 404 that is not NoSuchKey', async () => {
   await withStore(async (media, server) => {
     server.fail = ({ method, key }) =>
       key === 'bucket.bin' && (method === 'GET' || method === 'DELETE')
@@ -357,8 +403,38 @@ it('throws on a missing bucket for read and remove, while a missing object stays
     await expect(media.remove('bucket.bin')).rejects.toThrow(
       /DELETE bucket\.bin: 404 NoSuchBucket/,
     );
+    server.fail = ({ method, key }) =>
+      key === 'html.bin' && (method === 'GET' || method === 'DELETE')
+        ? { status: 404, html: '<html>not found</html>' }
+        : null;
+    await expect(media.read('html.bin')).rejects.toThrow(/GET html\.bin: 404 UnknownError/);
+    await expect(media.remove('html.bin')).rejects.toThrow(/DELETE html\.bin: 404 UnknownError/);
     expect(await media.read('missing.bin')).toBeNull();
     await media.remove('missing.bin');
+  });
+});
+
+it('checks a HEAD 404 with a one-byte ranged GET', async () => {
+  await withStore(async (media, server) => {
+    expect(await media.size('missing.bin')).toBeNull();
+    const probes = server.calls.filter(
+      (call) => call.method === 'GET' && call.key === 'missing.bin',
+    );
+    expect(probes).toHaveLength(1);
+    expect(probes[0]?.range).toBe('bytes=0-0');
+
+    server.fail = ({ method, key }) =>
+      key === 'bucket.bin' && (method === 'HEAD' || method === 'GET')
+        ? { status: 404, code: 'NoSuchBucket' }
+        : null;
+    await expect(media.size('bucket.bin')).rejects.toThrow(/404 NoSuchBucket/);
+
+    server.fail = ({ method, key }) =>
+      key === 'exists.bin' && method === 'HEAD' ? { status: 404, code: 'NoSuchKey' } : null;
+    server.objects.set('exists.bin', Buffer.from('x'));
+    await expect(media.size('exists.bin')).rejects.toThrow(
+      /HEAD exists\.bin: 404 but a ranged GET found the object/,
+    );
   });
 });
 

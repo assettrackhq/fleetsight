@@ -19,14 +19,8 @@ export function holdsKey(key: string): boolean {
 
 function cleanCode(found: string | null | undefined): string {
   if (!found) return 'UnknownError';
-  const decoded = found
-    .trim()
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
-  return /^[A-Za-z0-9._-]{1,64}$/.test(decoded) ? decoded : 'UnknownError';
+  const code = found.trim();
+  return /^[A-Za-z0-9._-]{1,64}$/.test(code) ? code : 'UnknownError';
 }
 
 export function errorCode(body: string): string {

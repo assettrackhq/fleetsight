@@ -86,18 +86,46 @@ needs permission to list the bucket, get, put and delete objects, and abort mult
 Without list, a missing object answers 403 and the server reports a storage failure instead of a
 missing file.
 
-To switch an existing install from its disk to a bucket, copy the media folder without live video
-or probe captures before changing the settings, and again right after the restart to catch files
-written during the switch. Copy the folder fresh before each sync:
+Every `aws` command below needs the same key, secret and region as the install, passed as
+`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` and `AWS_DEFAULT_REGION`, and the install's endpoint
+as `--endpoint-url "$FS_S3_ENDPOINT"` (the endpoint from `.env`, with its scheme).
+
+To switch an existing install from its disk to a bucket, copy once while everything is still
+running, stop the gateway and server, empty `./media`, copy again and sync with `--delete`, set the
+settings, start the services, check that an old clip and a new clip play, and only then clear the
+old files from the disk. `--delete` removes everything in the bucket that is not in the folder, so
+the bucket must hold nothing else. Stopping the gateway disconnects the cameras; they reconnect
+when it starts again.
 
 ```sh
+export AWS_ACCESS_KEY_ID="$FS_S3_KEY"
+export AWS_SECRET_ACCESS_KEY="$FS_S3_SECRET"
+export AWS_DEFAULT_REGION="$FS_S3_REGION"
+
 docker compose cp server:/media/. ./media
-aws s3 sync ./media s3://<bucket>/ --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'clocks.json'
-# set FS_S3_BUCKET and the other four settings in .env, then:
+aws s3 sync ./media s3://<bucket>/ \
+  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'clocks.json' \
+  --endpoint-url "$FS_S3_ENDPOINT"
+
+docker compose stop gateway server
+rm -rf ./media && mkdir ./media
+docker compose cp server:/media/. ./media
+aws s3 sync ./media s3://<bucket>/ --delete \
+  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'clocks.json' \
+  --endpoint-url "$FS_S3_ENDPOINT"
+
+# set FS_S3_BUCKET, FS_S3_ENDPOINT, FS_S3_REGION, FS_S3_KEY and FS_S3_SECRET in .env, then:
 docker compose up -d gateway server
-# right after the restart, to pick up files written during the switch:
-docker compose cp server:/media/. ./media
-aws s3 sync ./media s3://<bucket>/ --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'clocks.json'
+```
+
+Once an old clip and a clip recorded after the restart both play, remove the old clip and tachograph
+files from the media volume and `./media`, keeping `live`, `n9m-probe` and `clocks.json`:
+
+```sh
+docker compose exec server find /media -mindepth 1 -maxdepth 1 \
+  ! -name live ! -name n9m-probe ! -name clocks.json -exec rm -rf {} +
+find ./media -mindepth 1 -maxdepth 1 \
+  ! -name live ! -name n9m-probe ! -name clocks.json -exec rm -rf {} +
 ```
 
 ## Install
@@ -201,8 +229,13 @@ docker compose cp server:/media/. ./media
 The first command dumps the database while the server keeps running; `pg_restore -l
 routly.dump` lists what is in it. The second pulls the clips and tachograph files off the box onto
 its disk; when `FS_S3_BUCKET` is set they live in the bucket instead (live video stays under
-`/media/live`), so copy it with `aws s3 sync s3://<bucket>/ ./media-backup` and back up the five S3
-settings alongside `.env`. That is the whole procedure.
+`/media/live`), so copy it with the same CLI key, secret, region and endpoint as the switch:
+
+```sh
+aws s3 sync s3://<bucket>/ ./media-backup --endpoint-url "$FS_S3_ENDPOINT"
+```
+
+Back up the five S3 settings alongside `.env`. That is the whole procedure.
 
 Row-level security is forced on every table that carries an `org_id`, so `pg_dump` has to run as
 a superuser or a role with `BYPASSRLS`. The database has two logins: `routly`, the superuser
