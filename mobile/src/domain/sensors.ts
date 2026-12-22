@@ -1,7 +1,8 @@
 // A sensor reading arrives already worded by the install; what is left to the client is the symbol
 // and the colour its icon and tone name.
 import type { SFSymbol } from 'expo-symbols';
-import type { Sensor } from '@/api/schema';
+import type { Measurement, Sensor } from '@/api/schema';
+import { convertReading } from '@/lib/format';
 import type { Tone } from '@/theme/tokens';
 
 export const SENSOR_SYMBOL: Record<Sensor['icon'], SFSymbol> = {
@@ -36,4 +37,15 @@ export const SENSOR_TONE: Record<NonNullable<Sensor['tone']>, Tone> = {
   orange: 'warning',
   red: 'danger',
   purple: 'accent',
+};
+
+/** A reading in the reader's units; an unknown unit or a word reading stays as the install sent it. */
+export const sensorText = (sensor: Sensor, units: Measurement): string => {
+  if (sensor.raw === null || !/^-?\d/.test(sensor.value)) return sensor.value;
+  const converted = convertReading(sensor.raw, sensor.unit, units);
+  if (!converted) return sensor.value;
+  const whole =
+    sensor.type === 'system' || sensor.type === 'mileage' || Math.abs(converted.value) >= 100;
+  const n = whole ? Math.round(converted.value) : Math.round(converted.value * 10) / 10;
+  return `${n} ${converted.unit}`;
 };

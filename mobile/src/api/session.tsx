@@ -10,7 +10,9 @@ import {
   useState,
 } from 'react';
 import { ApiError, call, holdCookie, send } from './client';
-import type { Me } from './schema';
+import type { Me, Measurement } from './schema';
+
+const PLAIN: Measurement = { speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' };
 
 const INSTALL = 'routly.install';
 const COOKIE = 'routly.cookie';
@@ -58,6 +60,8 @@ export interface Session {
   /** The install this phone is pointed at, without a trailing slash. */
   base: string;
   me: Me | null;
+  /** The signed-in person's units; the plain metric set when nobody is signed in. */
+  measurement: Measurement;
   /** Why the install could not be asked who is signed in: set while `phase` is 'starting'. */
   trouble: string | null;
   /** Asks the install again after `trouble`. */
@@ -234,9 +238,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return held;
   }, [cookie]);
 
+  const measurement = me?.measurement ?? PLAIN;
   const value = useMemo<Session>(
-    () => ({ phase, base, me, trouble, retry, headers, signIn, signOut, amend, lost }),
-    [phase, base, me, trouble, retry, headers, signIn, signOut, amend, lost],
+    () => ({ phase, base, me, measurement, trouble, retry, headers, signIn, signOut, amend, lost }),
+    [phase, base, me, measurement, trouble, retry, headers, signIn, signOut, amend, lost],
   );
 
   return <Held.Provider value={value}>{children}</Held.Provider>;

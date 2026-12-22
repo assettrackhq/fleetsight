@@ -5,12 +5,13 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { usePoll, useSend } from '@/api/hooks';
 import type { Reach } from '@/api/schema';
+import { useSession } from '@/api/session';
 import { CAMERA_STATUS, cameraLine } from '@/domain/camera';
 import { usableChannels } from '@/domain/channels';
 import { SD_STATUS, UNIT_STATUS } from '@/domain/meta';
-import { SENSOR_SYMBOL, SENSOR_TONE } from '@/domain/sensors';
+import { SENSOR_SYMBOL, SENSOR_TONE, sensorText } from '@/domain/sensors';
 import { go } from '@/flows/go';
-import { bytes, duration, km, kmh, since } from '@/lib/format';
+import { bytes, distance, duration, since, speed } from '@/lib/format';
 import { FleetMap } from '@/map';
 import { LiveView } from '@/media';
 import { SPACE } from '@/theme';
@@ -33,6 +34,7 @@ import {
 
 export default function UnitScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const { measurement: units } = useSession();
   const { data: unit, error, loading } = usePoll('/v1/vehicles/{id}', { params: { id } });
   const sensors = usePoll('/v1/vehicles/{id}/sensors', { params: { id } });
   const { send: ask } = useSend('post', '/v1/vehicles/{id}/reach');
@@ -153,9 +155,9 @@ export default function UnitScreen() {
         ) : null}
         <Group title="Driving">
           <ListRow title="For" value={duration(unit.stateMs)} chevron={false} />
-          <ListRow title="Speed" value={kmh(unit.position.speed)} chevron={false} />
-          <ListRow title="Today" value={km(unit.distanceTodayKm)} chevron={false} />
-          <ListRow title="Odometer" value={km(unit.odometerKm)} chevron={false} />
+          <ListRow title="Speed" value={speed(unit.position.speed, units)} chevron={false} />
+          <ListRow title="Today" value={distance(unit.distanceTodayKm, units)} chevron={false} />
+          <ListRow title="Odometer" value={distance(unit.odometerKm, units)} chevron={false} />
           <ListRow
             title="Engine hours"
             value={`${unit.engineHours.toFixed(1)} h`}
@@ -171,7 +173,7 @@ export default function UnitScreen() {
                 title={sensor.label}
                 icon={SENSOR_SYMBOL[sensor.icon]}
                 iconTone={SENSOR_TONE[sensor.tone ?? 'neutral']}
-                value={sensor.value}
+                value={sensorText(sensor, units)}
                 chevron={false}
               />
             ))}
