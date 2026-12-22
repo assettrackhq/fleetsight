@@ -18,7 +18,7 @@ import {
 import { type Fed, savePending } from './judged.js';
 import type { Transition, VehicleMessages } from './message.js';
 import { threadFeeder } from './thread.js';
-import { gapMs, stillMs, TRIP_DEFAULTS } from './tripSettings.js';
+import { gapMs, stillMs, TRIP_DEFAULTS, type TripSettings } from './tripSettings.js';
 
 /// Where a recompute must start when a thread's batch cannot go on top of its state: the batch is
 /// older than the thread's last message, or that is old enough that the sweeper may have closed
@@ -35,6 +35,59 @@ function askFrom(
   const swept =
     before.getTime() < now.getTime() - gap - still && first.getTime() - before.getTime() < gap;
   return swept ? new Date(before.getTime() - still) : undefined;
+}
+
+export type FeedDecision =
+  | { kind: 'none' }
+  | { kind: 'feed' }
+  | { kind: 'replay'; from: Date; notFed: [Date, Date] };
+
+/**
+ * Whether a unit's batch can be fed, has nothing to feed, or must go to a recompute. Decided before
+ * `engineInputs` so a batch that is going to a recompute never makes it read the span from an old
+ * message to today.
+ */
+export function decideFeed(
+  pending: Pending | undefined,
+  placed: VehicleMessages | undefined,
+  heard: VehicleMessages | undefined,
+  hasHeard: boolean,
+  fixBefore: Fix | undefined,
+  messageBefore: Date | undefined,
+  settings: TripSettings,
+  now: Date,
+): FeedDecision {
+  const placedMessages = placed?.messages ?? [];
+  const heardMessages = hasHeard ? (heard?.messages ?? []) : placedMessages;
+  const firstHeard = heardMessages[0];
+  const newestHeard = heardMessages.at(-1)?.timestamp;
+  const firstPlaced = placedMessages[0];
+  const newestPlaced = placedMessages.at(-1)?.timestamp;
+  if (!firstHeard && !firstPlaced) return { kind: 'none' };
+  const stamps = [firstHeard?.timestamp, newestHeard, firstPlaced?.timestamp, newestPlaced].filter(
+    (one): one is Date => one !== undefined,
+  );
+  const notFed: [Date, Date] = [
+    new Date(Math.min(...stamps.map((one) => one.getTime()))),
+    new Date(Math.max(...stamps.map((one) => one.getTime()))),
+  ];
+  if (pending?.began || pending?.next !== undefined || pending?.heard?.next !== undefined) {
+    return {
+      kind: 'replay',
+      from: firstHeard?.timestamp ?? (firstPlaced?.timestamp as Date),
+      notFed,
+    };
+  }
+  const gap = gapMs(settings);
+  const still = stillMs(settings);
+  const asks = [
+    askFrom(firstPlaced?.timestamp, fixBefore?.at, now, gap, still),
+    hasHeard && firstHeard
+      ? askFrom(firstHeard.timestamp, messageBefore, now, gap, still)
+      : undefined,
+  ].flatMap((at) => (at ? [at.getTime()] : []));
+  if (asks.length > 0) return { kind: 'replay', from: new Date(Math.min(...asks)), notFed };
+  return { kind: 'feed' };
 }
 
 /**
@@ -62,7 +115,11 @@ export async function feed(
   const placedFeeder = anyHeard
     ? threadFeeder(DB_FEEDER, (id, slug) => !heardSlugs.get(id)?.has(slug))
     : DB_FEEDER;
-  const heardFeeder = threadFeeder(DB_FEEDER, (id, slug) => heardSlugs.get(id)?.has(slug) ?? false);
+  const heardFeeder = threadFeeder(
+    DB_FEEDER,
+    (id, slug) => heardSlugs.get(id)?.has(slug) ?? false,
+    true,
+  );
   const placedById = new Map(placedInput.map((entry) => [entry.vehicleId, entry]));
   const heardById = new Map(heardInput.map((entry) => [entry.vehicleId, entry]));
   const ids = [...new Set([...placedById.keys(), ...heardById.keys()])];
@@ -82,30 +139,26 @@ export async function feed(
     const heardMessages = hasHeard ? (heard?.messages ?? []) : placedMessages;
     const first = heardMessages[0];
     const newest = heardMessages.at(-1)?.timestamp;
-    if (!first || !newest) continue;
-    const notFed: [Date, Date] = [first.timestamp, newest];
-    /// A unit whose recompute has begun is left to it: its messages are stored, and the recompute
-    /// reads them. One still waiting to begin is fed as usual, so its alerts are not held back
-    /// until the sweep, and the row learns how far the live feed judged (`live`).
     const pending = waiting.get(vehicleId);
-    if (pending?.began || pending?.next !== undefined || pending?.heard?.next !== undefined) {
-      await requestReplay(vehicleId, first.timestamp, notFed);
-      continue;
-    }
     const settings = trips.get(vehicleId) ?? TRIP_DEFAULTS;
-    const gap = gapMs(settings);
-    const still = stillMs(settings);
     const fixBefore = prior.get(placedMessages[0]?.ident ?? '');
-    const messageBefore = heardBefore.get(first.ident ?? '');
-    const asks = [
-      askFrom(placedMessages[0]?.timestamp, fixBefore?.at, now, gap, still),
-      hasHeard ? askFrom(first.timestamp, messageBefore, now, gap, still) : undefined,
-    ].flatMap((at) => (at ? [at.getTime()] : []));
-    if (asks.length > 0) {
-      await requestReplay(vehicleId, new Date(Math.min(...asks)), notFed);
+    const messageBefore = heardBefore.get(first?.ident ?? placedMessages[0]?.ident ?? '');
+    const decision = decideFeed(
+      pending,
+      placed,
+      heard,
+      hasHeard,
+      fixBefore,
+      messageBefore,
+      settings,
+      now,
+    );
+    if (decision.kind === 'none') continue;
+    if (decision.kind === 'replay') {
+      await requestReplay(vehicleId, decision.from, decision.notFed);
       continue;
     }
-
+    const gap = gapMs(settings);
     const pair: Fed = {};
     if (placed && placedMessages.length > 0) {
       const kept = dropJumps(placedMessages, fixBefore, gap);
@@ -116,7 +169,7 @@ export async function feed(
       else if (runs.length > 1)
         made.push(...(await feedVehicle(placed, fixBefore, settings, placedFeeder)));
     }
-    if (hasHeard && heard && heardMessages.length > 0) {
+    if (hasHeard && heard && heardMessages.length > 0 && newest && first) {
       /// Only its time is read: the heard thread drops no jumps.
       const before = messageBefore && { at: messageBefore, lat: 0, lon: 0 };
       const runs = runsOf(heardMessages, before, gap);

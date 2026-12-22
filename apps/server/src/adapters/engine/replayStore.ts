@@ -1,13 +1,15 @@
 // A recompute's rows: where its reach starts, dropping what it recomputes, writing its cursors, and
 // giving up on one that keeps failing.
 
-import { and, eq, gte, inArray, lt, min, ne, or } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, min, ne, notInArray, or } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
 import { columns, db } from '../../db/client.js';
-import { calcState, deviceLog, interval } from '../../db/schema.js';
+import { calcState, deviceLog, interval, vehicle } from '../../db/schema.js';
 import { newId } from '../../infra/id.js';
 import { failed } from '../../infra/log.js';
+import { alertSlug, alertsFor, isHeard } from './alerts.js';
 import {
+  type HeardState,
   MONITOR_TYPE,
   type Partitioned,
   type Pending,
@@ -16,7 +18,8 @@ import {
   statesOf,
   turnedAt,
 } from './feed.js';
-import { forgetSpans } from './spans.js';
+import { storedFixes, storedMessages } from './jobContext.js';
+import { forgetReplaySpans, forgetSpans } from './spans.js';
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -92,44 +95,172 @@ export async function dropSince(tx: Tx, vehicleId: string, start: Date | null): 
     );
 }
 
+/// Drops one thread's intervals from `cut` on and every state that belongs to it. Heard alerts own
+/// their own interval types and `interval:<slug>` states; everything else, memories included, is
+/// the placed thread's.
+async function dropThread(
+  tx: Tx,
+  vehicleId: string,
+  cut: Date | null,
+  heardIds: string[],
+  thread: 'placed' | 'heard',
+): Promise<void> {
+  const heardStates = heardIds.map((id) => `interval:${id}`);
+  if (thread === 'heard') {
+    if (heardIds.length === 0) return;
+    await tx
+      .delete(interval)
+      .where(
+        and(
+          eq(interval.vehicleId, vehicleId),
+          inArray(interval.type, heardIds),
+          cut ? gte(interval.begin, cut) : undefined,
+        ),
+      );
+    await tx
+      .delete(calcState)
+      .where(and(statesOf(vehicleId), inArray(calcState.name, heardStates)));
+    return;
+  }
+  await tx
+    .delete(interval)
+    .where(
+      and(
+        eq(interval.vehicleId, vehicleId),
+        ne(interval.type, MONITOR_TYPE),
+        heardIds.length > 0 ? notInArray(interval.type, heardIds) : undefined,
+        cut ? gte(interval.begin, cut) : undefined,
+      ),
+    );
+  const placed =
+    heardStates.length > 0
+      ? and(statesOf(vehicleId), notInArray(calcState.name, heardStates))
+      : statesOf(vehicleId);
+  await tx
+    .delete(calcState)
+    .where(
+      or(placed, and(eq(calcState.deviceKey, vehicleId), inArray(calcState.name, ENGINE_MEMORIES))),
+    );
+}
+
+async function identOf(vehicleId: string): Promise<string | undefined> {
+  const [row] = await db
+    .select({ ident: vehicle.ident })
+    .from(vehicle)
+    .where(eq(vehicle.id, vehicleId));
+  return row?.ident;
+}
+
+async function morePlaced(pending: Pending, ident: string): Promise<boolean> {
+  if (pending.givenUp || pending.next === undefined) return false;
+  const rows = await storedFixes.chunk(ident, new Date(pending.next), pending.after ?? false, 1);
+  return rows.length > 0;
+}
+
+async function moreHeard(heard: HeardState, ident: string, now: Date): Promise<boolean> {
+  if (heard.givenUp || heard.next === undefined) return false;
+  const clock = new Date(Math.max(now.getTime(), Date.now()));
+  const until = new Date(clock.getTime() + limits.units.fixAhead);
+  const rows = await storedMessages.chunk(
+    ident,
+    new Date(heard.next),
+    heard.after ?? false,
+    1,
+    until,
+  );
+  return rows.length > 0;
+}
+
 /**
  * A unit's turn that failed, counted on the ask it ran for; one made since the turn began is left
  * alone. `replayMostFailures` failures with no chunk getting further is the data, not a passing
- * fault: the recompute is given up, said in the unit's log and the server's, and its row goes so the
- * sweeper and the live feed take the unit again. Giving up cuts from the earlier of the two cursors:
- * the intervals that began there or later go, every state the engine holds goes, and the trips the
- * chunks before it wrote stay. All of it and the row go in one transaction. The fixes stay stored,
- * so a later ask recomputes them.
+ * fault: that thread is given up, said in the unit's log and the server's. Giving up cuts only that
+ * thread from its own cursor: heard alerts' intervals and states from the heard cursor, everything
+ * else from the placed one. When the other thread still has chunks the row stays for it; otherwise
+ * the row goes so the sweeper and the live feed take the unit again. All of it and the row go in one
+ * transaction. The fixes stay stored, so a later ask recomputes them.
  */
 export async function failedTurn(
   vehicleId: string,
   ask: string | undefined,
   err: unknown,
   now: Date,
+  thread: 'placed' | 'heard' = 'placed',
 ): Promise<void> {
   failed('recompute of a unit', err, { vehicleId });
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   if (!pending || pending.ask !== ask) return;
-  const failures = (pending.failures ?? 0) + 1;
+  const which = thread === 'heard' ? 'heard' : 'placed';
+  const heardNow: HeardState | undefined =
+    which === 'heard'
+      ? (pending.heard ?? { next: pending.next, after: pending.after ?? false })
+      : pending.heard;
+  const failures = (which === 'heard' ? (heardNow?.failures ?? 0) : (pending.failures ?? 0)) + 1;
   if (failures < limits.units.replayMostFailures) {
-    await saved(vehicleId, { ...pending, failures });
+    const next: Pending =
+      which === 'heard'
+        ? { ...pending, heard: { ...(heardNow ?? {}), failures } }
+        : { ...pending, failures };
+    await saved(vehicleId, next);
     return;
   }
   const detail = (err instanceof Error ? err.message : String(err)).slice(
     0,
     limits.text.errorExcerpt,
   );
-  const cuts = [pending.next, pending.heard?.next].flatMap((one) => (one ? [Date.parse(one)] : []));
-  const cut = cuts.length > 0 ? new Date(Math.min(...cuts)) : undefined;
+  const covering = await alertsFor([vehicleId]);
+  const heardIds = (covering.get(vehicleId) ?? []).filter(isHeard).map((row) => alertSlug(row.id));
+  const ident = await identOf(vehicleId);
+  const otherActive =
+    ident === undefined
+      ? false
+      : which === 'heard'
+        ? await morePlaced(pending, ident)
+        : heardNow
+          ? await moreHeard(heardNow, ident, now)
+          : false;
+  const cut =
+    which === 'heard'
+      ? heardNow?.next
+        ? new Date(heardNow.next)
+        : pending.began
+          ? new Date(pending.began)
+          : pending.from
+            ? new Date(pending.from)
+            : null
+      : pending.next
+        ? new Date(pending.next)
+        : pending.began
+          ? new Date(pending.began)
+          : null;
   await db.transaction(async (tx) => {
-    await dropSince(tx, vehicleId, cut ?? null);
-    await tx
-      .delete(calcState)
-      .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+    await dropThread(tx, vehicleId, cut, heardIds, which);
+    if (otherActive) {
+      const next: Pending =
+        which === 'heard'
+          ? {
+              ...pending,
+              heard: { ...(heardNow ?? {}), failures: undefined, givenUp: true },
+            }
+          : { ...pending, failures: undefined, givenUp: true };
+      await tx
+        .update(calcState)
+        .set({ state: next, updatedAt: turnedAt() })
+        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+    } else {
+      await tx
+        .delete(calcState)
+        .where(and(eq(calcState.deviceKey, vehicleId), eq(calcState.name, REPLAY)));
+    }
     await tx
       .insert(deviceLog)
       .values({ id: newId(), vehicleId, at: now, event: 'recompute.failed', detail });
   });
-  forgetSpans(vehicleId, 'replay');
+  if (otherActive) {
+    if (which === 'heard') forgetSpans(vehicleId, 'heard');
+    else forgetSpans(vehicleId, 'replay');
+  } else {
+    forgetReplaySpans(vehicleId);
+  }
   failed('recompute of a unit given up', err, { vehicleId, failures });
 }

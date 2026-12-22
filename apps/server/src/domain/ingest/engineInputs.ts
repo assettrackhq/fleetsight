@@ -172,6 +172,7 @@ export async function engineInputs(
   ask?: string,
   draft?: Pick<AlertRow, 'enabled' | 'trigger' | 'filters'>[],
   covering?: Map<string, AlertRow[]>,
+  heardThread = false,
 ): Promise<VehicleMessages[]> {
   const thread = ask ?? 'live';
   const ids = entries.map((e) => e.vehicleId);
@@ -203,7 +204,7 @@ export async function engineInputs(
     const set = compileSet(fed);
     // A stored set that does not compile cannot come through the API; it reads nothing.
     if (!first?.ident || fed.length === 0 || 'error' in set) continue;
-    const key = spanKey(entry.vehicleId, ask ? 'replay' : 'live');
+    const key = spanKey(entry.vehicleId, ask ? (heardThread ? 'heard' : 'replay') : 'live');
     const shape = JSON.stringify(fed);
     const kept = spans.get(key);
     // shortcut: each chunk's prev() starts from its window's look-back, as a first span does;

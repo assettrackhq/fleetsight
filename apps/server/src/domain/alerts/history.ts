@@ -59,7 +59,7 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
   const profile = await draftProfile(unit.id, draft, zone);
   if (!profile) return [];
   const slug = alertSlug(TEST_ALERT);
-  const feeder = threadFeeder(memoryFeeder(profile), (_id, kept) => kept === slug);
+  const feeder = threadFeeder(memoryFeeder(profile), (_id, kept) => kept === slug, true);
   const settings = tripSettingsOf(unit);
   // Loaded here: the ingest module imports this one.
   const { engineInputs } = await import('../ingest/index.js');
@@ -77,7 +77,8 @@ async function fromHeard(unit: Unit, draft: Draft, from: Date, to: Date): Promis
       organizationId: unit.id,
       messages: heardRows(inWindow).map((m) => ({ ...m, deviceId: unit.id })),
     };
-    const messages = (await engineInputs([entry], undefined, [draft]))[0]?.messages ?? [];
+    const messages =
+      (await engineInputs([entry], undefined, [draft], undefined, true))[0]?.messages ?? [];
     const prior = priorAt ? { at: priorAt, lat: 0, lon: 0 } : undefined;
     const made: Transition[] = await feedVehicle(
       { ...entry, messages },
@@ -248,6 +249,8 @@ export async function testAlert(
       : body,
   );
   if ('error' in draft) return draft;
+  /// A test asks what the alert would do, whether or not it is switched on now.
+  draft.enabled = true;
   if (draft.trigger.kind === 'camera')
     return { error: 'a camera keeps no history of its health, so a camera alert cannot be tested' };
 

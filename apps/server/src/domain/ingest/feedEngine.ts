@@ -1,0 +1,147 @@
+// The engine's turn after a batch's rows are stored: the live heard and placed threads, or the
+// recompute a late or swept batch asks for.
+import {
+  decideFeed,
+  feed,
+  heardMessage,
+  isHeard,
+  type Pending,
+  pendingReplays,
+  requestReplay,
+  TRIP_DEFAULTS,
+  type TripSettings,
+  toVehicleMessages,
+  tripsOf,
+  type VehicleMessages,
+} from '../../adapters/engine/index.js';
+import { limits } from '../../config/limits.js';
+import { failed } from '../../infra/log.js';
+import { fireTransitions, type Moment } from '../alerts/index.js';
+import { engineInputs } from './engineInputs.js';
+import type { Ingested } from './ingest.js';
+import { keepReadings } from './keptReadings.js';
+
+/// Pays the recomputes a lost feed still owes, from the first message that batch added.
+export async function replayOwed(owed: Pick<Ingested['owed'], 'replays'>): Promise<void> {
+  for (const unit of owed.replays) await requestReplay(unit.vehicleId, new Date(unit.from));
+}
+
+/**
+ * Hands the fixes the batch added to the interval engine, which reads the rows `apply` has already
+ * committed. It runs after that transaction, so an engine that fails leaves the stored fixes in place.
+ * A redelivered fix is not among them, so the engine never counts the same road twice.
+ */
+export async function feedEngine(
+  { vehicleIdByIdent, written, owed, covering, floor }: Ingested,
+  seq?: number,
+): Promise<Moment[]> {
+  const now = new Date();
+  const allHeard = toVehicleMessages(written.added, vehicleIdByIdent);
+  const perVehicle = toVehicleMessages(written.fresh, vehicleIdByIdent);
+  if (allHeard.length === 0 && perVehicle.length === 0) return [];
+  const heardPositions = written.added.filter((p) => {
+    const stamp = Date.parse(p.timestamp);
+    return stamp <= now.getTime() + limits.units.fixAhead && (!floor || stamp >= floor.getTime());
+  });
+  const heard = toVehicleMessages(heardPositions, vehicleIdByIdent);
+  let sensed: Moment[] = [];
+  try {
+    /// Every message, a fix or not, may carry a reading the unit shows.
+    if (allHeard.length > 0) sensed = await keepReadings(allHeard, written.heardBefore, seq);
+    if (heard.length === 0 && perVehicle.length === 0) return sensed;
+    const freshById = new Map(perVehicle.map((entry) => [entry.vehicleId, entry]));
+    const heardById = new Map(heard.map((entry) => [entry.vehicleId, entry]));
+    const ids = [...new Set([...freshById.keys(), ...heardById.keys()])];
+    const hasHeardOf = (id: string) => (covering.get(id) ?? []).some(isHeard);
+    const heardIds = ids.filter(hasHeardOf);
+    const waiting = new Map<string, Pending>();
+    const trips = new Map<string, TripSettings>();
+    if (heardIds.length > 0) {
+      const [foundWaiting, foundTrips] = await Promise.all([
+        pendingReplays(heardIds),
+        tripsOf(heardIds),
+      ]);
+      for (const [id, state] of foundWaiting) waiting.set(id, state);
+      for (const [id, state] of foundTrips) trips.set(id, state);
+    }
+    const skipped = new Set<string>();
+    for (const id of heardIds) {
+      const placedRaw = freshById.get(id);
+      const heardRaw = heardById.get(id);
+      if (!placedRaw && !heardRaw) continue;
+      const ident = (heardRaw?.messages[0] ?? placedRaw?.messages[0])?.ident ?? '';
+      const decision = decideFeed(
+        waiting.get(id),
+        placedRaw,
+        heardRaw,
+        true,
+        written.prior.get(placedRaw?.messages[0]?.ident ?? ''),
+        written.heardBefore.get(ident),
+        trips.get(id) ?? TRIP_DEFAULTS,
+        now,
+      );
+      if (decision.kind === 'replay') {
+        await requestReplay(id, decision.from, decision.notFed);
+        skipped.add(id);
+      }
+    }
+    const messageKey = (m: VehicleMessages['messages'][number]) =>
+      `${m.ident}\u0000${m.timestamp.getTime()}`;
+    const inputs: VehicleMessages[] = [];
+    for (const id of ids) {
+      if (skipped.has(id)) continue;
+      if (!hasHeardOf(id)) {
+        const entry = freshById.get(id);
+        if (entry) inputs.push(entry);
+        continue;
+      }
+      const placedRaw = freshById.get(id);
+      const heardRaw = heardById.get(id);
+      if (!placedRaw && !heardRaw) continue;
+      const merged = new Map<string, VehicleMessages['messages'][number]>();
+      for (const entry of [placedRaw, heardRaw])
+        for (const m of entry?.messages ?? [])
+          if (!merged.has(messageKey(m))) merged.set(messageKey(m), m);
+      const messages = [...merged.values()].sort(
+        (a, b) => a.timestamp.getTime() - b.timestamp.getTime(),
+      );
+      inputs.push({ vehicleId: id, organizationId: id, messages });
+    }
+    const read =
+      inputs.length > 0 ? await engineInputs(inputs, undefined, undefined, covering) : [];
+    const placedFeed: VehicleMessages[] = [];
+    const heardFeed: VehicleMessages[] = [];
+    for (const entry of read) {
+      if (!hasHeardOf(entry.vehicleId)) {
+        placedFeed.push(entry);
+        continue;
+      }
+      const placedKeys = new Set((freshById.get(entry.vehicleId)?.messages ?? []).map(messageKey));
+      const heardKeys = new Set((heardById.get(entry.vehicleId)?.messages ?? []).map(messageKey));
+      const placed = entry.messages.filter((m) => placedKeys.has(messageKey(m)));
+      if (placed.length > 0) placedFeed.push({ ...entry, messages: placed });
+      const heardMessages = entry.messages.filter((m) => heardKeys.has(messageKey(m)));
+      if (heardMessages.length > 0)
+        heardFeed.push({
+          ...entry,
+          messages: heardMessages.map((m) => heardMessage(m, m.positionValid)),
+        });
+    }
+    if (placedFeed.length > 0 || heardFeed.length > 0)
+      /// Inside the try: a firing not written is written by the recompute, whose transitions carry
+      /// the same ids, so none is lost and none doubled.
+      await fireTransitions(
+        await feed(placedFeed, heardFeed, written.prior, written.heardBefore, covering, now),
+        undefined,
+        undefined,
+        undefined,
+        false,
+      );
+  } catch (err) {
+    /// The positions are stored and the next sweep recomputes the units from them, so a failed run
+    /// must not answer the gateway with an error and have it resend a batch it delivered correctly.
+    failed('engine failed', err);
+    await replayOwed(owed);
+  }
+  return sensed;
+}

@@ -34,8 +34,10 @@ export type HeardState = {
   next?: string;
   after?: boolean;
   reached?: string;
+  failures?: number;
   live?: string;
   liveFrom?: string;
+  givenUp?: boolean;
 };
 
 /**
@@ -44,18 +46,14 @@ export type HeardState = {
  * possible jump and is read again, with one fix more so the chunk always moves on. `prior` is the
  * last fix kept before the chunk, read back by its time.
  *
- * `ask` names the ask, so a failure recorded late never lands on a newer one.
- * `reached` is the furthest cursor any recompute of the unit got to, and `failures` counts the turns
- * that failed since: a chunk that goes past `reached` clears it, while chunks run again behind it,
- * after a restart or a new ask, do not, so a unit failing at one spot counts up whatever asks come
- * in and one that gets further clears the count. Both live as long as the row.
+ * `ask` names the ask, so a failure recorded late never lands on a newer one. `reached` and
+ * `failures` are the placed thread's, the heard thread keeping its own; a chunk past its reach clears
+ * only its thread's count, so chunks run again behind it count up.
  *
- * `began` is the moment a recompute dropped the unit's states from, so the live feed leaves the
- * unit to it from then on, even after an ask rewrites the row to start over. `live` is the newest
- * fix the live feed judged while the row waited to begin and `liveFrom` the first, and `unheard`
- * the batches it did not feed that lie at or before `live`: the recompute acts only on fixes the
- * live feed did not judge (`judged.ts`). All live as long as the row. `heard` is absent on a unit
- * with no sensor alert that hears messages without a place.
+ * `began` is when a recompute dropped the unit's states, so the live feed leaves the unit to it even
+ * after an ask rewrites the row. `live`/`liveFrom` are the placed thread's judged messages, `unheard`
+ * the batches it did not feed at or before `live`, and `heard` the heard thread's own cursor and
+ * pair. `givenUp` says that thread's failures ended it.
  */
 export type Pending = {
   from: string;
@@ -66,6 +64,7 @@ export type Pending = {
   prior?: string | null;
   reached?: string;
   failures?: number;
+  givenUp?: boolean;
   began?: string;
   live?: string;
   liveFrom?: string;
@@ -90,11 +89,12 @@ const aheadOf = (
 /// Whether a moment is still ahead of both the placed and the heard cursors.
 const ahead = (pending: Pending, at: Date) =>
   aheadOf(pending.next, pending.after, pending.from, at) &&
-  (pending.heard?.next !== undefined
-    ? aheadOf(pending.heard.next, pending.heard.after, pending.from, at)
-    : pending.next !== undefined
-      ? aheadOf(pending.next, pending.after, pending.from, at)
-      : aheadOf(undefined, false, pending.from, at));
+  aheadOf(
+    pending.heard?.next ?? pending.next,
+    pending.heard?.next !== undefined ? pending.heard.after : pending.after,
+    pending.from,
+    at,
+  );
 
 /// A new engine for every call: an engine compiles a unit's calculators the first time it sees the
 /// unit and keeps them for its life, and a unit's calculators change with its settings and sensors.
@@ -314,15 +314,21 @@ export async function requestReplay(
     if (unheard !== waiting.unheard) await savePendingState(vehicleId, { ...waiting, unheard });
     return;
   }
+  const cursors = [waiting?.next, waiting?.heard?.next]
+    .filter((one): one is string => one !== undefined)
+    .map((one) => Date.parse(one))
+    .filter(Number.isFinite);
+  const restartAt = new Date(Math.min(from.getTime(), ...cursors));
   const { reached, failures, began, live, liveFrom } = waiting ?? {};
   const heard = waiting?.heard
     ? {
         reached: waiting.heard.reached,
+        failures: waiting.heard.failures,
         live: waiting.heard.live,
         liveFrom: waiting.heard.liveFrom,
       }
     : undefined;
-  const asked = { from: from.toISOString(), ask: newId() };
+  const asked = { from: restartAt.toISOString(), ask: newId() };
   const state: Pending = {
     ...asked,
     reached,

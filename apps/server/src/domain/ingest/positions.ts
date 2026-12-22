@@ -26,7 +26,11 @@ export interface Written {
   heardBefore: Map<string, Date>;
 }
 
-export async function writePositions(tx: Tx, positions: Part<'positions'>): Promise<Written> {
+export async function writePositions(
+  tx: Tx,
+  positions: Part<'positions'>,
+  floor: Date | null = null,
+): Promise<Written> {
   const idents = [...new Set(positions.map((p) => p.ident))];
   const newest = Date.now() + limits.units.fixAhead;
   /// A lateral `limit 1` per ident walks the (ident, at) key backwards; `distinct on` over the same
@@ -47,6 +51,7 @@ export async function writePositions(tx: Tx, positions: Part<'positions'>): Prom
         left join lateral (
           select at from ${telemetry}
           where ${telemetry.ident} = i.ident and ${telemetry.at} <= ${new Date(newest)}
+            ${floor ? sql`and ${telemetry.at} >= ${floor}` : sql``}
           order by ${telemetry.at} desc limit 1
         ) a on true`)) as unknown as {
           rows: {

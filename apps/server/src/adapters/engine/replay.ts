@@ -24,7 +24,7 @@ import { lastMessageBefore, storedFixes, storedMessages } from './jobContext.js'
 import { judgedOf } from './judged.js';
 import { heardRows } from './message.js';
 import { dropSince, failedTurn, reachBack, saved } from './replayStore.js';
-import { forgetSpans } from './spans.js';
+import { forgetReplaySpans } from './spans.js';
 import { threadFeeder } from './thread.js';
 import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
 
@@ -33,7 +33,7 @@ import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
  * began since the start of whatever was still open at `from`, with every state the engine holds;
  * each feeds the next `replayChunk` stored fixes and leaves in the REPLAY row where the next begins.
  * The engine keeps its states in calc_state, so a chunk resumes from what the one before left there.
- * A turn feeds the placed thread when it has a chunk left, otherwise the heard thread; the row goes
+ * A turn feeds the thread that is behind, or the other when that one has no chunk left; the row goes
  * only once neither has anything left: it runs up to the newest message stored, including those that
  * arrived while it ran, since `feed` leaves a unit with a REPLAY row to it.
  *
@@ -46,11 +46,12 @@ import { gapMs, stillMs, tripSettingsOf } from './tripSettings.js';
 async function step(
   vehicleId: string,
   floor: Date,
-  turn: { ask?: string },
+  turn: { ask?: string; thread?: 'placed' | 'heard' },
   now: Date,
 ): Promise<boolean> {
   const pending = (await pendingReplays([vehicleId])).get(vehicleId);
   turn.ask = pending?.ask;
+  turn.thread = undefined;
   const unit = (
     await db
       .select({ ident: vehicle.ident, trip: vehicle.trip })
@@ -59,7 +60,7 @@ async function step(
   )[0];
   if (!pending || !unit?.ident) {
     if (pending) await saved(vehicleId, null);
-    forgetSpans(vehicleId, 'replay');
+    forgetReplaySpans(vehicleId);
     return false;
   }
   const ident = unit.ident;
@@ -72,16 +73,24 @@ async function step(
   const placedFeeder = hasHeard
     ? threadFeeder(DB_FEEDER, (_id, slug) => !heardSlugs.has(slug))
     : DB_FEEDER;
-  const heardFeeder = threadFeeder(DB_FEEDER, (_id, slug) => heardSlugs.has(slug));
+  const heardFeeder = threadFeeder(DB_FEEDER, (_id, slug) => heardSlugs.has(slug), true);
   const fixAt = async (at: string) => {
     const [stored] = rowsToMessages(await storedFixes.chunk(ident, new Date(at), false, 1));
     return stored && fixOf(stored);
   };
 
-  let { next, after = false, held = false, prior: priorAt = null, began } = pending;
+  let {
+    next,
+    after = false,
+    held = false,
+    prior: priorAt = null,
+    began,
+    givenUp: placedGone = false,
+  } = pending;
   const { live, liveFrom, unheard } = pending;
   const wasBegun = next !== undefined;
   let heard: HeardState | undefined = pending.heard ? { ...pending.heard } : undefined;
+  if (!hasHeard) heard = undefined;
   if (next === undefined) {
     const asked = Date.parse(pending.from);
     const from = new Date(Math.max(Number.isNaN(asked) ? 0 : asked, floor.getTime()));
@@ -94,7 +103,8 @@ async function step(
     /// What was dropped is gone, so a chunk that fails from here resumes rather than starts again.
     const { ask, reached, failures } = pending;
     began = start.toISOString();
-    if (hasHeard) heard = { ...(heard ?? {}), next, after: false };
+    placedGone = false;
+    if (hasHeard) heard = { ...(heard ?? {}), next, after: false, givenUp: false };
     await saved(vehicleId, {
       from: pending.from,
       ask,
@@ -120,119 +130,136 @@ async function step(
     };
   }
 
-  if (next !== undefined) {
-    const prior = priorAt ? await fixAt(priorAt) : undefined;
-    const most = limits.units.replayChunk + (held ? 1 : 0);
-    const rows = await storedFixes.chunk(ident, new Date(next), after, most);
-    if (rows.length > (held ? 1 : 0)) {
-      const entry = {
-        vehicleId,
-        organizationId: vehicleId,
-        messages: rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId })),
-      };
+  /// The thread that is behind goes first, so the two stay a chunk apart: a late message restarts
+  /// both from the earlier cursor, and one left at the start would send the other back there.
+  const heardBehind =
+    heard?.next !== undefined && next !== undefined && Date.parse(heard.next) < Date.parse(next);
+  const order = heardBehind ? (['heard', 'placed'] as const) : (['placed', 'heard'] as const);
+  for (const thread of order) {
+    if (thread === 'placed' && next !== undefined && !placedGone) {
+      turn.thread = 'placed';
+      const prior = priorAt ? await fixAt(priorAt) : undefined;
+      const most = limits.units.replayChunk + (held ? 1 : 0);
+      const rows = await storedFixes.chunk(ident, new Date(next), after, most);
+      if (rows.length > (held ? 1 : 0)) {
+        const entry = {
+          vehicleId,
+          organizationId: vehicleId,
+          messages: rowsToMessages(rows).map((m) => ({ ...m, deviceId: vehicleId })),
+        };
 
-      // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
-      const { engineInputs } = await import('../../domain/ingest/index.js');
-      const { fireTransitions } = await import('../../domain/alerts/index.js');
-      const messages =
-        (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering))[0]
-          ?.messages ?? [];
-      const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
-      const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
-      const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
-      const carry = tail !== undefined && tail !== kept;
-      const cursor = carry ? tail.timestamp.toISOString() : (rows.at(-1)?.timestamp ?? next);
-      const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
-      /// The engine writes its states and intervals through `db`, so a chunk that fails part way
-      /// leaves nothing of itself and the row still points at its start: the next turn feeds it
-      /// again. Its firings go with it: one already written by the live feed or an earlier turn has its key.
-      await db.transaction(async () => {
-        await fireTransitions(
-          await feedVehicle({ ...entry, messages }, prior, settings, placedFeeder),
-          now,
-          undefined,
-          judgedOf({ ...pending, began }),
-        );
-        await saved(vehicleId, {
-          from: pending.from,
-          ask: pending.ask,
-          next: cursor,
-          after: !carry,
-          held: carry,
-          prior: keptAt ?? priorAt,
-          reached: further ? cursor : pending.reached,
-          failures: further ? undefined : pending.failures,
-          began,
-          live,
-          liveFrom,
-          unheard,
-          ...(heard ? { heard } : {}),
-        });
-      });
-      return true;
-    }
-  }
-
-  if (hasHeard && heard && heard.next !== undefined) {
-    const hfrom = new Date(heard.next);
-    const hafter = heard.after ?? false;
-    const until = new Date(now.getTime() + limits.units.fixAhead);
-    const rows = await storedMessages.chunk(ident, hfrom, hafter, limits.units.replayChunk, until);
-    if (rows.length > 0) {
-      const entry = {
-        vehicleId,
-        organizationId: vehicleId,
-        messages: heardRows(rows).map((m) => ({ ...m, deviceId: vehicleId })),
-      };
-      const { engineInputs } = await import('../../domain/ingest/index.js');
-      const { fireTransitions } = await import('../../domain/alerts/index.js');
-      const messages =
-        (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering))[0]
-          ?.messages ?? [];
-      const cursor = rows.at(-1)?.timestamp ?? heard.next;
-      const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
-      const previous = await lastMessageBefore(ident, hfrom, hafter);
-      const prior = previous ? { at: previous, lat: 0, lon: 0 } : undefined;
-      const nextHeard: HeardState = {
-        ...heard,
-        next: cursor,
-        after: true,
-        reached: further ? cursor : heard.reached,
-      };
-      await db.transaction(async () => {
-        await fireTransitions(
-          await feedVehicle({ ...entry, messages }, prior, settings, heardFeeder, false),
-          now,
-          undefined,
-          judgedOf({
-            ...pending,
+        // Loaded here: the ingest and alerts modules feed the engine and read it through this adapter.
+        const { engineInputs } = await import('../../domain/ingest/index.js');
+        const { fireTransitions } = await import('../../domain/alerts/index.js');
+        const messages =
+          (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering))[0]
+            ?.messages ?? [];
+        const kept = dropJumps(messages, prior, gapMs(settings)).at(-1);
+        const tail: NormalizedMessage | undefined = messages.findLast((m) => fixOf(m));
+        const keptAt = kept ? fixOf(kept)?.at.toISOString() : undefined;
+        const carry = tail !== undefined && tail !== kept;
+        const cursor = carry ? tail.timestamp.toISOString() : (rows.at(-1)?.timestamp ?? next);
+        const further = !pending.reached || Date.parse(cursor) > Date.parse(pending.reached);
+        /// The engine writes its states and intervals through `db`, so a chunk that fails part way
+        /// leaves nothing of itself and the row still points at its start: the next turn feeds it
+        /// again. Its firings go with it: one already written by the live feed or an earlier turn has its key.
+        await db.transaction(async () => {
+          await fireTransitions(
+            await feedVehicle({ ...entry, messages }, prior, settings, placedFeeder),
+            now,
+            undefined,
+            judgedOf({ ...pending, began }),
+          );
+          await saved(vehicleId, {
+            from: pending.from,
+            ask: pending.ask,
+            next: cursor,
+            after: !carry,
+            held: carry,
+            prior: keptAt ?? priorAt,
+            reached: further ? cursor : pending.reached,
+            failures: further ? undefined : pending.failures,
             began,
-            live: heard.live,
-            liveFrom: heard.liveFrom,
-          }),
-        );
-        await saved(vehicleId, {
-          from: pending.from,
-          ask: pending.ask,
-          next,
-          after,
-          held,
-          prior: priorAt,
-          reached: pending.reached,
-          failures: further ? undefined : pending.failures,
-          began,
-          live,
-          liveFrom,
-          unheard,
-          heard: nextHeard,
+            live,
+            liveFrom,
+            unheard,
+            ...(heard ? { heard } : {}),
+          });
         });
-      });
-      return true;
+        return true;
+      }
+    }
+
+    if (thread === 'heard' && hasHeard && heard && heard.next !== undefined && !heard.givenUp) {
+      turn.thread = 'heard';
+      const hfrom = new Date(heard.next);
+      const hafter = heard.after ?? false;
+      const clock = new Date(Math.max(now.getTime(), Date.now()));
+      const until = new Date(clock.getTime() + limits.units.fixAhead);
+      const rows = await storedMessages.chunk(
+        ident,
+        hfrom,
+        hafter,
+        limits.units.replayChunk,
+        until,
+      );
+      if (rows.length > 0) {
+        const entry = {
+          vehicleId,
+          organizationId: vehicleId,
+          messages: heardRows(rows).map((m) => ({ ...m, deviceId: vehicleId })),
+        };
+        const { engineInputs } = await import('../../domain/ingest/index.js');
+        const { fireTransitions } = await import('../../domain/alerts/index.js');
+        const messages =
+          (await engineInputs([entry], pending.ask ?? pending.from, undefined, covering, true))[0]
+            ?.messages ?? [];
+        const cursor = rows.at(-1)?.timestamp ?? heard.next;
+        const further = !heard.reached || Date.parse(cursor) > Date.parse(heard.reached);
+        const previous = await lastMessageBefore(ident, hfrom, hafter);
+        const prior = previous ? { at: previous, lat: 0, lon: 0 } : undefined;
+        const nextHeard: HeardState = {
+          ...heard,
+          next: cursor,
+          after: true,
+          reached: further ? cursor : heard.reached,
+          failures: further ? undefined : heard.failures,
+        };
+        await db.transaction(async () => {
+          await fireTransitions(
+            await feedVehicle({ ...entry, messages }, prior, settings, heardFeeder, false),
+            now,
+            undefined,
+            judgedOf({
+              ...pending,
+              began,
+              live: heard.live,
+              liveFrom: heard.liveFrom,
+            }),
+          );
+          await saved(vehicleId, {
+            from: pending.from,
+            ask: pending.ask,
+            next,
+            after,
+            held,
+            prior: priorAt,
+            reached: pending.reached,
+            failures: pending.failures,
+            began,
+            live,
+            liveFrom,
+            unheard,
+            ...(placedGone ? { givenUp: true } : {}),
+            heard: nextHeard,
+          });
+        });
+        return true;
+      }
     }
   }
-
   await saved(vehicleId, null);
-  forgetSpans(vehicleId, 'replay');
+  forgetReplaySpans(vehicleId);
   return false;
 }
 
@@ -260,13 +287,13 @@ export async function runReplays(now = new Date()): Promise<number> {
     const more: string[] = [];
     for (const vehicleId of round.slice(0, budget)) {
       budget -= 1;
-      const turn: { ask?: string } = {};
+      const turn: { ask?: string; thread?: 'placed' | 'heard' } = {};
       try {
         if (await serially(() => step(vehicleId, floor, turn, now))) more.push(vehicleId);
         else done += 1;
       } catch (err) {
-        await serially(() => failedTurn(vehicleId, turn.ask, err, now)).catch((again: unknown) =>
-          failed('a failed recompute not recorded', again, { vehicleId }),
+        await serially(() => failedTurn(vehicleId, turn.ask, err, now, turn.thread)).catch(
+          (again: unknown) => failed('a failed recompute not recorded', again, { vehicleId }),
         );
       }
     }
