@@ -65,10 +65,40 @@ few megabytes at most), sit on the same disk as the clips and are never deleted 
 because the law wants them kept. The TachoSync import needs outbound HTTPS to `api.tacho.teltonika.lt`
 (`FS_TACHOSYNC_URL`) and the `FS_SECRET_KEY` the installer generates, under which it seals the key.
 
-So two vans want 40 GB and ten want 100 GB, and past that it is the disk that gives first: nothing
-here counts vehicles. One process serves them all, because the cameras push and nobody polls.
-Everything but the gateway, the database and Caddy runs in that one Node process: no object
-storage, no Redis, no queue.
+So two vans want 40 GB and ten want 100 GB, and past that it is the disk that gives first unless
+clips and tachograph files go to an S3-compatible bucket: nothing here counts vehicles. One process
+serves them all, because the cameras push and nobody polls. Everything but the gateway, the
+database and Caddy runs in that one Node process: no Redis, no queue.
+
+## Object storage
+
+Clips and tachograph files can live in an S3-compatible bucket instead of on the box's disk. The
+gateway and the server take the same five settings from `.env`: `FS_S3_BUCKET`, `FS_S3_ENDPOINT`,
+`FS_S3_REGION` (default `eu-central-1`), `FS_S3_KEY` and `FS_S3_SECRET`. An endpoint without a
+scheme gets `https://`. Leaving the bucket empty keeps everything on the shared disk. A bucket
+without endpoint, key or secret stops the server at start and names the variable that is missing.
+Live video remains on disk under `FS_LIVE_DIR` either way, as do the gateway's `n9m-probe`
+captures.
+
+The bucket can stay private: cameras send to the gateway, which writes to the bucket directly, and
+the console, downloads, share links and agent tools read every file through the server. The key
+needs permission to list the bucket, get, put and delete objects, and abort multipart uploads.
+Without list, a missing object answers 403 and the server reports a storage failure instead of a
+missing file.
+
+To switch an existing install from its disk to a bucket, copy the media folder without live video
+or probe captures before changing the settings, and again right after the restart to catch files
+written during the switch. Copy the folder fresh before each sync:
+
+```sh
+docker compose cp server:/media/. ./media
+aws s3 sync ./media s3://<bucket>/ --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'clocks.json'
+# set FS_S3_BUCKET and the other four settings in .env, then:
+docker compose up -d gateway server
+# right after the restart, to pick up files written during the switch:
+docker compose cp server:/media/. ./media
+aws s3 sync ./media s3://<bucket>/ --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'clocks.json'
+```
 
 ## Install
 
@@ -165,12 +195,14 @@ finish for up to `FS_SHUTDOWN_GRACE_SECONDS`, and closes the database before it 
 
 ```sh
 docker compose exec -T postgres pg_dump -U routly -Fc routly > routly.dump
-docker compose cp server:/media ./media
+docker compose cp server:/media/. ./media
 ```
 
 The first command dumps the database while the server keeps running; `pg_restore -l
-routly.dump` lists what is in it. The second pulls the clips off the box. That is the whole
-procedure.
+routly.dump` lists what is in it. The second pulls the clips and tachograph files off the box onto
+its disk; when `FS_S3_BUCKET` is set they live in the bucket instead (live video stays under
+`/media/live`), so copy it with `aws s3 sync s3://<bucket>/ ./media-backup` and back up the five S3
+settings alongside `.env`. That is the whole procedure.
 
 Row-level security is forced on every table that carries an `org_id`, so `pg_dump` has to run as
 a superuser or a role with `BYPASSRLS`. The database has two logins: `routly`, the superuser

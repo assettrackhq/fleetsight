@@ -1,5 +1,5 @@
 # The whole product on one box: the gateway cameras dial, the server, Postgres and Caddy for TLS.
-# docker compose up -d with a .env beside it. No bucket, no queue.
+# docker compose up -d with a .env beside it. Object storage is optional; no queue.
 #
 # Both images are published from this repository; `docker compose up -d --build` builds the
 # server from a clone instead, and `gateway/Dockerfile` builds the gateway.
@@ -34,8 +34,13 @@ services:
       FS_FTP_PASSIVE_TO: ${FS_FTP_PASSIVE_TO:-8840}
       FS_DEVICE_TZ: ${FS_DEVICE_TZ:-Asia/Shanghai}
       FS_MEDIA_DIR: /media
-      # Empty bucket on purpose: clips stay on the disk the server also reads.
-      FS_S3_BUCKET: ""
+      # Object storage is shared with the server: an empty bucket keeps clips and tachograph files
+      # on the disk both containers mount. Live video stays under FS_LIVE_DIR on that disk.
+      FS_S3_BUCKET: ${FS_S3_BUCKET:-}
+      FS_S3_ENDPOINT: ${FS_S3_ENDPOINT:-}
+      FS_S3_REGION: ${FS_S3_REGION:-eu-central-1}
+      FS_S3_KEY: ${FS_S3_KEY:-}
+      FS_S3_SECRET: ${FS_S3_SECRET:-}
     volumes:
       - media:/media
     ports:
@@ -93,7 +98,15 @@ services:
       FS_DB_PASSWORD: ""
       FS_DATABASE_URL: postgres://routly_app:${FS_DB_APP_PASSWORD}@postgres:5432/routly
       FS_MEDIA_DIR: /media
-      # The gateway writes playlists under the media directory it shares with the server.
+      # The same bucket settings as the gateway: the server reads, writes and deletes what the
+      # gateway stored. An empty bucket keeps both on the shared media directory.
+      FS_S3_BUCKET: ${FS_S3_BUCKET:-}
+      FS_S3_ENDPOINT: ${FS_S3_ENDPOINT:-}
+      FS_S3_REGION: ${FS_S3_REGION:-eu-central-1}
+      FS_S3_KEY: ${FS_S3_KEY:-}
+      FS_S3_SECRET: ${FS_S3_SECRET:-}
+      # The gateway writes playlists under the media directory it shares with the server; live video
+      # stays on disk even when clips go to a bucket.
       FS_LIVE_DIR: /media/live
       FS_RETENTION_DAYS: ${FS_RETENTION_DAYS:-90}
       FS_SECURE_COOKIE: ${FS_SECURE_COOKIE:-true}

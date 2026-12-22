@@ -73,6 +73,7 @@ export const MEDIA_ROUTES: Route[] = [
       404: apiError,
       410: apiError,
       416: bytes,
+      500: apiError,
     },
   },
   {
@@ -120,7 +121,14 @@ export const MEDIA_ROUTES: Route[] = [
     action: 'media.download',
     kind: 'file',
     serves: 'application/zip as an attachment',
-    answers: { 200: bytes, 401: apiError, 403: apiError, 404: apiError, 413: apiError },
+    answers: {
+      200: bytes,
+      401: apiError,
+      403: apiError,
+      404: apiError,
+      413: apiError,
+      500: apiError,
+    },
   },
   {
     method: 'post',
@@ -173,6 +181,14 @@ export const MEDIA_ROUTES: Route[] = [
     action: null,
     kind: 'file',
     serves: 'the shared clip',
-    answers: { 200: bytes, 206: bytes, 400: apiError, 404: apiError, 410: apiError, 416: bytes },
+    answers: {
+      200: bytes,
+      206: bytes,
+      400: apiError,
+      404: apiError,
+      410: apiError,
+      416: bytes,
+      500: apiError,
+    },
   },
 ];

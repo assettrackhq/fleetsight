@@ -126,6 +126,7 @@ export const SD_ROUTES: Route[] = [
       404: apiError,
       409: apiError,
       429: apiError,
+      500: apiError,
       502: apiError,
       503: apiError,
     },

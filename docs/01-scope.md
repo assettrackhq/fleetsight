@@ -8,8 +8,8 @@ it can ask its own questions with, footage off the card, and an agent that can d
 conversation.
 
 It is sized for a van and up. Ten or so vehicles fit a 100 GB disk at the default ninety-day
-retention (see "What the server needs" in the README) and past that it is the disk that gives
-first, not the schema: nothing here counts vehicles or gates on them.
+retention (see "What the server needs" in the README), with clips and tachograph files optionally
+kept in an S3-compatible bucket; nothing here counts vehicles or gates on them.
 
 ## Kept
 
@@ -87,10 +87,11 @@ each one is a product of its own.
 **Scheduled reports as files.** A report is answered on request, and saved as a question rather than
 as last month's PDF. Export is a download the person asks for, not a job that mails itself.
 
-**Object storage, ClickHouse, Redis, a queue.** At a gigabyte or so of clips per vehicle per month the
-disk is the storage layer and one Postgres is the database. Retention runs on an interval in
-the same process, and a backup is `pg_dump` run as a superuser: row-level security is forced, so a
-role without `BYPASSRLS` dumps no rows.
+**ClickHouse, Redis, a queue.** At a gigabyte or so of clips per vehicle per month the disk is the
+default storage layer, or an optional S3-compatible bucket when `FS_S3_BUCKET` is set; one Postgres
+is the database. Retention runs on an interval in the same process, and a backup is `pg_dump` run as
+a superuser plus the media folder or bucket: row-level security is forced, so a role without
+`BYPASSRLS` dumps no rows.
 
 ## Not a limitation, a different product
 

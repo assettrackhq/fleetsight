@@ -9,7 +9,6 @@ import { limits } from '../../config/limits.js';
 import { MINUTE_MS } from '../../config/time.js';
 import { columns, db } from '../../db/client.js';
 import { audit, event, eventComment, media, telemetry, vehicle } from '../../db/schema.js';
-import { failed } from '../../infra/log.js';
 import { media as storage } from '../../ports/index.js';
 import { readSettings } from '../settings/index.js';
 
@@ -57,6 +56,9 @@ export async function incidentPackage(eventId: string, by: Packager) {
   for (const clip of clips) {
     const kept = clip.status !== 'gone' && storage().holds(clip.storageKey);
     const big = clip.sizeBytes > limits.incident.hashMostBytes;
+    /// A missing file is said out loud; a store that cannot answer is a request error, never a
+    /// file silently reported as missing.
+    const hashed = kept && !big && (await storage().size(clip.storageKey)) !== null;
     files.push({
       id: clip.id,
       kind: clip.kind,
@@ -71,16 +73,10 @@ export async function incidentPackage(eventId: string, by: Packager) {
       heldUntil: clip.heldUntil?.toISOString() ?? null,
       /// A missing hash is said out loud rather than left blank: "too large to hash" and "the file
       /// is not on this disk" are different answers to an insurer.
-      sha256:
-        kept && !big
-          ? await sha256Of(clip.storageKey).catch((err: unknown) => {
-              failed('hashing a clip for an incident pack', err, { clip: clip.id });
-              return null;
-            })
-          : null,
+      sha256: hashed ? await sha256Of(clip.storageKey) : null,
       hashSkipped: big
         ? 'larger than this install hashes'
-        : kept
+        : hashed
           ? null
           : 'file is not on this disk',
       url: `/v1/media/${clip.id}/file`,
