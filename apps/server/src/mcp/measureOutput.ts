@@ -12,6 +12,7 @@ import {
 import { isObject, note, type Seen, unitSummary } from './measure.js';
 import {
   alertOut,
+  auditOut,
   eventCardOut,
   firingOut,
   sensorOut,
@@ -137,6 +138,11 @@ export function answerFor(tool: string, answer: Answer, measurement: Measurement
                 : row,
             ),
           }
+        : data;
+      break;
+    case 'list_audit':
+      out = Array.isArray(data.rows)
+        ? { ...data, rows: data.rows.map((row) => auditOut(row, measurement, seen)) }
         : data;
       break;
     case 'save_report':

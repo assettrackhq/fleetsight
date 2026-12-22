@@ -13,7 +13,6 @@ export const SENSOR_READS: Record<string, ToolShape> = {
     input: schemas.read_sensors,
     annotations: READ,
     run: async (input) => {
-      // Readings are in each sensor's own unit; the MCP boundary converts them to the owner's.
       const id = String(input.unitId ?? '');
       const rawFrom = input.from as string | undefined;
       if (rawFrom === undefined) {

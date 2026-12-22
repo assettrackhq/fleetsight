@@ -717,3 +717,29 @@ it('refuses a day that is not on the calendar and a cursor no page ever handed o
   const screen = await call(client, 'run_dashboard', { dashboardId: 'dash-1', from: '2026-02-30' });
   expect(screen.content[0]?.text).toMatch(/real day/);
 });
+
+function metricKeys(value: unknown, at = ''): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((one, i) => metricKeys(one, `${at}[${i}]`));
+  }
+  if (!value || typeof value !== 'object') return [];
+  const obj = value as Record<string, unknown>;
+  /// A report spec's field ids are identifiers, not answer fields carrying a unit.
+  if (typeof obj.source === 'string' && !('id' in obj)) return [];
+  return Object.entries(obj).flatMap(([key, inner]) => [
+    ...(/(Kmh|Km)$/.test(key) ? [`${at}.${key}`] : []),
+    ...metricKeys(inner, `${at}.${key}`),
+  ]);
+}
+
+it('answers no metric-suffixed key outside a report spec field id', async () => {
+  const client = await connect(keyFor('owner'));
+  const found: string[] = [];
+  for (const tool of SERVED) {
+    const answer = await call(client, tool.name, SAMPLE[tool.name] ?? {});
+    if (answer.structuredContent) {
+      found.push(...metricKeys(answer.structuredContent).map((key) => `${tool.name}:${key}`));
+    }
+  }
+  expect(found).toEqual([]);
+});

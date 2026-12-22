@@ -170,6 +170,42 @@ it('reads a unit and a sensor reading in the owner units', async () => {
   expect(miSpeed?.raw).toBeCloseTo(100 / KM_PER_MILE, 10);
 });
 
+it('honours renamed fields in fields, dotted paths included', async () => {
+  const mi = await connect(keyFor('u-mi', 'k-fields'));
+  const units = await call(mi, 'list_units', {
+    fields: ['id', 'odometer', 'distanceToday', 'trip.settings.moving', 'trip.settings.least'],
+  });
+  const unit = (data(units).rows as Record<string, unknown>[])[0]!;
+  expect(unit.id).toBe('v1');
+  expect(unit.odometer).toBeCloseTo(10, 10);
+  expect(unit.distanceToday).toBe(0);
+  expect(Object.keys((unit.trip as { settings: object }).settings).sort()).toEqual([
+    'least',
+    'moving',
+  ]);
+  expect(unit).not.toHaveProperty('odometerKm');
+  expect(unit).not.toHaveProperty('distanceTodayKm');
+
+  const trips = await call(mi, 'list_trips', {
+    unitId: 'v1',
+    day: '2026-03-02',
+    fields: ['id', 'distance', 'maxSpeed', 'avgSpeed'],
+  });
+  const trip = (data(trips).rows as Record<string, unknown>[])[0]!;
+  expect(Object.keys(trip).sort()).toEqual(['avgSpeed', 'distance', 'id', 'maxSpeed']);
+  expect(trip.distance).toBeCloseTo(10, 10);
+  expect(trip.maxSpeed).toBeCloseTo(55, 10);
+
+  const near = await call(mi, 'find_nearest_units', {
+    lat: 10,
+    lon: 20,
+    fields: ['id', 'distance'],
+  });
+  const first = (data(near).rows as Record<string, unknown>[])[0]!;
+  expect(Object.keys(first).sort()).toEqual(['distance', 'id']);
+  expect(first.distance).toBe(0);
+});
+
 it('saves an alert at 55 mph as 88.51392 km/h and reads it back at 55 mph', async () => {
   const client = await connect(keyFor('u-mi', 'k-alert'));
   const made = await call(client, 'save_alert', {

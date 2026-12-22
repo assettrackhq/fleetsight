@@ -202,10 +202,7 @@ async function reached(to: To, scene: Scene, now: Date) {
     return false;
   });
   return {
-    people: hearing.map((one) => ({
-      ...one,
-      measurement: measurementOf(one.measurement),
-    })),
+    people: hearing.map((one) => ({ ...one, measurement: measurementOf(one.measurement) })),
     held,
   };
 }
@@ -230,7 +227,7 @@ async function email(
   );
   const valuesBy = new Map<string, Awaited<ReturnType<typeof valuesOf>>>();
   const valuesFor = async (measurement: Measurement) => {
-    const key = `${measurement.speed}`;
+    const key = `${measurement.speed}|${measurement.distance}|${measurement.volume}|${measurement.temperature}`;
     let values = valuesBy.get(key);
     if (!values) {
       values = await valuesOf(scene.firing, scene.card, measurement);
@@ -244,26 +241,33 @@ async function email(
   if (owed > 0 && (await lettersSince(now)) + owed > most)
     throw new Skipped(`past ${most} letters an hour, set by FS_ALERT_LETTERS_PER_HOUR`);
   const why = mailConfigured() ? 'the relay did not take the letter' : 'mail is not configured';
+  /// Every value and letter is built before the first send, so a failure here sends nobody anything.
+  const built = new Map<string, { subject: string; text: string; html: string }>();
+  for (const address of to) {
+    const values = await valuesFor(byEmail.get(address) ?? PLAIN_MEASUREMENT);
+    const subject = fillAlert(action.subject, values).trim();
+    const { text, html } = dress(
+      {
+        subject,
+        heading: subject,
+        blocks: [{ text: fillAlert(action.body, values).trim() }],
+        button:
+          values.link && letters.singleButton.trim()
+            ? { label: letters.singleButton, url: values.link }
+            : null,
+      },
+      letters.sender,
+      brandOf(settings),
+    );
+    built.set(address, { subject, text, html });
+  }
   return await each(
     to,
     { ...result, to, held },
-    async (address) => {
-      const values = await valuesFor(byEmail.get(address) ?? PLAIN_MEASUREMENT);
-      const subject = fillAlert(action.subject, values).trim();
-      const { text, html } = dress(
-        {
-          subject,
-          heading: subject,
-          blocks: [{ text: fillAlert(action.body, values).trim() }],
-          button:
-            values.link && letters.singleButton.trim()
-              ? { label: letters.singleButton, url: values.link }
-              : null,
-        },
-        letters.sender,
-        brandOf(settings),
-      );
-      return sendMail({ to: address, subject, text, html, ...envelope(letters) });
+    (address) => {
+      const letter = built.get(address);
+      if (!letter) throw new Error(`no letter built for ${address}`);
+      return sendMail({ to: address, ...letter, ...envelope(letters) });
     },
     why,
   );

@@ -165,6 +165,31 @@ export function sensorOut(reading: unknown, measurement: Measurement, seen: Seen
   return out;
 }
 
+export function auditOut(row: unknown, measurement: Measurement, seen: Seen): unknown {
+  if (!isObject(row) || !isObject(row.detail)) return row;
+  const detail = { ...row.detail };
+  if (!isObject(detail.trip)) return row;
+  const trip = { ...detail.trip };
+  if ('movingKmh' in trip) {
+    if (trip.movingKmh === null) trip.moving = null;
+    else if (typeof trip.movingKmh === 'number') {
+      trip.moving = toSpeed(trip.movingKmh, measurement.speed);
+      note(seen, 'speed');
+    }
+    delete trip.movingKmh;
+  }
+  if ('leastKm' in trip) {
+    if (trip.leastKm === null) trip.least = null;
+    else if (typeof trip.leastKm === 'number') {
+      trip.least = toDistance(trip.leastKm, measurement.distance);
+      note(seen, 'distance');
+    }
+    delete trip.leastKm;
+  }
+  detail.trip = trip;
+  return { ...row, detail };
+}
+
 export function seriesOut(value: unknown, measurement: Measurement, seen: Seen): unknown {
   if (!isObject(value)) return value;
   const originals = Array.isArray(value.sensors)

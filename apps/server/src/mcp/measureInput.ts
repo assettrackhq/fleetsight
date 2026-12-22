@@ -80,6 +80,26 @@ function definitionIn(value: unknown, measurement: Measurement): unknown {
   );
 }
 
+/// A field path as the caller reads it, with each renamed metric-suffixed segment mapped back to
+/// the stored domain field `pick` reads from.
+const STORED_FIELD: Record<string, string> = {
+  odometer: 'odometerKm',
+  distanceToday: 'distanceTodayKm',
+  moving: 'movingKmh',
+  least: 'leastKm',
+  distance: 'distanceKm',
+  maxSpeed: 'maxSpeedKmh',
+  avgSpeed: 'avgSpeedKmh',
+};
+
+const storedField = (field: unknown): unknown => {
+  if (typeof field !== 'string') return field;
+  return field
+    .split('.')
+    .map((part) => STORED_FIELD[part] ?? part)
+    .join('.');
+};
+
 /// The input a tool receives, with every owner-unit value converted to metric before the handler
 /// or the domain sees it.
 export function inputFor(
@@ -87,20 +107,23 @@ export function inputFor(
   input: Record<string, unknown>,
   measurement: Measurement,
 ): Record<string, unknown> {
+  const asked = Array.isArray(input.fields)
+    ? { ...input, fields: input.fields.map(storedField) }
+    : input;
   switch (tool) {
     case 'find_nearest_units': {
-      if (typeof input.within !== 'number') return input;
-      return { ...input, within: fromDistance(input.within, measurement.distance) };
+      if (typeof asked.within !== 'number') return asked;
+      return { ...asked, within: fromDistance(asked.within, measurement.distance) };
     }
     case 'save_alert':
-      return alertIn(input, measurement) as Record<string, unknown>;
+      return alertIn(asked, measurement) as Record<string, unknown>;
     case 'test_alert':
-      return input.alert === undefined
-        ? input
-        : { ...input, alert: alertIn(input.alert, measurement) };
+      return asked.alert === undefined
+        ? asked
+        : { ...asked, alert: alertIn(asked.alert, measurement) };
     case 'update_unit': {
-      if (!isObject(input.trip)) return input;
-      const trip = { ...input.trip };
+      if (!isObject(asked.trip)) return asked;
+      const trip = { ...asked.trip };
       if (trip.moving === null) {
         trip.movingKmh = null;
         delete trip.moving;
@@ -115,20 +138,20 @@ export function inputFor(
         trip.leastKm = fromDistance(trip.least, measurement.distance);
         delete trip.least;
       }
-      return { ...input, trip };
+      return { ...asked, trip };
     }
     case 'save_report':
-      return input.spec === undefined ? input : { ...input, spec: specIn(input.spec, measurement) };
+      return asked.spec === undefined ? asked : { ...asked, spec: specIn(asked.spec, measurement) };
     case 'update_saved_report':
-      return input.spec === undefined ? input : { ...input, spec: specIn(input.spec, measurement) };
+      return asked.spec === undefined ? asked : { ...asked, spec: specIn(asked.spec, measurement) };
     case 'run_report':
-      return input.spec === undefined ? input : { ...input, spec: specIn(input.spec, measurement) };
+      return asked.spec === undefined ? asked : { ...asked, spec: specIn(asked.spec, measurement) };
     case 'save_dashboard':
     case 'update_dashboard':
-      return input.definition === undefined
-        ? input
-        : { ...input, definition: definitionIn(input.definition, measurement) };
+      return asked.definition === undefined
+        ? asked
+        : { ...asked, definition: definitionIn(asked.definition, measurement) };
     default:
-      return input;
+      return asked;
   }
 }
