@@ -98,3 +98,7 @@ client that speaks no HTTP gets the same fifty-two over stdio from `routly mcp`;
 [`plugin/clients/`](../plugin/clients/README.md) holds the snippet for Claude Code, Codex, Cursor and
 VS Code, and in Claude Code the repository installs as a plugin, skills and slash commands included.
 [06-agent-access.md](06-agent-access.md) says why keys carry an action set rather than OAuth.
+
+Log → API requests lists what each API key asked of `/v1/mcp`: every tool call, resource read and
+refused request, with its result, duration, address and user agent, never its arguments. Owners
+read it, and it is kept as long as the install's retention.

@@ -1,5 +1,5 @@
 import { keyCeiling } from '@routly/contract';
-import type { ApiKey, AuditEntry } from '@/api';
+import type { ApiKey, ApiRequest, AuditEntry } from '@/api';
 
 import { drivers } from './drivers.js';
 import { events } from './events.js';
@@ -72,6 +72,18 @@ const AUDIT_ROWS: [string, (i: number) => string | null][] = [
   ['drivers.update', (i) => pick(drivers, i).id],
 ];
 
+const API_CALLS: [string, ApiRequest['result'], string | null][] = [
+  ['list_events', 'ok', null],
+  ['list_units', 'ok', null],
+  ['get_event', 'ok', null],
+  ['get_unit', 'refused', 'not_found'],
+  ['list_events', 'refused', 'invalid_arguments'],
+  ['resource.unit', 'ok', null],
+  ['read_sensors', 'error', 'internal'],
+  ['POST /v1/mcp', 'refused', 'rate_limited'],
+  ['list_units', 'ok', null],
+];
+
 /** What an agent's key reads: the tool it called and what it asked about. */
 const AGENT_ROWS: [string, (i: number) => string | null][] = [
   ['agent.list_events', (i) => pick(units, i).id],
@@ -104,6 +116,26 @@ const trail: AuditEntry[] = Array.from({ length: 140 }, (_, i) => {
     action,
     target: target(i),
     detail: i % 4 === 0 ? 'from 81.224.44.12' : null,
+  };
+});
+
+/** What the demo fleet's keys asked for: mostly reads that worked, now and then a refusal. */
+export const apiRequests: ApiRequest[] = Array.from({ length: 60 }, (_, i) => {
+  const key = pick(keys, i % 7 === 3 ? 1 : 0);
+  const [name, result, code] = pick(API_CALLS, i);
+  return {
+    id: `q${i + 1}`,
+    at: back(i * 41 * MIN),
+    keyId: key.id,
+    keyName: key.name,
+    ownerId: key.ownerId,
+    ownerName: key.ownerName ?? '',
+    name,
+    result,
+    code,
+    ms: 12 + ((i * 37) % 180),
+    ip: i % 7 === 3 ? '198.51.100.23' : '203.0.113.7',
+    userAgent: i % 7 === 3 ? 'python-httpx/0.28' : 'routly-cli/0.2.2 (codex)',
   };
 });
 

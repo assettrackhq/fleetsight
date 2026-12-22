@@ -46,7 +46,18 @@ export function readApiKeyHeader(req: { header(name: string): string | undefined
 
 /// What a token that was sent came to: the key and its organisation, or why there is none. Nothing
 /// at all (null) is for a request that sent no token.
-export type KeyRead = { key: ApiKey; org: string } | { unresolved: 'revoked' | 'unknown' };
+export type KeyRead =
+  | { key: ApiKey; org: string; ownerName: string }
+  | { unresolved: 'revoked'; dead: DeadKey }
+  | { unresolved: 'unknown' };
+
+/// A revoked or ownerless key, named for the request log. Not a caller: it opens nothing.
+export interface DeadKey {
+  id: string;
+  ownerId: string | null;
+  ownerName: string;
+  org: string;
+}
 
 /// The key's owner, and only in the key's own organisation: a row pointing across organisations
 /// finds nobody, so it resolves as revoked rather than as a person somewhere else.
@@ -73,7 +84,12 @@ export async function readApiKey(token: string | null): Promise<KeyRead | null> 
   const row = (
     await acrossOrgs(() =>
       db
-        .select({ key: columns(apiKey), org: apiKey.orgId, ownerRole: user.role })
+        .select({
+          key: columns(apiKey),
+          org: apiKey.orgId,
+          ownerRole: user.role,
+          ownerName: user.name,
+        })
         .from(apiKey)
         .leftJoin(user, ownerOf)
         .where(eq(apiKey.hash, hashApiKey(token))),
@@ -82,18 +98,22 @@ export async function readApiKey(token: string | null): Promise<KeyRead | null> 
   if (!row) return { unresolved: 'unknown' };
   /// A null owner is a legacy fleet key or one whose person was removed: either way it is nobody's,
   /// and a key that is nobody's does not work, whatever its stored role says.
-  if (row.key.revokedAt || !row.ownerRole) return { unresolved: 'revoked' };
+  const ownerName = row.ownerName ?? '';
+  if (row.key.revokedAt || !row.ownerRole) {
+    const { id, ownerUserId: ownerId } = row.key;
+    return { unresolved: 'revoked', dead: { id, ownerId, ownerName, org: row.org } };
+  }
   const owned = asOwned(row.key, row.ownerRole);
 
   const now = Date.now();
   if (row.key.lastUsedAt && now - row.key.lastUsedAt.getTime() < limits.access.keyTouch) {
-    return { key: owned, org: row.org };
+    return { key: owned, org: row.org, ownerName };
   }
   const lastUsedAt = new Date(now);
   await withOrg(row.org, () =>
     db.update(apiKey).set({ lastUsedAt }).where(eq(apiKey.id, row.key.id)),
   );
-  return { key: { ...owned, lastUsedAt }, org: row.org };
+  return { key: { ...owned, lastUsedAt }, org: row.org, ownerName };
 }
 
 /// Whom a key is minted for: it acts as this person, with their role as it stands at each call.

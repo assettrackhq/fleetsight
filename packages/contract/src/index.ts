@@ -1,6 +1,7 @@
 export * from './access.js';
 export * from './alerts.js';
 export * from './alertTest.js';
+export * from './apiRequests.js';
 export * from './appearance.js';
 export * from './brand.js';
 export * from './cards.js';

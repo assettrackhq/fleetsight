@@ -15,6 +15,8 @@ import { failed, log } from './infra/log.js';
 import { bucketOf, waitSeconds } from './infra/rate.js';
 import { type Deps, install } from './ports/index.js';
 import { alerts, firings } from './routes/alerts.js';
+import { logRequest, refusal, whole } from './routes/apiLog.js';
+import { apiRequests } from './routes/apiRequests.js';
 import { auditLog } from './routes/audit.js';
 import { auth } from './routes/auth.js';
 import { commands } from './routes/commands.js';
@@ -87,8 +89,13 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
     c.set('user', null);
     if (token !== null) {
       const read = isMcpPath(c.req.path) ? await readApiKey(token) : null;
-      if (read && 'key' in read) c.set('key', read.key);
-      else if (read) c.set('unresolved', read.unresolved);
+      if (read && 'key' in read) {
+        c.set('key', read.key);
+        c.set('keyOwner', read.ownerName);
+      } else if (read) {
+        c.set('unresolved', read.unresolved);
+        if ('dead' in read) c.set('deadKey', read.dead);
+      }
       await (read && 'org' in read ? withOrg(read.org, next) : next());
       return;
     }
@@ -128,9 +135,13 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   /// A ceiling per caller before any route runs. A key or a session is the caller where there is
   /// one, so a shared office address is not one bucket; otherwise it is the address.
   app.use('/v1/*', async (c, next) => {
-    const who = c.get('key')?.id ?? c.get('user')?.id ?? (callerIp(c) || 'anon');
+    const who =
+      c.get('key')?.id ?? c.get('deadKey')?.id ?? c.get('user')?.id ?? (callerIp(c) || 'anon');
     const wait = await waitSeconds(who, bucketOf(c.req.path));
     if (wait > 0) {
+      if (c.req.path === '/v1/mcp') {
+        await logRequest(c, performance.now(), [refusal(whole(c), 'rate_limited')]);
+      }
       return c.json({ error: 'too many requests' }, 429, { 'retry-after': String(wait) });
     }
     await next();
@@ -165,6 +176,7 @@ export function buildApp(deps: Deps, mount?: (app: Hono<Vars>) => void): Hono<Va
   app.route('/v1/passes', passes);
   app.route('/v1/cameras', cameras);
   app.route('/v1/audit', auditLog);
+  app.route('/v1/api-requests', apiRequests);
   app.route('/v1/events', events);
   app.route('/v1/media', shares);
   app.route('/v1/media', clips);

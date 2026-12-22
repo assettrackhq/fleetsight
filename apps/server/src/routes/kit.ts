@@ -4,6 +4,7 @@ import type { ActingFor } from '@routly/contract';
 import type { Context, MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import type { DeadKey } from '../access/apikey.js';
 import { type Action, can } from '../access/rbac.js';
 import { limits } from '../config/limits.js';
 import { DAY_MS, SECOND_MS } from '../config/time.js';
@@ -24,6 +25,11 @@ export type Vars = {
     /// Why a key that was sent at /v1/mcp resolved to nothing.
     unresolved?: 'revoked' | 'unknown' | null;
     requestId: string;
+    /// The name of the person a resolved key acts for, for the request log.
+    keyOwner?: string;
+    /// A key that was sent at /v1/mcp and no longer works: enough to log and throttle it, and
+    /// never a caller.
+    deadKey?: DeadKey;
     /// Set ahead of core by an edition whose session stands in for someone else.
     actingFor?: ActingFor;
     /// Set ahead of core by an edition that has read core's own session cookie itself, null for no

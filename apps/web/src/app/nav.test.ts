@@ -58,6 +58,7 @@ describe('subLinks', () => {
   it('lists the log pages, gating the audit to those who may read it', () => {
     expect(subLinks(LOG, '/log', owner).map((tab) => tab.label)).toEqual([
       'Audit',
+      'API requests',
       'Alerts',
       'Video requests',
     ]);

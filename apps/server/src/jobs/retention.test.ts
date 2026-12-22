@@ -11,7 +11,7 @@ ports.install({ ...ports.deps(), media: diskMedia(root) });
 
 const { db } = await import('../db/client.js');
 const { dropPositionsBefore } = await import('../domain/ingest/index.js');
-const { audit, sensorChange, telemetry, toolCall } = await import('../db/schema.js');
+const { apiRequest, audit, sensorChange, telemetry, toolCall } = await import('../db/schema.js');
 const { limits } = await import('../config/limits.js');
 const { DAY_MS, HOUR_MS } = await import('../config/time.js');
 const { sweep } = await import('./retention.js');
@@ -83,6 +83,24 @@ it("drops a camera's log past the install's retention, in bites, and keeps the r
   ]);
   expect((await sweep(now)).deviceLog).toBe(count);
   expect((await db.select().from(deviceLog)).map((r) => r.id)).toEqual(['dl-kept']);
+});
+
+it("drops the request log past the install's retention and keeps the rest", async () => {
+  const now = new Date();
+  const { readSettings } = await import('../domain/settings/index.js');
+  const cut = now.getTime() - (await readSettings()).retentionDays * DAY_MS;
+  const row = (id: string, at: number) => ({
+    id,
+    at: new Date(at),
+    keyId: 'k',
+    name: 'list_units',
+    result: 'ok' as const,
+    ms: 1,
+  });
+  await db.insert(apiRequest).values([row('q-old', cut - 60_000), row('q-kept', cut + 60_000)]);
+
+  expect((await sweep(now)).requests).toBe(1);
+  expect((await db.select().from(apiRequest)).map((r) => r.id)).toEqual(['q-kept']);
 });
 
 it('drops nothing by the retention when the retention reads as nothing', async () => {

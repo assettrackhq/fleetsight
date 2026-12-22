@@ -4,10 +4,13 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import type { Context } from 'hono';
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { needsRole } from '../access/apikey.js';
+import { limits } from '../config/limits.js';
 import { clientName } from '../mcp/caller.js';
 import { SERVED } from '../mcp/handlers.js';
 import { createFleetMcpServer } from '../mcp/server.js';
+import { logRequest, outcomesOf, refusal, whole } from './apiLog.js';
 import type { Vars } from './kit.js';
 
 /// A host is letters, digits, dots and dashes, with a port or an IPv6 address in brackets. Anything
@@ -71,7 +74,21 @@ function cardFor(c: Context<Vars>) {
  * the whole reason the scope check sits on the tool call and not here.
  */
 async function speakMcp(c: Context<Vars>): Promise<Response> {
+  const started = performance.now();
   const key = c.get('key');
+  /// Parsed here to bound a batch and to log each message; a body that does not parse is left for
+  /// the transport to refuse in its own words.
+  const sent: unknown =
+    c.req.method === 'POST'
+      ? await c.req.raw
+          .clone()
+          .json()
+          .catch(() => undefined)
+      : undefined;
+  if (Array.isArray(sent) && sent.length > limits.api.batch) {
+    await logRequest(c, started, [refusal(whole(c), 'batch_too_large')]);
+    return refuse(c, 400, -32600, `a batch holds at most ${limits.api.batch} messages`);
+  }
   /// `x-routly-client` is what the CLI sends, naming itself and the agent driving it; any other
   /// client is known by its user agent.
   const server = createFleetMcpServer({
@@ -87,13 +104,36 @@ async function speakMcp(c: Context<Vars>): Promise<Response> {
   /// response, or with the throw: left open, each request would leak a server.
   try {
     await server.connect(transport);
-    return await transport.handleRequest(c.req.raw);
+    const response = await transport.handleRequest(c.req.raw, { parsedBody: sent });
+    if (response.status >= 400) {
+      const code = response.status >= 500 ? 'internal' : 'bad_request';
+      const result = response.status >= 500 ? 'error' : 'refused';
+      await logRequest(c, started, [{ name: whole(c), result, code }]);
+    } else if (sent !== undefined && response.status === 200) {
+      await logRequest(c, started, outcomesOf(sent, await response.clone().json()));
+    }
+    return response;
+  } catch (err) {
+    await logRequest(c, started, [{ name: whole(c), result: 'error', code: 'internal' }]);
+    throw err;
   } finally {
     await server.close();
   }
 }
 
-mcp.post('/', speakMcp);
+/// A refusal in the transport's shape, for the checks made before it is reached.
+const refuse = (c: Context<Vars>, status: 400 | 413, code: number, message: string) =>
+  c.json({ jsonrpc: '2.0', error: { code, message }, id: null }, status);
+
+const bounded = bodyLimit({
+  maxSize: limits.api.body,
+  onError: async (c: Context<Vars>) => {
+    await logRequest(c, performance.now(), [refusal(whole(c), 'body_too_large')]);
+    return refuse(c, 413, -32000, `a request body is at most ${limits.api.body} bytes`);
+  },
+});
+
+mcp.post('/', bounded, speakMcp);
 mcp.delete('/', speakMcp);
 
 /// A browser asking is the console drawing its card; anything else asking is a client opening the

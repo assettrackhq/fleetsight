@@ -1,0 +1,18 @@
+// What one request to /v1/mcp may carry and how much the request log keeps of refusals. Part of
+// the `limits` table, kept apart only for its length.
+
+import { num } from './env.js';
+
+export const apiLimits = {
+  api: {
+    /// Protects the server: a longer body is refused. The MCP transport's own ceiling, which it
+    /// does not apply to a body handed to it parsed.
+    body: num('FS_API_BODY', 4 * 1024 * 1024),
+    /// Protects the server: a longer batch is refused, so one request the rate limit counts once
+    /// cannot write any number of log rows. The transport refuses past 100 on its own.
+    batch: num('FS_API_BATCH', 50),
+    /// Protects the database from a dead or throttled key: rows past it in a minute are not written,
+    /// and the requests are refused all the same. One a second is enough to see what it is doing.
+    refusedRows: num('FS_API_REFUSED_ROWS', 60),
+  },
+};

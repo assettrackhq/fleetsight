@@ -1,5 +1,5 @@
 import type { MintedInvite, Role } from '@/api';
-import { audit, back, DAY, invites, keys, me, users } from '../fixtures';
+import { apiRequests, audit, back, DAY, invites, keys, me, users } from '../fixtures';
 import { page } from '../query';
 import type { Body } from './index.js';
 
@@ -64,6 +64,16 @@ export function handlePeople(
     return { keys: owner ? keys.filter((k) => k.ownerId === owner) : keys };
   }
 
+  if (root === 'api-requests') {
+    const from = query.get('from');
+    const kept = apiRequests.filter(
+      (row) =>
+        (!query.get('key') || row.keyId === query.get('key')) &&
+        (!query.get('result') || row.result === query.get('result')) &&
+        (!from || row.at >= from),
+    );
+    return { ...page(kept, query, 'entries', 50), refusedPerMinute: 60 };
+  }
   if (root === 'audit') {
     const q = (query.get('q') ?? '').toLowerCase();
     const actions = (query.get('action') ?? '').split(',').filter(Boolean);
