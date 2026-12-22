@@ -147,7 +147,11 @@ export function AlertsSettings() {
     {
       key: 'name',
       header: m.common_term_name(),
-      cell: (a) => <span className="font-medium">{a.name}</span>,
+      cell: (a) => (
+        <span className="block max-w-48 truncate font-medium" title={a.name}>
+          {a.name}
+        </span>
+      ),
       sort: (a) => a.name,
     },
     {
@@ -161,6 +165,7 @@ export function AlertsSettings() {
     {
       key: 'condition',
       header: m.settings_table_condition(),
+      hide: 'sm',
       cell: (a) => (
         <span className="text-muted-foreground">
           {conditionText(a.trigger, a.timing, a.edges, places)}
@@ -207,7 +212,7 @@ export function AlertsSettings() {
       <>
         <SectionHead />
         <Problem error={problem} />
-        <div className="grid gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
               <FindBar
@@ -239,7 +244,7 @@ export function AlertsSettings() {
               }
             />
             {mayWrite ? (
-              <SectionRows className="">
+              <SectionRows className="grid-cols-[minmax(0,1fr)]">
                 <ActionRow
                   icon={Plus}
                   label={m.settings_button_new_alert()}

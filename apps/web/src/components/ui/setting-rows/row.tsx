@@ -122,10 +122,10 @@ export function RowSection({
   const flat = useContext(FlatHost);
   if (flat)
     return (
-      <section className="grid">
+      <section className="grid grid-cols-[minmax(0,1fr)]">
         {title === heading ? null : <CardHead title={title} action={action} />}
         {lead}
-        <div className="grid">
+        <div className="grid grid-cols-[minmax(0,1fr)]">
           <InSection.Provider value>{children}</InSection.Provider>
         </div>
       </section>

@@ -18,6 +18,7 @@ import { settingsListFor, settingsSectionOf } from '@/app/nav';
 import { FillHost, FlatHost, HostHeading } from '@/components/layout/ContentContext';
 import { SheetSlot } from '@/components/layout/Page';
 import { useMove } from '@/components/nav';
+import { Badge } from '@/components/ui/badge';
 import { ErrorBoundary } from '@/components/ui/boundary';
 import { CloseButton } from '@/components/ui/button';
 import { SearchField } from '@/components/ui/field';
@@ -67,11 +68,7 @@ const atSettingsRoot = (pathname: string) =>
 
 /** The "Soon" badge on a section that has no screen yet. */
 function Soon() {
-  return (
-    <span className="rounded-full border border-border px-1.5 text-micro text-muted-foreground">
-      {m.settings_badge_soon()}
-    </span>
-  );
+  return <Badge>{m.settings_badge_soon()}</Badge>;
 }
 
 function Dialog({
@@ -128,17 +125,17 @@ function Dialog({
         if (e.target === e.currentTarget) onClose();
       }}
       className={cn(
-        'fixed inset-0 m-auto flex max-w-none flex-col overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-pop max-lg:h-dvh max-lg:w-full max-lg:rounded-none max-lg:border-0',
+        'fixed inset-0 m-auto flex max-w-none flex-col overflow-hidden rounded-xl border border-border bg-card p-0 text-foreground shadow-pop max-lg:h-dvh max-lg:max-h-none max-lg:w-full max-lg:rounded-none max-lg:border-0',
         DIALOG_HEIGHT,
         DIALOG_WIDTH,
       )}
     >
       <Layer.Provider value={node}>
-        <header className="flex h-head shrink-0 items-center gap-2 border-b border-border pr-2 pl-4">
+        <header className="flex h-head shrink-0 items-center gap-2 border-b border-border pr-2 pl-4 pointer-coarse:h-12">
           <h2 id={titleId} className="flex-1 text-heading font-semibold">
             {m.common_term_settings()}
           </h2>
-          <CloseButton onClose={onClose} />
+          <CloseButton onClose={onClose} className="focus-visible:-outline-offset-2" />
         </header>
         <div className="flex min-h-0 flex-1">
           {showNav ? (

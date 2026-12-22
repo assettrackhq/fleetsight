@@ -47,7 +47,8 @@ const PART: Record<string, string> = {
 };
 
 // The width the letter is written for, so the preview shows it as mail clients will.
-const PREVIEW_COLUMN = '@min-[64rem]:grid-cols-[minmax(0,1fr)_minmax(0,620px)]';
+const PREVIEW_COLUMN =
+  'grid-cols-[minmax(0,1fr)] @min-[64rem]:grid-cols-[minmax(0,1fr)_minmax(0,620px)]';
 const SENDER = { senderName: 'name', replyTo: 'replyTo', signature: 'signature' } as const;
 
 /// The letters block with one field set: a sender's field inside `sender`, a template at the top.
@@ -212,7 +213,7 @@ function Editor({ data, reload }: { data: Settings; reload: () => void }) {
     <>
       <Problem error={error} />
       <div className={`grid items-start gap-y-8 gap-x-6 ${PREVIEW_COLUMN}`}>
-        <div className="grid min-w-0 gap-8">
+        <div className="grid grid-cols-[minmax(0,1fr)] min-w-0 gap-8">
           <RowSection title={m.settings_panel_mail()}>
             <ValueRow
               icon={Mail}
