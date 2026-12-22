@@ -29,10 +29,10 @@ same `FS_S3_BUCKET`, `FS_S3_ENDPOINT`, `FS_S3_REGION` (default `eu-central-1`), 
 `FS_S3_SECRET` settings and uses the same path-style URL, so both name the same object; a bucket
 without the endpoint, key or secret stops the server at start and names the missing variable.
 
-Live video stays on disk: HLS playlists and segments remain under `FS_LIVE_DIR`, and the gateway's
-`n9m-probe` captures stay under the media directory, whatever the bucket holds. The bucket can stay
-private: cameras send to the gateway, which writes to the bucket directly, and the console,
-downloads, share links and agent tools always read files through the server.
+The disk keeps `live` (HLS playlists and segments under `FS_LIVE_DIR`), `n9m-probe`, `spool`,
+`clocks.json` and `usage.json` whatever the bucket holds. The bucket can stay private: cameras send
+to the gateway, which writes to the bucket directly, and the console, downloads, share links and
+agent tools always read files through the server.
 
 The access key needs permission to list the bucket, get, put and delete objects, and abort multipart
 uploads. Listing is not optional: without it, a missing object answers `403 Access Denied` instead

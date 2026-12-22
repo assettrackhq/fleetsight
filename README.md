@@ -82,10 +82,10 @@ behind that URL is not up yet: until it is, use `deploy/compose.yaml` or
 
 **Where is the video stored?**
 On the install's own disk by default, or in an S3-compatible bucket when `FS_S3_BUCKET` and its
-credentials are set (live video stays on disk). A clip leaves the install only as a signed-in
-download or a share link with a password and an end date; the bucket can stay private because files
-are always served through the server. Views, downloads and opened share links are written to the
-audit log.
+credentials are set (live, n9m-probe, spool, clocks.json and usage.json stay on disk). A clip leaves
+the install only as a signed-in download or a share link with a password and an end date; the
+bucket can stay private because files are always served through the server. Views, downloads and
+opened share links are written to the audit log.
 
 **Who can see what?**
 Three roles answer from one table of twenty-six actions: a viewer watches and reads and takes no copy,

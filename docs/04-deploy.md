@@ -77,8 +77,8 @@ gateway and the server take the same five settings from `.env`: `FS_S3_BUCKET`, 
 `FS_S3_REGION` (default `eu-central-1`), `FS_S3_KEY` and `FS_S3_SECRET`. An endpoint without a
 scheme gets `https://`. Leaving the bucket empty keeps everything on the shared disk. A bucket
 without endpoint, key or secret stops the server at start and names the variable that is missing.
-Live video remains on disk under `FS_LIVE_DIR` either way, as do the gateway's `n9m-probe`
-captures.
+The disk keeps `live` (HLS playlists and segments under `FS_LIVE_DIR`), `n9m-probe`, `spool`,
+`clocks.json` and `usage.json` either way.
 
 The bucket can stay private: cameras send to the gateway, which writes to the bucket directly, and
 the console, downloads, share links and agent tools read every file through the server. The key
@@ -104,14 +104,16 @@ export AWS_DEFAULT_REGION="$FS_S3_REGION"
 
 docker compose cp server:/media/. ./media
 aws s3 sync ./media s3://<bucket>/ \
-  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'clocks.json' \
+  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'spool/*' \
+  --exclude 'clocks.json' --exclude 'usage.json' \
   --endpoint-url "$FS_S3_ENDPOINT"
 
 docker compose stop gateway server
 rm -rf ./media && mkdir ./media
 docker compose cp server:/media/. ./media
 aws s3 sync ./media s3://<bucket>/ --delete \
-  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'clocks.json' \
+  --exclude 'live/*' --exclude 'n9m-probe/*' --exclude 'spool/*' \
+  --exclude 'clocks.json' --exclude 'usage.json' \
   --endpoint-url "$FS_S3_ENDPOINT"
 
 # set FS_S3_BUCKET, FS_S3_ENDPOINT, FS_S3_REGION, FS_S3_KEY and FS_S3_SECRET in .env, then:
@@ -119,13 +121,16 @@ docker compose up -d gateway server
 ```
 
 Once an old clip and a clip recorded after the restart both play, remove the old clip and tachograph
-files from the media volume and `./media`, keeping `live`, `n9m-probe` and `clocks.json`:
+files from the media volume and `./media`, keeping `live`, `n9m-probe`, `spool`, `clocks.json` and
+`usage.json`:
 
 ```sh
 docker compose exec server find /media -mindepth 1 -maxdepth 1 \
-  ! -name live ! -name n9m-probe ! -name clocks.json -exec rm -rf {} +
+  ! -name live ! -name n9m-probe ! -name spool ! -name clocks.json ! -name usage.json \
+  -exec rm -rf {} +
 find ./media -mindepth 1 -maxdepth 1 \
-  ! -name live ! -name n9m-probe ! -name clocks.json -exec rm -rf {} +
+  ! -name live ! -name n9m-probe ! -name spool ! -name clocks.json ! -name usage.json \
+  -exec rm -rf {} +
 ```
 
 ## Install
@@ -228,8 +233,9 @@ docker compose cp server:/media/. ./media
 
 The first command dumps the database while the server keeps running; `pg_restore -l
 routly.dump` lists what is in it. The second pulls the clips and tachograph files off the box onto
-its disk; when `FS_S3_BUCKET` is set they live in the bucket instead (live video stays under
-`/media/live`), so copy it with the same CLI key, secret, region and endpoint as the switch:
+its disk; when `FS_S3_BUCKET` is set they live in the bucket instead, while `live`, `n9m-probe`,
+`spool`, `clocks.json` and `usage.json` stay on the disk. Copy the bucket with the same CLI key,
+secret, region and endpoint as the switch:
 
 ```sh
 aws s3 sync s3://<bucket>/ ./media-backup --endpoint-url "$FS_S3_ENDPOINT"

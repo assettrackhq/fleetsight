@@ -34,8 +34,9 @@ services:
       FS_FTP_PASSIVE_TO: ${FS_FTP_PASSIVE_TO:-8840}
       FS_DEVICE_TZ: ${FS_DEVICE_TZ:-Asia/Shanghai}
       FS_MEDIA_DIR: /media
-      # Object storage is shared with the server: an empty bucket keeps clips and tachograph files
-      # on the disk both containers mount. Live video stays under FS_LIVE_DIR on that disk.
+      # Object storage is shared with the server: with an empty bucket clips and tachograph files
+      # use the disk both containers mount. The disk also keeps live (under FS_LIVE_DIR),
+      # n9m-probe, spool, clocks.json and usage.json either way.
       FS_S3_BUCKET: ${FS_S3_BUCKET:-}
       FS_S3_ENDPOINT: ${FS_S3_ENDPOINT:-}
       FS_S3_REGION: ${FS_S3_REGION:-eu-central-1}
@@ -105,8 +106,8 @@ services:
       FS_S3_REGION: ${FS_S3_REGION:-eu-central-1}
       FS_S3_KEY: ${FS_S3_KEY:-}
       FS_S3_SECRET: ${FS_S3_SECRET:-}
-      # The gateway writes playlists under the media directory it shares with the server; live video
-      # stays on disk even when clips go to a bucket.
+      # The gateway writes playlists under the media directory it shares with the server; live,
+      # n9m-probe, spool, clocks.json and usage.json stay on disk even when clips go to a bucket.
       FS_LIVE_DIR: /media/live
       FS_RETENTION_DAYS: ${FS_RETENTION_DAYS:-90}
       FS_SECURE_COOKIE: ${FS_SECURE_COOKIE:-true}
