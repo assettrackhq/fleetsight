@@ -12,7 +12,7 @@ unitViewsRoute.put('/', may('settings.write'), async (c) => {
   const result = await writeUnitViews(await bodyOf<object>(c));
   if ('error' in result) return c.json({ error: result.error }, 400);
   await audited(c, 'unit-views.write', '', {
-    views: result.map((v) => ({ id: v.id, name: v.name, cards: v.cards.length })),
+    views: result.map(({ cards, ...v }) => ({ ...v, cards: cards.length })),
   });
   return c.json({ views: result });
 });

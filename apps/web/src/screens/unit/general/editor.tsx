@@ -1,7 +1,7 @@
-// The fleet's views of a unit, worked as dashboards are: the views as tabs with the toolbar in the
-// same row, and a ⚙ at its end. Settings and a unit's General both show this; only the unit the
-// cards read differs. Moving, copying and deleting a view are kept at once; Edit view opens the
-// grid's editing, which changes nothing until Save.
+// The views of a unit, worked as dashboards are: the views as tabs with the toolbar in the same
+// row, and a ⚙ at its end. A unit's General shows the views for that unit, Objects every view over
+// a unit picked for the purpose. Moving, copying and deleting a view are kept at once; Edit view
+// opens the grid's editing, which changes nothing until Save.
 
 import { type ReactNode, useState } from 'react';
 import { can } from '@/access';
@@ -15,6 +15,7 @@ import { Problem } from '@/components/ui/notice';
 import { Panel } from '@/components/ui/panel';
 import { TabStrip } from '@/components/ui/tabs';
 import type { When } from '@/domain/period';
+import { useUnitGroups } from '@/domain/unitGroups';
 import { m } from '@/paraglide/messages.js';
 import { UnitPeriod } from '../period';
 import { builtIn } from './cards';
@@ -22,24 +23,22 @@ import { scopeOf } from './data/model';
 import { ViewGrid } from './grid';
 import type { Spot } from './layout';
 import { AddList, CardPanel } from './panel';
+import { TargetField, targetName } from './target';
 import { ViewPanel } from './view-panel';
-import { type Card, newViewId, useFleetViews, type View } from './views';
+import { BUILT_IN, type Card, moved, newViewId, useFleetViews, type View, viewsOf } from './views';
 
-const moved = (views: View[], id: string, by: -1 | 1) => {
-  const at = views.findIndex((v) => v.id === id);
-  const to = at + by;
-  if (at < 0 || to < 0 || to >= views.length) return views;
-  const next = [...views];
-  const [one] = next.splice(at, 1);
-  if (one) next.splice(to, 0, one);
-  return next;
-};
+/** Which ways a tab moves: the standard view is always first, so nothing passes it. */
+const ends = (at: number, count: number) => ({
+  first: at <= 1,
+  last: at === 0 || at === count - 1,
+});
 
 type MenuArgs = {
-  views: View[];
+  view: View;
   at: number;
+  count: number;
   busy: boolean;
-  onNew: (view: View) => void;
+  onNew: () => void;
   onEdit: () => void;
   onDuplicate: () => void;
   onMove: (by: -1 | 1) => void;
@@ -47,30 +46,32 @@ type MenuArgs = {
 };
 
 /** The ⚙ menu: a view is moved, copied or deleted at once, and Edit opens the grid's editing. */
-function viewMenu({ views, at, busy, onNew, onEdit, onDuplicate, onMove, onDelete }: MenuArgs) {
+function viewMenu(p: MenuArgs) {
+  const { view, busy, onNew, onEdit, onDuplicate, onMove, onDelete } = p;
+  const { first, last } = ends(p.at, p.count);
   const items: MenuItem[] = [
     {
       label: m.unit_menu_new_view(),
       icon: <Plus />,
       disabled: busy,
-      onSelect: () => onNew({ id: newViewId(), name: m.unit_menu_new_view(), cards: builtIn() }),
+      onSelect: onNew,
     },
     { label: m.unit_menu_edit_view(), icon: <Pencil />, disabled: busy, onSelect: onEdit },
     { ...duplicateItem(onDuplicate), disabled: busy },
     {
       label: m.unit_menu_move_left(),
       icon: <ArrowLeft />,
-      disabled: busy || at === 0,
+      disabled: busy || first,
       onSelect: () => onMove(-1),
     },
     {
       label: m.unit_menu_move_right(),
       icon: <ArrowRight />,
-      disabled: busy || at === views.length - 1,
+      disabled: busy || last,
       onSelect: () => onMove(1),
     },
   ];
-  if (views.length > 1) {
+  if (view.id !== BUILT_IN) {
     items.push({ ...deleteItem(onDelete), disabled: busy });
   }
   return items;
@@ -78,6 +79,7 @@ function viewMenu({ views, at, busy, onNew, onEdit, onDuplicate, onMove, onDelet
 
 type AsideProps = {
   view: View;
+  target: ReactNode;
   at: number;
   count: number;
   spot: Spot | null;
@@ -121,16 +123,16 @@ function ViewAside(p: AsideProps) {
   }
   return (
     <ViewPanel
+      target={view.id === BUILT_IN ? undefined : p.target}
       name={view.name}
       onName={p.onRename}
       cards={view.cards}
       onChange={p.onChange}
       onPick={p.onPick}
-      first={p.at === 0}
-      last={p.at === p.count - 1}
+      {...ends(p.at, p.count)}
       onMove={p.onMove}
       onDuplicate={p.onDuplicate}
-      onDelete={p.count > 1 ? p.onDelete : undefined}
+      onDelete={view.id === BUILT_IN ? undefined : p.onDelete}
     />
   );
 }
@@ -139,15 +141,19 @@ export function ViewsEditor({
   unit,
   me,
   when,
+  fleet,
   picker,
 }: {
-  unit: Unit | undefined;
+  unit: Unit;
   me: Me;
   when: When;
+  /** Every unit, where every view is listed and not only this unit's. */
+  fleet?: Unit[];
   /** What picks the unit the cards read, where the page does not already name one. */
   picker?: ReactNode;
 }) {
   const { views: saved, error: loadError, reload, save } = useFleetViews();
+  const { groups, error: groupsError } = useUnitGroups();
   const { send, busy, error: sendError } = useSend();
   const [current, setCurrent] = useState<string | null>(null);
   /** Every view as edited, until Save or Cancel. */
@@ -167,10 +173,13 @@ export function ViewsEditor({
       );
     return <Skeletons n={3} className="h-40" />;
   }
+  if (!groups && groupsError === null) return <Skeletons n={3} className="h-40" />;
+  const known = groups ?? [];
   const mayEdit = can(me, 'settings.write');
   const views = draft ?? saved;
-  const view = views.find((v) => v.id === current) ?? (views[0] as View);
-  const at = views.indexOf(view);
+  const shown = fleet ? views : viewsOf(views, unit.id, known);
+  const view = shown.find((v) => v.id === current) ?? (shown[0] as View);
+  const at = shown.indexOf(view);
   const put = (next: View) => setDraft(views.map((v) => (v.id === view.id ? next : v)));
   const keep = (cards: Card[]) => put({ ...view, cards });
   const stop = () => {
@@ -182,14 +191,21 @@ export function ViewsEditor({
     id: newViewId(),
     name: m.common_text_copy_name({ name: view.name }),
   });
-  const withCopy = (copy: View) => [...views.slice(0, at + 1), copy, ...views.slice(at + 1)];
+  const withCopy = (copy: View) => views.flatMap((v) => (v.id === view.id ? [v, copy] : [v]));
 
   const items = mayEdit
     ? viewMenu({
-        views,
+        view,
         at,
+        count: shown.length,
         busy,
-        onNew: (one) => {
+        onNew: () => {
+          const one: View = {
+            id: newViewId(),
+            name: m.unit_menu_new_view(),
+            cards: builtIn(),
+            ...(fleet ? {} : { shownOn: { unitId: unit.id } }),
+          };
           setDraft([...views, one]);
           setCurrent(one.id);
         },
@@ -202,7 +218,7 @@ export function ViewsEditor({
           })();
         },
         onMove: (by) => {
-          void send(() => save(moved(views, view.id, by)));
+          void send(() => save(moved(views, shown, view.id, by)));
         },
         onDelete: () => setDropping(true),
       })
@@ -217,7 +233,16 @@ export function ViewsEditor({
             setCurrent(id);
             pick(null);
           }}
-          options={views.map((v) => ({ value: v.id, label: v.name || '—' }))}
+          options={shown.map((v) => ({
+            value: v.id,
+            label:
+              fleet && v.shownOn
+                ? m.unit_tab_view_for({
+                    name: v.name || '—',
+                    target: targetName(v.shownOn, fleet, known),
+                  })
+                : v.name || '—',
+          }))}
         />
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {picker}
@@ -246,53 +271,60 @@ export function ViewsEditor({
           <GearMenu items={items} />
         )}
       </div>
-      <Problem error={sendError ?? loadError} />
-      {unit ? (
-        <ViewGrid
-          key={unit.id}
-          scope={scopeOf(unit)}
-          me={me}
-          when={when}
-          cards={view.cards}
-          editing={draft !== null}
-          onChange={keep}
-          picked={picked}
-          onPick={pick}
-          drawn={spot}
-          onDraw={(spot) => {
-            setPicked(null);
-            setSpot(spot);
-          }}
-          aside={
-            draft ? (
-              <ViewAside
-                view={view}
-                at={at}
-                count={views.length}
-                spot={spot}
-                picked={picked}
-                scope={scopeOf(unit)}
-                me={me}
-                when={when}
-                onChange={keep}
-                onPick={pick}
-                onSpot={setSpot}
-                onRename={(name) => put({ ...view, name })}
-                onMove={(by) => setDraft(moved(views, view.id, by))}
-                onDuplicate={() => {
-                  const copy = copyOf();
-                  setDraft(withCopy(copy));
-                  setCurrent(copy.id);
-                }}
-                onDelete={() => {
-                  setDraft(views.filter((v) => v.id !== view.id));
-                  setCurrent(null);
-                }}
-              />
-            ) : null
-          }
-        />
-      ) : null}
+      <Problem error={sendError ?? loadError ?? groupsError} />
+      <ViewGrid
+        key={unit.id}
+        scope={scopeOf(unit)}
+        me={me}
+        when={when}
+        cards={view.cards}
+        editing={draft !== null}
+        onChange={keep}
+        picked={picked}
+        onPick={pick}
+        drawn={spot}
+        onDraw={(spot) => {
+          setPicked(null);
+          setSpot(spot);
+        }}
+        aside={
+          draft ? (
+            <ViewAside
+              view={view}
+              target={
+                <TargetField
+                  value={view.shownOn}
+                  unit={unit}
+                  fleet={fleet}
+                  groups={known}
+                  onChange={(shownOn) => put({ ...view, shownOn })}
+                />
+              }
+              at={at}
+              count={shown.length}
+              spot={spot}
+              picked={picked}
+              scope={scopeOf(unit)}
+              me={me}
+              when={when}
+              onChange={keep}
+              onPick={pick}
+              onSpot={setSpot}
+              onRename={(name) => put({ ...view, name })}
+              onMove={(by) => setDraft(moved(views, shown, view.id, by))}
+              onDuplicate={() => {
+                const copy = copyOf();
+                setDraft(withCopy(copy));
+                setCurrent(copy.id);
+              }}
+              onDelete={() => {
+                setDraft(views.filter((v) => v.id !== view.id));
+                setCurrent(null);
+              }}
+            />
+          ) : null
+        }
+      />
       <Confirm
         open={dropping}
         onClose={() => setDropping(false)}
