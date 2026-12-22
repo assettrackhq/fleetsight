@@ -691,5 +691,17 @@
   "settings_trash_kind_sensor_template_entry": "Template sensor",
   "settings_trash_kind_driver_assignment": "Driver assignment",
   "settings_trash_kind_person": "Person",
-  "settings_trash_kind_invite": "Invitation"
+  "settings_trash_kind_invite": "Invitation",
+  "settings_badge_api_error": "Error",
+  "settings_badge_api_ok": "OK",
+  "settings_badge_api_refused": "Refused",
+  "settings_field_api_requests_filter": "Filter by key, result or period",
+  "settings_table_api_request": "Request",
+  "settings_table_api_from": "From",
+  "settings_table_api_duration": "Duration",
+  "settings_table_api_result": "Result",
+  "settings_term_api_key": "Key",
+  "settings_term_api_result": "Result",
+  "settings_text_api_ms": "{ms} ms",
+  "settings_tip_api_capped": "One key writes at most {count} refusals a minute for being revoked, expired or too fast; the rest are not listed."
 }

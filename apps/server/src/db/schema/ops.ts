@@ -1,4 +1,4 @@
-import { AUDIT_ACTOR_KINDS } from '@routly/contract';
+import { API_RESULTS, AUDIT_ACTOR_KINDS } from '@routly/contract';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -94,6 +94,30 @@ export const audit = pgTable(
     index('audit_action').on(t.action, t.at),
     index('audit_target').on(t.target, t.at),
     byOrg('audit', t),
+  ],
+);
+
+/// One row per tool call, resource read or refused request of an API key. No foreign key to the key:
+/// the owner's name is kept as it was, and the row lives only as long as the retention.
+export const apiRequest = pgTable(
+  'api_request',
+  {
+    orgId: orgId(),
+    id: text('id').primaryKey(),
+    at: stamp('at').notNull().defaultNow(),
+    keyId: text('key_id').notNull(),
+    ownerId: text('owner_id'),
+    ownerName: text('owner_name').notNull().default(''),
+    name: text('name').notNull(),
+    result: text('result', { enum: API_RESULTS }).notNull(),
+    code: text('code'),
+    ms: integer('ms').notNull(),
+    ip: text('ip').notNull().default(''),
+    userAgent: text('user_agent').notNull().default(''),
+  },
+  (t) => [
+    index('api_request_at').on(t.orgId, t.at),
+    index('api_request_key').on(t.orgId, t.keyId, t.at),
   ],
 );
 

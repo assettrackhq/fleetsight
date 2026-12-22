@@ -70,7 +70,10 @@ it('revokes a removed person’s API keys in the same transaction, and keeps the
   const [after] = await db.select().from(apiKey).where(eq(apiKey.id, row.id));
   expect(after?.revokedAt).not.toBeNull();
   expect(after?.ownerUserId).toBeNull();
-  expect(await readApiKey(token)).toEqual({ unresolved: 'revoked' });
+  expect(await readApiKey(token)).toMatchObject({
+    unresolved: 'revoked',
+    dead: { id: expect.any(String) },
+  });
   const [revoke] = await db.select().from(audit).where(eq(audit.action, 'keys.revoke'));
   expect(revoke).toMatchObject({ target: row.id, actorId: owner.id });
   expect(revoke?.detail).toMatchObject({ owner: 'u-bob', personRemoved: 'u-bob' });

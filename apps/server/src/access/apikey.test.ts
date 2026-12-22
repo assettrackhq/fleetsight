@@ -53,7 +53,10 @@ it('keeps an owner’s key inside the ceiling', async () => {
 });
 
 it('resolves a key with no owner as revoked, whatever its stored role', async () => {
-  expect(await readApiKey(await keyOf(null))).toEqual({ unresolved: 'revoked' });
+  expect(await readApiKey(await keyOf(null))).toMatchObject({
+    unresolved: 'revoked',
+    dead: { id: expect.any(String) },
+  });
 });
 
 it('resolves as revoked when the key and its owner sit in different organisations', async () => {
@@ -65,5 +68,8 @@ it('resolves as revoked when the key and its owner sit in different organisation
   await acrossOrgs(() =>
     db.update(apiKey).set({ orgId: 'elsewhere' }).where(eq(apiKey.ownerUserId, 'u-cross')),
   );
-  expect(await readApiKey(token)).toEqual({ unresolved: 'revoked' });
+  expect(await readApiKey(token)).toMatchObject({
+    unresolved: 'revoked',
+    dead: { id: expect.any(String) },
+  });
 });

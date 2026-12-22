@@ -11,7 +11,7 @@ import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
 import { answerFor, inputFor, measurementFor, resourceFor } from './units.js';
-import { type Answer, fail, scrub } from './wire.js';
+import { type Answer, fail, REFUSED_MARK, scrub } from './wire.js';
 
 const refusedInside = (tool: string) =>
   fail(
@@ -242,8 +242,10 @@ const missing = (what: string, id: string) =>
  * worth writing out — the text half says the same thing a second time.
  */
 const contents = (uri: string, body: Answer | Record<string, unknown>) => {
-  const data = 'structuredContent' in body ? body.structuredContent : body;
+  const answer = 'structuredContent' in body ? (body as Answer) : null;
+  const data = answer ? answer.structuredContent : body;
   return {
     contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(data, null, 2) }],
+    ...(answer?.isError ? { _meta: { [REFUSED_MARK]: answer.structuredContent?.code } } : {}),
   };
 };

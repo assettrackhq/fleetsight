@@ -158,7 +158,7 @@ export const SETTINGS_ROUTES: Route[] = [
     action: null,
     kind: 'opaque',
     serves: 'JSON-RPC 2.0',
-    answers: { 200: bytes },
+    answers: { 200: bytes, 400: bytes, 413: bytes },
   },
   {
     method: 'delete',

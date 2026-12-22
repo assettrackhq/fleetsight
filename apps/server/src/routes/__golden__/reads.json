@@ -427,6 +427,16 @@
     },
     "status": 200
   },
+  "/v1/api-requests": {
+    "body": {
+      "entries": [],
+      "page": 1,
+      "pageSize": 50,
+      "refusedPerMinute": 60,
+      "total": 0
+    },
+    "status": 200
+  },
   "/v1/audit": {
     "body": {
       "entries": [

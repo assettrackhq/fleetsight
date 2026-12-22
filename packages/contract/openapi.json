@@ -1403,6 +1403,102 @@
         "x-routly-action": "keys.write"
       }
     },
+    "/v1/api-requests": {
+      "get": {
+        "summary": "What API keys asked for, newest first.",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Only this key's requests, by its id.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": ["ok", "refused", "error"]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "A day or an instant; a day is read in the install zone.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "As `from`, the day or instant included.",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiRequestPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-routly-action": "audit.read"
+      }
+    },
     "/v1/device": {
       "post": {
         "summary": "Start a sign-in from a terminal. Anyone may ask; only a person in the console approves.",
@@ -1997,6 +2093,12 @@
         "parameters": [],
         "responses": {
           "200": {
+            "description": "JSON-RPC 2.0"
+          },
+          "400": {
+            "description": "JSON-RPC 2.0"
+          },
+          "413": {
             "description": "JSON-RPC 2.0"
           }
         }
@@ -13652,6 +13754,106 @@
           "lastUsedAt",
           "revokedAt"
         ],
+        "additionalProperties": false
+      },
+      "ApiRequest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "keyId": {
+            "type": "string"
+          },
+          "keyName": {
+            "type": "string"
+          },
+          "ownerId": {
+            "type": ["string", "null"]
+          },
+          "ownerName": {
+            "type": "string",
+            "description": "The owner's name as it was; empty when the key had none."
+          },
+          "name": {
+            "type": "string",
+            "description": "The tool, `resource.unit`, `resource.event` or `resource`, or the method and route of a request refused as a whole."
+          },
+          "result": {
+            "type": "string",
+            "enum": ["ok", "refused", "error"]
+          },
+          "code": {
+            "description": "Why it was not `ok`; null exactly when it was.",
+            "type": ["string", "null"]
+          },
+          "ms": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "How long the request took; the messages of one batch share it."
+          },
+          "ip": {
+            "type": "string",
+            "description": "Empty when no readable address came with the request."
+          },
+          "userAgent": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "keyId",
+          "keyName",
+          "ownerId",
+          "ownerName",
+          "name",
+          "result",
+          "code",
+          "ms",
+          "ip",
+          "userAgent"
+        ],
+        "additionalProperties": false
+      },
+      "ApiRequestPage": {
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiRequest"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "page": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "pageSize": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991
+          },
+          "refusedPerMinute": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "Rows kept per key per minute for a dead key and for rate limit refusals; past it none are."
+          }
+        },
+        "required": ["entries", "total", "page", "pageSize", "refusedPerMinute"],
         "additionalProperties": false
       },
       "Appearance": {
