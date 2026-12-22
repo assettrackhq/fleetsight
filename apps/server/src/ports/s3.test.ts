@@ -12,7 +12,7 @@ import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 import { diskMedia } from './disk.js';
 import type { Media } from './index.js';
-import { openDeps } from './open.js';
+import { mediaFromEnv, openDeps } from './open.js';
 import { s3Media, signS3 } from './s3.js';
 
 const BUCKET = 'clips';
@@ -636,7 +636,7 @@ it('defaults the S3 header timeout to 20 seconds', () => {
   expect(limits.media.s3HeaderTimeout).toBe(20_000);
 });
 
-it('openDeps picks the disk without a bucket, and S3 with the bucket settings', async () => {
+it('mediaFromEnv picks the disk without a bucket, and S3 with the bucket settings', async () => {
   const saved = {
     s3Bucket: env.s3Bucket,
     s3Endpoint: env.s3Endpoint,
@@ -644,8 +644,6 @@ it('openDeps picks the disk without a bucket, and S3 with the bucket settings', 
     s3Key: env.s3Key,
     s3Secret: env.s3Secret,
     mediaDir: env.mediaDir,
-    databaseUrl: env.databaseUrl,
-    databaseDir: env.databaseDir,
   };
   const settings = env as unknown as Record<string, string>;
   const server = await fakeS3();
@@ -653,30 +651,20 @@ it('openDeps picks the disk without a bucket, and S3 with the bucket settings', 
     const folder = mkdtempSync(join(tmpdir(), 's3-open-'));
     settings.s3Bucket = '';
     settings.mediaDir = folder;
-    settings.databaseUrl = '';
-    settings.databaseDir = 'memory://';
-    const diskDeps = await openDeps();
-    try {
-      expect(Object.keys(diskDeps.media)).toEqual(Object.keys(diskMedia(folder)));
-      await diskDeps.media.write('clip.bin', new Uint8Array([1, 2]));
-      expect(existsSync(join(folder, 'clip.bin'))).toBe(true);
-    } finally {
-      await diskDeps.database.close();
-    }
+    const disk = mediaFromEnv();
+    expect(Object.keys(disk)).toEqual(Object.keys(diskMedia(folder)));
+    await disk.write('clip.bin', new Uint8Array([1, 2]));
+    expect(existsSync(join(folder, 'clip.bin'))).toBe(true);
 
     settings.s3Bucket = BUCKET;
     settings.s3Endpoint = server.url;
     settings.s3Region = '';
     settings.s3Key = KEY_ID;
     settings.s3Secret = SECRET;
-    const s3Deps = await openDeps();
-    try {
-      await s3Deps.media.write('from-deps.bin', new Uint8Array([3, 4, 5]));
-      expect(await s3Deps.media.read('from-deps.bin')).toEqual(Buffer.from([3, 4, 5]));
-      expect(server.objects.has('from-deps.bin')).toBe(true);
-    } finally {
-      await s3Deps.database.close();
-    }
+    const s3 = mediaFromEnv();
+    await s3.write('from-deps.bin', new Uint8Array([3, 4, 5]));
+    expect(await s3.read('from-deps.bin')).toEqual(Buffer.from([3, 4, 5]));
+    expect(server.objects.has('from-deps.bin')).toBe(true);
   } finally {
     Object.assign(env, saved);
     await server.close();
