@@ -507,5 +507,5 @@ func (d *Decoder) N9MAlarm(f Frame, a *n9m.Alarm) (contract.Event, bool) {
 		f.OccurredAt = f.ReceivedAt
 	}
 	key := f.Ident + ":n9m:" + a.UUID
-	return f.event(key, kind, "n9m/"+strconv.Itoa(a.Type), severity(kind, 0)), true
+	return f.event(key, kind, "n9m/"+strconv.Itoa(a.Type)), true
 }

@@ -60,6 +60,7 @@ const alarm = async (
     vehicleId,
     type,
     severity,
+    detail: { byAlert: true },
     speedKmh,
     occurredAt: new Date(at),
     receivedAt: new Date(at),

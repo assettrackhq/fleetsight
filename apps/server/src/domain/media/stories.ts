@@ -89,7 +89,7 @@ async function storyEvent(files: Media[], by: string) {
   const already = files.find((f) => f.eventId)?.eventId;
   if (already) {
     /// An alarm no alert carded is still a record: asking for its clip's card is the person's act,
-    /// which the caller audits as a card made. It keeps the camera's severity and has no assignee.
+    /// which the caller audits as a card made. No alert graded it, so it has no level and no assignee.
     const carded = await db
       .update(event)
       .set({ onBoard: true, ingestedAt: new Date() })

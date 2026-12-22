@@ -119,7 +119,7 @@ assistance) by the sub-code as well:
 
 | Code            | Event                         | Code                | Event                |
 | --------------- | ----------------------------- | ------------------- | -------------------- |
-| 3               | `camera_obstructed`           | 20                  | `device_fault` (GPS) |
+| 3               | `lens_blocked`                | 20                  | `device_fault` (GPS) |
 | 5               | `sos`                         | 24                  | `harsh_accel`        |
 | 7               | `overspeed`                   | 25                  | `harsh_brake`        |
 | 12              | `harsh_driving`               | 31                  | `ignition_on`        |

@@ -17,7 +17,7 @@ A batch the platform receives:
   ],
   "events": [
     { "key": "869951030000001:0000001-20260920003100-01", "ident": "869951030000001",
-      "type": "pedestrian", "severity": 5, "occurredAt": "2026-09-19T16:31:00Z",
+      "type": "pedestrian", "occurredAt": "2026-09-19T16:31:00Z",
       "receivedAt": "2026-09-19T18:31:00.556388+02:00", "confidence": null,
       "lat": 59.3343, "lon": 18.08592, "speedKmh": 61.4,
       "alarmNo": "0000001-20260920003100-01", "source": "jsatl12/0x64",

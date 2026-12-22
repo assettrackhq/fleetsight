@@ -65,3 +65,44 @@ it('answers a spec the same with a memo as without one', async () => {
     (await answer(counted(MARCH))).rows,
   );
 });
+
+it('reads severity only from the records an alert graded', async () => {
+  const day = new Date('2026-05-04T09:00:00Z');
+  const row = (id: string, more: Partial<typeof event.$inferInsert> = {}) => ({
+    id,
+    key: id,
+    ident: 'cam-a',
+    vehicleId: 'a',
+    type: 'fatigue',
+    occurredAt: day,
+    receivedAt: day,
+    ...more,
+  });
+  const graded = { source: 'alert', type: 'alert', detail: { byAlert: true } };
+  await db
+    .insert(event)
+    .values([
+      row('sev-high', { ...graded, severity: 5 }),
+      row('sev-off', { onBoard: false, severity: 2 }),
+      row('sev-footage', { type: 'footage' }),
+      row('sev-request', { type: 'footage_request' }),
+      row('sev-live', { type: 'live_recording' }),
+      row('sev-carded', { severity: 9 }),
+    ]);
+  const measured = async () =>
+    (
+      await answer({
+        source: 'events',
+        window: { from: '2026-05-04', to: '2026-05-04' },
+        metrics: [
+          { field: 'severity', agg: 'avg', as: 'mean' },
+          { field: 'severity', agg: 'max', as: 'worst' },
+          { field: 'events', agg: 'sum', as: 'events' },
+        ],
+      })
+    ).rows;
+  expect(await measured()).toEqual([{ mean: 5, worst: 5, events: 6 }]);
+  await db.insert(event).values(row('sev-low', { ...graded, severity: 0 }));
+  /// 2.5, which the field answers as a whole number: the 0 of a `low` alert is a level and counts.
+  expect(await measured()).toEqual([{ mean: 3, worst: 5, events: 7 }]);
+});

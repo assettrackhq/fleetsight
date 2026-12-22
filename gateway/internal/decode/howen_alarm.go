@@ -85,7 +85,7 @@ func (d *Decoder) HowenAlarm(f Frame, a *howen.Alarm) (contract.Event, bool) {
 	// A recorder that sends an alarm again sends the same event, channel and start.
 	key := f.Ident + ":howen:" + a.Event.String() + ":" + strconv.Itoa(channel) + ":" +
 		strconv.FormatInt(f.OccurredAt.Unix(), 10)
-	e := f.event(key, kind, "howen/"+a.Event.String(), severity(kind, 0))
+	e := f.event(key, kind, "howen/"+a.Event.String())
 	if channel >= 0 {
 		e.Channel = ptr(channel)
 	}

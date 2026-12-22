@@ -15852,6 +15852,7 @@
             "type": "string"
           },
           "severity": {
+            "description": "Sent by gateways before the alert set the level, and ignored.",
             "type": "integer",
             "minimum": -9007199254740991,
             "maximum": 9007199254740991
@@ -15903,7 +15904,6 @@
           "key",
           "ident",
           "type",
-          "severity",
           "occurredAt",
           "receivedAt",
           "confidence",
