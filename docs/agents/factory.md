@@ -5,14 +5,14 @@ Agents take an issue to a merged pull request with no person in the loop. The ru
 
 ## Roles
 
-| Role | Who | Does | Never |
-| --- | --- | --- | --- |
-| Dispatcher | the Issue resolver bot | finds issues, labels them, hands them over | writes code, merges |
-| Orchestrator | the main session of this repository | starts workers in their own worktrees, queues merges | writes code, approves |
-| Executor | a worker | branch, commits, pull request, answers to findings | approves, merges |
-| Reviewer | a fresh worker without the executor's context, another model when possible | reads, runs, comments | pushes to the branch |
-| Arbiter | a separate worker | decides what a review left open, within the issue | widens the scope |
-| Approver | CodeRabbit | reviews and approves on GitHub | writes code |
+| Role         | Who                                                                        | Does                                                 | Never                 |
+| ------------ | -------------------------------------------------------------------------- | ---------------------------------------------------- | --------------------- |
+| Dispatcher   | the Issue resolver bot                                                     | finds issues, labels them, hands them over           | writes code, merges   |
+| Orchestrator | the main session of this repository                                        | starts workers in their own worktrees, queues merges | writes code, approves |
+| Executor     | a worker                                                                   | branch, commits, pull request, answers to findings   | approves, merges      |
+| Reviewer     | a fresh worker without the executor's context, another model when possible | reads, runs, comments                                | pushes to the branch  |
+| Arbiter      | a separate worker                                                          | decides what a review left open, within the issue    | widens the scope      |
+| Approver     | CodeRabbit                                                                 | reviews and approves on GitHub                       | writes code           |
 
 ## Intake
 
