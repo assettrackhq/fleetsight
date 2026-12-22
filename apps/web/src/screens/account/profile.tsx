@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
 import { api, type Me, useSend } from '@/api';
-import { Mail, UserRound } from '@/components/icons';
+import { UserRound } from '@/components/icons';
 import { Problem } from '@/components/ui/notice';
-import { FieldRow, ValueRow } from '@/components/ui/setting-rows';
+import { FieldRow } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import type { AccountProps } from '.';
+import { EmailRow } from './email';
 
 type Names = { firstName: string; lastName: string };
 type NameField = keyof Names;
@@ -71,7 +72,7 @@ export function ProfileSection({ me, refresh }: AccountProps) {
         value={names.lastName}
         onCommit={(value) => change('lastName', value)}
       />
-      <ValueRow icon={Mail} label={m.common_term_email()} value={me.email} />
+      <EmailRow me={me} />
       <Problem error={error} />
     </>
   );

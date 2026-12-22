@@ -3,6 +3,7 @@
 
 export const chunk = {
   board: () => import('@/screens/dashboards/Board'),
+  confirmEmail: () => import('@/screens/ConfirmEmail.tsx'),
   dashboards: () => import('@/screens/dashboards/Board/tabs.tsx'),
   device: () => import('@/screens/Device.tsx'),
   eventDetail: () => import('@/screens/EventDetail.tsx'),
@@ -43,6 +44,7 @@ const OF_PATH: Array<[RegExp, keyof typeof chunk]> = [
   [/^\/share\/[^/]+/, 'share'],
   [/^\/shared\/[^/]+/, 'shared'],
   [/^\/(join|reset)\/[^/]+/, 'password'],
+  [/^\/confirm-email\/[^/]+/, 'confirmEmail'],
   [/^\/$/, 'monitoring'],
 ];
 

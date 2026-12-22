@@ -37,9 +37,18 @@ import {
 } from '../domain/people/index.js';
 import { callerIp, writeAudit } from '../infra/audit.js';
 import { failed } from '../infra/log.js';
-import { mailConfigured } from '../infra/mail.js';
 import { clearFailures, noteFailure } from '../infra/throttle.js';
-import { asPerson, audited, bodyOf, oneTry, signedIn, textOf, type Vars } from './kit.js';
+import {
+  asPerson,
+  audited,
+  bodyOf,
+  mailsLinks,
+  oneTry,
+  reproved,
+  signedIn,
+  textOf,
+  type Vars,
+} from './kit.js';
 import { readerZones } from './readerZone.js';
 import { sendResetLetter } from './resetLetter.js';
 
@@ -60,26 +69,6 @@ const proved = async (me: User, body: { password?: unknown; code?: unknown }): P
     (!!code && (await spendAuthenticatorCode(me, code)))
   );
 };
-
-/// Every call that asks a signed-in person to type the password or a code again shares one count
-/// per person: a borrowed session guessing at one of them is guessing at all of them.
-async function reproved(
-  c: Context<Vars>,
-  me: User,
-  check: () => Promise<boolean>,
-  refusal: string,
-  work: () => Promise<Response>,
-) {
-  const key = `proof:${me.id}`;
-  return oneTry(c, key, async () => {
-    if (!(await check())) {
-      await noteFailure(key);
-      return c.json({ error: refusal }, 401);
-    }
-    await clearFailures(key);
-    return work();
-  });
-}
 
 /// Who is signed in, as the contract's `Me`. Sign-in and `/me` answer the same shape, so they
 /// shape it in the same place.
@@ -114,6 +103,7 @@ const asMe = async (c: Context<Vars>, row: User) => ({
     liveTilesMost: limits.console.mostTiles,
     unitSpanDays: Math.min(limits.trips.longestWindow, limits.sensors.longestWindow) / DAY_MS,
     mediaPageMost: limits.pages.media.most,
+    mailsLinks: mailsLinks(),
   },
 });
 
@@ -254,7 +244,7 @@ auth.post('/password', signedIn, async (c) => {
  * without mail, there is no letter to send, and the console says to ask an owner.
  */
 auth.post('/forgot', async (c) => {
-  if (!mailConfigured() || !env.consoleUrl) {
+  if (!mailsLinks()) {
     return c.json(
       { error: 'this install sends no mail — ask an owner to set a new password' },
       503,

@@ -24,6 +24,9 @@ export const installLimits = answer({
     .int()
     .describe("The longest span one unit's trips and sensors are read over."),
   mediaPageMost: z.number().int(),
+  mailsLinks: z
+    .boolean()
+    .describe('Whether a link can be mailed: a relay and the address of the console are both set.'),
 }).meta({ id: 'InstallLimits' });
 export type InstallLimits = z.infer<typeof installLimits>;
 
@@ -139,6 +142,17 @@ export const resetBody = z
   .meta({ id: 'ResetBody' });
 export type ResetBody = z.infer<typeof resetBody>;
 
+/// The new address to sign in with, and the proof: the password, and the code from the authenticator
+/// as well when two-step is on.
+export const emailChange = z
+  .object({ email: z.email().max(254), password: z.string(), code: z.string().optional() })
+  .meta({ id: 'EmailChange' });
+export type EmailChange = z.infer<typeof emailChange>;
+
+/// The other end of the letter to the new address: the token from its link.
+export const emailConfirmBody = z.object({ token: z.string() }).meta({ id: 'EmailConfirmBody' });
+export type EmailConfirmBody = z.infer<typeof emailConfirmBody>;
+
 export const AUTH_ROUTES: Route[] = [
   {
     method: 'post',
@@ -171,6 +185,32 @@ export const AUTH_ROUTES: Route[] = [
     action: null,
     body: passwordChange,
     answers: { 200: okAnswer, 400: apiError, 401: apiError, 429: apiError },
+  },
+  {
+    method: 'post',
+    path: '/v1/auth/email',
+    summary:
+      'Mail a link to the address you want to sign in with. Nothing changes until it is used. 503 when the install sends no mail.',
+    action: null,
+    body: emailChange,
+    answers: {
+      200: okAnswer,
+      400: apiError,
+      401: apiError,
+      409: apiError,
+      429: apiError,
+      502: apiError,
+      503: apiError,
+    },
+  },
+  {
+    method: 'post',
+    path: '/v1/auth/email/confirm',
+    summary:
+      'Change the sign-in address with the token from that link. Every other session of that person ends.',
+    action: null,
+    body: emailConfirmBody,
+    answers: { 200: okAnswer, 400: apiError, 409: apiError },
   },
   {
     method: 'put',

@@ -6,6 +6,7 @@ import { createMiddleware } from 'hono/factory';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { DeadKey } from '../access/apikey.js';
 import { type Action, can } from '../access/rbac.js';
+import { env } from '../config/env.js';
 import { limits } from '../config/limits.js';
 import { DAY_MS, SECOND_MS } from '../config/time.js';
 import { withOrg } from '../db/org.js';
@@ -13,6 +14,7 @@ import type { ApiKey, User } from '../db/schema.js';
 import type { CameraRefusal } from '../domain/media/index.js';
 import { personOrg } from '../domain/people/index.js';
 import { callerIp, writeAudit, writeView } from '../infra/audit.js';
+import { mailConfigured } from '../infra/mail.js';
 import { clearFailures, noteFailure, takeTurn, waitLeft } from '../infra/throttle.js';
 
 export type Vars = {
@@ -204,6 +206,29 @@ export async function oneTry<T>(
   } finally {
     await release();
   }
+}
+
+/// A letter with a link needs the console's own address too: the request's Host is not to be trusted.
+export const mailsLinks = (): boolean => mailConfigured() && env.consoleUrl !== '';
+
+/// Every call that asks a signed-in person to type the password or a code again shares one count
+/// per person: a borrowed session guessing at one of them is guessing at all of them.
+export async function reproved(
+  c: Context<Vars>,
+  me: User,
+  check: () => Promise<boolean>,
+  refusal: string,
+  work: () => Promise<Response>,
+) {
+  const key = `proof:${me.id}`;
+  return oneTry(c, key, async () => {
+    if (!(await check())) {
+      await noteFailure(key);
+      return c.json({ error: refusal }, 401);
+    }
+    await clearFailures(key);
+    return work();
+  });
 }
 
 /**

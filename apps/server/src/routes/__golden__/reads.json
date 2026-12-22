@@ -544,6 +544,7 @@
       "limits": {
         "cardWatchMinutes": 10,
         "liveTilesMost": 16,
+        "mailsLinks": false,
         "mediaPageMost": 100,
         "pullLongestMinutes": 5,
         "recordingLongestMinutes": 30,
