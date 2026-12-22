@@ -21,6 +21,7 @@ const { db } = await import('../db/client.js');
 const { acrossOrgs, withOrg } = await import('../db/org.js');
 const { audit, organization, passwordReset, user } = await import('../db/schema.js');
 const { hashPassword } = await import('../auth/password.js');
+const { useEmailChange } = await import('../access/emailChange.js');
 const { makeReset } = await import('../access/reset.js');
 const { limits } = await import('../config/limits.js');
 const { base32Decode, newTotpSecret } = await import('../infra/totp.js');
@@ -119,7 +120,7 @@ it('asks for the password and the code while two-step is on', async () => {
 it('changes the address once, ends the other sessions and tells the old address', async () => {
   const who = await person();
   const other = (await signIn(who.email)).headers.get('set-cookie') ?? '';
-  await makeReset(who.id);
+  expect(await makeReset(who.id, who.email)).not.toBeNull();
   await ask(who, { email: who.next });
   const token = tokenTo(who.next);
 
@@ -131,6 +132,8 @@ it('changes the address once, ends the other sessions and tells the old address'
   expect((await app.request('/v1/auth/me', { headers: { cookie: other } })).status).toBe(401);
   expect((await signIn(who.email)).status).toBe(401);
   expect((await signIn(who.next)).status).toBe(200);
+  // A reset asked for just before the change and minted just after it must not reach the old mailbox.
+  expect(await makeReset(who.id, who.email)).toBeNull();
   expect(await db.select().from(passwordReset).where(eq(passwordReset.userId, who.id))).toEqual([]);
 
   const rows = await db.select().from(audit).where(eq(audit.target, who.id));
@@ -143,6 +146,18 @@ it('changes the address once, ends the other sessions and tells the old address'
   ]);
   await vi.waitFor(() => expect(lettersTo(who.email)).toHaveLength(1));
   expect(lettersTo(who.email)[0]?.text).not.toContain(who.next);
+});
+
+it('changes nothing when the change cannot be recorded, and the link still works', async () => {
+  const who = await person();
+  await ask(who, { email: who.next });
+  const token = tokenTo(who.next);
+  const lost = async () => {
+    throw new Error('no audit');
+  };
+  await expect(useEmailChange(token, undefined, lost)).rejects.toThrow('no audit');
+  expect(await emailOf(who.id)).toBe(who.email);
+  expect((await confirm(token)).status).toBe(200);
 });
 
 it('changes the address once when the link is used twice at the same time', async () => {

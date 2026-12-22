@@ -54,10 +54,17 @@ export async function makeEmailChange(
   return token;
 }
 
-/** Spends the token. Every session of the person ends but the one in `cookie`, if it is theirs. */
+/**
+ * Spends the token. Every session of the person ends but the one in `cookie`, if it is theirs.
+ * `record` runs in the same transaction, so a change that cannot be recorded does not happen.
+ *
+ * The waiting change is left to expire: it moves the account from an address it has left, so it
+ * cannot be used twice, and deleting it here could take a newer one with it.
+ */
 export async function useEmailChange(
   token: string,
   cookie: string | undefined,
+  record: (done: EmailChanged) => Promise<void>,
 ): Promise<EmailChanged | { why: string; taken: boolean }> {
   const userId = token.slice(0, -SECRET_LENGTH);
   const held = userId ? await state().get<Waiting>(waiting(userId)) : undefined;
@@ -66,9 +73,11 @@ export async function useEmailChange(
   if (!org) return SPENT;
   return withOrg(org, async () => {
     try {
-      const done = await atomically(() => move(userId, held, cookie));
-      await state().delete(waiting(userId));
-      return done;
+      return await atomically(async () => {
+        const done = await move(userId, held, cookie);
+        if (!('why' in done)) await record(done);
+        return done;
+      });
     } catch (err) {
       if (violatedUnique(err) !== null) return TAKEN;
       throw err;

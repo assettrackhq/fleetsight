@@ -15,15 +15,27 @@ import { USED } from './link.js';
 
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
-/** Mints the token and stores its hash in place of any earlier one, so an older letter stops working. */
-export async function makeReset(userId: string): Promise<string> {
+/**
+ * Mints the token and stores its hash in place of any earlier one, so an older letter stops working.
+ * Null when the person no longer signs in with `email`, the address the letter would go to. The lock
+ * makes an email change and this wait for each other: the change deletes a reset stored before it.
+ */
+export async function makeReset(userId: string, email: string): Promise<string | null> {
   const token = randomBytes(32).toString('base64url');
   const row = { tokenHash: hash(token), expiresAt: new Date(Date.now() + limits.access.reset) };
-  await db
-    .insert(passwordReset)
-    .values({ userId, ...row })
-    .onConflictDoUpdate({ target: passwordReset.userId, set: row });
-  return token;
+  return atomically(async () => {
+    const held = await db
+      .select({ id: user.id })
+      .from(user)
+      .where(and(eq(user.id, userId), eq(user.email, email)))
+      .for('update');
+    if (held.length === 0) return null;
+    await db
+      .insert(passwordReset)
+      .values({ userId, ...row })
+      .onConflictDoUpdate({ target: passwordReset.userId, set: row });
+    return token;
+  });
 }
 
 /**

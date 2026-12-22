@@ -25,7 +25,7 @@ export const me: Me = {
     liveTilesMost: 16,
     unitSpanDays: 31,
     mediaPageMost: 100,
-    mailsLinks: true,
+    mailsLinks: false,
   },
 };
 

@@ -19,7 +19,7 @@
   "signin_field_code": "Code from your authenticator",
   "signin_field_new_password": "New password",
   "signin_text_caps_lock": "Caps Lock is on.",
-  "signin_text_confirm_email": "You sign in with this email from now on, and your other sessions end.",
+  "signin_text_confirm_email": "Once you confirm, you sign in with this email and your other sessions end.",
   "signin_text_email_changed": "Use your new email the next time you sign in.",
   "signin_text_forgot": "Enter the address you sign in with, and a link to choose a new password goes there.",
   "signin_text_letter_sent": "If {email} signs in here, a letter with a link is on its way. The link works once.",

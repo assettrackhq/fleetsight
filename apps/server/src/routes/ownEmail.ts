@@ -71,19 +71,20 @@ ownEmail.post('/', signedIn, async (c) => {
 /// The link carries its own proof, so it works in a browser nobody is signed in to.
 ownEmail.post('/confirm', async (c) => {
   const token = textOf((await bodyOf<{ token?: unknown }>(c)).token);
-  const done = await useEmailChange(token, getCookie(c, COOKIE));
-  if ('why' in done) return c.json({ error: done.why }, done.taken ? 409 : 400);
-  await asPerson(done.userId, async () => {
-    await writeAudit({
-      actorId: done.userId,
-      actorName: done.name,
+  const done = await useEmailChange(token, getCookie(c, COOKIE), (change) =>
+    writeAudit({
+      actorId: change.userId,
+      actorName: change.name,
       action: 'users.email',
-      target: done.userId,
-      detail: { from: done.from, to: done.to, sessionsEnded: done.sessionsEnded },
+      target: change.userId,
+      detail: { from: change.from, to: change.to, sessionsEnded: change.sessionsEnded },
       ip: callerIp(c),
-    });
-    void tellOldAddress(done).catch((err) => failed('email change notice failed', err));
-  });
+    }),
+  );
+  if ('why' in done) return c.json({ error: done.why }, done.taken ? 409 : 400);
+  void asPerson(done.userId, () => tellOldAddress(done)).catch((err) =>
+    failed('email change notice failed', err),
+  );
   return c.json({ ok: true });
 });
 
