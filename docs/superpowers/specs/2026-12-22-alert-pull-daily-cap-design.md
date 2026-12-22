@@ -1,16 +1,18 @@
 # Alert video pulls are limited per unit per day
 
-Spec for #278. It is not implemented until the first decision below is made.
+Spec for #278.
 
 ## The conflict
 
 #278 asks for `FS_ALERT_PULLS_PER_DAY` (default 20). #271, merged four hours before #278 was
 opened, removed that variable and the cap behind it on purpose: "The daily cap per unit and
 `FS_ALERT_PULLS_PER_DAY` are gone", and the alert's own cooldown and cap are the limit. The design
-of 2026-12-15 now says "There is no per-unit daily cap". #278 says "Left over from #46" and does not
+of 2026-12-15 then said "There is no per-unit daily cap". #278 says "Left over from #46" and does not
 mention #271, so it may restate the first design or may mean to reverse the removal.
 
-## Decisions for the maintainer
+## Decisions
+
+Decided on #278 as recommended: the cap is restored, stills count, and late firings share the count.
 
 1. **Restore the cap, or close #278 as superseded by #271.** Recommended: restore it, if #278 was
    opened knowing about #271. An alert's cooldown and cap bound one alert, not the sum of a unit's
@@ -22,7 +24,7 @@ mention #271, so it may restate the first design or may mean to reverse the remo
    alarms can use up the day before a live one arrives. Live actions run first only within one run
    of the job. The alternative, a separate late budget, lets a unit pull up to twice the limit.
 
-## Behaviour, with the recommendations
+## Behaviour
 
 - A video or image action of a unit that already has `FS_ALERT_PULLS_PER_DAY` done video and image
   actions today is recorded `skipped`, and no pull is asked of the camera.

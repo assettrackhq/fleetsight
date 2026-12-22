@@ -115,7 +115,9 @@ answers `AlertTest { from, to, firings: TestFiring[], total, more }`. `TestFirin
 
 ### Pull cap
 
-There is no per-unit daily cap: a video or image action runs whenever its firing calls for it.
+A unit's alerts pull at most `FS_ALERT_PULLS_PER_DAY` (default 20) clips and stills in a local day,
+late firings included; a pull past it is `skipped` with the reason. See
+`2026-12-22-alert-pull-daily-cap-design.md`.
 Saving an alert with a video or image action still needs the caller to hold `sd.request`, in the
 route and in `save_alert`: a key that may not pull footage may not set up an alert that does. (My
 call.)
