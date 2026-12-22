@@ -1,10 +1,12 @@
 // The front door, and the first screen anyone sees once the install script finishes.
-// Email, password, and a code after them if the account asks for one: no sign-up, no provider.
-// A forgotten password is asked for here and mended by the link in the letter, at /reset/<token>.
+// Email, password, and a code after them if the account asks for one, plus an edition's own
+// registration when it adds one. A forgotten password is asked for here and mended by the link in
+// the letter, at /reset/<token>.
 import type { SignInAnswer } from '@routly/contract';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { ApiError, api } from '@/api';
 import { useBrand } from '@/app/brand';
+import { SIGN_IN_EXTRA } from '@/app/extensions';
 import { DoorBrand, DoorFoot } from '@/components/layout/Door';
 import { Button } from '@/components/ui/button';
 import { Input, Label } from '@/components/ui/field';
@@ -33,6 +35,22 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [forgot, setForgot] = useState(false);
+  const [extra, setExtra] = useState<typeof SIGN_IN_EXTRA>(null);
+  const [joining, setJoining] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    if (SIGN_IN_EXTRA)
+      void SIGN_IN_EXTRA.available().then(
+        (open) => {
+          if (live && open) setExtra(SIGN_IN_EXTRA);
+        },
+        () => undefined,
+      );
+    return () => {
+      live = false;
+    };
+  }, []);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -66,6 +84,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
 
         {forgot ? (
           <Forgot email={email} setEmail={setEmail} onBack={() => setForgot(false)} />
+        ) : extra && joining ? (
+          <extra.screen onBack={() => setJoining(false)} />
         ) : (
           <form
             onSubmit={submit}
@@ -165,13 +185,24 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
                   : m.signin_button_sign_in()}
             </Button>
             {second ? null : (
-              <button
-                type="button"
-                onClick={() => setForgot(true)}
-                className="mt-3 w-full text-center text-label text-muted-foreground transition-colors hover:text-foreground"
-              >
-                {m.signin_button_forgot()}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setForgot(true)}
+                  className="mt-3 w-full text-center text-label text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {m.signin_button_forgot()}
+                </button>
+                {extra ? (
+                  <button
+                    type="button"
+                    onClick={() => setJoining(true)}
+                    className="mt-3 w-full text-center text-label text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {extra.label}
+                  </button>
+                ) : null}
+              </>
             )}
           </form>
         )}
