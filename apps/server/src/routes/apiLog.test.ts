@@ -1,7 +1,21 @@
 // What a key's requests leave in the request log, driven through the whole app.
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { eq } from 'drizzle-orm';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { limits } from '../config/limits.js';
+
+/// Set to make the fleet's own read throw, which is how a tool and a resource answer `internal`.
+const fleet = vi.hoisted(() => ({ broken: false }));
+vi.mock('../domain/fleet/index.js', async (original) => {
+  const real = await original<typeof import('../domain/fleet/index.js')>();
+  return {
+    ...real,
+    listUnits: (...args: Parameters<typeof real.listUnits>) => {
+      if (fleet.broken) throw new Error('the database went away');
+      return real.listUnits(...args);
+    },
+  };
+});
 
 const { db } = await import('../db/client.js');
 const { apiKey, apiRequest, session, user } = await import('../db/schema.js');
@@ -56,6 +70,18 @@ const post = (body: unknown, headers: Record<string, string> = {}) =>
       ...headers,
     },
     body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+
+/// A request with no body: the stream a client opens, and the session it ends.
+const bare = (method: 'GET' | 'DELETE', headers: Record<string, string> = {}) =>
+  app.request('/v1/mcp', {
+    method,
+    headers: {
+      authorization: `Bearer ${token}`,
+      accept: 'application/json, text/event-stream',
+      ...AGENT,
+      ...headers,
+    },
   });
 
 const message = (method: string, params: object = {}, id = 1) => ({
@@ -156,6 +182,14 @@ describe('a live key', () => {
     ]);
   });
 
+  it('writes nothing for a stream opened or a session ended', async () => {
+    const get = await bare('GET');
+    expect(get.status).toBe(200);
+    await get.body?.cancel();
+    expect((await bare('DELETE')).status).toBe(200);
+    expect(await rows()).toEqual([]);
+  });
+
   it('logs a rate limited request', async () => {
     const was = edge.calls;
     edge.calls = 1;
@@ -169,8 +203,57 @@ describe('a live key', () => {
   });
 
   it('stores no key pasted into a name, even one split by an invisible character', async () => {
-    await post(call(`fsk_\u200b${'a'.repeat(20)}`));
-    expect((await rows())[0]!.name).toBe('fsk_…');
+    await post(call(`fsk_${'a'.repeat(20)}`, {}, 1));
+    await post(call(`fsk_\u200b${'b'.repeat(20)}`, {}, 1));
+    expect((await rows()).map((r) => r.name)).toEqual(['fsk_…', 'fsk_…']);
+  });
+});
+
+describe("the server's own failures", () => {
+  afterEach(() => {
+    fleet.broken = false;
+    vi.restoreAllMocks();
+  });
+
+  const transport = () =>
+    vi.spyOn(WebStandardStreamableHTTPServerTransport.prototype, 'handleRequest');
+  const answered = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: { 'content-type': 'application/json' },
+    });
+
+  it('marks a tool and a resource that answer internal as errors', async () => {
+    fleet.broken = true;
+    await post(call('list_units'));
+    await post(read('routly://unit/anything'));
+    expect(await said()).toEqual([
+      ['list_units', 'error', 'internal'],
+      ['resource.unit', 'error', 'internal'],
+    ]);
+  });
+
+  it('marks a JSON-RPC internal error and a message nothing answered', async () => {
+    transport().mockResolvedValueOnce(
+      answered([{ jsonrpc: '2.0', id: 1, error: { code: -32603, message: 'broke' } }]),
+    );
+    await post([call('list_units', {}, 1), call('list_events', {}, 2)]);
+    expect(await said()).toEqual([
+      ['list_events', 'error', 'internal'],
+      ['list_units', 'error', 'internal'],
+    ]);
+  });
+
+  it('marks a transport that throws or answers a server error', async () => {
+    transport()
+      .mockRejectedValueOnce(new Error('the transport broke'))
+      .mockResolvedValueOnce(answered({}, 500));
+    expect((await post(call('list_units'))).status).toBe(500);
+    expect((await post(call('list_units'))).status).toBe(500);
+    expect(await said()).toEqual([
+      ['POST /v1/mcp', 'error', 'internal'],
+      ['POST /v1/mcp', 'error', 'internal'],
+    ]);
   });
 });
 
@@ -215,6 +298,20 @@ describe.each(['revoked', 'expired'])('a %s key', (state) => {
     }
     expect(await rows()).toHaveLength(2);
   });
+});
+
+it('writes nothing for a revoked key opening a stream, unless it is over its rate', async () => {
+  await revokeApiKey(keyId);
+  expect((await bare('GET')).status).toBe(401);
+  expect(await rows()).toEqual([]);
+  const was = edge.calls;
+  edge.calls = 1;
+  try {
+    expect((await bare('GET')).status).toBe(429);
+  } finally {
+    edge.calls = was;
+  }
+  expect(await said()).toEqual([['GET /v1/mcp', 'refused', 'rate_limited']]);
 });
 
 it('spends one rate bucket for a revoked key, whatever address sends it', async () => {
