@@ -26,10 +26,10 @@ type n9mAlarmKey struct {
 const n9mDeviceFault = "device_fault"
 
 // n9mAlarmNames maps each Streamax N9M alarm to the standard parameter whose boolean is
-// true on start (CMDTYPE 1) and false on end (CMDTYPE 0). Only names in the standard
-// dictionary appear here; a code with no fitting name is left to the raw journal.
-// The codes other than 105, and the 1-based DSM ST numbering, are unconfirmed by a
-// capture.
+// true on start (CMDTYPE 1) and false on end (CMDTYPE 0). A code with no row, including a
+// type 56 with a missing or unlisted ST, raises alarm.event instead and is still left to
+// the raw journal. The codes other than 105, and the 1-based DSM ST numbering, are
+// unconfirmed by a capture.
 var n9mAlarmNames = map[n9mAlarmKey]string{
 	{code: 0}:   "video.loss.alarm",                // video loss
 	{code: 1}:   "video.blind.alarm",               // camera covered / blind
@@ -46,7 +46,9 @@ var n9mAlarmNames = map[n9mAlarmKey]string{
 	{code: 37}:  "illegal.ignition.alarm",          // illegal ignition
 	{code: 38}:  "shutdown.alarm",                  // illegal shutdown
 	{code: 39}:  "external.alarm.status",           // custom external input
+	{code: 42}:  "fuel.alarm",                      // oil
 	{code: 46}:  "temperature.alarm",               // temperature abnormal
+	{code: 47}:  "temperature.alarm",               // temperature change abnormal
 	{code: 51}:  "speed.alarm.status",              // speed (second code)
 	{code: 54}:  "dsm.driver.phone.event",          // phone call
 	{code: 55}:  "gnss.failure.alarm",              // GPS fault
@@ -75,6 +77,44 @@ var n9mAlarmNames = map[n9mAlarmKey]string{
 	{code: 56, sub: 23}: "dsm.driver.glasses.event",          // DSM glasses blocking
 	{code: 56, sub: 24}: "adas.blindspot.event",              // ADAS blind spot left
 	{code: 56, sub: 25}: "dsm.driver.abnormal.event",         // DSM passengers interfering with driver
+}
+
+// n9mATypeNames are the standard parameter names the ATYPE extra raises on codes 8 and 51.
+// The extra key names, and the mapping of their values, are unconfirmed by a capture.
+var n9mATypeNames = map[int]string{
+	0: "low.speed.event",
+	1: "overspeeding.event",
+	3: "overspeeding.event",
+	4: "harsh.braking.event",
+}
+
+// n9mAlarmExtraBooleans maps an alarm code to the extra that raises additional standard
+// parameter booleans beside the alarm's own. The extra key names, and the mapping of their
+// values, are unconfirmed by a capture.
+var n9mAlarmExtraBooleans = map[int]struct {
+	key   string
+	names map[int]string
+}{
+	124: {"ACC_DIRECTION", map[int]string{
+		3:  "crash.event",
+		4:  "rollover.event",
+		6:  "harsh.acceleration.event",
+		7:  "harsh.braking.event",
+		10: "harsh.turn.left.event",
+		11: "harsh.turn.right.event",
+	}},
+	8:  {"ATYPE", n9mATypeNames},
+	51: {"ATYPE", n9mATypeNames},
+}
+
+// n9mAlarmExtraNumbers maps an alarm code to the extra sent as a number under a standard
+// parameter name. The extra key names are unconfirmed by a capture.
+var n9mAlarmExtraNumbers = map[int]struct {
+	key  string
+	name string
+}{
+	3:   {"ERRORCODE", "storage.error.code"},
+	124: {"ACC_DIRECTION", "accelerometer.alarm.enum"},
 }
 
 // N9MHealth is what CONNECT tells the platform about the recorder itself.
@@ -333,9 +373,10 @@ func (d *Decoder) N9MAlarmKnown(a *n9m.Alarm) bool {
 }
 
 // N9MAlarmParams maps an alarm to standard parameters: the type, UUID, CMDTYPE as
-// alarm.state.enum and optional sub-type always, the alarm's boolean true on start
-// (CMDTYPE 1) and false on end (CMDTYPE 0) when the table names one, and the documented
-// G-sensor extras when present. Other CMDTYPEs omit the boolean. Values stay as sent.
+// alarm.state.enum and optional sub-type always, the alarm's boolean (or alarm.event when
+// the table has no row) true on start (CMDTYPE 1) and false on end (CMDTYPE 0), the
+// booleans and numbers its extras name, and the documented G-sensor extras when present.
+// Other CMDTYPEs omit the booleans. Values stay as sent.
 func (d *Decoder) N9MAlarmParams(a *n9m.Alarm) map[string]any {
 	out := map[string]any{
 		"alarm.type":       a.Type,
@@ -346,11 +387,20 @@ func (d *Decoder) N9MAlarmParams(a *n9m.Alarm) map[string]any {
 		out["alarm.subtype"] = sub
 	}
 	if key, ok := n9mAlarmKeyOf(a); ok {
-		switch a.CmdType {
-		case 1:
-			out[n9mAlarmNames[key]] = true
-		case 0:
-			out[n9mAlarmNames[key]] = false
+		n9mAlarmBool(out, n9mAlarmNames[key], a.CmdType)
+	} else {
+		n9mAlarmBool(out, "alarm.event", a.CmdType)
+	}
+	if e, ok := n9mAlarmExtraBooleans[a.Type]; ok {
+		if v, ok := n9mExtraInt(a.Extra, e.key); ok {
+			if name, ok := e.names[v]; ok {
+				n9mAlarmBool(out, name, a.CmdType)
+			}
+		}
+	}
+	if e, ok := n9mAlarmExtraNumbers[a.Type]; ok {
+		if v, ok := n9mExtraInt(a.Extra, e.key); ok {
+			out[e.name] = v
 		}
 	}
 	for extra, name := range map[string]string{
@@ -365,6 +415,15 @@ func (d *Decoder) N9MAlarmParams(a *n9m.Alarm) map[string]any {
 		}
 	}
 	return out
+}
+
+func n9mAlarmBool(out map[string]any, name string, cmdType int) {
+	switch cmdType {
+	case 1:
+		out[name] = true
+	case 0:
+		out[name] = false
+	}
 }
 
 // N9MAlarmPosition builds the position an alarm carries. A fix on the alarm places it

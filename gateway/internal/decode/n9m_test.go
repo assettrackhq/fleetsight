@@ -449,11 +449,22 @@ func n9mAlarmFromJSON(t *testing.T, d *Decoder, raw string) *n9m.Alarm {
 	return a
 }
 
+func n9mAlarmParamsJSON(typ, cmdType int, extra string) string {
+	extras := ""
+	if extra != "" {
+		extras = "," + extra
+	}
+	return `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Synthetic","SER":"TEST","ALARMTYPE":` +
+		strconv.Itoa(typ) + `,"CMDNO":1,"CMDTYPE":` + strconv.Itoa(cmdType) +
+		`,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"` + extras + `},"SESSION":"s1"}`
+}
+
 func TestN9MAlarmTableNamesAreStandard(t *testing.T) {
 	// The standard parameter dictionary names emitted by the N9M alarm table. Kept here
 	// rather than loaded from a file so the test needs nothing outside the repository.
 	standard := map[string]bool{
 		"acc.alarm":                         true,
+		"accelerometer.alarm.enum":          true,
 		"accelerometer.alarm.event":         true,
 		"adas.blindspot.event":              true,
 		"adas.collision.warning.event":      true,
@@ -461,6 +472,8 @@ func TestN9MAlarmTableNamesAreStandard(t *testing.T) {
 		"adas.lane.departure.event":         true,
 		"adas.pedestrian.event":             true,
 		"adas.traffic.sign.violation.event": true,
+		"alarm.event":                       true,
+		"crash.event":                       true,
 		"dsm.distraction.event":             true,
 		"dsm.driver.abnormal.event":         true,
 		"dsm.driver.glasses.event":          true,
@@ -474,15 +487,24 @@ func TestN9MAlarmTableNamesAreStandard(t *testing.T) {
 		"emergency.alarm":                   true,
 		"external.alarm.status":             true,
 		"fatigue.driving.alarm":             true,
+		"fuel.alarm":                        true,
 		"geofence.alarm":                    true,
 		"gnss.antenna.disconnected.alarm":   true,
 		"gnss.failure.alarm":                true,
+		"harsh.acceleration.event":          true,
+		"harsh.braking.event":               true,
+		"harsh.turn.left.event":             true,
+		"harsh.turn.right.event":            true,
 		"illegal.ignition.alarm":            true,
+		"low.speed.event":                   true,
 		"low.voltage.alarm":                 true,
 		"motion.alarm":                      true,
+		"overspeeding.event":                true,
 		"overtime.parking.alarm":            true,
+		"rollover.event":                    true,
 		"shutdown.alarm":                    true,
 		"speed.alarm.status":                true,
+		"storage.error.code":                true,
 		"storage.media.malfunction":         true,
 		"temperature.alarm":                 true,
 		"video.blind.alarm":                 true,
@@ -494,6 +516,18 @@ func TestN9MAlarmTableNamesAreStandard(t *testing.T) {
 	for key, name := range n9mAlarmNames {
 		if !standard[name] {
 			t.Errorf("alarm %d/%d maps to non-standard name %q", key.code, key.sub, name)
+		}
+	}
+	for code, e := range n9mAlarmExtraBooleans {
+		for v, name := range e.names {
+			if !standard[name] {
+				t.Errorf("alarm %d extra %s %d maps to non-standard name %q", code, e.key, v, name)
+			}
+		}
+	}
+	for code, e := range n9mAlarmExtraNumbers {
+		if !standard[e.name] {
+			t.Errorf("alarm %d extra %s maps to non-standard name %q", code, e.key, e.name)
 		}
 	}
 }
@@ -516,14 +550,15 @@ func TestN9MAlarmParamsStartEndAndUnknown(t *testing.T) {
 
 	unknown := n9mAlarmFromJSON(t, d, `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Custom","SER":"X","ALARMTYPE":999,"CMDNO":1,"CMDTYPE":1,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"},"SESSION":"s1"}`)
 	got := d.N9MAlarmParams(unknown)
-	if len(got) != 3 || got["alarm.type"] != 999 || got["event.uuid"] != "3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b" || got["alarm.state.enum"] != 1 {
+	if len(got) != 4 || got["alarm.type"] != 999 || got["event.uuid"] != "3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b" ||
+		got["alarm.state.enum"] != 1 || got["alarm.event"] != true {
 		t.Fatalf("unknown params: %+v", got)
 	}
 	if d.N9MAlarmKnown(unknown) {
 		t.Fatal("unknown alarm reported as known")
 	}
 	unknownEnd := n9mAlarmFromJSON(t, d, `{"MODULE":"EVEM","OPERATION":"SENDALARMINFO","PARAMETER":{"ALARMNAME":"Custom","SER":"X","ALARMTYPE":999,"CMDNO":1,"CMDTYPE":0,"CURRENTTIME":1739870205,"EVTUUID":"3f2a1c9e-7b6d-4e5f-8a9b-0c1d2e3f4a5b"},"SESSION":"s1"}`)
-	if gotEnd := d.N9MAlarmParams(unknownEnd); len(gotEnd) != 3 || gotEnd["alarm.state.enum"] != 0 {
+	if gotEnd := d.N9MAlarmParams(unknownEnd); len(gotEnd) != 4 || gotEnd["alarm.state.enum"] != 0 || gotEnd["alarm.event"] != false {
 		t.Fatalf("unknown end params: %+v", gotEnd)
 	}
 }
@@ -573,6 +608,162 @@ func TestN9MAlarmParamsExtras(t *testing.T) {
 	got = d.N9MAlarmParams(lower)
 	if _, ok := got["x.acceleration"]; ok {
 		t.Fatalf("a lower-case extra was read: %+v", got)
+	}
+}
+
+func TestN9MAlarmEveryCodeGivesABoolean(t *testing.T) {
+	d := newDecoder()
+	codes := make([]int, 0, 62)
+	for code := 0; code <= 57; code++ {
+		codes = append(codes, code)
+	}
+	codes = append(codes, 96, 105, 124)
+	for _, code := range codes {
+		start := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 1, "")))
+		names := map[string]bool{}
+		for name, v := range start {
+			if b, ok := v.(bool); ok && b {
+				names[name] = true
+			}
+		}
+		if len(names) == 0 {
+			t.Errorf("code %d on start has no true boolean: %+v", code, start)
+			continue
+		}
+		end := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 0, "")))
+		for name := range names {
+			if v, ok := end[name]; !ok || v != false {
+				t.Errorf("code %d end: %s = %v (present %v), want false", code, name, v, ok)
+			}
+		}
+		pre := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 2, "")))
+		for name, v := range pre {
+			if _, ok := v.(bool); ok {
+				t.Errorf("code %d CMDTYPE 2 wrote boolean %s = %v", code, name, v)
+			}
+		}
+	}
+}
+
+func TestN9MAlarmParamsMissingAndUnlistedDSMSubtype(t *testing.T) {
+	d := newDecoder()
+	for _, extra := range []string{"", `"ST":13`} {
+		a := n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(56, 1, extra))
+		if d.N9MAlarmKnown(a) {
+			t.Fatalf("%q: alarm reported as known", extra)
+		}
+		got := d.N9MAlarmParams(a)
+		if got["alarm.event"] != true {
+			t.Fatalf("%q: params: %+v", extra, got)
+		}
+		for name, v := range got {
+			if _, ok := v.(bool); ok && name != "alarm.event" {
+				t.Errorf("%q: unexpected boolean %s = %v", extra, name, v)
+			}
+		}
+		if extra != "" && got["alarm.subtype"] != 13 {
+			t.Fatalf("%q: subtype: %+v", extra, got)
+		}
+		if extra == "" {
+			if _, ok := got["alarm.subtype"]; ok {
+				t.Fatalf("missing ST got a subtype: %+v", got)
+			}
+			if _, ok := got["dsm.driver.phone.event"]; ok {
+				t.Fatalf("missing ST raised a DSM boolean: %+v", got)
+			}
+		}
+		end := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(56, 0, extra)))
+		if end["alarm.event"] != false {
+			t.Fatalf("%q: end params: %+v", extra, end)
+		}
+	}
+}
+
+func TestN9MAlarmParamsACCdirection(t *testing.T) {
+	d := newDecoder()
+	for direction, name := range map[int]string{
+		3:  "crash.event",
+		4:  "rollover.event",
+		6:  "harsh.acceleration.event",
+		7:  "harsh.braking.event",
+		10: "harsh.turn.left.event",
+		11: "harsh.turn.right.event",
+	} {
+		extra := `"ACC_DIRECTION":` + strconv.Itoa(direction)
+		start := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(124, 1, extra)))
+		if start["accelerometer.alarm.event"] != true || start[name] != true ||
+			start["accelerometer.alarm.enum"] != direction {
+			t.Errorf("ACC_DIRECTION %d: params: %+v", direction, start)
+		}
+		end := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(124, 0, extra)))
+		if end["accelerometer.alarm.event"] != false || end[name] != false ||
+			end["accelerometer.alarm.enum"] != direction {
+			t.Errorf("ACC_DIRECTION %d end: params: %+v", direction, end)
+		}
+	}
+	other := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(124, 1, `"ACC_DIRECTION":99`)))
+	if other["accelerometer.alarm.enum"] != 99 {
+		t.Errorf("unlisted ACC_DIRECTION number dropped: %+v", other)
+	}
+	for name, v := range other {
+		if _, ok := v.(bool); ok && name != "accelerometer.alarm.event" {
+			t.Errorf("unlisted ACC_DIRECTION 99 raised %s = %v", name, v)
+		}
+	}
+	nonNumber := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(124, 1, `"ACC_DIRECTION":"3"`)))
+	if _, ok := nonNumber["accelerometer.alarm.enum"]; ok {
+		t.Errorf("a non-number ACC_DIRECTION was read: %+v", nonNumber)
+	}
+	if _, ok := nonNumber["crash.event"]; ok {
+		t.Errorf("a non-number ACC_DIRECTION raised a boolean: %+v", nonNumber)
+	}
+	if nonNumber["accelerometer.alarm.event"] != true {
+		t.Errorf("row boolean missing with a non-number ACC_DIRECTION: %+v", nonNumber)
+	}
+}
+
+func TestN9MAlarmParamsAType(t *testing.T) {
+	d := newDecoder()
+	for _, code := range []int{8, 51} {
+		for value, name := range map[int]string{
+			0: "low.speed.event",
+			1: "overspeeding.event",
+			3: "overspeeding.event",
+			4: "harsh.braking.event",
+		} {
+			extra := `"ATYPE":` + strconv.Itoa(value)
+			start := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 1, extra)))
+			if start["speed.alarm.status"] != true || start[name] != true {
+				t.Errorf("code %d ATYPE %d: params: %+v", code, value, start)
+			}
+			end := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 0, extra)))
+			if end["speed.alarm.status"] != false || end[name] != false {
+				t.Errorf("code %d ATYPE %d end: params: %+v", code, value, end)
+			}
+		}
+		other := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(code, 1, `"ATYPE":2`)))
+		for name, v := range other {
+			if _, ok := v.(bool); ok && name != "speed.alarm.status" {
+				t.Errorf("code %d ATYPE 2 raised %s = %v", code, name, v)
+			}
+		}
+	}
+}
+
+func TestN9MAlarmParamsStorageErrorCode(t *testing.T) {
+	d := newDecoder()
+	a := n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(3, 1, `"ERRORCODE":7`))
+	got := d.N9MAlarmParams(a)
+	if got["storage.media.malfunction"] != true || got["storage.error.code"] != 7 {
+		t.Fatalf("storage error params: %+v", got)
+	}
+	end := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(3, 0, `"ERRORCODE":7`)))
+	if end["storage.media.malfunction"] != false || end["storage.error.code"] != 7 {
+		t.Fatalf("storage error end params: %+v", end)
+	}
+	nonNumber := d.N9MAlarmParams(n9mAlarmFromJSON(t, d, n9mAlarmParamsJSON(3, 1, `"ERRORCODE":"7"`)))
+	if _, ok := nonNumber["storage.error.code"]; ok {
+		t.Fatalf("a non-number ERRORCODE was read: %+v", nonNumber)
 	}
 }
 

@@ -152,9 +152,10 @@ func TestN9MAlarmUnknownKeepsRawNoteAndEmitsPosition(t *testing.T) {
 	eventually(t, "the unknown alarm position", func() bool {
 		for _, p := range plat.positions() {
 			if p.Params["event.uuid"] == uuid {
-				return len(p.Params) == 4 &&
+				return len(p.Params) == 5 &&
 					p.Params["alarm.type"] == float64(999) &&
 					p.Params["alarm.state.enum"] == float64(1) &&
+					p.Params["alarm.event"] == true &&
 					p.Params["position.valid"] == false &&
 					p.Lat == 0 && p.Lon == 0 && p.SpeedKmh == 0 &&
 					p.HeadingDeg == 0 && p.AltitudeM == 0
