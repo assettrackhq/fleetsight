@@ -1,10 +1,9 @@
 import type { ReactNode } from 'react';
-import { UnitsField, type UnitsPick } from '@/components/domain/UnitsField';
+import { UnitsField } from '@/components/domain/UnitsField';
+import type { PickGroup, PickUnit, UnitsPick } from '@/components/domain/unitPick';
 import { Button } from '@/components/ui/button';
 import { m } from '@/paraglide/messages.js';
 import { UnitPeriod } from '../../unit/period';
-
-type Named = { id: string; name: string }[];
 
 /** The row above the cards: tabs, the units and period, Cancel and Save while editing, else the ⚙. */
 export function BoardBar({
@@ -21,8 +20,8 @@ export function BoardBar({
   more,
 }: {
   tabs: ReactNode;
-  units: Named;
-  groups: Named;
+  units: PickUnit[];
+  groups: PickGroup[];
   value: UnitsPick;
   onPick: (next: UnitsPick) => void;
   editing: boolean;

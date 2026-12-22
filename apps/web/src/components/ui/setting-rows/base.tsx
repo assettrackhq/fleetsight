@@ -1,5 +1,5 @@
 export { MenuRow } from './menu-row';
-export { Options, PickManyRow, PickRow } from './picks';
+export { OptionRows, Options, PickManyRow, PickRow } from './picks';
 export {
   CONTROL_W,
   Head,

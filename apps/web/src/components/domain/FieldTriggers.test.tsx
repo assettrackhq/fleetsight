@@ -25,7 +25,7 @@ describe('field trigger names', () => {
   it('lets the units trigger be named by its label and current pick', () => {
     const html = renderToStaticMarkup(
       <UnitsField
-        units={[{ id: 'u1', name: 'Van 3' }]}
+        units={[{ id: 'u1', name: 'Van 3', plate: '', model: '' }]}
         value={{ unitIds: ['u1'], groupIds: [] }}
         onChange={() => {}}
       />,
