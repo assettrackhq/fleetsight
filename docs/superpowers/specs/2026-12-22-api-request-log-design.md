@@ -17,70 +17,97 @@ pull request.
 
 ## What is logged
 
-One table, `api_request`, with one writer in `domain/settings/`. It is called from two places,
-both on `/v1/mcp` only:
+One table, `api_request`, indexed by organisation and time and by key and time, with one writer in
+`domain/settings/`. It is called for the MCP route itself (`/v1/mcp`, nothing under it), from two
+places:
 
 - the app middleware, for a 429, since no route runs;
 - `routes/mcp.ts`, for everything else: it reads the request messages and the JSON answer, so
   schema failures and unknown tools are covered.
 
-| Request                                                 | Rows                                 |
-| ------------------------------------------------------- | ------------------------------------ |
-| `tools/call`, `resources/read`                          | one per message, batched or not      |
-| live key, only handshake and lists (`initialize`, …)    | none                                 |
-| revoked or expired key, no call or read in the request  | one, named by the first method       |
-| restriction refusal, 429, batch too long                | one per HTTP request, `POST /v1/mcp` |
-| `POST` the transport rejects (parse error, bad headers) | one, `POST /v1/mcp`                  |
-| notifications only, live key; `GET` and `DELETE`        | none, unless refused as above        |
-| unknown token                                           | none: it names no organisation       |
-| key sent to a route other than `/v1/mcp`                | none: the key is not read there      |
-| `routly mcp` over stdio                                 | none: it is not an API request       |
+A key is **dead** when it is revoked, has no owner (both resolve as revoked) or has expired.
+
+| What arrives with a known key                                    | Rows                                  |
+| ---------------------------------------------------------------- | ------------------------------------- |
+| `tools/call`, `resources/read` with an `id`                      | one per message, batched or not       |
+| any other request (`initialize`, `ping`, `tools/list`, …)        | none, for a live and a dead key alike |
+| notifications, including a `tools/call` without an `id`          | none                                  |
+| an HTTP refusal (checks 1 to 5 below)                            | one, named by method and `/v1/mcp`    |
+| `GET` or `DELETE` not refused by the rate limit or a restriction | none                                  |
+
+Nothing is written for an unknown token (it names no organisation), a key sent to another route (it
+is not read there) or `routly mcp` over stdio (not an API request).
+
+A handshake or list from a dead key answers as it does today, and those answers need no key: nothing
+is refused, so nothing is logged. Its calls and reads are refused and each leaves a row.
 
 A row holds: time, key id, owner id and name as they were (empty when the key has no owner), tool
 or route, result, code, duration in ms, IP, user agent, and from step 2 the country. No arguments,
-bodies, answers, headers or tokens. Names and user agents come from the client, so both are cut to
-printable ASCII and 120 characters. Messages of one batch share its duration.
+bodies, answers, headers or tokens. A tool is stored by name, a resource as `resource.unit`,
+`resource.event` or `resource`, never by URI. The tool name and user agent are client text: they pass
+`redact` (`mcp/wire.ts`), so a pasted key is not stored, and are cut to printable ASCII and 120
+characters. An IP that `node:net` `isIP` rejects is stored empty. Messages of one batch share its
+duration.
 
-### Result and code
+### Order of refusals
 
-`code` is null exactly when `result` is `ok`. The answers a client gets do not change.
+A request meets these in order. The first that refuses it answers, and no later one runs.
 
-| Case                                                         | `result`  | `code`                                       |
-| ------------------------------------------------------------ | --------- | -------------------------------------------- |
-| answered without `isError`                                   | `ok`      | null                                         |
-| `isError` with `structuredContent.code`                      | `refused` | that code                                    |
-| the same, code `internal`                                    | `error`   | `internal`                                   |
-| `isError` without a code (SDK), name not in the served tools | `refused` | `unknown_tool`                               |
-| `isError` without a code (SDK), served tool                  | `refused` | `invalid_arguments`                          |
-| resource refusal                                             | `refused` | its `fail()` code (`error` for `internal`)   |
-| JSON-RPC error, or a 400, 406 or 415 from the transport      | `refused` | `bad_request`                                |
-| JSON-RPC error `-32603`, or a throw                          | `error`   | `internal`                                   |
-| revoked or ownerless key, whatever the message               | `refused` | `revoked`                                    |
-| expired key, request with no call or read                    | `refused` | `expired`                                    |
-| restriction refusal (403)                                    | `refused` | `address_not_allowed`, `country_not_allowed` |
-| rate limit (429)                                             | `refused` | `rate_limited`                               |
-| batch over the cap                                           | `refused` | `batch_too_large`                            |
+| #   | Check                                                  | Answer                 | `code`                                       |
+| --- | ------------------------------------------------------ | ---------------------- | -------------------------------------------- |
+| 1   | rate limit, any known key                              | 429                    | `rate_limited`                               |
+| 2   | restrictions (step 3), live key only, every method     | 403 `{ error }`        | `address_not_allowed`, `country_not_allowed` |
+| 3   | `POST` body over `FS_API_BODY` (4 MiB)                 | 413, JSON-RPC `-32000` | `body_too_large`                             |
+| 4   | batch over `FS_API_BATCH` (50)                         | 400, JSON-RPC `-32600` | `batch_too_large`                            |
+| 5   | the transport's own: `Accept`, `Content-Type`, parsing | 406, 415, 400          | `bad_request`                                |
+| 6   | each message                                           | as today               | the table below                              |
 
-A resource refusal is a successful JSON-RPC read, so `mcp/server.ts` marks it with the code in the
-result's `_meta` (`routly/refused`), and the edge reads the mark instead of guessing from the body.
+A dead key is never checked against restrictions: key state comes first, and such a key can do
+nothing they would protect. For a dead key every row from checks 3 to 6 has `code` `revoked` or
+`expired`, whatever refused it. A 429 stays `rate_limited`. For an address refused for both its range
+and its country, `address_not_allowed` wins.
+
+### Result and code of a message
+
+`code` is null exactly when `result` is `ok`. For a live key:
+
+| Answer                                                        | `result`  | `code`              |
+| ------------------------------------------------------------- | --------- | ------------------- |
+| no `isError` and no refusal mark                              | `ok`      | null                |
+| `structuredContent.code` or the resource mark says `internal` | `error`   | `internal`          |
+| any other `structuredContent.code` or resource mark           | `refused` | that code           |
+| `isError` without a code (SDK), name not in the served tools  | `refused` | `unknown_tool`      |
+| `isError` without a code (SDK), served tool                   | `refused` | `invalid_arguments` |
+| JSON-RPC error `-32603`, a throw, or no answer for the `id`   | `error`   | `internal`          |
+| any other JSON-RPC error                                      | `refused` | `bad_request`       |
+
+For a dead key the `result` is `refused` and the `code` is `revoked` or `expired` for every call and
+read, although the answer's own code differs (`not_allowed`, or the SDK's text for bad arguments).
+
+A refused resource read is a successful JSON-RPC read, so `mcp/server.ts` puts the code in the
+result's `_meta` (`routly/refused`), and the edge reads that instead of guessing from the body.
+That mark is the one change to what a client gets from checks that exist today.
 
 ### Bounds
 
-- `FS_API_BATCH` (50) in `config/limits.ts`: `routes/mcp.ts` parses the body, refuses a longer batch
-  with 400, and hands the parsed body to the transport. The SDK's own limit is 100. Reading the body
-  first skips the SDK's 4 MiB check, so the route applies `bodyLimit` at the same size.
-- `FS_API_REFUSED_ROWS` (60): rows per key per minute for a revoked or expired key, a restriction
-  refusal or a 429. Counted with `state().count`. Rows past it are not written; the requests are
-  still refused. The screen says so.
+- `FS_API_BODY`, `FS_API_BATCH` and `FS_API_REFUSED_ROWS` are in `config/limits.ts`.
+- `routes/mcp.ts` applies `bodyLimit`, then parses a copy of the body, refuses a long batch and hands
+  the parsed body to the transport. A body that does not parse is left for the transport to refuse.
+  A parsed body skips the SDK's own 4 MiB check, hence `FS_API_BODY`. The SDK's batch limit is 100.
+- `FS_API_REFUSED_ROWS` (60): rows per key per minute among those with `revoked`, `expired`,
+  `address_not_allowed`, `country_not_allowed` or `rate_limited`, counted with `state().count`. Rows
+  past it are not written; the requests are still refused. The screen says so.
 - A live key's other rows are bounded by the rate limit and the batch cap.
+- The `/v1/mcp` rows of the contract gain the statuses the route adds: 400 and 413 in step 1, 403 in
+  step 3.
 
 ### A revoked key
 
-`readApiKey` answers `unresolved: 'revoked'` with a `dead` object: key id, owner, organisation. The
-middleware stores it as `deadKey` and never sets `key` from it, and does not run the request inside
-that organisation. The rate limit buckets on `key`, then `deadKey`, then user, then address, so a
-revoked token spends one bucket however many addresses send it. The writer alone uses
-`withOrg(dead.org)`.
+`readApiKey` answers `unresolved: 'revoked'` with a `dead` object: key id, owner id and name,
+organisation. The middleware stores it as `deadKey` and never sets `key` from it, and does not run
+the request inside that organisation. The rate limit buckets on `key`, then `deadKey`, then user,
+then address, so a revoked token spends one bucket however many addresses send it. The writer alone
+uses `withOrg(dead.org)`. An expired key still resolves to `key`, and `keyState` tells the writer.
 
 A failure to write a row is logged and does not change the answer. A write is already committed by
 then, and answering "failed" would invite a second one. This differs from the audit log on purpose.
@@ -108,19 +135,20 @@ then, and answering "failed" would invite a second one. This differs from the au
 Each is under 1500 lines. Each adds a migration, so they run one at a time.
 
 1. **The log.** Table with row level security, recording, retention sweep,
-   `GET /v1/api-requests?key=&result=&from=&to=&page=`, and Log → API requests. IP and user agent.
+   `GET /v1/api-requests?key=&result=&from=&to=&page=&pageSize=` (`audit.read`, page size from
+   `FS_PAGE_API_REQUESTS`), and Log → API requests. IP and user agent.
 2. **Country.** `maxmind` in the server, `FS_GEOIP_DB`, the Dockerfile download, the country
    column, "unknown" without a database, and the attribution below.
 3. **Key restrictions.** IP ranges (CIDR, matched with `node:net` `BlockList`) and ISO country codes
-   on a key. Checked at `/v1/mcp` before any message is handled, `tools/list` included; a refusal is
-   403 and a log row.
+   on a key, as the section below says.
 4. **New country notice.** Mail to the key's owner. The countries seen are kept on the key row, so
    the retention sweep does not make an old country new again.
 
 ### Attribution
 
 The "IP Geolocation by DB-IP" link shows wherever a country is shown, when the loaded file's
-`database_type` names DB-IP. The server says so in the answer. With an operator's other `.mmdb` the
+`database_type` names DB-IP. The log and key list answers say so in `countryAttribution`. With an
+operator's other `.mmdb` the
 link is hidden, and that file's licence terms are the operator's to meet.
 
 ### Restrictions
@@ -130,25 +158,32 @@ link is hidden, and that file's licence terms are the operator's to meet.
 | `PATCH /v1/auth/keys/{id}` | the signed-in owner | own live keys; others answer 404  |
 | `PATCH /v1/keys/{id}`      | `keys.write`        | anyone's live key; revoked is 404 |
 
-- Body: `{ ranges: string[], countries: string[] }`, CIDR and ISO 3166 alpha-2. It replaces both;
-  an empty list is no restriction. At most `FS_API_KEY_RANGES` (50) ranges. A bad entry is 400.
+- Body: `{ ranges: string[], countries: string[] }`, CIDR or bare addresses and ISO 3166 alpha-2.
+  It replaces both; an empty list is no restriction. Both are trimmed, normalised (countries upper
+  case) and deduplicated. More than `FS_API_KEY_RANGES` (50) ranges or `FS_API_KEY_COUNTRIES` (250,
+  above the number of codes) entries as sent, or a bad entry, is 400.
 - Both routes are refused with 403 in a support session, since loosening a restriction is as strong
   as minting. No key can use either. Each change is audited.
 - The form is on Account → API keys for own keys and on Settings → Keys for everyone's.
-- Checked at `/v1/mcp` before any message is handled, `tools/list` included.
 - Fails closed: with a range list, a request with no readable address is refused; with a country
   list, an unknown country is refused. A country list is refused at save time when no database is
   loaded.
+- Restrictions apply to HTTP only. `routly mcp` over stdio has no address and reads the database
+  directly; the form says so.
 
 ### New country notice
 
-- A use is a request from a live key that passed its restrictions. A refused one is not.
+- A use is a request from a live key that passed checks 1 and 2.
 - One update statement on the key row adds the country to `countries_seen` if absent and, unless it
-  is the first ever, to `notices_due` with the time and address. Racing requests claim it once.
-  "Unknown" is never added.
-- The request never waits on the relay. A job reads `notices_due`, calls `sendMail` and removes the
-  entry when it answers true, so a failed or throttled send is tried again on the next run.
-- An entry older than `FS_API_NOTICE_HOURS` (72) is dropped with a log line.
+  is the first ever, to `notices_due` with the time. Racing requests claim it once. "Unknown" is
+  never added. A failed claim is logged and does not change the answer.
+- Neither column holds an address. They outlive retention on purpose: country codes, and for a
+  notice not yet sent its time.
+- The request never waits on the relay. A job, registered in `jobs/index.ts`, reads `notices_due`,
+  mails the key's owner the key's name, the country and the time, and removes that one entry when
+  `sendMail` answers true, so a failed or throttled send is tried again on the next run.
+- An entry older than `FS_API_NOTICE_HOURS` (72), or on a key with no owner, is dropped with a log
+  line.
 - With no relay configured the entry is dropped at the first run: the country stays in the log, and
   turning mail on later sends nothing stale.
 - Delivery is at least once: a crash between sending and removing repeats the mail.
@@ -159,24 +194,32 @@ Request bodies, export, charts or usage counts, quotas per key, console sessions
 
 ## How it is checked
 
-- Step 1: tests through `buildApp()`, one per row of the result table that exists in this step,
-  asserting the route's answer with key, result, code, IP and user agent; a batch of two refused
-  calls writes two rows; a 429 writes a row; `initialize` writes none for a live key and one for a
-  revoked key; a revoked key from two addresses shares one bucket and stops writing at the cap;
-  an over-long batch and body are refused; filters by key, result and time; `rls.test.ts`; the
-  retention test drops an old row and keeps a new one; screenshots at 1280px and 375px.
+Every step that changes the console (1, 2 and 3) has screenshots before and after at 1280px and
+375px on its pull request. Step 4 changes no screen.
+
+- Step 1: tests through `buildApp()`, asserting the route's answer with key, result, code, IP and
+  user agent: one for each row of the message table and each of checks 1 and 3 to 5; `initialize`
+  and `tools/list` from a live, a revoked and an expired key answer as before and write nothing; a
+  call and a resource read from each dead key write `revoked` or `expired`, also with bad arguments;
+  an over-long batch from a revoked key is `revoked`; a batch of two refused calls writes two rows;
+  a revoked key from two addresses shares one bucket and stops writing at the cap; a pasted key in a
+  tool name is not stored; filters by key, result and time; `rls.test.ts`; the retention test drops
+  an old row and keeps a new one.
 - Step 2: a test with a small fixture database, one with none answering "unknown", one with a
   non-DB-IP fixture answering no attribution; the image build verifies the checksum.
 - Step 3: tests for IPv4, IPv6, a spoofed `X-Forwarded-For` with and without trusted proxies, no
-  address, unknown country, both routes, 404 on another person's key, 403 in a support session.
+  address, unknown country, a restricted key that is also expired (`expired`), over its rate
+  (`rate_limited`) or sending an over-long batch from a refused address (`address_not_allowed`),
+  duplicate and too many entries, both routes, 404 on another person's key, 403 in a support
+  session.
 - Step 4: one mail for a second country, none for the first, for "unknown" or for a repeat; a failed
-  send is retried; an entry is dropped with mail off and past its age.
+  send is retried; an entry is dropped with mail off and past its age; no column holds an address.
 
 ## Security check for the design
 
 | Risk                                  | Answer                                                                       |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
-| Secrets or personal data in the log   | No arguments or headers; addresses expire with retention                     |
+| Secrets or personal data in the log   | No arguments or headers; client text is redacted; addresses only in log rows |
 | Another organisation's rows           | `org_id`, forced row level security, the four parts of a policy              |
 | Log flooding                          | Batch and body caps, refused rows capped per key, no rows for unknown tokens |
 | Spoofed address passing a restriction | `callerIp` only; a wrong `FS_TRUSTED_PROXIES` breaks it, so the form says so |
