@@ -340,9 +340,9 @@ export async function perform(
     case 'popup':
       return await popup(action.to, scene, now);
     case 'video':
-      return await video(action, scene);
+      return await video(action, scene, now);
     case 'image':
-      return await image(action, scene, result);
+      return await image(action, scene, result, now);
     case 'webhook':
       return await webhook(action, scene, id, now);
   }
