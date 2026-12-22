@@ -2,7 +2,7 @@
 // server stores with the sensor's own unit text, through the contract's one helper.
 
 import { convertSensorValue, type SensorKind } from '@routly/contract';
-import { currentMeasurement, sensorUnit } from '@/format';
+import { currentMeasurement } from '@/format';
 
 /// A sensor's raw value in the reader's chosen unit, with the unit text that goes beside it.
 export const convertSensor = (raw: number, unit: string) =>
@@ -31,6 +31,3 @@ export const previewSensorText = (
   text: string,
   type?: SensorKind,
 ) => (typeof raw === 'number' ? sensorText(raw, unit, text, type) : text);
-
-/// A reading's unit as the person reads it, for pickers that name what a lane would chart.
-export const readingUnit = sensorUnit;

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type { SpecField } from '@/api';
 import { setMeasurement } from '@/format';
 import {
+  changedConditionValue,
   committedConditionValue,
   conditionText,
   filterSummary,
@@ -31,6 +32,19 @@ describe('a filter value', () => {
     expect(filterSummary([{ field: 'maxSpeedKmh', op: '>', value: 88.51392 }], [speed])).toBe(
       'X is above 55',
     );
+  });
+
+  it('keeps the stored value when only the field or operator changes with no draft', () => {
+    setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' });
+    const speed = field('int', 'maxSpeedKmh');
+    const other = field('int', 'speedKmh');
+    const condition = { field: 'maxSpeedKmh', op: '>', value: 3 };
+    expect(shownConditionValue(speed, condition.value)).toBe('1.86');
+    expect(changedConditionValue(condition, speed, '=', null)).toBe(3);
+    expect(changedConditionValue(condition, other, '>', null)).toBe(3);
+    expect(changedConditionValue(condition, speed, 'in', null)).toEqual([3]);
+    expect(changedConditionValue({ ...condition, op: 'in', value: [3] }, speed, '>', null)).toBe(3);
+    expect(changedConditionValue(condition, speed, '>', '55')).toBeCloseTo(88.51392, 10);
   });
 
   it('keeps the raw text while typing and parses a numeric field only on leaving it', () => {

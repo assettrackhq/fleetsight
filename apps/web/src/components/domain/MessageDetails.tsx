@@ -7,10 +7,16 @@ import { Fact } from '@/components/ui/card';
 import { EmptyState, Skeletons } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { PaneSection } from '@/components/ui/panel';
-import { sensorText } from '@/domain/measure';
+import { convertSensor } from '@/domain/measure';
 import { HOUR_S, MINUTE_S, SECOND_MS } from '@/domain/time';
-import { atExact, coords, speed } from '@/format';
+import { atExact, coords, num, readingUnits, speed } from '@/format';
 import { m } from '@/paraglide/messages.js';
+
+/** An odometer reading converted to the reader's distance and written like every other distance. */
+function odometerText(raw: number, unit: string): string {
+  const shown = convertSensor(raw, unit || 'km');
+  return `${num(shown.value, 1)} ${readingUnits().distance}`;
+}
 
 /** How long after the device wrote it the server had it, when that is worth saying. */
 export function delay(msg: Message): string | null {
@@ -95,16 +101,7 @@ export function MessageDetails({ unit, at }: { unit: Unit; at: string }) {
           <Fact label={m.common_term_signal()} value={String(signal ?? '—')} />
           <Fact
             label={m.common_term_odometer()}
-            value={
-              odometer === undefined
-                ? '—'
-                : sensorText(
-                    Number(odometer),
-                    odometerUnit,
-                    `${odometer} ${odometerUnit}`,
-                    'mileage',
-                  )
-            }
+            value={odometer === undefined ? '—' : odometerText(Number(odometer), odometerUnit)}
           />
         </dl>
       </PaneSection>

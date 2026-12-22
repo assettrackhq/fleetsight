@@ -2,11 +2,13 @@
 // theme or the view changes.
 // Markers are DOM elements, so they take the theme's own oklch tokens; layers need plain hex.
 
+import type { Measurement } from '@routly/contract';
 import type { Map as GlMap } from 'maplibre-gl';
 import * as maplibregl from 'maplibre-gl';
 import mapWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useMeasurement } from '@/app/measurement';
 import type { Tone } from '@/components/ui/tone';
 import { drawBuildings, restyle, type Theme, useMapLook } from './map-views';
 
@@ -62,6 +64,10 @@ export interface MapOptions {
   scrollZoom?: boolean;
 }
 
+/** The scale bar's unit: imperial when the person reads miles, metric otherwise. */
+export const scaleUnitOf = (distance: Measurement['distance']): 'metric' | 'imperial' =>
+  distance === 'mi' ? 'imperial' : 'metric';
+
 /** An error before the style ever loaded leaves the map blank; source and tile errors are partial. */
 export function styleFailed(styled: boolean, event: object): boolean {
   return !styled && !('tile' in event) && !('sourceId' in event);
@@ -75,6 +81,11 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
   const [ready, setReady] = useState<GlMap | null>(null);
   const [failed, setFailed] = useState(false);
   const map = useRef<GlMap | null>(null);
+  const scale = useRef<maplibregl.ScaleControl | null>(null);
+  const measurement = useMeasurement();
+  const scaleUnit = scaleUnitOf(measurement.distance);
+  const scaleUnitRef = useRef(scaleUnit);
+  scaleUnitRef.current = scaleUnit;
   const theme = useDocumentTheme();
   const look = useMapLook();
   const shown = look.view;
@@ -104,7 +115,12 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
     // The credits take the corner the console's buttons leave free; the scale sits under those
     // buttons, which MapControls lifts by the bar's height.
     gl.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
-    gl.addControl(new maplibregl.ScaleControl({ unit: 'metric', maxWidth: 88 }), 'bottom-right');
+    const scaleControl = new maplibregl.ScaleControl({
+      unit: scaleUnitRef.current,
+      maxWidth: 88,
+    });
+    gl.addControl(scaleControl, 'bottom-right');
+    scale.current = scaleControl;
     let styled = false;
     const onStyle = () => {
       styled = true;
@@ -125,9 +141,15 @@ export function useMap(container: RefObject<HTMLDivElement | null>, options: Map
       gl.off('load', onLoad);
       gl.remove();
       map.current = null;
+      scale.current = null;
       setReady(null);
     };
   }, [container]);
+
+  // A unit change updates every open map's scale bar in place; the map itself is not recreated.
+  useEffect(() => {
+    scale.current?.setUnit(scaleUnit);
+  }, [scaleUnit]);
 
   // A restyle drops every source and layer the app added; drawing code listens for style.load.
   useEffect(() => {

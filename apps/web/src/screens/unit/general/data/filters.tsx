@@ -98,6 +98,25 @@ export function committedConditionValue(
   return unit ? storedNumber(unit, n) : n;
 }
 
+/**
+ * The value after picking a field or operator: a typed draft is committed in the new shape, while
+ * an untouched row keeps its stored metric value and only reshapes between a single value and a list.
+ */
+export function changedConditionValue(
+  condition: SpecCondition,
+  field: SpecField | undefined,
+  op: string,
+  draft: string | null,
+): unknown {
+  if (draft !== null) return committedConditionValue(field, op, draft);
+  const value = condition.value;
+  if (op === 'in') {
+    if (Array.isArray(value)) return value;
+    return value === '' || value === undefined ? [] : [value];
+  }
+  return Array.isArray(value) ? (value[0] ?? '') : value;
+}
+
 /// The stored value a filter's input takes on each keystroke.
 function typingConditionValue(field: SpecField | undefined, op: string, typed: string): unknown {
   const unit = unitOf(field);
@@ -151,7 +170,7 @@ function ConditionRow({
           const next = fields.find((f) => f.key === key);
           edit({
             field: key,
-            value: committedConditionValue(next, condition.op, shown),
+            value: changedConditionValue(condition, next, condition.op, draft),
           });
           setDraft(null);
           baseline.current = null;
@@ -169,7 +188,7 @@ function ConditionRow({
         className="w-auto"
         onChange={(e) => {
           const op = e.currentTarget.value;
-          edit({ op, value: committedConditionValue(field, op, shown) });
+          edit({ op, value: changedConditionValue(condition, field, op, draft) });
           setDraft(null);
           baseline.current = null;
         }}

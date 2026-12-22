@@ -1,6 +1,7 @@
 import type { Message, Sensors, Unit } from '@routly/contract';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setMeasurement, setThousands } from '@/format';
 
 const load = vi.hoisted(() => ({
   data: null as { messages: Message[]; more: boolean } | null,
@@ -45,6 +46,11 @@ beforeEach(() => {
   load.data = null;
   load.error = null;
   load.sensors = null;
+});
+
+afterEach(() => {
+  setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' });
+  setThousands('none');
 });
 
 const fact = (out: string, label: string) =>
@@ -97,6 +103,29 @@ describe('MessageDetails', () => {
       expect.stringContaining('12'),
       '23',
     ]);
+  });
+
+  it('writes the odometer converted, with the reader’s thousands separator, in km and mi', () => {
+    const mileage = {
+      key: 'mileage',
+      label: 'Mileage',
+      type: 'mileage',
+      unit: 'km',
+    } as Sensors['sensors'][number];
+    load.data = {
+      messages: [{ ...message, sensors: { mileage: 58432.123456 } }],
+      more: false,
+    };
+    load.sensors = { sensors: [mileage] };
+    setThousands('comma');
+    setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' });
+    expect(fact(renderToStaticMarkup(<MessageDetails unit={unit} at={at} />), 'Odometer')).toBe(
+      '58,432.1 km',
+    );
+    setMeasurement({ speed: 'kmh', distance: 'mi', volume: 'l', temperature: 'c' });
+    expect(fact(renderToStaticMarkup(<MessageDetails unit={unit} at={at} />), 'Odometer')).toBe(
+      '36,308.0 mi',
+    );
   });
 
   it('shows Signal under a template sensor key and name', () => {
