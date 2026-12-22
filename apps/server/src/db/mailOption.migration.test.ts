@@ -1,6 +1,7 @@
 // A database migrated up to 0047 holds people who chose how the install mails them, one of them in
-// the trash, when 0048 takes that choice away. Run on a bare PGlite, whose session user is the owner
-// the migrator runs as, so the migration's own SET LOCAL ROLE is what lets it see the rows.
+// the trash, when 0048 takes that choice away. The migrator runs as an owner that is no superuser, as
+// in production, so row level security holds it and the migration's own SET LOCAL ROLE is what lets
+// it see the rows.
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -60,7 +61,22 @@ describe('migration 0048', () => {
       await binned('gone', { ...wants, mail: 'digest' });
       await binned('plain', null);
 
-      await migrate(db, { migrationsFolder: folder });
+      /// The rows above are written as PGlite's own superuser, which no policy binds.
+      await client.exec(`
+        create role held_owner nosuperuser;
+        grant fs_system to held_owner with inherit false, set true;
+        grant usage, create on schema public, drizzle to held_owner;
+        grant all on all tables in schema drizzle to held_owner;
+        grant all on all sequences in schema drizzle to held_owner;
+        grant create on database postgres to held_owner;
+        alter table "user" owner to held_owner;
+        alter table trash owner to held_owner;
+        set session authorization held_owner;
+      `);
+      const seen = await client.query('select id from "user" union all select id from trash');
+      expect(seen.rows).toEqual([]);
+      await migrate(db, { migrationsFolder: upTo(48) });
+      await client.exec('set role fs_system');
 
       const people = await client.query('select id, notifying from "user" order by id');
       expect(people.rows).toEqual([
@@ -75,8 +91,8 @@ describe('migration 0048', () => {
         { id: 'plain', rows: { user: [{ id: 'plain', notifying: null }], layout: [{ id: 'l1' }] } },
       ]);
       const cursors = await client.query(
-        `select column_name from information_schema.columns
-         where table_name = 'user' and column_name like '%up_to'`,
+        `select attname from pg_attribute
+         where attrelid = '"user"'::regclass and attname like '%up_to' and not attisdropped`,
       );
       expect(cursors.rows).toEqual([]);
     } finally {

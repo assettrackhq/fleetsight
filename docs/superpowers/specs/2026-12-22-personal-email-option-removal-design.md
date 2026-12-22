@@ -22,7 +22,7 @@ stored suggests otherwise.
 ## Decisions
 
 The first four are settled in a comment on #277. The fifth was found while step 1 was written and is
-the executor's, open to the reviewer.
+settled in a comment on #287.
 
 1. **The job behind the option goes with it.** Keeping it would mail every owner and operator a
    digest with no way to stop it.
@@ -41,7 +41,7 @@ the executor's, open to the reviewer.
 5. **Tachograph reminders go to every owner and operator.** `apps/server/src/jobs/tachoDue.ts` took
    its readers from the same option and left out whoever chose None. The reminder is not about an
    alarm and stays, one letter for each new due date, to everyone whose role may upload the files.
-   Somebody who chose None starts to get it. Keeping their choice would keep the stored value the
+   Somebody who chose None starts to get it: these are legal deadlines. Keeping their choice would keep the stored value the
    issue removes.
 
 ## Step 1: the option, its job and what is stored
