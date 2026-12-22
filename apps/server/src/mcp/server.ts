@@ -10,6 +10,7 @@ import { audited, type Caller, clientName, guard } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
 import { INSTRUCTIONS } from './instructions.js';
 import type { ToolShape } from './shapes.js';
+import { answerFor, inputFor, measurementFor, resourceFor } from './units.js';
 import { type Answer, fail, scrub } from './wire.js';
 
 const refusedInside = (tool: string) =>
@@ -78,13 +79,18 @@ async function attempt(
   const dry = spec.writes && asked.dryRun === true;
   let answer: Answer;
   try {
-    answer =
-      guard(spec.action, caller) ??
-      (await (dry
-        ? rehearse(shape, asked, caller)
+    const refused = guard(spec.action, caller);
+    if (refused) answer = refused;
+    else {
+      const measurement = await measurementFor(caller);
+      const converted = inputFor(spec.name, asked, measurement);
+      const raw = await (dry
+        ? rehearse(shape, converted, caller)
         : spec.writes
-          ? atomically(async () => await shape.run(asked, caller))
-          : shape.run(asked, caller)));
+          ? atomically(async () => await shape.run(converted, caller))
+          : shape.run(converted, caller));
+      answer = answerFor(spec.name, raw, measurement, asked);
+    }
   } catch (err) {
     failed('mcp tool', err, context);
     answer = refusedInside(spec.name);
@@ -185,7 +191,10 @@ function addressed(
     let found: Record<string, unknown> | undefined;
     try {
       answer = guard(null, caller) ?? undefined;
-      found = answer ? undefined : await find(id);
+      if (!answer) {
+        found = await find(id);
+        if (found) found = resourceFor(what, found, await measurementFor(caller));
+      }
       if (!answer && !found) answer = missing(what, id);
     } catch (err) {
       failed('mcp resource', err, { tool, keyId: caller.key?.id });

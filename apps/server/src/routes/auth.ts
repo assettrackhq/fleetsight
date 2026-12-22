@@ -3,6 +3,7 @@
 import {
   type Appearance,
   appearance,
+  measurementOf,
   notifyingOf,
   PASSWORD_MIN,
   PLAIN_APPEARANCE,
@@ -29,6 +30,7 @@ import {
   markSeen,
   personByEmail,
   setAppearance,
+  setMeasurement,
   setNotifying,
   setPasswordHash,
   setProfile,
@@ -99,6 +101,7 @@ const asMe = (row: User) => ({
   role: row.role,
   twoFactor: row.totpSecret !== null,
   appearance: row.appearance ? lookOf(row.appearance) : null,
+  measurement: measurementOf(row.measurement),
   notifying: row.notifying ? notifyingOf(row.notifying) : null,
   limits: {
     shareDefaultDays: limits.shares.defaultDays,
@@ -194,6 +197,14 @@ auth.put('/appearance', signedIn, async (c) => {
   const me = c.get('user')!;
   const saved = await setAppearance(me.id, await bodyOf<Record<string, unknown>>(c));
   if ('refused' in saved) return c.json({ error: 'not a look this console knows' }, 400);
+  return c.json({ ok: true });
+});
+
+/// The units a person reads in, beside the look and needing no right for the same reason.
+auth.put('/measurement', signedIn, async (c) => {
+  const me = c.get('user')!;
+  const saved = await setMeasurement(me.id, await bodyOf<Record<string, unknown>>(c));
+  if ('refused' in saved) return c.json({ error: 'not a set of units this install knows' }, 400);
   return c.json({ ok: true });
 });
 

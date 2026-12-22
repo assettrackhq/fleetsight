@@ -1,4 +1,4 @@
-import { type Appearance, DEVICE_STATES, type Notifying } from '@routly/contract';
+import { type Appearance, DEVICE_STATES, type Measurement, type Notifying } from '@routly/contract';
 import { index, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import { type Action, ROLES } from '../../access/rbac.js';
 import { byOrg, organization, orgId, type Row, stamp } from './shared.js';
@@ -23,6 +23,9 @@ export const user = pgTable(
     /// How this person asked their console to look; null until they saved one. The server never
     /// reads inside it — only the console gives these values meaning.
     appearance: jsonb('appearance').$type<Appearance>(),
+    /// The units this person reads speeds, distances, volumes and temperatures in; null until they
+    /// save a choice, which reads as the plain metric set. Missing fields read as their defaults.
+    measurement: jsonb('measurement').$type<Partial<Measurement>>(),
     /// Where this person's alarms reach them; null until they saved a choice, which the sweep reads
     /// as the plain set.
     notifying: jsonb('notifying').$type<Partial<Notifying>>(),

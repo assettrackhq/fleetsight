@@ -1,5 +1,6 @@
 // The report routes: the templates an install keeps, and a run that answers in display-ready rows,
 // as JSON for the console, CSV for a spreadsheet or Markdown for whoever asked in words.
+import { measurementOf } from '@routly/contract';
 import { Hono } from 'hono';
 import {
   deleteSavedReport,
@@ -41,7 +42,8 @@ reports.post('/run', may('report.run'), async (c) => {
   /// The console reads the rows and lays them out itself; the other two are files, handed over
   /// as an attachment, which is what makes a browser save them.
   if (format === 'json') return c.json(result);
-  return c.body(render(result, format), 200, {
+  const measurement = measurementOf(c.get('user')?.measurement);
+  return c.body(render(result, format, measurement), 200, {
     'content-type': MIME[format],
     'content-disposition': `attachment; filename="report.${format}"`,
   });

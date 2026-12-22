@@ -11,6 +11,7 @@ import { Activity, MessageSquare, Route, Video } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import type { Tone } from '@/components/ui/tone';
 import { CARD_META, eventName, SD_META, UNIT_META } from '@/domain/meta';
+import { dist } from '@/format';
 import { events, units } from '@/mock/fixtures';
 import { m } from '@/paraglide/messages.js';
 
@@ -115,7 +116,7 @@ export const Stat: StoryObj<StatArgs> = {
   name: 'StatCard',
   args: {
     label: m.common_term_distance(),
-    value: '1 284 km',
+    value: dist(1284, 0),
     tone: 'info',
     delta: 12,
     loading: false,

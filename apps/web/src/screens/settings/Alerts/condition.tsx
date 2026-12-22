@@ -27,6 +27,7 @@ import { Row } from '@/components/ui/field';
 import { TimeField } from '@/components/ui/field/date';
 import { MenuRow, Options, PickRow, TextRow } from '@/components/ui/setting-rows';
 import { eventName } from '@/domain/meta';
+import { readingUnits, showSpeed, storeSpeed } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import {
   dayName,
@@ -154,7 +155,12 @@ export function MeasuredRows({
   disabled?: boolean;
 }) {
   const tests = value.kind === 'speed' ? SPEED_TESTS : SENSOR_TESTS;
-  const read = value.kind === 'speed' ? m.settings_text_kmh : undefined;
+  const read =
+    value.kind === 'speed'
+      ? ({ value: shown }: { value: string }) =>
+          m.settings_text_measure({ value: shown, unit: readingUnits().speed })
+      : undefined;
+  const convert = value.kind === 'speed' ? { show: showSpeed, store: storeSpeed } : undefined;
   const set = (patch: Partial<Measured>) => onChange({ ...value, ...patch } as Measured);
   const t = value.test;
   return (
@@ -184,6 +190,7 @@ export function MeasuredRows({
           label={t === 'between' ? m.common_term_from() : m.settings_select_test_above()}
           value={value.above ?? null}
           read={read}
+          convert={convert}
           onChange={(n) => set({ above: n ?? undefined })}
           disabled={disabled}
         />
@@ -195,6 +202,7 @@ export function MeasuredRows({
           label={t === 'between' ? m.common_term_to() : m.settings_select_test_below()}
           value={value.below ?? null}
           read={read}
+          convert={convert}
           onChange={(n) => set({ below: n ?? undefined })}
           disabled={disabled}
         />

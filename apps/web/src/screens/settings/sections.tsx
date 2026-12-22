@@ -11,6 +11,7 @@ import { RowSection } from '@/components/ui/setting-rows';
 import { m } from '@/paraglide/messages.js';
 import { KeysSection, PasswordSection, ProfileSection, TwoFactorSection } from '@/screens/account';
 import { AppearanceRows } from './Appearance';
+import { MeasurementRows } from './Measurement';
 import { NotificationRows } from './Notifications';
 import { SectionHead } from './SectionHead';
 
@@ -44,6 +45,17 @@ export function AppearanceSection() {
       <SectionHead />
       <RowSection title={m.common_term_appearance()}>
         <AppearanceRows />
+      </RowSection>
+    </Column>
+  );
+}
+
+export function MeasurementSection() {
+  return (
+    <Column>
+      <SectionHead />
+      <RowSection title={m.settings_nav_measurement()}>
+        <MeasurementRows />
       </RowSection>
     </Column>
   );

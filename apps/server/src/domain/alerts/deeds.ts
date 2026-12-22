@@ -10,7 +10,10 @@ import {
   hears,
   isQuiet,
   LEVEL_FLOOR,
+  type Measurement,
+  measurementOf,
   notifyingOf,
+  PLAIN_MEASUREMENT,
 } from '@routly/contract';
 import { and, eq, gt, inArray, sql } from 'drizzle-orm';
 import { limits } from '../../config/limits.js';
@@ -170,7 +173,13 @@ type To = Extract<AlertAction, { kind: 'push' }>['to'];
 /// reaches them. A trigger with no event type is heard whatever types a person narrowed to.
 async function reached(to: To, scene: Scene, now: Date) {
   const people = await db
-    .select({ id: user.id, email: user.email, role: user.role, notifying: user.notifying })
+    .select({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      notifying: user.notifying,
+      measurement: user.measurement,
+    })
     .from(user);
   const type = scene.firing.trigger.type;
   const heard = {
@@ -192,7 +201,10 @@ async function reached(to: To, scene: Scene, now: Date) {
     held.push(one.id);
     return false;
   });
-  return { people: hearing, held };
+  return {
+    people: hearing.map((one) => ({ ...one, measurement: measurementOf(one.measurement) })),
+    held,
+  };
 }
 
 async function email(
@@ -208,32 +220,55 @@ async function email(
     ),
   ];
   const settings = await readSettings();
-  const values = await valuesOf(scene.firing, scene.card);
-  const subject = fillAlert(action.subject, values).trim();
   const { letters } = settings;
-  const { text, html } = dress(
-    {
-      subject,
-      heading: subject,
-      blocks: [{ text: fillAlert(action.body, values).trim() }],
-      button:
-        values.link && letters.singleButton.trim()
-          ? { label: letters.singleButton, url: values.link }
-          : null,
-    },
-    letters.sender,
-    brandOf(settings),
+  /// Each reader gets the speed in their own unit; an address that is nobody's gets the plain km/h.
+  const byEmail = new Map<string, Measurement>(
+    people.map((one) => [one.email.toLowerCase(), one.measurement]),
   );
+  const valuesBy = new Map<string, Awaited<ReturnType<typeof valuesOf>>>();
+  const valuesFor = async (measurement: Measurement) => {
+    const key = `${measurement.speed}|${measurement.distance}|${measurement.volume}|${measurement.temperature}`;
+    let values = valuesBy.get(key);
+    if (!values) {
+      values = await valuesOf(scene.firing, scene.card, measurement);
+      valuesBy.set(key, values);
+    }
+    return values;
+  };
   const done = Array.isArray(result.done) ? (result.done as string[]) : [];
   const owed = to.filter((address) => !done.includes(address)).length;
   const most = limits.firings.lettersPerHour;
   if (owed > 0 && (await lettersSince(now)) + owed > most)
     throw new Skipped(`past ${most} letters an hour, set by FS_ALERT_LETTERS_PER_HOUR`);
   const why = mailConfigured() ? 'the relay did not take the letter' : 'mail is not configured';
+  /// Every value and letter is built before the first send, so a failure here sends nobody anything.
+  const built = new Map<string, { subject: string; text: string; html: string }>();
+  for (const address of to) {
+    const values = await valuesFor(byEmail.get(address) ?? PLAIN_MEASUREMENT);
+    const subject = fillAlert(action.subject, values).trim();
+    const { text, html } = dress(
+      {
+        subject,
+        heading: subject,
+        blocks: [{ text: fillAlert(action.body, values).trim() }],
+        button:
+          values.link && letters.singleButton.trim()
+            ? { label: letters.singleButton, url: values.link }
+            : null,
+      },
+      letters.sender,
+      brandOf(settings),
+    );
+    built.set(address, { subject, text, html });
+  }
   return await each(
     to,
     { ...result, to, held },
-    (address) => sendMail({ to: address, subject, text, html, ...envelope(letters) }),
+    (address) => {
+      const letter = built.get(address);
+      if (!letter) throw new Error(`no letter built for ${address}`);
+      return sendMail({ to: address, ...letter, ...envelope(letters) });
+    },
     why,
   );
 }

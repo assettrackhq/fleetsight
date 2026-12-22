@@ -571,21 +571,21 @@ it('registers a unit against one ident, changes it, and leaves its clips behind 
 });
 
 it('changes the install, field by field, and refuses a change nobody asked for', async () => {
-  const changed = await run('update_settings', { fleetName: 'Night fleet', distance: 'mi' });
+  const changed = await run('update_settings', { fleetName: 'Night fleet' });
   expect(changed.answer.isError).toBeUndefined();
-  expect(changed.data).toMatchObject({ fleetName: 'Night fleet', distance: 'mi' });
+  expect(changed.data).toMatchObject({ fleetName: 'Night fleet' });
   /// The audit row names the fields rather than the whole document: retention decides what tonight
   /// deletes, so somebody reading the log has to see that it moved.
   expect(await lastAudit()).toMatchObject({ action: 'settings.write', target: 'settings' });
   expect((await lastAudit())?.detail).toMatchObject({
     keyId: 'key-1',
-    fields: ['fleetName', 'distance'],
+    fields: ['fleetName'],
   });
 
   const same = await run('update_settings', { fleetName: 'Night fleet' });
   expect(same.answer.isError).toBeUndefined();
   expect(same.answer.content).toEqual([{ type: 'text', text: 'Nothing changed.' }]);
-  expect((await lastAudit())?.detail).toMatchObject({ fields: ['fleetName', 'distance'] });
+  expect((await lastAudit())?.detail).toMatchObject({ fields: ['fleetName'] });
 
   const nothing = await run('update_settings', {});
   expect(nothing.err).toMatchObject({ code: 'bad_request' });

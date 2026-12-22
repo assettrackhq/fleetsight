@@ -22,6 +22,7 @@ const operator: User = {
   totpSecret: null,
   totpBackupHashes: null,
   appearance: null,
+  measurement: null,
   notifying: null,
   alertedUpTo: null,
   criticalUpTo: null,

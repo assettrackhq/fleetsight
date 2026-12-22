@@ -36,7 +36,7 @@ so a number you report is the number the owner sees on screen.
 | How are this unit's sensors set up: formulas, calibration, bounds? | list_sensor_config |
 | Why was this camera offline, and did the commands sent to it get through? | read_device_log |
 | Who has an account here, and what may each of them do? | list_people |
-| What is this install set to — zone, units, retention, sharing? | get_settings |
+| What is this install set to — zone, your units, retention, sharing? | get_settings |
 | What report templates does this install keep? | list_saved_reports |
 | Who did what here, and when? | list_audit |
 | Run a saved report, or a spec, over a window and units | run_report |
@@ -66,7 +66,7 @@ so a number you report is the number the owner sees on screen.
 | Tell me when a unit speeds, idles, raises an event or a sensor turns | save_alert |
 | What would an alert have fired on a unit over its last days? | test_alert |
 | Drop an alert; its firings stay in the log | delete_alert |
-| Change the install itself — name, zone, units, sharing; retention is a console write | update_settings |
+| Change the install itself — name, zone, sharing and letters; retention is a console write | update_settings |
 
 ## Rules
 
@@ -92,6 +92,11 @@ so a number you report is the number the owner sees on screen.
 - **A write takes what it says it takes.** \`delete_saved_report\`, \`delete_dashboard\` and
   \`remove_unit\` take something away and say so in their annotations: ask the person first. A removed
   unit leaves its events and clips behind, unclaimed under the ident its camera reports.
+- **Units are the key owner's.** \`get_settings\` answers \`measurement\`; every tool answers and takes
+  speed, distance, volume and temperature in it. Answers carry \`units\` naming the unit of each
+  quantity they hold, and report columns name their unit in the header. Field ids in a report or
+  dashboard spec stay as they are, while filter values on \`…Km\` and \`…Kmh\` fields are in your
+  units. A sensor's own configuration and its thresholds in alerts stay in the sensor's own unit.
 - **Not on any key's list.** Minting keys, people and their roles, deleting footage and live control
   of a camera are the console's business, whatever role the key carries. Of the rest, a key reaches
   only what its own list names: a refusal says which of those two said no.

@@ -1,6 +1,6 @@
 import type { Map as GlMap } from 'maplibre-gl';
 import { expect, it, vi } from 'vitest';
-import { frame, styleFailed } from './map';
+import { frame, scaleUnitOf, styleFailed } from './map';
 
 const stub = (width: number) => ({
   easeTo: vi.fn(),
@@ -29,6 +29,11 @@ it('centres one seat when the panes leave too thin a strip', () => {
     offset: [0, 0],
     duration: 0,
   });
+});
+
+it('chooses the map scale unit from the person’s distance', () => {
+  expect(scaleUnitOf('km')).toBe('metric');
+  expect(scaleUnitOf('mi')).toBe('imperial');
 });
 
 it('fails the map only when the style has not loaded and the error is not a source or tile error', () => {

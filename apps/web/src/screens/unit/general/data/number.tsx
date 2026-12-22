@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { api, type RanScreen, type RanWidget, type ReportResult, type Widget } from '@/api';
-import { readable } from '@/charts/cells';
+import { inUserUnits, readable } from '@/charts/cells';
 import { Curve } from '@/charts/parts';
 import { labelKey, measureKey, plainNumber, sliced } from '@/charts/rows';
 import { periodText } from '@/components/domain/PeriodField';
@@ -13,7 +13,7 @@ import { EmptyState, Skeleton } from '@/components/ui/feedback';
 import { Problem, RetryProblem } from '@/components/ui/notice';
 import { addDays, type Period } from '@/domain/period';
 import { runDays } from '@/domain/reports';
-import { measureLabel } from '@/format';
+import { currentMeasurement, measureLabel } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 import type { Scope } from './model';
@@ -142,10 +142,11 @@ function Trend({
   additive: boolean;
 }) {
   const { from, to } = period;
+  const reading = currentMeasurement();
   // biome-ignore lint/correctness/useExhaustiveDependencies: a period is its two ends
   const rows = useMemo(
-    () => sliced(fillDays(result, field, period, additive), field),
-    [result, field, from, to, additive],
+    () => sliced(fillDays(inUserUnits(result), field, period, additive), field),
+    [result, field, from, to, additive, reading],
   );
   /// One bucket is not a trend, and the figure above it already says what it is.
   if (rows.length < 2) return null;

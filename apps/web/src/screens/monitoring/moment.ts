@@ -12,6 +12,7 @@ import type { Cursor, Reading } from '@/components/domain/map';
 import type { Mark } from '@/components/domain/maps';
 import { type Picked, usePicked } from '@/components/domain/timeline';
 import { headingAt, stopsOf } from '@/components/domain/track-math';
+import { convertSensor } from '@/domain/measure';
 import { span, clock as timeOf } from '@/format';
 import { m } from '@/paraglide/messages.js';
 import { spotAt, timesOf } from '../unit/chronology/player/clock';
@@ -29,7 +30,9 @@ export function readings(
   return picked.flatMap((p) => {
     const sensor = known.get(p.key);
     if (!sensor) return [];
-    const value = readout(point.values[p.key], sensor.unit, sensor.digital);
+    const raw = point.values[p.key];
+    const shown = typeof raw === 'number' ? convertSensor(raw, sensor.unit) : null;
+    const value = readout(shown?.value, shown?.unit ?? sensor.unit, sensor.digital);
     return [{ name: sensor.label, value, tone: TONES[p.slot] }];
   });
 }

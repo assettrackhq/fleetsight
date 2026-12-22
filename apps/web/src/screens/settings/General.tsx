@@ -1,26 +1,20 @@
-// What the organization is called and how it reads time, distance and video, one setting per
-// row. A change is kept the moment it is made. What the cameras dial into is shown with the units.
+// What the organization is called and how it reads time and keeps video, one setting per row. A
+// change is kept the moment it is made. What the cameras dial into is shown with the units.
 
 import { useMemo } from 'react';
 import { can } from '@/access';
 import { api, type Settings, type SettingsPatch, useLoad, useSend } from '@/api';
 import { brandChanged } from '@/app/brand';
-import { Archive, Clock, Ruler, Tag } from '@/components/icons';
+import { Archive, Clock, Tag } from '@/components/icons';
 import { ContentColumn } from '@/components/layout/ContentContext';
 import { FormPage } from '@/components/layout/FormPage';
 import { Skeleton } from '@/components/ui/feedback';
 import { Problem } from '@/components/ui/notice';
 import { FieldRow, PickRow } from '@/components/ui/setting-rows';
 import { zoneOptions } from '@/domain/zones';
-import { useDistanceUnit } from '@/lib/useDistanceUnit';
 import { m } from '@/paraglide/messages.js';
 import { SectionHead } from './SectionHead';
 import { useMe } from './Shell';
-
-const DISTANCES: { value: Settings['distance']; label: string }[] = [
-  { value: 'km', label: m.settings_select_kilometres() },
-  { value: 'mi', label: m.settings_select_miles() },
-];
 
 const RETENTION = [
   { value: '7', label: m.settings_select_a_week() },
@@ -33,8 +27,6 @@ export function General() {
   const me = useMe();
   const { data, error: loadError, reload } = useLoad<Settings>('/settings');
   const { send, error } = useSend();
-
-  useDistanceUnit(data?.distance);
 
   if (!data)
     return (
@@ -100,8 +92,8 @@ export function GeneralForm({
           ),
         },
         {
-          id: 'units-and-time',
-          title: m.settings_panel_units_and_time(),
+          id: 'time-and-retention',
+          title: m.settings_panel_time_and_retention(),
           body: (
             <>
               <PickRow
@@ -111,14 +103,6 @@ export function GeneralForm({
                 value={data.timezone}
                 disabled={!mayWrite}
                 onChange={(timezone) => keep({ timezone })}
-              />
-              <PickRow
-                icon={Ruler}
-                label={m.common_term_distance()}
-                options={DISTANCES}
-                value={data.distance}
-                disabled={!mayWrite}
-                onChange={(distance) => keep({ distance: distance as Settings['distance'] })}
               />
               <PickRow
                 icon={Archive}

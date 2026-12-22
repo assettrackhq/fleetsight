@@ -2,6 +2,7 @@
 // ranked list, the shape of a spread, and the move from an earlier period to this one. A spread is
 // two drawings of one answer, because few enough values are better shown than counted.
 
+import { roundConverted } from '@routly/contract';
 import { type ReactNode, useId } from 'react';
 import {
   Bar,
@@ -17,8 +18,9 @@ import type { ReportResult } from '@/api';
 import { textSize } from '@/lib/type-scale';
 import { m } from '@/paraglide/messages.js';
 import { valueWidth } from './axis';
+import { columnConverted } from './cells';
 import { AXIS, gridOf, Hint, Nothing } from './parts';
-import { BARS_MOST, median, SLICES_MOST, type Slice, sliced } from './rows';
+import { BARS_MOST, measureKey, median, SLICES_MOST, type Slice, sliced } from './rows';
 import { barPaint, barRadius, cssPaint, INK, Paint, rowPaint, useStyle } from './style';
 import { TONES } from './tones';
 
@@ -41,7 +43,12 @@ const ink = (one: Slice | undefined, at: number) =>
 function parts(result: ReportResult, field?: string): Slice[] {
   const all = sliced(result, field).filter((one) => one.value > 0);
   const head = all.slice(0, SLICES_MOST + 1);
-  const rest = all.slice(SLICES_MOST + 1).reduce((sum, one) => sum + one.value, 0);
+  const measure = measureKey(result, field);
+  const converted = columnConverted(result.columns.find((one) => one.key === measure));
+  const rest = roundConverted(
+    all.slice(SLICES_MOST + 1).reduce((sum, one) => sum + one.value, 0),
+    converted,
+  );
   return rest > 0 ? [...head, { label: REMAINDER, value: rest, shown: '' }] : head;
 }
 

@@ -5,6 +5,9 @@ import {
   type Appearance,
   appearance,
   liveMutes,
+  type Measurement,
+  measurement,
+  measurementOf,
   type Notifying,
   notifying,
 } from '@routly/contract';
@@ -86,6 +89,20 @@ export async function setAppearance(
   return { look: parsed.data };
 }
 
+/**
+ * The units one person reads speeds, distances, volumes and temperatures in. Stored whole or not at
+ * all, as a look is, and with no audit row for the same reason.
+ */
+export async function setMeasurement(
+  id: string,
+  body: unknown,
+): Promise<{ measurement: Measurement } | { refused: true }> {
+  const parsed = measurement.safeParse(body);
+  if (!parsed.success) return { refused: true };
+  await db.update(user).set({ measurement: parsed.data }).where(eq(user.id, id));
+  return { measurement: parsed.data };
+}
+
 /// Where somebody's own alarms reach them. Stored whole like a look, and for the same reason: a
 /// half-written set would have the sweep guessing which fields it may trust. A mute that has
 /// ended is dropped here, so the list a person reads back is the one in force.
@@ -139,6 +156,15 @@ export const updatePerson = (
       )[0]!,
     };
   });
+
+/// The units one person reads in, or the plain metric set for a person who never picked. An id that
+/// names nobody gets the plain set too.
+export async function personMeasurement(id: string): Promise<Measurement> {
+  const found = (
+    await db.select({ measurement: user.measurement }).from(user).where(eq(user.id, id))
+  )[0];
+  return measurementOf(found?.measurement);
+}
 
 /// A person's own name, in its two parts; the whole name is kept from them.
 export async function setProfile(id: string, firstName: string, lastName: string): Promise<User> {

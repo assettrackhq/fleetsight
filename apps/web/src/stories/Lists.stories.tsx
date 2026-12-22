@@ -26,6 +26,7 @@ import { FlatHost } from '@/components/layout/ContentContext';
 import { Card } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/table';
 import { CARD_META, eventName } from '@/domain/meta';
+import { speed } from '@/format';
 import { DAY, events, units, users, ymd } from '@/mock/fixtures';
 import { messagesFor } from '@/mock/query';
 import { m } from '@/paraglide/messages.js';
@@ -40,7 +41,7 @@ const COLUMNS = [
   unitColumn<EventRow>((r) => r.vehicleName ?? r.event.ident),
   typeColumn<EventRow>((r) => eventName(r.event.type)),
   addressColumn<EventRow>((r) => r.event.address),
-  detailsColumn<EventRow>((r) => `${r.event.position.speed} km/h`),
+  detailsColumn<EventRow>((r) => speed(r.event.position.speed)),
   stateColumn<EventRow>((r) => <MetaBadge map={CARD_META} value={r.event.reviewStatus} />),
   byColumn<EventRow>((r) => users.find((u) => u.id === r.event.assigneeId)?.name),
 ];

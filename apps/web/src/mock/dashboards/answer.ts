@@ -2,7 +2,7 @@
 // plausible numbers, stable per key) rather than from rows, and narrowed to the units asked about.
 import type { ReportResult, ReportSpec, Unit, Widget } from '@/api';
 import { isoWeek } from '@/format';
-import { catalog } from '../fields';
+import { catalog, columnsOf } from '../fields';
 import { DAY, TYPES, unitGroups, units, ymd } from '../fixtures';
 
 /** Stable from the key, so a widget keeps its numbers across runs instead of flickering. */
@@ -135,11 +135,19 @@ export function answer(spec: ReportSpec, unitIds: string[] | null = null): Repor
 
   const columns = [
     ...groups.map((one) => ({ key: one.field, label: labelOf(spec.source, one.field) })),
-    ...metrics.map((one) => ({
-      key: one.as ?? one.field,
-      label: one.label ?? labelOf(spec.source, one.field),
-      align: 'right' as const,
-    })),
+    ...metrics.map((one) => {
+      const key = one.as ?? one.field;
+      const shape =
+        columnsOf[spec.source]?.[key]?.shape ??
+        columnsOf[spec.source]?.[one.field]?.shape ??
+        fieldsOf(spec.source).find((field) => field.key === one.field)?.shape;
+      return {
+        key,
+        label: one.label ?? labelOf(spec.source, one.field),
+        align: 'right' as const,
+        ...(shape ? { shape } : {}),
+      };
+    }),
   ];
 
   const first = groups[0];

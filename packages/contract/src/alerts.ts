@@ -37,7 +37,7 @@ export const ALERT_SUBJECT_MAX = 200;
 export const ALERT_TEMPLATE_MAX = 2000;
 export const ALERT_URL_MAX = 2000;
 
-const kmh = z.number().min(0).describe('km/h.');
+const kmh = z.number().min(0).describe("km/h over HTTP; the key owner's speed unit over MCP.");
 
 /// `above` alone, `below` alone, or both for `between`, which holds strictly inside them.
 const speedCondition = answer({
@@ -59,14 +59,15 @@ const zoneCondition = answer({
 
 /// A sensor by its name on the unit, or by a type a unit holds at most one of (`ignition`,
 /// `mileage`, `engineHours`, `storage`). `on` and `off` read a digital sensor; `changed` holds when
-/// the value moved by more than `by` since the message before.
+/// the value moved by more than `by` since the message before. Its thresholds stay in the sensor's
+/// own unit, never the reader's.
 const sensorCondition = answer({
   kind: z.literal('sensor'),
   sensor: z.string().min(1).max(ALERT_SENSOR_MAX),
   test: z.enum(SENSOR_TESTS),
-  above: z.number().optional(),
-  below: z.number().optional(),
-  by: z.number().min(0).optional(),
+  above: z.number().optional().describe("In the sensor's own unit."),
+  below: z.number().optional().describe("In the sensor's own unit."),
+  by: z.number().min(0).optional().describe("In the sensor's own unit."),
 });
 
 /// Weekdays 1 (Monday) to 7 and a window of the day in the install's time zone, `HH:MM`, its end
@@ -89,7 +90,7 @@ const scheduleFilter = answer({
 export const alertCondition = z
   .discriminatedUnion('kind', [
     speedCondition,
-    sensorCondition,
+    sensorCondition.describe("A sensor threshold, in the sensor's own unit."),
     zoneCondition,
     answer({
       kind: z.literal('event'),
@@ -113,7 +114,12 @@ export type AlertZone = Extract<AlertCondition, { kind: 'zone' }>;
 /// A state that must hold beside the trigger. A schedule goes with any trigger; a speed or a sensor
 /// only with an event or a camera trigger, read at that moment's time.
 export const alertFilter = z
-  .discriminatedUnion('kind', [speedCondition, sensorCondition, zoneCondition, scheduleFilter])
+  .discriminatedUnion('kind', [
+    speedCondition,
+    sensorCondition.describe("A sensor threshold, in the sensor's own unit."),
+    zoneCondition,
+    scheduleFilter,
+  ])
   .meta({ id: 'AlertFilter' });
 export type AlertFilter = z.infer<typeof alertFilter>;
 

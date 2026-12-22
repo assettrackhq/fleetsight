@@ -16,7 +16,6 @@ export const storedSettings = answer({
   installName: z.string(),
   fleetName: z.string(),
   timezone: z.string().describe('An IANA zone; every day boundary in a report is read in it.'),
-  distance: z.enum(['km', 'mi']),
   retentionDays: z.number().int(),
   sharing: sharingRules,
   letters,

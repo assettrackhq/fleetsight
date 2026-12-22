@@ -1,5 +1,13 @@
 // The words an alert's templates are filled with, from what its firing measured.
-import { HOUR_S, MINUTE_S, typeName } from '@routly/contract';
+import {
+  HOUR_S,
+  type Measurement,
+  MINUTE_S,
+  PLAIN_MEASUREMENT,
+  toSpeed,
+  typeName,
+  UNIT_TEXT,
+} from '@routly/contract';
 import { eq } from 'drizzle-orm';
 import { env } from '../../config/env.js';
 import { db } from '../../db/client.js';
@@ -9,7 +17,6 @@ import { addressAt } from '../core/index.js';
 import { readSettings } from '../settings/index.js';
 
 export const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-const KM_PER_MILE = 1.609344;
 
 function spoken(seconds: number): string {
   const h = Math.floor(seconds / HOUR_S);
@@ -20,10 +27,12 @@ function spoken(seconds: number): string {
   return `${s} s`;
 }
 
-/// The values a template fills from the firing; a field the firing lacks is not there.
+/// The values a template fills from the firing; a field the firing lacks is not there. The speed is
+/// written in `measurement`'s speed unit, which is the plain km/h for anyone with no known user.
 export async function valuesOf(
   firing: AlertFiringRow,
   card: string | null,
+  measurement: Measurement = PLAIN_MEASUREMENT,
 ): Promise<Record<string, string>> {
   const settings = await readSettings();
   const t = firing.trigger;
@@ -50,10 +59,7 @@ export async function valuesOf(
   if (unit?.plate) values.plate = unit.plate;
   const speed = num(t.speed) ?? num(t.maxSpeed);
   if (speed !== null)
-    values.speed =
-      settings.distance === 'mi'
-        ? `${Math.round(speed / KM_PER_MILE)} mph`
-        : `${Math.round(speed)} km/h`;
+    values.speed = `${Math.round(toSpeed(speed, measurement.speed))} ${UNIT_TEXT.speed[measurement.speed]}`;
   const duration = num(t.duration);
   if (duration !== null) values.duration = spoken(duration);
   const value = num(t.value);

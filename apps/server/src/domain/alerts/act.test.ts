@@ -26,6 +26,20 @@ vi.mock('../../infra/push.js', () => ({
     return 'sent';
   },
 }));
+const valuesBuild = vi.hoisted(() => ({ failOn: 0, calls: 0 }));
+vi.mock('./values.js', async (real) => {
+  const actual = await real<typeof import('./values.js')>();
+  return {
+    ...actual,
+    valuesOf: async (...args: Parameters<typeof actual.valuesOf>) => {
+      valuesBuild.calls += 1;
+      if (valuesBuild.failOn > 0 && valuesBuild.calls === valuesBuild.failOn) {
+        throw new Error('values unavailable');
+      }
+      return actual.valuesOf(...args);
+    },
+  };
+});
 const shouts = vi.hoisted(() => [] as Shout[]);
 vi.mock('../../infra/stream.js', () => ({ publish: (shout: Shout) => shouts.push(shout) }));
 const camera = vi.hoisted(() => ({ requestFootage: vi.fn(), frameAt: vi.fn() }));
@@ -153,6 +167,8 @@ beforeEach(() => {
   woken.length = 0;
   shouts.length = 0;
   onPush.run = null;
+  valuesBuild.failOn = 0;
+  valuesBuild.calls = 0;
   camera.requestFootage.mockReset();
   camera.frameAt.mockReset();
   outbound.postSigned.mockReset();
@@ -322,6 +338,66 @@ it('mails people, roles, group people and addresses in its templates, quiet hour
   await runFirings(NOW);
   expect(sent.letters.flatMap((one) => one.to)).toContain('carla@fleet.test');
   expect(sent.letters.flatMap((one) => one.to)).not.toContain('quinn@fleet.test');
+});
+
+it('writes each letter recipient their own speed unit, and outside addresses km/h', async () => {
+  await db
+    .update(user)
+    .set({ measurement: { speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' } })
+    .where(eq(user.id, 'olga'));
+  try {
+    const mail: AlertAction = {
+      kind: 'email',
+      to: { userIds: ['olga'], roles: [], groupPeople: false },
+      addresses: ['dispatch@outside.test'],
+      subject: '{unit} at {speed}',
+      body: '',
+    };
+    const id = await made([mail]);
+    await fired(id, { duration: 10, maxSpeed: 97.4 });
+    await runFirings(NOW);
+    const byTo = new Map(
+      sent.letters.flatMap((one) => one.to.map((address) => [address, one.subject] as const)),
+    );
+    expect(byTo.get('olga@fleet.test')).toBe('Van 7 at 61 mph');
+    expect(byTo.get('dispatch@outside.test')).toBe('Van 7 at 97 km/h');
+  } finally {
+    await db.update(user).set({ measurement: null }).where(eq(user.id, 'olga'));
+  }
+});
+
+it('builds every letter before sending, so a build failure mails nobody and a retry sends once', async () => {
+  await db
+    .update(user)
+    .set({ measurement: { speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' } })
+    .where(eq(user.id, 'olga'));
+  try {
+    const mail: AlertAction = {
+      kind: 'email',
+      to: { userIds: ['olga'], roles: [], groupPeople: false },
+      addresses: ['dispatch@outside.test'],
+      subject: '{unit} at {speed}',
+      body: '',
+    };
+    const id = await made([mail]);
+    const firing = await fired(id, { duration: 10, maxSpeed: 97.4 });
+    valuesBuild.calls = 0;
+    valuesBuild.failOn = 2;
+    await runFirings(NOW);
+    expect(sent.letters).toEqual([]);
+    const [waiting] = await actionsOf(firing);
+    expect(waiting).toMatchObject({ status: 'waiting', tries: 1 });
+    expect(waiting?.result?.done).toBeUndefined();
+
+    valuesBuild.failOn = 0;
+    await runFirings(waiting?.retryAt ?? NOW);
+    expect(sent.letters.flatMap((one) => one.to).sort()).toEqual([
+      'dispatch@outside.test',
+      'olga@fleet.test',
+    ]);
+  } finally {
+    await db.update(user).set({ measurement: null }).where(eq(user.id, 'olga'));
+  }
 });
 
 it('wakes the browsers and says a pop-up to the people named, linking the card made before', async () => {

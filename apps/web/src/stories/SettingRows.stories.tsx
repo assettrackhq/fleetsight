@@ -241,22 +241,11 @@ export const InAPanel: Story = {
 };
 
 function SettingsSection() {
-  const [distance, setDistance] = useState('km');
   const [keep, setKeep] = useState('30');
   return (
     <div className="grid gap-3 p-3">
-      <RowSection title={m.settings_panel_units_and_time()}>
+      <RowSection title={m.settings_panel_time_and_retention()}>
         <ValueRow icon={Hash} label={m.settings_field_port()} value="7611" copy="7611" />
-        <PickRow
-          icon={Ruler}
-          label={m.common_term_distance()}
-          options={[
-            { value: 'km', label: m.settings_select_kilometres() },
-            { value: 'mi', label: m.settings_select_miles() },
-          ]}
-          value={distance}
-          onChange={setDistance}
-        />
         <PickRow
           icon={Clock}
           label={m.settings_field_keep_footage_for()}

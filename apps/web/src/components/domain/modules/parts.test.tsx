@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Trip } from '@/api';
-import { setDistanceUnit, setThousands } from '@/format';
+import { setMeasurement, setThousands } from '@/format';
 import { DayHead } from './parts';
 
 const trips = [
@@ -11,7 +11,7 @@ const trips = [
 const html = () => renderToStaticMarkup(<DayHead ymd="2026-12-17" trips={trips} />);
 
 afterEach(() => {
-  setDistanceUnit('km');
+  setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' });
   setThousands('none');
 });
 
@@ -19,7 +19,7 @@ describe('the day distance', () => {
   it('follows the install distance unit and thousands grouping', () => {
     setThousands('comma');
     expect(html()).toContain('1,235 km');
-    setDistanceUnit('mi');
+    setMeasurement({ speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' });
     setThousands('none');
     expect(html()).toContain('767 mi');
   });

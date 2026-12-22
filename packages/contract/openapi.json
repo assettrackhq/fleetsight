@@ -406,6 +406,54 @@
         }
       }
     },
+    "/v1/auth/measurement": {
+      "put": {
+        "summary": "Keep the units you read speeds, distances, volumes and temperatures in.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ok"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A refusal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Measurement"
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/notifying": {
       "put": {
         "summary": "Where your own alarms reach you, and which ones are worth it.",
@@ -12931,12 +12979,12 @@
               "above": {
                 "type": "number",
                 "minimum": 0,
-                "description": "km/h."
+                "description": "km/h over HTTP; the key owner's speed unit over MCP."
               },
               "below": {
                 "type": "number",
                 "minimum": 0,
-                "description": "km/h."
+                "description": "km/h over HTTP; the key owner's speed unit over MCP."
               }
             },
             "required": ["kind", "test"],
@@ -12959,18 +13007,22 @@
                 "enum": ["on", "off", "above", "below", "between", "changed"]
               },
               "above": {
+                "description": "In the sensor's own unit.",
                 "type": "number"
               },
               "below": {
+                "description": "In the sensor's own unit.",
                 "type": "number"
               },
               "by": {
+                "description": "In the sensor's own unit.",
                 "type": "number",
                 "minimum": 0
               }
             },
             "required": ["kind", "sensor", "test"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "A sensor threshold, in the sensor's own unit."
           },
           {
             "type": "object",
@@ -13112,12 +13164,12 @@
               "above": {
                 "type": "number",
                 "minimum": 0,
-                "description": "km/h."
+                "description": "km/h over HTTP; the key owner's speed unit over MCP."
               },
               "below": {
                 "type": "number",
                 "minimum": 0,
-                "description": "km/h."
+                "description": "km/h over HTTP; the key owner's speed unit over MCP."
               }
             },
             "required": ["kind", "test"],
@@ -13140,18 +13192,22 @@
                 "enum": ["on", "off", "above", "below", "between", "changed"]
               },
               "above": {
+                "description": "In the sensor's own unit.",
                 "type": "number"
               },
               "below": {
+                "description": "In the sensor's own unit.",
                 "type": "number"
               },
               "by": {
+                "description": "In the sensor's own unit.",
                 "type": "number",
                 "minimum": 0
               }
             },
             "required": ["kind", "sensor", "test"],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "A sensor threshold, in the sensor's own unit."
           },
           {
             "type": "object",
@@ -16340,6 +16396,9 @@
               }
             ]
           },
+          "measurement": {
+            "$ref": "#/components/schemas/Measurement"
+          },
           "notifying": {
             "anyOf": [
               {
@@ -16366,9 +16425,37 @@
           "role",
           "twoFactor",
           "appearance",
+          "measurement",
           "notifying",
           "limits"
         ],
+        "additionalProperties": false
+      },
+      "Measurement": {
+        "type": "object",
+        "properties": {
+          "speed": {
+            "type": "string",
+            "enum": ["kmh", "mph"],
+            "description": "km/h or mph."
+          },
+          "distance": {
+            "type": "string",
+            "enum": ["km", "mi"],
+            "description": "Kilometres or miles."
+          },
+          "volume": {
+            "type": "string",
+            "enum": ["l", "gal"],
+            "description": "Litres or US gallons."
+          },
+          "temperature": {
+            "type": "string",
+            "enum": ["c", "f"],
+            "description": "Degrees Celsius or Fahrenheit."
+          }
+        },
+        "required": ["speed", "distance", "volume", "temperature"],
         "additionalProperties": false
       },
       "MediaItem": {
@@ -19982,10 +20069,6 @@
             "type": "string",
             "description": "An IANA zone; every day boundary in a report is read in it."
           },
-          "distance": {
-            "type": "string",
-            "enum": ["km", "mi"]
-          },
           "retentionDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -20018,7 +20101,6 @@
           "installName",
           "fleetName",
           "timezone",
-          "distance",
           "retentionDays",
           "sharing",
           "letters",
@@ -20041,10 +20123,6 @@
           "timezone": {
             "type": "string",
             "description": "An IANA zone; every day boundary in a report is read in it."
-          },
-          "distance": {
-            "type": "string",
-            "enum": ["km", "mi"]
           },
           "retentionDays": {
             "type": "integer",
@@ -20661,10 +20739,6 @@
             "type": "string",
             "description": "An IANA zone; every day boundary in a report is read in it."
           },
-          "distance": {
-            "type": "string",
-            "enum": ["km", "mi"]
-          },
           "retentionDays": {
             "type": "integer",
             "minimum": -9007199254740991,
@@ -20677,15 +20751,7 @@
             "$ref": "#/components/schemas/Letters"
           }
         },
-        "required": [
-          "installName",
-          "fleetName",
-          "timezone",
-          "distance",
-          "retentionDays",
-          "sharing",
-          "letters"
-        ],
+        "required": ["installName", "fleetName", "timezone", "retentionDays", "sharing", "letters"],
         "additionalProperties": false
       },
       "StoryComment": {

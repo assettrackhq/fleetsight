@@ -54,7 +54,7 @@ export const SETTINGS_READS: Record<string, ToolShape> = {
     run: async () => {
       const settings = await readSettings();
       return ok(
-        `${settings.installName}, ${settings.timezone}, distances in ${settings.distance}, ${settings.retentionDays} days of retention.`,
+        `${settings.installName}, ${settings.timezone}, ${settings.retentionDays} days of retention.`,
         { ...settingsForAgents(settings), eventTypes: await eventTypes() },
       );
     },

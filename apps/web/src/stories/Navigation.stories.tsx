@@ -8,6 +8,7 @@ import { MENU_ROW, MenuCheck } from '@/components/ui/menu';
 import { Pager } from '@/components/ui/pager';
 import { type Column, ColumnPicker, DataTable } from '@/components/ui/table';
 import { TabStrip } from '@/components/ui/tabs';
+import { dist, speed } from '@/format';
 import { cn } from '@/lib/cn';
 import { m } from '@/paraglide/messages.js';
 
@@ -135,14 +136,14 @@ const COLUMNS: Column<Line>[] = [
     header: m.common_term_distance(),
     align: 'right',
     group: m.common_term_trips(),
-    cell: (l) => `${l.distance} km`,
+    cell: (l) => dist(l.distance),
   },
   {
     key: 'speed',
     header: m.common_term_max_speed(),
     align: 'right',
     group: m.common_term_trips(),
-    cell: (l) => `${l.speed} km/h`,
+    cell: (l) => speed(l.speed),
   },
   {
     key: 'fuel',

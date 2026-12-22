@@ -4,6 +4,7 @@
 import type { SensorSeries } from '@/api';
 import { TONES } from '@/charts/tones';
 import type { TrendLine } from '@/charts/trend';
+import { convertSensor } from '@/domain/measure';
 import type { Picked } from './shared.js';
 
 export function lanesOf(
@@ -15,13 +16,19 @@ export function lanesOf(
   return picked.flatMap((p) => {
     const sensor = known.get(p.key);
     if (!sensor) return [];
+    const converted = points.map((pt) => {
+      const raw = pt.values[p.key];
+      return typeof raw === 'number' ? convertSensor(raw, sensor.unit) : null;
+    });
     return [
       {
         key: p.key,
         label: sensor.label,
         tone: TONES[p.slot] ?? '',
-        values: points.map((pt) => pt.values[p.key] ?? null),
-        unit: sensor.unit,
+        values: converted.map((one) => one?.value ?? null),
+        unit: sensor.digital
+          ? sensor.unit
+          : (converted.find((one) => one !== null)?.unit ?? sensor.unit),
         step: sensor.digital,
       },
     ];

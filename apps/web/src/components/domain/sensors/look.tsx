@@ -25,6 +25,7 @@ import {
   Timer,
   Weight,
 } from '@/components/icons';
+import { sensorText } from '@/domain/measure';
 import { ago, at } from '@/format';
 import { cn } from '@/lib/cn';
 
@@ -81,7 +82,8 @@ export function SensorValue({ reading }: { reading: Sensor }) {
   const Glyph = sensorGlyph(reading.icon);
   const tone = reading.tone ? TONE_TEXT[reading.tone] : undefined;
   const when = reading.at ? `${at(reading.at)}, ${ago(reading.at)}` : null;
-  const number = reading.state && reading.state !== reading.value ? reading.value : null;
+  const value = sensorText(reading.raw, reading.unit, reading.value, reading.type);
+  const number = reading.state && reading.state !== value ? value : null;
   const hover = [number, when].filter(Boolean).join('\n') || undefined;
   return (
     <span
@@ -90,7 +92,7 @@ export function SensorValue({ reading }: { reading: Sensor }) {
       tabIndex={hover ? 0 : undefined}
     >
       <Glyph className={cn('size-3.5 shrink-0', !tone && 'text-muted-foreground')} />
-      <span className="tabular-nums truncate">{reading.state ?? reading.value}</span>
+      <span className="tabular-nums truncate">{reading.state ?? value}</span>
       {hover ? <span className="sr-only">{hover}</span> : null}
     </span>
   );

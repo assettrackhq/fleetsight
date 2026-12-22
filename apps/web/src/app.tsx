@@ -9,6 +9,12 @@ import { adoptAppearance, forgetAppearanceRow } from './app/appearance.ts';
 import { BrandHead, brandChanged } from './app/brand.ts';
 import { chunk } from './app/chunks.ts';
 import { adoptLimits } from './app/limits.ts';
+import {
+  adoptMeasurement,
+  forgetMeasurement,
+  measurementVersion,
+  useMeasurement,
+} from './app/measurement.ts';
 import { adoptNotifying, forgetNotifyingRow } from './app/notifying.ts';
 import { resumePush, stopPush } from './app/push.ts';
 import { AppShell } from './components/layout/AppShell.tsx';
@@ -74,11 +80,13 @@ function Console() {
     // A burst of calls that all met a 401 asks once.
     if (asking.current) return;
     asking.current = true;
+    const seen = measurementVersion();
     api
       .get<Me>('/auth/me')
       .then(
         (user) => {
           adoptAppearance(user.appearance);
+          adoptMeasurement(user.measurement, seen);
           adoptNotifying(user.notifying);
           adoptLimits(user.limits);
           void resumePush().catch(() => {});
@@ -91,6 +99,7 @@ function Console() {
           // Only a 401 says nobody is signed in; a 502 or a dropped connection says nothing about the session.
           if (failed instanceof ApiError && failed.status === 401) {
             forgetAppearanceRow();
+            forgetMeasurement();
             forgetNotifyingRow();
             setMe(null);
             setProblem(null);
@@ -124,6 +133,8 @@ interface ShellProps {
 }
 
 function Shell({ me, onSignedOut, refresh }: ShellProps) {
+  // Subscribes the whole shell: a unit change in Settings redraws every screen at once.
+  useMeasurement();
   const location = useLocation();
   const inSettings = isSettingsPath(location.pathname);
   // The modal opens over the screen the reader was on: the main routes render at the background
@@ -144,12 +155,14 @@ function Shell({ me, onSignedOut, refresh }: ShellProps) {
           .then(
             () => {
               forgetAppearanceRow();
+              forgetMeasurement();
               forgetNotifyingRow();
               onSignedOut();
               brandChanged();
             },
             () => {
               forgetAppearanceRow();
+              forgetMeasurement();
               forgetNotifyingRow();
               onSignedOut();
               brandChanged();

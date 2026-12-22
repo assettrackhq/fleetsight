@@ -7,7 +7,6 @@ import { POLL_MS } from '@/api/rhythm';
 import { tabName, useBrand } from '@/app/brand';
 import { CONSOLE_NAV, consoleCard } from '@/app/frame';
 import { FleetUnits } from '@/components/domain/vehicle-icon';
-import { useDistanceUnit } from '@/lib/useDistanceUnit';
 import { m } from '@/paraglide/messages.js';
 import { Frame } from './Frame';
 
@@ -27,7 +26,6 @@ export function AppShell({
   const { data: cards } = useLoad<BoardCounts>('/events/counts', POLL_MS.steady);
   const installName = settings?.installName ?? m.shell_text_default_install_name();
   const brand = useBrand();
-  useDistanceUnit(settings?.distance);
   const fleet = units?.vehicles ?? null;
 
   return (

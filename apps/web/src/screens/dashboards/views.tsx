@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import type { RanWidget, ReportResult } from '@/api';
 import { roundTicks, useSideAxis } from '@/charts/axis';
 import { litPeak, PEAK_ROOM, paintedBars } from '@/charts/bars';
-import { readable } from '@/charts/cells';
+import { inUserUnits, readable } from '@/charts/cells';
 import { Calendar } from '@/charts/days';
 import { Bands, Columns, Spark } from '@/charts/flows';
 import { Lanes } from '@/charts/lanes';
@@ -153,6 +153,7 @@ export function WidgetBody(props: { ran: RanWidget; before?: ReportResult }) {
 
 function Body({ ran: asked, before }: { ran: RanWidget; before?: ReportResult }) {
   const ran = readable(asked);
+  const earlier = before ? inUserUnits(before) : undefined;
   if (ran.error)
     return (
       <div className="flex h-full items-center">
@@ -175,9 +176,9 @@ function Body({ ran: asked, before }: { ran: RanWidget; before?: ReportResult })
     case 'table':
       return <Rows result={ran.answer} />;
     case 'bar':
-      return <Bars result={ran.answer} field={ran.view.field} before={before} />;
+      return <Bars result={ran.answer} field={ran.view.field} before={earlier} />;
     case 'line':
-      return <Line result={ran.answer} field={ran.view.field} before={before} />;
+      return <Line result={ran.answer} field={ran.view.field} before={earlier} />;
     case 'pie':
       return <Share result={ran.answer} field={ran.view.field} />;
     case 'stack':
@@ -185,7 +186,7 @@ function Body({ ran: asked, before }: { ran: RanWidget; before?: ReportResult })
         <Stack
           result={ran.answer}
           field={ran.view.field}
-          plain={<Bars result={ran.answer} field={ran.view.field} before={before} />}
+          plain={<Bars result={ran.answer} field={ran.view.field} before={earlier} />}
         />
       );
     case 'meter':
@@ -207,18 +208,18 @@ function Body({ ran: asked, before }: { ran: RanWidget; before?: ReportResult })
         <Delta
           result={ran.answer}
           field={ran.view.field}
-          before={before}
+          before={earlier}
           plain={<Bars result={ran.answer} field={ran.view.field} />}
         />
       );
     case 'column':
-      return <Columns result={ran.answer} field={ran.view.field} before={before} />;
+      return <Columns result={ran.answer} field={ran.view.field} before={earlier} />;
     case 'area':
       return (
         <Bands
           result={ran.answer}
           field={ran.view.field}
-          plain={<Line result={ran.answer} field={ran.view.field} before={before} />}
+          plain={<Line result={ran.answer} field={ran.view.field} before={earlier} />}
         />
       );
     case 'spark': {

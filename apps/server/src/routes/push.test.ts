@@ -28,6 +28,7 @@ const me: User = {
   totpSecret: null,
   totpBackupHashes: null,
   appearance: null,
+  measurement: null,
   notifying: { ...PLAIN_NOTIFYING, atLeast: 5 },
   alertedUpTo: null,
   criticalUpTo: null,

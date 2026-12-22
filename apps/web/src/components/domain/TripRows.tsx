@@ -14,24 +14,74 @@ import {
 import { Problem } from '@/components/ui/notice';
 import { MenuRow, PickRow, RowGroup, TextEdit } from '@/components/ui/setting-rows';
 import type { Icon } from '@/components/ui/setting-rows/base';
-import { boundOf } from '@/lib/number';
+import {
+  fieldNumber,
+  readingUnits,
+  showDistance,
+  showSpeed,
+  storeDistance,
+  storeSpeed,
+} from '@/format';
+import { numberOf } from '@/lib/number';
 import { m } from '@/paraglide/messages.js';
 
 /** The numbers in the spec's order: what each is called, its glyph, and how a value reads. */
 type Read = (p: { value: string }) => string;
-const NUMBERS: [TripNumber, () => string, Icon, Read][] = [
-  ['movingKmh', m.settings_term_min_moving_speed, Gauge, m.settings_text_kmh],
-  ['stillSeconds', m.settings_term_min_parking_time, SquareParking, m.settings_text_seconds],
-  ['minMovingSeconds', m.settings_term_min_moving_time, Timer, m.settings_text_seconds],
-  ['shortestSeconds', m.settings_term_min_trip_time, Clock, m.settings_text_seconds],
-  ['leastKm', m.settings_term_min_trip_distance, Ruler, m.settings_text_km],
-  ['idleShortestSeconds', m.settings_term_min_idling_time, Hourglass, m.settings_text_seconds],
-  ['gapMinutes', m.settings_term_longest_gap, Split, m.settings_text_minutes],
+const NUMBERS: [TripNumber, () => string, Icon][] = [
+  ['movingKmh', m.settings_term_min_moving_speed, Gauge],
+  ['stillSeconds', m.settings_term_min_parking_time, SquareParking],
+  ['minMovingSeconds', m.settings_term_min_moving_time, Timer],
+  ['shortestSeconds', m.settings_term_min_trip_time, Clock],
+  ['leastKm', m.settings_term_min_trip_distance, Ruler],
+  ['idleShortestSeconds', m.settings_term_min_idling_time, Hourglass],
+  ['gapMinutes', m.settings_term_longest_gap, Split],
 ];
 
+/// The two settings stored in metric and edited in the person's units; the rest are unitless or seconds.
+type Convert = { show: (value: number) => number; store: (value: number) => number };
+const CONVERT: Partial<Record<TripNumber, Convert>> = {
+  movingKmh: { show: showSpeed, store: storeSpeed },
+  leastKm: { show: showDistance, store: storeDistance },
+};
+
+const READ: Record<TripNumber, Read> = {
+  movingKmh: ({ value }) => m.settings_text_measure({ value, unit: readingUnits().speed }),
+  stillSeconds: m.settings_text_seconds,
+  minMovingSeconds: m.settings_text_seconds,
+  shortestSeconds: m.settings_text_seconds,
+  leastKm: ({ value }) => m.settings_text_measure({ value, unit: readingUnits().distance }),
+  idleShortestSeconds: m.settings_text_seconds,
+  gapMinutes: m.settings_text_minutes,
+};
+
 const NAMED = Object.fromEntries(
-  NUMBERS.map(([key, label, , read]) => [key, { label, read }]),
+  NUMBERS.map(([key, label]) => [key, { label, read: READ[key] }]),
 ) as Record<TripNumber, { label: () => string; read: Read }>;
+
+const shownSetting = (key: TripNumber, value: number) => {
+  const convert = CONVERT[key];
+  return convert ? fieldNumber(convert.show(value)) : String(value);
+};
+
+/// The inclusive range in words, with a converted range rounded inward so its ends are valid.
+function rangeWords(key: TripNumber, min: number, max: number) {
+  const convert = CONVERT[key];
+  const unit =
+    key === 'movingKmh' ? readingUnits().speed : key === 'leastKm' ? readingUnits().distance : null;
+  if (convert && unit) {
+    const low = Math.ceil(convert.show(min) * 100) / 100;
+    const high = Math.floor(convert.show(max) * 100) / 100;
+    return {
+      min: m.settings_text_measure({ value: fieldNumber(low), unit }),
+      max: m.settings_text_measure({ value: fieldNumber(high), unit }),
+    };
+  }
+  const read = READ[key];
+  return {
+    min: read({ value: String(min) }),
+    max: read({ value: String(max) }),
+  };
+}
 
 /**
  * The patch a typed setting sends, null for none, or the sentence a value out of its range is
@@ -43,16 +93,21 @@ export function typedTrip(
   text: string,
   settings: TripSettings,
 ): UnitPatch | { refused: string } | null {
-  const next = boundOf(text, settings[key]);
-  if (next === settings[key]) return null;
+  const convert = CONVERT[key];
+  const saved = settings[key];
+  const shown = saved === null ? '' : shownSetting(key, saved);
+  const trimmed = text.trim();
+  // Leaving the shown figure unchanged sends nothing, even when it is a rounded conversion.
+  if (trimmed === shown) return null;
+  if (trimmed === '') return saved === null ? null : { trip: { [key]: null } };
+  const parsed = numberOf(text);
+  if (parsed === null) return null;
+  const next = convert ? convert.store(parsed) : parsed;
+  if (saved !== null && Math.abs(next - saved) < 1e-9) return null;
   const { min, max, whole } = TRIP_RANGES[key];
-  if (next !== null && (next < min || next > max || (whole && !Number.isInteger(next)))) {
-    const { label, read } = NAMED[key];
-    const words = {
-      label: label(),
-      min: read({ value: String(min) }),
-      max: read({ value: String(max) }),
-    };
+  if (next < min || next > max || (whole && !Number.isInteger(next))) {
+    const { label } = NAMED[key];
+    const words = { label: label(), ...rangeWords(key, min, max) };
     return {
       refused: whole ? m.settings_error_trip_whole(words) : m.settings_error_trip_range(words),
     };
@@ -94,34 +149,37 @@ export function TripRows({
             onUpdate({ trip: { detection: detection as TripSettings['detection'] } })
           }
         />
-        {NUMBERS.map(([key, label, icon, read]) => (
-          <MenuRow
-            key={key}
-            icon={icon}
-            label={label()}
-            value={read({ value: String(settings[key]) })}
-            disabled={!mayWrite}
-            className="w-72 p-2"
-            look="editor"
-          >
-            {(close) => (
-              <>
-                <ClearRefused set={setRefused} />
-                <TextEdit
-                  label={label()}
-                  value={String(settings[key])}
-                  inputMode="decimal"
-                  close={close}
-                  onChange={(text) => {
-                    const typed = typedTrip(key, text, settings);
-                    setRefused(typed && 'refused' in typed ? typed.refused : null);
-                    if (typed && !('refused' in typed)) onUpdate(typed);
-                  }}
-                />
-              </>
-            )}
-          </MenuRow>
-        ))}
+        {NUMBERS.map(([key, label, icon]) => {
+          const shown = shownSetting(key, settings[key]);
+          return (
+            <MenuRow
+              key={key}
+              icon={icon}
+              label={label()}
+              value={READ[key]({ value: shown })}
+              disabled={!mayWrite}
+              className="w-72 p-2"
+              look="editor"
+            >
+              {(close) => (
+                <>
+                  <ClearRefused set={setRefused} />
+                  <TextEdit
+                    label={label()}
+                    value={shown}
+                    inputMode="decimal"
+                    close={close}
+                    onChange={(text) => {
+                      const typed = typedTrip(key, text, settings);
+                      setRefused(typed && 'refused' in typed ? typed.refused : null);
+                      if (typed && !('refused' in typed)) onUpdate(typed);
+                    }}
+                  />
+                </>
+              )}
+            </MenuRow>
+          );
+        })}
       </RowGroup>
       <Problem error={refused} />
     </>

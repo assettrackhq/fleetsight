@@ -5,7 +5,16 @@
 import { GRID_COLUMNS } from '@routly/contract';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { api, type Dashboard, type RanScreen, type RanWidget, useLoad, useSend } from '@/api';
+import {
+  api,
+  type Dashboard,
+  type Me,
+  type RanScreen,
+  type RanWidget,
+  useLoad,
+  useSend,
+} from '@/api';
+import { adoptMeasurement, useMeasurement } from '@/app/measurement';
 import { inkAt } from '@/charts/tones';
 import { Mark, Printer } from '@/components/icons';
 import { Button } from '@/components/ui/button';
@@ -24,6 +33,11 @@ export function PrintScreen() {
   const { id = '' } = useParams();
   const [query] = useSearchParams();
   const { data: screen, error: missing } = useLoad<Dashboard>(`/dashboards/${id}`);
+  const { data: me } = useLoad<Me>('/auth/me');
+  useMeasurement();
+  useEffect(() => {
+    if (me) adoptMeasurement(me.measurement);
+  }, [me]);
   const [ran, setRan] = useState<RanWidget[] | null>(null);
   const asking = useSend();
 

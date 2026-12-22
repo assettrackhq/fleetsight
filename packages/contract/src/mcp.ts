@@ -120,13 +120,13 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'read_sensors',
-    does: "Each shown sensor of a unit at its last valid value with that message's time, its state and tone, or N/A; or a series over a window.",
+    does: "Each shown sensor of a unit at its last valid value with that message's time, its state and tone, or N/A; or a series over a window. Readings are shown in your units.",
     action: null,
     writes: false,
   },
   {
     name: 'list_sensor_config',
-    does: 'The sensors set up on a unit: name, type, formula, calibration, bounds, validator and how each value reads.',
+    does: "The sensors set up on a unit: name, type, formula, calibration, bounds, validator and how each value reads, in each sensor's own unit.",
     action: null,
     writes: false,
   },
@@ -144,7 +144,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'get_settings',
-    does: 'The install’s own settings: name, zone, units, retention and sharing.',
+    does: 'The install’s own settings and your measurement units: name, zone, retention and sharing.',
     action: null,
     writes: false,
   },
@@ -248,7 +248,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'update_unit',
-    does: "Change a unit's name, plate, VIN, map icon, colour, channels or trip detection settings.",
+    does: "Change a unit's name, plate, VIN, map icon, colour, channels or trip detection settings; trip speeds and distances are in your units.",
     action: 'settings.write',
     writes: true,
   },
@@ -296,7 +296,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'save_alert',
-    does: 'Make an alert, or replace one whole: units, a trigger, filters, timing, a level and actions.',
+    does: 'Make an alert, or replace one whole: units, a trigger, filters, timing, a level and actions; speed bounds are in your speed unit and sensor thresholds in the sensor’s own unit.',
     action: 'alerts.write',
     writes: true,
   },
@@ -308,13 +308,13 @@ export const MCP_TOOLS: readonly McpTool[] = [
   },
   {
     name: 'test_alert',
-    does: 'What an alert, saved or not, would have fired on one unit over its last days; nothing is written.',
+    does: 'What an alert, saved or not, would have fired on one unit over its last days; nothing is written. Speed bounds are in your speed unit and sensor thresholds in the sensor’s own unit.',
     action: 'alerts.write',
     writes: false,
   },
   {
     name: 'update_settings',
-    does: 'Change what the owner changes: name, zone, units, sharing and letters.',
+    does: 'Change what the owner changes: name, zone, sharing and letters.',
     action: 'settings.write',
     writes: true,
   },

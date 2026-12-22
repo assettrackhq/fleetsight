@@ -269,6 +269,23 @@ it('reads from the furthest-behind cursor while someone who was never written to
   expect(to(before, 'newcomer@example.test').join('')).not.toContain('Smoking');
 });
 
+it("writes speed in each reader's own unit", async () => {
+  await db
+    .update(user)
+    .set({ measurement: { speed: 'mph', distance: 'mi', volume: 'l', temperature: 'c' } })
+    .where(eq(user.id, 'u1'));
+  try {
+    const id = await card({ severity: 4, type: 'overspeed' });
+    await db.update(event).set({ speedKmh: 100 }).where(eq(event.id, id));
+    const before = letters.length;
+    await notifyOnce();
+    const [letter = ''] = to(before, 'owner@example.test');
+    expect(letter).toContain('62 mph');
+  } finally {
+    await db.update(user).set({ measurement: null }).where(eq(user.id, 'u1'));
+  }
+});
+
 it('keeps the cursor where it was when the relay will not take the letter', async () => {
   const left = await card({ severity: 4, type: 'rollover' });
   relay.close();

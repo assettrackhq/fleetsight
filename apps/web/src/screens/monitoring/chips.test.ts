@@ -1,6 +1,7 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
 import type { Sensor, Trip, Unit } from '@/api';
 import { sensorGlyph } from '@/components/domain/sensors/look';
+import { setMeasurement } from '@/format';
 import { commaList } from '@/lib/persist';
 import {
   addSeparator,
@@ -26,9 +27,40 @@ const unit = {
   ],
 } as Unit;
 const sensors = [
-  { key: 'satellites', label: 'Satellites', value: '11', at: null },
-  { key: 'ignition', label: 'Ignition', value: 'on', at: null, icon: 'key' },
-  { key: 's_t3mp', label: 'Freezer', value: '-21 °C', at: null, icon: 'snowflake', tone: 'blue' },
+  {
+    key: 'satellites',
+    label: 'Satellites',
+    value: '11',
+    at: null,
+    unit: '',
+    raw: 11,
+    type: 'system',
+    icon: 'signal',
+    state: null,
+  },
+  {
+    key: 'ignition',
+    label: 'Ignition',
+    value: 'on',
+    at: null,
+    icon: 'key',
+    unit: '',
+    raw: 1,
+    type: 'ignition',
+    state: null,
+  },
+  {
+    key: 's_t3mp',
+    label: 'Freezer',
+    value: '-21 °C',
+    at: null,
+    icon: 'snowflake',
+    tone: 'blue',
+    unit: '°C',
+    raw: -21,
+    type: 'custom',
+    state: null,
+  },
 ] as Sensor[];
 const trip = (begin: string, end: string, km: number, top: number) =>
   ({ begin, end, distanceKm: km, maxSpeedKmh: top }) as Trip;
@@ -36,6 +68,8 @@ const trips = [
   trip('2026-12-08T08:00:00Z', '2026-12-08T08:30:00Z', 12.3, 70),
   trip('2026-12-08T09:00:00Z', '2026-12-08T10:00:00Z', 40, 95),
 ];
+
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
 
 const read = (keys: string[], d: { trips?: Trip[] } = {}) =>
   chipsOf(keys, sensors).map((c) => c.read({ unit, sensors, ...d }));
@@ -59,6 +93,13 @@ it('formats each chip from the unit, its readings and its trips', () => {
     'on',
     'Depot, Yard',
   ]);
+});
+
+it('shows the unit, a trip and its top speed in the reader’s own units', () => {
+  setMeasurement({ speed: 'mph', distance: 'km', volume: 'l', temperature: 'f' });
+  expect(read(['speed', 'odometer'])).toEqual(['26 mph', '1234.6 km']);
+  expect(read(['trips_top_speed'], { trips })).toEqual(['59 mph']);
+  expect(read(['sensor:s_t3mp'])).toEqual(['-5.8 °F']);
 });
 
 it('leaves out what a unit does not have', () => {

@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { SensorSeries, Widget } from '@/api';
+import { setMeasurement } from '@/format';
 import { chartUnit, periodSeries, sensorAnswer } from './sensors';
+
+afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
 
 const series: SensorSeries = {
   sensors: [
@@ -75,6 +78,13 @@ describe('a sensor answer', () => {
     const result = sensorAnswer(readings, ask(''));
     expect(result.totals).toEqual({ value: 30 });
     expect(result.columns.at(-1)?.label).toBe('l');
+  });
+
+  it('converts the readings and their unit text to the person’s units', () => {
+    setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'f' });
+    const result = sensorAnswer(series, ask('temp', 'avg'));
+    expect(result.totals).toEqual({ value: 59 });
+    expect(result.columns.at(-1)?.label).toBe('°F');
   });
 
   it('buckets the readings by local day or month', () => {

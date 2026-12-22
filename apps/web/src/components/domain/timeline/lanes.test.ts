@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { SensorSeries } from '@/api';
 import { fixOfPoint } from '@/components/domain/event/series';
+import { setMeasurement } from '@/format';
 import { lanesOf } from './lanes';
 
 const sensor = (key: string, digital: boolean) => ({
@@ -66,4 +67,35 @@ it('leaves a 0,0 position off the map, where a camera without a fix put it', () 
     position: { latitude: 0, longitude: 0 },
   } as SensorSeries['points'][number];
   expect(fixOfPoint(at0)).toEqual([]);
+});
+
+describe('sensor chart units', () => {
+  afterEach(() => setMeasurement({ speed: 'kmh', distance: 'km', volume: 'l', temperature: 'c' }));
+
+  it('converts each lane’s values and unit together', () => {
+    setMeasurement({ speed: 'mph', distance: 'km', volume: 'l', temperature: 'f' });
+    const metric: SensorSeries = {
+      sensors: [
+        { ...sensor('speed', false), label: 'Speed', unit: 'km/h', type: 'system', icon: 'gauge' },
+        { ...sensor('temp', false), label: 'Cab', unit: '°C', icon: 'thermometer' },
+      ],
+      points: [
+        {
+          at: '2026-12-09T08:00:00.000Z',
+          position: null,
+          values: { speed: 100, temp: 20 },
+          params: {},
+          alarms: [],
+        },
+      ],
+    };
+    const lanes = lanesOf(metric, [
+      { key: 'speed', slot: 0 },
+      { key: 'temp', slot: 1 },
+    ]);
+    expect(lanes[0]?.values[0]).toBeCloseTo(62.137119, 5);
+    expect(lanes[0]?.unit).toBe('mph');
+    expect(lanes[1]?.values).toEqual([68]);
+    expect(lanes[1]?.unit).toBe('°F');
+  });
 });

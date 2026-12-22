@@ -35,6 +35,7 @@ const owner: User = {
   totpSecret: null,
   totpBackupHashes: null,
   appearance: null,
+  measurement: null,
   notifying: null,
   alertedUpTo: null,
   criticalUpTo: null,
@@ -674,17 +675,44 @@ it('answers csv with its own content type, and refuses a format it cannot write'
   expect(csv.headers.get('content-type')).toBe('text/csv; charset=utf-8');
   expect(csv.headers.get('content-disposition')).toBe('attachment; filename="report.csv"');
   const lines = (await csv.text()).split('\r\n');
-  expect(lines[0]).toBe('Unit,Trips,Distance');
+  expect(lines[0]).toBe('Unit,Trips,Distance (km)');
   expect(lines[1]).toBe('Van Fmt,1,12.4');
 
   const md = await post('/reports/run?format=md', query);
   expect(md.headers.get('content-type')).toBe('text/markdown; charset=utf-8');
   expect(md.headers.get('content-disposition')).toBe('attachment; filename="report.md"');
-  expect((await md.text()).split('\n')[0]).toBe('| Unit | Trips | Distance |');
+  expect((await md.text()).split('\n')[0]).toBe('| Unit | Trips | Distance (km) |');
 
   const bad = await post('/reports/run?format=xml', query);
   expect(bad.status).toBe(400);
   expect(await bad.json()).toEqual({ error: 'format: json, csv, md' });
+});
+
+it("exports csv and markdown in the signed-in person's units while json stays metric", async () => {
+  await addVehicle('v-miles', 'Miles Van');
+  await addInterval('v-miles', 'trip', '2026-09-02T08:00:00Z', '2026-09-02T09:00:00Z', 12.4, 80);
+  const query = {
+    template: 'utilization',
+    from: '2026-09-02',
+    to: '2026-09-02',
+    unitIds: ['v-miles'],
+    groupBy: 'unit',
+    columns: ['unit', 'trips', 'distanceKm'],
+  };
+  const miles = appFor({
+    ...owner,
+    id: 'u-miles',
+    email: 'miles@example.com',
+    measurement: { speed: 'mph', distance: 'mi', volume: 'gal', temperature: 'f' },
+  });
+  const csv = await post('/reports/run?format=csv', query, miles);
+  const lines = (await csv.text()).split('\r\n');
+  expect(lines[0]).toBe('Unit,Trips,Distance (mi)');
+  expect(Number(lines[1]?.split(',')[2])).toBeCloseTo(7.71, 10);
+
+  const json = await run(query, miles);
+  expect(json.columns.map((column) => column.label)).toEqual(['Unit', 'Trips', 'Distance']);
+  expect(json.rows[0]?.distanceKm).toBe(12.4);
 });
 
 it('refuses a spec that names no source, in the words an agent can act on', async () => {

@@ -21,7 +21,7 @@
   "shell_nav_audit_note": "Who did what, in order",
   "shell_nav_dashboards_note": "Tiles you arranged yourself",
   "shell_nav_install": "General",
-  "shell_nav_install_note": "Organization name, time zone and distance",
+  "shell_nav_install_note": "Organization name, time zone and retention",
   "shell_nav_keys": "API keys",
   "shell_nav_keys_note": "Every API key and who owns it",
   "shell_nav_log": "Log",

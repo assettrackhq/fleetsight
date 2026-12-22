@@ -24,6 +24,7 @@ const person = (id: string, role: User['role']): User => ({
   totpSecret: null,
   totpBackupHashes: null,
   appearance: null,
+  measurement: null,
   notifying: null,
   alertedUpTo: null,
   criticalUpTo: null,
