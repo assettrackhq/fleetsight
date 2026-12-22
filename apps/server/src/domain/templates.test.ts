@@ -42,7 +42,7 @@ describe('templateDefinition', () => {
 
   it('stamps the same window on the bar and on every query', async () => {
     const one = TEMPLATES.find((item) => item.days === 7) ?? TEMPLATES[0]!;
-    const made = (await templateDefinition(one, now)) as {
+    const made = (await templateDefinition(one, 'UTC', now)) as {
       parameters: { from: string; to: string };
       cards: { config: { widget?: { query?: { window?: { from: string; to: string } } } } }[];
     };
@@ -58,7 +58,7 @@ describe('templateDefinition', () => {
   });
 
   it('counts today, so a one-day template is a window of one day', async () => {
-    const made = (await templateDefinition({ ...TEMPLATES[0]!, days: 1 }, now)) as {
+    const made = (await templateDefinition({ ...TEMPLATES[0]!, days: 1 }, 'UTC', now)) as {
       parameters: { from: string; to: string };
     };
     expect(made.parameters.from).toBe(made.parameters.to);
@@ -69,7 +69,7 @@ describe('templateDefinition', () => {
     const cards = (
       await Promise.all(
         TEMPLATES.map(
-          async (one) => ((await templateDefinition(one, now)) as { cards: Card[] }).cards,
+          async (one) => ((await templateDefinition(one, 'UTC', now)) as { cards: Card[] }).cards,
         ),
       )
     ).flat();

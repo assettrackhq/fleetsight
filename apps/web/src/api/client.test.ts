@@ -38,3 +38,18 @@ it('does not report a session lost for other failures', async () => {
   expect(lost).not.toHaveBeenCalled();
   off();
 });
+
+it("names the browser's time zone on every call, sign-in and uploads included", async () => {
+  answer(200, {});
+  await api.get('/events');
+  await api.post('/auth/sign-in', { email: 'a@example.com' });
+  await api.upload('/tacho/files', new Blob(['x']));
+  const sent = vi.mocked(fetch).mock.calls.map(([, init]) => new Headers(init?.headers));
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  expect(sent.map((h) => h.get('x-time-zone'))).toEqual([zone, zone, zone]);
+  expect(sent.map((h) => h.get('content-type'))).toEqual([
+    null,
+    'application/json',
+    'application/octet-stream',
+  ]);
+});

@@ -15,7 +15,10 @@ export const sharingRules = answer({
 export const storedSettings = answer({
   installName: z.string(),
   fleetName: z.string(),
-  timezone: z.string().describe('An IANA zone; every day boundary in a report is read in it.'),
+  timezone: z
+    .string()
+    .describe('An IANA zone; jobs and schedules run in it. UTC while none is set.'),
+  timezoneSet: z.boolean().describe('False while the organization has never picked a zone.'),
   retentionDays: z.number().int(),
   sharing: sharingRules,
   letters,
@@ -53,8 +56,12 @@ export const settings = answer({
 }).meta({ id: 'Settings' });
 export type Settings = z.infer<typeof settings>;
 
-/// Only what the call carries is written, and the camera block cannot be written at all.
-export const settingsPatch = storedSettings.partial().meta({ id: 'SettingsPatch' });
+/// Only what the call carries is written, and the camera block cannot be written at all. Whether a
+/// zone is set follows from writing one.
+export const settingsPatch = storedSettings
+  .omit({ timezoneSet: true })
+  .partial()
+  .meta({ id: 'SettingsPatch' });
 export type SettingsPatch = z.infer<typeof settingsPatch>;
 
 /// Who a row's actor is: somebody signed in to the console, an agent over MCP (a key, or the
@@ -139,6 +146,7 @@ export const SETTINGS_ROUTES: Route[] = [
     path: '/v1/audit',
     summary: 'The audit log, newest first.',
     action: 'audit.read',
+    readerZone: true,
     query: auditQuery,
     answers: { 200: auditPage, 401: apiError, 403: apiError },
   },

@@ -16,15 +16,18 @@ import { holdClips, incidentFiles, incidentPackage } from '../domain/media/index
 import { zipFits, zipResponse } from '../infra/zip.js';
 import { media as storage } from '../ports/index.js';
 import { audited, bodyOf, may, signedIn, type Vars, viewed, withUnits } from './kit.js';
+import { readerZone } from './readerZone.js';
 
 export const events = new Hono<Vars>();
 
-events.get('/', signedIn, async (c) => c.json(await searchEvents(withUnits(c))));
+events.get('/', signedIn, async (c) =>
+  c.json(await searchEvents(withUnits(c), await readerZone(c))),
+);
 
 events.get('/counts', signedIn, async (c) => {
   const me = c.get('user')!;
   const query = withUnits(c);
-  return c.json(await eventCounts((key) => query[key], me.id));
+  return c.json(await eventCounts((key) => query[key], me.id, await readerZone(c)));
 });
 
 /**

@@ -99,14 +99,14 @@ export function createReports<C = undefined, S extends string = string>(
   const { parseSpec } = specFrom(shapes);
 
   /**
-   * One spec, run.
+   * One spec, run. `inZone` is where the days of a window that names no zone of its own begin.
    *
    * note: the window is pushed into the sources and the aggregation then runs here rather than as a
    * generated `group by`. Dense days, a share of a sum and a filtered measure are not one SQL
    * statement over today's maths, and a fleet's week is thousands of rows, not millions. The upgrade
    * path is per source: a source learns to answer grouped, and this pipeline stays as it is.
    */
-  async function runSpec(spec: ReportSpec, memo?: Memo, ctx?: C): Promise<Answer> {
+  async function runSpec(spec: ReportSpec, inZone: string, memo?: Memo, ctx?: C): Promise<Answer> {
     const metrics = spec.metrics ?? [];
     const columns = (spec.columns ?? []).map((key) => columnOf(spec.source, metrics, key));
     const ranAt = new Date().toISOString();
@@ -117,7 +117,7 @@ export function createReports<C = undefined, S extends string = string>(
     const found = ids?.length === 0 ? [] : await unitsFor(ids ?? [], ctx as C, memo);
     if (!from || !to || found.length === 0) return { columns, rows: [], totals: null, ranAt };
 
-    const zone = spec.window.tz ?? (await options.zone?.()) ?? 'UTC';
+    const zone = spec.window.tz ?? inZone;
     const scope: Scope = {
       units: found,
       ids: found.map((unit) => unit.id),

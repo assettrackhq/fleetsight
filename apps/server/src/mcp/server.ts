@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { atomically } from '../domain/core/index.js';
 import { findCard, card as toCard } from '../domain/events/index.js';
 import { listUnits, unitAnswer } from '../domain/fleet/index.js';
+import { installZone } from '../domain/settings/index.js';
 import { failed } from '../infra/log.js';
 import { audited, type Caller, clientName, guard } from './caller.js';
 import { HANDLERS, SERVED } from './handlers.js';
@@ -158,7 +159,7 @@ export function createFleetMcpServer(who: Caller | (() => Promise<Caller>)): Mcp
     new ResourceTemplate('routly://unit/{id}', { list: undefined }),
     { title: 'A unit', description: 'One vehicle with where it is and what it is doing.' },
     addressed('unit', current, async (id) => {
-      const found = (await listUnits([id]))[0];
+      const found = (await listUnits(await installZone(), [id]))[0];
       return found && unitAnswer(found);
     }),
   );

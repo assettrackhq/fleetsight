@@ -5,19 +5,21 @@ import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { listRequests } from '../domain/settings/index.js';
 import { may, pageOf, type Vars } from './kit.js';
+import { readerZone } from './readerZone.js';
 
 export const apiRequests = new Hono<Vars>();
 
 apiRequests.get('/', may('audit.read'), async (c) => {
   const { page, pageSize } = pageOf(c, limits.pages.apiRequests);
-  const { rows, total } = await listRequests({
+  const filter = {
     key: c.req.query('key') || undefined,
     result: API_RESULTS.find((r) => r === c.req.query('result')),
     from: c.req.query('from'),
     to: c.req.query('to'),
     page,
     pageSize,
-  });
+  };
+  const { rows, total } = await listRequests(filter, await readerZone(c));
   return c.json({
     entries: rows.map((row) => ({
       id: row.id,

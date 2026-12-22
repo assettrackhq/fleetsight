@@ -9,7 +9,6 @@ import { daySpan } from '../../reports/day.js';
 import type { Actor } from '../core/index.js';
 import { addressesAt, atomically, lockKey } from '../core/index.js';
 import { driversAt } from '../drivers/index.js';
-import { installZone } from '../settings/index.js';
 import { zoneNamesAt } from '../zones/index.js';
 import { counter } from './metrics.js';
 import { identOf } from './sensors.js';
@@ -66,9 +65,9 @@ async function placesAt(
 /// viewer or a key learns nothing of who drove.
 type TripReading = { withDrivers: boolean };
 
-/** The unit's trips beginning on `day` in the install's zone; `null` when no such unit. */
-export async function tripsOfDay(id: string, day: string, reading: TripReading) {
-  const { start, end } = daySpan(day, await installZone());
+/** The unit's trips beginning on `day` in `zone`; `null` when no such unit. */
+export async function tripsOfDay(id: string, day: string, zone: string, reading: TripReading) {
+  const { start, end } = daySpan(day, zone);
   return await tripsBetween(id, start, end, reading);
 }
 

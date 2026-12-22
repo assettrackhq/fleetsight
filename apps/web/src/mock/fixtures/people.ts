@@ -14,6 +14,8 @@ export const me: Me = {
   appearance: null,
   measurement: { ...PLAIN_MEASUREMENT },
   notifying: null,
+  readerTimezone: 'America/New_York',
+  organizationTimezone: 'America/New_York',
   limits: {
     shareDefaultDays: 7,
     shareMostDays: 30,

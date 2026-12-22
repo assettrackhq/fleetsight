@@ -649,6 +649,7 @@
   "settings_table_owner": "Owner",
   "settings_table_created": "Created",
   "settings_text_no_owner": "No owner",
+  "settings_text_zone_not_set": "Until a zone is picked, each person sees the time zone of their browser and jobs run in UTC.",
   "settings_panel_created_by": "Created by {name}",
   "settings_dialog_revoke_key_text": "Agents using this key stop working.",
   "settings_button_view_alert_log": "View alert log",

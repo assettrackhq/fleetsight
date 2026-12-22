@@ -99,8 +99,10 @@ export function brandIn(current: Brand, asked: unknown): Brand | { error: string
 }
 
 /// An agent is told whether a logo is set, not handed a few hundred kilobytes of base64 it cannot
-/// look at.
-export function settingsForAgents<T extends { brand: Brand }>(settings: T) {
+/// look at. An agent's days are the organization's, UTC when none is set, so `timezone` alone says
+/// which they are.
+export function settingsForAgents<T extends { brand: Brand; timezoneSet: boolean }>(asked: T) {
+  const { timezoneSet: _, ...settings } = asked;
   const marked = (image: string | null) => (image ? 'set' : null);
   const { brand } = settings;
   return {

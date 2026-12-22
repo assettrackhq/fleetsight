@@ -266,7 +266,10 @@ it('answers every report over the seeded fleet as it always has', async () => {
     for (const groupBy of ['unit', 'day'] as const) {
       for (const unitIds of [[], ['b']]) {
         const key = `template ${template} by ${groupBy}${unitIds.length > 0 ? ' for b' : ''}`;
-        answers[key] = await runReport({ template, ...WINDOW, unitIds, groupBy, columns: [] });
+        answers[key] = await runReport(
+          { template, ...WINDOW, unitIds, groupBy, columns: [] },
+          'UTC',
+        );
       }
     }
   }
@@ -274,15 +277,16 @@ it('answers every report over the seeded fleet as it always has', async () => {
   for (const [name, input] of Object.entries(SPECS)) {
     const parsed = parseSpec(input);
     answers[`spec ${name}`] =
-      'error' in parsed ? parsed : { spec: parsed.spec, ...(await runSpec(parsed.spec)) };
+      'error' in parsed ? parsed : { spec: parsed.spec, ...(await runSpec(parsed.spec, 'UTC')) };
   }
 
   answers.refused = REFUSED.map((input) => parseSpec(input));
 
   for (const template of TEMPLATES) {
-    const definition = await templateDefinition(template, NOW);
+    const definition = await templateDefinition(template, 'UTC', NOW);
     answers[`dashboard ${template.id}`] = await runDefinition(
       definition as Parameters<typeof runDefinition>[0],
+      'UTC',
     );
   }
 

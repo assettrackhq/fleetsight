@@ -1,5 +1,6 @@
 import { limits } from '../../config/limits.js';
 import { eventDetail, fleetDigest, searchEvents } from '../../domain/events/index.js';
+import { installZone } from '../../domain/settings/index.js';
 import { pick, READ, type ToolShape } from '../shapes.js';
 import { fail, ok, page, window } from '../wire.js';
 import { schemas } from './schemas.js';
@@ -17,20 +18,23 @@ export const EVENT_READS: Record<string, ToolShape> = {
       const limit = Math.min(asked.limit, limits.pages.events.most);
       /// The domain takes the board's own query string, so the numbers here become the strings the
       /// console sends: one filter implementation, not a second one that drifts from it.
-      const found = await searchEvents({
-        from: input.from as string | undefined,
-        to: input.to as string | undefined,
-        type: input.type as string | undefined,
-        unit: input.unit as string | undefined,
-        units: input.units as string | undefined,
-        groups: input.groups as string | undefined,
-        assignee: input.assignee as string | undefined,
-        severity: input.severity === undefined ? undefined : String(input.severity),
-        review: input.review as string | undefined,
-        q: input.q as string | undefined,
-        page: String(Math.floor(offset / limit) + 1),
-        pageSize: String(limit),
-      });
+      const found = await searchEvents(
+        {
+          from: input.from as string | undefined,
+          to: input.to as string | undefined,
+          type: input.type as string | undefined,
+          unit: input.unit as string | undefined,
+          units: input.units as string | undefined,
+          groups: input.groups as string | undefined,
+          assignee: input.assignee as string | undefined,
+          severity: input.severity === undefined ? undefined : String(input.severity),
+          review: input.review as string | undefined,
+          q: input.q as string | undefined,
+          page: String(Math.floor(offset / limit) + 1),
+          pageSize: String(limit),
+        },
+        await installZone(),
+      );
       /// What the domain really skipped, not what the caller asked to skip: a cursor built from the
       /// page it answered cannot walk past rows or repeat them.
       const skipped = (found.page - 1) * found.pageSize;

@@ -161,7 +161,17 @@
     "/v1/auth/sign-in": {
       "post": {
         "summary": "Open a session. On success the answer carries a cookie, not a token.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -227,7 +237,17 @@
     "/v1/auth/me": {
       "get": {
         "summary": "Who the cookie belongs to.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -313,7 +333,17 @@
     "/v1/auth/profile": {
       "put": {
         "summary": "Keep your own first and last name.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -1408,6 +1438,15 @@
         "summary": "What API keys asked for, newest first.",
         "parameters": [
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "key",
             "in": "query",
             "required": false,
@@ -1430,7 +1469,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A day or an instant; a day is read in the install zone.",
+              "description": "A day or an instant; a day is read in the reader's zone.",
               "type": "string"
             }
           },
@@ -1935,6 +1974,15 @@
       "get": {
         "summary": "The audit log, newest first.",
         "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "q",
             "in": "query",
@@ -5954,7 +6002,17 @@
     "/v1/vehicles": {
       "get": {
         "summary": "Every unit, vehicle and camera together as the console shows them.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -6054,6 +6112,15 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
             "schema": {
               "type": "string"
             }
@@ -6520,6 +6587,15 @@
             }
           },
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "from",
             "in": "query",
             "required": false,
@@ -6837,6 +6913,15 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
             "schema": {
               "type": "string"
             }
@@ -8458,6 +8543,15 @@
         "summary": "A filtered page of cards, newest first.",
         "parameters": [
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "type",
             "in": "query",
             "required": false,
@@ -8594,6 +8688,15 @@
       "get": {
         "summary": "The numbers over the board's columns, under the list's filters; every column is counted.",
         "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "type",
             "in": "query",
@@ -9004,6 +9107,15 @@
       "get": {
         "summary": "The library: a filtered page of files, newest first.",
         "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "unit",
             "in": "query",
@@ -10699,6 +10811,15 @@
         "summary": "Run a template over a window and units, as rows or the same answer as a file.",
         "parameters": [
           {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "format",
             "in": "query",
             "required": false,
@@ -11037,6 +11158,15 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11223,7 +11353,17 @@
     "/v1/dashboards/run": {
       "post": {
         "summary": "Run a draft screen, or one card of it, with the parameters as they stand.",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The answer.",
@@ -11477,6 +11617,15 @@
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Time-Zone",
+            "in": "header",
+            "required": false,
+            "description": "The caller's IANA zone. Days are read in it while the organization has set no zone; an unknown one counts as absent.",
             "schema": {
               "type": "string"
             }
@@ -16611,6 +16760,14 @@
               }
             ]
           },
+          "readerTimezone": {
+            "type": "string",
+            "description": "The IANA zone this person's days are read in: the organization's, else the one the request names, else UTC."
+          },
+          "organizationTimezone": {
+            "description": "Null while the organization has set none.",
+            "type": ["string", "null"]
+          },
           "limits": {
             "$ref": "#/components/schemas/InstallLimits"
           },
@@ -16629,6 +16786,8 @@
           "appearance",
           "measurement",
           "notifying",
+          "readerTimezone",
+          "organizationTimezone",
           "limits"
         ],
         "additionalProperties": false
@@ -20265,7 +20424,11 @@
           },
           "timezone": {
             "type": "string",
-            "description": "An IANA zone; every day boundary in a report is read in it."
+            "description": "An IANA zone; jobs and schedules run in it. UTC while none is set."
+          },
+          "timezoneSet": {
+            "type": "boolean",
+            "description": "False while the organization has never picked a zone."
           },
           "retentionDays": {
             "type": "integer",
@@ -20299,6 +20462,7 @@
           "installName",
           "fleetName",
           "timezone",
+          "timezoneSet",
           "retentionDays",
           "sharing",
           "letters",
@@ -20320,7 +20484,7 @@
           },
           "timezone": {
             "type": "string",
-            "description": "An IANA zone; every day boundary in a report is read in it."
+            "description": "An IANA zone; jobs and schedules run in it. UTC while none is set."
           },
           "retentionDays": {
             "type": "integer",
@@ -20935,7 +21099,11 @@
           },
           "timezone": {
             "type": "string",
-            "description": "An IANA zone; every day boundary in a report is read in it."
+            "description": "An IANA zone; jobs and schedules run in it. UTC while none is set."
+          },
+          "timezoneSet": {
+            "type": "boolean",
+            "description": "False while the organization has never picked a zone."
           },
           "retentionDays": {
             "type": "integer",
@@ -20949,7 +21117,15 @@
             "$ref": "#/components/schemas/Letters"
           }
         },
-        "required": ["installName", "fleetName", "timezone", "retentionDays", "sharing", "letters"],
+        "required": [
+          "installName",
+          "fleetName",
+          "timezone",
+          "timezoneSet",
+          "retentionDays",
+          "sharing",
+          "letters"
+        ],
         "additionalProperties": false
       },
       "StoryComment": {

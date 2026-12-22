@@ -5,6 +5,7 @@ import {
   saveReport,
   updateReport,
 } from '../../domain/dashboards/index.js';
+import { installZone } from '../../domain/settings/index.js';
 import { actorOf, audited } from '../caller.js';
 import { over, template } from '../common.js';
 import { type ToolShape, WRITE } from '../shapes.js';
@@ -23,7 +24,7 @@ export const REPORT_WRITES: Record<string, ToolShape> = {
       ...over,
     },
     run: async (input, caller) => {
-      const result = await runReport(input);
+      const result = await runReport(input, await installZone());
       if ('error' in result) {
         return fail(
           'bad_request',

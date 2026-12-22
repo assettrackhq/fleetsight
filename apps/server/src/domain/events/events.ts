@@ -7,19 +7,18 @@ import { type Event, event, place, vehicle } from '../../db/schema.js';
 import { dayOf, daySpan } from '../../reports/day.js';
 import { addressAt, CARD_STATUS, type CardStatus, type EventSearch } from '../core/index.js';
 import { scopeIds, unitsOf } from '../fleet/index.js';
-import { installZone } from '../settings/index.js';
 
 type Param = (key: string) => string | undefined;
 
-/// A day input names a whole day in the install's zone, not a moment: `<input type="date">` sends
+/// A day input names a whole day in `zone`, not a moment: `<input type="date">` sends
 /// `2026-11-24`, and `new Date(Number('2026-11-24'))` is `Invalid Date`, so a day gets its own branch.
-async function moment(value: string | undefined, endOfDay: boolean): Promise<Date | null> {
+function moment(value: string | undefined, endOfDay: boolean, zone: string): Date | null {
   if (!value) return null;
   /// A shape that looks like a day but is not one (2026-02-30) is no moment at all.
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     const day = dayOf(value);
     if (!day) return null;
-    const span = daySpan(day.day, await installZone());
+    const span = daySpan(day.day, zone);
     return new Date(endOfDay ? span.end - 1 : span.start);
   }
   const at = new Date(/^\d+$/.test(value) ? Number(value) : value);
@@ -27,15 +26,15 @@ async function moment(value: string | undefined, endOfDay: boolean): Promise<Dat
 }
 
 /// No `from` is no lower bound: the list pages through every card stored up to `to`.
-async function window(q: Param): Promise<{ from: Date | null; to: Date }> {
-  const to = (await moment(q('to'), true)) ?? new Date();
-  return { from: await moment(q('from'), false), to };
+function window(q: Param, zone: string): { from: Date | null; to: Date } {
+  const to = moment(q('to'), true, zone) ?? new Date();
+  return { from: moment(q('from'), false, zone), to };
 }
 
 /// The screen's filters, shared by the list and the counts: everything but `review` and
 /// `assignee`, which the two answer differently.
-export async function cardFilters(q: Param) {
-  const { from, to } = await window(q);
+export async function cardFilters(q: Param, zone: string) {
+  const { from, to } = window(q, zone);
   const type = q('type');
   const unit = q('unit');
   const units = await scopeIds(unitsOf(q('units')), unitsOf(q('groups')));
@@ -159,7 +158,10 @@ function countOf(value: string | undefined, fallback: number, most = Number.POSI
 }
 
 /// A filtered page of cards and the count the pager needs.
-export async function searchEvents(input: EventSearch): Promise<{
+export async function searchEvents(
+  input: EventSearch,
+  zone: string,
+): Promise<{
   events: EventCard[];
   total: number;
   page: number;
@@ -171,7 +173,7 @@ export async function searchEvents(input: EventSearch): Promise<{
   const pageSize = countOf(input.pageSize, limits.pages.events.size, limits.pages.events.most);
 
   const where = and(
-    await cardFilters((key) => input[key]),
+    await cardFilters((key) => input[key], zone),
     isCardStatus(review) ? eq(event.reviewStatus, review) : undefined,
     assignee === 'none'
       ? isNull(event.assigneeId)
@@ -202,7 +204,7 @@ export async function searchEvents(input: EventSearch): Promise<{
 
 /// The column counts, filtered like the list; `mine` is the badge on "My work": the cards assigned
 /// to the caller that still need something.
-export async function eventCounts(q: Param, userId: string) {
+export async function eventCounts(q: Param, userId: string, zone: string) {
   return (
     await db
       .select({
@@ -214,6 +216,6 @@ export async function eventCounts(q: Param, userId: string) {
       })
       .from(event)
       .leftJoin(vehicle, eq(vehicle.id, event.vehicleId))
-      .where(await cardFilters(q))
+      .where(await cardFilters(q, zone))
   )[0];
 }

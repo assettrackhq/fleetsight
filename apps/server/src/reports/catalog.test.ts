@@ -61,7 +61,6 @@ it('reads a window and files rows by the days of its zone', async () => {
     groupLevels: 2,
     mostBuckets: 20000,
     mostDays: 7320,
-    zone: () => 'Europe/Warsaw',
   });
   const parsed = reports.parseSpec({
     source: 'trips',
@@ -70,7 +69,7 @@ it('reads a window and files rows by the days of its zone', async () => {
     metrics: [{ field: 'distanceKm', agg: 'sum' }],
   });
   if ('error' in parsed) throw new Error(parsed.error);
-  const answer = await reports.runSpec(parsed.spec);
+  const answer = await reports.runSpec(parsed.spec, 'Europe/Warsaw');
 
   expect(seen[0]).toMatchObject({
     start: Date.parse('2026-02-28T23:00:00.000Z'),

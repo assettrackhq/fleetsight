@@ -313,10 +313,10 @@ it('reads only the units asked for, each the same as its row in the list', async
   // A moving unit's time in state ticks on: both reads must see the same clock.
   vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
   try {
-    const one = await listUnits(['picked']);
+    const one = await listUnits('UTC', ['picked']);
     expect(one).toHaveLength(1);
     expect(one[0]?.id).toBe('picked');
-    expect(one[0]).toEqual((await listUnits()).find((unit) => unit.id === 'picked'));
+    expect(one[0]).toEqual((await listUnits('UTC')).find((unit) => unit.id === 'picked'));
   } finally {
     vi.useRealTimers();
   }

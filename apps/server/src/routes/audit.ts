@@ -6,12 +6,13 @@ import { Hono } from 'hono';
 import { limits } from '../config/limits.js';
 import { listAudit } from '../domain/settings/index.js';
 import { may, pageOf, type Vars } from './kit.js';
+import { readerZone } from './readerZone.js';
 
 export const auditLog = new Hono<Vars>();
 
 auditLog.get('/', may('audit.read'), async (c) => {
   const { page, pageSize } = pageOf(c, limits.pages.audit);
-  const { rows, total } = await listAudit({
+  const filter = {
     q: (c.req.query('q') ?? '').trim(),
     action: c.req.query('action') ?? '',
     actor: c.req.query('actor') || undefined,
@@ -23,7 +24,8 @@ auditLog.get('/', may('audit.read'), async (c) => {
     to: c.req.query('to'),
     page,
     pageSize,
-  });
+  } as const;
+  const { rows, total } = await listAudit(filter, await readerZone(c));
 
   return c.json({
     entries: rows.map((row) => {

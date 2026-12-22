@@ -50,7 +50,7 @@ describe('totals', () => {
       totals: true,
     });
     if ('error' in parsed) throw new Error(parsed.error);
-    const answer = await reports.runSpec(parsed.spec);
+    const answer = await reports.runSpec(parsed.spec, 'UTC');
     expect(answer.rows).toHaveLength(2);
     expect(answer.rows[0]?.distanceKm).toBe(0);
     expect(answer.totals?.distanceKm).toBe(0.1);
